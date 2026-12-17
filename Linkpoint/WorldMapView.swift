@@ -868,7 +868,8 @@ struct TeleportRegionHealthBadge: View {
 }
 
 /// Grid-aware Destination Guide inside `MapTabView`.
-/// Second Life destinations are shown only on Second Life grids (`agni`/`aditi`);
+/// Second Life destinations are fetched live on Second Life grids (`agni`/`aditi`)
+/// with an automatic offline fallback to `DestinationGuideCatalog.secondLifeCuratedDestinations`;
 /// OpenSim, Local Region, and custom grids show an honest empty state and never
 /// emit hardcoded Second Life URLs.
 struct MapDestinationGuideSectionView: View {
@@ -878,114 +879,296 @@ struct MapDestinationGuideSectionView: View {
 
     let gridKey: String
     var customCatalog: [DestinationGuideItem] = []
+    var service: DestinationGuideService = .shared
 
     @State private var selectedCategory: String = "All"
+    @State private var searchQuery: String = ""
+    @State private var loadedDestinations: [DestinationGuideItem] = []
+    @State private var isLoading: Bool = false
+    @State private var isOfflineFallback: Bool = false
+    @State private var hasLoadedOnce: Bool = false
 
     private var isSupported: Bool {
         DestinationGuideCatalog.isSupported(gridKey: gridKey, customCatalog: customCatalog)
     }
 
-    private var allDestinations: [DestinationGuideItem] {
-        DestinationGuideCatalog.destinations(forGridKey: gridKey, customCatalog: customCatalog)
+    private var reloadTaskID: String {
+        let customIDs = customCatalog.map(\.id).joined(separator: ",")
+        return "\(gridKey.lowercased())|\(customIDs)"
     }
 
     private var categories: [String] {
-        ["All"] + DestinationGuideCatalog.categories(forGridKey: gridKey, customCatalog: customCatalog)
+        ["All"] + DestinationGuideCatalog.categories(in: loadedDestinations)
     }
 
     private var filteredDestinations: [DestinationGuideItem] {
-        guard selectedCategory != "All" else { return allDestinations }
-        return allDestinations.filter { $0.category == selectedCategory }
+        DestinationGuideCatalog.filter(
+            loadedDestinations,
+            category: selectedCategory,
+            query: searchQuery
+        )
     }
 
     var body: some View {
-        if !isSupported || allDestinations.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .linkpointFont(.largeTitle)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(L10n.Shell.WorldMap.destinationGuideUnavailableTitle.key)
-                    .linkpointFont(.headline)
-                    .linkpointHeading(.h2)
-                Text(L10n.Shell.WorldMap.destinationGuideUnavailableDetail.key)
-                    .linkpointFont(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding()
-            .accessibilityElement(children: .combine)
-        } else {
-            VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(categories, id: \.self) { category in
-                            categoryChip(category)
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                }
-
-                Divider()
-
-                List(filteredDestinations) { destination in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(destination.name)
-                                    .linkpointFont(.headline)
-                                Text(destination.category)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(destination.maturity)
-                                .linkpointFont(.caption2)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(.quaternary, in: Capsule())
-                        }
-
-                        if !destination.summary.isEmpty {
-                            Text(destination.summary)
-                                .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        HStack {
-                            if let parsed = destination.parsedDestination {
-                                TeleportRegionHealthBadge(
-                                    health: teleportStore.regionHealth(
-                                        forRegion: parsed.region
-                                    )
-                                )
-                            }
-                            Spacer()
-                            Button(L10n.Shell.Docked.teleport.key) {
-                                if let parsed = destination.parsedDestination {
-                                    navigation.teleportToSlurl(parsed)
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .disabled(destination.parsedDestination == nil)
-                            .accessibilityLabel(
-                                L10n.Shell.Docked.teleportToNameA11y.formatted(
-                                    in: locale,
-                                    values: ["name": destination.name]
-                                )
-                            )
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .listStyle(.insetGrouped)
-                .linkpointFormSurface()
+        Group {
+            if !isSupported {
+                unavailableView
+            } else if isLoading, !hasLoadedOnce {
+                AccessibleLoadingStateView(
+                    L10n.Shell.WorldMap.destinationGuideLoading.localized(in: locale)
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if loadedDestinations.isEmpty {
+                unavailableView
+            } else {
+                guideContentView
             }
         }
+        .task(id: reloadTaskID) {
+            selectedCategory = "All"
+            searchQuery = ""
+            await loadDestinations(forceRefresh: false)
+        }
+    }
+
+    private var unavailableView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "sparkles")
+                .linkpointFont(.largeTitle)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(L10n.Shell.WorldMap.destinationGuideUnavailableTitle.key)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+            Text(L10n.Shell.WorldMap.destinationGuideUnavailableDetail.key)
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var guideContentView: some View {
+        VStack(spacing: 0) {
+            searchBar
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(categories, id: \.self) { category in
+                        categoryChip(category)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+            }
+
+            if isOfflineFallback {
+                offlineFallbackBanner
+            }
+
+            Divider()
+
+            List {
+                if filteredDestinations.isEmpty {
+                    Text(L10n.Shell.WorldMap.destinationGuideNoMatches.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 24)
+                } else {
+                    ForEach(filteredDestinations) { destination in
+                        destinationRow(destination)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .linkpointFormSurface()
+            .refreshable {
+                await loadDestinations(forceRefresh: true)
+            }
+        }
+    }
+
+    private var searchBar: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            AccessibleLabeledField(L10n.Shell.WorldMap.search.key) {
+                TextField(
+                    L10n.Shell.WorldMap.destinationGuideSearchPlaceholder.key,
+                    text: $searchQuery
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            }
+
+            if !searchQuery.isEmpty {
+                Button {
+                    searchQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Common.clear.key)
+            }
+        }
+    }
+
+    private var offlineFallbackBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi.slash")
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(L10n.Shell.WorldMap.destinationGuideOfflineBanner.key)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.4))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func destinationRow(_ destination: DestinationGuideItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                destinationThumbnail(destination.thumbnailURL)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(destination.name)
+                        .linkpointFont(.headline)
+                    HStack(spacing: 6) {
+                        Text(destination.category)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        if let traffic = destination.trafficCount {
+                            Label(
+                                L10n.Shell.WorldMap.destinationGuideTraffic.formatted(
+                                    in: locale,
+                                    values: ["count": String(traffic)]
+                                ),
+                                systemImage: "person.2"
+                            )
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Spacer()
+                Text(destination.maturity)
+                    .linkpointFont(.caption2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
+            }
+
+            if !destination.summary.isEmpty {
+                Text(destination.summary)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack {
+                if let parsed = destination.parsedDestination {
+                    TeleportRegionHealthBadge(
+                        health: teleportStore.regionHealth(
+                            forRegion: parsed.region
+                        )
+                    )
+                }
+                Spacer()
+                Button(L10n.Shell.Docked.teleport.key) {
+                    if let parsed = destination.parsedDestination {
+                        navigation.teleportToSlurl(parsed)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(minWidth: 44, minHeight: 44)
+                .disabled(destination.parsedDestination == nil)
+                .accessibilityLabel(
+                    L10n.Shell.Docked.teleportToNameA11y.formatted(
+                        in: locale,
+                        values: ["name": destination.name]
+                    )
+                )
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func destinationThumbnail(_ url: URL?) -> some View {
+        if let url {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case let .success(image):
+                    image
+                        .resizable()
+                        .scaledToFill()
+                case .empty, .failure:
+                    thumbnailPlaceholder
+                @unknown default:
+                    thumbnailPlaceholder
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .accessibilityHidden(true)
+        } else {
+            thumbnailPlaceholder
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var thumbnailPlaceholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(.quaternary)
+            Image(systemName: "sparkles")
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @MainActor
+    private func loadDestinations(forceRefresh: Bool) async {
+        guard isSupported else {
+            loadedDestinations = []
+            isOfflineFallback = false
+            isLoading = false
+            hasLoadedOnce = true
+            return
+        }
+        if !forceRefresh {
+            isLoading = true
+        }
+        let result = await service.fetchDestinations(
+            forGridKey: gridKey,
+            customCatalog: customCatalog,
+            forceRefresh: forceRefresh
+        )
+        guard !Task.isCancelled else { return }
+        loadedDestinations = result.items
+        isOfflineFallback = result.isOfflineFallback
+        if selectedCategory != "All",
+           !result.categories.contains(selectedCategory) {
+            selectedCategory = "All"
+        }
+        isLoading = false
+        hasLoadedOnce = true
     }
 
     @ViewBuilder

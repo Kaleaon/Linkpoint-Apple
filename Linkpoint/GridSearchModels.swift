@@ -661,13 +661,15 @@ public enum DirectoryWireCodec {
 // MARK: - Grid-Aware Destination Guide Catalog
 
 /// A curated destination entry surfaced in `MapTabView`'s Destination Guide.
-public struct DestinationGuideItem: Equatable, Identifiable {
+public struct DestinationGuideItem: Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var category: String
     public var summary: String
     public var slurl: String
     public var maturity: String
+    public var thumbnailURL: URL?
+    public var trafficCount: Int?
 
     public init(
         id: String,
@@ -675,7 +677,9 @@ public struct DestinationGuideItem: Equatable, Identifiable {
         category: String,
         summary: String,
         slurl: String,
-        maturity: String = "General"
+        maturity: String = "General",
+        thumbnailURL: URL? = nil,
+        trafficCount: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -683,6 +687,8 @@ public struct DestinationGuideItem: Equatable, Identifiable {
         self.summary = summary
         self.slurl = slurl
         self.maturity = maturity
+        self.thumbnailURL = thumbnailURL
+        self.trafficCount = trafficCount
     }
 
     var parsedDestination: SlurlDestination? {
@@ -727,16 +733,48 @@ public enum DestinationGuideCatalog {
         forGridKey gridKey: String?,
         customCatalog: [DestinationGuideItem] = []
     ) -> [String] {
+        categories(in: destinations(forGridKey: gridKey, customCatalog: customCatalog))
+    }
+
+    /// Returns ordered, deduplicated category titles present in `items`.
+    public static func categories(in items: [DestinationGuideItem]) -> [String] {
         var seen: Set<String> = []
         var ordered: [String] = []
-        for item in destinations(forGridKey: gridKey, customCatalog: customCatalog)
-            where seen.insert(item.category).inserted {
+        for item in items where seen.insert(item.category).inserted {
             ordered.append(item.category)
         }
         return ordered
     }
 
-    private static let secondLifeCuratedDestinations: [DestinationGuideItem] = [
+    /// Filters `items` by optional category (ignoring `"All"` or `nil`) and
+    /// case-insensitive substring `query` matching `name`, `category`, or `summary`.
+    public static func filter(
+        _ items: [DestinationGuideItem],
+        category: String? = nil,
+        query: String = ""
+    ) -> [DestinationGuideItem] {
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeCategory: String? = {
+            guard let category, !category.isEmpty, category != "All" else {
+                return nil
+            }
+            return category
+        }()
+        return items.filter { item in
+            if let activeCategory, item.category != activeCategory {
+                return false
+            }
+            guard !trimmedQuery.isEmpty else {
+                return true
+            }
+            return item.name.localizedCaseInsensitiveContains(trimmedQuery)
+                || item.category.localizedCaseInsensitiveContains(trimmedQuery)
+                || item.summary.localizedCaseInsensitiveContains(trimmedQuery)
+        }
+    }
+
+    /// Offline fallback catalog for Second Life grids (`agni` and `aditi`).
+    public static let secondLifeCuratedDestinations: [DestinationGuideItem] = [
         DestinationGuideItem(
             id: "sl-welcome-hub",
             name: "Second Life Welcome Hub",

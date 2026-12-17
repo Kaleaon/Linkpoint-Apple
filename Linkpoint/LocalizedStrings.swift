@@ -2626,6 +2626,11 @@ extension LocalizedStrings.Shell {
         public static let createdLandmark = L10nKey(rawValue: "shell.world_map.created_landmark")
         public static let currentLocation = L10nKey(rawValue: "shell.world_map.current_location")
         public static let descriptionOptional = L10nKey(rawValue: "shell.world_map.description_optional")
+        public static let destinationGuideLoading = L10nKey(rawValue: "shell.world_map.destination_guide_loading")
+        public static let destinationGuideNoMatches = L10nKey(rawValue: "shell.world_map.destination_guide_no_matches")
+        public static let destinationGuideOfflineBanner = L10nKey(rawValue: "shell.world_map.destination_guide_offline_banner")
+        public static let destinationGuideSearchPlaceholder = L10nKey(rawValue: "shell.world_map.destination_guide_search_placeholder")
+        public static let destinationGuideTraffic = L10nKey(rawValue: "shell.world_map.destination_guide_traffic")
         public static let destinationGuideUnavailableDetail = L10nKey(rawValue: "shell.world_map.destination_guide_unavailable_detail")
         public static let destinationGuideUnavailableTitle = L10nKey(rawValue: "shell.world_map.destination_guide_unavailable_title")
         public static let directory = L10nKey(rawValue: "shell.world_map.directory")
@@ -2664,7 +2669,7 @@ extension LocalizedStrings.Shell {
         public static let visitedLocations = L10nKey(rawValue: "shell.world_map.visited_locations")
         public static let zoomInA11y = L10nKey(rawValue: "shell.world_map.zoom_in_a11y")
         public static let zoomOutA11y = L10nKey(rawValue: "shell.world_map.zoom_out_a11y")
-        public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
+        public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideLoading, destinationGuideNoMatches, destinationGuideOfflineBanner, destinationGuideSearchPlaceholder, destinationGuideTraffic, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
     }
 
     public enum Ui {
