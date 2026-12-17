@@ -153876,6 +153876,219 @@
         }
       }
     },
+    "shell.login.biometric_unlock_cancelled": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إلغاء فتح القفل. حاول مرة أخرى أو أدخل كلمة المرور يدويًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperren abgebrochen. Versuchen Sie es erneut oder geben Sie Ihr Passwort manuell ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock cancelled. Try again or enter your password manually."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloqueo cancelado. Inténtalo de nuevo o introduce tu contraseña manualmente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouillage annulé. Réessayez ou saisissez votre mot de passe manuellement."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocco annullato. Riprova o inserisci manualmente la password."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ロック解除がキャンセルされました。もう一度試すか、パスワードを手動で入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠금 해제가 취소되었습니다. 다시 시도하거나 비밀번호를 직접 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloqueio cancelado. Tente novamente ou digite sua senha manualmente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разблокировка отменена. Попробуйте ещё раз или введите пароль вручную."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消解锁。请重试或手动输入密码。"
+          }
+        }
+      }
+    },
+    "shell.login.biometric_unlock_failed": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذر فتح قفل كلمة المرور المحفوظة. حاول مرة أخرى أو أدخل كلمة المرور يدويًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das gespeicherte Passwort konnte nicht entsperrt werden. Versuchen Sie es erneut oder geben Sie Ihr Passwort manuell ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not unlock your saved password. Try again or enter your password manually."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo desbloquear tu contraseña guardada. Inténtalo de nuevo o introduce tu contraseña manualmente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de déverrouiller votre mot de passe enregistré. Réessayez ou saisissez votre mot de passe manuellement."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile sbloccare la password salvata. Riprova o inserisci manualmente la password."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存されたパスワードのロックを解除できませんでした。もう一度試すか、パスワードを手動で入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 비밀번호의 잠금을 해제할 수 없습니다. 다시 시도하거나 비밀번호를 직접 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível desbloquear sua senha salva. Tente novamente ou digite sua senha manualmente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разблокировать сохранённый пароль. Попробуйте ещё раз или введите пароль вручную."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解锁已保存的密码。请重试或手动输入密码。"
+          }
+        }
+      }
+    },
+    "shell.login.biometric_unlock_not_found": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم العثور على كلمة مرور محفوظة على هذا الجهاز. أدخل كلمة المرور يدويًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät wurde kein gespeichertes Passwort gefunden. Geben Sie Ihr Passwort manuell ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No saved password was found on this device. Enter your password manually."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró ninguna contraseña guardada en este dispositivo. Introduce tu contraseña manualmente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun mot de passe enregistré n'a été trouvé sur cet appareil. Saisissez votre mot de passe manuellement."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna password salvata trovata su questo dispositivo. Inserisci manualmente la password."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスに保存されたパスワードが見つかりませんでした。パスワードを手動で入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기에서 저장된 비밀번호를 찾을 수 없습니다. 비밀번호를 직접 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma senha salva foi encontrada neste dispositivo. Digite sua senha manualmente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённый пароль на этом устройстве не найден. Введите пароль вручную."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备上未找到已保存的密码。请手动输入密码。"
+          }
+        }
+      }
+    },
     "shell.login.biometric_unlock_reason": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -153943,6 +154156,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "解锁 {name} 的已保存密码"
+          }
+        }
+      }
+    },
+    "shell.login.biometric_unlock_unavailable": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فتح القفل البيومتري غير متوفر على هذا الجهاز. أدخل كلمة المرور يدويًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometrisches Entsperren ist auf diesem Gerät nicht verfügbar. Geben Sie Ihr Passwort manuell ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometric unlock is unavailable on this device. Enter your password manually."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El desbloqueo biométrico no está disponible en este dispositivo. Introduce tu contraseña manualmente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le déverrouillage biométrique n'est pas disponible sur cet appareil. Saisissez votre mot de passe manuellement."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo sblocco biometrico non è disponibile su questo dispositivo. Inserisci manualmente la password."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスでは生体認証によるロック解除を利用できません。パスワードを手動で入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기에서는 생체 인증 잠금 해제를 사용할 수 없습니다. 비밀번호를 직접 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O desbloqueio biométrico não está disponível neste dispositivo. Digite sua senha manualmente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Биометрическая разблокировка недоступна на этом устройстве. Введите пароль вручную."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备无法使用生物识别解锁。请手动输入密码。"
           }
         }
       }
