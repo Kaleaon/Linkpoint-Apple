@@ -392,29 +392,29 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             "appetize.yml must not call redundant fetch-filament-ios.sh"
         )
 
-        let retiredFetchScripts = [
-            "fetch-filament-ios.sh",
-            "fetch-filament-ios-xcframeworks.sh",
-        ]
-        for script in retiredFetchScripts {
-            XCTAssertFalse(
-                fm.fileExists(atPath: root.appendingPathComponent("scripts/\(script)").path),
-                "Obsolete Filament fetch script \(script) must be removed"
-            )
-        }
-
         let releaseWorkflow = try String(
             contentsOf: root.appendingPathComponent(".github/workflows/release.yml"),
             encoding: .utf8
         )
         XCTAssertFalse(
             releaseWorkflow.contains("fetch-filament-ios-xcframeworks.sh"),
-            "release.yml must not call obsolete fetch-filament-ios-xcframeworks.sh"
+            "release.yml must not call redundant fetch-filament-ios-xcframeworks.sh"
         )
         XCTAssertFalse(
             releaseWorkflow.contains("fetch-filament-ios.sh"),
-            "release.yml must not call obsolete fetch-filament-ios.sh"
+            "release.yml must not call redundant fetch-filament-ios.sh"
         )
+
+        let retiredFilamentScripts = [
+            "scripts/fetch-filament-ios-xcframeworks.sh",
+            "scripts/fetch-filament-ios.sh",
+        ]
+        for script in retiredFilamentScripts {
+            XCTAssertFalse(
+                fm.fileExists(atPath: root.appendingPathComponent(script).path),
+                "Retired Filament fetch script \(script) must be removed"
+            )
+        }
     }
 
     func testWorldToolsAndModerationPanelsMountDedicatedViews() throws {
@@ -561,5 +561,149 @@ final class DockedPanelWiringAuditTests: XCTestCase {
         XCTAssertTrue(cameraSource.contains("var embeddedInNavigationStack: Bool = false"))
         XCTAssertTrue(directorSource.contains("var embeddedInNavigationStack: Bool = false"))
         XCTAssertTrue(macroSource.contains("var embeddedInNavigationStack: Bool = false"))
+    }
+
+    func testPresentationChromeRespectsSheetContextInSettingsAndVoice() throws {
+        // Verify SheetChromeModifier.shouldShowDismissButton for docked vs modal contexts.
+        XCTAssertFalse(SheetChromeModifier.shouldShowDismissButton(
+            override: nil,
+            environment: .dockedPanel
+        ))
+        XCTAssertTrue(SheetChromeModifier.shouldShowDismissButton(
+            override: nil,
+            environment: .modalSheet
+        ))
+        XCTAssertFalse(SheetChromeModifier.shouldShowDismissButton(
+            override: .dockedPanel,
+            environment: .modalSheet
+        ))
+        XCTAssertTrue(SheetChromeModifier.shouldShowDismissButton(
+            override: .modalSheet,
+            environment: .dockedPanel
+        ))
+
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let settingsStart = try XCTUnwrap(
+            appSource.range(of: "struct UnifiedSettingsHubView: View"),
+            "UnifiedSettingsHubView not found in LinkpointApp.swift"
+        )
+        let settingsTail = appSource[settingsStart.lowerBound...]
+        let settingsEnd = try XCTUnwrap(
+            settingsTail.range(of: "private func consumeScrollTargetIfNeeded"),
+            "UnifiedSettingsHubView body end not found in LinkpointApp.swift"
+        )
+        let settingsSection = String(settingsTail[..<settingsEnd.lowerBound])
+        XCTAssertTrue(
+            settingsSection.contains("@Environment(\\.linkpointSheetPresentationContext)"),
+            "UnifiedSettingsHubView must read linkpointSheetPresentationContext"
+        )
+        XCTAssertTrue(
+            settingsSection.contains("SheetChromeModifier.shouldShowDismissButton("),
+            "UnifiedSettingsHubView must gate its Done button via SheetChromeModifier.shouldShowDismissButton"
+        )
+        XCTAssertTrue(
+            settingsSection.contains("settings_hub_done_button"),
+            "UnifiedSettingsHubView must preserve the settings_hub_done_button accessibility identifier"
+        )
+
+        let voiceSource = try readLinkpointFile("VoiceMixerView.swift")
+        XCTAssertTrue(
+            voiceSource.contains("@Environment(\\.linkpointSheetPresentationContext)"),
+            "VoiceMixerView must read linkpointSheetPresentationContext"
+        )
+        XCTAssertTrue(
+            voiceSource.contains("SheetChromeModifier.shouldShowDismissButton("),
+            "VoiceMixerView must gate its Done button via SheetChromeModifier.shouldShowDismissButton"
+        )
+    }
+
+    func testMacOSVoiceModalRoutingHasNoEmptyViewFallback() throws {
+        let appSource = try readLinkpointFile("LinkpointApp.swift")
+        let voiceStart = try XCTUnwrap(
+            appSource.range(of: "case .voiceControls(let plan):"),
+            "SessionShellContainer.modalView(for: .voiceControls) not found in LinkpointApp.swift"
+        )
+        let voiceTail = appSource[voiceStart.lowerBound...]
+        let voiceEnd = try XCTUnwrap(
+            voiceTail.range(of: "case .tool(let tool):"),
+            "End of .voiceControls branch not found in LinkpointApp.swift"
+        )
+        let voiceBranch = String(voiceTail[..<voiceEnd.lowerBound])
+
+        XCTAssertTrue(
+            voiceBranch.contains("VoiceMixerView()"),
+            ".voiceControls must render VoiceMixerView()"
+        )
+        XCTAssertTrue(
+            voiceBranch.contains(".accessibilityIdentifier(plan.sheetIdentifier)"),
+            ".voiceControls must preserve plan.sheetIdentifier on all platforms"
+        )
+        XCTAssertFalse(
+            voiceBranch.contains("EmptyView()"),
+            ".voiceControls must not fall back to EmptyView() on macOS"
+        )
+
+        let mixerRange = try XCTUnwrap(voiceBranch.range(of: "VoiceMixerView()"))
+        let uiKitGuardRange = try XCTUnwrap(voiceBranch.range(of: "#if canImport(UIKit)"))
+        XCTAssertLessThan(
+            mixerRange.lowerBound,
+            uiKitGuardRange.lowerBound,
+            "VoiceMixerView() must be mounted outside #if canImport(UIKit) so macOS renders live voice controls"
+        )
+    }
+
+    func testPlatformSystemSettingsRoutingForNotificationsAndConnection() throws {
+        let bridgeSource = try readLinkpointFile("PlatformBridge.swift")
+        XCTAssertTrue(
+            bridgeSource.contains("static func openNotificationSettings()"),
+            "PlatformBridge must define openNotificationSettings()"
+        )
+        XCTAssertTrue(
+            bridgeSource.contains("UIApplication.openNotificationSettingsURLString"),
+            "PlatformBridge.openNotificationSettings() must open iOS notification settings on UIKit"
+        )
+        XCTAssertTrue(
+            bridgeSource.contains("x-apple.systempreferences:com.apple.Notifications-Settings.extension"),
+            "PlatformBridge.openNotificationSettings() must open macOS System Settings Notifications on AppKit"
+        )
+
+        let bgSource = try readLinkpointFile("BackgroundSessionSettingsView.swift")
+        let notifStart = try XCTUnwrap(
+            bgSource.range(of: "struct NotificationsSettingsView: View"),
+            "NotificationsSettingsView not found in BackgroundSessionSettingsView.swift"
+        )
+        let connStart = try XCTUnwrap(
+            bgSource.range(of: "struct ConnectionBackgroundSettingsView: View"),
+            "ConnectionBackgroundSettingsView not found in BackgroundSessionSettingsView.swift"
+        )
+        let notifSection = String(bgSource[notifStart.lowerBound ..< connStart.lowerBound])
+        let connSection = String(bgSource[connStart.lowerBound...])
+
+        XCTAssertTrue(
+            notifSection.contains("PlatformBridge.openNotificationSettings()"),
+            "NotificationsSettingsView must delegate to PlatformBridge.openNotificationSettings()"
+        )
+        XCTAssertTrue(
+            notifSection.contains("#if os(macOS)"),
+            "NotificationsSettingsView must provide macOS-appropriate copy"
+        )
+        XCTAssertTrue(
+            notifSection.contains("NotificationsConnectionSettingsPolicy.systemNotificationSettingsIdentifier"),
+            "NotificationsSettingsView must preserve systemNotificationSettingsIdentifier"
+        )
+
+        XCTAssertTrue(
+            connSection.contains("#if os(iOS)"),
+            "ConnectionBackgroundSettingsView must gate iOS-only background power status behind #if os(iOS)"
+        )
+        let iosGuardRange = try XCTUnwrap(connSection.range(of: "dataSaverSection"))
+        let postDataSaver = String(connSection[iosGuardRange.upperBound...])
+        let powerGuardRange = try XCTUnwrap(postDataSaver.range(of: "#if os(iOS)"))
+        let powerButtonRange = try XCTUnwrap(postDataSaver.range(of: "L10n.Shell.Notifications.iosBackgroundPowerStatus.key"))
+        XCTAssertLessThan(
+            powerGuardRange.lowerBound,
+            powerButtonRange.lowerBound,
+            "iOS Background Power Status button must be gated behind #if os(iOS)"
+        )
     }
 }

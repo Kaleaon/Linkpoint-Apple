@@ -333,20 +333,34 @@ final class InventoryVerbsWiringTests: XCTestCase {
         )
         let store = makeBoundStore(itemsByFolder: [notecardsFolderId: [note]])
 
-        store.onSaveNotecardText = { itemId, body in
+        let editContext = NotecardEmbeddedItemsPolicy.EditContext(
+            itemId: noteId.uuidString,
+            parsed: NotecardParser.ParsedNotecard(bodyText: "")
+        )
+
+        store.onSaveNotecardText = { itemId, body, embeddedItemsBlock in
             XCTAssertEqual(itemId, noteId)
             XCTAssertEqual(body, "Updated body")
+            XCTAssertNil(embeddedItemsBlock)
             return updatedAssetId
         }
 
-        try await store.saveNotecardText(item: note, body: "Updated body")
+        try await store.saveNotecardText(
+            item: note,
+            body: "Updated body",
+            editContext: editContext
+        )
         let refreshed = store.inventorySnapshot.items[notecardsFolderId]?.first(where: { $0.id == noteId })
         XCTAssertEqual(refreshed?.assetId, updatedAssetId)
 
         // Error propagation when handler throws.
-        store.onSaveNotecardText = { _, _ in throw InventoryBridgeError.notecardFetchFailed(500) }
+        store.onSaveNotecardText = { _, _, _ in throw InventoryBridgeError.notecardFetchFailed(500) }
         do {
-            try await store.saveNotecardText(item: note, body: "Failing save")
+            try await store.saveNotecardText(
+                item: note,
+                body: "Failing save",
+                editContext: editContext
+            )
             XCTFail("Expected notecard save error to propagate")
         } catch let error as InventoryBridgeError {
             if case .notecardFetchFailed(500) = error {

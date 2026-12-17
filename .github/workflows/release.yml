@@ -152,6 +152,14 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Verify checked-in Filament XCFramework
+        working-directory: Linkpoint-Apple
+        run: |
+          if [ ! -d "Linkpoint/Frameworks/Filament.xcframework" ]; then
+            echo "::error::Checked-in Linkpoint/Frameworks/Filament.xcframework is missing" >&2
+            exit 1
+          fi
+
       - name: Build dual-slice linkpoint_base XCFramework (ios-arm64 + ios-arm64-simulator)
         working-directory: Linkpoint-Apple
         run: sh scripts/build-linkpoint-base-xcframework.sh --with-device ../linkpoint-base
