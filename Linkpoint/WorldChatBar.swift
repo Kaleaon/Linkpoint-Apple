@@ -118,7 +118,7 @@
                         .stroke(border.color, lineWidth: border.width)
                 )
                 .shadow(
-                    color: elevation > 0 ? Color.black.opacity(0.2) : .clear,
+                    color: elevation > 0 ? scheme.scrim.color.opacity(0.2) : .clear,
                     radius: elevation,
                     y: elevation > 0 ? 2 : 0
                 )

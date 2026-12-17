@@ -32,22 +32,13 @@ struct DeveloperSettingsView: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                formContent
-            } else {
-                NavigationStack {
-                    formContent
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(L10n.Shell.Common.done.key) { dismiss() }
-                                    .frame(minHeight: 44)
-                            }
-                        }
-                }
-            }
-        }
-        .accessibilityIdentifier("developer_settings_view")
+        formContent
+            .linkpointSheetChrome(
+                title: MoreScreen.developerSettings.label,
+                dismissLabel: L10n.Shell.Common.done,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
+            .accessibilityIdentifier("developer_settings_view")
     }
 
     private var formContent: some View {
@@ -112,7 +103,5 @@ struct DeveloperSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(MoreScreen.developerSettings.label)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

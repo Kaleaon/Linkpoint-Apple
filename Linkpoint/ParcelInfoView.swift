@@ -127,344 +127,349 @@ struct ParcelInfoView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if controlState.bannerVisible {
-                    Section {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "lock.fill")
+        List {
+            if controlState.bannerVisible {
+                Section {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(LocalizedStringKey("parcel.read_only_mode"))
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                            Text(ParcelAdminGatingPolicy.readOnlyNotice)
+                                .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier(ParcelAdminGatingPolicy.readOnlyBannerAccessibilityId)
+                }
+            }
+
+            if let editDraft, editDraft.serverChangedWhileDirty {
+                Section {
+                    Text(L10n.Parcel.editServerChanged.key)
+                        .linkpointFont(.footnote)
+                    Button(L10n.Parcel.editKeepMyEdits.key) {
+                        var draft = editDraft
+                        draft.keepLocalEdits()
+                        self.editDraft = draft
+                    }
+                    .frame(minHeight: 44)
+                    Button(L10n.Parcel.editReloadServerValues.key) {
+                        var draft = editDraft
+                        draft.reloadServerValues()
+                        self.editDraft = draft
+                        applyEditDraftToFields()
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+
+            if let editDraft, editDraft.pendingParcelSwitch != nil {
+                Section {
+                    Text(L10n.Parcel.editUnsavedEdits.key)
+                        .linkpointFont(.footnote)
+                    Button(L10n.Parcel.editDiscardAndLoadNewParcel.key, role: .destructive) {
+                        var draft = editDraft
+                        draft.discardAndLoadPendingParcel()
+                        self.editDraft = draft
+                        loadedParcelLocalId = draft.localId
+                        applyEditDraftToFields()
+                    }
+                    .frame(minHeight: 44)
+                    Button(L10n.Parcel.editKeepEditing.key) {
+                        var draft = editDraft
+                        draft.keepEditingAfterParcelSwitch()
+                        self.editDraft = draft
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+
+            if let parcel {
+                Section {
+                    if canEditIdentity {
+                        AccessibleLabeledTextField(
+                            "Parcel Name",
+                            text: $draftName,
+                            accessibilityIdentifier: "parcel_name_input"
+                        )
+                        AccessibleLabeledTextField(
+                            "Description",
+                            text: $draftDescription,
+                            axis: .vertical,
+                            accessibilityIdentifier: "parcel_description_input"
+                        )
+                        .lineLimit(2 ... 5)
+                    } else {
+                        infoRow("Parcel", value: parcel.displayName)
+                        if !parcel.descriptionText.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(LocalizedStringKey("parcel.read_only_mode"))
-                                    .linkpointFont(.subheadline)
-                                    .fontWeight(.semibold)
-                                Text(ParcelAdminGatingPolicy.readOnlyNotice)
-                                    .linkpointFont(.footnote)
+                                Text(L10n.Parcel.description.key)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
+                                Text(parcel.descriptionText)
+                                    .linkpointFont(.body)
+                                    .textSelection(.enabled)
                             }
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier(ParcelAdminGatingPolicy.readOnlyBannerAccessibilityId)
-                    }
-                }
-
-                if let editDraft, editDraft.serverChangedWhileDirty {
-                    Section {
-                        Text(L10n.Parcel.editServerChanged.key)
-                            .linkpointFont(.footnote)
-                        Button(L10n.Parcel.editKeepMyEdits.key) {
-                            var draft = editDraft
-                            draft.keepLocalEdits()
-                            self.editDraft = draft
-                        }
-                        .frame(minHeight: 44)
-                        Button(L10n.Parcel.editReloadServerValues.key) {
-                            var draft = editDraft
-                            draft.reloadServerValues()
-                            self.editDraft = draft
-                            applyEditDraftToFields()
-                        }
-                        .frame(minHeight: 44)
-                    }
-                }
-
-                if let editDraft, editDraft.pendingParcelSwitch != nil {
-                    Section {
-                        Text(L10n.Parcel.editUnsavedEdits.key)
-                            .linkpointFont(.footnote)
-                        Button(L10n.Parcel.editDiscardAndLoadNewParcel.key, role: .destructive) {
-                            var draft = editDraft
-                            draft.discardAndLoadPendingParcel()
-                            self.editDraft = draft
-                            loadedParcelLocalId = draft.localId
-                            applyEditDraftToFields()
-                        }
-                        .frame(minHeight: 44)
-                        Button(L10n.Parcel.editKeepEditing.key) {
-                            var draft = editDraft
-                            draft.keepEditingAfterParcelSwitch()
-                            self.editDraft = draft
-                        }
-                        .frame(minHeight: 44)
-                    }
-                }
-
-                if let parcel {
-                    Section {
-                        if canEditIdentity {
-                            AccessibleLabeledTextField(
-                                "Parcel Name",
-                                text: $draftName,
-                                accessibilityIdentifier: "parcel_name_input"
-                            )
-                            AccessibleLabeledTextField(
-                                "Description",
-                                text: $draftDescription,
-                                axis: .vertical,
-                                accessibilityIdentifier: "parcel_description_input"
-                            )
-                            .lineLimit(2 ... 5)
-                        } else {
-                            infoRow("Parcel", value: parcel.displayName)
-                            if !parcel.descriptionText.isEmpty {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(L10n.Parcel.description.key)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Text(parcel.descriptionText)
-                                        .linkpointFont(.body)
-                                        .textSelection(.enabled)
-                                }
-                                .padding(.vertical, 4)
-                            }
-                        }
-                        if let regionName, !regionName.isEmpty {
-                            infoRow("Region", value: regionName)
-                        }
-                        infoRow("Local ID", value: "\(parcel.localId)")
-                        if let area = parcel.area {
-                            infoRow("Area", value: "\(area) m\u{00B2}")
-                        }
-                        if let total = parcel.totalPrims, let max = parcel.maxPrims {
-                            infoRow("Land Impact", value: "\(total) / \(max)")
-                        } else if let max = parcel.maxPrims {
-                            infoRow("Max Land Impact", value: "\(max)")
-                        }
-                    } header: {
-                        Text(LocalizedStringKey("docked.parcel_details"))
-                            .accessibilityAddTraits(.isHeader)
-                    }
-
-                    Section {
-                        infoRow("Access", value: authorityLabel)
-                        infoRow("Owner", value: parcel.ownerId?.uuidString ?? "Public / Unowned")
-                        infoRow("Group Owned", value: parcel.isGroupOwned ? "Yes" : "No")
-                        if let groupId = parcel.groupId {
-                            infoRow("Group ID", value: groupId.uuidString)
-                        }
-                        if let salePrice = parcel.salePrice, salePrice > 0 {
-                            infoRow("For Sale", value: "L$ \(salePrice)")
-                        }
-                    } header: {
-                        Text(LocalizedStringKey("parcel.section.ownership"))
-                            .accessibilityAddTraits(.isHeader)
-                    }
-
-                    if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
-                        Section {
-                            if canEditMedia {
-                                AccessibleLabeledTextField(
-                                    "Audio Stream URL",
-                                    text: $draftMusicUrl,
-                                    accessibilityIdentifier: "parcel_music_url_input"
-                                )
-                                .textInputAutocapitalization(.never)
-                                .disableAutocorrection(true)
-                                AccessibleLabeledTextField(
-                                    "Parcel Media URL",
-                                    text: $draftMediaUrl,
-                                    accessibilityIdentifier: "parcel_media_url_input"
-                                )
-                                .textInputAutocapitalization(.never)
-                                .disableAutocorrection(true)
-                            }
-                            if let musicUrl = parcel.musicUrl {
-                                parcelAudioStreamSection(musicUrl: musicUrl)
-                                parcelStreamCoordinatorControlsSection()
-                            }
-                            if let mediaUrl = parcel.mediaUrl {
-                                parcelMediaHandoffSection(mediaUrl: mediaUrl)
-                            }
-                        } header: {
-                            Text(LocalizedStringKey("parcel.section.media_audio"))
-                                .accessibilityAddTraits(.isHeader)
+                            .padding(.vertical, 4)
                         }
                     }
-
-                    if canEditFlags {
-                        Section {
-                            flagToggleRow(title: "Allow Fly", bit: 1 << 0, id: "parcel_flag_fly")
-                            flagToggleRow(title: "Allow Scripts", bit: 1 << 1, id: "parcel_flag_scripts")
-                            flagToggleRow(title: "Allow Landmark", bit: 1 << 3, id: "parcel_flag_landmark")
-                            flagToggleRow(title: "Allow Create Objects", bit: 1 << 6, id: "parcel_flag_create")
-                            flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
-                            flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
-                        } header: {
-                            Text(L10n.Parcel.sectionFlags.key)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                    } else if !parcel.flagLabels.isEmpty {
-                        Section {
-                            ForEach(parcel.flagLabels, id: \.self) { label in
-                                HStack {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
-                                    Text(label)
-                                }
-                                .frame(minHeight: 44)
-                            }
-                        } header: {
-                            Text(LocalizedStringKey("parcel.section.flags"))
-                                .accessibilityAddTraits(.isHeader)
-                        }
+                    if let regionName, !regionName.isEmpty {
+                        infoRow("Region", value: regionName)
                     }
-                } else {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(ParcelAdminGatingPolicy.waitingMessage)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.secondary)
-                            if let regionName, !regionName.isEmpty {
-                                Text(AppLocalization.string("parcel.current_region_value", locale: locale, placeholders: ["region": regionName]))
-                                    .linkpointFont(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 8)
-                        .accessibilityIdentifier("parcel_waiting_message")
-                    } header: {
-                        Text(LocalizedStringKey("docked.parcel_details"))
-                            .accessibilityAddTraits(.isHeader)
+                    infoRow("Local ID", value: "\(parcel.localId)")
+                    if let area = parcel.area {
+                        infoRow("Area", value: "\(area) m\u{00B2}")
                     }
+                    if let total = parcel.totalPrims, let max = parcel.maxPrims {
+                        infoRow("Land Impact", value: "\(total) / \(max)")
+                    } else if let max = parcel.maxPrims {
+                        infoRow("Max Land Impact", value: "\(max)")
+                    }
+                } header: {
+                    Text(LocalizedStringKey("docked.parcel_details"))
+                        .accessibilityAddTraits(.isHeader)
                 }
 
                 Section {
-                    Button {
-                        saveParcelSettings()
-                    } label: {
-                        Label(
-                            saving ? ParcelAdminGatingPolicy.savingMessage
-                                : (canSaveProperties ? "Save Parcel Settings" : "Save Parcel Settings (Read-Only)"),
-                            systemImage: "square.and.arrow.down"
-                        )
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    infoRow("Access", value: authorityLabel)
+                    infoRow("Owner", value: parcel.ownerId?.uuidString ?? "Public / Unowned")
+                    infoRow("Group Owned", value: parcel.isGroupOwned ? "Yes" : "No")
+                    if let groupId = parcel.groupId {
+                        infoRow("Group ID", value: groupId.uuidString)
                     }
-                    .disabled(!canSaveProperties)
-                    .accessibilityIdentifier("parcel_save_button")
-
-                    Button {
-                        showingAccessSheet = true
-                    } label: {
-                        Label(
-                            canManageAccessLists ? "Manage Access & Ban Lists" : "Manage Access & Ban Lists (Read-Only)",
-                            systemImage: "person.2.slash"
-                        )
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    if let salePrice = parcel.salePrice, salePrice > 0 {
+                        infoRow("For Sale", value: "L$ \(salePrice)")
                     }
-                    .disabled(!canManageAccessLists)
-                    .accessibilityIdentifier("parcel_access_button")
-
-                    Button(role: .destructive) {
-                        pendingReturnKind = .others
-                    } label: {
-                        Label(
-                            canReturnOthers ? "Return Others' Objects" : "Return Others' Objects (Read-Only)",
-                            systemImage: "arrow.uturn.backward.circle"
-                        )
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .disabled(!canReturnOthers)
-                    .accessibilityIdentifier("parcel_return_others_button")
-
-                    Button(role: .destructive) {
-                        pendingReturnKind = .group
-                    } label: {
-                        Label(
-                            canReturnGroup ? "Return Group Objects" : "Return Group Objects (Read-Only)",
-                            systemImage: "person.3.sequence"
-                        )
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .disabled(!canReturnGroup)
-                    .accessibilityIdentifier("parcel_return_group_button")
                 } header: {
-                    Text(LocalizedStringKey("parcel.section.administration"))
+                    Text(LocalizedStringKey("parcel.section.ownership"))
                         .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(capabilities.supportsSlice2AnyParcelMutation
-                        ? "Each administrative action is gated by your parcel ownership and group power bits."
-                        : AppLocalization.string("parcel.read_only_note", locale: locale))
-                        .linkpointFont(.footnote)
                 }
 
-                if let statusMessage {
+                if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
                     Section {
-                        Text(statusMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(statusMessage)
+                        if canEditMedia {
+                            AccessibleLabeledTextField(
+                                "Audio Stream URL",
+                                text: $draftMusicUrl,
+                                accessibilityIdentifier: "parcel_music_url_input"
+                            )
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                            AccessibleLabeledTextField(
+                                "Parcel Media URL",
+                                text: $draftMediaUrl,
+                                accessibilityIdentifier: "parcel_media_url_input"
+                            )
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                        }
+                        if let musicUrl = parcel.musicUrl {
+                            parcelAudioStreamSection(musicUrl: musicUrl)
+                            parcelStreamCoordinatorControlsSection()
+                        }
+                        if let mediaUrl = parcel.mediaUrl {
+                            parcelMediaHandoffSection(mediaUrl: mediaUrl)
+                        }
+                    } header: {
+                        Text(LocalizedStringKey("parcel.section.media_audio"))
+                            .accessibilityAddTraits(.isHeader)
                     }
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(
-                MoreScreen.parcel.localizedLabel(
-                    in: locale,
-                    parcelMutationAvailable: teleportStore.supportsParcelMutation
-                )
-            )
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                        .frame(minHeight: 44)
+
+                if canEditFlags {
+                    Section {
+                        flagToggleRow(title: "Allow Fly", bit: 1 << 0, id: "parcel_flag_fly")
+                        flagToggleRow(title: "Allow Scripts", bit: 1 << 1, id: "parcel_flag_scripts")
+                        flagToggleRow(title: "Allow Landmark", bit: 1 << 3, id: "parcel_flag_landmark")
+                        flagToggleRow(title: "Allow Create Objects", bit: 1 << 6, id: "parcel_flag_create")
+                        flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
+                        flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
+                    } header: {
+                        Text(L10n.Parcel.sectionFlags.key)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                } else if !parcel.flagLabels.isEmpty {
+                    Section {
+                        ForEach(parcel.flagLabels, id: \.self) { label in
+                            HStack {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                                Text(label)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                    } header: {
+                        Text(LocalizedStringKey("parcel.section.flags"))
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+            } else {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(ParcelAdminGatingPolicy.waitingMessage)
+                            .linkpointFont(.body)
+                            .foregroundStyle(.secondary)
+                        if let regionName, !regionName.isEmpty {
+                            Text(AppLocalization.string("parcel.current_region_value", locale: locale, placeholders: ["region": regionName]))
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("parcel_waiting_message")
+                } header: {
+                    Text(LocalizedStringKey("docked.parcel_details"))
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
-            .onAppear {
-                syncDraftFromParcel(force: true)
-            }
-            .onChange(of: parcel?.localId) { _, _ in
-                syncDraftFromParcel(force: true)
-            }
-            .onChange(of: draftName) { _, value in
-                editDraft?.setName(value)
-            }
-            .onChange(of: draftDescription) { _, value in
-                editDraft?.setDescription(value)
-            }
-            .onChange(of: draftMusicUrl) { _, value in
-                editDraft?.setMusicUrl(value)
-            }
-            .onChange(of: draftMediaUrl) { _, value in
-                editDraft?.setMediaUrl(value)
-            }
-            .onChange(of: draftFlags) { _, value in
-                editDraft?.setFlags(Int64(value))
-            }
-            .interactiveDismissDisabled(
-                editDraft?.interactiveDismissDisabled ?? false
-            )
-            .sheet(isPresented: $showingAccessSheet) {
-                ParcelAccessListSheetView(
-                    canManageAllowed: capabilities.updateParcelAccessList && canPerform(.manageAllowed),
-                    canManageBanned: capabilities.updateParcelAccessList && canPerform(.manageBanned),
-                    adminGroups: adminGroups
-                )
-            }
-            .confirmationDialog(
-                returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
-                isPresented: Binding(
-                    get: { pendingReturnKind != nil },
-                    set: { if !$0 { pendingReturnKind = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: pendingReturnKind
-            ) { kind in
-                Button(returnConfirmSpec(for: kind)?.confirmLabel ?? "Return", role: .destructive) {
-                    executeReturn(kind: kind)
-                    pendingReturnKind = nil
+
+            Section {
+                Button {
+                    saveParcelSettings()
+                } label: {
+                    Label(
+                        saving ? ParcelAdminGatingPolicy.savingMessage
+                            : (canSaveProperties ? "Save Parcel Settings" : "Save Parcel Settings (Read-Only)"),
+                        systemImage: "square.and.arrow.down"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-                Button(L10n.Common.cancel.key, role: .cancel) {
-                    pendingReturnKind = nil
+                .disabled(!canSaveProperties)
+                .accessibilityIdentifier("parcel_save_button")
+
+                Button {
+                    showingAccessSheet = true
+                } label: {
+                    Label(
+                        canManageAccessLists ? "Manage Access & Ban Lists" : "Manage Access & Ban Lists (Read-Only)",
+                        systemImage: "person.2.slash"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
-            } message: { kind in
-                Text(returnConfirmSpec(for: kind)?.message ?? "Return objects from this parcel?")
+                .disabled(!canManageAccessLists)
+                .accessibilityIdentifier("parcel_access_button")
+
+                Button(role: .destructive) {
+                    pendingReturnKind = .others
+                } label: {
+                    Label(
+                        canReturnOthers ? "Return Others' Objects" : "Return Others' Objects (Read-Only)",
+                        systemImage: "arrow.uturn.backward.circle"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!canReturnOthers)
+                .accessibilityIdentifier("parcel_return_others_button")
+
+                Button(role: .destructive) {
+                    pendingReturnKind = .group
+                } label: {
+                    Label(
+                        canReturnGroup ? "Return Group Objects" : "Return Group Objects (Read-Only)",
+                        systemImage: "person.3.sequence"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!canReturnGroup)
+                .accessibilityIdentifier("parcel_return_group_button")
+            } header: {
+                Text(LocalizedStringKey("parcel.section.administration"))
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(capabilities.supportsSlice2AnyParcelMutation
+                    ? "Each administrative action is gated by your parcel ownership and group power bits."
+                    : AppLocalization.string("parcel.read_only_note", locale: locale))
+                    .linkpointFont(.footnote)
+            }
+
+            if let statusMessage {
+                Section {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(statusMessage)
+                }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(
+            MoreScreen.parcel.localizedLabel(
+                in: locale,
+                parcelMutationAvailable: teleportStore.supportsParcelMutation
+            )
+        )
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+        }
+        .onAppear {
+            syncDraftFromParcel(force: true)
+        }
+        .onChange(of: parcel?.localId) { _, _ in
+            syncDraftFromParcel(force: true)
+        }
+        .onChange(of: draftName) { _, value in
+            editDraft?.setName(value)
+        }
+        .onChange(of: draftDescription) { _, value in
+            editDraft?.setDescription(value)
+        }
+        .onChange(of: draftMusicUrl) { _, value in
+            editDraft?.setMusicUrl(value)
+        }
+        .onChange(of: draftMediaUrl) { _, value in
+            editDraft?.setMediaUrl(value)
+        }
+        .onChange(of: draftFlags) { _, value in
+            editDraft?.setFlags(Int64(value))
+        }
+        .interactiveDismissDisabled(
+            editDraft?.interactiveDismissDisabled ?? false
+        )
+        .sheet(isPresented: $showingAccessSheet) {
+            ParcelAccessListSheetView(
+                canManageAllowed: capabilities.updateParcelAccessList && canPerform(.manageAllowed),
+                canManageBanned: capabilities.updateParcelAccessList && canPerform(.manageBanned),
+                adminGroups: adminGroups
+            )
+        }
+        .confirmationDialog(
+            returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
+            isPresented: Binding(
+                get: { pendingReturnKind != nil },
+                set: { if !$0 { pendingReturnKind = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingReturnKind
+        ) { kind in
+            Button(returnConfirmSpec(for: kind)?.confirmLabel ?? "Return", role: .destructive) {
+                executeReturn(kind: kind)
+                pendingReturnKind = nil
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingReturnKind = nil
+            }
+        } message: { kind in
+            Text(returnConfirmSpec(for: kind)?.message ?? "Return objects from this parcel?")
+        }
+        .linkpointSheetChrome(
+            title: MoreScreen.parcel.localizedLabel(
+                in: locale,
+                parcelMutationAvailable: teleportStore.supportsParcelMutation
+            ),
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("parcel_info_view")
         .sheet(item: $activeSafariMediaUrl) { item in
             #if canImport(SafariServices) && canImport(UIKit)
@@ -856,92 +861,92 @@ private struct ParcelAccessListSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Picker(L10n.Shell.Ui.accessList.key, selection: $selectedTab) {
-                        ForEach(AccessTab.allCases, id: \.self) { tab in
-                            Text(tab.rawValue).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: 44)
-                }
-
-                if canEditCurrentTab {
-                    Section {
-                        AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
-                            .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
-                        AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
-                        Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": "\(selectedTab.rawValue)"])) {
-                            addEntry()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .disabled(UUID(uuidString: newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
-                    } header: {
-                        Text(L10n.Parcel.addEntry.key)
-                            .accessibilityAddTraits(.isHeader)
+        List {
+            Section {
+                Picker(L10n.Shell.Ui.accessList.key, selection: $selectedTab) {
+                    ForEach(AccessTab.allCases, id: \.self) { tab in
+                        Text(tab.rawValue).tag(tab)
                     }
                 }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+            }
 
+            if canEditCurrentTab {
                 Section {
-                    if activeEntries.isEmpty {
-                        Text(AppLocalization.string("parcel.no_entries_in_list", locale: locale, placeholders: ["tab": selectedTab.rawValue.lowercased()]))
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(activeEntries) { entry in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.displayName)
-                                        .linkpointFont(.body)
-                                    Text(entry.id.uuidString)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                if canEditCurrentTab {
-                                    Button(L10n.Shell.Common.remove.key, role: .destructive) {
-                                        removeEntry(entry)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .frame(minHeight: 44)
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
+                    AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                    AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
+                    Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": "\(selectedTab.rawValue)"])) {
+                        addEntry()
                     }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(UUID(uuidString: newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
                 } header: {
-                    Text("\(selectedTab.rawValue) (\(activeEntries.count))")
+                    Text(L10n.Parcel.addEntry.key)
                         .accessibilityAddTraits(.isHeader)
                 }
+            }
 
-                if let statusMessage {
-                    Section {
-                        Text(statusMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(statusMessage)
+            Section {
+                if activeEntries.isEmpty {
+                    Text(AppLocalization.string("parcel.no_entries_in_list", locale: locale, placeholders: ["tab": selectedTab.rawValue.lowercased()]))
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(activeEntries) { entry in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.displayName)
+                                    .linkpointFont(.body)
+                                Text(entry.id.uuidString)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            if canEditCurrentTab {
+                                Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                                    removeEntry(entry)
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 44)
+                            }
+                        }
+                        .padding(.vertical, 2)
                     }
                 }
+            } header: {
+                Text("\(selectedTab.rawValue) (\(activeEntries.count))")
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Ui.accessBanLists.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                        .frame(minHeight: 44)
+
+            if let statusMessage {
+                Section {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(statusMessage)
                 }
             }
-            .task {
-                await teleportStore.refreshParcelAccessLists()
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+                    .frame(minHeight: 44)
             }
         }
+        .task {
+            await teleportStore.refreshParcelAccessLists()
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.accessBanLists,
+            showsDismissButton: false
+        )
     }
 
     private func addEntry() {

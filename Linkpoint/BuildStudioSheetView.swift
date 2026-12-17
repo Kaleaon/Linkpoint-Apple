@@ -61,30 +61,31 @@ private struct BuildStudioAssetPickerRequest: Identifiable {
 
 /// Typed error/success status banner for Build Studio.
 struct BuildStudioStatusBanner: View {
+    @Environment(\.linkpointTheme) private var theme
     let status: BuildStudioStatus
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: status.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(status.isError ? Color.red : Color.accentColor)
+                .foregroundStyle(status.isError ? theme.scheme.error.color : Color.accentColor)
                 .accessibilityHidden(true)
 
             Text(status.message)
                 .linkpointFont(.footnote)
-                .foregroundStyle(status.isError ? Color.red : Color.primary)
+                .foregroundStyle(status.isError ? theme.scheme.error.color : Color.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .linkpointPoliteStatus(status.message)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(
-            status.isError ? Color.red.opacity(0.12) : Color.accentColor.opacity(0.14),
+            status.isError ? theme.scheme.error.color.opacity(0.12) : Color.accentColor.opacity(0.14),
             in: RoundedRectangle(cornerRadius: 10)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(
-                    status.isError ? Color.red.opacity(0.35) : Color.accentColor.opacity(0.35),
+                    status.isError ? theme.scheme.error.color.opacity(0.35) : Color.accentColor.opacity(0.35),
                     lineWidth: 1
                 )
         }
@@ -96,6 +97,7 @@ struct BuildStudioStatusBanner: View {
 /// Native SwiftUI Build Studio inspector sheet for Legacy Texture & glTF PBR Material editing.
 struct BuildStudioSheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     let target: BuildStudioTarget
@@ -299,7 +301,7 @@ struct BuildStudioSheetView: View {
         Button(action: action) {
             Text(label)
                 .linkpointFont(.subheadline)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? theme.scheme.onPrimary.color : Color.primary)
                 .padding(.horizontal, 12)
                 .frame(
                     minWidth: minTouchTarget,
@@ -756,7 +758,7 @@ struct BuildStudioSheetView: View {
                 if let slotError = pbrSlotErrors[slot] {
                     Text(slotError)
                         .linkpointFont(.caption)
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(theme.scheme.error.color)
                 }
             }
         }
@@ -885,7 +887,7 @@ struct BuildStudioSheetView: View {
                 if let errorText {
                     Text(errorText)
                         .linkpointFont(.caption)
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(theme.scheme.error.color)
                         .accessibilityIdentifier("\(fieldIdentifier)_error")
                 }
             }

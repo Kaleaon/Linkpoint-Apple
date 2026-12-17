@@ -28,6 +28,7 @@ import SwiftUI
 /// returns the result for feedback/dismiss handling.
 struct ObjectBuySheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     let objectName: String
@@ -63,61 +64,60 @@ struct ObjectBuySheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    header
-                    ledgerCard
-                    contentsSection
-                    deliveryLine
-                    if unaffordable {
-                        insufficientBanner
-                        if let offer = buyLindenOffer,
-                           offer.placement == .objectBuyShortfallCard {
-                            BuyLindenShortfallButton(
-                                offer: offer,
-                                isDisabled: browserTripOutstanding
-                            ) {
-                                launchBuyLinden(offer)
-                            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                ledgerCard
+                contentsSection
+                deliveryLine
+                if unaffordable {
+                    insufficientBanner
+                    if let offer = buyLindenOffer,
+                       offer.placement == .objectBuyShortfallCard {
+                        BuyLindenShortfallButton(
+                            offer: offer,
+                            isDisabled: browserTripOutstanding
+                        ) {
+                            launchBuyLinden(offer)
                         }
                     }
-                    if let feedbackError {
-                        Text(feedbackError)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.red)
-                            .linkpointPoliteStatus(feedbackError)
-                        if let offer = buyLindenOffer,
-                           offer.placement == .objectBuyLateFeedback {
-                            BuyLindenShortfallButton(
-                                offer: offer,
-                                isDisabled: browserTripOutstanding
-                            ) {
-                                launchBuyLinden(offer)
-                            }
-                        }
-                    }
-                    footer
                 }
-                .padding(16)
+                if let feedbackError {
+                    Text(feedbackError)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.red)
+                        .linkpointPoliteStatus(feedbackError)
+                    if let offer = buyLindenOffer,
+                       offer.placement == .objectBuyLateFeedback {
+                        BuyLindenShortfallButton(
+                            offer: offer,
+                            isDisabled: browserTripOutstanding
+                        ) {
+                            launchBuyLinden(offer)
+                        }
+                    }
+                }
+                footer
             }
-            .navigationTitle(objectName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        onDismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .disabled(submitting)
-                    .accessibilityLabel(L10n.Shell.Ui.closePurchasePreview.key)
-                    .accessibilityIdentifier("object_buy_close")
+            .padding(16)
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button {
+                    onDismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .disabled(submitting)
+                .accessibilityLabel(L10n.Shell.Ui.closePurchasePreview.key)
+                .accessibilityIdentifier("object_buy_close")
             }
         }
-        .linkpointScreenSurface()
+        .linkpointSheetChrome(
+            title: objectName,
+            showsDismissButton: false
+        )
         .presentationDetents([.medium, .large])
         .linkpointCommerceConfirmation(
             canDismiss: !submitting,
@@ -176,7 +176,7 @@ struct ObjectBuySheetView: View {
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.priceFormatted(price: price))
                 .linkpointFont(.headline)
-                .foregroundStyle(unaffordable ? Color.red : Color.accentColor)
+                .foregroundStyle(unaffordable ? theme.scheme.error.color : Color.accentColor)
         }
     }
 
@@ -203,7 +203,7 @@ struct ObjectBuySheetView: View {
                     Text(row.formatted)
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
-                        .foregroundStyle(row.isError ? Color.red : Color.primary)
+                        .foregroundStyle(row.isError ? theme.scheme.error.color : Color.primary)
                 }
                 .frame(minHeight: 44)
                 .accessibilityElement(children: .combine)
@@ -309,7 +309,7 @@ struct ObjectBuySheetView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
             .linkpointPoliteStatus(
                 ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance)
             )

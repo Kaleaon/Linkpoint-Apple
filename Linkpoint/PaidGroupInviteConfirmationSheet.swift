@@ -47,76 +47,75 @@ struct PaidGroupInviteConfirmationSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.Shell.Groups.paidInviteHeading.key)
-                        .linkpointFont(.subheadline)
-                        .bold()
-                        .linkpointHeading(.h2)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.Shell.Groups.paidInviteHeading.key)
+                    .linkpointFont(.subheadline)
+                    .bold()
+                    .linkpointHeading(.h2)
 
+                confirmationRow(
+                    label: L10n.Shell.Groups.paidInviteGroupLabel.localized(in: locale),
+                    value: resolvedGroupName
+                )
+                confirmationRow(
+                    label: L10n.Shell.Groups.paidInviteInviterLabel.localized(in: locale),
+                    value: inviterDisplayName
+                )
+                confirmationRow(
+                    label: L10n.Shell.Groups.paidInviteFeeLabel.localized(in: locale),
+                    value: "L$\(fee)",
+                    spokenValue: "\(fee) Linden dollars",
+                    emphasize: true
+                )
+                confirmationRow(
+                    label: L10n.Shell.Groups.paidInviteCurrentBalanceLabel.localized(in: locale),
+                    value: commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —",
+                    spokenValue: commerceInventoryStore.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
+                )
+                confirmationRow(
+                    label: L10n.Shell.Groups.paidInviteBalanceAfterLabel.localized(in: locale),
+                    value: commerceInventoryStore.lindenBalance.map { "L$ \($0 - fee)" } ?? "L$ —",
+                    spokenValue: commerceInventoryStore.lindenBalance.map { "\($0 - fee) Linden dollars" } ?? "Balance unavailable"
+                )
+                if !inviteMessage.isEmpty {
                     confirmationRow(
-                        label: L10n.Shell.Groups.paidInviteGroupLabel.localized(in: locale),
-                        value: resolvedGroupName
+                        label: L10n.Shell.Groups.paidInviteMessageLabel.localized(in: locale),
+                        value: inviteMessage
                     )
-                    confirmationRow(
-                        label: L10n.Shell.Groups.paidInviteInviterLabel.localized(in: locale),
-                        value: inviterDisplayName
-                    )
-                    confirmationRow(
-                        label: L10n.Shell.Groups.paidInviteFeeLabel.localized(in: locale),
-                        value: "L$\(fee)",
-                        spokenValue: "\(fee) Linden dollars",
-                        emphasize: true
-                    )
-                    confirmationRow(
-                        label: L10n.Shell.Groups.paidInviteCurrentBalanceLabel.localized(in: locale),
-                        value: commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —",
-                        spokenValue: commerceInventoryStore.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
-                    )
-                    confirmationRow(
-                        label: L10n.Shell.Groups.paidInviteBalanceAfterLabel.localized(in: locale),
-                        value: commerceInventoryStore.lindenBalance.map { "L$ \($0 - fee)" } ?? "L$ —",
-                        spokenValue: commerceInventoryStore.lindenBalance.map { "\($0 - fee) Linden dollars" } ?? "Balance unavailable"
-                    )
-                    if !inviteMessage.isEmpty {
-                        confirmationRow(
-                            label: L10n.Shell.Groups.paidInviteMessageLabel.localized(in: locale),
-                            value: inviteMessage
-                        )
-                    }
-                }
-                .padding(14)
-                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityIdentifier("paid_group_invite_confirmation_summary")
-
-                Spacer()
-
-                HStack(spacing: 12) {
-                    Button(L10n.Common.cancel.key) {
-                        socialChatStore.cancelPendingPaidOffer()
-                        dismiss()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .accessibilityIdentifier("paid_group_invite_cancel_button")
-
-                    Button(confirmButtonLabel) {
-                        socialChatStore.confirmPendingPaidOffer()
-                        dismiss()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .accessibilityIdentifier("paid_group_invite_confirm_button")
                 }
             }
-            .padding(16)
-            .background(theme.scheme.background.color)
-            .navigationTitle(L10n.Shell.Groups.paidInviteTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(14)
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityIdentifier("paid_group_invite_confirmation_summary")
+
+            Spacer()
+
+            HStack(spacing: 12) {
+                Button(L10n.Common.cancel.key) {
+                    socialChatStore.cancelPendingPaidOffer()
+                    dismiss()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .accessibilityIdentifier("paid_group_invite_cancel_button")
+
+                Button(confirmButtonLabel) {
+                    socialChatStore.confirmPendingPaidOffer()
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .accessibilityIdentifier("paid_group_invite_confirm_button")
+            }
         }
+        .padding(16)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Groups.paidInviteTitle,
+            showsDismissButton: false
+        )
         .presentationDetents([.medium])
         .accessibilityIdentifier("paid_group_invite_confirmation_sheet")
         .onChange(of: socialChatStore.pendingPaidOfferConfirmation) { _, current in

@@ -132,13 +132,12 @@ struct LanguageSettingsView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Language.title,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
     }
 
     /// Canonical picker tag corresponding to `stagedCode` for `LanguagePickerSheet`.

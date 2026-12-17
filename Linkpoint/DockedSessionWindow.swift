@@ -1363,33 +1363,18 @@ public struct DockedSessionView: View {
                 .linkpointFont(.body)
                 .environment(\.linkpointSheetPresentationContext, .modalSheet)
         } else {
-            NavigationStack {
-                if window.panelProvidesCloseButton(id) {
-                    window.panelView(id: id)
-                        .linkpointScreenSurface()
-                        .linkpointFont(.body)
-                        .environment(\.linkpointSheetPresentationContext, .modalSheet)
-                        .navigationTitle(
-                            LpLayoutModel.def(id)?.title ?? id
-                        )
-                        .navigationBarTitleDisplayMode(.inline)
-                } else {
-                    window.panelView(id: id)
-                        .linkpointScreenSurface()
-                        .linkpointFont(.body)
-                        .environment(\.linkpointSheetPresentationContext, .modalSheet)
-                        .navigationTitle(
-                            LpLayoutModel.def(id)?.title ?? id
-                        )
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(L10n.Common.close.key) { window.closeFloating(id) }
-                                    .frame(minHeight: 44)
-                            }
-                        }
-                }
-            }
+            let panelTitle = LpLayoutModel.def(id)?.title ?? id
+            let providesClose = window.panelProvidesCloseButton(id)
+            window.panelView(id: id)
+                .linkpointFont(.body)
+                .environment(\.linkpointSheetPresentationContext, .modalSheet)
+                .linkpointSheetChrome(
+                    title: panelTitle,
+                    dismissLabel: L10n.Common.close,
+                    dismissPlacement: .cancellationAction,
+                    showsDismissButton: !providesClose,
+                    onDismiss: { window.closeFloating(id) }
+                )
         }
     }
 
@@ -1403,66 +1388,62 @@ public struct DockedSessionView: View {
     private func legacyListView() -> some View {
         let availableIds = window.legacyStripIds.filter { window.hasBuilder(for: $0) }
         let unavailableIds = window.legacyStripIds.filter { !window.hasBuilder(for: $0) }
-        NavigationStack {
-            List {
-                if !availableIds.isEmpty {
-                    Section(AppLocalization.string(.commonAvailable, locale: locale)) {
-                        ForEach(availableIds, id: \.self) { id in
-                            Button {
-                                pendingLegacyPanelId = id
-                                showingLegacyList = false
-                            } label: {
-                                HStack {
-                                    Text(LpLayoutModel.def(id)?.title ?? id)
-                                    Spacer()
-                                    Text(AppLocalization.string(.commonReady, locale: locale))
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(minHeight: 44)
-                            }
-                        }
-                    }
-                }
-                if !unavailableIds.isEmpty {
-                    Section(AppLocalization.string(.shellDockedNotAvailableSection, locale: locale)) {
-                        ForEach(unavailableIds, id: \.self) { id in
-                            let def = LpLayoutModel.def(id)
-                            let title = def?.title ?? id
-                            let reason = def?.availability.unavailableReason
-                                ?? AppLocalization.string(.shellDockedNotWiredReason, locale: locale)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(title)
-                                    .linkpointFont(.body)
-                                    .foregroundStyle(.secondary)
-                                Text(reason)
+        List {
+            if !availableIds.isEmpty {
+                Section(AppLocalization.string(.commonAvailable, locale: locale)) {
+                    ForEach(availableIds, id: \.self) { id in
+                        Button {
+                            pendingLegacyPanelId = id
+                            showingLegacyList = false
+                        } label: {
+                            HStack {
+                                Text(LpLayoutModel.def(id)?.title ?? id)
+                                Spacer()
+                                Text(AppLocalization.string(.commonReady, locale: locale))
                                     .linkpointFont(.caption)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityLabel(
-                                AppLocalization.string(
-                                    .shellDockedUnavailableRowA11y,
-                                    locale: locale,
-                                    placeholders: ["name": title, "reason": reason]
-                                )
-                            )
+                            .frame(minHeight: 44)
                         }
                     }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.moreLegacy.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { showingLegacyList = false }
-                        .frame(minHeight: 44)
+            if !unavailableIds.isEmpty {
+                Section(AppLocalization.string(.shellDockedNotAvailableSection, locale: locale)) {
+                    ForEach(unavailableIds, id: \.self) { id in
+                        let def = LpLayoutModel.def(id)
+                        let title = def?.title ?? id
+                        let reason = def?.availability.unavailableReason
+                            ?? AppLocalization.string(.shellDockedNotWiredReason, locale: locale)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.secondary)
+                            Text(reason)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(
+                            AppLocalization.string(
+                                .shellDockedUnavailableRowA11y,
+                                locale: locale,
+                                placeholders: ["name": title, "reason": reason]
+                            )
+                        )
+                    }
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.moreLegacy,
+            dismissLabel: L10n.Common.close,
+            dismissPlacement: .cancellationAction,
+            onDismiss: { showingLegacyList = false }
+        )
     }
 }
 

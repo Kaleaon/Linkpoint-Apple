@@ -44,35 +44,31 @@ struct VoiceMixerView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                incomingCallSection
-                selfModeratorSection
-                voiceChannelSection
-                residentCallSection
-                groupVoiceSection
-                nearbySpeakersSection
-                moderationSection
-                voiceProcessingSection
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(AppLocalization.string(.voiceMixerTitle, locale: locale))
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(AppLocalization.string(.commonDone, locale: locale)) { dismiss() }
-                }
-            }
-            .sheet(isPresented: $showingSoundSettings) {
-                SoundSettingsView()
-                    .linkpointScreenSurface()
-            }
-            .onAppear {
-                // D-VMM-6: refresh moderation eligibility fresh every time the
-                // mixer opens (availability and participants stream reactively).
-                voiceStore.refreshModerationContext()
-            }
+        List {
+            incomingCallSection
+            selfModeratorSection
+            voiceChannelSection
+            residentCallSection
+            groupVoiceSection
+            nearbySpeakersSection
+            moderationSection
+            voiceProcessingSection
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .sheet(isPresented: $showingSoundSettings) {
+            SoundSettingsView()
+                .linkpointScreenSurface()
+        }
+        .onAppear {
+            // D-VMM-6: refresh moderation eligibility fresh every time the
+            // mixer opens (availability and participants stream reactively).
+            voiceStore.refreshModerationContext()
+        }
+        .linkpointSheetChrome(
+            title: AppLocalization.string(.voiceMixerTitle, locale: locale),
+            dismissLabel: AppLocalization.string(.commonDone, locale: locale)
+        )
     }
 
     @ViewBuilder
@@ -163,7 +159,7 @@ struct VoiceMixerView: View {
                             .linkpointFont(.caption, weight: .semibold)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Color.orange.opacity(0.18))
+                            .background(theme.extra.warn.color.opacity(0.18))
                             .clipShape(Capsule())
                     }
                 }

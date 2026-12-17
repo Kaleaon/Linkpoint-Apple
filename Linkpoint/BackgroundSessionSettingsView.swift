@@ -53,25 +53,12 @@ struct NotificationsSettingsView: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                formContent
-            } else {
-                NavigationStack {
-                    formContent
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(L10n.Shell.Common.done.key) { dismiss() }
-                                    .frame(
-                                        minWidth: BackgroundSessionPolicy.minTouchTargetPt,
-                                        minHeight: BackgroundSessionPolicy.minTouchTargetPt
-                                    )
-                            }
-                        }
-                }
-            }
-        }
-        .accessibilityIdentifier(SettingsPanelKey.notifications.rawValue)
+        formContent
+            .linkpointSheetChrome(
+                title: L10n.Shell.AppShell.notificationsTitle,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
+            .accessibilityIdentifier(SettingsPanelKey.notifications.rawValue)
     }
 
     private var formContent: some View {
@@ -188,6 +175,7 @@ struct ConnectionBackgroundSettingsView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
@@ -201,35 +189,22 @@ struct ConnectionBackgroundSettingsView: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                formContent
-            } else {
-                NavigationStack {
-                    formContent
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(L10n.Shell.Common.done.key) { dismiss() }
-                                    .frame(
-                                        minWidth: BackgroundSessionPolicy.minTouchTargetPt,
-                                        minHeight: BackgroundSessionPolicy.minTouchTargetPt
-                                    )
-                            }
-                        }
-                }
-            }
-        }
-        .accessibilityIdentifier(SettingsPanelKey.connection.rawValue)
-        .onAppear {
-            powerStatus = currentIOSBackgroundPowerStatus()
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            if NotificationsConnectionSettingsPolicy.shouldRefreshPowerStatus(
-                sceneBecameActive: newPhase == .active
-            ) {
+        formContent
+            .linkpointSheetChrome(
+                title: L10n.Shell.AppShell.sectionConnectionBackground,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
+            .accessibilityIdentifier(SettingsPanelKey.connection.rawValue)
+            .onAppear {
                 powerStatus = currentIOSBackgroundPowerStatus()
             }
-        }
+            .onChange(of: scenePhase) { _, newPhase in
+                if NotificationsConnectionSettingsPolicy.shouldRefreshPowerStatus(
+                    sceneBecameActive: newPhase == .active
+                ) {
+                    powerStatus = currentIOSBackgroundPowerStatus()
+                }
+            }
     }
 
     private var formContent: some View {
@@ -321,12 +296,12 @@ struct ConnectionBackgroundSettingsView: View {
                         Capsule()
                             .fill(
                                 dataSaverMonitor.isDataSaverActive
-                                    ? Color.orange.opacity(0.18)
-                                    : Color.green.opacity(0.16)
+                                    ? theme.extra.warn.color.opacity(0.18)
+                                    : theme.extra.ok.color.opacity(0.16)
                             )
                     )
                     .foregroundStyle(
-                        dataSaverMonitor.isDataSaverActive ? Color.orange : Color.green
+                        dataSaverMonitor.isDataSaverActive ? theme.extra.warn.color : theme.extra.ok.color
                     )
             }
             .frame(minHeight: CellularDataSaverPolicy.minTouchTargetPt)

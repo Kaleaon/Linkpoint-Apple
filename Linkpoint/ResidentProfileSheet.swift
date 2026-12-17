@@ -25,6 +25,7 @@ struct ResidentProfileSheet: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let initialTarget: ResidentProfileTarget
 
@@ -132,82 +133,84 @@ struct ResidentProfileSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                headerSection
+        List {
+            headerSection
 
-                if let actionBanner {
-                    Section {
-                        AccessibleStatusBanner(
-                            actionBanner,
-                            role: actionBannerIsError ? .error : .status
-                        )
-                    }
+            if let actionBanner {
+                Section {
+                    AccessibleStatusBanner(
+                        actionBanner,
+                        role: actionBannerIsError ? .error : .status
+                    )
                 }
-
-                actionsSection
-                aboutSection
-                picksSection
-                groupsSection
-                detailsSection
             }
-            .navigationTitle(L10n.Screen.profile.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Common.done.key) {
-                        socialChatStore.dismissProfile()
-                        dismiss()
+
+            actionsSection
+            aboutSection
+            picksSection
+            groupsSection
+            detailsSection
+        }
+        .navigationTitle(L10n.Screen.profile.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.Common.done.key) {
+                    socialChatStore.dismissProfile()
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("resident_profile_done_button")
+            }
+            if isSelf && profile.hasValidUUID {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L10n.Shell.Common.edit.key) {
+                        showingEditSheet = true
                     }
                     .frame(minHeight: 44)
-                    .accessibilityIdentifier("resident_profile_done_button")
-                }
-                if isSelf && profile.hasValidUUID {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(L10n.Shell.Common.edit.key) {
-                            showingEditSheet = true
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("resident_profile_edit_toolbar_button")
-                    }
-                }
-            }
-            .sheet(isPresented: $showingEditSheet) {
-                ResidentProfileEditorSheet(
-                    initialDraft: ResidentProfileEditDraft(
-                        about: profile.bio ?? "",
-                        firstLifeAbout: profile.firstLifeBio ?? "",
-                        allowPublish: profile.allowPublish
-                    ),
-                    onSave: { draft, completion in
-                        socialChatStore.updateOwnProfile(draft) { outcome in
-                            switch outcome {
-                            case .live:
-                                actionBannerIsError = false
-                                actionBanner = "Profile updated."
-                                completion(nil)
-                            case .unsupported(let reason), .failed(let reason):
-                                completion(reason)
-                            }
-                        }
-                    }
-                )
-            }
-            .sheet(isPresented: $showingSharePicker) {
-                InventorySharePickerSheetView(
-                    recipientId: profile.id,
-                    recipientName: resolvedName
-                ) { message in
-                    actionBannerIsError = false
-                    actionBanner = message
-                }
-            }
-            .onAppear {
-                if profile.hasValidUUID && profile.loadState == .loading {
-                    socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+                    .accessibilityIdentifier("resident_profile_edit_toolbar_button")
                 }
             }
         }
+        .sheet(isPresented: $showingEditSheet) {
+            ResidentProfileEditorSheet(
+                initialDraft: ResidentProfileEditDraft(
+                    about: profile.bio ?? "",
+                    firstLifeAbout: profile.firstLifeBio ?? "",
+                    allowPublish: profile.allowPublish
+                ),
+                onSave: { draft, completion in
+                    socialChatStore.updateOwnProfile(draft) { outcome in
+                        switch outcome {
+                        case .live:
+                            actionBannerIsError = false
+                            actionBanner = "Profile updated."
+                            completion(nil)
+                        case .unsupported(let reason), .failed(let reason):
+                            completion(reason)
+                        }
+                    }
+                }
+            )
+        }
+        .sheet(isPresented: $showingSharePicker) {
+            InventorySharePickerSheetView(
+                recipientId: profile.id,
+                recipientName: resolvedName
+            ) { message in
+                actionBannerIsError = false
+                actionBanner = message
+            }
+        }
+        .onAppear {
+            if profile.hasValidUUID && profile.loadState == .loading {
+                socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Screen.profile,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("resident_profile_sheet")
     }
 
@@ -267,7 +270,7 @@ struct ResidentProfileSheet: View {
                     systemImage: isOnline == true ? "checkmark.circle.fill" : "circle"
                 )
                 .linkpointFont(.caption)
-                .foregroundStyle(isOnline == true ? Color.green : Color.secondary)
+                .foregroundStyle(isOnline == true ? theme.extra.ok.color : Color.secondary)
             } else {
                 Text(L10n.Profile.resident.key)
                     .linkpointFont(.caption)
@@ -278,7 +281,7 @@ struct ResidentProfileSheet: View {
                 Text(L10n.Profile.mutedSuffix.key)
                     .linkpointFont(.caption)
                     .fontWeight(.semibold)
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(theme.scheme.error.color)
             } else if let distance = matchingNearby?.distanceMetres ?? profile.distanceMeters {
                 Text(AppLocalization.string("profile.distance_away", locale: locale, placeholders: ["distance": "\(Int(distance.rounded()))"]))
                     .linkpointFont(.caption)
@@ -611,79 +614,81 @@ private struct ResidentProfileEditorSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let errorMessage {
-                    Section {
-                        AccessibleStatusBanner(errorMessage, role: .error)
-                    }
-                }
-
-                Section(L10n.Shell.Ui.aboutSecondLife.key) {
-                    AccessibleLabeledTextField(
-                        "About (Second Life)",
-                        text: $about,
-                        prompt: "Tell other residents about yourself",
-                        axis: .vertical,
-                        accessibilityIdentifier: "profile_editor_about_field"
-                    )
-                    .lineLimit(4 ... 10)
-                }
-
-                Section(L10n.Shell.Ui.firstLifeNotes.key) {
-                    AccessibleLabeledTextField(
-                        "First Life Notes",
-                        text: $firstLifeAbout,
-                        prompt: "Optional first-life notes",
-                        axis: .vertical,
-                        accessibilityIdentifier: "profile_editor_first_life_field"
-                    )
-                    .lineLimit(3 ... 8)
-                }
-
-                Section(L10n.Shell.Ui.visibility.key) {
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Ui.showInSearch.localized(in: locale),
-                        isOn: $allowPublish,
-                        summary: "Allow other residents to find your profile in grid search."
-                    )
-                    .accessibilityIdentifier("profile_editor_publish_toggle")
+        Form {
+            if let errorMessage {
+                Section {
+                    AccessibleStatusBanner(errorMessage, role: .error)
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Ui.editProfile.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .frame(minHeight: 44)
-                        .disabled(isSaving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "Saving…" : "Save") {
-                        isSaving = true
-                        errorMessage = nil
-                        let draft = ResidentProfileEditDraft(
-                            about: about,
-                            firstLifeAbout: firstLifeAbout,
-                            allowPublish: allowPublish
-                        )
-                        onSave(draft) { error in
-                            isSaving = false
-                            if let error {
-                                errorMessage = error
-                            } else {
-                                dismiss()
-                            }
-                        }
-                    }
-                    .frame(minHeight: 44)
-                    .disabled(isSaving)
-                    .accessibilityIdentifier("profile_editor_save_button")
-                }
+
+            Section(L10n.Shell.Ui.aboutSecondLife.key) {
+                AccessibleLabeledTextField(
+                    "About (Second Life)",
+                    text: $about,
+                    prompt: "Tell other residents about yourself",
+                    axis: .vertical,
+                    accessibilityIdentifier: "profile_editor_about_field"
+                )
+                .lineLimit(4 ... 10)
+            }
+
+            Section(L10n.Shell.Ui.firstLifeNotes.key) {
+                AccessibleLabeledTextField(
+                    "First Life Notes",
+                    text: $firstLifeAbout,
+                    prompt: "Optional first-life notes",
+                    axis: .vertical,
+                    accessibilityIdentifier: "profile_editor_first_life_field"
+                )
+                .lineLimit(3 ... 8)
+            }
+
+            Section(L10n.Shell.Ui.visibility.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Ui.showInSearch.localized(in: locale),
+                    isOn: $allowPublish,
+                    summary: "Allow other residents to find your profile in grid search."
+                )
+                .accessibilityIdentifier("profile_editor_publish_toggle")
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Ui.editProfile.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 44)
+                    .disabled(isSaving)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isSaving ? "Saving…" : "Save") {
+                    isSaving = true
+                    errorMessage = nil
+                    let draft = ResidentProfileEditDraft(
+                        about: about,
+                        firstLifeAbout: firstLifeAbout,
+                        allowPublish: allowPublish
+                    )
+                    onSave(draft) { error in
+                        isSaving = false
+                        if let error {
+                            errorMessage = error
+                        } else {
+                            dismiss()
+                        }
+                    }
+                }
+                .frame(minHeight: 44)
+                .disabled(isSaving)
+                .accessibilityIdentifier("profile_editor_save_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.editProfile,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("resident_profile_editor_sheet")
     }
 }

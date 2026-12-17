@@ -52,81 +52,80 @@ struct ScriptDialogView: View {
 
     var body: some View {
         if let dialog = socialChatStore.scriptDialogs.first {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if !dialog.ownerName.isEmpty {
-                            Text(AppLocalization.string("script.debit.owner_value", locale: locale, placeholders: ["name": dialog.ownerName]))
-                                .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        if !dialog.message.isEmpty {
-                            Text(dialog.message)
-                                .linkpointFont(.body)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if dialog.isTextBox {
-                            TextField(L10n.Shell.ScriptDialog.yourReply.key, text: $text)
-                                .textFieldStyle(.roundedBorder)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityLabel(L10n.Shell.ScriptDialog.yourReply.key)
-                                .accessibilityHint(noticeIsError ? (notice ?? "") : "")
-                            Button(L10n.Shell.Common.submit.key) {
-                                submitText(dialog: dialog)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !dialog.ownerName.isEmpty {
+                        Text(AppLocalization.string("script.debit.owner_value", locale: locale, placeholders: ["name": dialog.ownerName]))
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !dialog.message.isEmpty {
+                        Text(dialog.message)
+                            .linkpointFont(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if dialog.isTextBox {
+                        TextField(L10n.Shell.ScriptDialog.yourReply.key, text: $text)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .disabled(text.isEmpty)
-                            .accessibilityHint(L10n.Shell.Ui.sendsYourTypedReplyToThe.key)
-                        } else {
-                            // Buttons in wire order, three to a row like
-                            // the official viewer's grid. The tap answers
-                            // by wire-order INDEX, not by label — two
-                            // buttons may share a label, and the sim
-                            // hears the index.
-                            ForEach(buttonRows(dialog: dialog), id: \.first?.0) { row in
-                                HStack(spacing: 8) {
-                                    ForEach(row, id: \.0) { pair in
-                                        Button(pair.1.isEmpty ? "—" : pair.1) {
-                                            answerButton(dialog: dialog, index: pair.0)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.large)
-                                        .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                        .accessibilityLabel(pair.1.isEmpty ? "Blank option \(pair.0 + 1)" : pair.1)
+                            .accessibilityLabel(L10n.Shell.ScriptDialog.yourReply.key)
+                            .accessibilityHint(noticeIsError ? (notice ?? "") : "")
+                        Button(L10n.Shell.Common.submit.key) {
+                            submitText(dialog: dialog)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(text.isEmpty)
+                        .accessibilityHint(L10n.Shell.Ui.sendsYourTypedReplyToThe.key)
+                    } else {
+                        // Buttons in wire order, three to a row like
+                        // the official viewer's grid. The tap answers
+                        // by wire-order INDEX, not by label — two
+                        // buttons may share a label, and the sim
+                        // hears the index.
+                        ForEach(buttonRows(dialog: dialog), id: \.first?.0) { row in
+                            HStack(spacing: 8) {
+                                ForEach(row, id: \.0) { pair in
+                                    Button(pair.1.isEmpty ? "—" : pair.1) {
+                                        answerButton(dialog: dialog, index: pair.0)
                                     }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.large)
+                                    .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                                    .accessibilityLabel(pair.1.isEmpty ? "Blank option \(pair.0 + 1)" : pair.1)
                                 }
                             }
                         }
-                        if let notice {
-                            AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
-                        }
                     }
+                    if let notice {
+                        AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
+                    }
+                }
+                .padding()
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 0) {
+                    Divider()
+                    Button(L10n.Shell.Common.ignore.key, role: .cancel) {
+                        socialChatStore.dismissScriptDialog(dialog)
+                        reset()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .accessibilityHint(L10n.Shell.Ui.dismissesThisScriptDialogWithoutSending.key)
                     .padding()
                 }
-                .safeAreaInset(edge: .bottom) {
-                    VStack(spacing: 0) {
-                        Divider()
-                        Button(L10n.Shell.Common.ignore.key, role: .cancel) {
-                            socialChatStore.dismissScriptDialog(dialog)
-                            reset()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .accessibilityHint(L10n.Shell.Ui.dismissesThisScriptDialogWithoutSending.key)
-                        .padding()
-                    }
-                    .background(.bar)
-                }
-                .linkpointScreenSurface()
-                .linkpointFont(.body)
-                .navigationTitle(dialog.displayObjectName)
-                .navigationBarTitleDisplayMode(.inline)
+                .background(.bar)
             }
+            .linkpointFont(.body)
+            .linkpointSheetChrome(
+                title: dialog.displayObjectName,
+                showsDismissButton: false
+            )
             .linkpointPoliteStatus(dialogAnnouncement(for: dialog))
             .onChange(of: dialog.id) { _, _ in reset() }
         }

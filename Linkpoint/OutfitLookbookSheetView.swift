@@ -610,92 +610,94 @@ struct OutfitLookbookSheetView: View {
     }
 
     private var saveAsSheetContent: some View {
-        NavigationStack {
-            Form {
-                Section(L10n.Shell.Outfits.outfitName.key) {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Outfits.outfitName.key,
-                        text: $saveAsName,
-                        prompt: L10n.Shell.Outfits.newOutfitPlaceholder.key,
-                        accessibilityLabel: L10n.Shell.Outfits.newOutfitNameA11y.key,
-                        accessibilityIdentifier: "outfit_lookbook_save_name_field"
+        Form {
+            Section(L10n.Shell.Outfits.outfitName.key) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Outfits.outfitName.key,
+                    text: $saveAsName,
+                    prompt: L10n.Shell.Outfits.newOutfitPlaceholder.key,
+                    accessibilityLabel: L10n.Shell.Outfits.newOutfitNameA11y.key,
+                    accessibilityIdentifier: "outfit_lookbook_save_name_field"
+                )
+                .linkpointFont(.body)
+            }
+
+            if canCaptureThumbnail {
+                Section(L10n.Shell.Outfits.lookbookThumbnailSection.key) {
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Outfits.captureViewportThumbnail.localized(in: locale),
+                        isOn: $captureThumbnailOnSave,
+                        accessibilityIdentifier: "outfit_lookbook_capture_toggle"
                     )
-                    .linkpointFont(.body)
-                }
 
-                if canCaptureThumbnail {
-                    Section(L10n.Shell.Outfits.lookbookThumbnailSection.key) {
-                        AccessibleSwitchRow(
-                            title: L10n.Shell.Outfits.captureViewportThumbnail.localized(in: locale),
-                            isOn: $captureThumbnailOnSave,
-                            accessibilityIdentifier: "outfit_lookbook_capture_toggle"
-                        )
-
-                        #if canImport(UIKit)
-                            if captureThumbnailOnSave {
-                                if isCapturingThumbnail {
-                                    AccessibleLoadingRow(
-                                        L10n.Shell.Outfits.capturingViewportSnapshot.localized(in: locale),
-                                        font: .footnote
-                                    )
-                                    .frame(minHeight: 48)
-                                } else if let preview = saveAsPreviewImage {
-                                    HStack {
-                                        Spacer()
-                                        Image(uiImage: preview)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 120, height: 160)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                                            .accessibilityLabel(L10n.Shell.Outfits.capturedThumbnailPreviewA11y.key)
-                                        Spacer()
-                                    }
+                    #if canImport(UIKit)
+                        if captureThumbnailOnSave {
+                            if isCapturingThumbnail {
+                                AccessibleLoadingRow(
+                                    L10n.Shell.Outfits.capturingViewportSnapshot.localized(in: locale),
+                                    font: .footnote
+                                )
+                                .frame(minHeight: 48)
+                            } else if let preview = saveAsPreviewImage {
+                                HStack {
+                                    Spacer()
+                                    Image(uiImage: preview)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 120, height: 160)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        .accessibilityLabel(L10n.Shell.Outfits.capturedThumbnailPreviewA11y.key)
+                                    Spacer()
                                 }
                             }
-                        #endif
-                    }
-                }
-            }
-            .linkpointFormSurface()
-            .navigationTitle(L10n.Shell.Outfits.saveCurrentOutfit.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) {
-                        showingSaveAsSheet = false
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Common.save.key) {
-                        let nameToSave = saveAsName
-                        let shouldSaveThumbnail = captureThumbnailOnSave
-                        #if canImport(UIKit)
-                            let preCaptured = saveAsPreviewImage
-                        #endif
-                        showingSaveAsSheet = false
-                        Task { @MainActor in
-                            let result = await wearables.saveCurrentOutfit(named: nameToSave)
-                            if result.succeeded, let folderId = result.folderId {
-                                #if canImport(UIKit)
-                                    if shouldSaveThumbnail {
-                                        if let img = preCaptured {
-                                            lookbookStore.saveThumbnail(image: img, for: folderId)
-                                        } else if let capture = onCaptureViewportThumbnail,
-                                                  let img = await capture() {
-                                            lookbookStore.saveThumbnail(image: img, for: folderId)
-                                        }
-                                    }
-                                #endif
-                                statusBanner = result.message
-                            } else {
-                                statusBanner = result.message
-                            }
                         }
-                    }
-                    .disabled(saveAsName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || wearables.isBusy)
+                    #endif
                 }
             }
         }
+        .linkpointFormSurface()
+        .navigationTitle(L10n.Shell.Outfits.saveCurrentOutfit.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) {
+                    showingSaveAsSheet = false
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Common.save.key) {
+                    let nameToSave = saveAsName
+                    let shouldSaveThumbnail = captureThumbnailOnSave
+                    #if canImport(UIKit)
+                        let preCaptured = saveAsPreviewImage
+                    #endif
+                    showingSaveAsSheet = false
+                    Task { @MainActor in
+                        let result = await wearables.saveCurrentOutfit(named: nameToSave)
+                        if result.succeeded, let folderId = result.folderId {
+                            #if canImport(UIKit)
+                                if shouldSaveThumbnail {
+                                    if let img = preCaptured {
+                                        lookbookStore.saveThumbnail(image: img, for: folderId)
+                                    } else if let capture = onCaptureViewportThumbnail,
+                                              let img = await capture() {
+                                        lookbookStore.saveThumbnail(image: img, for: folderId)
+                                    }
+                                }
+                            #endif
+                            statusBanner = result.message
+                        } else {
+                            statusBanner = result.message
+                        }
+                    }
+                }
+                .disabled(saveAsName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || wearables.isBusy)
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Outfits.saveCurrentOutfit,
+            showsDismissButton: false
+        )
         .presentationDetents([.medium])
     }
 }

@@ -62,59 +62,58 @@ struct MapTabView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(MapTabMode.allCases) { item in
-                                modeButton(for: item)
-                            }
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(MapTabMode.allCases) { item in
+                            modeButton(for: item)
                         }
                     }
-
-                    Button {
-                        showingSearch = true
-                    } label: {
-                        Label(L10n.Shell.WorldMap.search.key, systemImage: WorldHudSymbols.search)
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel(L10n.Shell.WorldMap.searchA11y.key)
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
 
-                Divider()
-
-                switch mode {
-                case .worldMap:
-                    WorldMapView(onOpenSearch: { showingSearch = true })
-                case .minimap:
-                    MinimapView(isStandaloneSheet: false)
-                case .landmarks:
-                    MapLandmarksSectionView()
-                case .destinations:
-                    MapDestinationGuideSectionView(gridKey: activeGridKey)
-                case .history:
-                    MapTeleportHistorySectionView()
-                }
-            }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle(mode.titleKey.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                Button {
+                    showingSearch = true
+                } label: {
+                    Label(L10n.Shell.WorldMap.search.key, systemImage: WorldHudSymbols.search)
                         .frame(minWidth: 44, minHeight: 44)
                 }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(L10n.Shell.WorldMap.searchA11y.key)
             }
-            .sheet(isPresented: $showingSearch) {
-                GridSearchView()
-                    .linkpointScreenSurface()
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+
+            Divider()
+
+            switch mode {
+            case .worldMap:
+                WorldMapView(onOpenSearch: { showingSearch = true })
+            case .minimap:
+                MinimapView(isStandaloneSheet: false)
+            case .landmarks:
+                MapLandmarksSectionView()
+            case .destinations:
+                MapDestinationGuideSectionView(gridKey: activeGridKey)
+            case .history:
+                MapTeleportHistorySectionView()
             }
         }
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .sheet(isPresented: $showingSearch) {
+            GridSearchView()
+                .linkpointScreenSurface()
+        }
+        .linkpointSheetChrome(
+            title: mode.titleKey,
+            showsDismissButton: false
+        )
         .teleportProgressOverlay()
     }
 

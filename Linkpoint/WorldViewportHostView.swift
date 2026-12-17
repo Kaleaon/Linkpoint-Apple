@@ -894,7 +894,7 @@ struct WorldViewportHostView: View {
 
     private var initializingViewportFallback: some View {
         ZStack {
-            Color.black
+            theme.scheme.background.color
                 .ignoresSafeArea()
             AccessibleLoadingStateView(
                 AppLocalization.string("world.viewport.initializing", locale: locale),
@@ -911,7 +911,7 @@ struct WorldViewportHostView: View {
 
     private func failedViewportFallback(reason: String) -> some View {
         ZStack {
-            Color.black
+            theme.scheme.background.color
                 .ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "cube.transparent")

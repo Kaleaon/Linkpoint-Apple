@@ -47,22 +47,47 @@ struct SheetChromeModifier: ViewModifier {
     let dismissPlacement: ToolbarItemPlacement
     let presentationContext: SheetPresentationContext?
     let embeddedInNavigationStack: Bool
+    let showsDismissButtonOverride: Bool?
+    private let onDismiss: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointSheetPresentationContext) private var environmentPresentationContext
+    @Environment(\.linkpointTheme) private var theme
 
     init(
         title: String,
         dismissLabel: String = "Done",
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        showsDismissButton: Bool? = nil,
+        onDismiss: (() -> Void)? = nil
     ) {
         self.title = .verbatim(title)
         self.dismissLabel = .verbatim(dismissLabel)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
+        self.showsDismissButtonOverride = showsDismissButton
+        self.onDismiss = onDismiss
+    }
+
+    init(
+        title: String,
+        dismissLabel: L10nKey,
+        dismissPlacement: ToolbarItemPlacement = .confirmationAction,
+        presentationContext: SheetPresentationContext? = nil,
+        embeddedInNavigationStack: Bool = false,
+        showsDismissButton: Bool? = nil,
+        onDismiss: (() -> Void)? = nil
+    ) {
+        self.title = .verbatim(title)
+        self.dismissLabel = .localized(dismissLabel.key)
+        self.dismissPlacement = dismissPlacement
+        self.presentationContext = presentationContext
+        self.embeddedInNavigationStack = embeddedInNavigationStack
+        self.showsDismissButtonOverride = showsDismissButton
+        self.onDismiss = onDismiss
     }
 
     init(
@@ -70,13 +95,17 @@ struct SheetChromeModifier: ViewModifier {
         dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        showsDismissButton: Bool? = nil,
+        onDismiss: (() -> Void)? = nil
     ) {
         self.title = .localized(title.key)
         self.dismissLabel = .localized(dismissLabel.key)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
+        self.showsDismissButtonOverride = showsDismissButton
+        self.onDismiss = onDismiss
     }
 
     /// Resolves whether a dismiss button should be shown for the given
@@ -90,7 +119,10 @@ struct SheetChromeModifier: ViewModifier {
     }
 
     private var showsDismissButton: Bool {
-        Self.shouldShowDismissButton(
+        if let showsDismissButtonOverride {
+            return !embeddedInNavigationStack && showsDismissButtonOverride
+        }
+        return Self.shouldShowDismissButton(
             override: presentationContext,
             environment: environmentPresentationContext,
             embeddedInNavigationStack: embeddedInNavigationStack
@@ -119,28 +151,41 @@ struct SheetChromeModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let barColorScheme: ColorScheme = theme.extra.isLight ? .light : .dark
         if embeddedInNavigationStack {
             titled(content)
+                .linkpointScreenSurface()
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarColorScheme(barColorScheme, for: .navigationBar)
             #endif
         } else {
             NavigationStack {
                 titled(content)
+                    .linkpointScreenSurface()
                 #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
+                    .toolbarColorScheme(barColorScheme, for: .navigationBar)
                 #endif
                     .toolbar {
                         if showsDismissButton {
                             ToolbarItem(placement: dismissPlacement) {
                                 Button(
-                                    action: { dismiss() },
+                                    action: {
+                                        if let onDismiss {
+                                            onDismiss()
+                                        } else {
+                                            dismiss()
+                                        }
+                                    },
                                     label: { dismissButtonLabel }
                                 )
                             }
                         }
                     }
             }
+            .tint(theme.scheme.primary.color)
+            .preferredColorScheme(barColorScheme)
         }
     }
 }
@@ -153,7 +198,9 @@ extension View {
         dismissLabel: String = "Done",
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        showsDismissButton: Bool? = nil,
+        onDismiss: (() -> Void)? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -161,7 +208,33 @@ extension View {
                 dismissLabel: dismissLabel,
                 dismissPlacement: dismissPlacement,
                 presentationContext: presentationContext,
-                embeddedInNavigationStack: embeddedInNavigationStack
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: showsDismissButton,
+                onDismiss: onDismiss
+            )
+        )
+    }
+
+    /// Mixed overload of `linkpointSheetChrome` for dynamic `String` titles
+    /// paired with a typed `L10nKey` dismiss label.
+    func linkpointSheetChrome(
+        title: String,
+        dismissLabel: L10nKey,
+        dismissPlacement: ToolbarItemPlacement = .confirmationAction,
+        presentationContext: SheetPresentationContext? = nil,
+        embeddedInNavigationStack: Bool = false,
+        showsDismissButton: Bool? = nil,
+        onDismiss: (() -> Void)? = nil
+    ) -> some View {
+        modifier(
+            SheetChromeModifier(
+                title: title,
+                dismissLabel: dismissLabel,
+                dismissPlacement: dismissPlacement,
+                presentationContext: presentationContext,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: showsDismissButton,
+                onDismiss: onDismiss
             )
         )
     }
@@ -173,7 +246,9 @@ extension View {
         dismissLabel: L10nKey = L10n.Shell.Common.done,
         dismissPlacement: ToolbarItemPlacement = .confirmationAction,
         presentationContext: SheetPresentationContext? = nil,
-        embeddedInNavigationStack: Bool = false
+        embeddedInNavigationStack: Bool = false,
+        showsDismissButton: Bool? = nil,
+        onDismiss: (() -> Void)? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -181,7 +256,9 @@ extension View {
                 dismissLabel: dismissLabel,
                 dismissPlacement: dismissPlacement,
                 presentationContext: presentationContext,
-                embeddedInNavigationStack: embeddedInNavigationStack
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: showsDismissButton,
+                onDismiss: onDismiss
             )
         )
     }

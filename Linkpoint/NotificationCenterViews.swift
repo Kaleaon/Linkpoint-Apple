@@ -86,132 +86,135 @@ struct NotificationCenterDrawerView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                AccessibleSwitchRow(
-                    title: L10n.Shell.Notifications.doNotDisturb.localized(in: locale),
-                    isOn: Binding(
-                        get: { socialChatStore.notificationDoNotDisturb },
-                        set: { next in
-                            socialChatStore
-                                .setNotificationDoNotDisturb(next)
-                            UiInteractionCuePlayer.shared.play(
-                                UiInteractionCuePolicy.toggleCue(
-                                    next: next
-                                ),
-                                settings: voiceStore
-                                    .soundAudioSettings
-                            )
-                        }
-                    ),
-                    summary: L10n.Shell.Notifications.dndSummary.localized(in: locale),
-                    accessibilityIdentifier: "notification_dnd_toggle"
-                )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-
-                Picker(L10n.Shell.Notifications.filterPicker.key, selection: $selectedTab) {
-                    ForEach(tabs, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
+        VStack(spacing: 0) {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Notifications.doNotDisturb.localized(in: locale),
+                isOn: Binding(
+                    get: { socialChatStore.notificationDoNotDisturb },
+                    set: { next in
+                        socialChatStore
+                            .setNotificationDoNotDisturb(next)
+                        UiInteractionCuePlayer.shared.play(
+                            UiInteractionCuePolicy.toggleCue(
+                                next: next
+                            ),
+                            settings: voiceStore
+                                .soundAudioSettings
+                        )
                     }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-                .accessibilityIdentifier("notification_filter_tabs")
-                .onChange(of: selectedTab) { oldTab, newTab in
-                    UiInteractionCuePlayer.shared.play(
-                        UiInteractionCuePolicy.selectionCue(
-                            changed: oldTab != newTab
-                        ),
-                        settings: voiceStore.soundAudioSettings
-                    )
-                }
+                ),
+                summary: L10n.Shell.Notifications.dndSummary.localized(in: locale),
+                accessibilityIdentifier: "notification_dnd_toggle"
+            )
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
 
-                Divider()
-
-                if filteredItems.isEmpty {
-                    VStack(spacing: 8) {
-                        Spacer()
-                        Image(systemName: "bell.badge")
-                            .linkpointFont(.largeTitle)
-                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                            .accessibilityHidden(true)
-                        Text(NotificationCenterPolicy.emptyStateLabel(tab: selectedTab))
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                } else {
-                    List {
-                        ForEach(filteredItems, id: \.id) { item in
-                            NotificationCardRowView(item: item)
-                                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                        }
-                    }
-                    .listStyle(.plain)
+            Picker(L10n.Shell.Notifications.filterPicker.key, selection: $selectedTab) {
+                ForEach(tabs, id: \.self) { tab in
+                    Text(tab.rawValue).tag(tab)
                 }
             }
-            .frame(maxWidth: CGFloat(NotificationCenterPolicy.drawerMaxWidthPt))
-            .linkpointScreenSurface()
-            .navigationTitle(L10n.Shell.Notifications.title.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) {
-                        // Exactly one drawer-close cue, zero
-                        // button-tap (cycle 667 invariant).
-                        for cue in UiInteractionCuePolicy
-                            .drawerCloseCues(owner: .drawer) {
-                            UiInteractionCuePlayer.shared.play(
-                                cue,
-                                settings: voiceStore
-                                    .soundAudioSettings
-                            )
-                        }
-                        socialChatStore.showingNotificationDrawer = false
-                        dismiss()
-                    }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("notification_drawer_close_button")
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .accessibilityIdentifier("notification_filter_tabs")
+            .onChange(of: selectedTab) { oldTab, newTab in
+                UiInteractionCuePlayer.shared.play(
+                    UiInteractionCuePolicy.selectionCue(
+                        changed: oldTab != newTab
+                    ),
+                    settings: voiceStore.soundAudioSettings
+                )
+            }
+
+            Divider()
+
+            if filteredItems.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "bell.badge")
+                        .linkpointFont(.largeTitle)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .accessibilityHidden(true)
+                    Text(NotificationCenterPolicy.emptyStateLabel(tab: selectedTab))
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    Spacer()
                 }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if NotificationsConnectionSettingsPolicy.drawerGearVisible(
-                        hasHandler: onOpenSettings != nil
-                    ) {
-                        Button {
-                            UiInteractionCuePlayer.shared.play(
-                                .buttonTap,
-                                settings: voiceStore
-                                    .soundAudioSettings
-                            )
-                            onOpenSettings?()
-                            dismiss()
-                        } label: {
-                            Image(systemName: "gearshape")
-                                .frame(
-                                    minWidth: CGFloat(NotificationsConnectionSettingsPolicy.drawerGearTargetPt),
-                                    minHeight: CGFloat(NotificationsConnectionSettingsPolicy.drawerGearTargetPt)
-                                )
-                        }
-                        .accessibilityIdentifier(NotificationsConnectionSettingsPolicy.drawerGearIdentifier)
-                        .accessibilityLabel(NotificationsConnectionSettingsPolicy.drawerGearLabel)
+                .frame(maxWidth: .infinity)
+                .padding()
+            } else {
+                List {
+                    ForEach(filteredItems, id: \.id) { item in
+                        NotificationCardRowView(item: item)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                     }
-                    if socialChatStore.unreadNotificationCount > 0 {
-                        Button(L10n.Shell.Notifications.markRead.key) {
-                            socialChatStore.markAllNotificationsRead()
-                        }
-                        .accessibilityIdentifier("notification_mark_all_read_button")
-                    }
-                    Button(L10n.Shell.Notifications.clearRead.key) {
-                        socialChatStore.clearReadNotifications()
-                    }
-                    .accessibilityIdentifier("notification_clear_read_button")
                 }
+                .listStyle(.plain)
+                .linkpointFormSurface()
             }
         }
+        .frame(maxWidth: CGFloat(NotificationCenterPolicy.drawerMaxWidthPt))
+        .linkpointScreenSurface()
+        .navigationTitle(L10n.Shell.Notifications.title.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) {
+                    // Exactly one drawer-close cue, zero
+                    // button-tap (cycle 667 invariant).
+                    for cue in UiInteractionCuePolicy
+                        .drawerCloseCues(owner: .drawer) {
+                        UiInteractionCuePlayer.shared.play(
+                            cue,
+                            settings: voiceStore
+                                .soundAudioSettings
+                        )
+                    }
+                    socialChatStore.showingNotificationDrawer = false
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("notification_drawer_close_button")
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                if NotificationsConnectionSettingsPolicy.drawerGearVisible(
+                    hasHandler: onOpenSettings != nil
+                ) {
+                    Button {
+                        UiInteractionCuePlayer.shared.play(
+                            .buttonTap,
+                            settings: voiceStore
+                                .soundAudioSettings
+                        )
+                        onOpenSettings?()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .frame(
+                                minWidth: CGFloat(NotificationsConnectionSettingsPolicy.drawerGearTargetPt),
+                                minHeight: CGFloat(NotificationsConnectionSettingsPolicy.drawerGearTargetPt)
+                            )
+                    }
+                    .accessibilityIdentifier(NotificationsConnectionSettingsPolicy.drawerGearIdentifier)
+                    .accessibilityLabel(NotificationsConnectionSettingsPolicy.drawerGearLabel)
+                }
+                if socialChatStore.unreadNotificationCount > 0 {
+                    Button(L10n.Shell.Notifications.markRead.key) {
+                        socialChatStore.markAllNotificationsRead()
+                    }
+                    .accessibilityIdentifier("notification_mark_all_read_button")
+                }
+                Button(L10n.Shell.Notifications.clearRead.key) {
+                    socialChatStore.clearReadNotifications()
+                }
+                .accessibilityIdentifier("notification_clear_read_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Notifications.title,
+            showsDismissButton: false
+        )
         .linkpointOverlayPane(.notifications)
         .accessibilityIdentifier("notification_center_drawer")
         .paidGroupInviteConfirmationSheet(inDrawer: true)
@@ -438,96 +441,95 @@ struct LoadUrlModalView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(record.subtitle.isEmpty ? L10n.Shell.Notifications.scriptedObject.localized(in: locale) : record.subtitle)
-                    .linkpointFont(.headline)
-                    .linkpointHeading(.h2)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(record.subtitle.isEmpty ? L10n.Shell.Notifications.scriptedObject.localized(in: locale) : record.subtitle)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
 
-                if !record.body.isEmpty {
-                    Text(record.body)
-                        .linkpointFont(.body)
+            if !record.body.isEmpty {
+                Text(record.body)
+                    .linkpointFont(.body)
+            }
+
+            switch validation {
+            case .valid(let validURL, _, let host):
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(
+                        L10n.Shell.Notifications.destinationHost.formatted(in: locale, values: ["host": host]),
+                        systemImage: "safari"
+                    )
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    Text(validURL)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .textSelection(.enabled)
+                    Text(L10n.Shell.Notifications.externalBrowserNotice.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
 
-                switch validation {
-                case .valid(let validURL, _, let host):
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(
-                            L10n.Shell.Notifications.destinationHost.formatted(in: locale, values: ["host": host]),
-                            systemImage: "safari"
-                        )
+            case .rejected(let reason):
+                let rejectedFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(L10n.Shell.Notifications.blockedUnsafeLink.key, systemImage: "exclamationmark.shield.fill")
                         .linkpointFont(.subheadline)
-                        .fontWeight(.semibold)
-                        Text(validURL)
+                        .fontWeight(.bold)
+                        .foregroundStyle(rejectedFg)
+                    Text(reason)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(rejectedFg)
+                    if let raw = record.url, !raw.isEmpty {
+                        Text(raw)
                             .linkpointFont(.caption)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                            .textSelection(.enabled)
-                        Text(L10n.Shell.Notifications.externalBrowserNotice.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
-
-                case .rejected(let reason):
-                    let rejectedFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(L10n.Shell.Notifications.blockedUnsafeLink.key, systemImage: "exclamationmark.shield.fill")
-                            .linkpointFont(.subheadline)
-                            .fontWeight(.bold)
-                            .foregroundStyle(rejectedFg)
-                        Text(reason)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(rejectedFg)
-                        if let raw = record.url, !raw.isEmpty {
-                            Text(raw)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        }
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
-
-                Spacer()
-
-                HStack(spacing: 12) {
-                    Button(L10n.Common.cancel.key) {
-                        socialChatStore.pendingWebLinkModal = nil
-                        dismiss()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .accessibilityIdentifier("load_url_cancel_button")
-
-                    Button(L10n.Shell.Notifications.openLink.key) {
-                        if case .valid(let validURL, _, _) = validation,
-                           let target = URL(string: validURL) {
-                            openURL(target) { accepted in
-                                if accepted {
-                                    socialChatStore.markWebLinkOpened(id: record.id)
-                                }
-                                socialChatStore.pendingWebLinkModal = nil
-                                dismiss()
-                            }
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .disabled({
-                        if case .valid = validation { return false }
-                        return true
-                    }())
-                    .accessibilityIdentifier("load_url_open_button")
-                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             }
-            .padding(16)
-            .linkpointScreenSurface()
-            .navigationTitle(L10n.Shell.Notifications.webLinkRequestTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
+
+            Spacer()
+
+            HStack(spacing: 12) {
+                Button(L10n.Common.cancel.key) {
+                    socialChatStore.pendingWebLinkModal = nil
+                    dismiss()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .accessibilityIdentifier("load_url_cancel_button")
+
+                Button(L10n.Shell.Notifications.openLink.key) {
+                    if case .valid(let validURL, _, _) = validation,
+                       let target = URL(string: validURL) {
+                        openURL(target) { accepted in
+                            if accepted {
+                                socialChatStore.markWebLinkOpened(id: record.id)
+                            }
+                            socialChatStore.pendingWebLinkModal = nil
+                            dismiss()
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .disabled({
+                    if case .valid = validation { return false }
+                    return true
+                }())
+                .accessibilityIdentifier("load_url_open_button")
+            }
         }
+        .padding(16)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Notifications.webLinkRequestTitle,
+            showsDismissButton: false
+        )
         .presentationDetents([.medium])
         .accessibilityIdentifier("load_url_modal")
     }
@@ -545,79 +547,78 @@ struct ScriptDebitCautionModalView: View {
 
     var body: some View {
         let cautionBoxFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
-        return NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .linkpointFont(.title2)
-                        .foregroundStyle(theme.scheme.error.color)
-                        .accessibilityHidden(true)
-                    Text(NotificationCenterPolicy.cautionTitle(questions: prompt.questions))
-                        .linkpointFont(.headline)
-                        .foregroundStyle(theme.scheme.error.color)
-                        .linkpointHeading(.h2)
-                }
-
-                Text(NotificationCenterPolicy.cautionBody(questions: prompt.questions))
-                    .linkpointFont(.body)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.Shell.Notifications.objectField.formatted(in: locale, values: [
-                        "name": prompt.objectName.isEmpty
-                            ? L10n.Shell.Notifications.scriptedObject.localized(in: locale)
-                            : prompt.objectName,
-                    ]))
-                    .linkpointFont(.subheadline)
-                    .fontWeight(.semibold)
-                    Text(L10n.Shell.Notifications.ownerField.formatted(in: locale, values: [
-                        "name": prompt.objectOwner.isEmpty
-                            ? L10n.Shell.Notifications.unknownOwner.localized(in: locale)
-                            : prompt.objectOwner,
-                    ]))
-                    .linkpointFont(.subheadline)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    Text(L10n.Shell.Notifications.requestedField.formatted(in: locale, values: [
-                        "permissions": prompt.permissionLabels.joined(separator: ", "),
-                    ]))
-                    .linkpointFont(.footnote)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(cautionBoxFg)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-
-                Spacer()
-
-                VStack(spacing: 10) {
-                    Button(role: .destructive) {
-                        socialChatStore.answerScriptPermission(prompt, grant: false)
-                        dismiss()
-                    } label: {
-                        Text(L10n.Shell.Notifications.denyPermission.key)
-                            .fontWeight(.bold)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.scheme.error.color)
-                    .accessibilityIdentifier("script_caution_deny_button")
-
-                    Button {
-                        socialChatStore.answerScriptPermission(prompt, grant: true)
-                        dismiss()
-                    } label: {
-                        Text(L10n.Shell.Notifications.grant.key)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("script_caution_grant_button")
-                }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .linkpointFont(.title2)
+                    .foregroundStyle(theme.scheme.error.color)
+                    .accessibilityHidden(true)
+                Text(NotificationCenterPolicy.cautionTitle(questions: prompt.questions))
+                    .linkpointFont(.headline)
+                    .foregroundStyle(theme.scheme.error.color)
+                    .linkpointHeading(.h2)
             }
-            .padding(16)
-            .linkpointScreenSurface()
-            .navigationTitle(L10n.Shell.Notifications.securityWarningTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
+
+            Text(NotificationCenterPolicy.cautionBody(questions: prompt.questions))
+                .linkpointFont(.body)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.Shell.Notifications.objectField.formatted(in: locale, values: [
+                    "name": prompt.objectName.isEmpty
+                        ? L10n.Shell.Notifications.scriptedObject.localized(in: locale)
+                        : prompt.objectName,
+                ]))
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
+                Text(L10n.Shell.Notifications.ownerField.formatted(in: locale, values: [
+                    "name": prompt.objectOwner.isEmpty
+                        ? L10n.Shell.Notifications.unknownOwner.localized(in: locale)
+                        : prompt.objectOwner,
+                ]))
+                .linkpointFont(.subheadline)
+                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                Text(L10n.Shell.Notifications.requestedField.formatted(in: locale, values: [
+                    "permissions": prompt.permissionLabels.joined(separator: ", "),
+                ]))
+                .linkpointFont(.footnote)
+                .fontWeight(.semibold)
+                .foregroundStyle(cautionBoxFg)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+
+            Spacer()
+
+            VStack(spacing: 10) {
+                Button(role: .destructive) {
+                    socialChatStore.answerScriptPermission(prompt, grant: false)
+                    dismiss()
+                } label: {
+                    Text(L10n.Shell.Notifications.denyPermission.key)
+                        .fontWeight(.bold)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.scheme.error.color)
+                .accessibilityIdentifier("script_caution_deny_button")
+
+                Button {
+                    socialChatStore.answerScriptPermission(prompt, grant: true)
+                    dismiss()
+                } label: {
+                    Text(L10n.Shell.Notifications.grant.key)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("script_caution_grant_button")
+            }
         }
+        .padding(16)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Notifications.securityWarningTitle,
+            showsDismissButton: false
+        )
         .presentationDetents([.medium])
         .accessibilityIdentifier("script_debit_caution_modal")
     }

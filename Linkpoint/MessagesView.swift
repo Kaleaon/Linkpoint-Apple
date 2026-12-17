@@ -42,15 +42,12 @@ struct MessagesView: View {
 
     var body: some View {
         Group {
-            if embeddedInNavigationStack {
-                messagesContent
-            } else {
-                NavigationStack {
-                    messagesContent
-                        .navigationTitle(AppLocalization.string(.chatMessagesTitle, locale: locale))
-                        .navigationBarTitleDisplayMode(.inline)
-                }
-            }
+            messagesContent
+                .linkpointSheetChrome(
+                    title: AppLocalization.string(.chatMessagesTitle, locale: locale),
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
         }
         .accessibilityIdentifier("messages_view")
         .onAppear {
@@ -267,6 +264,7 @@ private struct ImConversationListView: View {
             }
         }
         .listStyle(.plain)
+        .linkpointFormSurface()
         .accessibilityIdentifier("im_conversations_list")
         .refreshable {
             socialChatStore.refreshGroupChat()

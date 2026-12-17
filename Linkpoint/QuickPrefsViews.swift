@@ -335,28 +335,36 @@ enum QuickPrefsMath {
             Group {
                 if embeddedInNavigationStack {
                     scrollContent
+                        .linkpointSheetChrome(
+                            title: L10n.Shell.Connected.quickPrefs,
+                            embeddedInNavigationStack: true,
+                            showsDismissButton: false
+                        )
                 } else {
-                    NavigationStack {
-                        scrollContent
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button(L10n.Shell.Common.done.key) {
-                                        // Exactly one drawer-close cue, zero
-                                        // button-tap (cycle 667 invariant).
-                                        for cue in UiInteractionCuePolicy
-                                            .drawerCloseCues(owner: .drawer) {
-                                            UiInteractionCuePlayer.shared.play(
-                                                cue,
-                                                settings: voiceStore
-                                                    .soundAudioSettings
-                                            )
-                                        }
-                                        dismiss()
+                    scrollContent
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(L10n.Shell.Common.done.key) {
+                                    // Exactly one drawer-close cue, zero
+                                    // button-tap (cycle 667 invariant).
+                                    for cue in UiInteractionCuePolicy
+                                        .drawerCloseCues(owner: .drawer) {
+                                        UiInteractionCuePlayer.shared.play(
+                                            cue,
+                                            settings: voiceStore
+                                                .soundAudioSettings
+                                        )
                                     }
-                                    .accessibilityIdentifier("tool_panel_close")
+                                    dismiss()
                                 }
+                                .accessibilityIdentifier("tool_panel_close")
                             }
-                    }
+                        }
+                        .linkpointSheetChrome(
+                            title: L10n.Shell.Connected.quickPrefs,
+                            embeddedInNavigationStack: false,
+                            showsDismissButton: false
+                        )
                 }
             }
             .accessibilityIdentifier("world_quick_prefs_drawer")

@@ -12,6 +12,7 @@ import SwiftUI
 // MARK: - Shared SSA Appearance Sync Status Banner
 
 struct SsaAppearanceSyncBannerView: View {
+    @Environment(\.linkpointTheme) private var theme
     let state: SsaAppearanceSyncState
     let onRetry: () -> Void
     let onSaveAsNew: () -> Void
@@ -49,11 +50,11 @@ struct SsaAppearanceSyncBannerView: View {
                 .accessibilityHidden(true)
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Color.green)
+                .foregroundStyle(theme.extra.ok.color)
                 .accessibilityHidden(true)
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(theme.extra.warn.color)
                 .accessibilityHidden(true)
         case .idle:
             EmptyView()
@@ -118,6 +119,7 @@ struct ShapeStudioSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
 
     let initialOpenSaveAs: Bool
@@ -209,129 +211,131 @@ struct ShapeStudioSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                categoryChipBar
-                Divider()
-                sliderListContent
-                Divider()
-                bottomActionBar
-            }
-            .linkpointScreenSurface()
-            .navigationTitle(wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.Shell.Common.done.key) {
-                        requestClose()
-                    }
-                    .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
-                           minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                    .accessibilityLabel(L10n.Shell.ShapeStudio.closeShapeStudioA11y.key)
-                    .accessibilityIdentifier("shape_studio_done_button")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.Shell.ShapeStudio.reset.key) {
-                        requestResetToNeutral()
-                    }
-                    .disabled(syncState.isActive || saveSwitchGuard.isSaving)
-                    .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
-                           minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                    .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
-                    .accessibilityIdentifier("shape_studio_reset_button")
-                }
-            }
-            .task {
-                await loadWornShapeAsset()
-                if initialOpenSaveAs {
-                    openSaveAsPrompt()
-                }
-            }
-            .onDisappear {
-                commerceInventoryStore.clearLiveShapePreview()
-            }
-            .onChange(of: syncState) { _, newState in
-                var guardState = saveSwitchGuard
-                guardState.setSyncActive(newState.isActive)
-                saveSwitchGuard = guardState
-            }
-            .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .background {
-                    pendingLeaveAction = BodyShapeEditorPolicy.pendingLeaveOutcome(
-                        pending: pendingLeaveAction,
-                        saveSucceeded: false
-                    )
-                    showingUnsavedPrompt = false
-                }
-            }
-            .confirmationDialog(
-                L10n.Shell.ShapeStudio.unsavedChangesTitle.key,
-                isPresented: $showingUnsavedPrompt,
-                titleVisibility: .visible
-            ) {
-                if canSaveInPlace {
-                    Button(L10n.Shell.ShapeStudio.saveAndContinue.key) {
-                        Task { await saveInPlaceAndResolvePendingLeave() }
-                    }
-                }
-                Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
-                    applyPendingLeaveAction()
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {
-                    pendingLeaveAction = nil
-                }
-            } message: {
-                Text(L10n.Shell.ShapeStudio.unsavedChangesMessage.key)
-            }
-            .sheet(isPresented: $showingSaveAsAlert) {
-                saveShapeAsSheet
-            }
-            .interactiveDismissDisabled(hasUnsavedChanges)
-            .accessibilityIdentifier("shape_studio_sheet")
+        VStack(spacing: 0) {
+            categoryChipBar
+            Divider()
+            sliderListContent
+            Divider()
+            bottomActionBar
         }
+        .linkpointScreenSurface()
+        .navigationTitle(wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(L10n.Shell.Common.done.key) {
+                    requestClose()
+                }
+                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                .accessibilityLabel(L10n.Shell.ShapeStudio.closeShapeStudioA11y.key)
+                .accessibilityIdentifier("shape_studio_done_button")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(L10n.Shell.ShapeStudio.reset.key) {
+                    requestResetToNeutral()
+                }
+                .disabled(syncState.isActive || saveSwitchGuard.isSaving)
+                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
+                .accessibilityIdentifier("shape_studio_reset_button")
+            }
+        }
+        .task {
+            await loadWornShapeAsset()
+            if initialOpenSaveAs {
+                openSaveAsPrompt()
+            }
+        }
+        .onDisappear {
+            commerceInventoryStore.clearLiveShapePreview()
+        }
+        .onChange(of: syncState) { _, newState in
+            var guardState = saveSwitchGuard
+            guardState.setSyncActive(newState.isActive)
+            saveSwitchGuard = guardState
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background {
+                pendingLeaveAction = BodyShapeEditorPolicy.pendingLeaveOutcome(
+                    pending: pendingLeaveAction,
+                    saveSucceeded: false
+                )
+                showingUnsavedPrompt = false
+            }
+        }
+        .confirmationDialog(
+            L10n.Shell.ShapeStudio.unsavedChangesTitle.key,
+            isPresented: $showingUnsavedPrompt,
+            titleVisibility: .visible
+        ) {
+            if canSaveInPlace {
+                Button(L10n.Shell.ShapeStudio.saveAndContinue.key) {
+                    Task { await saveInPlaceAndResolvePendingLeave() }
+                }
+            }
+            Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
+                applyPendingLeaveAction()
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingLeaveAction = nil
+            }
+        } message: {
+            Text(L10n.Shell.ShapeStudio.unsavedChangesMessage.key)
+        }
+        .sheet(isPresented: $showingSaveAsAlert) {
+            saveShapeAsSheet
+        }
+        .interactiveDismissDisabled(hasUnsavedChanges)
+        .accessibilityIdentifier("shape_studio_sheet")
+        .linkpointSheetChrome(
+            title: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),
+            showsDismissButton: false
+        )
     }
 
     // MARK: - Subviews
 
     private var saveShapeAsSheet: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.ShapeStudio.shapeNamePlaceholder.key,
-                        text: $saveAsNameDraft,
-                        accessibilityIdentifier: "shape_studio_save_as_name_field"
-                    )
-                    AccessibleLabeledTextField(
-                        L10n.Shell.ShapeStudio.descriptionOptionalPlaceholder.key,
-                        text: $saveAsDescriptionDraft,
-                        accessibilityIdentifier: "shape_studio_save_as_description_field"
-                    )
-                } footer: {
-                    Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
-                        .linkpointFont(.footnote)
-                }
-            }
-            .linkpointFormSurface()
-            .navigationTitle(L10n.Shell.ShapeStudio.saveShapeAsTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key, role: .cancel) {
-                        showingSaveAsAlert = false
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.ShapeStudio.saveCopy.key) {
-                        let rawName = saveAsNameDraft
-                        let rawDesc = saveAsDescriptionDraft
-                        showingSaveAsAlert = false
-                        Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
-                    }
-                    .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
-                }
+        Form {
+            Section {
+                AccessibleLabeledTextField(
+                    L10n.Shell.ShapeStudio.shapeNamePlaceholder.key,
+                    text: $saveAsNameDraft,
+                    accessibilityIdentifier: "shape_studio_save_as_name_field"
+                )
+                AccessibleLabeledTextField(
+                    L10n.Shell.ShapeStudio.descriptionOptionalPlaceholder.key,
+                    text: $saveAsDescriptionDraft,
+                    accessibilityIdentifier: "shape_studio_save_as_description_field"
+                )
+            } footer: {
+                Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
+                    .linkpointFont(.footnote)
             }
         }
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    showingSaveAsAlert = false
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.ShapeStudio.saveCopy.key) {
+                    let rawName = saveAsNameDraft
+                    let rawDesc = saveAsDescriptionDraft
+                    showingSaveAsAlert = false
+                    Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
+                }
+                .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.ShapeStudio.saveShapeAsTitle,
+            showsDismissButton: false
+        )
         .presentationDetents([.medium])
     }
 
@@ -402,7 +406,7 @@ struct ShapeStudioSheet: View {
                             .foregroundStyle(Color.secondary)
                     } icon: {
                         Image(systemName: "lock.fill")
-                            .foregroundStyle(Color.orange)
+                            .foregroundStyle(theme.extra.warn.color)
                     }
                     .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                     .accessibilityIdentifier("shape_studio_nomodify_banner")

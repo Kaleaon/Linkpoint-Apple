@@ -185,18 +185,13 @@ struct UpdateSettingsView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(L10n.Common.close.key) { dismiss() }
-                        }
-                    }
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: theme.header("Updates"),
+                dismissLabel: L10n.Common.close,
+                dismissPlacement: .cancellationAction,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var content: some View {

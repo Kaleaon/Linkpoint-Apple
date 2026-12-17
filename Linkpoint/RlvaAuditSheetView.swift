@@ -19,85 +19,85 @@
         }
 
         var body: some View {
-            NavigationStack {
-                List {
-                    Section {
+            List {
+                Section {
+                    LabeledContent(
+                        L10n.Shell.Rlva.rlvaStatus.key,
+                        value: snapshot.enabled
+                            ? L10n.Shell.Common.enabled.localized(in: locale)
+                            : L10n.Shell.Common.disabled.localized(in: locale)
+                    )
+                    .accessibilityIdentifier("rlva_audit_status_row")
+                    LabeledContent(L10n.Shell.Rlva.activeRestrictions.key, value: "\(snapshot.totalRestrictionCount)")
+                        .accessibilityIdentifier("rlva_audit_count_row")
+                    LabeledContent(L10n.Shell.Rlva.issuingObjects.key, value: "\(snapshot.objectGroups.count)")
+                        .accessibilityIdentifier("rlva_audit_object_count_row")
+                    if snapshot.visionSphereActive {
                         LabeledContent(
-                            L10n.Shell.Rlva.rlvaStatus.key,
-                            value: snapshot.enabled
-                                ? L10n.Shell.Common.enabled.localized(in: locale)
-                                : L10n.Shell.Common.disabled.localized(in: locale)
+                            L10n.Shell.Rlva.visionSphere.key,
+                            value: L10n.Shell.Common.active.localized(in: locale)
                         )
-                        .accessibilityIdentifier("rlva_audit_status_row")
-                        LabeledContent(L10n.Shell.Rlva.activeRestrictions.key, value: "\(snapshot.totalRestrictionCount)")
-                            .accessibilityIdentifier("rlva_audit_count_row")
-                        LabeledContent(L10n.Shell.Rlva.issuingObjects.key, value: "\(snapshot.objectGroups.count)")
-                            .accessibilityIdentifier("rlva_audit_object_count_row")
-                        if snapshot.visionSphereActive {
-                            LabeledContent(
-                                L10n.Shell.Rlva.visionSphere.key,
-                                value: L10n.Shell.Common.active.localized(in: locale)
-                            )
-                            .accessibilityIdentifier("rlva_audit_sphere_count_row")
-                        }
-                    } header: {
-                        Text(L10n.Shell.Rlva.overview.key)
-                            .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("rlva_audit_sphere_count_row")
                     }
-
-                    Section {
-                        ForEach(snapshot.gates) { gate in
-                            LabeledContent(
-                                gate.label,
-                                value: gate.allowed
-                                    ? L10n.Shell.Rlva.allowed.localized(in: locale)
-                                    : L10n.Shell.Rlva.restricted.localized(in: locale)
-                            )
-                        }
-                    } header: {
-                        Text(L10n.Shell.Rlva.capabilityGates.key)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-
-                    Section {
-                        if snapshot.objectGroups.isEmpty {
-                            Text(L10n.Shell.Rlva.noActiveRestrictions.key)
-                                .linkpointFont(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("rlva_audit_empty_state")
-                        } else {
-                            ForEach(snapshot.objectGroups) { group in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(group.id.uuidString)
-                                        .linkpointMonospacedFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                    ForEach(group.restrictions, id: \.self) { rule in
-                                        Text("@\(rule)")
-                                            .linkpointMonospacedFont(.body)
-                                    }
-                                }
-                                .padding(.vertical, 2)
-                            }
-                        }
-                    } header: {
-                        Text(L10n.Shell.Rlva.activeRestrictionsByObject.key)
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                } header: {
+                    Text(L10n.Shell.Rlva.overview.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
-                .linkpointFormSurface()
-                .linkpointFont(.body)
-                .navigationTitle(L10n.Shell.Rlva.auditTitle.key)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) { dismiss() }
-                            .frame(minHeight: 48)
-                            .accessibilityLabel(L10n.Shell.Rlva.closeAuditA11y.key)
-                            .accessibilityIdentifier("rlva_audit_close_button")
+
+                Section {
+                    ForEach(snapshot.gates) { gate in
+                        LabeledContent(
+                            gate.label,
+                            value: gate.allowed
+                                ? L10n.Shell.Rlva.allowed.localized(in: locale)
+                                : L10n.Shell.Rlva.restricted.localized(in: locale)
+                        )
                     }
+                } header: {
+                    Text(L10n.Shell.Rlva.capabilityGates.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    if snapshot.objectGroups.isEmpty {
+                        Text(L10n.Shell.Rlva.noActiveRestrictions.key)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("rlva_audit_empty_state")
+                    } else {
+                        ForEach(snapshot.objectGroups) { group in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(group.id.uuidString)
+                                    .linkpointMonospacedFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                ForEach(group.restrictions, id: \.self) { rule in
+                                    Text("@\(rule)")
+                                        .linkpointMonospacedFont(.body)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                } header: {
+                    Text(L10n.Shell.Rlva.activeRestrictionsByObject.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.close.key) { dismiss() }
+                        .frame(minHeight: 48)
+                        .accessibilityLabel(L10n.Shell.Rlva.closeAuditA11y.key)
+                        .accessibilityIdentifier("rlva_audit_close_button")
+                }
+            }
+            .linkpointSheetChrome(
+                title: L10n.Shell.Rlva.auditTitle,
+                showsDismissButton: false
+            )
             .accessibilityIdentifier("rlva_audit_sheet")
         }
     }

@@ -55,13 +55,11 @@ struct ClientAoSettingsView: View {
     @State private var stopAnimationsStatusMessage: String?
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Ui.animationOverrider,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var content: some View {
@@ -285,8 +283,6 @@ struct ClientAoSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(L10n.Shell.Ui.animationOverrider.key)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The live subtitle, mirroring the trunk drawer's

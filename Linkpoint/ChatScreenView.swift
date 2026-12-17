@@ -327,52 +327,50 @@ private struct ChannelSelectorSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(L10n.Shell.Chat.quickChannels.key) {
-                    HStack(spacing: 8) {
-                        ForEach(quickChannels, id: \.self) { ch in
-                            Button("\(ch)") {
-                                channel = ch
-                                customChannelText = String(ch)
-                                onDismiss()
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(minWidth: 48, minHeight: 48)
-                        }
-                    }
-                }
-                Section(L10n.Shell.Chat.customChannel.key) {
-                    TextField(L10n.Shell.Chat.channelNumberPlaceholder.key, text: $customChannelText)
-                        .keyboardType(.numbersAndPunctuation)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("local_chat_custom_channel_field")
-                    if let validationMessage {
-                        Text(validationMessage)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("local_chat_channel_validation_error")
-                    }
-                    Button(L10n.Shell.Chat.applyChannel.key) {
-                        if let parsed = parsedCustomChannel {
-                            channel = parsed
+        Form {
+            Section(L10n.Shell.Chat.quickChannels.key) {
+                HStack(spacing: 8) {
+                    ForEach(quickChannels, id: \.self) { ch in
+                        Button("\(ch)") {
+                            channel = ch
+                            customChannelText = String(ch)
                             onDismiss()
                         }
+                        .buttonStyle(.bordered)
+                        .frame(minWidth: 48, minHeight: 48)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .frame(minHeight: 48)
-                    .disabled(parsedCustomChannel == nil)
-                    .accessibilityIdentifier("local_chat_apply_channel_button")
                 }
             }
-            .navigationTitle(L10n.Shell.Chat.chatChannelTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { onDismiss() }
+            Section(L10n.Shell.Chat.customChannel.key) {
+                TextField(L10n.Shell.Chat.channelNumberPlaceholder.key, text: $customChannelText)
+                    .keyboardType(.numbersAndPunctuation)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("local_chat_custom_channel_field")
+                if let validationMessage {
+                    Text(validationMessage)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("local_chat_channel_validation_error")
                 }
+                Button(L10n.Shell.Chat.applyChannel.key) {
+                    if let parsed = parsedCustomChannel {
+                        channel = parsed
+                        onDismiss()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(minHeight: 48)
+                .disabled(parsedCustomChannel == nil)
+                .accessibilityIdentifier("local_chat_apply_channel_button")
             }
         }
+        .linkpointFormSurface()
+        .linkpointSheetChrome(
+            title: L10n.Shell.Chat.chatChannelTitle,
+            dismissLabel: L10n.Common.close,
+            dismissPlacement: .cancellationAction,
+            onDismiss: onDismiss
+        )
         .presentationDetents([.medium])
     }
 }

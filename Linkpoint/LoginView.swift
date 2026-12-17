@@ -450,6 +450,7 @@ struct LoginView: View {
     }
 
     var body: some View {
+        // linkpoint-theme-opt-out: root navigation host for the login flow
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -1941,7 +1942,6 @@ struct LoginView: View {
     }
 }
 
-
 /// Read-only post-disconnect retained-chat sheet (G-698-1;
 /// Android `PostDisconnectChatSheet`): the live lines from
 /// before the drop, chronological across local / IM /
@@ -1954,43 +1954,41 @@ private struct RetainedChatSheetView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(lines) { line in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(
-                                "\(channelLabel(line.channel))"
-                                    + " · \(line.fromName)"
-                            )
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            Text(line.text)
-                                .linkpointFont(.body)
-                                .textSelection(.enabled)
-                        }
-                        .frame(
-                            maxWidth: .infinity,
-                            alignment: .leading
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(lines) { line in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(
+                            "\(channelLabel(line.channel))"
+                                + " · \(line.fromName)"
                         )
-                        .accessibilityElement(children: .combine)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        Text(line.text)
+                            .linkpointFont(.body)
+                            .textSelection(.enabled)
                     }
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: .leading
+                    )
+                    .accessibilityElement(children: .combine)
                 }
-                .padding()
             }
-            .navigationTitle(
-                L10n.Session.disconnectViewChat
-                    .localized(in: locale)
-            )
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .accessibilityIdentifier(
-                            "login_disconnect_chat_close"
-                        )
-                }
+            .padding()
+        }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .accessibilityIdentifier(
+                        "login_disconnect_chat_close"
+                    )
             }
         }
+        .linkpointSheetChrome(
+            title: L10n.Session.disconnectViewChat.localized(in: locale),
+            showsDismissButton: false
+        )
     }
 
     private func channelLabel(
