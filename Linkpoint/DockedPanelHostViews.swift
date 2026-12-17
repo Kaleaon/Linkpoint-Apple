@@ -354,6 +354,7 @@ struct DockedTeleportPanelHost: View {
 /// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
@@ -364,6 +365,8 @@ struct ObjectInteractionSheetView: View {
     @State private var taskItems: [ShoppingTaskItem]?
     @State private var copyBusy = false
     @State private var showingBuySheet = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
     @State private var paymentTarget: PaymentTarget?
     @State private var saleMetadata: ObjectSaleMetadata?
     @State private var loadingMetadata = false
@@ -371,6 +374,13 @@ struct ObjectInteractionSheetView: View {
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
+    @State private var editingScriptTarget: LSLEditorTarget?
+    @State private var showingAddInventoryPicker = false
+    @State private var readingContainedNotecard: ShoppingTaskItem?
+    @State private var containedNotecardBody: String?
+    @State private var containedNotecardLoading = false
+    @State private var containedNotecardError: String?
+    @State private var muteBusy = false
 
     private var effectiveMetadata: WorldObjectMetadata {
         metadata
@@ -421,6 +431,31 @@ struct ObjectInteractionSheetView: View {
         case (true, true):
             return nil
         }
+    }
+
+    private var canCopyContents: Bool {
+        capabilities.taskInventoryCopy || capabilities.taskInventory
+    }
+
+    private var canRemoveContents: Bool {
+        capabilities.taskInventoryRemove || capabilities.taskInventory
+    }
+
+    private var canInsertContents: Bool {
+        capabilities.taskInventoryInsert || capabilities.taskInventory
+    }
+
+    private var canCreateObjectScript: Bool {
+        capabilities.taskInventoryInsert || capabilities.scriptCompile || capabilities.taskInventory
+    }
+
+    private var contentsCapabilityNotice: String? {
+        guard canMutateContents else { return nil }
+        var missing: [String] = []
+        if !canInsertContents { missing.append("adding items") }
+        if !canRemoveContents { missing.append("removing items") }
+        guard !missing.isEmpty else { return nil }
+        return "This build does not support \(missing.joined(separator: " or ")) in object contents yet."
     }
 
     private var liveTaskInventoryItems: [ShoppingTaskItem] {
@@ -665,6 +700,43 @@ struct ObjectInteractionSheetView: View {
                             .foregroundStyle(.secondary)
                     }
 
+                    let muteType: MuteEntryType = object.isAvatar ? .resident : .object
+                    let existingMuteEntry = objectUUID.flatMap {
+                        socialChatStore.muteEntry(id: $0, type: muteType)
+                    }
+                    Button {
+                        guard let uuid = objectUUID else { return }
+                        muteBusy = true
+                        Task {
+                            if let existingMuteEntry {
+                                let removed = await socialChatStore.removeMuteEntry(existingMuteEntry)
+                                actionFeedback = removed
+                                    ? "Unmuted \(objectTitle)."
+                                    : (socialChatStore.muteListStatusMessage ?? "Could not unmute \(objectTitle).")
+                            } else {
+                                let added = await socialChatStore.addMuteEntry(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    type: muteType,
+                                    flags: MuteFlags.all.rawValue
+                                )
+                                actionFeedback = added
+                                    ? "Muted \(objectTitle)."
+                                    : (socialChatStore.muteListStatusMessage ?? "Could not mute \(objectTitle).")
+                            }
+                            muteBusy = false
+                        }
+                    } label: {
+                        Label(
+                            existingMuteEntry == nil ? L10n.Shell.Radar.mute.key : L10n.Shell.Ui.unmute.key,
+                            systemImage: existingMuteEntry == nil ? "speaker.slash" : "speaker.wave.2"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(muteBusy || objectUUID == nil || !socialChatStore.muteCapabilities.muteListSync)
+                    .accessibilityIdentifier("object_interaction_mute_button")
+
                     if !object.isAvatar && capabilities.deleteObject {
                         Button(role: .destructive) {
                             showingDeleteConfirm = true
@@ -728,6 +800,20 @@ struct ObjectInteractionSheetView: View {
                                     commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
                                 )
                             }
+                        },
+                        canCopyItems: canCopyContents,
+                        canAddItems: canInsertContents,
+                        canCreateScript: canCreateObjectScript,
+                        canRemoveItems: canRemoveContents,
+                        capabilityNotice: contentsCapabilityNotice,
+                        onAddFromInventory: {
+                            showingAddInventoryPicker = true
+                        },
+                        onNewScript: {
+                            handleCreateNewScript()
+                        },
+                        onOpenItem: { item in
+                            handleOpenTaskItem(item)
                         }
                     )
                     .disabled(!canMutateContents)
@@ -829,7 +915,14 @@ struct ObjectInteractionSheetView: View {
                         ? taskItems
                         : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
                     buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+                    objectId: objectUUID,
+                    spendGuardrailConfig: spendGuardrailConfig,
+                    spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,
+                    onOpenSpendGuardrails: {
+                        showingSpendGuardrails = true
+                    },
                     onAppearRequest: {
+                        reloadSpendGuardrailConfig()
                         commerceInventoryStore.refreshLindenBalance()
                         if canMutateContents {
                             commerceInventoryStore.requestTaskInventory(localId: object.localId)
@@ -869,11 +962,75 @@ struct ObjectInteractionSheetView: View {
                         showingBuySheet = false
                     }
                 )
+                .sheet(
+                    isPresented: $showingSpendGuardrails,
+                    onDismiss: { reloadSpendGuardrailConfig() },
+                    content: {
+                        LindenSpendGuardrailsSettingsView()
+                    }
+                )
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
+            .sheet(item: $editingScriptTarget) { target in
+                LSLEditorSheetView(target: target) {
+                    editingScriptTarget = nil
+                }
+            }
+            .sheet(isPresented: $showingAddInventoryPicker) {
+                ContentsInventoryItemPickerSheet(
+                    objectTitle: objectTitle,
+                    onSelect: { item in
+                        showingAddInventoryPicker = false
+                        handleAddInventoryItem(item)
+                    },
+                    onDismiss: {
+                        showingAddInventoryPicker = false
+                    }
+                )
+            }
+            .sheet(item: $readingContainedNotecard) { notecardItem in
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if containedNotecardLoading {
+                                AccessibleLoadingRow("Loading notecard…")
+                            } else if let containedNotecardError {
+                                Text(containedNotecardError)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.red)
+                                    .linkpointPoliteStatus(containedNotecardError)
+                            } else {
+                                Text(containedNotecardBody ?? "")
+                                    .linkpointFont(.body)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .padding()
+                    }
+                    .navigationTitle(notecardItem.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.Common.close.key) {
+                                readingContainedNotecard = nil
+                            }
+                            .frame(minHeight: 44)
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey
+                ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
     }
 
     @MainActor
@@ -979,7 +1136,7 @@ struct ObjectInteractionSheetView: View {
     }
 
     private func handleRemoveItem(_ item: ShoppingTaskItem) {
-        guard capabilities.taskInventory else {
+        guard canRemoveContents else {
             contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
             return
         }
@@ -995,6 +1152,152 @@ struct ObjectInteractionSheetView: View {
                 contentsStatusMessage = "Removed \"\(item.name)\" from \(objectTitle)."
             } else {
                 contentsStatusMessage = "Could not remove \"\(item.name)\"."
+            }
+        }
+    }
+
+    private func handleAddInventoryItem(_ item: InventoryItemInfo) {
+        guard canInsertContents else {
+            contentsStatusMessage = "Adding items to object contents is not available in this build yet."
+            return
+        }
+        copyBusy = true
+        Task {
+            let inserted = await commerceInventoryStore.insertTaskInventoryItem(
+                localId: object.localId,
+                itemId: item.id
+            )
+            if inserted {
+                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? taskItems
+                contentsStatusMessage = "Added \"\(item.name)\" to \(objectTitle)."
+            } else {
+                contentsStatusMessage = "Could not add \"\(item.name)\" to \(objectTitle)."
+            }
+            copyBusy = false
+        }
+    }
+
+    private func handleCreateNewScript() {
+        guard canCreateObjectScript else {
+            contentsStatusMessage = "Creating scripts inside object contents is not available in this build yet."
+            return
+        }
+        let existingIds = Set((taskItems ?? []).map(\.itemId))
+        copyBusy = true
+        Task {
+            let created = await commerceInventoryStore.createTaskScript(localId: object.localId)
+            if created {
+                let refreshed = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                taskItems = refreshed
+                contentsStatusMessage = "Created a new script in \(objectTitle)."
+                if let newScript = refreshed.first(where: { $0.isScript && !existingIds.contains($0.itemId) })
+                    ?? refreshed.last(where: \.isScript) {
+                    editingScriptTarget = .objectScript(
+                        localId: object.localId,
+                        objectName: objectTitle,
+                        item: newScript
+                    )
+                }
+            } else {
+                contentsStatusMessage = "Could not create a new script in \(objectTitle)."
+            }
+            copyBusy = false
+        }
+    }
+
+    private func handleOpenTaskItem(_ item: ShoppingTaskItem) {
+        if item.isScript {
+            editingScriptTarget = .objectScript(
+                localId: object.localId,
+                objectName: objectTitle,
+                item: item
+            )
+            return
+        }
+        if item.isNotecard {
+            readingContainedNotecard = item
+            containedNotecardBody = nil
+            containedNotecardError = nil
+            guard let assetId = item.assetId else {
+                containedNotecardLoading = false
+                containedNotecardError = "This contained notecard has no readable asset ID."
+                return
+            }
+            containedNotecardLoading = true
+            commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, error in
+                Task { @MainActor in
+                    containedNotecardLoading = false
+                    if let error {
+                        containedNotecardError = error.localizedDescription
+                    } else {
+                        containedNotecardBody = body ?? ""
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Compact picker sheet for selecting an inventory item to insert into a rezzed object's contents.
+private struct ContentsInventoryItemPickerSheet: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
+    let objectTitle: String
+    let onSelect: (InventoryItemInfo) -> Void
+    let onDismiss: () -> Void
+
+    @State private var searchQuery = ""
+
+    private var matchingItems: [InventoryItemInfo] {
+        let allItems = commerceInventoryStore.inventorySnapshot.items.values.flatMap { $0 }
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = trimmed.isEmpty
+            ? allItems
+            : allItems.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if matchingItems.isEmpty {
+                    Text(L10n.Shell.Ui.noMatchingInventoryItems.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(matchingItems) { item in
+                        Button {
+                            onSelect(item)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
+                                    .foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name)
+                                        .linkpointFont(.body)
+                                        .lineLimit(1)
+                                    Text(InventoryActionLogic.assetTypeLabel(item.assetType))
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("contents_picker_item")
+                    }
+                }
+            }
+            .searchable(text: $searchQuery, prompt: "Search Inventory")
+            .navigationTitle(L10n.Shell.Ui.addToObject.formatted(in: locale, ["name": objectTitle]))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.cancel.key) {
+                        onDismiss()
+                    }
+                    .frame(minHeight: 44)
+                }
             }
         }
     }

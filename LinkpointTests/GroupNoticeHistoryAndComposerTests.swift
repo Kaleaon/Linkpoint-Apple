@@ -333,9 +333,9 @@ final class GroupNoticeHistoryAndComposerTests: XCTestCase {
         var sentPayloads: [(UUID, String, String, UUID?)] = []
         var refreshedGroupIds: [UUID] = []
 
-        store.onSendGroupNotice = { groupId, subject, body, attachmentItemId in
+        store.onSendGroupNotice = { groupId, subject, body, attachmentItemId, completion in
             sentPayloads.append((groupId, subject, body, attachmentItemId))
-            return true
+            completion(.success(()))
         }
         store.onRequestGroupNotices = { groupId in
             refreshedGroupIds.append(groupId)

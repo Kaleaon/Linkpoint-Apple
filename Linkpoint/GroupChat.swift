@@ -523,12 +523,16 @@ struct GroupMembership: Identifiable, Equatable {
         self.powers = powers
     }
 
-    /// Second Life `GP_NOTICES_SEND` group power bit (`1 << 42`).
-    static let sendNoticesPowerMask: UInt64 = 1 << 42
+    /// Second Life `GP_NOTICES_SEND` group ability bit (`1 << 42`).
+    static let sendNoticesPowerBit: UInt64 = 1 << 42
 
-    /// True when this group membership grants notice-sending permission (`GP_NOTICES_SEND`).
+    /// Alias for `sendNoticesPowerBit` (`GP_NOTICES_SEND`, `1 << 42`).
+    static let sendNoticesPowerMask: UInt64 = sendNoticesPowerBit
+
+    /// True when the resident's group role includes the Second Life
+    /// `SendNotices` ability (`1 << 42`).
     var canSendNotices: Bool {
-        (powers & Self.sendNoticesPowerMask) != 0
+        (powers & Self.sendNoticesPowerBit) != 0
     }
 
     /// Projection consumed by `ParcelAdminGatingPolicy`.
