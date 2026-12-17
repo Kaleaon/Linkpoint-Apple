@@ -316,6 +316,7 @@ private struct GroupSessionView: View {
     @State private var showNotices = false
     @State private var text = ""
     @State private var pendingDestructiveAction: PendingDestructiveAction?
+    @State private var scriptChatAlertSourceId = UUID()
 
     private var isActive: Bool {
         socialChatStore.groupChatSessions.contains { $0.id == groupId }
@@ -479,9 +480,29 @@ private struct GroupSessionView: View {
                     let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
                     socialChatStore.openProfile(id: targetId, name: displayName)
                 },
+                resolveLinkLabel: { span in
+                    socialChatStore.displayLabel(for: span)
+                },
+                onPrepareLinks: { spans in
+                    socialChatStore.prepareViewerUriLookups(for: spans)
+                },
+                onTapLink: { line, span in
+                    _ = socialChatStore.handleInlineChatLink(
+                        span,
+                        senderName: line.fromName.isEmpty ? nil : line.fromName,
+                        body: line.text,
+                        scriptChatSourceId: scriptChatAlertSourceId
+                    ) { url in
+                        _ = lifecycleStore.handleExternalSlurl(url)
+                    }
+                },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .group, conversationId: groupId
                 )
+            )
+            .scriptChatConfirmationAlert(
+                socialChatStore: socialChatStore,
+                sourceId: scriptChatAlertSourceId
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",

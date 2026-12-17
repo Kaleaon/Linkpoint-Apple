@@ -28,6 +28,36 @@ enum ChatComposerOutcome {
     case empty
 }
 
+/// Pending confirmation payload for a `secondlife:///app/chat/<channel>/<text>`
+/// Viewer URI tapped in a chat transcript. Never sent to `sendChatLine` until
+/// the resident explicitly confirms.
+struct PendingScriptChatCommand: Identifiable, Equatable {
+    let id: UUID
+    let channel: Int
+    let message: String
+    let sourceId: UUID?
+
+    init(
+        id: UUID = UUID(),
+        channel: Int,
+        message: String,
+        sourceId: UUID? = nil
+    ) {
+        self.id = id
+        self.channel = channel
+        self.message = message
+        self.sourceId = sourceId
+    }
+
+    var confirmationTitle: String {
+        "Send scripted chat?"
+    }
+
+    var confirmationMessage: String {
+        "Channel \(channel):\n\(message)"
+    }
+}
+
 @MainActor
 @Observable
 final class SocialChatStore {
@@ -46,7 +76,11 @@ final class SocialChatStore {
     private(set) var groupTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
     private(set) var resolvedGroupNames: [UUID: String] = [:]
+    private(set) var cachedViewerUriAgentNames: [UUID: String] = [:]
+    private(set) var inFlightViewerUriAgentLookups: Set<UUID> = []
+    @ObservationIgnored private var completedViewerUriAgentLookups: Set<UUID> = []
     var pendingPaidOfferConfirmation: PendingOfferRow?
+    var pendingScriptChatConfirmation: PendingScriptChatCommand?
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
@@ -338,7 +372,13 @@ final class SocialChatStore {
     }
 
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
-        localChatEntries = muteStore.filterLocalChat(rows)
+        let filtered = muteStore.filterLocalChat(rows)
+        localChatEntries = filtered
+        for entry in filtered {
+            if let fromId = entry.fromId {
+                noteResolvedAgentName(id: fromId, name: entry.fromName)
+            }
+        }
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
     }
@@ -346,6 +386,11 @@ final class SocialChatStore {
     func applyGroupChatEntries(_ rows: [GroupChatEntry], logRecords: [ChatLogRecord] = []) {
         let filtered = muteStore.filterGroupChat(rows)
         groupChatEntries = filtered
+        for entry in filtered {
+            if let fromId = entry.fromId {
+                noteResolvedAgentName(id: fromId, name: entry.fromName)
+            }
+        }
         for entry in filtered where entry.id > lastGroupUnreadChatId {
             lastGroupUnreadChatId = entry.id
             let snoozed = isGroupSnoozed(groupId: entry.groupId)
@@ -373,6 +418,9 @@ final class SocialChatStore {
     func applyFriends(_ rows: [FriendRow]) {
         let sorted = FriendsDirectory.sortFriends(rows)
         friendsList = sorted
+        for friend in sorted {
+            noteResolvedAgentName(id: friend.id, name: friend.name)
+        }
         friendNames = sorted.map(\.name).filter { !$0.isEmpty }
         let friendIds = Set(sorted.map(\.id))
         if !nearbyResidents.isEmpty {
@@ -400,6 +448,9 @@ final class SocialChatStore {
             )
         }
         nearbyResidents = FriendsDirectory.sortNearby(tagged)
+        for resident in nearbyResidents {
+            noteResolvedAgentName(id: resident.id, name: resident.name)
+        }
         nearbyAvatarNames = nearbyResidents.map(\.name).filter { !$0.isEmpty }
         rebuildMentionCandidates()
     }
@@ -412,6 +463,11 @@ final class SocialChatStore {
         func applyImChatEntries(_ rows: [ImChatEntry]) {
             let filtered = muteStore.filterImChat(rows)
             imChatEntries = filtered
+            for entry in filtered {
+                if let fromId = entry.fromId {
+                    noteResolvedAgentName(id: fromId, name: entry.fromName)
+                }
+            }
             var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
             for entry in filtered where entry.id > lastAutoReplyChatId {
@@ -510,7 +566,11 @@ final class SocialChatStore {
         groupChatInvites = []
         pendingOffers = []
         pendingPaidOfferConfirmation = nil
+        pendingScriptChatConfirmation = nil
         resolvedGroupNames = [:]
+        cachedViewerUriAgentNames = [:]
+        inFlightViewerUriAgentLookups = []
+        completedViewerUriAgentLookups = []
         pendingTeleportRequests = []
         groupChatEntries = []
         groupTarget = nil
@@ -547,7 +607,7 @@ final class SocialChatStore {
     @ObservationIgnored private let chatLogStore: ChatLogStore?
 
     func openGroupChat(groupId: UUID) {
-        let groupName = groupMemberships.first(where: { $0.id == groupId })?.name ?? "Group"
+        let groupName = resolveViewerUriGroupName(for: groupId) ?? "Group"
         groupTarget = GroupTarget(id: groupId, name: groupName)
         onOpenGroupChat?(groupId)
     }
@@ -1230,6 +1290,8 @@ final class SocialChatStore {
         residentProfileGateway.fetchProfile(id: id, hasSession: hasActiveSession) { [weak self] outcome in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.inFlightViewerUriAgentLookups.remove(id)
+                self.completedViewerUriAgentLookups.insert(id)
                 switch outcome {
                 case .live(let details):
                     self.cachedProfileDetails[id] = details
@@ -1749,6 +1811,192 @@ final class SocialChatStore {
 
     func tapRouteForInlineLink(_ span: InlineChatLinkSpan) -> InlineChatLinkParser.TapRoute? {
         InlineChatLinkParser.tapRoute(for: span)
+    }
+
+    /// Records a resolved agent name in the in-session Viewer URI UUID cache.
+    func noteResolvedAgentName(id: UUID, name: String) {
+        guard id != ResidentProfile.nilUUID else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.lowercased() != id.uuidString.lowercased() else { return }
+        cachedViewerUriAgentNames[id] = trimmed
+    }
+
+    /// Resolves an agent display name from the in-session cache, signed-in
+    /// resident, `friendsList`, `nearbyResidents`, recent chat entries, or
+    /// cached profile state without performing network I/O.
+    func resolveViewerUriAgentName(for id: UUID) -> String? {
+        if let cached = cachedViewerUriAgentNames[id], !cached.isEmpty {
+            return cached
+        }
+        if signedInAgentId == id,
+           let selfName = signedInDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !selfName.isEmpty {
+            return selfName
+        }
+        if let friend = friendsList.first(where: { $0.id == id }), !friend.name.isEmpty {
+            return friend.name
+        }
+        if let nearby = nearbyResidents.first(where: { $0.id == id }), !nearby.name.isEmpty {
+            return nearby.name
+        }
+        if let entry = localChatEntries.last(where: { $0.fromId == id && !$0.fromName.isEmpty }) {
+            return entry.fromName
+        }
+        if let entry = groupChatEntries.last(where: { $0.fromId == id && !$0.fromName.isEmpty }) {
+            return entry.fromName
+        }
+        #if !SWIFT_PACKAGE
+            if let entry = imChatEntries.last(where: { $0.fromId == id && !$0.fromName.isEmpty }) {
+                return entry.fromName
+            }
+        #endif
+        if cachedProfileDetails[id] != nil,
+           let target = profileTarget,
+           target.id == id,
+           !target.displayName.isEmpty,
+           target.displayName.lowercased() != id.uuidString.lowercased() {
+            return target.displayName
+        }
+        return nil
+    }
+
+    /// Resolves a group display name through `resolveGroupName(for:)`,
+    /// returning `nil` when only the generic invite fallback is available.
+    func resolveViewerUriGroupName(for groupId: UUID) -> String? {
+        let resolved = resolveGroupName(for: groupId)
+        if resolved == GroupInviteNameResolver.fallbackGroupName {
+            return nil
+        }
+        return resolved
+    }
+
+    /// Deduplicates async `refreshProfile(id:)` lookups for unresolved agent
+    /// Viewer URIs so scrolling many rows referencing the same UUID emits at
+    /// most one request per session.
+    func requestViewerUriAgentNameIfNeeded(for id: UUID) {
+        guard id != ResidentProfile.nilUUID else { return }
+        guard hasActiveSession else { return }
+        guard resolveViewerUriAgentName(for: id) == nil else { return }
+        guard cachedProfileDetails[id] == nil else { return }
+        guard !inFlightViewerUriAgentLookups.contains(id),
+              !completedViewerUriAgentLookups.contains(id)
+        else {
+            return
+        }
+        inFlightViewerUriAgentLookups.insert(id)
+        refreshProfile(id: id)
+    }
+
+    /// Triggers deduplicated background lookups for any unresolved agent
+    /// Viewer URIs present in `spans`.
+    func prepareViewerUriLookups(for spans: [InlineChatLinkSpan]) {
+        for span in spans {
+            guard case .viewerUri = span.kind,
+                  case .agent(let id, _) = span.viewerUri
+            else {
+                continue
+            }
+            requestViewerUriAgentNameIfNeeded(for: id)
+        }
+    }
+
+    /// Human-readable inline label for any detected chat link span.
+    /// Replaces raw UUID Viewer URIs with resolved names or loading fallbacks.
+    func displayLabel(for span: InlineChatLinkSpan) -> String {
+        switch span.kind {
+        case .slurl, .web:
+            return span.rawText
+        case .viewerUri:
+            guard let uri = span.viewerUri else { return span.rawText }
+            switch uri {
+            case .agent(let id, let action):
+                if let name = resolveViewerUriAgentName(for: id) {
+                    if action == .mention, !name.hasPrefix("@") {
+                        return "@\(name)"
+                    }
+                    return name
+                }
+                if inFlightViewerUriAgentLookups.contains(id) {
+                    return "Loading resident…"
+                }
+                return "Resident"
+            case .group(let id, _):
+                return resolveViewerUriGroupName(for: id) ?? "Group"
+            case .chat(_, let message):
+                return message
+            }
+        }
+    }
+
+    /// Stages a scripted `/app/chat/<channel>/<text>` command for explicit
+    /// user confirmation. Never sends chat immediately.
+    func requestScriptChatConfirmation(
+        channel: Int,
+        message: String,
+        sourceId: UUID? = nil
+    ) {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        pendingScriptChatConfirmation = PendingScriptChatCommand(
+            channel: channel,
+            message: message,
+            sourceId: sourceId
+        )
+    }
+
+    /// Confirms and sends the currently staged scripted chat command via
+    /// `sendChatLine`.
+    func confirmPendingScriptChat(
+        completion: ((ChatComposerOutcome) -> Void)? = nil
+    ) {
+        guard let pending = pendingScriptChatConfirmation else { return }
+        pendingScriptChatConfirmation = nil
+        sendChatLine(pending.message, speechRange: .say, channel: pending.channel) { outcome in
+            completion?(outcome)
+        }
+    }
+
+    /// Cancels the currently staged scripted chat confirmation without sending.
+    func cancelPendingScriptChat() {
+        pendingScriptChatConfirmation = nil
+    }
+
+    /// Unified inline chat link tap handler shared across local chat, group
+    /// chat, IM threads, and detached IM sheets.
+    @discardableResult
+    func handleInlineChatLink(
+        _ span: InlineChatLinkSpan,
+        senderName: String?,
+        body: String,
+        scriptChatSourceId: UUID? = nil,
+        onSlurl: (String) -> Void
+    ) -> Bool {
+        guard let route = tapRouteForInlineLink(span) else { return false }
+        switch route {
+        case .slurlConfirmation(let url):
+            onSlurl(url)
+            return true
+        case .webCaution:
+            return openWebLinkCaution(
+                span: span,
+                senderName: senderName,
+                body: body
+            ) != nil
+        case .agentProfile(let id):
+            let name = resolveViewerUriAgentName(for: id) ?? "Resident"
+            openProfile(id: id, name: name)
+            return true
+        case .groupInfo(let id):
+            openGroupChat(groupId: id)
+            return true
+        case .scriptChat(let channel, let message):
+            requestScriptChatConfirmation(
+                channel: channel,
+                message: message,
+                sourceId: scriptChatSourceId
+            )
+            return true
+        }
     }
 
     @discardableResult

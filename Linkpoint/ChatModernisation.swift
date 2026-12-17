@@ -362,6 +362,7 @@ enum TornOffConversations {
         let partnerId: UUID
         let partnerName: String
         var onOpenProfile: ((UUID, String) -> Void)?
+        @State private var scriptChatAlertSourceId = UUID()
 
         private var lines: [ImChatEntry] {
             socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
@@ -385,9 +386,29 @@ enum TornOffConversations {
                         lines: lines,
                         emptyMessage: "No messages with \(partnerName) in this session yet.",
                         onOpenProfile: { line in openSenderProfile(for: line) },
+                        resolveLinkLabel: { span in
+                            socialChatStore.displayLabel(for: span)
+                        },
+                        onPrepareLinks: { spans in
+                            socialChatStore.prepareViewerUriLookups(for: spans)
+                        },
+                        onTapLink: { line, span in
+                            _ = socialChatStore.handleInlineChatLink(
+                                span,
+                                senderName: line.fromName.isEmpty ? partnerName : line.fromName,
+                                body: line.text,
+                                scriptChatSourceId: scriptChatAlertSourceId
+                            ) { url in
+                                _ = lifecycleStore.handleExternalSlurl(url)
+                            }
+                        },
                         announcerIdentity: ConversationAnnouncerIdentity(
                             kind: .im, conversationId: partnerId
                         )
+                    )
+                    .scriptChatConfirmationAlert(
+                        socialChatStore: socialChatStore,
+                        sourceId: scriptChatAlertSourceId
                     )
                     if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                         HStack(spacing: 6) {

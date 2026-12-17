@@ -397,6 +397,7 @@ private struct LocalChatTranscriptView: View {
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
     @State private var announcerLifecycle = ConversationAnnouncerLifecycle()
+    @State private var scriptChatAlertSourceId = UUID()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -410,7 +411,7 @@ private struct LocalChatTranscriptView: View {
                     ForEach(lines) { line in
                         LocalChatRowView(
                             line: line,
-                            links: socialChatStore.parseInlineChatLinks(in: line.text),
+                            links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             onTapLink: { span in handleInlineLink(span, for: line) }
                         )
                         .id(line.id)
@@ -477,19 +478,20 @@ private struct LocalChatTranscriptView: View {
                 }
             }
         }
+        .scriptChatConfirmationAlert(
+            socialChatStore: socialChatStore,
+            sourceId: scriptChatAlertSourceId
+        )
     }
 
     private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
-        guard let route = socialChatStore.tapRouteForInlineLink(span) else { return }
-        switch route {
-        case .slurlConfirmation(let url):
+        _ = socialChatStore.handleInlineChatLink(
+            span,
+            senderName: line.fromName.isEmpty ? nil : line.fromName,
+            body: line.text,
+            scriptChatSourceId: scriptChatAlertSourceId
+        ) { url in
             _ = lifecycleStore.handleExternalSlurl(url)
-        case .webCaution:
-            _ = socialChatStore.openWebLinkCaution(
-                span: span,
-                senderName: line.fromName.isEmpty ? nil : line.fromName,
-                body: line.text
-            )
         }
     }
 
@@ -637,12 +639,27 @@ private struct LocalChatRowView: View {
                     timestampView
                 }
 
-                Text(line.displayText)
-                    .fontWeight(line.isMention ? .bold : .regular)
-                    .italic(line.isEmote)
-                    .padding(line.isMention ? 6 : 0)
-                    .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                Text(
+                    ChatInlineLinkFormatting.attributedMessage(
+                        line.displayText,
+                        spans: links,
+                        resolveLabel: { socialChatStore.displayLabel(for: $0) }
+                    )
+                )
+                .fontWeight(line.isMention ? .bold : .regular)
+                .italic(line.isEmote)
+                .padding(line.isMention ? 6 : 0)
+                .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .environment(\.openURL, OpenURLAction { url in
+                    guard let index = InlineChatLinkParser.spanIndex(forInternalLinkURL: url),
+                          links.indices.contains(index)
+                    else {
+                        return .handled
+                    }
+                    onTapLink(links[index])
+                    return .handled
+                })
 
                 if line.isMention {
                     Button {
@@ -657,28 +674,19 @@ private struct LocalChatRowView: View {
                     .accessibilityLabel(L10n.Shell.Chat.mentionedYouA11y.formatted(in: locale, values: ["name": line.fromName]))
                 }
 
-                if !links.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(links, id: \.utf16Start) { span in
-                            Button {
-                                onTapLink(span)
-                            } label: {
-                                Label(
-                                    span.rawText,
-                                    systemImage: span.kind == .slurl ? "location.fill" : "safari"
-                                )
-                                .linkpointFont(.footnote)
-                                .underline()
-                                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints), alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.accentColor)
-                        }
-                    }
-                }
+                ChatInlineLinkActionList(
+                    spans: links,
+                    resolveLabel: { socialChatStore.displayLabel(for: $0) },
+                    onTapLink: onTapLink
+                )
             }
         }
         .accessibilityElement(children: .contain)
+        .onAppear {
+            if !links.isEmpty {
+                socialChatStore.prepareViewerUriLookups(for: links)
+            }
+        }
     }
 
     private func openProfile(for line: LocalChatEntry) {

@@ -297,6 +297,7 @@ private struct ImThreadDetailView: View {
     @State private var pendingShare: CockpitDragDropPolicy.Payload?
     @State private var shareError: String?
     @State private var isSharing = false
+    @State private var scriptChatAlertSourceId = UUID()
 
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
@@ -391,9 +392,29 @@ private struct ImThreadDetailView: View {
                 ),
                 fallbackSenderName: partnerName,
                 onOpenProfile: { line in openSenderProfile(for: line) },
+                resolveLinkLabel: { span in
+                    socialChatStore.displayLabel(for: span)
+                },
+                onPrepareLinks: { spans in
+                    socialChatStore.prepareViewerUriLookups(for: spans)
+                },
+                onTapLink: { line, span in
+                    _ = socialChatStore.handleInlineChatLink(
+                        span,
+                        senderName: line.fromName.isEmpty ? partnerName : line.fromName,
+                        body: line.text,
+                        scriptChatSourceId: scriptChatAlertSourceId
+                    ) { url in
+                        _ = lifecycleStore.handleExternalSlurl(url)
+                    }
+                },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .im, conversationId: partnerId
                 )
+            )
+            .scriptChatConfirmationAlert(
+                socialChatStore: socialChatStore,
+                sourceId: scriptChatAlertSourceId
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
