@@ -58,6 +58,9 @@ public struct ParcelGroupPowers: OptionSet, Equatable, Sendable {
     public let rawValue: UInt64
     public init(rawValue: UInt64) { self.rawValue = rawValue }
 
+    public static let landDeed = ParcelGroupPowers(rawValue: 1 << 12)
+    public static let landRelease = ParcelGroupPowers(rawValue: 1 << 13)
+    public static let landSetSaleInfo = ParcelGroupPowers(rawValue: 1 << 14)
     public static let landChangeIdentity = ParcelGroupPowers(rawValue: 1 << 15)
     public static let landSetLandingPoint = ParcelGroupPowers(rawValue: 1 << 16)
     public static let landChangeMedia = ParcelGroupPowers(rawValue: 1 << 17)
@@ -144,6 +147,10 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
     case returnNonGroup
     case returnGroupOwned
     case terraform
+    case buyLand
+    case buyForGroup
+    case deedToGroup
+    case abandonLand
 
     /// Power bit(s) that authorize this action for a group
     /// officer; any one suffices. Terraform rides landEdit
@@ -167,15 +174,20 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
         case .returnGroupSet: return .landReturnGroupSet
         case .returnNonGroup: return .landReturnNonGroup
         case .returnGroupOwned: return [.landReturnGroupOwned, .landReturnGroupSet]
+        case .buyLand: return []
+        case .buyForGroup, .deedToGroup: return .landDeed
+        case .abandonLand: return .landRelease
         }
     }
 
     /// Land-setting actions landAdmin also satisfies; access
-    /// lists and object returns never ride the admin bit.
+    /// lists, object returns, and land ownership transfers
+    /// never ride the admin bit.
     public var isLandSetting: Bool {
         switch self {
         case .manageAllowed, .manageBanned, .managePasses,
-             .returnGroupSet, .returnNonGroup, .returnGroupOwned:
+             .returnGroupSet, .returnNonGroup, .returnGroupOwned,
+             .buyLand, .buyForGroup, .deedToGroup, .abandonLand:
             return false
         default:
             return true
@@ -262,6 +274,22 @@ public enum ParcelAdminGatingPolicy {
                   estateOwnerId: estateOwnerId, isGodlike: isGodlike) != .none
     }
 
+    /// Whether the resident holds `GP_LAND_DEED` power in `groupId` to
+    /// buy land for that group or deed owned land to it.
+    public static func canBuyForGroup(
+        groupId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) -> Bool {
+        guard let groupId, !isZero(groupId) else { return false }
+        for group in groups where group.id == groupId {
+            let powers = ParcelGroupPowers(rawValue: group.powers)
+            if powers.contains(.landDeed) {
+                return true
+            }
+        }
+        return false
+    }
+
     /// Per-action gate the session verbs and controls use:
     /// owner/estate/godlike may do everything; a group officer
     /// needs the action's own bit (landAdmin covers land
@@ -274,15 +302,48 @@ public enum ParcelAdminGatingPolicy {
         estateOwnerId: UUID? = nil,
         isGodlike: Bool = false
     ) -> Bool {
-        switch authority(parcel: parcel, selfId: selfId, groups: groups,
-                         estateOwnerId: estateOwnerId, isGodlike: isGodlike) {
-        case .none:
-            return false
+        let auth = authority(
+            parcel: parcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+        switch auth {
         case .owner, .estateOwner, .godlike:
             return true
         case .groupOfficer(let powers):
+            if action == .buyLand { return true }
             if !powers.isDisjoint(with: action.requiredPowers) { return true }
             return action.isLandSetting && powers.contains(.landAdmin)
+        case .none:
+            guard let parcel, parcel.localId >= 0,
+                  let selfId, !isZero(selfId)
+            else {
+                return false
+            }
+            switch action {
+            case .buyLand:
+                return true
+            case .buyForGroup:
+                return groups.contains { group in
+                    ParcelGroupPowers(rawValue: group.powers).contains(.landDeed)
+                }
+            case .deedToGroup, .abandonLand:
+                guard let owner = parcel.ownerId, !isZero(owner) else { return false }
+                var candidates: [UUID] = [owner]
+                if parcel.isGroupOwned, let groupId = parcel.groupId,
+                   !isZero(groupId), groupId != owner {
+                    candidates.append(groupId)
+                }
+                var powers: ParcelGroupPowers = []
+                for group in groups where candidates.contains(group.id) {
+                    powers.formUnion(ParcelGroupPowers(rawValue: group.powers))
+                }
+                return !powers.isDisjoint(with: action.requiredPowers)
+            default:
+                return false
+            }
         }
     }
 

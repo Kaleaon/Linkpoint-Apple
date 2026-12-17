@@ -334,4 +334,294 @@ enum LindenSpendGuardrailStore {
             defaults: defaults
         )
     }
+
+    /// Remaining L$ allowance for today against `dailyCapLinden`,
+    /// or `nil` when no daily cap is configured (`dailyCapLinden <= 0`).
+    static func remainingDailyAllowance(
+        dailyCapLinden: Int,
+        todayOutflowLinden: Int
+    ) -> Int? {
+        guard dailyCapLinden > 0 else { return nil }
+        return max(dailyCapLinden - max(todayOutflowLinden, 0), 0)
+    }
+
+    /// Parse a non-negative integer from a settings text field,
+    /// treating empty or whitespace-only input as `0` (disabled).
+    static func parseNonNegativeInt(
+        _ raw: String,
+        fallback: Int = 0
+    ) -> Int {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return 0 }
+        let digitsOnly = trimmed.replacingOccurrences(of: ",", with: "")
+        guard let parsed = Int(digitsOnly) else { return max(fallback, 0) }
+        return max(parsed, 0)
+    }
+}
+
+/// One persisted outgoing non-failed L$ spend record stored per
+/// account so daily cap enforcement and rapid-duplicate checks
+/// remain accurate across app restarts, reconnects, and
+/// `clearPaymentState()` calls.
+struct LindenSpendLedgerEntry: Codable, Equatable, Identifiable {
+    let id: Int64
+    let timestampMs: Int64
+    let amount: Int
+    let targetId: UUID?
+    let targetName: String
+    let isResident: Bool
+
+    init(
+        id: Int64,
+        timestampMs: Int64,
+        amount: Int,
+        targetId: UUID?,
+        targetName: String,
+        isResident: Bool = true
+    ) {
+        self.id = id
+        self.timestampMs = timestampMs
+        self.amount = amount
+        self.targetId = targetId
+        self.targetName = targetName
+        self.isResident = isResident
+    }
+
+    /// Creates a ledger entry from an outgoing non-failed `PaymentNotice`,
+    /// returning `nil` for incoming, system, failed, or non-positive notices.
+    init?(notice: PaymentNotice) {
+        guard notice.direction == .outgoing,
+              notice.status != .failed,
+              notice.amount > 0 else {
+            return nil
+        }
+        self.id = notice.id
+        self.timestampMs = notice.timestampMs
+        self.amount = notice.amount
+        self.targetId = notice.targetId
+        self.targetName = notice.targetName
+        self.isResident = notice.isResident
+    }
+
+    /// Projects this persisted ledger entry into an outgoing `PaymentNotice`
+    /// consumable by `LindenSpendGuardrailEvaluator`.
+    func toPaymentNotice() -> PaymentNotice {
+        PaymentNotice(
+            id: id,
+            direction: .outgoing,
+            status: id > 0 ? .confirmed : .sent,
+            targetId: targetId,
+            targetName: targetName,
+            isResident: isResident,
+            ownerName: nil,
+            amount: amount,
+            description: "",
+            simulatorMessage: "",
+            balanceAfter: nil,
+            timestampMs: timestampMs
+        )
+    }
+}
+
+/// Per-account persisted outgoing L$ spend ledger backed by
+/// `AccountUserDefaults` (`linkpoint.linden_spend_ledger_v1.<gridKey>:<name>`).
+///
+/// Entries older than two calendar days are pruned and the stored
+/// array is capped at `maxEntries` to keep `UserDefaults` payloads
+/// small and fast. Incoming simulator `transactionHistory` entries
+/// reconcile 1-to-1 with local optimistic sends so no transaction is
+/// double-counted toward the daily cap.
+enum LindenSpendLedgerStore {
+    static let prefsDomain = "linden_spend_ledger_v1"
+    static let maxEntries = 200
+    static let retentionCalendarDays = 2
+    /// Maximum timestamp delta (2 minutes) when matching a simulator
+    /// confirmed transaction to a local optimistic send (`id < 0`).
+    static let reconciliationWindowMs: Int64 = 120_000
+
+    /// Drops non-positive entries and entries older than two calendar
+    /// days before `nowMs` in `timeZone`, sorts newest-first, and caps
+    /// at `maxEntries`.
+    static func prune(
+        _ entries: [LindenSpendLedgerEntry],
+        nowMs: Int64,
+        timeZone: TimeZone = .current
+    ) -> [LindenSpendLedgerEntry] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let nowDate = Date(timeIntervalSince1970: Double(nowMs) / 1_000)
+        let startOfToday = calendar.startOfDay(for: nowDate)
+        let cutoffDate = calendar.date(
+            byAdding: .day,
+            value: -retentionCalendarDays,
+            to: startOfToday
+        ) ?? startOfToday
+        let cutoffMs = Int64(cutoffDate.timeIntervalSince1970 * 1_000)
+
+        let filtered = entries.filter { entry in
+            entry.amount > 0 && entry.timestampMs >= cutoffMs
+        }
+        let sorted = filtered.sorted { lhs, rhs in
+            if lhs.timestampMs != rhs.timestampMs {
+                return lhs.timestampMs > rhs.timestampMs
+            }
+            return lhs.id > rhs.id
+        }
+        if sorted.count > maxEntries {
+            return Array(sorted.prefix(maxEntries))
+        }
+        return sorted
+    }
+
+    /// Records one outgoing ledger entry into `existing`, replacing an
+    /// existing entry with the same positive simulator ID if present,
+    /// then prunes and caps the result.
+    static func record(
+        _ entry: LindenSpendLedgerEntry,
+        into existing: [LindenSpendLedgerEntry],
+        nowMs: Int64,
+        timeZone: TimeZone = .current
+    ) -> [LindenSpendLedgerEntry] {
+        guard entry.amount > 0 else {
+            return prune(existing, nowMs: nowMs, timeZone: timeZone)
+        }
+        var updated = existing
+        if entry.id > 0, let index = updated.firstIndex(where: { $0.id == entry.id }) {
+            updated[index] = entry
+        } else {
+            updated.append(entry)
+        }
+        return prune(updated, nowMs: nowMs, timeZone: timeZone)
+    }
+
+    /// Reconciles incoming simulator transaction entries against
+    /// `existing` persisted entries without double-counting local
+    /// optimistic sends (`id < 0`).
+    static func reconcile(
+        existing: [LindenSpendLedgerEntry],
+        incoming: [LindenSpendLedgerEntry],
+        nowMs: Int64,
+        timeZone: TimeZone = .current
+    ) -> [LindenSpendLedgerEntry] {
+        var merged = existing
+        var matchedOptimisticIndices: Set<Int> = []
+
+        for entry in incoming where entry.amount > 0 {
+            if entry.id > 0,
+               let existingIndex = merged.firstIndex(where: { $0.id == entry.id }) {
+                merged[existingIndex] = entry
+                continue
+            }
+
+            if entry.id > 0,
+               let optimisticIndex = bestOptimisticMatchIndex(
+                   for: entry,
+                   in: merged,
+                   excluding: matchedOptimisticIndices
+               ) {
+                matchedOptimisticIndices.insert(optimisticIndex)
+                merged[optimisticIndex] = entry
+                continue
+            }
+
+            if entry.id < 0,
+               merged.contains(where: { $0.id == entry.id }) {
+                continue
+            }
+
+            merged.append(entry)
+        }
+
+        return prune(merged, nowMs: nowMs, timeZone: timeZone)
+    }
+
+    static func load(
+        gridKey: String?,
+        name: String?,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        timeZone: TimeZone = .current,
+        defaults: UserDefaults = .standard
+    ) -> [LindenSpendLedgerEntry] {
+        guard let scope = LindenSpendGuardrailStore.accountScope(
+            gridKey: gridKey,
+            name: name
+        ) else {
+            return []
+        }
+        let stored = AccountUserDefaults.loadJSON(
+            [LindenSpendLedgerEntry].self,
+            domain: prefsDomain,
+            gridKey: scope.gridKey,
+            name: scope.name,
+            defaultValue: [],
+            defaults: defaults
+        )
+        return prune(stored, nowMs: nowMs, timeZone: timeZone)
+    }
+
+    static func save(
+        _ entries: [LindenSpendLedgerEntry],
+        gridKey: String?,
+        name: String?,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        timeZone: TimeZone = .current,
+        defaults: UserDefaults = .standard
+    ) {
+        guard let scope = LindenSpendGuardrailStore.accountScope(
+            gridKey: gridKey,
+            name: name
+        ) else {
+            return
+        }
+        let pruned = prune(entries, nowMs: nowMs, timeZone: timeZone)
+        AccountUserDefaults.saveJSON(
+            pruned,
+            domain: prefsDomain,
+            gridKey: scope.gridKey,
+            name: scope.name,
+            defaults: defaults
+        )
+    }
+
+    private static func bestOptimisticMatchIndex(
+        for incoming: LindenSpendLedgerEntry,
+        in entries: [LindenSpendLedgerEntry],
+        excluding excludedIndices: Set<Int>
+    ) -> Int? {
+        var bestIndex: Int?
+        var bestDelta: Int64 = .max
+
+        for (index, candidate) in entries.enumerated() {
+            guard !excludedIndices.contains(index),
+                  candidate.id < 0,
+                  candidate.amount == incoming.amount else {
+                continue
+            }
+            let delta = abs(incoming.timestampMs - candidate.timestampMs)
+            guard delta <= reconciliationWindowMs else { continue }
+            guard targetsMatch(candidate, incoming) else { continue }
+            if delta < bestDelta {
+                bestDelta = delta
+                bestIndex = index
+            }
+        }
+        return bestIndex
+    }
+
+    private static func targetsMatch(
+        _ lhs: LindenSpendLedgerEntry,
+        _ rhs: LindenSpendLedgerEntry
+    ) -> Bool {
+        if let lhsId = lhs.targetId, let rhsId = rhs.targetId {
+            return lhsId == rhsId
+        }
+        let lhsName = lhs.targetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rhsName = rhs.targetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !lhsName.isEmpty, !rhsName.isEmpty {
+            return lhsName.caseInsensitiveCompare(rhsName) == .orderedSame
+        }
+        // Fallback when one side is an object buy recorded without UUID/name
+        // (e.g. `buyObject(localId:...)` before metadata resolved).
+        return !lhs.isResident || !rhs.isResident
+    }
 }
