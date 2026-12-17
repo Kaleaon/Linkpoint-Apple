@@ -403,7 +403,7 @@ struct ContentsActionsView: View {
                         Button {
                             onAddFromInventory()
                         } label: {
-                            Label("Add from Inventory", systemImage: "plus.rectangle.on.folder")
+                            Label(L10n.Shell.Ui.addFromInventory.key, systemImage: "plus.rectangle.on.folder")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
@@ -414,7 +414,7 @@ struct ContentsActionsView: View {
                         Button {
                             onNewScript()
                         } label: {
-                            Label("New Script", systemImage: "chevron.left.forwardslash.chevron.right")
+                            Label(L10n.Shell.Ui.newScript.key, systemImage: "chevron.left.forwardslash.chevron.right")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)

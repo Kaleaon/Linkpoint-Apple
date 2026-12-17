@@ -1104,6 +1104,7 @@ struct ObjectInteractionSheetView: View {
 /// Compact picker sheet for selecting an inventory item to insert into a rezzed object's contents.
 private struct ContentsInventoryItemPickerSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
     let objectTitle: String
     let onSelect: (InventoryItemInfo) -> Void
     let onDismiss: () -> Void
@@ -1123,7 +1124,7 @@ private struct ContentsInventoryItemPickerSheet: View {
         NavigationStack {
             List {
                 if matchingItems.isEmpty {
-                    Text("No matching inventory items found.")
+                    Text(L10n.Shell.Ui.noMatchingInventoryItems.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
@@ -1151,7 +1152,7 @@ private struct ContentsInventoryItemPickerSheet: View {
                 }
             }
             .searchable(text: $searchQuery, prompt: "Search Inventory")
-            .navigationTitle("Add to \(objectTitle)")
+            .navigationTitle(L10n.Shell.Ui.addToObject.formatted(in: locale, ["name": objectTitle]))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 74,
+  "max_deferred_files": 73,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -296,11 +296,6 @@
       "owner_wave": "wave-3-security-release",
       "reason_category": "ui_wiring_pending",
       "dependency": "App release artifact signing verification gate"
-    },
-    "Linkpoint/SimulatorConnectionGatePolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "reason_category": "ffi_blocked",
-      "dependency": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
     },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-world-state",

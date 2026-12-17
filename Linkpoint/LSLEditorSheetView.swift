@@ -9,6 +9,7 @@ struct LSLEditorSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.locale) private var locale
 
     let target: LSLEditorTarget
     let onDismiss: () -> Void
@@ -208,7 +209,7 @@ struct LSLEditorSheetView: View {
                 }
                 Button(L10n.Shell.Ui.keepEditing.key, role: .cancel) {}
             } message: {
-                Text("You have unsaved LSL script changes. Discard them and close?")
+                Text(L10n.Shell.Ui.lslDiscardChangesMessage.key)
             }
             .task(id: "\(target.id)-\(reloadNonce)") {
                 await loadScriptSource()
@@ -258,7 +259,7 @@ struct LSLEditorSheetView: View {
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.red)
                     .linkpointPoliteStatus(loadError)
-                Button("Retry") {
+                Button(L10n.Common.retry.key) {
                     reloadNonce += 1
                 }
                 .buttonStyle(.bordered)
@@ -284,13 +285,18 @@ struct LSLEditorSheetView: View {
 
     private var footerStatusBar: some View {
         HStack {
-            Text("\(LSLEditorRules.byteCount(sourceText)) bytes (UTF-8)")
-                .linkpointFont(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("lsl_editor_byte_count")
+            Text(
+                L10n.Shell.Ui.lslByteCountUtf8.formatted(
+                    in: locale,
+                    ["count": "\(LSLEditorRules.byteCount(sourceText))"]
+                )
+            )
+            .linkpointFont(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("lsl_editor_byte_count")
             Spacer()
             if isDirty {
-                Text("Unsaved changes")
+                Text(L10n.Shell.Ui.unsavedChanges.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityIdentifier("lsl_editor_dirty_badge")
@@ -302,30 +308,36 @@ struct LSLEditorSheetView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 if target.isObjectScript {
-                    Toggle("Running", isOn: Binding(
-                        get: { isRunning },
-                        set: { newValue in
-                            handleToggleRunning(newValue)
-                        }
-                    ))
+                    AccessibleInlineToggle(
+                        title: L10n.Shell.Ui.lslRunning.localized(in: locale),
+                        isOn: Binding(
+                            get: { isRunning },
+                            set: { newValue in
+                                handleToggleRunning(newValue)
+                            }
+                        ),
+                        accessibilityLabel: L10n.Shell.Ui.lslRunning.localized(in: locale),
+                        enabled: canToggleRunning,
+                        accessibilityHint: mutatingDisabledHint,
+                        accessibilityIdentifier: "lsl_editor_running_toggle"
+                    )
                     .linkpointFont(.subheadline)
-                    .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
-                    .disabled(!canToggleRunning)
-                    .accessibilityHint(mutatingDisabledHint ?? "")
-                    .accessibilityIdentifier("lsl_editor_running_toggle")
                 }
 
-                Toggle("Mono", isOn: Binding(
-                    get: { isMono },
-                    set: { newValue in
-                        handleToggleMono(newValue)
-                    }
-                ))
+                AccessibleInlineToggle(
+                    title: L10n.Shell.Ui.lslMono.localized(in: locale),
+                    isOn: Binding(
+                        get: { isMono },
+                        set: { newValue in
+                            handleToggleMono(newValue)
+                        }
+                    ),
+                    accessibilityLabel: L10n.Shell.Ui.lslMono.localized(in: locale),
+                    enabled: canToggleMono,
+                    accessibilityHint: mutatingDisabledHint,
+                    accessibilityIdentifier: "lsl_editor_mono_toggle"
+                )
                 .linkpointFont(.subheadline)
-                .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
-                .disabled(!canToggleMono)
-                .accessibilityHint(mutatingDisabledHint ?? "")
-                .accessibilityIdentifier("lsl_editor_mono_toggle")
             }
 
             HStack(spacing: 10) {
@@ -333,7 +345,7 @@ struct LSLEditorSheetView: View {
                     Button {
                         handleResetScript()
                     } label: {
-                        Label("Reset", systemImage: "arrow.counterclockwise")
+                        Label(L10n.Shell.Common.reset.key, systemImage: "arrow.counterclockwise")
                             .frame(maxWidth: .infinity, minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
                     }
                     .buttonStyle(.bordered)
@@ -364,7 +376,7 @@ struct LSLEditorSheetView: View {
 
     private var compileOutputSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Compiler Output")
+            Text(L10n.Shell.Ui.compilerOutput.key)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)

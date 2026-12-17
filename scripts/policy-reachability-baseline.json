@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 63,
+  "max_unwired_policies": 62,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -295,12 +295,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "Docked shell panel chrome contract"
-    },
-    "Linkpoint/SimulatorConnectionGatePolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
     },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-rendering",
