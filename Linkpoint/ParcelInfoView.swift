@@ -272,7 +272,6 @@ struct ParcelInfoView: View {
                             }
                             if let musicUrl = parcel.musicUrl {
                                 parcelAudioStreamSection(musicUrl: musicUrl)
-                                parcelStreamCoordinatorControlsSection()
                             }
                             if let mediaUrl = parcel.mediaUrl {
                                 parcelMediaHandoffSection(mediaUrl: mediaUrl)
@@ -495,7 +494,7 @@ struct ParcelInfoView: View {
                 Text(LocalizedStringKey("parcel.audio_stream"))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(state.statusLabel)
+                Text(audioStatusLabel(for: state))
                     .linkpointFont(.caption, weight: .semibold)
                     .foregroundStyle(audioStatusColor(for: state))
                     .accessibilityIdentifier("parcel_audio_status_label")
@@ -556,59 +555,21 @@ struct ParcelInfoView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("parcel_audio_recover_button")
             }
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Ui.streamVolume.localized(in: locale),
+                value: Binding(
+                    get: { voiceStore.soundAudioSettings.parcelStreamVolume },
+                    set: { voiceStore.setParcelStreamVolume($0) }
+                ),
+                range: 0.0 ... 1.0,
+                step: 0.05,
+                unit: .percent,
+                enabled: !voiceStore.soundAudioSettings.mainMuted
+            )
+            .accessibilityIdentifier("parcel_audio_stream_volume")
         }
         .padding(.vertical, 4)
-    }
-
-    @ViewBuilder
-    private func parcelStreamCoordinatorControlsSection() -> some View {
-        HStack {
-            Text(LocalizedStringKey("parcel.playback_status"))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(voiceStore.parcelAudioStreamState.statusLabel)
-                .linkpointFont(.footnote)
-                .foregroundStyle(parcelAudioStatusColor)
-        }
-        .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("parcel_audio_stream_status")
-
-        HStack(spacing: 12) {
-            Button {
-                voiceStore.setParcelAudioEnabled(true)
-            } label: {
-                Label(L10n.Shell.Common.play.key, systemImage: "play.fill")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(voiceStore.parcelAudioEnabled && !voiceStore.parcelAudioStreamState.isError)
-            .accessibilityIdentifier("parcel_audio_play_button")
-
-            Button {
-                voiceStore.setParcelAudioEnabled(false)
-            } label: {
-                Label(L10n.Shell.Common.stop.key, systemImage: "stop.fill")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-            .disabled(!voiceStore.parcelAudioEnabled && voiceStore.parcelAudioStreamState == .stopped)
-            .accessibilityIdentifier("parcel_audio_stop_button")
-        }
-        .padding(.vertical, 4)
-
-        AccessibleLabeledSlider(
-            label: L10n.Shell.Ui.streamVolume.localized(in: locale),
-            value: Binding(
-                get: { voiceStore.soundAudioSettings.parcelStreamVolume },
-                set: { voiceStore.setParcelStreamVolume($0) }
-            ),
-            range: 0.0 ... 1.0,
-            step: 0.05,
-            unit: .percent,
-            enabled: !voiceStore.soundAudioSettings.mainMuted
-        )
-        .accessibilityIdentifier("parcel_audio_stream_volume")
     }
 
     @ViewBuilder
@@ -680,7 +641,20 @@ struct ParcelInfoView: View {
         return false
     }
 
+    private func audioStatusLabel(for state: ParcelAudioPlaybackState) -> String {
+        if parcelAudioPlayer.isPausedByDataSaver {
+            if let reason = parcelAudioPlayer.dataSaverPauseReason, !reason.isEmpty {
+                return "Paused by Data Saver (\(reason))"
+            }
+            return "Paused by Data Saver"
+        }
+        return state.statusLabel
+    }
+
     private func audioStatusColor(for state: ParcelAudioPlaybackState) -> Color {
+        if parcelAudioPlayer.isPausedByDataSaver {
+            return .orange
+        }
         switch state {
         case .playing:
             return .green
@@ -689,17 +663,6 @@ struct ParcelInfoView: View {
         case .blocked, .failed:
             return .red
         case .idle, .stopped, .loading, .pausedByFocus:
-            return .secondary
-        }
-    }
-
-    private var parcelAudioStatusColor: Color {
-        switch voiceStore.parcelAudioStreamState {
-        case .playing:
-            return .green
-        case .error:
-            return .red
-        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
             return .secondary
         }
     }

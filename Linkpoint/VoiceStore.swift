@@ -49,8 +49,6 @@ final class VoiceStore {
         lastSpatialAudioAnnouncement
     }
 
-    private(set) var parcelAudioEnabled: Bool = false
-    private(set) var parcelAudioStreamState: ParcelAudioStreamPlaybackState = .stopped
     private(set) var parcelAudioState: ParcelAudioState = .idle
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
@@ -141,7 +139,6 @@ final class VoiceStore {
     @ObservationIgnored var onSetPushToTalk: ((Bool) -> Void)?
     @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
     @ObservationIgnored var onApplySoundAudioSettings: ((SoundAudioSettings) -> Void)?
-    @ObservationIgnored var onSetParcelAudioEnabled: ((Bool) -> Void)?
     @ObservationIgnored var onPlayParcelAudio: (() -> Void)?
     @ObservationIgnored var onPauseParcelAudio: (() -> Void)?
     @ObservationIgnored var onRecoverParcelAudio: (() -> Void)?
@@ -544,16 +541,6 @@ final class VoiceStore {
         }
     }
 
-    func setParcelAudioEnabled(_ enabled: Bool) {
-        parcelAudioEnabled = enabled
-        onSetParcelAudioEnabled?(enabled)
-    }
-
-    func applyParcelAudioState(_ state: ParcelAudioStreamPlaybackState, enabled: Bool) {
-        parcelAudioStreamState = state
-        parcelAudioEnabled = enabled
-    }
-
     func setParcelStreamEnabled(_ enabled: Bool) {
         var next = soundAudioSettings
         next.parcelStreamEnabled = enabled
@@ -844,8 +831,6 @@ final class VoiceStore {
         voiceChannelLabel = "Not connected"
         voiceStatusMessage = nil
         voicePeerGains = [:]
-        parcelAudioEnabled = false
-        parcelAudioStreamState = .stopped
         voiceProcessingAccount = nil
         isVoiceModerator = false
         voiceParticipants = []
