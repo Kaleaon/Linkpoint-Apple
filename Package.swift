@@ -149,6 +149,7 @@ let package = Package(
                 "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelAudioPlayerController.swift",
                 "ParcelInfoView.swift",
+                "PlacesDrawerView.swift",
                 "ResidentProfileSheet.swift",
                 "ResidentSocialActionsSection.swift",
                 "RlvaAuditSheetView.swift",

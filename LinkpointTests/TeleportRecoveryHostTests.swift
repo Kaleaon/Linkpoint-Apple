@@ -63,6 +63,158 @@ final class TeleportRecoveryHostTests: XCTestCase {
         XCTAssertFalse(TeleportRegionHealth.unknown.showsDestinationBadge)
     }
 
+    @MainActor
+    func testWaterBlockIsUnknownNotOffline() {
+        // Mirror cycle 712 (Android 0b99ce42): access 255 /
+        // blank name proves neither online nor offline.
+        let store = TeleportStore()
+        store.mergeMapBlocks([
+            MapSearchTeleportPolicy.MapBlock(
+                x: 1000,
+                y: 1000,
+                name: "Ahern",
+                access: 255,
+                waterHeight: 20,
+                agents: 0
+            ),
+        ])
+        XCTAssertEqual(store.regionHealth(forRegion: "Ahern"), .unknown)
+        XCTAssertEqual(store.regionHealth(forRegion: ""), .unknown)
+        XCTAssertFalse(
+            store.regionHealth(forRegion: "Ahern").showsDestinationBadge
+        )
+    }
+
+    @MainActor
+    func testFreshHeldBlockVerdictsAndStaleDecay() {
+        let store = TeleportStore()
+        store.mergeMapBlocks([
+            MapSearchTeleportPolicy.MapBlock(
+                x: 1000,
+                y: 1000,
+                name: "Ahern",
+                access: 13,
+                waterHeight: 20,
+                agents: 5
+            ),
+            MapSearchTeleportPolicy.MapBlock(
+                x: 1001,
+                y: 1000,
+                name: "Offline",
+                access: 254,
+                waterHeight: 20,
+                agents: 0
+            ),
+        ])
+        XCTAssertEqual(store.regionHealth(forRegion: "Ahern"), .online)
+        XCTAssertEqual(store.regionHealth(forRegion: "Offline"), .offline)
+        let stale = Date().addingTimeInterval(121)
+        XCTAssertEqual(
+            store.regionHealth(forRegion: "Ahern", now: stale),
+            .unknown
+        )
+    }
+
+    @MainActor
+    func testHistoryHealthKeyedByRegionHandleNotName() {
+        // Same name at two grid positions: each handle gets
+        // its own block's verdict, and a handle with no held
+        // block stays unknown despite the name matching.
+        let store = TeleportStore()
+        store.mergeMapBlocks([
+            MapSearchTeleportPolicy.MapBlock(
+                x: 1000,
+                y: 1000,
+                name: "Ahern",
+                access: 13,
+                waterHeight: 20,
+                agents: 5
+            ),
+            MapSearchTeleportPolicy.MapBlock(
+                x: 1001,
+                y: 1000,
+                name: "Ahern",
+                access: 254,
+                waterHeight: 20,
+                agents: 0
+            ),
+        ])
+        let onlineHandle = Int64(bitPattern:
+            MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000))
+        let offlineHandle = Int64(bitPattern:
+            MapSearchTeleportPolicy.regionHandle(gridX: 1001, gridY: 1000))
+        let unheldHandle = Int64(bitPattern:
+            MapSearchTeleportPolicy.regionHandle(gridX: 1002, gridY: 1000))
+        XCTAssertEqual(
+            store.regionHealth(
+                forRegionHandle: onlineHandle,
+                regionName: "Ahern"
+            ),
+            .online
+        )
+        XCTAssertEqual(
+            store.regionHealth(
+                forRegionHandle: offlineHandle,
+                regionName: "Ahern"
+            ),
+            .offline
+        )
+        XCTAssertEqual(
+            store.regionHealth(
+                forRegionHandle: unheldHandle,
+                regionName: "Ahern"
+            ),
+            .unknown
+        )
+    }
+
+    @MainActor
+    func testRejectedMergeDoesNotRefreshFreshness() {
+        let store = TeleportStore()
+        store.mergeMapBlocks([
+            MapSearchTeleportPolicy.MapBlock(
+                x: 1000,
+                y: 1000,
+                name: "Ahern",
+                access: 13,
+                waterHeight: 20,
+                agents: 5
+            ),
+        ])
+        let fetchedAt = store.worldMapBlocksUpdatedAt
+        XCTAssertNotNil(fetchedAt)
+        store.mergeMapBlocks([
+            MapSearchTeleportPolicy.MapBlock(
+                x: 0,
+                y: 0,
+                name: "",
+                access: 255,
+                waterHeight: 20,
+                agents: 0
+            ),
+        ])
+        XCTAssertEqual(store.worldMapBlocksUpdatedAt, fetchedAt)
+    }
+
+    @MainActor
+    func testBindSessionResetsMapBlockFreshness() {
+        let store = TeleportStore()
+        store.mergeMapBlocks([
+            MapSearchTeleportPolicy.MapBlock(
+                x: 1000,
+                y: 1000,
+                name: "Ahern",
+                access: 13,
+                waterHeight: 20,
+                agents: 5
+            ),
+        ])
+        XCTAssertNotNil(store.worldMapBlocksUpdatedAt)
+        store.bindSession(gridKey: "test-grid", name: "Tester")
+        XCTAssertNil(store.worldMapBlocksUpdatedAt)
+        XCTAssertEqual(store.regionHealth(forRegion: "Ahern"), .unknown)
+    }
+
     func testFailureReasonsCoverEveryCode() {
         XCTAssertEqual(
             TeleportStore.teleportRecoveryFailureReason(.clientOffline),
