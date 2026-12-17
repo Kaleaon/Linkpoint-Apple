@@ -138,6 +138,7 @@ let package = Package(
                 "MapRadarLogoAccessibility.swift",
                 "McpControlCenterView.swift",
                 "MessagesView.swift",
+                "MetalHudOverlayRenderer.swift",
                 "MetalWorldRenderer.swift",
                 "MinimapView.swift",
                 "MuteAndBlacklistView.swift",

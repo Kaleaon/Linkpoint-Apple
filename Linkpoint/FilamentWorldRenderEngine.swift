@@ -672,7 +672,7 @@
                 resourcePool: textureUploadDriver.resourcePool
             )
 
-            super.init(backend: .metal)
+            super.init(backend: .metal, resourcePool: textureUploadDriver.resourcePool)
 
             // 6. Initialize shared material instances, scene entities, refraction pass, and sun light
             setupSharedSceneEntities()
