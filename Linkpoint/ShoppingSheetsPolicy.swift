@@ -161,8 +161,41 @@ enum ObjectBuySheetLogic {
         submitting ? "Processing…" : "Confirm Buy \(priceFormatted(price: price))"
     }
 
-    static func confirmEnabled(submitting: Bool, balance: Int?, price: Int) -> Bool {
-        !submitting && !isUnaffordable(balance: balance, price: price)
+    static func confirmEnabled(
+        submitting: Bool,
+        balance: Int?,
+        price: Int,
+        guardrailGate: SpendGuardrailSheetGate? = nil
+    ) -> Bool {
+        !submitting
+            && !isUnaffordable(balance: balance, price: price)
+            && (guardrailGate?.canSend ?? true)
+    }
+
+    /// Evaluates L$ spend guardrails for an in-world object purchase.
+    /// Free items (`price <= 0`) always pass without alerts or acknowledgement.
+    static func spendGuardrailGate(
+        price: Int,
+        objectId: UUID?,
+        objectName: String,
+        ledger: [PaymentNotice],
+        config: LindenSpendGuardrailConfig,
+        acknowledged: Bool,
+        nowMs: Int64
+    ) -> SpendGuardrailSheetGate {
+        let clamped = clampedPrice(price)
+        let evaluation = LindenSpendGuardrailEvaluator.evaluate(
+            amount: clamped,
+            targetId: objectId,
+            targetName: objectName,
+            ledger: ledger,
+            config: config,
+            nowMs: nowMs
+        )
+        return SpendGuardrailSheetGate(
+            evaluation: evaluation,
+            acknowledged: clamped > 0 && acknowledged
+        )
     }
 
     static func purchasedMessage(name: String, price: Int) -> String {

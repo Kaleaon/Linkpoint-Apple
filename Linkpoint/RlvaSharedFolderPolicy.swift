@@ -123,9 +123,84 @@ struct RlvaVisionSphereState: Equatable {
 /// Effects added by PR #114 (existing reply/force effects
 /// stay with the base engine seam).
 enum RlvaSharedEffect: Equatable {
+    case querySharedFolder(channel: Int, subPath: String, includeWornState: Bool)
     case findSharedFolder(channel: Int, criteria: String)
     case attachSharedFolder(subPath: String, recursive: Bool, replaceExisting: Bool)
     case detachSharedFolder(subPath: String, recursive: Bool)
+}
+
+/// One parsed `@behaviour[:option]=param` (or `@clear[:option]`) directive
+/// extracted from an incoming RLVa owner-say message.
+struct RlvaParsedCommand: Equatable {
+    let behaviour: String
+    let option: String
+    let param: String
+}
+
+/// Pure parser for incoming RLVa owner-say lines (`@cmd1:opt=val,cmd2=val`).
+enum RlvaCommandParser {
+    /// Parses an owner-say message starting with `@` into one or more RLVa
+    /// directives. Returns `[]` for non-RLVa chat lines (including normal
+    /// `@Name hello` mentions or malformed lines) so non-RLVa chat is never
+    /// suppressed from the local chat log.
+    static func parseOwnerSay(_ text: String) -> [RlvaParsedCommand] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("@") else { return [] }
+        let body = String(trimmed.dropFirst())
+        guard !body.isEmpty else { return [] }
+
+        let segments = body.split(separator: ",", omittingEmptySubsequences: false)
+        var parsed: [RlvaParsedCommand] = []
+        for rawSegment in segments {
+            var token = rawSegment.trimmingCharacters(in: .whitespacesAndNewlines)
+            if token.isEmpty { continue }
+            if token.hasPrefix("@") {
+                token = String(token.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            guard !token.isEmpty else { return [] }
+
+            let lhs: String
+            let param: String
+            if let eqIndex = token.firstIndex(of: "=") {
+                lhs = String(token[..<eqIndex])
+                param = String(token[token.index(after: eqIndex)...])
+                    .trimmingCharacters(in: .whitespaces)
+                guard !param.isEmpty else { return [] }
+            } else {
+                lhs = token
+                param = ""
+            }
+
+            let rawBehaviour: String
+            let option: String
+            if let colonIndex = lhs.firstIndex(of: ":") {
+                rawBehaviour = String(lhs[..<colonIndex])
+                option = String(lhs[lhs.index(after: colonIndex)...])
+                    .trimmingCharacters(in: .whitespaces)
+            } else {
+                rawBehaviour = lhs
+                option = ""
+            }
+
+            let behaviour = rawBehaviour.trimmingCharacters(in: .whitespaces).lowercased()
+            guard isValidBehaviourName(behaviour) else { return [] }
+            if param.isEmpty && behaviour != "clear" {
+                return []
+            }
+            parsed.append(RlvaParsedCommand(behaviour: behaviour, option: option, param: param))
+        }
+        return parsed
+    }
+
+    private static func isValidBehaviourName(_ name: String) -> Bool {
+        guard !name.isEmpty else { return false }
+        return name.unicodeScalars.allSatisfy { scalar in
+            (scalar >= "a" && scalar <= "z")
+                || (scalar >= "0" && scalar <= "9")
+                || scalar == "_"
+                || scalar == "-"
+        }
+    }
 }
 
 /// Pure restriction store + gates (Android `RlvaEngine`
@@ -177,6 +252,14 @@ struct RlvaRestrictionStore: Equatable {
                     || option.range(of: "sphere", options: .caseInsensitive) != nil {
                     sphereByObject[object] = nil
                 }
+            }
+        case "getinv":
+            if let ch = Int(param), ch > 0 {
+                return [.querySharedFolder(channel: ch, subPath: option, includeWornState: false)]
+            }
+        case "getinvworn":
+            if let ch = Int(param), ch > 0 {
+                return [.querySharedFolder(channel: ch, subPath: option, includeWornState: true)]
             }
         case "findfolder":
             if let ch = Int(param), ch > 0 {
@@ -517,6 +600,44 @@ enum RlvaSharedFolderPolicy {
     static let sharedRootName = "#RLV"
     static let wearableAssetTypes: Set<Int> = [5, 13, 6, 49]
 
+    /// True when an item or folder name carries the Firestorm/RLVa `(nostrip)` tag.
+    static func isNoStripName(_ name: String) -> Bool {
+        name.range(of: "(nostrip)", options: .caseInsensitive) != nil
+    }
+
+    /// True when an item, its resolved link target, or its `#RLV` folder path
+    /// is protected by `(nostrip)`.
+    static func isNoStripProtected(
+        item: InventoryItemInfo,
+        resolvedItem: InventoryItemInfo,
+        folderPath: String
+    ) -> Bool {
+        isNoStripName(item.name)
+            || isNoStripName(resolvedItem.name)
+            || isNoStripName(folderPath)
+    }
+
+    /// Combines worn wearable item IDs with Current Outfit Folder (COF) items
+    /// and their resolved link targets for `#RLV` worn-mask queries.
+    static func wornItemIds(
+        in inv: InventorySnapshot,
+        worn: [WearableResolutionPolicy.Worn]
+    ) -> Set<UUID> {
+        var ids: Set<UUID> = []
+        ids.reserveCapacity(worn.count)
+        for entry in worn {
+            ids.insert(entry.itemId)
+        }
+        if let cofId = inv.currentOutfitFolderId(),
+           let cofItems = inv.items[cofId] {
+            for item in cofItems {
+                ids.insert(item.id)
+                ids.insert(inv.linkTargetId(item))
+            }
+        }
+        return ids
+    }
+
     static func findSharedRoot(in inv: InventorySnapshot) -> InventoryFolderInfo? {
         guard let rootId = inv.rootId else { return nil }
         return inv.folders.values.first {
@@ -553,16 +674,24 @@ enum RlvaSharedFolderPolicy {
 
     private static func wearableItems(
         in inv: InventorySnapshot, folderId: UUID,
-        effectiveAssetType: (InventoryItemInfo) -> Int
+        effectiveAssetType: (InventoryItemInfo) -> Int,
+        excludeNoStrip: Bool = false
     ) -> [InventoryItemInfo] {
-        (inv.items[folderId] ?? []).filter {
-            wearableAssetTypes.contains(effectiveAssetType($0))
+        (inv.items[folderId] ?? []).filter { item in
+            guard wearableAssetTypes.contains(effectiveAssetType(item)) else {
+                return false
+            }
+            if excludeNoStrip && isNoStripName(item.name) {
+                return false
+            }
+            return true
         }
     }
 
     private static func descendantItems(
         in inv: InventorySnapshot, folderId: UUID,
-        effectiveAssetType: (InventoryItemInfo) -> Int
+        effectiveAssetType: (InventoryItemInfo) -> Int,
+        excludeNoStrip: Bool = false
     ) -> [InventoryItemInfo] {
         var out: [InventoryItemInfo] = []
         var visited: Set<UUID> = []
@@ -570,8 +699,10 @@ enum RlvaSharedFolderPolicy {
         while !queue.isEmpty {
             let folder = queue.removeFirst()
             guard visited.insert(folder.id).inserted else { continue }
+            if excludeNoStrip && isNoStripName(folder.name) { continue }
             out += wearableItems(in: inv, folderId: folder.id,
-                                 effectiveAssetType: effectiveAssetType)
+                                 effectiveAssetType: effectiveAssetType,
+                                 excludeNoStrip: excludeNoStrip)
             queue += visibleSubfolders(in: inv, folderId: folder.id)
         }
         return out
@@ -597,12 +728,14 @@ enum RlvaSharedFolderPolicy {
     ) -> String {
         let direct = wornDigit(
             wearableItems(in: inv, folderId: folderId,
-                          effectiveAssetType: effectiveAssetType),
+                          effectiveAssetType: effectiveAssetType,
+                          excludeNoStrip: true),
             wornItemIds: wornItemIds, linkTargetId: linkTargetId
         )
         let descendant = wornDigit(
             descendantItems(in: inv, folderId: folderId,
-                            effectiveAssetType: effectiveAssetType),
+                            effectiveAssetType: effectiveAssetType,
+                            excludeNoStrip: true),
             wornItemIds: wornItemIds, linkTargetId: linkTargetId
         )
         return "\(direct)\(descendant)"
@@ -769,5 +902,134 @@ final class RlvaOutfitGateBox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return store.canModifyOutfit()
+    }
+}
+
+/// Concrete session actions produced by `RlvaSharedEffectPlanner`.
+enum RlvaSharedEffectAction: Equatable {
+    case sendChatReply(channel: Int, text: String)
+    case wearInventoryItem(itemId: UUID)
+    case attachInventoryItem(itemId: UUID, attachmentPoint: Int)
+    case takeOffWearable(slotCode: Int)
+    case detachInventoryItem(itemId: UUID)
+}
+
+/// Pure planner translating `RlvaSharedEffect` values into concrete session
+/// chat replies and wearable/attachment mutations while enforcing `#RLV`
+/// folder locks, outfit/detach gates, `(nostrip)` protection, and body-part
+/// preservation.
+enum RlvaSharedEffectPlanner {
+    static func plan(
+        effects: [RlvaSharedEffect],
+        store: RlvaRestrictionStore,
+        inventory: InventorySnapshot,
+        worn: [WearableResolutionPolicy.Worn]
+    ) -> [RlvaSharedEffectAction] {
+        guard store.enabled, !effects.isEmpty else { return [] }
+        let policyInv = inventory.toWearablePolicyInventory()
+        var cachedWornIds: Set<UUID>?
+        var actions: [RlvaSharedEffectAction] = []
+
+        for effect in effects {
+            switch effect {
+            case .querySharedFolder(let channel, let subPath, let includeWornState):
+                guard channel > 0 else { continue }
+                let wornIds: Set<UUID>
+                if includeWornState {
+                    if let existing = cachedWornIds {
+                        wornIds = existing
+                    } else {
+                        let computed = RlvaSharedFolderPolicy.wornItemIds(in: inventory, worn: worn)
+                        cachedWornIds = computed
+                        wornIds = computed
+                    }
+                } else {
+                    wornIds = []
+                }
+                let reply = RlvaSharedFolderPolicy.queryReply(
+                    in: inventory,
+                    subPath: subPath,
+                    includeWornState: includeWornState,
+                    wornItemIds: wornIds,
+                    effectiveAssetType: { inventory.effectiveAssetType($0) },
+                    linkTargetId: { inventory.linkTargetId($0) }
+                )
+                actions.append(.sendChatReply(channel: channel, text: reply))
+
+            case .findSharedFolder(let channel, let criteria):
+                guard channel > 0 else { continue }
+                let path = RlvaSharedFolderPolicy.findPath(in: inventory, criteria: criteria)
+                actions.append(.sendChatReply(channel: channel, text: path))
+
+            case .attachSharedFolder(let subPath, let recursive, let replaceExisting):
+                let collected = RlvaSharedFolderPolicy.collectItems(
+                    in: inventory,
+                    subPath: subPath,
+                    recursive: recursive,
+                    effectiveAssetType: { inventory.effectiveAssetType($0) }
+                )
+                for (folderPath, item) in collected {
+                    guard store.canAttachSharedFolder(folderPath) else { continue }
+                    let targetId = inventory.linkTargetId(item)
+                    switch inventory.classifyOutfitItem(item, worn: worn) {
+                    case .wearable(let slot):
+                        let layer = slot.rlvaLayerName
+                        guard store.canAddOutfit(layer: layer) else { continue }
+                        if replaceExisting && !store.canRemoveOutfit(layer: layer) {
+                            continue
+                        }
+                        actions.append(.wearInventoryItem(itemId: targetId))
+                    case .attachment:
+                        let attachPoint = RlvaUiGateDecision.attachmentPoint(
+                            replaceExisting: replaceExisting
+                        )
+                        actions.append(.attachInventoryItem(
+                            itemId: targetId,
+                            attachmentPoint: attachPoint
+                        ))
+                    case .ignored:
+                        continue
+                    }
+                }
+
+            case .detachSharedFolder(let subPath, let recursive):
+                let collected = RlvaSharedFolderPolicy.collectItems(
+                    in: inventory,
+                    subPath: subPath,
+                    recursive: recursive,
+                    effectiveAssetType: { inventory.effectiveAssetType($0) }
+                )
+                for (folderPath, item) in collected {
+                    guard store.canDetachSharedFolder(folderPath) else { continue }
+                    let resolved = inventory.resolveLinkedItem(item)
+                    guard !RlvaSharedFolderPolicy.isNoStripProtected(
+                        item: item,
+                        resolvedItem: resolved,
+                        folderPath: folderPath
+                    ) else { continue }
+                    if WearableResolutionPolicy.isBodyPartItem(
+                        item.toWearablePolicyItem(),
+                        inventory: policyInv,
+                        worn: worn
+                    ) {
+                        continue
+                    }
+                    switch inventory.classifyOutfitItem(item, worn: worn) {
+                    case .wearable(let slot):
+                        guard !slot.isBodyPart else { continue }
+                        guard store.canRemoveOutfit(layer: slot.rlvaLayerName) else { continue }
+                        actions.append(.takeOffWearable(slotCode: slot.code))
+                    case .attachment:
+                        let targetId = inventory.linkTargetId(item)
+                        guard store.canDetach(itemId: targetId)
+                            && store.canDetach(itemId: item.id) else { continue }
+                        actions.append(.detachInventoryItem(itemId: targetId))
+                    case .ignored:
+                        continue
+                    }
+                }
+            }
+        }
+        return actions
     }
 }

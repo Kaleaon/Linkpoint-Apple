@@ -540,4 +540,300 @@ final class BuildStudioTextureLogicTests: XCTestCase {
         XCTAssertTrue(uris.contains(albedoId.uuidString.lowercased()))
         XCTAssertTrue(uris.contains(normalId.uuidString.lowercased()))
     }
+
+    // MARK: - BuildStudioWorkingState Multi-Face Transitions
+
+    private func makeFaceAppearance(
+        textureId: UUID,
+        repeatU: Float = 1.0,
+        repeatV: Float = 1.0,
+        offsetU: Float = 0.0,
+        offsetV: Float = 0.0,
+        rotation: Float = 0.0,
+        glow: Float = 0.0,
+        fullbright: Bool = false
+    ) -> FaceAppearance {
+        FaceAppearance(
+            textureId: textureId,
+            color: [1, 1, 1, 1],
+            repeatU: repeatU,
+            repeatV: repeatV,
+            glow: glow,
+            offsetU: offsetU,
+            offsetV: offsetV,
+            rotation: rotation,
+            fullbright: fullbright,
+            bump: 0,
+            shiny: 0,
+            hasMedia: false,
+            texGen: 0
+        )
+    }
+
+    func testWorkingStateSequentialMultiFaceLegacyCommitsPreserveEarlierFaces() {
+        let woodId = UUID()
+        let metalId = UUID()
+        var working = BuildStudioWorkingState(
+            initialTextureEntry: nil,
+            initialMaterialIds: [],
+            faceCount: 6
+        )
+
+        let woodFace = makeFaceAppearance(
+            textureId: woodId,
+            repeatU: 2.0,
+            repeatV: 1.5,
+            offsetU: 0.25,
+            glow: 0.1,
+            fullbright: true
+        )
+        let entryAfterFace0 = working.updatedTextureEntry(for: 0, face: woodFace)
+        working.recordLegacyCommit(entryAfterFace0, dispatched: true)
+
+        XCTAssertEqual(working.textureEntry.explicitFaces, [0])
+        XCTAssertEqual(working.legacyFace(for: 0), woodFace)
+        XCTAssertEqual(working.legacyFace(for: 1).textureId, TextureEntry.blankId)
+
+        let metalFace = makeFaceAppearance(
+            textureId: metalId,
+            repeatU: 3.0,
+            repeatV: 3.0,
+            offsetV: -0.5,
+            rotation: 1.0,
+            glow: 0.4
+        )
+        let entryAfterFace1 = working.updatedTextureEntry(for: 1, face: metalFace)
+        working.recordLegacyCommit(entryAfterFace1, dispatched: true)
+
+        XCTAssertEqual(entryAfterFace1.explicitFaces, [0, 1])
+        XCTAssertEqual(entryAfterFace1.face(0), woodFace)
+        XCTAssertEqual(entryAfterFace1.face(1), metalFace)
+        XCTAssertEqual(working.legacyFace(for: 0), woodFace)
+        XCTAssertEqual(working.legacyFace(for: 1), metalFace)
+        XCTAssertEqual(working.legacyFace(for: 2).textureId, TextureEntry.blankId)
+    }
+
+    func testWorkingStateAllFacesLegacyCommitUpdatesDefaultAndClearsOverrides() {
+        let woodId = UUID()
+        let sharedId = UUID()
+        let customFace2Id = UUID()
+        var working = BuildStudioWorkingState(
+            initialTextureEntry: nil,
+            initialMaterialIds: [],
+            faceCount: 6
+        )
+
+        let face0 = makeFaceAppearance(textureId: woodId, repeatU: 2.0)
+        working.recordLegacyCommit(working.updatedTextureEntry(for: 0, face: face0), dispatched: true)
+        XCTAssertEqual(working.textureEntry.explicitFaces, [0])
+
+        let sharedFace = makeFaceAppearance(textureId: sharedId, repeatU: 4.0, repeatV: 4.0, glow: 0.2)
+        let allFacesEntry = working.updatedTextureEntry(for: -1, face: sharedFace)
+        working.recordLegacyCommit(allFacesEntry, dispatched: true)
+
+        XCTAssertEqual(working.textureEntry.defaultFace, sharedFace)
+        XCTAssertTrue(working.textureEntry.explicitFaces.isEmpty)
+        XCTAssertEqual(working.legacyFace(for: 0), sharedFace)
+        XCTAssertEqual(working.legacyFace(for: 2), sharedFace)
+
+        let customFace2 = makeFaceAppearance(textureId: customFace2Id, repeatU: 1.25)
+        let afterFace2 = working.updatedTextureEntry(for: 2, face: customFace2)
+        working.recordLegacyCommit(afterFace2, dispatched: true)
+
+        XCTAssertEqual(working.textureEntry.defaultFace, sharedFace)
+        XCTAssertEqual(working.textureEntry.explicitFaces, [2])
+        XCTAssertEqual(working.legacyFace(for: 2), customFace2)
+        XCTAssertEqual(working.legacyFace(for: 0), sharedFace)
+    }
+
+    func testWorkingStatePerFacePbrCommitsPersistAcrossFaceSwitches() async {
+        let baseMaterialId = UUID()
+        let normalTexId = UUID()
+        var working = BuildStudioWorkingState(
+            initialTextureEntry: nil,
+            initialMaterialIds: [],
+            faceCount: 4
+        )
+
+        XCTAssertFalse(working.pbrState(for: 0).hasBaseMaterial)
+        XCTAssertFalse(
+            BuildStudioTextureLogic.canCommitPbrEdit(
+                state: working.pbrState(for: 0),
+                hasModifyCapability: true,
+                commitInFlight: false
+            )
+        )
+
+        let baseResult = await BuildStudioTextureLogic.executeTransactionalBatchPbrCommit(
+            currentState: working.pbrState(for: 0),
+            edit: .setBaseMaterial(baseMaterialId),
+            faceIndex: 0,
+            faceCount: working.faceCount,
+            hasModifyCapability: true,
+            commitInFlight: false,
+            commitBatch: { _, _ in true }
+        )
+        working.recordPbrCommit(baseResult)
+
+        let roughnessResult = await BuildStudioTextureLogic.executeTransactionalBatchPbrCommit(
+            currentState: working.pbrState(for: 0),
+            edit: .setRoughness(0.2),
+            faceIndex: 0,
+            faceCount: working.faceCount,
+            hasModifyCapability: true,
+            commitInFlight: false,
+            commitBatch: { _, _ in true }
+        )
+        working.recordPbrCommit(roughnessResult)
+
+        let normalResult = await BuildStudioTextureLogic.executeTransactionalBatchPbrCommit(
+            currentState: working.pbrState(for: 0),
+            edit: .setTexture(slot: .normal, assetId: normalTexId),
+            faceIndex: 0,
+            faceCount: working.faceCount,
+            hasModifyCapability: true,
+            commitInFlight: false,
+            commitBatch: { _, _ in true }
+        )
+        working.recordPbrCommit(normalResult)
+
+        // Inspect Face 1: stays independent with no base material.
+        let face1State = working.pbrState(for: 1)
+        XCTAssertFalse(face1State.hasBaseMaterial)
+        XCTAssertNil(face1State.normalTextureId)
+
+        // Return to Face 0: retains base material, overrides, and unlocked controls.
+        let face0State = working.pbrState(for: 0)
+        XCTAssertTrue(face0State.hasBaseMaterial)
+        XCTAssertEqual(face0State.baseMaterialId, baseMaterialId)
+        XCTAssertEqual(face0State.roughnessFactor, 0.2, accuracy: 0.0001)
+        XCTAssertEqual(face0State.normalTextureId, normalTexId)
+        XCTAssertTrue(face0State.hasOverrides)
+        XCTAssertEqual(working.materialIds.first, baseMaterialId)
+        XCTAssertTrue(
+            BuildStudioTextureLogic.canCommitPbrEdit(
+                state: face0State,
+                hasModifyCapability: true,
+                commitInFlight: false
+            )
+        )
+    }
+
+    func testWorkingStateAllFacesPbrFanOutPropagatesToEveryFace() async {
+        let baseMaterialId = UUID()
+        var working = BuildStudioWorkingState(
+            initialTextureEntry: nil,
+            initialMaterialIds: [],
+            faceCount: 4
+        )
+
+        let baseResult = await BuildStudioTextureLogic.executeTransactionalBatchPbrCommit(
+            currentState: working.pbrState(for: -1),
+            edit: .setBaseMaterial(baseMaterialId),
+            faceIndex: -1,
+            faceCount: working.faceCount,
+            hasModifyCapability: true,
+            commitInFlight: false,
+            commitBatch: { _, _ in true }
+        )
+        working.recordPbrCommit(baseResult)
+
+        let metallicResult = await BuildStudioTextureLogic.executeTransactionalBatchPbrCommit(
+            currentState: working.pbrState(for: -1),
+            edit: .setMetallic(0.9),
+            faceIndex: -1,
+            faceCount: working.faceCount,
+            hasModifyCapability: true,
+            commitInFlight: false,
+            commitBatch: { _, _ in true }
+        )
+        working.recordPbrCommit(metallicResult)
+
+        XCTAssertEqual(working.materialIds, Array(repeating: baseMaterialId, count: 4))
+        for face in 0 ..< working.faceCount {
+            let state = working.pbrState(for: face)
+            XCTAssertEqual(state.baseMaterialId, baseMaterialId)
+            XCTAssertEqual(state.metallicFactor, 0.9, accuracy: 0.0001)
+            XCTAssertTrue(state.hasOverrides)
+        }
+    }
+
+    func testWorkingStatePreservesSnapshotOnFailedLegacyAndPbrCommits() async {
+        let initialTexId = UUID()
+        let failedTexId = UUID()
+        let initialMatId = UUID()
+        let failedMatId = UUID()
+
+        var working = BuildStudioWorkingState(
+            initialTextureEntry: TextureEntry(
+                defaultFace: makeFaceAppearance(textureId: initialTexId, repeatU: 1.5)
+            ),
+            initialMaterialIds: [initialMatId],
+            faceCount: 4
+        )
+        let snapshotBeforeFailures = working
+
+        // Failed Legacy dispatch leaves working state untouched.
+        let failedLegacyEntry = working.updatedTextureEntry(
+            for: 0,
+            face: makeFaceAppearance(textureId: failedTexId, repeatU: 4.0)
+        )
+        working.recordLegacyCommit(failedLegacyEntry, dispatched: false)
+        XCTAssertEqual(working, snapshotBeforeFailures)
+
+        // Failed PBR commit returning false leaves working state untouched.
+        let failedReturn = await BuildStudioTextureLogic.executeTransactionalBatchPbrCommit(
+            currentState: working.pbrState(for: 1),
+            edit: .setBaseMaterial(failedMatId),
+            faceIndex: 1,
+            faceCount: working.faceCount,
+            hasModifyCapability: true,
+            commitInFlight: false,
+            commitBatch: { _, _ in false }
+        )
+        working.recordPbrCommit(failedReturn)
+        XCTAssertEqual(working, snapshotBeforeFailures)
+
+        // Failed PBR commit throwing an error leaves working state untouched.
+        let failedThrow = await BuildStudioTextureLogic.executeTransactionalBatchPbrCommit(
+            currentState: working.pbrState(for: 0),
+            edit: .setRoughness(0.1),
+            faceIndex: 0,
+            faceCount: working.faceCount,
+            hasModifyCapability: true,
+            commitInFlight: false,
+            commitBatch: { _, _ in throw MockCommitError.networkFailure }
+        )
+        working.recordPbrCommit(failedThrow)
+        XCTAssertEqual(working, snapshotBeforeFailures)
+    }
+
+    func testWorkingStateGuardsActiveEditorAgainstMidFlightFaceSwitch() {
+        let working = BuildStudioWorkingState(
+            initialTextureEntry: nil,
+            initialMaterialIds: [],
+            faceCount: 4
+        )
+
+        // Single-face commit on Face 0 should apply only when inspecting Face 0 (or All Faces inspecting 0).
+        XCTAssertTrue(
+            working.shouldApplyPbrResultToActiveEditor(selectedFaceIndex: 0, targetFaces: [0])
+        )
+        XCTAssertFalse(
+            working.shouldApplyPbrResultToActiveEditor(selectedFaceIndex: 1, targetFaces: [0])
+        )
+
+        // All-faces commit applies regardless of which valid face the user switched to.
+        XCTAssertTrue(
+            working.shouldApplyPbrResultToActiveEditor(selectedFaceIndex: 2, targetFaces: [0, 1, 2, 3])
+        )
+        XCTAssertTrue(
+            working.shouldApplyPbrResultToActiveEditor(selectedFaceIndex: -1, targetFaces: [0, 1, 2, 3])
+        )
+
+        // Blocked commits with no target faces never overwrite the active editor.
+        XCTAssertFalse(
+            working.shouldApplyPbrResultToActiveEditor(selectedFaceIndex: 0, targetFaces: [])
+        )
+    }
 }

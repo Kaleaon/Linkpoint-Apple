@@ -38,6 +38,10 @@ struct ObjectBuySheetView: View {
     /// nil = loading, [] = none reported.
     let contents: [ShoppingTaskItem]?
     var buyCurrencyURL: String?
+    var objectId: UUID?
+    var spendGuardrailConfig: LindenSpendGuardrailConfig = LindenSpendGuardrailConfig()
+    var spendGuardrailLedger: [PaymentNotice] = []
+    var onOpenSpendGuardrails: (() -> Void)?
     let onAppearRequest: () -> Void
     var onRefreshBalance: () -> Void = {}
     let onConfirmBuy: () async -> BuyObjectResult
@@ -48,10 +52,23 @@ struct ObjectBuySheetView: View {
     @State private var feedbackError: String?
     @State private var lateInsufficientBalance = false
     @State private var browserTripOutstanding = false
+    @State private var spendGuardrailAcknowledged = false
 
     private var price: Int { ObjectBuySheetLogic.clampedPrice(salePrice) }
     private var unaffordable: Bool {
         ObjectBuySheetLogic.isUnaffordable(balance: balance, price: price)
+    }
+
+    private var spendGuardrailGate: SpendGuardrailSheetGate {
+        ObjectBuySheetLogic.spendGuardrailGate(
+            price: price,
+            objectId: objectId,
+            objectName: objectName,
+            ledger: spendGuardrailLedger,
+            config: spendGuardrailConfig,
+            acknowledged: spendGuardrailAcknowledged,
+            nowMs: Int64(Date().timeIntervalSince1970 * 1_000)
+        )
     }
 
     private var buyLindenOffer: BuyLindenOffer? {
@@ -82,6 +99,7 @@ struct ObjectBuySheetView: View {
                             }
                         }
                     }
+                    spendGuardrailSection
                     if let feedbackError {
                         Text(feedbackError)
                             .linkpointFont(.subheadline)
@@ -137,6 +155,12 @@ struct ObjectBuySheetView: View {
         )
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }
+        .onChange(of: salePrice) { _, _ in
+            spendGuardrailAcknowledged = false
+        }
+        .onChange(of: spendGuardrailConfig) { _, _ in
+            spendGuardrailAcknowledged = false
+        }
         .onChange(of: balance) { _, newBalance in
             if lateInsufficientBalance,
                BuyLindenShortfallPolicy.objectLateErrorClears(
@@ -316,6 +340,41 @@ struct ObjectBuySheetView: View {
             .accessibilityIdentifier("object_buy_insufficient_balance")
     }
 
+    @ViewBuilder
+    private var spendGuardrailSection: some View {
+        let gate = spendGuardrailGate
+        if price > 0, !gate.bannerMessages.isEmpty {
+            AccessibleStatusBanner(
+                gate.bannerMessages.joined(separator: "\n"),
+                role: gate.evaluation.isHardBlocked ? .error : .warning
+            )
+            .accessibilityIdentifier("object_buy_spend_guardrail_banner")
+        }
+        if gate.evaluation.requiresExplicitConfirmation {
+            AccessibleInlineToggle(
+                title: L10n.Shell.Payment.spendGuardrailAcknowledge.localized(in: locale),
+                isOn: $spendGuardrailAcknowledged,
+                accessibilityLabel: L10n.Shell.Payment.spendGuardrailAcknowledge.localized(in: locale),
+                accessibilityIdentifier: "object_buy_spend_guardrail_acknowledge"
+            )
+        }
+        if let blocked = gate.blockedMessage {
+            AccessibleStatusBanner(blocked, role: .error)
+                .accessibilityIdentifier("object_buy_spend_guardrail_blocked")
+            if let onOpenSpendGuardrails {
+                Button {
+                    onOpenSpendGuardrails()
+                } label: {
+                    Label("Review Spend Guardrails", systemImage: "shield.lefthalf.filled")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("object_buy_open_spend_guardrails_button")
+            }
+        }
+    }
+
     private var footer: some View {
         HStack(spacing: 12) {
             Button(L10n.Common.cancel.key) { onDismiss() }
@@ -324,8 +383,17 @@ struct ObjectBuySheetView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityIdentifier("object_buy_cancel")
             Button {
+                let gate = spendGuardrailGate
+                guard gate.canSend else {
+                    feedbackError = gate.blockedMessage
+                        ?? "Please acknowledge the spend-guardrail warning before purchasing."
+                    return
+                }
                 guard ObjectBuySheetLogic.confirmEnabled(
-                    submitting: submitting, balance: balance, price: price
+                    submitting: submitting,
+                    balance: balance,
+                    price: price,
+                    guardrailGate: gate
                 )
                 else { return }
                 submitting = true
@@ -354,7 +422,10 @@ struct ObjectBuySheetView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(!ObjectBuySheetLogic.confirmEnabled(
-                submitting: submitting, balance: balance, price: price
+                submitting: submitting,
+                balance: balance,
+                price: price,
+                guardrailGate: spendGuardrailGate
             ))
             .accessibilityIdentifier("object_buy_confirm")
         }
