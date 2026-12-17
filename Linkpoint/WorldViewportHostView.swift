@@ -444,6 +444,8 @@ final class WorldViewportHostController {
             bottomEnd.wornHuds = engine.hudLayout.wornHuds
             bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
             bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+            bottomEnd.rlvaHudHidden = RlvaUiGateDecision
+                .decide(store: commerceStore.rlvaRestrictions).hudHidden
             cockpit.cameraModeLabel = engine.cameraState.mode.label
         }
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
@@ -519,6 +521,10 @@ final class WorldViewportHostController {
         bottomEnd.wornHuds = engine.hudLayout.wornHuds
         bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
         bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+        if let boundCommerceStore {
+            bottomEnd.rlvaHudHidden = RlvaUiGateDecision
+                .decide(store: boundCommerceStore.rlvaRestrictions).hudHidden
+        }
         refreshHudHoverLabels()
         renderingStore.noteViewportTelemetry(
             cameraEye: engine.cameraPose.eye,
@@ -1375,14 +1381,7 @@ struct WorldViewportHostView: View {
                                 controller.handlePick(pick)
                             }
                         },
-                        onActivateHudPrim: { pick in
-                            commerceInventoryStore.touchObject(
-                                localId: pick.localId,
-                                face: pick.face,
-                                uv: (pick.uv.x, pick.uv.y),
-                                st: (pick.st.x, pick.st.y)
-                            )
-                        },
+                        onActivateHudPrim: { pick in activateHudPrim(pick) },
                         onGizmoTransformChanged: { localId, transform, isFinal in
                             controller.handleGizmoTransformChanged(
                                 localId: localId,
@@ -1430,14 +1429,7 @@ struct WorldViewportHostView: View {
                                 controller.handlePick(pick)
                             }
                         },
-                        onActivateHudPrim: { pick in
-                            commerceInventoryStore.touchObject(
-                                localId: pick.localId,
-                                face: pick.face,
-                                uv: (pick.uv.x, pick.uv.y),
-                                st: (pick.st.x, pick.st.y)
-                            )
-                        },
+                        onActivateHudPrim: { pick in activateHudPrim(pick) },
                         onGizmoTransformChanged: { localId, transform, isFinal in
                             controller.handleGizmoTransformChanged(
                                 localId: localId,
@@ -2194,6 +2186,30 @@ struct WorldViewportHostView: View {
         )
     }
 
+    /// RLVa `@touchhud`/`@touchall`/`@showhud` gate for HUD prim
+    /// touches (session 1473): blocked touches surface the notice
+    /// banner and never reach the wire; excepted HUDs pass.
+    private func hudTouchBlockedNotice(for pick: WorldPickResult) -> String? {
+        guard pick.isHudPrim else { return nil }
+        return RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            hudObjectId: pick.fullId
+        )
+    }
+
+    private func activateHudPrim(_ pick: WorldPickResult) {
+        if let notice = hudTouchBlockedNotice(for: pick) {
+            controller.buildStatusMessage = notice
+            return
+        }
+        commerceInventoryStore.touchObject(
+            localId: pick.localId,
+            face: pick.face,
+            uv: (pick.uv.x, pick.uv.y),
+            st: (pick.st.x, pick.st.y)
+        )
+    }
+
     private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
         controller.cockpit.closeTool()
         let context = WorldToolHostContext(
@@ -2587,12 +2603,16 @@ struct WorldViewportHostView: View {
             ) {
                 if resolved.showTouch {
                     Button {
-                        commerceInventoryStore.touchObject(
-                            localId: pick.localId,
-                            face: pick.face,
-                            uv: (pick.uv.x, pick.uv.y),
-                            st: (pick.st.x, pick.st.y)
-                        )
+                        if let notice = hudTouchBlockedNotice(for: pick) {
+                            controller.buildStatusMessage = notice
+                        } else {
+                            commerceInventoryStore.touchObject(
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
+                            )
+                        }
                     } label: {
                         Label(L10n.Shell.Docked.touch.key, systemImage: "hand.tap.fill")
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -2857,12 +2877,16 @@ struct WorldViewportHostView: View {
             if resolved.showTouch {
                 actions.append(
                     DesktopObjectContextMenuAction(title: "Touch") {
-                        commerceInventoryStore.touchObject(
-                            localId: pick.localId,
-                            face: pick.face,
-                            uv: (pick.uv.x, pick.uv.y),
-                            st: (pick.st.x, pick.st.y)
-                        )
+                        if let notice = hudTouchBlockedNotice(for: pick) {
+                            controller.buildStatusMessage = notice
+                        } else {
+                            commerceInventoryStore.touchObject(
+                                localId: pick.localId,
+                                face: pick.face,
+                                uv: (pick.uv.x, pick.uv.y),
+                                st: (pick.st.x, pick.st.y)
+                            )
+                        }
                     }
                 )
             }

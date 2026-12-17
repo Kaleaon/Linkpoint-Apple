@@ -869,6 +869,26 @@ struct RlvaUiGateDecision: Equatable {
         )
     }
 
+    /// Blocked-touch notice for a worn HUD prim, or nil when the
+    /// touch may proceed (cycle 723 contract, session 1473 host
+    /// consumption). `@showhud=n` wording wins over the touch
+    /// lock, matching `canTouchHud` precedence; a per-HUD
+    /// `@touchhud:<uuid>=add` exception yields nil for that HUD
+    /// even while the global lock stands.
+    static func hudTouchBlockedNotice(
+        store: RlvaRestrictionStore,
+        hudObjectId: UUID?
+    ) -> String? {
+        guard store.enabled,
+              !store.canTouchHud(hudObjectId: hudObjectId) else {
+            return nil
+        }
+        if !store.canShowHud() {
+            return "HUDs are hidden by an RLVa restriction (@showhud)."
+        }
+        return "Touching this HUD is blocked by an RLVa restriction (@touchhud)."
+    }
+
     /// `@fartouch` touch gate: HUD/self-attached exempt;
     /// unknown positions never block (Android behaviour).
     static func touchAllowed(maxTouchMeters: Float?,

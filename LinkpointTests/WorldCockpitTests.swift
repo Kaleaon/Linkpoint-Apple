@@ -285,6 +285,19 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertTrue(state.hudChipVisible)
     }
 
+    func testHudRowsHiddenUnderRlvaShowHud() {
+        var state = WorldBottomEndState()
+        state.wornHuds = [WorldHudRef(localId: 7, label: "HUD")]
+        state.displayedHudId = 7
+        state.showAllHuds = true
+        state.rlvaHudHidden = true
+        XCTAssertFalse(state.hudScaleRowVisible)
+        XCTAssertFalse(state.hudChipVisible)
+        state.rlvaHudHidden = false
+        XCTAssertTrue(state.hudScaleRowVisible)
+        XCTAssertTrue(state.hudChipVisible)
+    }
+
     func testFlyUpDownOnlyWhileFlying() {
         var state = WorldBottomEndState()
         XCTAssertFalse(state.flyUpDownVisible)

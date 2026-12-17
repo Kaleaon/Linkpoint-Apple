@@ -249,6 +249,32 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(s.canTouchHud(hudObjectId: hudB))
     }
 
+    func testHudTouchBlockedNotice() {
+        let hudA = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let hudB = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "touchhud", option: "", param: "n")
+        XCTAssertNil(RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: s, hudObjectId: hudA))
+        s.enabled = true
+        XCTAssertTrue(RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: s, hudObjectId: hudA)?.contains("@touchhud") == true)
+        _ = s.handle(object: obj2, behaviour: "touchhud",
+                     option: hudA.uuidString, param: "add")
+        XCTAssertNil(RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: s, hudObjectId: hudA))
+        XCTAssertNotNil(RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: s, hudObjectId: hudB))
+        XCTAssertNotNil(RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: s, hudObjectId: nil))
+        _ = s.handle(object: obj, behaviour: "showhud", option: "", param: "n")
+        XCTAssertTrue(RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: s, hudObjectId: hudA)?.contains("@showhud") == true)
+        _ = s.handle(object: obj, behaviour: "clear", option: "", param: "force")
+        XCTAssertNil(RlvaUiGateDecision.hudTouchBlockedNotice(
+            store: s, hudObjectId: hudA))
+    }
+
     func testClearAndReleaseDropSphere() {
         var s = store([("setsphere", "", "n"), ("fly", "", "n")])
         XCTAssertTrue(s.visionSphereState().active)

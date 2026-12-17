@@ -125,6 +125,12 @@ struct WorldBottomEndState: Equatable {
     var displayedHudId: Int64?
     /// Firestorm-style Show HUD Attachments toggle displaying all worn HUDs at their slot anchors.
     var showAllHuds: Bool = false
+    /// RLVa `@showhud=n` held (session 1473): the HUD chip menu
+    /// (selector) and scale row hide with the HUDs themselves, so
+    /// worn-HUD names do not leak and the durable displayed/showAll
+    /// selection cannot be mutated while hidden. A touch lock
+    /// alone does not hide the selector.
+    var rlvaHudHidden: Bool = false
 
     /// The Cam chip selected rule, verbatim: expanded, OR a
     /// non-zero hover height (|hover| > 0.004).
@@ -150,8 +156,11 @@ struct WorldBottomEndState: Equatable {
         hoverPopoverShown || abs(localHoverHeight) > WorldCameraConstants.hoverDeadZoneMeters
     }
 
-    var hudScaleRowVisible: Bool { displayedHudId != nil || (showAllHuds && !wornHuds.isEmpty) }
-    var hudChipVisible: Bool { !wornHuds.isEmpty }
+    var hudScaleRowVisible: Bool {
+        !rlvaHudHidden
+            && (displayedHudId != nil || (showAllHuds && !wornHuds.isEmpty))
+    }
+    var hudChipVisible: Bool { !rlvaHudHidden && !wornHuds.isEmpty }
     var flyUpDownVisible: Bool { isFlying }
 
     /// Toggle Cam: closing it hides the hover popover
