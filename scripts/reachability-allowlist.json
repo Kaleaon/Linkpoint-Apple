@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 65,
+  "max_deferred_files": 61,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -22,11 +22,6 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "Xcode release build manifest generation script"
     },
-    "Linkpoint/BuyLandCovenantPurchaseErrorPolicy.swift": {
-      "owner_wave": "wave-3-commerce-land",
-      "reason_category": "ffi_blocked",
-      "dependency": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
-    },
     "Linkpoint/CheckedChipFlowErrorPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
       "reason_category": "ui_wiring_pending",
@@ -36,11 +31,6 @@
       "owner_wave": "wave-3-networking",
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base seed capability handover lifecycle hook"
-    },
-    "Linkpoint/DockedViewportPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ffi_blocked",
-      "dependency": "SwiftUI docked host (DockedPanelHostViews) consumes docked-viewport detent policy; DragGesture velocity, VoiceOver adjustable action, safe-area/keyboard geometry (cycle 569)"
     },
     "Linkpoint/EepSettingsPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -257,11 +247,6 @@
       "reason_category": "ui_wiring_pending",
       "dependency": "App release artifact signing verification gate"
     },
-    "Linkpoint/SimulatorConnectionGatePolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "reason_category": "ffi_blocked",
-      "dependency": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
-    },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ui_wiring_pending",
@@ -321,11 +306,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
-    },
-    "Linkpoint/XmlSupportPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "reason_category": "ffi_blocked",
-      "dependency": "linkpoint-base LLSD/XML serializer integration"
     }
   }
 }

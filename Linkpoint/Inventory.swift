@@ -728,6 +728,7 @@ enum InventoryActionLogic {
     static let assetClothing = 5
     static let assetObject = 6
     static let assetNotecard = 7
+    static let assetScript = 10
     static let assetBodyPart = 13
     static let assetAnimation = 20
     static let assetGesture = 21

@@ -237,9 +237,13 @@ final class WaveStoreWiringTests: XCTestCase {
 
     func testSocialChatStoreLoadUrlAndGotoUrlRoutingValidation() {
         let store = SocialChatStore()
+        var forwardedWebLinkIds: [String] = []
+        store.onLiveWebLinkNotification = { record in
+            forwardedWebLinkIds.append(record.id)
+        }
         let objectId = UUID().uuidString
 
-        // Valid https LoadURL opens modal with parsed host.
+        // Valid https LoadURL forwards to the unified LoadURL caution modal with parsed host.
         let validRecord = store.recordWebLink(
             objectName: "Event Sign",
             objectId: objectId,
@@ -247,7 +251,7 @@ final class WaveStoreWiringTests: XCTestCase {
             url: "https://secondlife.com/events"
         )
         XCTAssertEqual(validRecord.host, "secondlife.com")
-        XCTAssertEqual(store.pendingWebLinkModal?.id, validRecord.id)
+        XCTAssertEqual(forwardedWebLinkIds.last, validRecord.id)
 
         // IM_GOTO_URL with NUL-terminated binaryBucket extracts URL and prompt.
         let bucketBytes = Array("https://example.org/vendor\0".utf8)
@@ -260,9 +264,9 @@ final class WaveStoreWiringTests: XCTestCase {
         XCTAssertEqual(gotoRecord.host, "example.org")
         XCTAssertEqual(gotoRecord.url, "https://example.org/vendor")
         XCTAssertEqual(gotoRecord.body, "Open catalog")
-        XCTAssertEqual(store.pendingWebLinkModal?.id, gotoRecord.id)
+        XCTAssertEqual(forwardedWebLinkIds.last, gotoRecord.id)
 
-        // Unsafe schemes (javascript:, file:) record with nil host so LoadUrlModalView blocks Open Link.
+        // Unsafe schemes (javascript:, file:) record with nil host so LoadUrlCautionModalView blocks Open Link.
         let jsRecord = store.recordWebLink(
             objectName: "Untrusted Prim",
             objectId: objectId,
@@ -270,7 +274,7 @@ final class WaveStoreWiringTests: XCTestCase {
             url: "javascript:alert(1)"
         )
         XCTAssertNil(jsRecord.host)
-        XCTAssertEqual(store.pendingWebLinkModal?.id, jsRecord.id)
+        XCTAssertEqual(forwardedWebLinkIds.last, jsRecord.id)
         if case .rejected = store.validateNotificationUrl(jsRecord.url) {
             // Expected rejection
         } else {
