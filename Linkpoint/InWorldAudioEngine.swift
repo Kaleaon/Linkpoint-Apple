@@ -394,10 +394,13 @@ import os
         private let diskCacheProvider: () -> DiskByteCache?
         private let viewerAssetCapabilityProvider: () -> String?
         private let endpointPolicyProvider: () -> EndpointSecurityPolicy
+        private let isAssetFetchAllowed: () -> Bool
+        private let blacklistedSoundIdsProvider: () -> Set<UUID>
         private let objectPositionProvider: (UUID) -> BinauralHrtfMixerPolicy.Vec3?
         private let urlSession: URLSession
 
         let pcmCache = DecodedPcmLruCache()
+        private var stagedClearTracker = StagedSoundClearPolicy.Tracker()
 
         /// Published whenever the six-gate `HeadTrackedSpatialAudioPolicy.Status` changes.
         var onSpatialStatusChanged: (@MainActor (HeadTrackedSpatialAudioPolicy.Status) -> Void)?
@@ -405,6 +408,7 @@ import os
         private let engine = AVAudioEngine()
         private let environmentNode = AVAudioEnvironmentNode()
         private var spatialPlayers: [AVAudioPlayerNode] = []
+        private let uiPlayerNode = AVAudioPlayerNode()
         private var softwareSourceNode: AVAudioSourceNode?
         private let renderContext: RealtimeBinauralRenderContext
         private let renderContextStorage: UnsafeMutablePointer<RealtimeBinauralRenderContext>
@@ -422,9 +426,22 @@ import os
         private var activeBinauralMode: BinauralHrtfMixerPolicy.Mode = .stereoFallback
         private var headDeltaQuaternion: BinauralHrtfMixerPolicy.Quaternion = .identity
 
-        private var listenerPosition = BinauralHrtfMixerPolicy.Vec3.zero
-        private var listenerForward = BinauralHrtfMixerPolicy.Vec3(x: 1, y: 0, z: 0)
-        private var listenerUp = BinauralHrtfMixerPolicy.Vec3(x: 0, y: 0, z: 1)
+        private var listenerPose = WorldSoundListenerPose()
+
+        private var listenerPosition: BinauralHrtfMixerPolicy.Vec3 {
+            get { listenerPose.position }
+            set { listenerPose.position = newValue }
+        }
+
+        private var listenerForward: BinauralHrtfMixerPolicy.Vec3 {
+            get { listenerPose.forward }
+            set { listenerPose.forward = newValue }
+        }
+
+        private var listenerUp: BinauralHrtfMixerPolicy.Vec3 {
+            get { listenerPose.up }
+            set { listenerPose.up = newValue }
+        }
 
         private var nextChannelId = 1
         private var voicesByChannel: [Int: ActiveVoiceRecord] = [:]
@@ -439,11 +456,17 @@ import os
             set { spatialStatus = newValue }
         }
 
+        var currentListenerPosition: BinauralHrtfMixerPolicy.Vec3 {
+            listenerPosition
+        }
+
         init(
             audioSessionCoordinator: AvAudioSessionCoordinator,
             diskCacheProvider: @escaping () -> DiskByteCache? = { nil },
             viewerAssetCapabilityProvider: @escaping () -> String? = { nil },
             endpointPolicyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
+            isAssetFetchAllowed: @escaping () -> Bool = { true },
+            blacklistedSoundIdsProvider: @escaping () -> Set<UUID> = { [] },
             objectPositionProvider: @escaping (UUID) -> BinauralHrtfMixerPolicy.Vec3? = { _ in nil },
             urlSession: URLSession = .shared
         ) {
@@ -451,6 +474,8 @@ import os
             self.diskCacheProvider = diskCacheProvider
             self.viewerAssetCapabilityProvider = viewerAssetCapabilityProvider
             self.endpointPolicyProvider = endpointPolicyProvider
+            self.isAssetFetchAllowed = isAssetFetchAllowed
+            self.blacklistedSoundIdsProvider = blacklistedSoundIdsProvider
             self.objectPositionProvider = objectPositionProvider
             self.urlSession = urlSession
 
@@ -524,6 +549,10 @@ import os
             engine.attach(sourceNode)
             engine.connect(sourceNode, to: engine.mainMixerNode, format: stereoFormat)
 
+            // 3. Non-spatial UI cue path attached directly to mainMixerNode
+            engine.attach(uiPlayerNode)
+            engine.connect(uiPlayerNode, to: engine.mainMixerNode, format: monoFormat)
+
             // Start with software/stereo path audible and environment muted until 6-gate AND passes.
             environmentNode.outputVolume = 0
             sourceNode.volume = 1
@@ -585,6 +614,7 @@ import os
             for player in spatialPlayers {
                 player.stop()
             }
+            uiPlayerNode.stop()
 
             os_unfair_lock_lock(renderContext.lockPtr)
             for idx in 0 ..< renderContext.maxSlots {
@@ -598,7 +628,7 @@ import os
             voicesByChannel.removeAll()
             channelByObjectId.removeAll()
             inFlightDownloads.removeAll()
-            pcmCache.removeAll()
+            clearCache()
             pinnedBuffersBySoundId.removeAll()
             retiredBuffers.removeAll()
 
@@ -606,6 +636,20 @@ import os
                 engine.pause()
             }
             audioSessionCoordinator.setInWorldAudioWanted(false)
+        }
+
+        func clearCache() {
+            guard let generation = stagedClearTracker.beginClear(
+                preserveInUse: true
+            ) else {
+                return
+            }
+            pcmCache.removeAll()
+            stagedClearTracker.resolve(
+                outcome: .completed,
+                generation: generation,
+                preserveInUse: true
+            )
         }
 
         // MARK: - Listener Pose (honoring earsAtCamera)
@@ -632,17 +676,27 @@ import os
             refreshAllVoiceGainsAndPoses()
         }
 
-        // MARK: - Event Dispatch (SoundTrigger, AttachedSound, GainChange, PreloadSound)
+        // MARK: - Event Dispatch (SoundTrigger, AttachedSound, GainChange, PreloadSound, UiCue)
+
+        func isSoundBlacklisted(_ soundId: UUID) -> Bool {
+            blacklistedSoundIdsProvider().contains(soundId)
+        }
 
         func handleEvent(_ event: InWorldAudioEvent) {
             switch event {
             case .preload(let soundIds):
-                for id in soundIds {
+                for id in soundIds where !isSoundBlacklisted(id) {
                     ensureSoundLoaded(id, onReady: nil)
                 }
 
             case .trigger(let soundId, let objectId, _, let position, let gain, let channel):
-                guard gain.isFinite, gain > 0 else { return }
+                guard gain.isFinite, gain > 0, !isSoundBlacklisted(soundId) else { return }
+                if !channel.isSpatial {
+                    ensureSoundLoaded(soundId) { [weak self] pinned in
+                        self?.playNonSpatialUiCue(gain: gain, pinnedBuffer: pinned)
+                    }
+                    return
+                }
                 ensureSoundLoaded(soundId) { [weak self] pinned in
                     self?.startVoice(
                         soundId: soundId,
@@ -660,6 +714,7 @@ import os
                     stopAttachedSound(objectId: objectId)
                     return
                 }
+                guard !isSoundBlacklisted(soundId) else { return }
                 let position = explicitPos ?? objectPositionProvider(objectId) ?? listenerPosition
                 let looping = flags.contains(.loop)
                 let channel: InWorldAudioChannel = looping ? .ambient : .sfx
@@ -688,7 +743,29 @@ import os
                 voice.baseGain = BinauralHrtfMixerPolicy.clamped01(gain)
                 voicesByChannel[channelId] = voice
                 refreshAllVoiceGainsAndPoses()
+
+            case .uiCue(let soundId, let gain):
+                guard gain.isFinite, gain > 0, !isSoundBlacklisted(soundId) else { return }
+                ensureSoundLoaded(soundId) { [weak self] pinned in
+                    self?.playNonSpatialUiCue(gain: gain, pinnedBuffer: pinned)
+                }
             }
+        }
+
+        private func playNonSpatialUiCue(gain: Float, pinnedBuffer: PinnedPcmBuffer) {
+            guard isForeground, !isInterrupted, mediaAudioState != .paused else { return }
+            let effectiveGain = BinauralHrtfMixerPolicy.clamped01(gain)
+                * InWorldAudioChannel.ui.effectiveGain(from: soundSettings)
+                * Float(mediaAudioState.volumeScale)
+            guard effectiveGain > 0, let avBuffer = pinnedBuffer.avBuffer else { return }
+            audioSessionCoordinator.setInWorldAudioWanted(true)
+            if !engine.isRunning {
+                try? engine.start()
+            }
+            guard engine.isRunning else { return }
+            uiPlayerNode.volume = effectiveGain
+            uiPlayerNode.scheduleBuffer(avBuffer, at: nil, options: .interrupts, completionHandler: nil)
+            uiPlayerNode.play()
         }
 
         // MARK: - Six-Gate Spatial Routing & Crossfade
@@ -825,6 +902,8 @@ import os
             _ soundId: UUID,
             onReady: (@MainActor (PinnedPcmBuffer) -> Void)?
         ) {
+            guard !isSoundBlacklisted(soundId) else { return }
+
             if let pinned = pinnedBuffersBySoundId[soundId] {
                 _ = pcmCache.get(soundId)
                 onReady?(pinned)
@@ -838,12 +917,15 @@ import os
                 return
             }
 
-            let cacheKey = soundId.uuidString.lowercased()
-            if let diskOgg = diskCacheProvider()?.get(key: cacheKey) {
+            let cacheKey = WorldSoundAssetPipeline.diskCacheKey(for: soundId)
+            let legacyKey = soundId.uuidString.lowercased()
+            if let diskOgg = diskCacheProvider()?.get(key: cacheKey)
+                ?? diskCacheProvider()?.get(key: legacyKey) {
                 decodeAndCache(soundId: soundId, oggData: diskOgg, onReady: onReady)
                 return
             }
 
+            guard isAssetFetchAllowed() else { return }
             guard !inFlightDownloads.contains(soundId) else { return }
             guard let capUrl = viewerAssetCapabilityProvider(),
                   let url = ViewerAssetSoundURL.build(
@@ -886,16 +968,27 @@ import os
             onReady: (@MainActor (PinnedPcmBuffer) -> Void)?
         ) {
             Task.detached(priority: .userInitiated) { [weak self] in
-                guard let decoded = try? OggVorbisCodec.decodeToMono44100(oggData) else {
+                let decodedSamples: [Float]
+                let sampleRateHz: Int
+                let truncated: Bool
+                if let decoded = try? OggVorbisCodec.decodeToMono44100(oggData) {
+                    decodedSamples = decoded.samples
+                    sampleRateHz = decoded.sampleRateHz
+                    truncated = decoded.truncated
+                } else if case .success(let clip) = OggVorbisDecoder.decode(soundId: soundId, data: oggData) {
+                    decodedSamples = clip.samples
+                    sampleRateHz = clip.sampleRateHz
+                    truncated = clip.wasTruncated
+                } else {
                     return
                 }
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     let clip = self.pcmCache.insert(
                         soundId: soundId,
-                        samples: decoded.samples,
-                        sampleRateHz: decoded.sampleRateHz,
-                        truncated: decoded.truncated
+                        samples: decodedSamples,
+                        sampleRateHz: sampleRateHz,
+                        truncated: truncated
                     )
                     let pinned = PinnedPcmBuffer(samples: clip.samples, sampleRateHz: clip.sampleRateHz)
                     self.retireBufferIfNeeded(self.pinnedBuffersBySoundId[soundId])
@@ -1153,6 +1246,9 @@ import os
             os_unfair_lock_unlock(renderContext.lockPtr)
             for player in spatialPlayers where player.isPlaying {
                 player.pause()
+            }
+            if uiPlayerNode.isPlaying {
+                uiPlayerNode.stop()
             }
             if engine.isRunning {
                 engine.pause()

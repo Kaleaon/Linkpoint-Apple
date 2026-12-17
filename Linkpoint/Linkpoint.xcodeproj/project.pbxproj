@@ -460,8 +460,6 @@
 		C552552552552460 /* PlanetHoldPadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C552552552552461 /* PlanetHoldPadPolicy.swift */; };
 		C553553553553460 /* HeadTrackedSpatialAudioPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */; };
 		A77A17C40000000100000001 /* InWorldSoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A77A17C40000000100000002 /* InWorldSoundEngine.swift */; };
-		A77A17C40000000200000001 /* InWorldSoundCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A77A17C40000000200000002 /* InWorldSoundCoordinator.swift */; };
-		E587553000000001 /* InWorldSpatialAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E587553000000002 /* InWorldSpatialAudioEngine.swift */; };
 		C554554554554460 /* LitShaderContractPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C554554554554461 /* LitShaderContractPolicy.swift */; };
 		C560560560560460 /* WorldViewportActionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C560560560560461 /* WorldViewportActionCoordinator.swift */; };
 		C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C557557557557461 /* FilamentHandleLifecyclePolicy.swift */; };
@@ -814,7 +812,6 @@
 		A1B2C3D4E5F6F322 /* AppearanceWire148PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */; };
 		A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */; };
 		D91A4B000000000000000001 /* ParcelAudioStreamPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91A4B000000000000000002 /* ParcelAudioStreamPolicy.swift */; };
-		D91A4B000000000000000003 /* ParcelAudioStreamCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91A4B000000000000000004 /* ParcelAudioStreamCoordinator.swift */; };
 		A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F13 /* VoiceMixerView.swift */; };
 		A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20F /* VoiceControlsView.swift */; };
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
@@ -855,7 +852,6 @@
 		B7D400000000000000000007 /* WorldSoundEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000006 /* WorldSoundEvents.swift */; };
 		B7D400000000000000000009 /* WorldSoundAssetPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */; };
 		B7D40000000000000000000B /* WorldSoundMixerCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000A /* WorldSoundMixerCore.swift */; };
-		B7D40000000000000000000D /* WorldSoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000C /* WorldSoundEngine.swift */; };
 		B7D40000000000000000000F /* WorldSoundEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D40000000000000000000E /* WorldSoundEngineTests.swift */; };
 		F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000007 /* FilamentMaterialCatalog.swift */; };
 		F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000009 /* FilamentWorldRenderEngine.swift */; };
@@ -1350,8 +1346,6 @@
 		C552552552552461 /* PlanetHoldPadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetHoldPadPolicy.swift; sourceTree = "<group>"; };
 		C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadTrackedSpatialAudioPolicy.swift; sourceTree = "<group>"; };
 		A77A17C40000000100000002 /* InWorldSoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InWorldSoundEngine.swift; sourceTree = "<group>"; };
-		A77A17C40000000200000002 /* InWorldSoundCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InWorldSoundCoordinator.swift; sourceTree = "<group>"; };
-		E587553000000002 /* InWorldSpatialAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InWorldSpatialAudioEngine.swift; sourceTree = "<group>"; };
 		C554554554554461 /* LitShaderContractPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../LinkpointTestContracts/LitShaderContractPolicy.swift"; sourceTree = "<group>"; };
 		C560560560560461 /* WorldViewportActionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportActionCoordinator.swift; sourceTree = "<group>"; };
 		C557557557557461 /* FilamentHandleLifecyclePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentHandleLifecyclePolicy.swift; sourceTree = "<group>"; };
@@ -1706,7 +1700,6 @@
 		A1B2C3D4E5F6F323 /* AppearanceWire148PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceWire148PolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundAudioSettings.swift; sourceTree = "<group>"; };
 		D91A4B000000000000000002 /* ParcelAudioStreamPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamPolicy.swift; sourceTree = "<group>"; };
-		D91A4B000000000000000004 /* ParcelAudioStreamCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F13 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20F /* VoiceControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControlsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
@@ -1749,7 +1742,6 @@
 		B7D400000000000000000006 /* WorldSoundEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEvents.swift; sourceTree = "<group>"; };
 		B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundAssetPipeline.swift; sourceTree = "<group>"; };
 		B7D40000000000000000000A /* WorldSoundMixerCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundMixerCore.swift; sourceTree = "<group>"; };
-		B7D40000000000000000000C /* WorldSoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEngine.swift; sourceTree = "<group>"; };
 		B7D40000000000000000000E /* WorldSoundEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldSoundEngineTests.swift; sourceTree = "<group>"; };
 		F18100000000000000000006 /* Linkpoint-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Linkpoint-Bridging-Header.h"; sourceTree = "<group>"; };
 		F18100000000000000000007 /* FilamentMaterialCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentMaterialCatalog.swift; sourceTree = "<group>"; };
@@ -2016,8 +2008,6 @@
 				C552552552552461 /* PlanetHoldPadPolicy.swift */,
 				C553553553553461 /* HeadTrackedSpatialAudioPolicy.swift */,
 				A77A17C40000000100000002 /* InWorldSoundEngine.swift */,
-				A77A17C40000000200000002 /* InWorldSoundCoordinator.swift */,
-				E587553000000002 /* InWorldSpatialAudioEngine.swift */,
 				C560560560560461 /* WorldViewportActionCoordinator.swift */,
 				C557557557557461 /* FilamentHandleLifecyclePolicy.swift */,
 				C558558558558461 /* RenderPipelineHygienePolicy.swift */,
@@ -2290,7 +2280,6 @@
 				D11310000000000E /* WorldKeyCommandAdapter.swift */,
 				A1B2C3D4E5F60F11 /* SoundAudioSettings.swift */,
 				D91A4B000000000000000002 /* ParcelAudioStreamPolicy.swift */,
-				D91A4B000000000000000004 /* ParcelAudioStreamCoordinator.swift */,
 				A1B2C3D4E5F60F13 /* VoiceMixerView.swift */,
 				A1B2C3D4E5F6F20F /* VoiceControlsView.swift */,
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
@@ -2326,7 +2315,6 @@
 				B7D400000000000000000006 /* WorldSoundEvents.swift */,
 				B7D400000000000000000008 /* WorldSoundAssetPipeline.swift */,
 				B7D40000000000000000000A /* WorldSoundMixerCore.swift */,
-				B7D40000000000000000000C /* WorldSoundEngine.swift */,
 				F18100000000000000000006 /* Linkpoint-Bridging-Header.h */,
 				F18100000000000000000007 /* FilamentMaterialCatalog.swift */,
 				F18100000000000000000009 /* FilamentWorldRenderEngine.swift */,
@@ -3006,8 +2994,6 @@
 				C552552552552460 /* PlanetHoldPadPolicy.swift in Sources */,
 				C553553553553460 /* HeadTrackedSpatialAudioPolicy.swift in Sources */,
 				A77A17C40000000100000001 /* InWorldSoundEngine.swift in Sources */,
-				A77A17C40000000200000001 /* InWorldSoundCoordinator.swift in Sources */,
-				E587553000000001 /* InWorldSpatialAudioEngine.swift in Sources */,
 				C560560560560460 /* WorldViewportActionCoordinator.swift in Sources */,
 				C557557557557460 /* FilamentHandleLifecyclePolicy.swift in Sources */,
 				C558558558558460 /* RenderPipelineHygienePolicy.swift in Sources */,
@@ -3270,7 +3256,6 @@
 				5A5000000000000000000007 /* ShapeStudioSheet.swift in Sources */,
 				A1B2C3D4E5F60F10 /* SoundAudioSettings.swift in Sources */,
 				D91A4B000000000000000001 /* ParcelAudioStreamPolicy.swift in Sources */,
-				D91A4B000000000000000003 /* ParcelAudioStreamCoordinator.swift in Sources */,
 				A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */,
 				A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */,
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
@@ -3301,7 +3286,6 @@
 				B7D400000000000000000007 /* WorldSoundEvents.swift in Sources */,
 				B7D400000000000000000009 /* WorldSoundAssetPipeline.swift in Sources */,
 				B7D40000000000000000000B /* WorldSoundMixerCore.swift in Sources */,
-				B7D40000000000000000000D /* WorldSoundEngine.swift in Sources */,
 				F18100000000000000000008 /* FilamentMaterialCatalog.swift in Sources */,
 				F1810000000000000000000A /* FilamentWorldRenderEngine.swift in Sources */,
 				E35EE37CF40E61B96948B6C9 /* SocialActionsGateway.swift in Sources */,

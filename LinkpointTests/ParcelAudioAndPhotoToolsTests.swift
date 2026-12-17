@@ -221,9 +221,10 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertTrue(soundSettings.contains("setParcelStreamVolume"))
 
         let parcelInfo = try readRepoFile("Linkpoint/ParcelInfoView.swift")
-        XCTAssertTrue(parcelInfo.contains("parcel_audio_play_button"))
-        XCTAssertTrue(parcelInfo.contains("parcel_audio_stop_button"))
-        XCTAssertTrue(parcelInfo.contains("parcel_audio_stream_status"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_play_pause_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_mute_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_status_label"))
+        XCTAssertFalse(parcelInfo.contains("parcelStreamCoordinatorControlsSection"))
 
         let dockedPanels = try readRepoFile("Linkpoint/DockedPanelHostViews.swift")
         XCTAssertTrue(dockedPanels.contains("photo_tools_open_eep_studio_button"))
@@ -256,12 +257,14 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertFalse(commerceStore.contains("requires the linkpoint-base saveWornShape"))
 
         let packageManifest = try readRepoFile("Package.swift")
-        XCTAssertTrue(packageManifest.contains("\"ParcelAudioStreamCoordinator.swift\""))
+        XCTAssertTrue(packageManifest.contains("\"ParcelAudioPlayerController.swift\""))
+        XCTAssertFalse(packageManifest.contains("\"ParcelAudioStreamCoordinator.swift\""))
         XCTAssertFalse(packageManifest.contains("\"ParcelAudioStreamPolicy.swift\""))
 
         let pbxproj = try readRepoFile("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
         XCTAssertTrue(pbxproj.contains("ParcelAudioStreamPolicy.swift in Sources"))
-        XCTAssertTrue(pbxproj.contains("ParcelAudioStreamCoordinator.swift in Sources"))
+        XCTAssertTrue(pbxproj.contains("ParcelAudioPlayerController.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("ParcelAudioStreamCoordinator.swift in Sources"))
         XCTAssertTrue(pbxproj.contains("ParcelAudioAndPhotoToolsTests.swift in Sources"))
     }
 }

@@ -183,10 +183,6 @@ final class SessionBridge {
     private var reconnectToken655 = ReconnectAttemptToken655()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
-    /// Native `AVPlayer` parcel audio stream coordinator.
-    private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
-    /// Native `AVAudioEngine` + `AVAudioEnvironmentNode` in-world 3D sound coordinator.
-    private let inWorldSoundCoordinator = InWorldSoundCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
     /// Dual-path `AVAudioEngine` in-world 3D spatial audio engine (`.HRTFHQ` +
@@ -202,6 +198,12 @@ final class SessionBridge {
         endpointPolicyProvider: { [weak self] in
             self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
         },
+        isAssetFetchAllowed: { [weak self] in
+            !(self?.socialChatStore.textModePreferences.noAssetFetch ?? false)
+        },
+        blacklistedSoundIdsProvider: { [weak self] in
+            self?.assetBlacklistSnapshot.soundIds ?? []
+        },
         objectPositionProvider: { [weak self] objectId in
             guard let self else { return nil }
             for obj in self.sceneStore.allObjects() where obj.fullId == objectId {
@@ -211,13 +213,8 @@ final class SessionBridge {
             return nil
         }
     )
-    /// Hybrid `HRTFHQ` + software binaural in-world sound engine.
-    let worldSoundEngine: WorldSoundEngine
     /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
     let networkDataSaverMonitor = NetworkDataSaverMonitor()
-    /// Native `AVAudioEnvironmentNode` (`HRTFHQ`) + `CMHeadphoneMotionManager` engine
-    /// for 3D in-world object and ambient sounds (voice is never rerouted here).
-    let spatialAudioEngine = InWorldSpatialAudioEngine()
     /// CallKit (`CXProvider`/`CXCallController`) + fallback notification
     /// coordinator for active-call background audio persistence and incoming calls.
     private lazy var voiceCallKitCoordinator = VoiceCallKitCoordinator(
@@ -780,79 +777,13 @@ final class SessionBridge {
         self.parcelAudioPlayer = ParcelAudioPlayerController(
             audioSessionCoordinator: audioSessionCoordinator
         )
-        self.worldSoundEngine = WorldSoundEngine(
-            assetPipeline: WorldSoundAssetPipeline(
-                diskCacheProvider: { anchor.bridge?.renderingSettingsStore.soundsDiskCache },
-                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ViewerAsset"] },
-                policyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
-                isAssetFetchAllowed: { !(anchor.bridge?.socialChatStore.textModePreferences.noAssetFetch ?? false) },
-                blacklistedSoundIdsProvider: { anchor.bridge?.assetBlacklistSnapshot.soundIds ?? [] }
-            )
-        )
 
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
             ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
 
         wireStoreCallbacks()
-        self.worldSoundEngine.onSpatialStatusChanged = { [weak self] status in
-            self?.voiceStore.applySpatialAudioStatus(status)
-        }
-        self.worldSoundEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
-        self.voiceStore.applySpatialAudioStatus(self.worldSoundEngine.sceneController.spatialStatus)
-        self.parcelAudioCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
-        self.inWorldSoundCoordinator.rawAssetProvider = { [weak self] soundId in
-            guard let self else { return nil }
-            let (capUrl, policy, fetchDisabled) = await MainActor.run {
-                (
-                    self.lifecycleStore.sessionCapabilities["ViewerAsset"],
-                    self.lifecycleStore.endpointSecurityPolicy,
-                    self.socialChatStore.textModePreferences.noAssetFetch
-                )
-            }
-            guard !fetchDisabled,
-                  let capUrl,
-                  let url = ViewerAssetSoundURL.build(
-                      capabilityUrl: capUrl,
-                      soundId: soundId,
-                      policy: policy
-                  ) else {
-                return nil
-            }
-            var request = URLRequest(url: url)
-            request.httpMethod = "GET"
-            request.timeoutInterval = 15
-            do {
-                let (data, response) = try await URLSession.shared.boundedData(
-                    for: request,
-                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
-                )
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard (200 ..< 300).contains(status), !data.isEmpty else {
-                    return nil
-                }
-                return data
-            } catch {
-                return nil
-            }
-        }
-        self.inWorldSoundCoordinator.onSpatialStatusChanged = { [weak self] status, announcement in
-            self?.voiceStore.applySpatialAudioStatus(status, announcement: announcement)
-        }
-        self.inWorldSoundCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
-        self.voiceStore.applySpatialAudioStatus(self.inWorldSoundCoordinator.currentSpatialStatus)
-        self.audioSessionCoordinator.registerInWorldSoundLifecycle(
-            onInterruption: { [weak self] interrupted, shouldResume in
-                self?.inWorldSoundCoordinator.handleAudioInterruption(
-                    interrupted: interrupted,
-                    shouldResume: shouldResume
-                )
-            },
-            onRouteChange: { [weak self] in
-                self?.inWorldSoundCoordinator.handleAudioRouteChanged()
-            }
-        )
-        self.parcelAudioCoordinator.onStateChanged = { [weak self] state, enabled in
+        self.parcelAudioPlayer.onStreamStateChanged = { [weak self] state, enabled in
             self?.voiceStore.applyParcelAudioState(state, enabled: enabled)
         }
         self.parcelAudioPlayer.attach(
@@ -876,26 +807,17 @@ final class SessionBridge {
         // Dispatch AVAudioSession route, interruption, and audio-focus suspension updates on MainActor.
         self.audioSessionCoordinator.onRouteChanged = { [weak self] _ in
             self?.inWorldAudioEngine.handleAudioRouteChanged()
-            self?.spatialAudioEngine.refreshStatus()
-            self?.worldSoundEngine.handleRouteChanged()
         }
         self.inWorldAudioEngine.onSpatialStatusChanged = { [weak self] status in
             self?.voiceStore.applySpatialAudioStatus(status)
         }
         self.inWorldAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
-        self.spatialAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.voiceStore.applySpatialAudioStatus(self.inWorldAudioEngine.currentSpatialStatus)
-        self.spatialAudioEngine.onStatusChanged = { [weak self] status in
-            self?.voiceStore.applySpatialAudioStatus(status)
-        }
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
-            self.worldSoundEngine.setInterrupted(interrupted)
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
             self.inWorldAudioEngine.handleAudioInterruption(interrupted)
-            self.spatialAudioEngine.setAudioInterrupted(interrupted)
             if interrupted {
-                self.parcelAudioCoordinator.setAudioInterrupted(true)
                 _ = self.voiceCoordinator.onAudioInterruption(true)
                 self.voiceStore.applyPushToTalkActive(false)
                 self.reconcileVoiceMicrophoneForAudioFocus(suspended: true)
@@ -913,14 +835,11 @@ final class SessionBridge {
         }
         #if os(iOS) || os(visionOS)
             // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
-            self.audioSessionCoordinator.onAudioSessionActivationChanged = { [weak self] active, audioSession in
+            self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
                 if active {
                     IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
                 } else {
                     IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
-                }
-                Task { @MainActor [weak self] in
-                    self?.parcelAudioCoordinator.setVoiceActive(active)
                 }
             }
         #endif
@@ -1582,16 +1501,19 @@ final class SessionBridge {
         }
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
-            self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
             self?.inWorldAudioEngine.applySoundAudioSettings(settings)
             self?.updateInWorldAudioListenerPose()
-            self?.worldSoundEngine.applySoundAudioSettings(settings)
-            self?.inWorldSoundCoordinator.applySoundAudioSettings(settings)
-            self?.spatialAudioEngine.applySoundAudioSettings(settings)
         }
         voiceStore.onSetParcelAudioEnabled = { [weak self] enabled in
-            self?.parcelAudioCoordinator.setPlaybackEnabled(enabled)
+            guard let player = self?.parcelAudioPlayer else { return }
+            if enabled {
+                if !player.playbackState.isPlayingOrLoading {
+                    player.play()
+                }
+            } else if player.isStreamEnabled || player.playbackState.isPlayingOrLoading {
+                player.pause()
+            }
         }
         voiceStore.onPlayParcelAudio = { [weak self] in
             self?.parcelAudioPlayer.play()
@@ -2049,11 +1971,14 @@ final class SessionBridge {
             if !started {
                 self.lifecycleStore.consumeViewerNotice(key: .gestureFetchFailed)
             } else if let soundUuid = UUID(uuidString: itemId) {
-                self.inWorldSoundCoordinator.handleSoundEvent(
-                    .gestureSound(
+                self.inWorldAudioEngine.handleEvent(
+                    .trigger(
                         soundId: soundUuid,
-                        position: self.currentInWorldAvatarPosition(),
-                        gain: 1.0
+                        objectId: soundUuid,
+                        ownerId: soundUuid,
+                        position: self.currentInWorldAvatarPositionBinaural(),
+                        gain: 1.0,
+                        channel: .gesture
                     )
                 )
             }
@@ -2063,11 +1988,14 @@ final class SessionBridge {
             guard let self, let session = self.session, let id = Uuid.companion.parse(text: assetId) else { return false }
             session.playGestureAsset(assetId: id)
             if let soundUuid = UUID(uuidString: assetId) {
-                self.inWorldSoundCoordinator.handleSoundEvent(
-                    .gestureSound(
+                self.inWorldAudioEngine.handleEvent(
+                    .trigger(
                         soundId: soundUuid,
-                        position: self.currentInWorldAvatarPosition(),
-                        gain: 1.0
+                        objectId: soundUuid,
+                        ownerId: soundUuid,
+                        position: self.currentInWorldAvatarPositionBinaural(),
+                        gain: 1.0,
+                        channel: .gesture
                     )
                 )
             }
@@ -3423,7 +3351,7 @@ final class SessionBridge {
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
         flowSubscriptions.cancelAll()
-        parcelAudioCoordinator.stopAndRelease()
+        parcelAudioPlayer.stopAndResetForLogout()
         inWorldAudioEngine.stopAllAndReset()
         clearCoreCaches()
 
@@ -3450,9 +3378,7 @@ final class SessionBridge {
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
-        parcelAudioCoordinator.stopAndRelease()
         inWorldAudioEngine.stopAllAndReset()
-        inWorldSoundCoordinator.stopAll()
         stopVoiceSpatialTick()
         pauseDebounceTask?.cancel()
         pauseDebounceTask = nil
@@ -3481,9 +3407,7 @@ final class SessionBridge {
         resetAllStoresForLogout()
         networkDataSaverMonitor.resetSessionOverridesForDisconnect()
         parcelAudioPlayer.stopAndResetForLogout()
-        worldSoundEngine.stopAllForDisconnect()
         syncDataSaverPolicyToRuntime()
-        spatialAudioEngine.stopAndReset()
         audioSessionCoordinator.releaseAllAudioFocus()
         lifecycleStore.updateState(nextState)
     }
@@ -3499,7 +3423,6 @@ final class SessionBridge {
             pausedByDataSaver: caps.pauseMeteredParcelAudio,
             reason: caps.pauseMeteredParcelAudio ? caps.triggerReason.shortTriggerLabel : nil
         )
-        parcelAudioCoordinator.setPausedByDataSaver(caps.pauseMeteredParcelAudio)
     }
 
     private func resetAllStoresForLogout() {
@@ -4697,7 +4620,6 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
-            worldSoundEngine.setForeground(false)
             voiceStore.applyVoiceScenePhase(.background)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: false)
             bridgeLifecycleCoordinator.recordBackground()
@@ -4727,19 +4649,16 @@ final class SessionBridge {
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
-            inWorldSoundCoordinator.setForegroundActive(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .background,
                 connectionState: currentSitPauseConnectionState()
             )
             // Always suspend in-world spatial audio and parcel media in `.background`
             // so only an active voice call uses background audio (App Store Guideline 2.5.4).
-            spatialAudioEngine.suspendForBackground()
             audioSessionCoordinator.handleSceneDidEnterBackground(
                 hasAudioBackgroundMode: hasActiveVoiceCall
             )
             parcelAudioPlayer.suspendForBackground()
-            parcelAudioCoordinator.setAudioInterrupted(true, shouldResume: true)
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
             }
@@ -4750,13 +4669,10 @@ final class SessionBridge {
         case .active:
             isSceneInBackground = false
             currentScenePhase = .active
-            worldSoundEngine.setForeground(true)
             voiceStore.applyVoiceScenePhase(.active)
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: true)
             audioSessionCoordinator.handleSceneDidBecomeActive()
             parcelAudioPlayer.resumeFromBackground()
-            parcelAudioCoordinator.setAudioInterrupted(false, shouldResume: true)
-            spatialAudioEngine.resumeFromForeground()
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
             sitPauseHandoverExecutor.handleScenePhase(
@@ -4772,7 +4688,6 @@ final class SessionBridge {
             }
             backgroundController.handleSceneActivityChanged(.active)
             lifecycleCoordinator.handleScenePhase(.active)
-            inWorldSoundCoordinator.setForegroundActive(true)
             if session != nil, let rejoinTarget = voiceCoordinator.consumeForegroundRejoinTarget() {
                 switch rejoinTarget {
                 case .spatial(let parcelLocalId):
@@ -4790,7 +4705,6 @@ final class SessionBridge {
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
             lifecycleCoordinator.handleScenePhase(.inactive)
-            inWorldSoundCoordinator.setForegroundActive(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .inactive,
                 connectionState: currentSitPauseConnectionState()
@@ -5778,7 +5692,8 @@ final class SessionBridge {
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
-        parcelAudioCoordinator.stopAndRelease()
+        parcelAudioPlayer.stopAndResetForLogout()
+        inWorldAudioEngine.stopAllAndReset()
         clearTemporaryBlacklist()
         renderingSettingsStore.handleMovementDisconnect()
         flowSubscriptions.cancelAll()
@@ -5958,7 +5873,6 @@ final class SessionBridge {
         // case nothing is collected and no state is fabricated —
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
-        startWorldSoundCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
@@ -5975,9 +5889,8 @@ final class SessionBridge {
                 self.sitPauseHandoverExecutor.handleReconnectedToConnected()
             }
             if connectionState == linkpoint_base.ConnectionState.disconnected {
-                self.parcelAudioCoordinator.stopAndRelease()
+                self.parcelAudioPlayer.stopAndResetForLogout()
                 self.inWorldAudioEngine.stopAllAndReset()
-                self.worldSoundEngine.stopAllForDisconnect()
                 self.lifecycleStore.resetNotificationPresentation()
                 self.renderingSettingsStore.resetMovementWireState()
                 self.sitPauseHandoverExecutor.teardown()
@@ -6210,12 +6123,10 @@ final class SessionBridge {
             guard let self, self.session === session else { return }
             guard let parcel else {
                 teleportStore?.applyParcelInfo(nil)
-                self.parcelAudioCoordinator.updateParcelMusicUrl(nil)
                 return
             }
             let snapshot = Self.mapParcelSnapshot(parcel)
             teleportStore?.applyParcelInfo(snapshot)
-            self.parcelAudioCoordinator.updateParcelMusicUrl(snapshot.musicUrl)
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
@@ -6780,14 +6691,12 @@ final class SessionBridge {
             let mapped = state.map { Self.mapCameraState($0) }
             cameraDirectorStore?.applyCoreCameraState(mapped)
             teleportStore?.applyCameraState(mapped)
-            self?.updateWorldSoundListenerPose()
-            self?.syncInWorldSoundListenerPose()
         }
     }
 
     // MARK: - In-World 3D Sound Event Bridging
 
-    /// Bridges Second Life `SoundTrigger` messages into `InWorldSoundCoordinator`.
+    /// Bridges Second Life `SoundTrigger` messages into `InWorldAudioEngine`.
     func handleSoundTrigger(
         soundId: UUID,
         objectId: UUID? = nil,
@@ -6796,19 +6705,19 @@ final class SessionBridge {
         gain: Float,
         isAmbient: Bool = false
     ) {
-        inWorldSoundCoordinator.handleSoundEvent(
-            .soundTrigger(
+        inWorldAudioEngine.handleEvent(
+            .trigger(
                 soundId: soundId,
-                objectId: objectId,
-                ownerId: ownerId,
-                position: position,
+                objectId: objectId ?? UUID(),
+                ownerId: ownerId ?? UUID(),
+                position: BinauralHrtfMixerPolicy.Vec3(x: position.x, y: position.y, z: position.z),
                 gain: gain,
-                isAmbient: isAmbient
+                channel: isAmbient ? .ambient : .sfx
             )
         )
     }
 
-    /// Bridges Second Life `AttachedSound` messages into `InWorldSoundCoordinator`.
+    /// Bridges Second Life `AttachedSound` messages into `InWorldAudioEngine`.
     func handleAttachedSound(
         soundId: UUID,
         objectId: UUID,
@@ -6817,68 +6726,37 @@ final class SessionBridge {
         gain: Float,
         flags: InWorldSoundFlags
     ) {
-        inWorldSoundCoordinator.handleSoundEvent(
-            .attachedSound(
+        _ = ownerId
+        inWorldAudioEngine.handleEvent(
+            .attached(
                 soundId: soundId,
                 objectId: objectId,
-                ownerId: ownerId,
-                position: position,
                 gain: gain,
-                flags: flags
+                flags: InWorldAudioSoundFlags(rawValue: Int(flags.rawValue)),
+                position: BinauralHrtfMixerPolicy.Vec3(x: position.x, y: position.y, z: position.z)
             )
         )
     }
 
-    /// Bridges Second Life `PreloadSound` messages into `InWorldSoundCoordinator`.
+    /// Bridges Second Life `PreloadSound` messages into `InWorldAudioEngine`.
     func handlePreloadSound(soundId: UUID, objectId: UUID? = nil) {
-        inWorldSoundCoordinator.handleSoundEvent(
-            .preloadSound(soundId: soundId, objectId: objectId)
-        )
+        _ = objectId
+        inWorldAudioEngine.handleEvent(.preload(soundIds: [soundId]))
     }
 
-    /// Plays a non-spatial UI cue through `InWorldSoundCoordinator`.
+    /// Plays a non-spatial UI cue through `InWorldAudioEngine`.
     func playInWorldUiCue(soundId: UUID, gain: Float = 1.0) {
-        inWorldSoundCoordinator.handleSoundEvent(.uiCue(soundId: soundId, gain: gain))
+        inWorldAudioEngine.handleEvent(.uiCue(soundId: soundId, gain: gain))
     }
 
-    private func currentInWorldAvatarPosition() -> HeadTrackedSpatialAudioPolicy.Vec3? {
+    private func currentInWorldAvatarPositionBinaural() -> BinauralHrtfMixerPolicy.Vec3 {
         guard let regionPos = latestCoreRegionInfo?.position, regionPos.size >= 3 else {
-            return nil
+            return inWorldAudioEngine.currentListenerPosition
         }
-        return HeadTrackedSpatialAudioPolicy.Vec3(
+        return BinauralHrtfMixerPolicy.Vec3(
             x: Float(regionPos.get(index: 0)),
             y: Float(regionPos.get(index: 1)),
             z: Float(regionPos.get(index: 2))
-        )
-    }
-
-    private func syncInWorldSoundListenerPose() {
-        let camPos: HeadTrackedSpatialAudioPolicy.Vec3?
-        let camFwd: HeadTrackedSpatialAudioPolicy.Vec3?
-        if let cam = latestCoreCameraState {
-            let eye = HeadTrackedSpatialAudioPolicy.Vec3(
-                x: cam.position.x,
-                y: cam.position.y,
-                z: cam.position.z
-            )
-            let focus = HeadTrackedSpatialAudioPolicy.Vec3(
-                x: cam.focus.x,
-                y: cam.focus.y,
-                z: cam.focus.z
-            )
-            camPos = eye
-            camFwd = (focus - eye).normalizedOrZero()
-        } else {
-            camPos = nil
-            camFwd = nil
-        }
-
-        let avatarPos = currentInWorldAvatarPosition()
-        inWorldSoundCoordinator.updateListenerPose(
-            cameraPosition: camPos,
-            cameraForward: camFwd,
-            avatarPosition: avatarPos,
-            avatarForward: camFwd
         )
     }
 
@@ -7039,170 +6917,6 @@ final class SessionBridge {
             isOnline: (field("isOnline") as? NSNumber)?.boolValue ?? true,
             canRetry: (field("canRetry") as? NSNumber)?.boolValue ?? false
         )
-    }
-
-    // MARK: - In-World Sound Protocol Collectors (`SoundTrigger`, `AttachedSound`, `AttachedSoundGainChange`, `PreloadSound`)
-
-    func handleWorldSoundEvent(_ event: WorldSoundEvent) {
-        worldSoundEngine.handleEvent(event)
-    }
-
-    private func updateWorldSoundListenerPose() {
-        let earsAtCamera = voiceStore.soundAudioSettings.earsAtCamera
-        var listenerPos = BinauralHrtfMixerPolicy.Vec3.zero
-        var forward = BinauralHrtfMixerPolicy.Vec3(x: 1, y: 0, z: 0)
-        let up = BinauralHrtfMixerPolicy.Vec3(x: 0, y: 0, z: 1)
-
-        if let cam = latestCoreCameraState {
-            let eye = BinauralHrtfMixerPolicy.Vec3(
-                x: cam.position.x,
-                y: cam.position.y,
-                z: cam.position.z
-            )
-            let dx = cam.focus.x - cam.position.x
-            let dy = cam.focus.y - cam.position.y
-            let dz = cam.focus.z - cam.position.z
-            let len = (dx * dx + dy * dy + dz * dz).squareRoot()
-            if len.isFinite, len > 1e-4 {
-                forward = BinauralHrtfMixerPolicy.Vec3(x: dx / len, y: dy / len, z: dz / len)
-            }
-            if earsAtCamera {
-                listenerPos = eye
-            }
-        }
-
-        if !earsAtCamera, let pos = latestCoreRegionInfo?.position, pos.size >= 3 {
-            listenerPos = BinauralHrtfMixerPolicy.Vec3(
-                x: pos.get(index: 0),
-                y: pos.get(index: 1),
-                z: pos.get(index: 2)
-            )
-        }
-
-        worldSoundEngine.updateListenerPose(
-            WorldSoundListenerPose(position: listenerPos, forward: forward, up: up)
-        )
-    }
-
-    /// Dynamically subscribes to `linkpoint-base` in-world sound event SharedFlows
-    /// (`SoundTrigger`, `AttachedSound`, `AttachedSoundGainChange`, `PreloadSound`)
-    /// when exposed by the vendored XCFramework.
-    private func startWorldSoundCollectors(for session: ViewerSession) {
-        let obj = session as NSObject
-        let candidateSelectors = [
-            "soundEvents",
-            "worldSoundEvents",
-            "soundTriggers",
-            "attachedSounds",
-            "preloadSounds",
-        ]
-        for selectorName in candidateSelectors {
-            guard obj.responds(to: NSSelectorFromString(selectorName)),
-                  let flow = obj.value(forKey: selectorName) as? Kotlinx_coroutines_coreSharedFlow
-            else {
-                continue
-            }
-            FlowBridge.collectSharedFlow(
-                flow,
-                as: NSObject.self,
-                in: flowSubscriptions
-            ) { [weak self] payload in
-                guard let self, self.session === session,
-                      let event = Self.mapBaseSoundEvent(from: payload)
-                else { return }
-                self.handleWorldSoundEvent(event)
-            }
-        }
-    }
-
-    private static func mapBaseSoundEvent(from obj: NSObject) -> WorldSoundEvent? {
-        func field(_ key: String) -> Any? {
-            obj.responds(to: NSSelectorFromString(key)) ? obj.value(forKey: key) : nil
-        }
-
-        func uuidField(_ key: String) -> UUID? {
-            guard let raw = field(key) else { return nil }
-            if let uuid = raw as? UUID { return uuid }
-            if let str = raw as? String { return UUID(uuidString: str) }
-            return UUID(uuidString: String(describing: raw))
-        }
-
-        func floatField(_ key: String, default fallback: Float) -> Float {
-            if let num = field(key) as? NSNumber { return num.floatValue }
-            return fallback
-        }
-
-        func vec3Field(_ key: String) -> BinauralHrtfMixerPolicy.Vec3 {
-            guard let vec = field(key) as? NSObject else { return .zero }
-            func comp(_ name: String) -> Float {
-                guard vec.responds(to: NSSelectorFromString(name)),
-                      let num = vec.value(forKey: name) as? NSNumber
-                else { return 0 }
-                return num.floatValue
-            }
-            return BinauralHrtfMixerPolicy.Vec3(x: comp("x"), y: comp("y"), z: comp("z"))
-        }
-
-        let className = NSStringFromClass(type(of: obj))
-
-        if className.contains("PreloadSound") {
-            var ids: [UUID] = []
-            if let list = field("soundIds") as? [Any] {
-                for item in list {
-                    if let uuid = item as? UUID {
-                        ids.append(uuid)
-                    } else if let uuid = UUID(uuidString: String(describing: item)) {
-                        ids.append(uuid)
-                    }
-                }
-            } else if let single = uuidField("soundId") {
-                ids.append(single)
-            }
-            guard !ids.isEmpty else { return nil }
-            return .preloadSound(
-                objectId: uuidField("objectId"),
-                ownerId: uuidField("ownerId"),
-                soundIds: ids
-            )
-        }
-
-        if className.contains("AttachedSoundGainChange") {
-            guard let objectId = uuidField("objectId") else { return nil }
-            return .attachedSoundGainChange(
-                objectId: objectId,
-                gain: floatField("gain", default: 1.0)
-            )
-        }
-
-        if className.contains("AttachedSound") {
-            guard let objectId = uuidField("objectId"),
-                  let soundId = uuidField("soundId")
-            else { return nil }
-            let rawFlags = (field("flags") as? NSNumber)?.uint8Value ?? 0
-            return .attachedSound(
-                objectId: objectId,
-                soundId: soundId,
-                ownerId: uuidField("ownerId"),
-                position: vec3Field("position"),
-                gain: floatField("gain", default: 1.0),
-                flags: WorldSoundFlags(rawValue: rawFlags),
-                radius: floatField("radius", default: 0)
-            )
-        }
-
-        if className.contains("SoundTrigger") || uuidField("soundId") != nil {
-            guard let soundId = uuidField("soundId") else { return nil }
-            return .soundTrigger(
-                soundId: soundId,
-                ownerId: uuidField("ownerId"),
-                objectId: uuidField("objectId"),
-                position: vec3Field("position"),
-                gain: floatField("gain", default: 1.0),
-                radius: floatField("radius", default: 0)
-            )
-        }
-
-        return nil
     }
 
     /// c648: invoke base `retryRecovery()` (Kotlin suspend ->
