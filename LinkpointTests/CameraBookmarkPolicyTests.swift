@@ -206,4 +206,36 @@ final class CameraBookmarkPolicyTests: XCTestCase {
         XCTAssertEqual(P.load(from: defaults), stored)
         defaults.removePersistentDomain(forName: suite)
     }
+
+    func testDecodeTreatsBooleansAsAbsentNotOne() {
+        // JSON booleans bridge to NSNumber: a boolean required
+        // field skips the bookmark instead of inventing a pose,
+        // boolean optionals fall back (legacy fov wins, roll
+        // 0, vectors absent), and genuine 0/1 still count.
+        let raw = """
+        [
+          {"name":"BoolYaw","yaw":true,"pitch":0.1,"distance":8},
+          {"name":"BoolOptionals","yaw":0.5,"pitch":0.1,"distance":8,
+           "fovDegrees":true,"fov":45,"rollDegrees":false,
+           "focusTarget":{"x":true,"y":2,"z":3},
+           "freeOffset":{"x":1,"y":true,"z":3}},
+          {"name":"Genuine","yaw":1,"pitch":0,"distance":1,
+           "fovDegrees":1,"rollDegrees":1,
+           "focusTarget":{"x":1,"y":0,"z":1}}
+        ]
+        """
+        let out = P.decode(raw)
+        XCTAssertEqual(out.map(\.name), ["BoolOptionals", "Genuine"])
+        XCTAssertEqual(out[0].fovDegrees, 45)
+        XCTAssertEqual(out[0].rollDegrees, 0)
+        XCTAssertNil(out[0].focusTarget)
+        XCTAssertEqual(out[0].freeOffset, .zero)
+        XCTAssertEqual(out[1].yaw, 1, accuracy: 1e-5)
+        XCTAssertEqual(out[1].pitch, 0)
+        XCTAssertEqual(out[1].distance, P.minDistance)
+        XCTAssertEqual(out[1].fovDegrees, P.minFovDegrees)
+        XCTAssertEqual(out[1].rollDegrees, 1)
+        XCTAssertEqual(out[1].focusTarget,
+                       CameraVec3(x: 1, y: 0, z: 1))
+    }
 }

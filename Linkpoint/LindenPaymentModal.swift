@@ -828,6 +828,7 @@ private extension Array {
         // amount after acknowledging re-arms the warning.
         @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
         @State private var spendGuardrailAcknowledgedAmount: Int?
+        @State private var showingSpendGuardrails = false
         // Mirror cycle 709 (G-708-1): Face ID payment gate.
         // While the system prompt is up the sheet locks
         // dismissal, and the attempt guard drops any callback
@@ -877,16 +878,15 @@ private extension Array {
             LindenPaymentModalDefaults.validationMessage(evaluation.validation)
         }
 
-        /// Mirror cycle 682: live guardrail evaluation for the
-        /// current draft against the session payment notices
-        /// (the local ledger until the persisted ledger lands).
+        /// Live guardrail evaluation for the current draft against
+        /// the account's persisted spend ledger.
         private var spendGuardrailGate: SpendGuardrailSheetGate {
             let amount = evaluation.effectiveAmount ?? 0
             let guardrail = LindenPaymentModalDefaults.spendGuardrailEvaluation(
                 amount: amount,
                 targetId: target.targetId,
                 targetName: recipientName == "—" ? "" : recipientName,
-                ledger: commerceInventoryStore.paymentNotices,
+                ledger: commerceInventoryStore.spendGuardrailLedger,
                 config: spendGuardrailConfig,
                 nowMs: Int64(Date().timeIntervalSince1970 * 1_000)
             )
@@ -920,168 +920,166 @@ private extension Array {
         }
 
         var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        // Recipient, object owner, and live balance card.
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(
-                                        AppLocalization.string(
-                                            target.isResident ? "payment.modal.recipient" : "payment.modal.object",
-                                            locale: locale
-                                        )
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    // Recipient, object owner, and live balance card.
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(
+                                    AppLocalization.string(
+                                        target.isResident ? "payment.modal.recipient" : "payment.modal.object",
+                                        locale: locale
                                     )
+                                )
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                Text(recipientName)
+                                    .linkpointFont(.headline)
+                                    .lineLimit(2)
+                                    .accessibilityLabel(
+                                        recipientName == "—"
+                                            ? AppLocalization.string(
+                                                target.isResident
+                                                    ? "payment.modal.unknown_recipient"
+                                                    : "payment.modal.unknown_object",
+                                                locale: locale
+                                            )
+                                            : recipientName
+                                    )
+                                    .accessibilityIdentifier("payment_recipient_name")
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(L10n.Shell.Payment.yourBalance.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                    Text(recipientName)
-                                        .linkpointFont(.headline)
-                                        .lineLimit(2)
-                                        .accessibilityLabel(
-                                            recipientName == "—"
-                                                ? AppLocalization.string(
-                                                    target.isResident
-                                                        ? "payment.modal.unknown_recipient"
-                                                        : "payment.modal.unknown_object",
-                                                    locale: locale
-                                                )
-                                                : recipientName
-                                        )
-                                        .accessibilityIdentifier("payment_recipient_name")
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text(L10n.Shell.Payment.yourBalance.key)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Text(commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
-                                        .linkpointFont(.headline)
-                                        .accessibilityLabel(
-                                            commerceInventoryStore.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
-                                        )
-                                        .accessibilityIdentifier("payment_current_balance")
-                                }
-                                Button(L10n.Shell.Common.refresh.key) {
-                                    commerceInventoryStore.refreshLindenBalance()
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityLabel(L10n.Shell.Ui.refreshLindenDollarBalance.key)
-                                .accessibilityIdentifier("payment_modal_refresh_balance")
+                                Text(commerceInventoryStore.lindenBalance.map { "L$ \($0)" } ?? "L$ —")
+                                    .linkpointFont(.headline)
+                                    .accessibilityLabel(
+                                        commerceInventoryStore.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
+                                    )
+                                    .accessibilityIdentifier("payment_current_balance")
                             }
-                            if target.isResident == false {
-                                Divider()
-                                HStack {
-                                    Text(L10n.Shell.Payment.owner.key)
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Text(ownerDisplayName ?? "—")
-                                        .linkpointFont(.body)
-                                        .accessibilityLabel(ownerDisplayName ?? "Unknown owner")
-                                        .accessibilityIdentifier("payment_owner_name")
-                                }
+                            Button(L10n.Shell.Common.refresh.key) {
+                                commerceInventoryStore.refreshLindenBalance()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityLabel(L10n.Shell.Ui.refreshLindenDollarBalance.key)
+                            .accessibilityIdentifier("payment_modal_refresh_balance")
+                        }
+                        if target.isResident == false {
+                            Divider()
+                            HStack {
+                                Text(L10n.Shell.Payment.owner.key)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text(ownerDisplayName ?? "—")
+                                    .linkpointFont(.body)
+                                    .accessibilityLabel(ownerDisplayName ?? "Unknown owner")
+                                    .accessibilityIdentifier("payment_owner_name")
                             }
                         }
-                        .padding(12)
-                        .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    .padding(12)
+                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
-                        if !commerceInventoryStore.canSendLiveLindenTransfer {
-                            AccessibleStatusBanner(
-                                L10n.Shell.Payment.transferDisabled.localized(in: locale),
-                                role: .status,
-                                font: .body
-                            )
-                            .accessibilityIdentifier("payment_transfer_disabled_banner")
-                            HStack {
-                                Spacer()
-                                Button(L10n.Common.close.key, action: onDismiss)
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.large)
-                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            }
-                        } else if target.isResident == false && loadingPayPrice {
-                            // Before PayPriceReply arrives, object presets
-                            // + custom input stay HIDDEN (loading state).
-                            AccessibleLoadingRow(L10n.Shell.Payment.loadingPayPrices.localized(in: locale))
-                                .accessibilityIdentifier("payment_pay_price_loading")
-                        } else if target.isResident == false && payPricePresentation == .unavailable && payPrice == nil {
-                            // O-PAY-1: core has no pay-price request verb yet; hide Retry
-                            // so users are not trapped in a dead-end retry loop.
-                            Text(LocalizedStringKey("payment.object.unavailable"))
-                                .linkpointFont(.body)
-                                .foregroundStyle(.secondary)
-                                .accessibilityIdentifier("payment_object_unavailable_message")
-                            HStack {
-                                Spacer()
-                                Button(L10n.Common.close.key, action: onDismiss)
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.large)
-                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            }
-                        } else if target.isResident == false && payPricePresentation == .loadFailed && payPrice == nil {
-                            AccessibleStatusBanner(
-                                L10n.Shell.Payment.objectLoadFailed.localized(in: locale),
-                                role: .error,
-                                font: .body
-                            )
-                            HStack {
-                                Spacer()
-                                Button(L10n.Common.close.key, action: onDismiss)
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.large)
-                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                Button(L10n.Common.retry.key) {
-                                    retryToken += 1
-                                }
+                    if !commerceInventoryStore.canSendLiveLindenTransfer {
+                        AccessibleStatusBanner(
+                            L10n.Shell.Payment.transferDisabled.localized(in: locale),
+                            role: .status,
+                            font: .body
+                        )
+                        .accessibilityIdentifier("payment_transfer_disabled_banner")
+                        HStack {
+                            Spacer()
+                            Button(L10n.Common.close.key, action: onDismiss)
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                                .accessibilityIdentifier("payment_retry_pay_price")
-                            }
-                        } else if target.isResident == false && payPrice?.isPayable == false {
-                            AccessibleStatusBanner(
-                                L10n.Shell.Payment.thisObjectHasHiddenAll.localized(in: locale),
-                                role: .status,
-                                font: .body,
-                                announcement: "This object has hidden all Linden dollar payment buttons and custom input."
-                            )
-                            .accessibilityIdentifier("payment_not_payable_message")
-                            HStack {
-                                Spacer()
-                                Button(L10n.Common.close.key, action: onDismiss)
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.large)
-                                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            }
-                        } else if step == .entry {
-                            entryBody
-                        } else {
-                            confirmBody
                         }
+                    } else if target.isResident == false && loadingPayPrice {
+                        // Before PayPriceReply arrives, object presets
+                        // + custom input stay HIDDEN (loading state).
+                        AccessibleLoadingRow(L10n.Shell.Payment.loadingPayPrices.localized(in: locale))
+                            .accessibilityIdentifier("payment_pay_price_loading")
+                    } else if target.isResident == false && payPricePresentation == .unavailable && payPrice == nil {
+                        // O-PAY-1: core has no pay-price request verb yet; hide Retry
+                        // so users are not trapped in a dead-end retry loop.
+                        Text(LocalizedStringKey("payment.object.unavailable"))
+                            .linkpointFont(.body)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("payment_object_unavailable_message")
+                        HStack {
+                            Spacer()
+                            Button(L10n.Common.close.key, action: onDismiss)
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        }
+                    } else if target.isResident == false && payPricePresentation == .loadFailed && payPrice == nil {
+                        AccessibleStatusBanner(
+                            L10n.Shell.Payment.objectLoadFailed.localized(in: locale),
+                            role: .error,
+                            font: .body
+                        )
+                        HStack {
+                            Spacer()
+                            Button(L10n.Common.close.key, action: onDismiss)
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            Button(L10n.Common.retry.key) {
+                                retryToken += 1
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityIdentifier("payment_retry_pay_price")
+                        }
+                    } else if target.isResident == false && payPrice?.isPayable == false {
+                        AccessibleStatusBanner(
+                            L10n.Shell.Payment.thisObjectHasHiddenAll.localized(in: locale),
+                            role: .status,
+                            font: .body,
+                            announcement: "This object has hidden all Linden dollar payment buttons and custom input."
+                        )
+                        .accessibilityIdentifier("payment_not_payable_message")
+                        HStack {
+                            Spacer()
+                            Button(L10n.Common.close.key, action: onDismiss)
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        }
+                    } else if step == .entry {
+                        entryBody
+                    } else {
+                        confirmBody
                     }
-                    .padding()
                 }
-                .linkpointScreenSurface()
-                .linkpointFont(.body)
-                .navigationTitle(
-                    AppLocalization.string(
-                        commerceInventoryStore.canSendLiveLindenTransfer && step == .confirm
-                            ? "payment.modal.confirm_title"
-                            : "payment.modal.pay_title",
-                        locale: locale
-                    )
-                )
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key, action: onDismiss)
-                            .disabled(authenticatingBiometric)
-                    }
+                .padding()
+            }
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.close.key, action: onDismiss)
+                        .disabled(authenticatingBiometric)
                 }
             }
+            .linkpointSheetChrome(
+                verbatimTitle: AppLocalization.string(
+                    commerceInventoryStore.canSendLiveLindenTransfer && step == .confirm
+                        ? "payment.modal.confirm_title"
+                        : "payment.modal.pay_title",
+                    locale: locale
+                ),
+                showsDismissButton: false
+            )
             // Mirror cycle 701 (G-700-1): the confirm step is
             // an irreversible L$ confirmation — swipe-down
             // (the iOS backdrop analogue) never dismisses it
@@ -1103,6 +1101,13 @@ private extension Array {
                 }
             )
             .onAppear { load() }
+            .sheet(
+                isPresented: $showingSpendGuardrails,
+                onDismiss: { reloadSpendGuardrailConfig() },
+                content: {
+                    LindenSpendGuardrailsSettingsView()
+                }
+            )
             .onDisappear {
                 biometricAttemptGuard.invalidate()
                 loadTask?.cancel()
@@ -1341,6 +1346,15 @@ private extension Array {
                 if let blocked = spendGuardrailGate.blockedMessage {
                     AccessibleStatusBanner(blocked, role: .error)
                         .accessibilityIdentifier("payment_spend_guardrail_blocked")
+                    Button {
+                        showingSpendGuardrails = true
+                    } label: {
+                        Label("Review Spend Guardrails", systemImage: "shield.lefthalf.filled")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("payment_open_spend_guardrails_button")
                 }
                 if biometricGateDecision(amount: confirmedAmount)
                     == .requirePrompt {
@@ -1414,13 +1428,18 @@ private extension Array {
             .accessibilityLabel("\(label): \(spokenValue ?? value)")
         }
 
-        private func load() {
-            loadTask?.cancel()
+        private func reloadSpendGuardrailConfig() {
             spendGuardrailConfig = LindenSpendGuardrailStore.load(
                 gridKey: commerceInventoryStore.activeGridKey
                     ?? lifecycleStore.lastGridKey,
                 name: lifecycleStore.signedInDisplayName
             )
+            spendGuardrailAcknowledgedAmount = nil
+        }
+
+        private func load() {
+            loadTask?.cancel()
+            reloadSpendGuardrailConfig()
             commerceInventoryStore.refreshLindenBalance()
             guard commerceInventoryStore.canSendLiveLindenTransfer else {
                 loadingPayPrice = false
@@ -1557,9 +1576,11 @@ private extension Array {
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
         @Environment(\.openURL) private var openURL
         @Environment(\.scenePhase) private var scenePhase
         @State private var noticeTarget: PaymentTarget?
+        @State private var showingSpendGuardrails = false
         @State private var browserTripOutstanding = false
 
         private static let timeFormatter: DateFormatter = {
@@ -1570,23 +1591,20 @@ private extension Array {
         }()
 
         var body: some View {
-            Group {
-                if embeddedInNavigationStack {
-                    balanceContent
-                } else {
-                    NavigationStack {
-                        balanceContent
+            balanceContent
+                .linkpointSheetChrome(
+                    verbatimTitle: AppLocalization.string(.paymentBalanceTitle, locale: locale),
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
+                .onAppear { commerceInventoryStore.refreshLindenBalance() }
+                .onChange(of: scenePhase) { _, newPhase in
+                    guard newPhase == .active, browserTripOutstanding else { return }
+                    browserTripOutstanding = false
+                    if BuyLindenShortfallPolicy.returnPlan.refreshBalance {
+                        commerceInventoryStore.refreshLindenBalance()
                     }
                 }
-            }
-            .onAppear { commerceInventoryStore.refreshLindenBalance() }
-            .onChange(of: scenePhase) { _, newPhase in
-                guard newPhase == .active, browserTripOutstanding else { return }
-                browserTripOutstanding = false
-                if BuyLindenShortfallPolicy.returnPlan.refreshBalance {
-                    commerceInventoryStore.refreshLindenBalance()
-                }
-            }
         }
 
         private var balanceContent: some View {
@@ -1641,6 +1659,15 @@ private extension Array {
                             .accessibilityHint(BuyLindenShortfallPolicy.accessibilityHint)
                             .accessibilityIdentifier("balance_dialog_buy_linden_button")
                         }
+                        Button {
+                            showingSpendGuardrails = true
+                        } label: {
+                            Label("Spend Guardrails", systemImage: "shield.lefthalf.filled")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .accessibilityIdentifier("balance_dialog_spend_guardrails_button")
                     }
                     .padding(12)
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
@@ -1694,6 +1721,9 @@ private extension Array {
             .sheet(item: $noticeTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { noticeTarget = nil })
             }
+            .sheet(isPresented: $showingSpendGuardrails) {
+                LindenSpendGuardrailsSettingsView()
+            }
         }
 
         private func paymentNoticeRow(_ notice: PaymentNotice) -> some View {
@@ -1724,7 +1754,7 @@ private extension Array {
                     Spacer()
                     Text(signedAmount)
                         .linkpointFont(.headline)
-                        .foregroundStyle(notice.status == .failed ? Color.red : Color.primary)
+                        .foregroundStyle(notice.status == .failed ? theme.scheme.error.color : Color.primary)
                 }
                 HStack {
                     Text(paymentNoticeSummary(notice, statusLabel: statusLabel))

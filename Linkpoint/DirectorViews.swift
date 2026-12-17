@@ -283,10 +283,11 @@ struct DirectorView: View {
                 .disabled(cameraDirectorStore.directorTrack == nil)
                 .accessibilityLabel(L10n.Shell.Director.goToStart.key)
             }
-            Text(AppLocalization.string("director.state_value", locale: locale, placeholders: ["state": cameraDirectorStore.directorPlaybackState.rawValue]))
+            let localizedPlaybackState = cameraDirectorStore.directorPlaybackState.labelKey.localized(in: locale)
+            Text(AppLocalization.string("director.state_value", locale: locale, placeholders: ["state": localizedPlaybackState]))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel(L10n.Shell.Ui.playbackState.formatted(in: locale, ["v1": "\(cameraDirectorStore.directorPlaybackState.rawValue)"]))
+                .accessibilityLabel(L10n.Shell.Ui.playbackState.formatted(in: locale, ["v1": localizedPlaybackState]))
             if cameraDirectorStore.directorTrack == nil || cameraDirectorStore.cameraState == nil {
                 Text(L10n.Shell.Director.playbackNeedsASessionLog.key)
                     .linkpointFont(.caption)
@@ -388,7 +389,7 @@ struct DirectorView: View {
                 )
                 if let lock = kf.lock {
                     HStack {
-                        Text(AppLocalization.string("director.locked_value", locale: locale, placeholders: ["kind": lock.kind.rawValue, "joint": lock.joint?.rawValue ?? "—"]))
+                        Text(AppLocalization.string("director.locked_value", locale: locale, placeholders: ["kind": lock.kind.labelKey.localized(in: locale), "joint": lock.joint?.labelKey.localized(in: locale) ?? "—"]))
                         Spacer()
                         Button(L10n.Shell.Director.clearLock.key) {
                             cameraDirectorStore.directorClearKeyframeLock(id: kf.id)
@@ -439,7 +440,7 @@ struct DirectorView: View {
                     set: { cameraDirectorStore.directorSetFormat($0) }
                 )) {
                     ForEach(DirectorFormatValue.allCases, id: \.self) { format in
-                        Text(format.rawValue).tag(format)
+                        Text(format.labelKey.key).tag(format)
                     }
                 }
                 .pickerStyle(.menu)

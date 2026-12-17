@@ -233,8 +233,26 @@ enum CameraBookmarkPolicy {
         return sanitize(parsed)
     }
 
+    private static func isBooleanNSNumber(_ n: NSNumber) -> Bool {
+        #if canImport(ObjectiveC)
+            return CFGetTypeID(n) == CFBooleanGetTypeID()
+        #else
+            return type(of: n) == type(of: NSNumber(value: true))
+        #endif
+    }
+
     private static func finiteFloat(_ v: Any?) -> Float? {
-        guard let n = v as? NSNumber else { return nil }
+        // A JSON boolean bridges to NSNumber (true reads as
+        // 1.0, false as 0.0): a boolean yaw/pitch/distance
+        // would keep a malformed bookmark alive with invented
+        // pose values, a boolean fovDegrees would clamp to
+        // 10 instead of falling back to the legacy fov key /
+        // default, and a boolean vector component would
+        // invent a 1 m offset. Treat booleans as absent, the
+        // same pattern as DirectorPersistence / spend
+        // guardrails; genuine 0/1 numbers still count.
+        guard let n = v as? NSNumber,
+              !isBooleanNSNumber(n) else { return nil }
         let f = n.floatValue
         return f.isFinite ? f : nil
     }

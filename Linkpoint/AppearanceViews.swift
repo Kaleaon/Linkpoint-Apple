@@ -66,12 +66,15 @@ private enum AppearanceStudioTab: String, CaseIterable, Identifiable {
 
 struct AppearanceView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
     var embeddedInNavigationStack: Bool = false
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
     @State private var activeTab: AppearanceStudioTab = .customize
     @State private var family: PaletteFamily = .all
     @State private var tabHapticCount = 0
+    @State private var customThemeDraft = CustomThemeDraftState()
+    @State private var showingUnsavedThemePrompt = false
 
     /// Which preset groups are expanded — empty at first, so all
     /// colour preset groups start minimized and clearly labelled,
@@ -114,7 +117,7 @@ struct AppearanceView: View {
                     )
                     switch activeTab {
                     case .customize:
-                        CustomThemeStudioView()
+                        CustomThemeStudioView(draftState: $customThemeDraft)
                     case .palettes:
                         palettesTabContent
                     case .layouts:
@@ -126,12 +129,77 @@ struct AppearanceView: View {
         }
         .background(theme.scheme.background.color)
         .linkpointSheetChrome(
-            title: theme.header(L10n.Shell.Appearance.themeStudioTitle.localized(in: locale)),
-            embeddedInNavigationStack: embeddedInNavigationStack
+            verbatimTitle: theme.header(L10n.Shell.Appearance.themeStudioTitle.localized(in: locale)),
+            embeddedInNavigationStack: embeddedInNavigationStack,
+            onDismiss: handleDismissRequest
         )
+        .interactiveDismissDisabled(customThemeDraft.hasUnsavedEdits)
+        .confirmationDialog(
+            L10n.Shell.Appearance.unsavedChangesTitle.key,
+            isPresented: $showingUnsavedThemePrompt,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.Shell.Appearance.actionSave.key) {
+                saveDraftAndDismiss()
+            }
+            .accessibilityIdentifier("appearance_unsaved_save_button")
+            Button(L10n.Shell.Appearance.discardChanges.key, role: .destructive) {
+                discardDraftAndDismiss()
+            }
+            .accessibilityIdentifier("appearance_unsaved_discard_button")
+            Button(L10n.Shell.Ui.keepEditing.key, role: .cancel) {
+                showingUnsavedThemePrompt = false
+            }
+            .accessibilityIdentifier("appearance_unsaved_keep_editing_button")
+        } message: {
+            Text(L10n.Shell.Appearance.unsavedChangesMessage.key)
+        }
+        .onAppear {
+            customThemeDraft.syncFromStore(
+                palette: activePalette,
+                persistedCustomTheme: renderingSettingsStore.persistedCustomTheme,
+                force: customThemeDraft.initializedPaletteKey == nil
+            )
+        }
+        .onChange(of: renderingSettingsStore.appearancePaletteKey) { _, _ in
+            customThemeDraft.syncFromStore(
+                palette: activePalette,
+                persistedCustomTheme: renderingSettingsStore.persistedCustomTheme,
+                force: true
+            )
+        }
+        .onChange(of: renderingSettingsStore.persistedCustomTheme) { _, next in
+            customThemeDraft.reconcilePersistedChange(next, palette: activePalette)
+        }
         .onDisappear {
             renderingSettingsStore.clearCustomThemePreview()
         }
+    }
+
+    private func handleDismissRequest() {
+        if customThemeDraft.hasUnsavedEdits {
+            showingUnsavedThemePrompt = true
+        } else {
+            dismiss()
+        }
+    }
+
+    private func saveDraftAndDismiss() {
+        let toSave = CustomTheme(
+            version: CustomThemeCodec.schemaVersion,
+            active: true,
+            name: CustomThemeCodec.normalizeThemeName(customThemeDraft.draftTheme.name),
+            colors: customThemeDraft.draftTheme.colors
+        )
+        customThemeDraft.markSaved(toSave)
+        renderingSettingsStore.saveCustomTheme(toSave)
+        dismiss()
+    }
+
+    private func discardDraftAndDismiss() {
+        customThemeDraft.discardUnsavedEdits()
+        renderingSettingsStore.clearCustomThemePreview()
+        dismiss()
     }
 
     private var tabBar: some View {

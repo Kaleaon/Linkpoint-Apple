@@ -97,6 +97,7 @@ struct LinkpointApp: App {
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
     @State private var navigationCoordinator = NavigationCoordinator()
     @State private var shellCommandRouter = ShellCommandRouter()
+    @State private var viewerUriRouter = ViewerUriRouter()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -104,6 +105,7 @@ struct LinkpointApp: App {
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
     @State private var automationCoordinator = AutomationCoordinator()
+    @State private var sharedMediaStore = SharedMediaStore()
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -122,14 +124,18 @@ struct LinkpointApp: App {
                 .environment(bridge.renderingSettingsStore)
                 .environment(bridge.eventReminderStore)
                 .environment(bridge.eventReminderNotificationCoordinator)
+                .environment(bridge.mcpBridgeCoordinator)
                 .environment(navigationCoordinator)
                 .environment(shellCommandRouter)
+                .environment(viewerUriRouter)
                 .environment(bridge.parcelAudioPlayer)
                 .environment(bridge.networkDataSaverMonitor)
+                .environment(bridge.localRegionRuntime)
                 .environment(bridge.launchModals)
                 .environment(clientAoStore)
                 .environment(clientAoAdapter)
                 .environment(automationCoordinator)
+                .environment(sharedMediaStore)
                 // U-63 live switch (D-LANG-4): the root injects
                 // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
                 // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
@@ -190,9 +196,9 @@ struct LinkpointApp: App {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    #if os(macOS)
+                #if os(macOS)
                     .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))
-                    #endif
+                #endif
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -211,6 +217,9 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
+                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator] line, range in
+                            navigationCoordinator?.handleChatLine(line, range: range)
+                        }
                         configureAutomationWiring()
                         automationCoordinator.updateAppForeground(scenePhase != .background)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
@@ -227,7 +236,17 @@ struct LinkpointApp: App {
                     // (CFBundleURLTypes in Info.plist). A non-SLurl
                     // returns false from the store and is ignored.
                     .onOpenURL { url in
-                        _ = bridge.lifecycleStore.handleExternalSlurl(url.absoluteString)
+                        let raw = url.absoluteString
+                        if !bridge.lifecycleStore.handleExternalSlurl(raw),
+                           let viewerUri = SlurlParser.parseViewerUri(raw) {
+                            _ = viewerUriRouter.open(
+                                viewerUri,
+                                rawUrl: raw,
+                                socialChatStore: bridge.socialChatStore,
+                                teleportStore: bridge.teleportStore,
+                                lifecycleStore: bridge.lifecycleStore
+                            )
+                        }
                     }
                     // D261 login follow: point the AO store at the
                     // signed-in account and attach the adapter on
@@ -260,8 +279,24 @@ struct LinkpointApp: App {
                             )
                             shellCommandRouter.selectBuildStudioTarget(nil)
                             navigationCoordinator.resetForDisconnect()
+                            viewerUriRouter.reset()
                         }
                     }
+                    .onChange(of: bridge.lifecycleStore.lastGridKey) { _, nextGridKey in
+                        let key = nextGridKey ?? GridWebDataStorePolicy.defaultKey
+                        let actions = sharedMediaStore.gridSwitched(to: key)
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #if canImport(UIKit)
+                    .onReceive(
+                        NotificationCenter.default.publisher(
+                            for: UIApplication.didReceiveMemoryWarningNotification
+                        )
+                    ) { _ in
+                        let actions = sharedMediaStore.handleMemoryWarning()
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #endif
                     .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
                         syncAutomationLocation()
                     }
@@ -292,6 +327,8 @@ struct LinkpointApp: App {
             navigationCoordinator.setForegroundActive(phase == .active)
             if phase == .background {
                 automationCoordinator.updateAppForeground(false)
+                let webActions = sharedMediaStore.handleSceneDidEnterBackground()
+                GridWebStoreWebKitExecutor.execute(webActions)
             } else if phase == .active {
                 automationCoordinator.updateAppForeground(true)
                 _ = bridge.eventReminderStore.pruneExpired()
@@ -302,63 +339,63 @@ struct LinkpointApp: App {
         }
 
         #if os(macOS)
-        Settings {
-            sharedSceneContent {
-                DesktopSettingsSceneView()
-            }
-        }
-
-        Window("Local Chat", id: LinkpointDesktopWindow.localChat.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Local Chat",
-                    systemImage: "bubble.left.and.bubble.right.fill"
-                ) { _ in
-                    ChatScreenView()
-                        .linkpointScreenSurface()
+            Settings {
+                sharedSceneContent {
+                    DesktopSettingsSceneView()
                 }
             }
-        }
-        .defaultSize(width: 520, height: 640)
 
-        Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Inventory",
-                    systemImage: "shippingbox.fill"
-                ) { _ in
-                    InventoryView()
-                        .linkpointScreenSurface()
+            Window("Local Chat", id: LinkpointDesktopWindow.localChat.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Local Chat",
+                        systemImage: "bubble.left.and.bubble.right.fill"
+                    ) { _ in
+                        ChatScreenView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 560, height: 680)
+            .defaultSize(width: 520, height: 640)
 
-        Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "World Map",
-                    systemImage: "map.fill"
-                ) { _ in
-                    MapTabView()
-                        .linkpointScreenSurface()
+            Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Inventory",
+                        systemImage: "shippingbox.fill"
+                    ) { _ in
+                        InventoryView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 820, height: 640)
+            .defaultSize(width: 560, height: 680)
 
-        Window("Build Studio", id: LinkpointDesktopWindow.buildStudio.id) {
-            sharedSceneContent {
-                DesktopSessionWindowGate(
-                    title: "Build Studio",
-                    systemImage: "hammer.fill"
-                ) { _ in
-                    DesktopBuildStudioWindowView()
-                        .linkpointScreenSurface()
+            Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "World Map",
+                        systemImage: "map.fill"
+                    ) { _ in
+                        MapTabView()
+                            .linkpointScreenSurface()
+                    }
                 }
             }
-        }
-        .defaultSize(width: 560, height: 700)
+            .defaultSize(width: 820, height: 640)
+
+            Window("Build Studio", id: LinkpointDesktopWindow.buildStudio.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Build Studio",
+                        systemImage: "hammer.fill"
+                    ) { _ in
+                        DesktopBuildStudioWindowView()
+                            .linkpointScreenSurface()
+                    }
+                }
+            }
+            .defaultSize(width: 560, height: 700)
         #endif
 
         #if os(visionOS)
@@ -371,6 +408,8 @@ struct LinkpointApp: App {
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
+                    .environment(bridge.mcpBridgeCoordinator)
+                    .environment(bridge.localRegionRuntime)
             }
         #endif
     }
@@ -548,9 +587,10 @@ struct LinkpointApp: App {
         private struct VisionOsPreparedMeshPayload: @unchecked Sendable {
             let descriptors: [MeshDescriptor]
             let faceIndices: [Int]
+            let collisionBounds: VisionOsCollisionBounds
         }
 
-        /// Off-main-actor RealityKit geometry and RGBA8 texture builder for visionOS.
+        /// Off-main-actor RealityKit geometry, collision hull, sky/IBL, and RGBA8 texture builder for visionOS.
         private enum VisionOsPbrAssetBuilder {
             /// Convert Second Life Z-up coordinates into RealityKit Y-up coordinates.
             @inline(__always)
@@ -580,9 +620,15 @@ struct LinkpointApp: App {
                         vertices: rig.vertices,
                         indices: rig.indices
                     ) {
+                        let positions = rig.vertices.map { slToRealityKitPosition($0.position) }
+                        let bounds = VisionOsCollisionBounds.computeLocalBounds(
+                            for: prim,
+                            realityKitVertexPositions: positions
+                        )
                         return VisionOsPreparedMeshPayload(
                             descriptors: [descriptor],
-                            faceIndices: [0]
+                            faceIndices: [0],
+                            collisionBounds: bounds
                         )
                     }
                 }
@@ -593,6 +639,7 @@ struct LinkpointApp: App {
                 )
                 var descriptors: [MeshDescriptor] = []
                 var faceIndices: [Int] = []
+                var allPositions: [SIMD3<Float>] = []
                 descriptors.reserveCapacity(submeshes.count)
                 faceIndices.reserveCapacity(submeshes.count)
 
@@ -606,11 +653,23 @@ struct LinkpointApp: App {
                     }
                     descriptors.append(descriptor)
                     faceIndices.append(submesh.faceIndex)
+                    for vertex in submesh.vertices {
+                        allPositions.append(slToRealityKitPosition(vertex.position))
+                    }
                 }
+                let bounds = VisionOsCollisionBounds.computeLocalBounds(
+                    for: prim,
+                    realityKitVertexPositions: allPositions
+                )
                 return VisionOsPreparedMeshPayload(
                     descriptors: descriptors,
-                    faceIndices: faceIndices
+                    faceIndices: faceIndices,
+                    collisionBounds: bounds
                 )
+            }
+
+            static func makeCollisionShape(from bounds: VisionOsCollisionBounds) -> ShapeResource {
+                ShapeResource.generateBox(size: bounds.size).offsetBy(translation: bounds.center)
             }
 
             static func buildTerrainDescriptor(
@@ -665,6 +724,89 @@ struct LinkpointApp: App {
                 descriptor.textureCoordinates = MeshBuffer(uvs)
                 descriptor.primitives = .triangles(indices)
                 return descriptor
+            }
+
+            /// Builds an inward-facing equirectangular UV sphere for the EEP sky dome.
+            static func buildSkyDomeDescriptor(
+                radius: Float = 180.0,
+                latitudeSegments: Int = 16,
+                longitudeSegments: Int = 24
+            ) -> MeshDescriptor {
+                var positions: [SIMD3<Float>] = []
+                var normals: [SIMD3<Float>] = []
+                var uvs: [SIMD2<Float>] = []
+                var indices: [UInt32] = []
+
+                let latCount = max(latitudeSegments, 8)
+                let lonCount = max(longitudeSegments, 12)
+                positions.reserveCapacity((latCount + 1) * (lonCount + 1))
+                normals.reserveCapacity((latCount + 1) * (lonCount + 1))
+                uvs.reserveCapacity((latCount + 1) * (lonCount + 1))
+
+                for lat in 0 ... latCount {
+                    let v = Float(lat) / Float(latCount)
+                    let theta = v * Float.pi
+                    let sinTheta = sin(theta)
+                    let cosTheta = cos(theta)
+                    for lon in 0 ... lonCount {
+                        let u = Float(lon) / Float(lonCount)
+                        let phi = (u * 2.0 - 1.0) * Float.pi
+                        let dir = SIMD3<Float>(
+                            sinTheta * sin(phi),
+                            cosTheta,
+                            -sinTheta * cos(phi)
+                        )
+                        positions.append(dir * radius)
+                        normals.append(-dir)
+                        uvs.append(SIMD2<Float>(u, 1.0 - v))
+                    }
+                }
+
+                let stride = lonCount + 1
+                for lat in 0 ..< latCount {
+                    for lon in 0 ..< lonCount {
+                        let i0 = UInt32(lat * stride + lon)
+                        let i1 = UInt32(lat * stride + lon + 1)
+                        let i2 = UInt32((lat + 1) * stride + lon)
+                        let i3 = UInt32((lat + 1) * stride + lon + 1)
+                        // Inward-facing winding so the interior of the dome is visible.
+                        indices.append(contentsOf: [i0, i1, i2, i1, i3, i2])
+                    }
+                }
+
+                var descriptor = MeshDescriptor(name: "eep_sky_dome")
+                descriptor.positions = MeshBuffer(positions)
+                descriptor.normals = MeshBuffer(normals)
+                descriptor.textureCoordinates = MeshBuffer(uvs)
+                descriptor.primitives = .triangles(indices)
+                return descriptor
+            }
+
+            static func makeEquirectangularCGImage(
+                from envState: VisionOsEepEnvironmentState,
+                width: Int = 128,
+                height: Int = 64
+            ) -> CGImage? {
+                let rgba = envState.synthesizeEquirectangularRgba8(width: width, height: height)
+                let bytesPerRow = width * 4
+                let colorSpace = CGColorSpaceCreateDeviceRGB()
+                let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
+                guard let provider = CGDataProvider(data: rgba as CFData) else {
+                    return nil
+                }
+                return CGImage(
+                    width: width,
+                    height: height,
+                    bitsPerComponent: 8,
+                    bitsPerPixel: 32,
+                    bytesPerRow: bytesPerRow,
+                    space: colorSpace,
+                    bitmapInfo: bitmapInfo,
+                    provider: provider,
+                    decode: nil,
+                    shouldInterpolate: true,
+                    intent: .defaultIntent
+                )
             }
 
             static func makeDescriptor(
@@ -723,9 +865,11 @@ struct LinkpointApp: App {
         }
     #endif
 
-    /// visionOS `ImmersiveSpace` scene host backed by live `WorldRenderPrim` geometry,
-    /// terrain heightfields, water planes, streamed PBR textures (`PhysicallyBasedMaterial`),
-    /// and `XrSessionController` head-pose transforms.
+    /// visionOS `ImmersiveSpace` scene host backed by event-driven shared
+    /// `WorldLiveSceneSnapshot` state, bounded RealityKit collision & spatial
+    /// input gestures, a `RealityView` attachment HUD, EEP sky/directional/IBL
+    /// lighting, streamed PBR textures (`PhysicallyBasedMaterial`), and
+    /// `XrSessionController` head-pose transforms.
     private struct VisionOsImmersiveWorldView: View {
         let xrController: XrSessionController
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
@@ -737,6 +881,11 @@ struct LinkpointApp: App {
 
         #if canImport(RealityKit)
             @State private var sceneRootEntity = Entity()
+            @State private var hudAnchorEntity = AnchorEntity(.head)
+            @State private var sunLightEntity = Entity()
+            @State private var iblEntity = Entity()
+            @State private var skyDomeEntity: ModelEntity?
+            @State private var lastAtmosphereSignature: Int = 0
             @State private var primEntities: [Int64: ModelEntity] = [:]
             @State private var primGeometryKeys: [Int64: VisionOsPrimGeometryKey] = [:]
             @State private var primFaceIndices: [Int64: [Int]] = [:]
@@ -746,34 +895,102 @@ struct LinkpointApp: App {
             @State private var waterEntity: ModelEntity?
             @State private var textureResources: [UUID: TextureResource] = [:]
             @State private var inFlightTextureIds: Set<UUID> = []
-            @State private var renderEngine: MetalWorldRenderEngine?
             @State private var scenePrims: [WorldRenderPrim] = []
+            @State private var avatarOrigin: SIMD3<Float> = SIMD3<Float>(128, 128, 22)
             @State private var latestTerrainHeights: [Float] = []
             @State private var latestWaterState: WorldWaterSurfaceState = .default
             @State private var headPosition: [Double] = [0.0, 0.0, 0.0]
             @State private var headOrientation: [Double] = [0.0, 0.0, 0.0, 1.0]
-            @State private var syncTask: Task<Void, Never>?
+            @State private var interactionState = VisionOsSpatialInteractionState()
             @State private var assetTasks: [Task<Void, Never>] = []
         #endif
 
         var body: some View {
             #if canImport(RealityKit)
-                RealityView { content in
+                RealityView { content, attachments in
                     sceneRootEntity.name = "linkpoint_world_root"
+                    sunLightEntity.name = "linkpoint_eep_sun_light"
+                    iblEntity.name = "linkpoint_eep_ibl"
+                    if sunLightEntity.parent == nil {
+                        sceneRootEntity.addChild(sunLightEntity)
+                    }
+                    if iblEntity.parent == nil {
+                        sceneRootEntity.addChild(iblEntity)
+                    }
                     content.add(sceneRootEntity)
+                    if let hudAttachment = attachments.entity(for: VisionOsSpatialAttachmentId.hud) {
+                        hudAttachment.name = "linkpoint_spatial_hud"
+                        hudAttachment.position = SIMD3<Float>(0, -0.32, -1.25)
+                        hudAnchorEntity.addChild(hudAttachment)
+                    }
+                    content.add(hudAnchorEntity)
+                    reconcileAtmosphereEntities()
                     reconcileSceneEntities(prims: scenePrims)
                     reconcileEnvironmentEntities()
                     applyHeadPoseTransform()
-                } update: { _ in
+                } update: { _, attachments in
+                    if let hudAttachment = attachments.entity(for: VisionOsSpatialAttachmentId.hud),
+                       hudAttachment.parent == nil {
+                        hudAttachment.name = "linkpoint_spatial_hud"
+                        hudAttachment.position = SIMD3<Float>(0, -0.32, -1.25)
+                        hudAnchorEntity.addChild(hudAttachment)
+                    }
+                    reconcileAtmosphereEntities()
                     reconcileSceneEntities(prims: scenePrims)
                     reconcileEnvironmentEntities()
                     applyHeadPoseTransform()
+                } attachments: {
+                    Attachment(id: VisionOsSpatialAttachmentId.hud) {
+                        spatialHudAttachmentView
+                    }
                 }
+                .gesture(
+                    SpatialTapGesture()
+                        .targetedToAnyEntity()
+                        .onEnded { value in
+                            handleSpatialTap(on: value.entity)
+                        }
+                )
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0.02)
+                        .targetedToAnyEntity()
+                        .onChanged { value in
+                            handleSpatialDragChanged(on: value.entity)
+                        }
+                        .onEnded { value in
+                            handleSpatialDragEnded(on: value.entity)
+                        }
+                )
                 .onAppear {
                     startImmersivePipeline()
                 }
                 .onDisappear {
                     stopImmersivePipeline()
+                }
+                .onChange(of: renderingSettingsStore.liveSceneRevision) { _, _ in
+                    applySharedSnapshotIfAvailable()
+                }
+                .onChange(of: renderingSettingsStore.waterPrimDrawCount) { _, _ in
+                    syncLiveSnapshotFromStores()
+                }
+                .onChange(of: renderingSettingsStore.waterFogRevision) { _, _ in
+                    latestWaterState = WorldWaterSurfaceState(
+                        settings: renderingSettingsStore.currentWaterFogSettings
+                    )
+                    reconcileAtmosphereEntities()
+                    reconcileEnvironmentEntities()
+                }
+                .onChange(of: renderingSettingsStore.quickPrefsSkyPreset) { _, _ in
+                    reconcileAtmosphereEntities()
+                }
+                .onChange(of: renderingSettingsStore.eepLocalPreview) { _, _ in
+                    reconcileAtmosphereEntities()
+                }
+                .onChange(of: teleportStore.currentRegionTerrainHeights) { _, _ in
+                    syncLiveSnapshotFromStores()
+                }
+                .onChange(of: lifecycleStore.state) { _, _ in
+                    syncLiveSnapshotFromStores()
                 }
             #else
                 VStack(spacing: 12) {
@@ -792,6 +1009,112 @@ struct LinkpointApp: App {
         }
 
         #if canImport(RealityKit)
+            private var activeEepEnvironmentState: VisionOsEepEnvironmentState {
+                VisionOsEepEnvironmentState.resolve(
+                    skyPreset: renderingSettingsStore.quickPrefsSkyPreset,
+                    eepPreview: renderingSettingsStore.eepLocalPreview,
+                    waterSettings: renderingSettingsStore.currentWaterFogSettings
+                )
+            }
+
+            private var spatialHudAttachmentView: some View {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(LocalizedStrings.resolve(
+                                L10nKey(rawValue: "shell_xr_spatial_world"),
+                                locale: locale
+                            ))
+                            .linkpointFont(.headline)
+                            Text("EEP: \(activeEepEnvironmentState.presetLabel)")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Button {
+                            Task { await dismissImmersiveSpace() }
+                        } label: {
+                            Label(
+                                LocalizedStrings.resolve(
+                                    L10nKey(rawValue: "shell_xr_return_to_window"),
+                                    locale: locale
+                                ),
+                                systemImage: "xmark.circle.fill"
+                            )
+                            .linkpointFont(.subheadline)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("visionos_hud_exit_immersive")
+                    }
+
+                    AccessibleInlineToggle(
+                        title: "Quick Touch on Pinch",
+                        isOn: $interactionState.quickTouchEnabled,
+                        accessibilityLabel: "Quick Touch on Pinch",
+                        accessibilityIdentifier: "visionos_hud_quick_touch_toggle"
+                    )
+                    .toggleStyle(.switch)
+
+                    if let selectedId = interactionState.selectedLocalId {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(interactionState.selectedName ?? "Object #\(selectedId)")
+                                    .linkpointFont(.subheadline)
+                                    .lineLimit(1)
+                                Spacer(minLength: 6)
+                                if let distance = interactionState.selectedDistanceMeters {
+                                    Text(String(format: "%.1f m", distance))
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Text(
+                                interactionState.selectedIsAvatar
+                                    ? "Avatar · #\(selectedId)"
+                                    : (interactionState.selectedIsScripted
+                                        ? "Scripted Object · #\(selectedId)"
+                                        : "Object · #\(selectedId)")
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+
+                            HStack(spacing: 8) {
+                                Button {
+                                    VisionOsSpatialInteractionRouter.touchSelected(
+                                        state: &interactionState,
+                                        onTouchObject: { localId in
+                                            commerceInventoryStore.touchObject(localId: localId)
+                                        }
+                                    )
+                                } label: {
+                                    Label("Touch", systemImage: "hand.tap.fill")
+                                        .linkpointFont(.subheadline)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("visionos_hud_touch_selected")
+
+                                Button {
+                                    VisionOsSpatialInteractionRouter.clearSelection(state: &interactionState)
+                                } label: {
+                                    Text("Clear")
+                                        .linkpointFont(.subheadline)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("visionos_hud_clear_selection")
+                            }
+                        }
+                    } else if let summary = interactionState.lastActionSummary {
+                        Text(summary)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(14)
+                .frame(width: 340)
+                .glassBackgroundEffect()
+            }
+
             @MainActor
             private func startImmersivePipeline() {
                 if xrController.state == .idle {
@@ -810,34 +1133,13 @@ struct LinkpointApp: App {
                     }
                 }
 
-                if renderEngine == nil,
-                   let engine = try? MetalWorldRenderEngine(requestedBackend: .metalReduced) {
-                    engine.textureFetchSource = commerceInventoryStore.textureFetchSource
-                    engine.meshSupply = renderingSettingsStore.waterPrimMeshSupply
-                    engine.onScenePrimsUpdated = { updatedPrims in
-                        Task { @MainActor in
-                            scenePrims = updatedPrims
-                            reconcileSceneEntities(prims: updatedPrims)
-                        }
-                    }
-                    renderEngine = engine
-                }
-
                 syncLiveSnapshotFromStores()
+                reconcileAtmosphereEntities()
                 reconcileEnvironmentEntities()
-                syncTask?.cancel()
-                syncTask = Task { @MainActor in
-                    while !Task.isCancelled {
-                        syncLiveSnapshotFromStores()
-                        try? await Task.sleep(for: .milliseconds(250))
-                    }
-                }
             }
 
             @MainActor
             private func stopImmersivePipeline() {
-                syncTask?.cancel()
-                syncTask = nil
                 for task in assetTasks {
                     task.cancel()
                 }
@@ -845,9 +1147,6 @@ struct LinkpointApp: App {
                 pendingPrimBuildIds.removeAll()
                 inFlightTextureIds.removeAll()
                 xrController.onHeadPoseUpdated = nil
-                renderEngine?.onScenePrimsUpdated = nil
-                renderEngine?.tearDown()
-                renderEngine = nil
                 primEntities.removeAll()
                 primGeometryKeys.removeAll()
                 primFaceIndices.removeAll()
@@ -855,8 +1154,12 @@ struct LinkpointApp: App {
                 terrainEntity = nil
                 waterEntity?.removeFromParent()
                 waterEntity = nil
+                skyDomeEntity?.removeFromParent()
+                skyDomeEntity = nil
+                lastAtmosphereSignature = 0
                 textureResources.removeAll()
                 sceneRootEntity.children.removeAll()
+                hudAnchorEntity.children.removeAll()
                 if xrController.state == .sessionRunning {
                     xrController.endSession()
                 }
@@ -866,16 +1169,23 @@ struct LinkpointApp: App {
             }
 
             @MainActor
+            private func applySharedSnapshotIfAvailable() {
+                guard let snapshot = renderingSettingsStore.latestLiveSceneSnapshot else {
+                    syncLiveSnapshotFromStores()
+                    return
+                }
+                applyLiveSceneSnapshot(snapshot)
+            }
+
+            @MainActor
             private func syncLiveSnapshotFromStores() {
-                guard let engine = renderEngine else { return }
-                engine.textureFetchSource = commerceInventoryStore.textureFetchSource
-                engine.meshSupply = renderingSettingsStore.waterPrimMeshSupply
                 let heights = teleportStore.currentRegionTerrainHeights
                 let waterState = WorldWaterSurfaceState(settings: renderingSettingsStore.currentWaterFogSettings)
                 latestTerrainHeights = heights
                 latestWaterState = waterState
                 if lifecycleStore.hasLiveSession {
                     let snapshot = renderingSettingsStore.fetchLiveSceneSnapshot(terrainHeights: heights)
+                        ?? renderingSettingsStore.latestLiveSceneSnapshot
                         ?? WorldLiveSceneSnapshot(
                             isConnected: true,
                             prims: [],
@@ -883,28 +1193,197 @@ struct LinkpointApp: App {
                             terrainHeights: heights,
                             waterState: waterState
                         )
-                    latestTerrainHeights = snapshot.terrainHeights
-                    latestWaterState = snapshot.waterState
-                    engine.syncLiveScene(snapshot)
+                    applyLiveSceneSnapshot(snapshot)
                 } else {
-                    scenePrims = engine.scenePrims
+                    scenePrims = []
+                    reconcileSceneEntities(prims: [])
+                    reconcileEnvironmentEntities()
                 }
+            }
+
+            @MainActor
+            private func applyLiveSceneSnapshot(_ snapshot: WorldLiveSceneSnapshot) {
+                latestTerrainHeights = snapshot.terrainHeights
+                latestWaterState = snapshot.waterState
+                avatarOrigin = snapshot.selfAvatarPosition ?? renderingSettingsStore.latestCameraPosition
+                scenePrims = snapshot.prims
+                reconcileSceneEntities(prims: snapshot.prims)
                 reconcileEnvironmentEntities()
             }
 
             @MainActor
+            private func handleSpatialTap(on entity: Entity) {
+                guard let targetName = resolvePrimEntityName(from: entity) else { return }
+                VisionOsSpatialInteractionRouter.handleTap(
+                    entityName: targetName,
+                    prims: scenePrims,
+                    avatarOrigin: avatarOrigin,
+                    state: &interactionState,
+                    onTouchObject: { localId in
+                        commerceInventoryStore.touchObject(localId: localId)
+                    }
+                )
+            }
+
+            @MainActor
+            private func handleSpatialDragChanged(on entity: Entity) {
+                guard let targetName = resolvePrimEntityName(from: entity) else { return }
+                VisionOsSpatialInteractionRouter.handleDragChanged(
+                    entityName: targetName,
+                    prims: scenePrims,
+                    avatarOrigin: avatarOrigin,
+                    state: &interactionState
+                )
+            }
+
+            @MainActor
+            private func handleSpatialDragEnded(on entity: Entity) {
+                guard let targetName = resolvePrimEntityName(from: entity) else { return }
+                VisionOsSpatialInteractionRouter.handleDragEnded(
+                    entityName: targetName,
+                    prims: scenePrims,
+                    avatarOrigin: avatarOrigin,
+                    state: &interactionState,
+                    onTouchObject: { localId in
+                        commerceInventoryStore.touchObject(localId: localId)
+                    }
+                )
+            }
+
+            private func resolvePrimEntityName(from entity: Entity) -> String? {
+                var cursor: Entity? = entity
+                while let current = cursor {
+                    if VisionOsEntityMetadata.localId(fromEntityName: current.name) != nil {
+                        return current.name
+                    }
+                    cursor = current.parent
+                }
+                return nil
+            }
+
+            @MainActor
+            private func reconcileAtmosphereEntities() {
+                let envState = activeEepEnvironmentState
+
+                // Update EEP directional sun light immediately on the scene root.
+                if sunLightEntity.parent == nil {
+                    sceneRootEntity.addChild(sunLightEntity)
+                }
+                if iblEntity.parent == nil {
+                    sceneRootEntity.addChild(iblEntity)
+                }
+                let sunUIColor = UIColor(
+                    red: CGFloat(envState.sunColor.x),
+                    green: CGFloat(envState.sunColor.y),
+                    blue: CGFloat(envState.sunColor.z),
+                    alpha: 1.0
+                )
+                let directionalLight = DirectionalLightComponent(
+                    color: sunUIColor,
+                    intensity: envState.sunIntensityLux
+                )
+                sunLightEntity.components.set(directionalLight)
+                sunLightEntity.look(
+                    at: .zero,
+                    from: envState.sunDirectionRealityKit * 100.0,
+                    relativeTo: sceneRootEntity
+                )
+
+                let sig = envState.signature
+                guard skyDomeEntity == nil || sig != lastAtmosphereSignature else { return }
+                lastAtmosphereSignature = sig
+
+                let task = Task.detached(priority: .utility) {
+                    guard let cgImage = VisionOsPbrAssetBuilder.makeEquirectangularCGImage(from: envState) else {
+                        return
+                    }
+                    let skyTexture = try? TextureResource.generate(
+                        from: cgImage,
+                        options: .init(semantic: .color)
+                    )
+                    let skyMesh: MeshResource? = try? MeshResource.generate(
+                        from: [VisionOsPbrAssetBuilder.buildSkyDomeDescriptor()]
+                    )
+                    let envResource = try? await EnvironmentResource(equirectangular: cgImage)
+
+                    await MainActor.run {
+                        guard !Task.isCancelled else { return }
+                        if let envResource {
+                            iblEntity.components.set(
+                                ImageBasedLightComponent(
+                                    source: .single(envResource),
+                                    intensityExponent: envState.iblIntensityExponent
+                                )
+                            )
+                        }
+                        if let skyTexture {
+                            var skyMaterial = UnlitMaterial()
+                            skyMaterial.color = UnlitMaterial.BaseColor(
+                                texture: MaterialParameters.Texture(skyTexture)
+                            )
+                            if let existingDome = skyDomeEntity {
+                                existingDome.model?.materials = [skyMaterial]
+                            } else if let skyMesh {
+                                let dome = ModelEntity(mesh: skyMesh, materials: [skyMaterial])
+                                dome.name = "linkpoint_eep_sky_dome"
+                                sceneRootEntity.addChild(dome)
+                                skyDomeEntity = dome
+                            }
+                        }
+                        if let waterEntity {
+                            waterEntity.model?.materials = [makeWaterMaterial(envState: envState)]
+                            waterEntity.components.set(
+                                ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                            )
+                        }
+                        if let terrainEntity {
+                            terrainEntity.components.set(
+                                ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                            )
+                        }
+                        for entity in primEntities.values {
+                            entity.components.set(
+                                ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                            )
+                        }
+                    }
+                }
+                assetTasks.append(task)
+            }
+
+            @MainActor
+            private func makeWaterMaterial(envState: VisionOsEepEnvironmentState) -> PhysicallyBasedMaterial {
+                var waterMaterial = PhysicallyBasedMaterial()
+                waterMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
+                    tint: UIColor(
+                        red: CGFloat(envState.waterTint.x),
+                        green: CGFloat(envState.waterTint.y),
+                        blue: CGFloat(envState.waterTint.z),
+                        alpha: 0.76
+                    )
+                )
+                waterMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.12)
+                waterMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.18)
+                waterMaterial.blending = .transparent(
+                    opacity: PhysicallyBasedMaterial.Opacity(floatLiteral: 0.76)
+                )
+                return waterMaterial
+            }
+
+            @MainActor
             private func reconcileEnvironmentEntities() {
-                let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(128, 128, 22)
+                let currentOrigin = avatarOrigin
                 let heights = latestTerrainHeights
                 let waterHeight = latestWaterState.waterHeight
+                let envState = activeEepEnvironmentState
 
                 var hasher = Hasher()
                 hasher.combine(heights.count)
                 if let first = heights.first { hasher.combine(first.bitPattern) }
                 if let mid = heights.dropFirst(heights.count / 2).first { hasher.combine(mid.bitPattern) }
                 if let last = heights.last { hasher.combine(last.bitPattern) }
-                hasher.combine(Int(avatarOrigin.x.rounded()))
-                hasher.combine(Int(avatarOrigin.y.rounded()))
+                hasher.combine(Int(currentOrigin.x.rounded()))
+                hasher.combine(Int(currentOrigin.y.rounded()))
                 let terrainSig = hasher.finalize()
 
                 if terrainEntity == nil || terrainSig != lastTerrainSignature {
@@ -913,7 +1392,7 @@ struct LinkpointApp: App {
                         guard let descriptor = VisionOsPbrAssetBuilder.buildTerrainDescriptor(
                                   heights: heights,
                                   waterHeight: waterHeight,
-                                  avatarOrigin: avatarOrigin
+                                  avatarOrigin: currentOrigin
                               ),
                               let mesh = try? MeshResource.generate(from: [descriptor]) else {
                             return
@@ -921,15 +1400,21 @@ struct LinkpointApp: App {
                         await MainActor.run {
                             var terrainMaterial = PhysicallyBasedMaterial()
                             terrainMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
-                                tint: UIColor(red: 0.36, green: 0.50, blue: 0.33, alpha: 1.0)
+                                tint: UIColor(red: 0.36, green: 0.50, blue: 0.33, alpha: 1.0) // linkpoint-theme-opt-out: RealityKit 3D terrain PBR base color
                             )
                             terrainMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.90)
                             terrainMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.0)
                             if let existing = terrainEntity {
                                 existing.model = ModelComponent(mesh: mesh, materials: [terrainMaterial])
+                                existing.components.set(
+                                    ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                                )
                             } else {
                                 let entity = ModelEntity(mesh: mesh, materials: [terrainMaterial])
                                 entity.name = "linkpoint_region_terrain"
+                                entity.components.set(
+                                    ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                                )
                                 sceneRootEntity.addChild(entity)
                                 terrainEntity = entity
                             }
@@ -945,32 +1430,28 @@ struct LinkpointApp: App {
                             return
                         }
                         await MainActor.run {
-                            var waterMaterial = PhysicallyBasedMaterial()
-                            waterMaterial.baseColor = PhysicallyBasedMaterial.BaseColor(
-                                tint: UIColor(red: 0.14, green: 0.42, blue: 0.62, alpha: 0.72)
-                            )
-                            waterMaterial.roughness = PhysicallyBasedMaterial.Roughness(floatLiteral: 0.12)
-                            waterMaterial.metallic = PhysicallyBasedMaterial.Metallic(floatLiteral: 0.18)
-                            waterMaterial.blending = .transparent(
-                                opacity: PhysicallyBasedMaterial.Opacity(floatLiteral: 0.72)
-                            )
+                            let waterMaterial = makeWaterMaterial(envState: envState)
                             let entity = ModelEntity(mesh: mesh, materials: [waterMaterial])
                             entity.name = "linkpoint_region_water"
-                            entity.position = SIMD3<Float>(0, waterHeight - avatarOrigin.z, 0)
+                            entity.position = SIMD3<Float>(0, waterHeight - currentOrigin.z, 0)
+                            entity.components.set(
+                                ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                            )
                             sceneRootEntity.addChild(entity)
                             waterEntity = entity
                         }
                     }
                     assetTasks.append(task)
                 } else {
-                    waterEntity?.position = SIMD3<Float>(0, waterHeight - avatarOrigin.z, 0)
+                    waterEntity?.position = SIMD3<Float>(0, waterHeight - currentOrigin.z, 0)
+                    waterEntity?.model?.materials = [makeWaterMaterial(envState: envState)]
                 }
             }
 
             @MainActor
             private func reconcileSceneEntities(prims: [WorldRenderPrim]) {
                 var activeIds = Set<Int64>()
-                let avatarOrigin = renderEngine?.avatarPosition ?? SIMD3<Float>(0, 0, 0)
+                let currentOrigin = avatarOrigin
                 let meshSupply = renderingSettingsStore.waterPrimMeshSupply
 
                 for prim in prims where !prim.isSelfAvatar {
@@ -978,13 +1459,13 @@ struct LinkpointApp: App {
                     let geometryKey = VisionOsPrimGeometryKey(prim: prim)
 
                     if let existing = primEntities[prim.localId] {
-                        applyTransform(of: prim, avatarOrigin: avatarOrigin, to: existing)
+                        applyTransform(of: prim, avatarOrigin: currentOrigin, to: existing)
                         if primGeometryKeys[prim.localId] != geometryKey,
                            !pendingPrimBuildIds.contains(prim.localId) {
                             scheduleAsyncPrimMeshBuild(
                                 prim: prim,
                                 geometryKey: geometryKey,
-                                avatarOrigin: avatarOrigin,
+                                avatarOrigin: currentOrigin,
                                 meshSupply: meshSupply
                             )
                         } else if let faceIndices = primFaceIndices[prim.localId] {
@@ -995,7 +1476,7 @@ struct LinkpointApp: App {
                         scheduleAsyncPrimMeshBuild(
                             prim: prim,
                             geometryKey: geometryKey,
-                            avatarOrigin: avatarOrigin,
+                            avatarOrigin: currentOrigin,
                             meshSupply: meshSupply
                         )
                     }
@@ -1029,15 +1510,30 @@ struct LinkpointApp: App {
                         }
                         return
                     }
+                    let collisionShape = VisionOsPbrAssetBuilder.makeCollisionShape(
+                        from: payload.collisionBounds
+                    )
                     await MainActor.run {
                         pendingPrimBuildIds.remove(prim.localId)
                         let materials = buildPbrMaterials(for: prim, faceIndices: payload.faceIndices)
+                        let entityName = VisionOsEntityMetadata.entityName(forLocalId: prim.localId)
                         if let existing = primEntities[prim.localId] {
+                            existing.name = entityName
                             existing.model = ModelComponent(mesh: mesh, materials: materials)
+                            existing.components.set(CollisionComponent(shapes: [collisionShape]))
+                            existing.components.set(InputTargetComponent())
+                            existing.components.set(
+                                ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                            )
                             applyTransform(of: prim, avatarOrigin: avatarOrigin, to: existing)
                         } else {
                             let created = ModelEntity(mesh: mesh, materials: materials)
-                            created.name = prim.name
+                            created.name = entityName
+                            created.components.set(CollisionComponent(shapes: [collisionShape]))
+                            created.components.set(InputTargetComponent())
+                            created.components.set(
+                                ImageBasedLightReceiverComponent(imageBasedLight: iblEntity)
+                            )
                             applyTransform(of: prim, avatarOrigin: avatarOrigin, to: created)
                             sceneRootEntity.addChild(created)
                             primEntities[prim.localId] = created
@@ -1080,6 +1576,7 @@ struct LinkpointApp: App {
                 faceIndices.map { faceIndex in
                     let appearance = prim.appearance(forFace: faceIndex)
                     let alpha = max(min(appearance.color.w, 1.0), 0.05)
+                    // linkpoint-theme-opt-out: RealityKit 3D prim PBR material base color tint
                     let tint = UIColor(
                         red: CGFloat(max(min(appearance.color.x, 1.0), 0.0)),
                         green: CGFloat(max(min(appearance.color.y, 1.0), 0.0)),
@@ -1359,6 +1856,9 @@ private struct ReconnectRecoveryBannerView: View {
     @State private var mfaCode = ""
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var biometricUnlockFeedback: BiometricUnlockFeedback?
+    @FocusState private var isPasswordFieldFocused: Bool
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var reconnectGridKey: String {
         lifecycleStore.lastGridKey
@@ -1486,9 +1986,22 @@ private struct ReconnectRecoveryBannerView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(disconnected.isReconnecting || isUnlockingSavedPassword)
+                        .disabled(
+                            disconnected.isReconnecting
+                                || isUnlockingSavedPassword
+                                || biometricUnlockFeedback?.canRetry == false
+                        )
                         .accessibilityIdentifier("reconnect_biometric_unlock_button")
                         .accessibilityLabel(L10n.Shell.Login.unlockSavedPassword.localized(in: locale))
+                    }
+
+                    if let feedback = biometricUnlockFeedback {
+                        AccessibleStatusBanner(
+                            feedback.messageKey.localized(in: locale),
+                            role: feedback.bannerRole,
+                            font: .footnote
+                        )
+                        .accessibilityIdentifier("reconnect_biometric_unlock_feedback")
                     }
 
                     AccessibleLabeledSecureField(
@@ -1497,9 +2010,16 @@ private struct ReconnectRecoveryBannerView: View {
                         accessibilityIdentifier: "reconnect_password_field",
                         minHeight: minTouchTarget
                     )
+                    .focused($isPasswordFieldFocused)
                     .textContentType(.password)
                     .textFieldStyle(.roundedBorder)
                     .disabled(disconnected.isReconnecting)
+                    .onChange(of: password) { _, _ in
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .manualPasswordEdit
+                        )
+                    }
                 }
 
                 if disconnected.needsMfa {
@@ -1525,6 +2045,10 @@ private struct ReconnectRecoveryBannerView: View {
 
                 HStack(spacing: 12) {
                     Button {
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .loginOrReconnectSubmitted
+                        )
                         let enteredPassword = password.isEmpty ? nil : password
                         let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                         lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
@@ -1542,9 +2066,14 @@ private struct ReconnectRecoveryBannerView: View {
                     ))
 
                     Button(role: .destructive) {
-                        password = ""
-                        mfaCode = ""
-                        lifecycleStore.logout()
+                        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                            .logout,
+                            cancelLabel: L10n.Common.cancel.localized(in: locale)
+                        ) {
+                            password = ""
+                            mfaCode = ""
+                            lifecycleStore.logout()
+                        }
                     } label: {
                         Text(LocalizedStringKey("shell.connected.log_out"))
                             .frame(minHeight: minTouchTarget)
@@ -1559,6 +2088,7 @@ private struct ReconnectRecoveryBannerView: View {
                 }
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
         .padding()
         .background(theme.scheme.surface.color)
         .overlay(alignment: .bottom) {
@@ -1569,6 +2099,10 @@ private struct ReconnectRecoveryBannerView: View {
             refreshSavedPasswordAvailability()
         }
         .onChange(of: disconnected.needsPassword) { _, needsPassword in
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                current: biometricUnlockFeedback,
+                event: .accountOrGridChanged
+            )
             if needsPassword {
                 password = ""
                 refreshSavedPasswordAvailability()
@@ -1577,6 +2111,7 @@ private struct ReconnectRecoveryBannerView: View {
         .onDisappear {
             password = ""
             mfaCode = ""
+            biometricUnlockFeedback = nil
         }
     }
 
@@ -1589,6 +2124,10 @@ private struct ReconnectRecoveryBannerView: View {
 
     private func unlockSavedPasswordAndReconnect() {
         guard !isUnlockingSavedPassword else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .unlockStarted
+        )
         isUnlockingSavedPassword = true
         let targetGridKey = reconnectGridKey
         let targetName = reconnectAccountName
@@ -1603,14 +2142,25 @@ private struct ReconnectRecoveryBannerView: View {
                 avatarName: targetName,
                 reason: reason
             )
+            guard reconnectGridKey == targetGridKey,
+                  reconnectAccountName.lowercased() == targetName.lowercased() else {
+                return
+            }
             switch outcome {
             case .unlocked(let unlockedPassword):
+                biometricUnlockFeedback = nil
                 let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                 lifecycleStore.reconnectSession(password: unlockedPassword, mfaToken: enteredMfa)
-            case .notFound:
-                hasSavedPassword = false
-            case .cancelled, .unavailable, .failed:
-                break
+            case .notFound, .cancelled, .unavailable, .failed:
+                if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
+                    biometricUnlockFeedback = feedback
+                    if feedback.shouldClearSavedPasswordAvailability {
+                        hasSavedPassword = false
+                    }
+                    if feedback.shouldFocusPasswordField {
+                        isPasswordFieldFocused = true
+                    }
+                }
             }
         }
     }
@@ -1685,6 +2235,7 @@ private struct ReconnectingView: View {
 struct SessionShellContainer<Content: View>: View {
     let session: ConnectedSession
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
@@ -1694,8 +2245,10 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.linkpointTheme) private var theme
     @State private var modalCoordinator = SessionModalCoordinator()
+    @State private var pendingAccountHubLogout: PendingDestructiveAction?
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -1728,10 +2281,16 @@ struct SessionShellContainer<Content: View>: View {
         return socialChatStore.scriptDialogs.first?.id
     }
 
+    private var isSceneActive: Bool {
+        scenePhase == .active
+    }
+
     private var activeCautionPermissionPrompt: ScriptPermissionPrompt? {
-        GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
-            hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
-        ) ? socialChatStore.firstCautionPermissionPrompt : nil
+        socialChatStore.activeCautionPermissionPrompt(sceneActive: isSceneActive)
+    }
+
+    private var activeStandardPermissionPrompt: ScriptPermissionPrompt? {
+        socialChatStore.activeStandardPermissionPrompt(sceneActive: isSceneActive)
     }
 
     var body: some View {
@@ -1785,6 +2344,32 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
+            .onChange(of: activeStandardPermissionPrompt, initial: true) { _, prompt in
+                if let prompt {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .scriptPermission(let active) = modal {
+                            return active.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .scriptPermission(let queued) = modal {
+                            return queued.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.scriptPermission(prompt))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .scriptPermission = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .scriptPermission = $0 { return true }
+                        return false
+                    }
+                }
+            }
             .onChange(of: commerceInventoryStore.paymentTarget, initial: true) { _, target in
                 if let target {
                     modalCoordinator.dismissIfActive { modal in
@@ -1807,32 +2392,6 @@ struct SessionShellContainer<Content: View>: View {
                     }
                     modalCoordinator.dismissIfActive {
                         if case .lindenPayment = $0 { return true }
-                        return false
-                    }
-                }
-            }
-            .onChange(of: socialChatStore.pendingWebLinkModal, initial: true) { _, record in
-                if let record {
-                    modalCoordinator.dismissIfActive { modal in
-                        if case .webLink(let active) = modal {
-                            return active.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.removeQueuedPrompts { modal in
-                        if case .webLink(let queued) = modal {
-                            return queued.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.enqueuePrompt(.webLink(record))
-                } else {
-                    modalCoordinator.removeQueuedPrompts {
-                        if case .webLink = $0 { return true }
-                        return false
-                    }
-                    modalCoordinator.dismissIfActive {
-                        if case .webLink = $0 { return true }
                         return false
                     }
                 }
@@ -1863,6 +2422,21 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
+            .onChange(of: socialChatStore.scriptDialogs.map(\.id)) { _, liveIds in
+                let liveSet = Set(liveIds)
+                modalCoordinator.removeQueuedPrompts { modal in
+                    if case .scriptDialog(let queuedId) = modal {
+                        return !liveSet.contains(queuedId)
+                    }
+                    return false
+                }
+                modalCoordinator.dismissIfActive { modal in
+                    if case .scriptDialog(let activeId) = modal {
+                        return !liveSet.contains(activeId)
+                    }
+                    return false
+                }
+            }
             .onChange(of: socialChatStore.showingNotificationDrawer, initial: true) { _, showing in
                 if showing {
                     modalCoordinator.enqueuePrompt(.notificationDrawer)
@@ -1877,6 +2451,26 @@ struct SessionShellContainer<Content: View>: View {
                 } else {
                     modalCoordinator.dismissIfActive {
                         if case .residentProfile = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: viewerUriRouter.presentedGroupProfile, initial: true) { _, presentation in
+                if let presentation {
+                    modalCoordinator.transition(to: .viewerUriGroupProfile(presentation))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .viewerUriGroupProfile = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: viewerUriRouter.presentedDetail, initial: true) { _, detail in
+                if let detail {
+                    modalCoordinator.transition(to: .viewerUriDetail(detail))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .viewerUriDetail = $0 { return true }
                         return false
                     }
                 }
@@ -1901,6 +2495,7 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(renderingSettingsStore)
                     .environment(modalCoordinator)
                     .environment(navigationCoordinator)
+                    .environment(viewerUriRouter)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
             }
@@ -1936,6 +2531,27 @@ struct SessionShellContainer<Content: View>: View {
             } message: { dest in
                 Text(externalTeleportMessage(for: dest))
             }
+            .alert(
+                L10n.Common.send.key,
+                isPresented: Binding(
+                    get: { viewerUriRouter.pendingChatCommand != nil },
+                    set: { showing in
+                        if !showing { viewerUriRouter.dismissPendingChatCommand() }
+                    }
+                ),
+                presenting: viewerUriRouter.pendingChatCommand
+            ) { _ in
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    viewerUriRouter.dismissPendingChatCommand()
+                }
+                .accessibilityIdentifier("viewer_uri_chat_cancel")
+                Button(L10n.Common.send.key) {
+                    viewerUriRouter.confirmPendingChatCommand(using: socialChatStore)
+                }
+                .accessibilityIdentifier("viewer_uri_chat_confirm")
+            } message: { command in
+                Text(command.confirmationMessage)
+            }
     }
 
     private func handleModalDismiss() {
@@ -1945,27 +2561,43 @@ struct SessionShellContainer<Content: View>: View {
             if socialChatStore.profileTarget == target {
                 socialChatStore.dismissProfile()
             }
+        case .viewerUriGroupProfile(let presentation):
+            if viewerUriRouter.presentedGroupProfile?.id == presentation.id {
+                viewerUriRouter.dismissPresentedGroupProfile()
+            }
+        case .viewerUriDetail(let detail):
+            if viewerUriRouter.presentedDetail?.id == detail.id {
+                viewerUriRouter.dismissPresentedDetail()
+            }
         case .scriptDebitCaution(let prompt):
-            if socialChatStore.firstCautionPermissionPrompt?.id == prompt.id {
-                socialChatStore.answerScriptPermission(prompt, grant: false)
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
+            }
+        case .scriptPermission(let prompt):
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
             }
         case .lindenPayment(let target):
             if commerceInventoryStore.paymentTarget == target {
                 commerceInventoryStore.dismissPaymentModal()
             }
-        case .webLink(let record):
-            if socialChatStore.pendingWebLinkModal?.id == record.id {
-                socialChatStore.pendingWebLinkModal = nil
-            }
         case .scriptDialog(let dialogId):
-            if let dialog = socialChatStore.scriptDialogs.first, dialog.id == dialogId {
+            if let dialog = NotificationCenterPolicy.dialogToDismiss(
+                in: socialChatStore.scriptDialogs,
+                dismissedId: dialogId,
+                id: \.id
+            ) {
                 socialChatStore.dismissScriptDialog(dialog)
             }
         case .notificationDrawer:
             if socialChatStore.showingNotificationDrawer {
                 socialChatStore.showingNotificationDrawer = false
             }
-        case .accountHub, .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
+        case .accountHub:
+            pendingAccountHubLogout = nil
+        case .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
             break
         }
     }
@@ -1990,8 +2622,13 @@ struct SessionShellContainer<Content: View>: View {
                     )
                 },
                 onLogout: {
-                    modalCoordinator.dismiss()
-                    lifecycleStore.logout()
+                    pendingAccountHubLogout = PendingDestructiveAction.fromPolicy(
+                        .logout,
+                        cancelLabel: L10n.Common.cancel.localized(in: locale)
+                    ) {
+                        modalCoordinator.dismiss()
+                        lifecycleStore.logout()
+                    }
                 },
                 onSelectPresence: { status in
                     socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -2011,8 +2648,15 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.transition(to: .tool(.presenceSettings))
                 }
             )
+            .destructiveConfirmation($pendingAccountHubLogout)
         case .residentProfile(let target):
             ResidentProfileSheet(target: target)
+                .linkpointScreenSurface()
+        case .viewerUriGroupProfile(let presentation):
+            ViewerUriGroupProfileSheet(initialPresentation: presentation)
+                .linkpointScreenSurface()
+        case .viewerUriDetail(let detail):
+            ViewerUriDetailSheet(initialDetail: detail)
                 .linkpointScreenSurface()
         case .messages:
             MessagesView()
@@ -2048,6 +2692,8 @@ struct SessionShellContainer<Content: View>: View {
             UnavailableFeatureSheetView(notice: notice)
         case .scriptDebitCaution(let prompt):
             ScriptDebitCautionModalView(prompt: prompt)
+        case .scriptPermission(let prompt):
+            ScriptPermissionModalView(prompt: prompt)
         case .lindenPayment(let target):
             LindenPaymentView(
                 target: target,
@@ -2056,11 +2702,13 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.dismiss()
                 }
             )
-        case .webLink(let record):
-            LoadUrlModalView(record: record)
-        case .scriptDialog:
-            if socialChatStore.scriptDialogs.first != nil {
-                ScriptDialogView()
+        case .scriptDialog(let dialogId):
+            if NotificationCenterPolicy.resolveTargetDialog(
+                in: socialChatStore.scriptDialogs,
+                targetId: dialogId,
+                id: \.id
+            ) != nil {
+                ScriptDialogView(targetDialogId: dialogId)
             }
         case .notificationDrawer:
             NotificationCenterDrawerView(
@@ -2159,6 +2807,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case voiceModeration
     case privacy
     case paymentSecurity
+    case spendGuardrails
     case messageRules
     case savedAccounts
     case presence
@@ -2372,6 +3021,14 @@ struct UnifiedSettingsHubView: View {
                         destination: .paymentSecurity
                     ),
                     SettingsRowDescriptor(
+                        title: "Spend guardrails",
+                        subtitle: "Daily L$ cap, single-payment limit & alerts",
+                        systemImage: "shield.lefthalf.filled",
+                        role: .controls,
+                        destination: .spendGuardrails,
+                        accessibilityId: "settings_destination_spendGuardrails"
+                    ),
+                    SettingsRowDescriptor(
                         title: "Message rules",
                         subtitle: "Omnifilter chat & alert rules",
                         systemImage: "line.3.horizontal.decrease.circle",
@@ -2474,6 +3131,7 @@ struct UnifiedSettingsHubView: View {
     }
 
     var body: some View {
+        // linkpoint-theme-opt-out: root navigation host with NavigationPath
         NavigationStack(path: $navigationPath) {
             ScrollViewReader { proxy in
                 List {
@@ -2514,6 +3172,7 @@ struct UnifiedSettingsHubView: View {
                         }
                     }
                 }
+                .linkpointFormSurface()
                 .searchable(text: $searchQuery, prompt: L10n.Common.search.key)
                 .onAppear {
                     powerStatus = currentIOSBackgroundPowerStatus()
@@ -2532,6 +3191,7 @@ struct UnifiedSettingsHubView: View {
             }
             .navigationTitle(L10n.Screen.settings.key)
             .navigationBarTitleDisplayMode(.inline)
+            .linkpointScreenSurface()
             .toolbar {
                 if SheetChromeModifier.shouldShowDismissButton(
                     override: nil,
@@ -2637,6 +3297,8 @@ struct UnifiedSettingsHubView: View {
             RecordingConsentView(embeddedInNavigationStack: true)
         case .paymentSecurity:
             BiometricPaymentSettingsView(embeddedInNavigationStack: true)
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: true)
         case .messageRules:
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
@@ -3022,17 +3684,20 @@ private struct SessionToolSheetDestinationView: View {
         case .accessibility:
             AccessibilitySettingsView()
         case .controls:
-            NavigationStack {
-                WorldInputSettingsView(
-                    controller: renderingSettingsStore.worldInputController,
-                    onChange: { next in
-                        _ = renderingSettingsStore.applyWorldInputConfig(next)
-                    },
-                    onControlStyleChange: { next in
-                        renderingSettingsStore.setMovementControlStyle(next)
-                    }
-                )
-            }
+            WorldInputSettingsView(
+                controller: renderingSettingsStore.worldInputController,
+                onChange: { next in
+                    _ = renderingSettingsStore.applyWorldInputConfig(next)
+                },
+                onControlStyleChange: { next in
+                    renderingSettingsStore.setMovementControlStyle(next)
+                }
+            )
+            .linkpointSheetChrome(
+                title: L10n.Shell.Connected.controls,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
         case .clientAo:
             ClientAoSettingsView(
                 store: clientAoStore,
@@ -3060,13 +3725,20 @@ private struct SessionToolSheetDestinationView: View {
         case .localRegion:
             LocalRegionView()
         case .dockedLayout:
-            NavigationStack { DockedLayoutSettingsView() }
+            DockedLayoutSettingsView()
+                .linkpointSheetChrome(
+                    title: L10n.Shell.Connected.dockedLayout,
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
         case .appearance:
             AppearanceView()
         case .updates:
             UpdateSettingsView(controller: lifecycleStore.updates)
         case .balance:
             BalanceAndPaymentsView()
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .groups:
             GroupChatView()
         case .savedAccounts:
@@ -3079,6 +3751,8 @@ private struct SessionToolSheetDestinationView: View {
             InventoryView()
         case .outfits:
             OutfitsView()
+        case .avatarHealth:
+            AvatarHealthSheetView()
         case .assetUpload:
             AssetUploadView()
         case .presenceSettings:
@@ -3099,6 +3773,8 @@ private struct SessionToolSheetDestinationView: View {
             DockedObjectsPanelHost(showCloseButton: true)
         case .blocked:
             MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
+        case .mcpAgent:
+            McpControlCenterView(embeddedInNavigationStack: embeddedInNavigationStack)
         }
     }
 }
@@ -3149,9 +3825,11 @@ struct SessionShellHost: View {
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var gridLabel: String {
         SessionBridge.grids.first { $0.key == lifecycleStore.lastGridKey }?.label ?? lifecycleStore.lastGridKey
@@ -3199,7 +3877,12 @@ struct SessionShellHost: View {
                 modalCoordinator.present(.tool(.appearance))
             },
             onLogout: {
-                lifecycleStore.logout()
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .logout,
+                    cancelLabel: L10n.Common.cancel.localized(in: locale)
+                ) {
+                    lifecycleStore.logout()
+                }
             },
             onSelectPresence: { status in
                 socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -3229,6 +3912,9 @@ struct SessionShellHost: View {
             onOpenScreen: handleMoreScreen,
             onOpenSettingsDestination: { destinationId in
                 modalCoordinator.presentSettings(destinationId: destinationId)
+            },
+            onOpenMcpAgent: {
+                modalCoordinator.present(.tool(.mcpAgent))
             }
         )
     }
@@ -3327,6 +4013,7 @@ struct SessionShellHost: View {
             )
         }
         .modifier(KeyboardVisibilityObserverModifier(isKeyboardVisible: $isKeyboardVisible))
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     /// World tab content: full-bleed 3D MetalKit viewport keyed by
@@ -3406,8 +4093,8 @@ private struct SessionToolHubSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     private struct ToolRow: Identifiable {
-        let title: String
-        let subtitle: String
+        let title: L10nKey
+        let subtitle: L10nKey
         let systemImage: String
         let tool: SessionToolSheet
         var accessibilityId: String?
@@ -3416,17 +4103,17 @@ private struct SessionToolHubSheetView: View {
     }
 
     private struct ToolSection: Identifiable {
-        let title: String
+        let title: L10nKey
         let rows: [ToolRow]
 
-        var id: String { title }
+        var id: String { title.rawValue }
     }
 
-    private var navigationTitle: String {
+    private var navigationTitle: L10nKey {
         switch hub {
-        case .settings: return "Settings"
-        case .controls: return "Controls & Camera"
-        case .diagnostics: return "Diagnostics & Tools"
+        case .settings: return L10n.Shell.Typed.ToolHub.settings
+        case .controls: return L10n.Shell.Typed.ToolHub.controlsAndCamera
+        case .diagnostics: return L10n.Shell.Typed.ToolHub.diagnosticsAndTools
         }
     }
 
@@ -3437,83 +4124,77 @@ private struct SessionToolHubSheetView: View {
             return []
         case .controls:
             return [
-                ToolSection(title: "Controls & Camera", rows: [
-                    ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
-                    ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
-                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
+                ToolSection(title: L10n.Shell.Typed.ToolHub.controlsAndCamera, rows: [
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.cameraTitle, subtitle: L10n.Shell.Typed.ToolHub.cameraSubtitle, systemImage: "camera.fill", tool: .camera),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.directorTitle, subtitle: L10n.Shell.Typed.ToolHub.directorSubtitle, systemImage: "film", tool: .director),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.aoTitle, subtitle: L10n.Shell.Typed.ToolHub.aoSubtitle, systemImage: "figure.walk", tool: .clientAo),
                 ]),
             ]
         case .diagnostics:
             return [
-                ToolSection(title: "Logs & Automation", rows: [
-                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
-                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
+                ToolSection(title: L10n.Shell.Typed.ToolHub.logsAndAutomation, rows: [
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.chatLogsTitle, subtitle: L10n.Shell.Typed.ToolHub.chatLogsSubtitle, systemImage: "text.bubble", tool: .chatLogs),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.automationTitle, subtitle: L10n.Shell.Typed.ToolHub.automationSubtitle, systemImage: "terminal.fill", tool: .macroConsole),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.mcpAgentTitle, subtitle: L10n.Shell.Typed.ToolHub.mcpAgentSubtitle, systemImage: "cpu", tool: .mcpAgent, accessibilityId: "more_item_mcp_agent"),
                 ]),
             ]
         }
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(sections) { section in
-                    Section(section.title) {
-                        ForEach(section.rows) { row in
-                            NavigationLink(value: row.tool) {
-                                HStack(spacing: 12) {
-                                    Image(systemName: row.systemImage)
-                                        .frame(width: 24)
-                                        .foregroundStyle(.tint)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(row.title)
-                                            .foregroundStyle(.primary)
-                                        Text(row.subtitle)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
+        List {
+            ForEach(sections) { section in
+                Section(section.title.key) {
+                    ForEach(section.rows) { row in
+                        NavigationLink(value: row.tool) {
+                            HStack(spacing: 12) {
+                                Image(systemName: row.systemImage)
+                                    .frame(width: 24)
+                                    .foregroundStyle(.tint)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(row.title.key)
+                                        .foregroundStyle(.primary)
+                                    Text(row.subtitle.key)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .frame(minHeight: 44)
                             }
-                            .accessibilityIdentifier(row.accessibilityId ?? "settings_tool_\(row.tool.rawValue)")
+                            .frame(minHeight: 44)
                         }
+                        .accessibilityIdentifier(row.accessibilityId ?? "settings_tool_\(row.tool.rawValue)")
                     }
                 }
+            }
 
-                Section(L10n.Screen.settings.key) {
-                    Button {
-                        modalCoordinator.transition(to: .hub(.settings))
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "gear")
-                                .frame(width: 24)
-                                .foregroundStyle(.tint)
-                            Text(L10n.Login.openSettings.key)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
-                        .frame(minHeight: 44)
+            Section(L10n.Screen.settings.key) {
+                Button {
+                    modalCoordinator.transition(to: .hub(.settings))
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "gear")
+                            .frame(width: 24)
+                            .foregroundStyle(.tint)
+                        Text(L10n.Login.openSettings.key)
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        DirectionalIcon(.chevronForward)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.tertiary)
                     }
-                    .accessibilityIdentifier("tool_hub_open_settings_button")
+                    .frame(minHeight: 44)
                 }
-            }
-            .navigationTitle(navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-            }
-            .navigationDestination(for: SessionToolSheet.self) { tool in
-                SessionToolSheetDestinationView(
-                    tool: tool,
-                    session: session,
-                    embeddedInNavigationStack: true
-                )
+                .accessibilityIdentifier("tool_hub_open_settings_button")
             }
         }
+        .linkpointFormSurface()
+        .navigationDestination(for: SessionToolSheet.self) { tool in
+            SessionToolSheetDestinationView(
+                tool: tool,
+                session: session,
+                embeddedInNavigationStack: true
+            )
+        }
+        .linkpointSheetChrome(title: navigationTitle)
     }
 }
 
@@ -3536,113 +4217,114 @@ private struct NotificationCenterSheetView: View {
                 locale: locale
             ),
             locale: locale,
-            selectedTab.rawValue
+            selectedTab.labelKey.localized(in: locale)
         )
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if !socialChatStore.supportsLiveNotificationProtocols {
-                    Section {
-                        Label(
-                            L10n.Shell.AppShell.notificationsLiveProtocolsNotice.key,
-                            systemImage: "info.circle"
-                        )
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-
+        List {
+            if !socialChatStore.supportsLiveNotificationProtocols {
                 Section {
-                    Picker(L10n.Shell.AppShell.notificationsFilter.key, selection: $selectedTab) {
-                        Text(NotificationCenterPolicy.FilterTab.all.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.all)
-                        Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.actionable)
-                        Text(NotificationCenterPolicy.FilterTab.links.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.links)
-                        Text(NotificationCenterPolicy.FilterTab.alerts.rawValue)
-                            .tag(NotificationCenterPolicy.FilterTab.alerts)
-                    }
-                    .pickerStyle(.segmented)
-
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.AppShell.doNotDisturb.localized(in: locale),
-                        isOn: Binding(
-                            get: { socialChatStore.notificationsDoNotDisturb },
-                            set: { socialChatStore.setNotificationsDoNotDisturb($0) }
-                        )
+                    Label(
+                        L10n.Shell.AppShell.notificationsLiveProtocolsNotice.key,
+                        systemImage: "info.circle"
                     )
-                }
-
-                Section(L10n.Shell.AppShell.notificationsCountHeader.formatted(in: locale, ["count": "\(filteredItems.count)"])) {
-                    if filteredItems.isEmpty {
-                        Text(emptyCategoryMessage)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(filteredItems, id: \.id) { item in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(item.title)
-                                        .linkpointFont(.headline)
-                                    Spacer()
-                                    Text(item.status.rawValue.capitalized)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if !item.subtitle.isEmpty {
-                                    Text(item.subtitle)
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if !item.body.isEmpty {
-                                    Text(item.body)
-                                        .linkpointFont(.footnote)
-                                }
-                                if let rawUrl = item.url,
-                                   case .valid(let validUrl, _, let host) = socialChatStore.validateNotificationUrl(rawUrl) {
-                                    Text("\(host) — \(validUrl)")
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                HStack(spacing: 12) {
-                                    if item.status == .unread {
-                                        Button(L10n.Shell.AppShell.markRead.key) {
-                                            socialChatStore.markNotificationRead(id: item.id)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .frame(minHeight: 44)
-                                    }
-                                    if item.isActive {
-                                        Button(L10n.Common.dismiss.key) {
-                                            socialChatStore.dismissNotification(id: item.id)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .frame(minHeight: 44)
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(L10n.Shell.AppShell.notificationsTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.AppShell.markAllRead.key) {
-                        socialChatStore.markAllNotificationsRead()
-                    }
-                    .disabled(socialChatStore.unreadNotificationCount == 0)
+
+            Section {
+                Picker(L10n.Shell.AppShell.notificationsFilter.key, selection: $selectedTab) {
+                    Text(NotificationCenterPolicy.FilterTab.all.labelKey.key)
+                        .tag(NotificationCenterPolicy.FilterTab.all)
+                    Text(NotificationCenterPolicy.FilterTab.actionable.labelKey.key)
+                        .tag(NotificationCenterPolicy.FilterTab.actionable)
+                    Text(NotificationCenterPolicy.FilterTab.links.labelKey.key)
+                        .tag(NotificationCenterPolicy.FilterTab.links)
+                    Text(NotificationCenterPolicy.FilterTab.alerts.labelKey.key)
+                        .tag(NotificationCenterPolicy.FilterTab.alerts)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                .pickerStyle(.segmented)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.AppShell.doNotDisturb.localized(in: locale),
+                    isOn: Binding(
+                        get: { socialChatStore.notificationsDoNotDisturb },
+                        set: { socialChatStore.setNotificationsDoNotDisturb($0) }
+                    )
+                )
+            }
+
+            Section(L10n.Shell.AppShell.notificationsCountHeader.formatted(in: locale, ["count": "\(filteredItems.count)"])) {
+                if filteredItems.isEmpty {
+                    Text(emptyCategoryMessage)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(filteredItems, id: \.id) { item in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(item.title)
+                                    .linkpointFont(.headline)
+                                Spacer()
+                                Text(item.status.labelKey.key)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !item.subtitle.isEmpty {
+                                Text(item.subtitle)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !item.body.isEmpty {
+                                Text(item.body)
+                                    .linkpointFont(.footnote)
+                            }
+                            if let rawUrl = item.url,
+                               case .valid(let validUrl, _, let host) = socialChatStore.validateNotificationUrl(rawUrl) {
+                                Text("\(host) — \(validUrl)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 12) {
+                                if item.status == .unread {
+                                    Button(L10n.Shell.AppShell.markRead.key) {
+                                        socialChatStore.markNotificationRead(id: item.id)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: 44)
+                                }
+                                if item.isActive {
+                                    Button(L10n.Common.dismiss.key) {
+                                        socialChatStore.dismissNotification(id: item.id)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: 44)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
             }
         }
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.AppShell.markAllRead.key) {
+                    socialChatStore.markAllNotificationsRead()
+                }
+                .disabled(socialChatStore.unreadNotificationCount == 0)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.AppShell.notificationsTitle,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("notification_center_sheet")
     }
 }
@@ -3658,45 +4340,37 @@ struct UnavailableFeatureSheetView: View {
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Spacer()
-                Image(systemName: notice.sfSymbol)
-                    .linkpointFont(44)
-                    .foregroundStyle(theme.scheme.primary.color)
-                    .accessibilityHidden(true)
-                Text(notice.title)
-                    .linkpointFont(.title2)
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-                if !notice.subtitle.isEmpty {
-                    Text(notice.subtitle)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                Text(notice.message)
-                    .linkpointFont(.body)
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: notice.sfSymbol)
+                .linkpointFont(44)
+                .foregroundStyle(theme.scheme.primary.color)
+                .accessibilityHidden(true)
+            Text(notice.title)
+                .linkpointFont(.title2)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.center)
+            if !notice.subtitle.isEmpty {
+                Text(notice.subtitle)
+                    .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                Spacer()
-                Button(L10n.Shell.Common.done.key) { dismiss() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .padding(.horizontal, 24)
-                    .accessibilityIdentifier("unavailable_destination_dismiss_button")
             }
-            .padding(.vertical, 24)
-            .linkpointScreenSurface()
-            .navigationTitle(L10n.Shell.AppShell.notAvailableYetTitle.key)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-            }
+            Text(notice.message)
+                .linkpointFont(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+            Spacer()
+            Button(L10n.Shell.Common.done.key) { dismiss() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.horizontal, 24)
+                .accessibilityIdentifier("unavailable_destination_dismiss_button")
         }
+        .padding(.vertical, 24)
+        .linkpointSheetChrome(title: L10n.Shell.AppShell.notAvailableYetTitle)
         .accessibilityIdentifier("unavailable_destination_sheet")
     }
 }
@@ -3728,16 +4402,18 @@ struct AssetBlacklistManagerView: View {
     // LinkpointApp.swift:2537). Keys, ids and the EmptyView
     // footer pin are preserved verbatim.
     var body: some View {
-        NavigationStack {
-            List {
-                filterSection
-                rowsSection
-                omnifilterSection
-            }
-            .searchable(text: $searchQuery, prompt: L10n.Shell.AssetBlacklist.searchPrompt.key)
-            .navigationTitle(L10n.Shell.AssetBlacklist.title.key)
-            .toolbar { clearTemporaryToolbarItem }
+        List {
+            filterSection
+            rowsSection
+            omnifilterSection
         }
+        .linkpointFormSurface()
+        .searchable(text: $searchQuery, prompt: L10n.Shell.AssetBlacklist.searchPrompt.key)
+        .toolbar { clearTemporaryToolbarItem }
+        .linkpointSheetChrome(
+            title: L10n.Shell.AssetBlacklist.title,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("asset_blacklist_manager_view")
     }
 
@@ -4091,6 +4767,7 @@ struct AssetBlacklistManagerView: View {
     private struct DesktopPreSessionSettingsView: View {
         var body: some View {
             TabView {
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     GraphicsSettingsView(embeddedInNavigationStack: true)
                 }
@@ -4098,6 +4775,7 @@ struct AssetBlacklistManagerView: View {
                     Label("Graphics", systemImage: "sparkles.tv")
                 }
 
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     AccessibilitySettingsView(embeddedInNavigationStack: true)
                 }
@@ -4105,6 +4783,7 @@ struct AssetBlacklistManagerView: View {
                     Label("Accessibility", systemImage: "accessibility")
                 }
 
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     AppearanceView(embeddedInNavigationStack: true)
                 }
@@ -4112,6 +4791,7 @@ struct AssetBlacklistManagerView: View {
                     Label("Appearance", systemImage: "paintpalette")
                 }
 
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
                 NavigationStack {
                     LanguageSettingsView(embeddedInNavigationStack: true)
                 }

@@ -36,37 +36,31 @@ struct LanguagePickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                searchBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 8)
+        VStack(spacing: 0) {
+            searchBar
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
 
-                if plan.rows.isEmpty {
-                    emptyStateView
-                } else {
-                    languageList
-                }
+            if plan.rows.isEmpty {
+                emptyStateView
+            } else {
+                languageList
             }
-            .frame(maxWidth: CGFloat(plan.maxContentWidthPt), maxHeight: .infinity)
-            .frame(maxWidth: .infinity)
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Language.pickerTitle.key)
-            #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-            #endif
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) {
-                            dismiss()
-                        }
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityIdentifier(plan.closeIdentifier)
-                    }
-                }
         }
+        .frame(maxWidth: CGFloat(plan.maxContentWidthPt), maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) {
+                    dismiss()
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityIdentifier(plan.closeIdentifier)
+            }
+        }
+        .linkpointSheetChrome(title: L10n.Shell.Language.pickerTitle, showsDismissButton: false)
         .accessibilityIdentifier(plan.sheetIdentifier)
         .presentationDetents([.fraction(CGFloat(plan.detentFraction)), .large])
         .presentationDragIndicator(.visible)

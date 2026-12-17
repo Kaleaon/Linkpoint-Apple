@@ -246,13 +246,11 @@ struct BiometricPaymentSettingsView: View {
     @State private var preference = BiometricPaymentGatePreference.load()
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Payment.biometricConfirmTitle,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var content: some View {
@@ -305,14 +303,6 @@ struct BiometricPaymentSettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(L10n.Shell.Payment.biometricConfirmTitle.key)
-        .toolbar {
-            if !embeddedInNavigationStack {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-            }
-        }
     }
 
     private func thresholdTitle(_ amount: Int) -> String {

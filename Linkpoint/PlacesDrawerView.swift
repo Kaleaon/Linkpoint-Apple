@@ -284,9 +284,9 @@ struct PlacesDrawerView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 TextField("SLurl or Region/x/y/z", text: $slurlInput)
-                    #if canImport(UIKit)
-                        .textInputAutocapitalization(.never)
-                    #endif
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
                     .autocorrectionDisabled()
                     .submitLabel(.go)
                     .focused($focusedField, equals: .slurl)
@@ -593,53 +593,47 @@ struct PlacesDrawerView: View {
     }
 
     private func moveLandmarkFolderSheet(for landmark: TextModeLandmark) -> some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if availableMoveFolders.isEmpty {
-                        Text("No inventory folders loaded yet.")
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .padding()
-                    } else {
-                        ForEach(availableMoveFolders) { folder in
-                            Button {
-                                commitMove(landmark, to: folder)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: folder.typeDefault == 3 ? "mappin.and.ellipse" : "folder")
-                                        .foregroundStyle(theme.scheme.primary.color)
-                                    Text(folder.name)
-                                        .linkpointFont(.body)
-                                        .foregroundStyle(theme.scheme.onSurface.color)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
-                                .background(
-                                    theme.scheme.surfaceVariant.color.opacity(0.45),
-                                    in: RoundedRectangle(cornerRadius: 8)
-                                )
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if availableMoveFolders.isEmpty {
+                    Text("No inventory folders loaded yet.")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding()
+                } else {
+                    ForEach(availableMoveFolders) { folder in
+                        Button {
+                            commitMove(landmark, to: folder)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: folder.typeDefault == 3 ? "mappin.and.ellipse" : "folder")
+                                    .foregroundStyle(theme.scheme.primary.color)
+                                Text(folder.name)
+                                    .linkpointFont(.body)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Move \(landmark.name) to \(folder.name)")
-                            .accessibilityIdentifier("places_move_folder_\(folder.id.uuidString)")
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(
+                                theme.scheme.surfaceVariant.color.opacity(0.45),
+                                in: RoundedRectangle(cornerRadius: 8)
+                            )
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Move \(landmark.name) to \(folder.name)")
+                        .accessibilityIdentifier("places_move_folder_\(folder.id.uuidString)")
                     }
                 }
-                .padding()
             }
-            .linkpointScreenSurface()
-            .navigationTitle("Move \"\(landmark.name)\"")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) {
-                        movingLandmark = nil
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                }
-            }
+            .padding()
         }
+        .linkpointSheetChrome(
+            title: "Move \"\(landmark.name)\"",
+            dismissLabel: L10n.Common.cancel,
+            dismissPlacement: .cancellationAction,
+            onDismiss: { movingLandmark = nil }
+        )
     }
 
     // MARK: - Segment 2: Teleport History
@@ -678,9 +672,9 @@ struct PlacesDrawerView: View {
 
             HStack(spacing: 6) {
                 TextField(TeleportHistoryDropdownPolicy.searchPlaceholder, text: $historyQuery)
-                    #if canImport(UIKit)
-                        .textInputAutocapitalization(.never)
-                    #endif
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .historySearch)
                     .linkpointFont(.subheadline)
@@ -876,9 +870,9 @@ struct PlacesDrawerView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 TextField(GridSearchTab.places.placeholder, text: $searchQuery)
-                    #if canImport(UIKit)
-                        .textInputAutocapitalization(.never)
-                    #endif
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                     .focused($focusedField, equals: .directorySearch)

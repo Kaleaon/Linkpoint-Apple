@@ -281,47 +281,43 @@ struct NativeCalendarSaveSheet: View {
             }
             .ignoresSafeArea()
         #else
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(payload.title)
-                        .linkpointFont(.title3, weight: .semibold)
-                    if !payload.location.isEmpty {
-                        Text(payload.location)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(L10n.Shell.Calendar.calendarSaveFallbackHint.localized(in: locale))
-                        .linkpointFont(.footnote)
+            VStack(alignment: .leading, spacing: 16) {
+                Text(payload.title)
+                    .linkpointFont(.title3, weight: .semibold)
+                if !payload.location.isEmpty {
+                    Text(payload.location)
+                        .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
+                }
+                Text(L10n.Shell.Calendar.calendarSaveFallbackHint.localized(in: locale))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
 
-                    #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
-                        let transferable = CalendarEventIcsTransferable(draft: payload.toCalendarEventDraft())
-                        if transferable.canExport {
-                            ShareLink(
-                                item: transferable,
-                                preview: SharePreview(payload.title, image: Image(systemName: "calendar"))
-                            ) {
-                                Label(L10n.Shell.Calendar.exportAndShare.key, systemImage: "square.and.arrow.up")
-                                    .frame(maxWidth: .infinity, minHeight: 48)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
+                #if canImport(CoreTransferable) && canImport(UniformTypeIdentifiers)
+                    let transferable = CalendarEventIcsTransferable(draft: payload.toCalendarEventDraft())
+                    if transferable.canExport {
+                        ShareLink(
+                            item: transferable,
+                            preview: SharePreview(payload.title, image: Image(systemName: "calendar"))
+                        ) {
+                            Label(L10n.Shell.Calendar.exportAndShare.key, systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity, minHeight: 48)
                         }
-                    #endif
-                    Spacer()
-                }
-                .padding()
-                .navigationTitle(L10n.Shell.Calendar.saveToCalendar.localized(in: locale))
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.Shell.Common.done.localized(in: locale)) {
-                            onResult(.canceled)
-                            dismiss()
-                        }
-                        .frame(minHeight: 48)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
                     }
-                }
+                #endif
+                Spacer()
             }
+            .padding()
+            .linkpointSheetChrome(
+                title: L10n.Shell.Calendar.saveToCalendar,
+                dismissLabel: L10n.Shell.Common.done,
+                onDismiss: {
+                    onResult(.canceled)
+                    dismiss()
+                }
+            )
         #endif
     }
 }

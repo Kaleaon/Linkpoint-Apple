@@ -23,8 +23,11 @@ struct ResidentProfileSheet: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let initialTarget: ResidentProfileTarget
 
@@ -33,6 +36,8 @@ struct ResidentProfileSheet: View {
     @State private var actionBannerIsError = false
     @State private var showingEditSheet = false
     @State private var showingSharePicker = false
+    @State private var selectedPick: ResidentProfilePick?
+    @State private var selectedClassified: ResidentProfileClassified?
 
     init(target: ResidentProfileTarget) {
         self.initialTarget = target
@@ -132,82 +137,131 @@ struct ResidentProfileSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                headerSection
+        List {
+            headerSection
 
-                if let actionBanner {
-                    Section {
-                        AccessibleStatusBanner(
-                            actionBanner,
-                            role: actionBannerIsError ? .error : .status
-                        )
-                    }
+            if let actionBanner {
+                Section {
+                    AccessibleStatusBanner(
+                        actionBanner,
+                        role: actionBannerIsError ? .error : .status
+                    )
                 }
-
-                actionsSection
-                aboutSection
-                picksSection
-                groupsSection
-                detailsSection
             }
-            .navigationTitle(L10n.Screen.profile.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Common.done.key) {
-                        socialChatStore.dismissProfile()
-                        dismiss()
+
+            actionsSection
+            aboutSection
+            picksSection
+            classifiedsSection
+            groupsSection
+            detailsSection
+        }
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.Common.done.key) {
+                    socialChatStore.dismissProfile()
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("resident_profile_done_button")
+            }
+            if isSelf && profile.hasValidUUID {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L10n.Shell.Common.edit.key) {
+                        showingEditSheet = true
                     }
                     .frame(minHeight: 44)
-                    .accessibilityIdentifier("resident_profile_done_button")
-                }
-                if isSelf && profile.hasValidUUID {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(L10n.Shell.Common.edit.key) {
-                            showingEditSheet = true
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("resident_profile_edit_toolbar_button")
-                    }
-                }
-            }
-            .sheet(isPresented: $showingEditSheet) {
-                ResidentProfileEditorSheet(
-                    initialDraft: ResidentProfileEditDraft(
-                        about: profile.bio ?? "",
-                        firstLifeAbout: profile.firstLifeBio ?? "",
-                        allowPublish: profile.allowPublish
-                    ),
-                    onSave: { draft, completion in
-                        socialChatStore.updateOwnProfile(draft) { outcome in
-                            switch outcome {
-                            case .live:
-                                actionBannerIsError = false
-                                actionBanner = "Profile updated."
-                                completion(nil)
-                            case .unsupported(let reason), .failed(let reason):
-                                completion(reason)
-                            }
-                        }
-                    }
-                )
-            }
-            .sheet(isPresented: $showingSharePicker) {
-                InventorySharePickerSheetView(
-                    recipientId: profile.id,
-                    recipientName: resolvedName
-                ) { message in
-                    actionBannerIsError = false
-                    actionBanner = message
-                }
-            }
-            .onAppear {
-                if profile.hasValidUUID && profile.loadState == .loading {
-                    socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+                    .accessibilityIdentifier("resident_profile_edit_toolbar_button")
                 }
             }
         }
+        .sheet(isPresented: $showingEditSheet) {
+            ResidentProfileEditorSheet(
+                initialDraft: ResidentProfileEditDraft(
+                    about: profile.bio ?? "",
+                    firstLifeAbout: profile.firstLifeBio ?? "",
+                    allowPublish: profile.allowPublish,
+                    imageId: profile.imageId,
+                    firstLifeImageId: profile.firstLifeImageId,
+                    profileUrl: profile.profileUrl ?? ""
+                ),
+                onSave: { draft, completion in
+                    socialChatStore.updateOwnProfile(draft) { outcome in
+                        switch outcome {
+                        case .live:
+                            actionBannerIsError = false
+                            actionBanner = "Profile updated."
+                            completion(nil)
+                        case .unsupported(let reason), .failed(let reason):
+                            completion(reason)
+                        }
+                    }
+                }
+            )
+        }
+        .sheet(item: $selectedPick) { pick in
+            ResidentProfilePickDetailSheet(
+                pick: pick,
+                isSelf: isSelf,
+                onTeleport: {
+                    selectedPick = nil
+                    teleportToLocation(
+                        name: pick.name,
+                        simName: pick.simName,
+                        coords: pick.directoryCoords
+                    )
+                },
+                onShowOnMap: {
+                    selectedPick = nil
+                    showLocationOnMap(
+                        name: pick.name,
+                        simName: pick.simName,
+                        coords: pick.directoryCoords
+                    )
+                }
+            )
+        }
+        .sheet(item: $selectedClassified) { classified in
+            ResidentProfileClassifiedDetailSheet(
+                classified: classified,
+                isSelf: isSelf,
+                onTeleport: {
+                    selectedClassified = nil
+                    teleportToLocation(
+                        name: classified.name,
+                        simName: classified.simName,
+                        coords: classified.directoryCoords
+                    )
+                },
+                onShowOnMap: {
+                    selectedClassified = nil
+                    showLocationOnMap(
+                        name: classified.name,
+                        simName: classified.simName,
+                        coords: classified.directoryCoords
+                    )
+                }
+            )
+        }
+        .sheet(isPresented: $showingSharePicker) {
+            InventorySharePickerSheetView(
+                recipientId: profile.id,
+                recipientName: resolvedName
+            ) { message in
+                actionBannerIsError = false
+                actionBanner = message
+            }
+        }
+        .onAppear {
+            if profile.hasValidUUID && profile.loadState == .loading {
+                socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Screen.profile,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("resident_profile_sheet")
     }
 
@@ -267,7 +321,7 @@ struct ResidentProfileSheet: View {
                     systemImage: isOnline == true ? "checkmark.circle.fill" : "circle"
                 )
                 .linkpointFont(.caption)
-                .foregroundStyle(isOnline == true ? Color.green : Color.secondary)
+                .foregroundStyle(isOnline == true ? theme.extra.ok.color : Color.secondary)
             } else {
                 Text(L10n.Profile.resident.key)
                     .linkpointFont(.caption)
@@ -278,7 +332,7 @@ struct ResidentProfileSheet: View {
                 Text(L10n.Profile.mutedSuffix.key)
                     .linkpointFont(.caption)
                     .fontWeight(.semibold)
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(theme.scheme.error.color)
             } else if let distance = matchingNearby?.distanceMetres ?? profile.distanceMeters {
                 Text(AppLocalization.string("profile.distance_away", locale: locale, placeholders: ["distance": "\(Int(distance.rounded()))"]))
                     .linkpointFont(.caption)
@@ -395,7 +449,8 @@ struct ResidentProfileSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let firstLife = profile.firstLifeBio, !firstLife.isEmpty {
+                let hasFirstLifeBio = !(profile.firstLifeBio ?? "").isEmpty
+                if hasFirstLifeBio || profile.firstLifeImageId != nil {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Profile.firstLife.key)
                             .linkpointFont(.caption)
@@ -410,11 +465,48 @@ struct ResidentProfileSheet: View {
                                 accessibilityDescription: "First life photo for \(resolvedName)"
                             )
                         }
-                        Text(firstLife)
-                            .linkpointFont(.body)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let firstLife = profile.firstLifeBio, !firstLife.isEmpty {
+                            Text(firstLife)
+                                .linkpointFont(.body)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .padding(.vertical, 4)
+                }
+
+                if let rawUrl = profile.profileUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !rawUrl.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.Profile.webProfile.key)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        if let normalized = AgentProfileUpdateCodec.normalizedProfileUrl(rawUrl),
+                           let destination = URL(string: normalized) {
+                            Link(destination: destination) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "globe")
+                                        .foregroundStyle(Color.accentColor)
+                                    Text(normalized)
+                                        .linkpointFont(.subheadline)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                    DirectionalIcon(.externalLink)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .accessibilityLabel(L10n.Profile.openWebProfile.formatted(in: locale, ["url": normalized]))
+                            .accessibilityIdentifier("resident_profile_web_url_link")
+                        } else {
+                            Text(rawUrl)
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("resident_profile_web_url_text")
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
 
             case .pendingBaseVerb:
@@ -432,38 +524,144 @@ struct ResidentProfileSheet: View {
 
     @ViewBuilder
     private var picksSection: some View {
-        if !profile.picks.isEmpty {
+        if !profile.picks.isEmpty || isSelf {
             Section(L10n.Shell.Ui.picks.formatted(in: locale, ["v1": "\(profile.picks.count)"])) {
-                ForEach(profile.picks) { pick in
-                    HStack(alignment: .top, spacing: 12) {
-                        if let snapshotId = pick.snapshotId {
-                            ProfileAssetImageView(
-                                assetId: snapshotId,
-                                size: CGSize(width: 56, height: 56),
-                                cornerRadius: 8,
-                                fallbackInitials: nil,
-                                placeholderSystemImage: "photo",
-                                accessibilityDescription: "Pick image for \(pick.name)"
-                            )
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(pick.name.isEmpty ? "Untitled Pick" : pick.name)
-                                .linkpointFont(.body)
-                                .fontWeight(.semibold)
-                            if !pick.simName.isEmpty {
-                                Text(pick.simName)
+                if profile.picks.isEmpty {
+                    Text(L10n.Profile.noPicks.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(profile.picks) { pick in
+                        Button {
+                            selectedPick = pick
+                        } label: {
+                            HStack(alignment: .center, spacing: 12) {
+                                ProfileAssetImageView(
+                                    assetId: pick.snapshotId,
+                                    size: CGSize(width: 56, height: 56),
+                                    cornerRadius: 8,
+                                    fallbackInitials: nil,
+                                    placeholderSystemImage: "mappin.and.ellipse",
+                                    accessibilityDescription: "Pick image for \(pick.name.isEmpty ? "Untitled Pick" : pick.name)"
+                                )
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(pick.name.isEmpty ? "Untitled Pick" : pick.name)
+                                        .linkpointFont(.body)
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.primary)
+                                    if !pick.simName.isEmpty {
+                                        Text(pick.simName)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    if !pick.description.isEmpty {
+                                        Text(pick.description)
+                                            .linkpointFont(.footnote)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                DirectionalIcon(.chevronForward)
                                     .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.tertiary)
                             }
-                            if !pick.description.isEmpty {
-                                Text(pick.description)
-                                    .linkpointFont(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(3)
-                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(pickRowAccessibilityLabel(pick))
+                        .accessibilityHint(L10n.Profile.pickRowHint.key)
+                        .accessibilityIdentifier("resident_profile_pick_row_\(pick.id.uuidString.lowercased())")
                     }
-                    .padding(.vertical, 2)
+                }
+
+                if isSelf && profile.hasValidUUID {
+                    Button {
+                        actionBannerIsError = false
+                        actionBanner = "Creating or deleting picks requires an upcoming core protocol update."
+                    } label: {
+                        Label(L10n.Profile.addPick.key, systemImage: "plus.circle")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityLabel(L10n.Profile.addPick.key)
+                    .accessibilityIdentifier("resident_profile_add_pick_button")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var classifiedsSection: some View {
+        if !profile.classifieds.isEmpty || isSelf {
+            Section(L10n.Profile.classifiedsCount.formatted(in: locale, ["v1": "\(profile.classifieds.count)"])) {
+                if profile.classifieds.isEmpty {
+                    Text(L10n.Profile.noClassifieds.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(profile.classifieds) { classified in
+                        Button {
+                            selectedClassified = classified
+                        } label: {
+                            HStack(alignment: .center, spacing: 12) {
+                                ProfileAssetImageView(
+                                    assetId: classified.snapshotId,
+                                    size: CGSize(width: 56, height: 56),
+                                    cornerRadius: 8,
+                                    fallbackInitials: nil,
+                                    placeholderSystemImage: "megaphone",
+                                    accessibilityDescription: "Classified image for \(classified.name.isEmpty ? "Untitled Classified" : classified.name)"
+                                )
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(classified.name.isEmpty ? "Untitled Classified" : classified.name)
+                                        .linkpointFont(.body)
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(.primary)
+                                    HStack(spacing: 8) {
+                                        Text("L$\(classified.priceForListing)")
+                                            .linkpointFont(.caption)
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(Color.accentColor)
+                                        if !classified.simName.isEmpty {
+                                            Text(classified.simName)
+                                                .linkpointFont(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    if !classified.description.isEmpty {
+                                        Text(classified.description)
+                                            .linkpointFont(.footnote)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                DirectionalIcon(.chevronForward)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(classifiedRowAccessibilityLabel(classified))
+                        .accessibilityHint(L10n.Profile.classifiedRowHint.key)
+                        .accessibilityIdentifier("resident_profile_classified_row_\(classified.id.uuidString.lowercased())")
+                    }
+                }
+
+                if isSelf && profile.hasValidUUID {
+                    Button {
+                        actionBannerIsError = false
+                        actionBanner = "Creating or deleting classifieds requires an upcoming core protocol update."
+                    } label: {
+                        Label(L10n.Profile.addClassified.key, systemImage: "plus.circle")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityLabel(L10n.Profile.addClassified.key)
+                    .accessibilityIdentifier("resident_profile_add_classified_button")
                 }
             }
         }
@@ -503,6 +701,51 @@ struct ResidentProfileSheet: View {
     }
 
     // MARK: - Helpers
+
+    private func teleportToLocation(
+        name: String,
+        simName: String,
+        coords: MapSearchTeleportPolicy.DirectoryCoords
+    ) {
+        socialChatStore.dismissProfile()
+        dismiss()
+        navigationCoordinator.teleportFromInspector(
+            name: name,
+            simName: simName,
+            coords: coords
+        )
+    }
+
+    private func showLocationOnMap(
+        name: String,
+        simName: String,
+        coords: MapSearchTeleportPolicy.DirectoryCoords
+    ) {
+        navigationCoordinator.focusWorldMap(
+            name: name,
+            simName: simName,
+            coords: coords
+        )
+        socialChatStore.dismissProfile()
+        dismiss()
+        shellCommandRouter.send(.openWorldMap)
+    }
+
+    private func pickRowAccessibilityLabel(_ pick: ResidentProfilePick) -> String {
+        let title = pick.name.isEmpty ? "Untitled Pick" : pick.name
+        if pick.simName.isEmpty {
+            return "Pick: \(title)"
+        }
+        return "Pick: \(title), region \(pick.simName)"
+    }
+
+    private func classifiedRowAccessibilityLabel(_ classified: ResidentProfileClassified) -> String {
+        let title = classified.name.isEmpty ? "Untitled Classified" : classified.name
+        if classified.simName.isEmpty {
+            return "Classified: \(title), L$\(classified.priceForListing)"
+        }
+        return "Classified: \(title), L$\(classified.priceForListing), region \(classified.simName)"
+    }
 
     private func copyResidentUuid() {
         let uuidString = profile.id.uuidString.lowercased()
@@ -586,15 +829,268 @@ private struct ProfileAssetImageView: View {
     }
 }
 
+// MARK: - Pick Detail Sheet
+
+private struct ResidentProfilePickDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+
+    let pick: ResidentProfilePick
+    let isSelf: Bool
+    let onTeleport: () -> Void
+    let onShowOnMap: () -> Void
+
+    private var coords: MapSearchTeleportPolicy.DirectoryCoords {
+        pick.directoryCoords
+    }
+
+    private var canTeleport: Bool {
+        pick.inspectorTeleport != .unavailable
+    }
+
+    private var displayTitle: String {
+        pick.name.isEmpty ? "Untitled Pick" : pick.name
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    Spacer()
+                    ProfileAssetImageView(
+                        assetId: pick.snapshotId,
+                        size: CGSize(width: 240, height: 150),
+                        cornerRadius: 12,
+                        fallbackInitials: nil,
+                        placeholderSystemImage: "mappin.and.ellipse",
+                        accessibilityDescription: "Pick snapshot for \(displayTitle)"
+                    )
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+
+                Text(displayTitle)
+                    .linkpointFont(.title3)
+                    .fontWeight(.bold)
+
+                if !pick.simName.isEmpty {
+                    LabeledContent(L10n.Profile.region.key, value: pick.simName)
+                }
+                if coords.hasPosition {
+                    LabeledContent(
+                        L10n.Profile.coordinates.key,
+                        value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+                    )
+                }
+            }
+
+            if !pick.description.isEmpty {
+                Section(L10n.Parcel.description.key) {
+                    Text(pick.description)
+                        .linkpointFont(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Section(L10n.Profile.locationActions.key) {
+                Button {
+                    onTeleport()
+                } label: {
+                    Label(L10n.Screen.teleport.key, systemImage: "figure.walk")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canTeleport)
+                .accessibilityLabel(L10n.Profile.teleportToA11y.formatted(in: locale, ["title": displayTitle]))
+                .accessibilityIdentifier("pick_detail_teleport_button")
+
+                Button {
+                    onShowOnMap()
+                } label: {
+                    Label(L10n.Profile.showOnMap.key, systemImage: "map")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!coords.hasPosition)
+                .accessibilityLabel(L10n.Profile.showOnWorldMapA11y.formatted(in: locale, ["title": displayTitle]))
+                .accessibilityIdentifier("pick_detail_show_on_map_button")
+            }
+
+            if isSelf {
+                Section {
+                    AccessibleStatusBanner(
+                        "Editing or deleting picks requires an upcoming core protocol update.",
+                        role: .status
+                    )
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.Common.done.key) {
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("pick_detail_done_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Profile.pick,
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("resident_profile_pick_detail_sheet")
+    }
+}
+
+// MARK: - Classified Detail Sheet
+
+private struct ResidentProfileClassifiedDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+
+    let classified: ResidentProfileClassified
+    let isSelf: Bool
+    let onTeleport: () -> Void
+    let onShowOnMap: () -> Void
+
+    private var coords: MapSearchTeleportPolicy.DirectoryCoords {
+        classified.directoryCoords
+    }
+
+    private var canTeleport: Bool {
+        classified.inspectorTeleport != .unavailable
+    }
+
+    private var displayTitle: String {
+        classified.name.isEmpty ? "Untitled Classified" : classified.name
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    Spacer()
+                    ProfileAssetImageView(
+                        assetId: classified.snapshotId,
+                        size: CGSize(width: 240, height: 150),
+                        cornerRadius: 12,
+                        fallbackInitials: nil,
+                        placeholderSystemImage: "megaphone",
+                        accessibilityDescription: "Classified snapshot for \(displayTitle)"
+                    )
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+
+                Text(displayTitle)
+                    .linkpointFont(.title3)
+                    .fontWeight(.bold)
+
+                LabeledContent(L10n.Profile.price.key, value: "L$\(classified.priceForListing)")
+                LabeledContent(L10n.Profile.category.key, value: classified.categoryLabel)
+                LabeledContent(L10n.Profile.maturity.key, value: classified.maturityLabel)
+                if !classified.simName.isEmpty {
+                    LabeledContent(L10n.Profile.region.key, value: classified.simName)
+                }
+                if !classified.parcelName.isEmpty {
+                    LabeledContent(L10n.Screen.parcel.key, value: classified.parcelName)
+                }
+                if coords.hasPosition {
+                    LabeledContent(
+                        L10n.Profile.coordinates.key,
+                        value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+                    )
+                }
+            }
+
+            if !classified.description.isEmpty {
+                Section(L10n.Parcel.description.key) {
+                    Text(classified.description)
+                        .linkpointFont(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Section(L10n.Profile.locationActions.key) {
+                Button {
+                    onTeleport()
+                } label: {
+                    Label(L10n.Screen.teleport.key, systemImage: "figure.walk")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canTeleport)
+                .accessibilityLabel(L10n.Profile.teleportToA11y.formatted(in: locale, ["title": displayTitle]))
+                .accessibilityIdentifier("classified_detail_teleport_button")
+
+                Button {
+                    onShowOnMap()
+                } label: {
+                    Label(L10n.Profile.showOnMap.key, systemImage: "map")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!coords.hasPosition)
+                .accessibilityLabel(L10n.Profile.showOnWorldMapA11y.formatted(in: locale, ["title": displayTitle]))
+                .accessibilityIdentifier("classified_detail_show_on_map_button")
+            }
+
+            if isSelf {
+                Section {
+                    AccessibleStatusBanner(
+                        "Editing or deleting classifieds requires an upcoming core protocol update.",
+                        role: .status
+                    )
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.Common.done.key) {
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("classified_detail_done_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Profile.classified,
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("resident_profile_classified_detail_sheet")
+    }
+}
+
 // MARK: - Self Profile Editor Sheet
 
 private struct ResidentProfileEditorSheet: View {
+    private enum PhotoTarget: String, Identifiable {
+        case secondLife
+        case firstLife
+
+        var id: String { rawValue }
+
+        var pickerTitle: String {
+            switch self {
+            case .secondLife: return "Choose Second Life Photo"
+            case .firstLife: return "Choose First Life Photo"
+            }
+        }
+    }
+
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
 
     @State private var about: String
     @State private var firstLifeAbout: String
     @State private var allowPublish: Bool
+    @State private var imageId: UUID?
+    @State private var firstLifeImageId: UUID?
+    @State private var profileUrl: String
+    @State private var activePhotoPicker: PhotoTarget?
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -607,83 +1103,190 @@ private struct ResidentProfileEditorSheet: View {
         _about = State(initialValue: initialDraft.about)
         _firstLifeAbout = State(initialValue: initialDraft.firstLifeAbout)
         _allowPublish = State(initialValue: initialDraft.allowPublish)
+        _imageId = State(initialValue: initialDraft.imageId)
+        _firstLifeImageId = State(initialValue: initialDraft.firstLifeImageId)
+        _profileUrl = State(initialValue: initialDraft.profileUrl)
         self.onSave = onSave
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if let errorMessage {
-                    Section {
-                        AccessibleStatusBanner(errorMessage, role: .error)
-                    }
-                }
-
-                Section(L10n.Shell.Ui.aboutSecondLife.key) {
-                    AccessibleLabeledTextField(
-                        "About (Second Life)",
-                        text: $about,
-                        prompt: "Tell other residents about yourself",
-                        axis: .vertical,
-                        accessibilityIdentifier: "profile_editor_about_field"
-                    )
-                    .lineLimit(4 ... 10)
-                }
-
-                Section(L10n.Shell.Ui.firstLifeNotes.key) {
-                    AccessibleLabeledTextField(
-                        "First Life Notes",
-                        text: $firstLifeAbout,
-                        prompt: "Optional first-life notes",
-                        axis: .vertical,
-                        accessibilityIdentifier: "profile_editor_first_life_field"
-                    )
-                    .lineLimit(3 ... 8)
-                }
-
-                Section(L10n.Shell.Ui.visibility.key) {
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Ui.showInSearch.localized(in: locale),
-                        isOn: $allowPublish,
-                        summary: "Allow other residents to find your profile in grid search."
-                    )
-                    .accessibilityIdentifier("profile_editor_publish_toggle")
+        Form {
+            if let errorMessage {
+                Section {
+                    AccessibleStatusBanner(errorMessage, role: .error)
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Ui.editProfile.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .frame(minHeight: 44)
-                        .disabled(isSaving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "Saving…" : "Save") {
-                        isSaving = true
-                        errorMessage = nil
-                        let draft = ResidentProfileEditDraft(
-                            about: about,
-                            firstLifeAbout: firstLifeAbout,
-                            allowPublish: allowPublish
-                        )
-                        onSave(draft) { error in
-                            isSaving = false
-                            if let error {
-                                errorMessage = error
-                            } else {
-                                dismiss()
-                            }
-                        }
-                    }
+
+            Section(L10n.Profile.photos.key) {
+                photoEditorRow(
+                    title: "Second Life Photo",
+                    assetId: imageId,
+                    chooseIdentifier: "profile_editor_choose_sl_photo_button",
+                    clearIdentifier: "profile_editor_clear_sl_photo_button",
+                    onChoose: { activePhotoPicker = .secondLife },
+                    onClear: { imageId = nil }
+                )
+
+                photoEditorRow(
+                    title: "First Life Photo",
+                    assetId: firstLifeImageId,
+                    chooseIdentifier: "profile_editor_choose_fl_photo_button",
+                    clearIdentifier: "profile_editor_clear_fl_photo_button",
+                    onChoose: { activePhotoPicker = .firstLife },
+                    onClear: { firstLifeImageId = nil }
+                )
+            }
+
+            Section(L10n.Shell.Ui.aboutSecondLife.key) {
+                AccessibleLabeledTextField(
+                    "About (Second Life)",
+                    text: $about,
+                    prompt: "Tell other residents about yourself",
+                    axis: .vertical,
+                    accessibilityIdentifier: "profile_editor_about_field"
+                )
+                .lineLimit(4 ... 10)
+            }
+
+            Section(L10n.Shell.Ui.firstLifeNotes.key) {
+                AccessibleLabeledTextField(
+                    "First Life Notes",
+                    text: $firstLifeAbout,
+                    prompt: "Optional first-life notes",
+                    axis: .vertical,
+                    accessibilityIdentifier: "profile_editor_first_life_field"
+                )
+                .lineLimit(3 ... 8)
+            }
+
+            Section(L10n.Profile.webProfile.key) {
+                AccessibleLabeledTextField(
+                    "Profile Web URL",
+                    text: $profileUrl,
+                    prompt: "https://example.com",
+                    accessibilityIdentifier: "profile_editor_web_url_field"
+                )
+                #if canImport(UIKit)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+            }
+
+            Section(L10n.Shell.Ui.visibility.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Ui.showInSearch.localized(in: locale),
+                    isOn: $allowPublish,
+                    summary: "Allow other residents to find your profile in grid search."
+                )
+                .accessibilityIdentifier("profile_editor_publish_toggle")
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
                     .frame(minHeight: 44)
                     .disabled(isSaving)
-                    .accessibilityIdentifier("profile_editor_save_button")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isSaving ? "Saving…" : "Save") {
+                    if let urlError = AgentProfileUpdateCodec.validateProfileUrl(profileUrl) {
+                        errorMessage = urlError
+                        return
+                    }
+                    isSaving = true
+                    errorMessage = nil
+                    let draft = ResidentProfileEditDraft(
+                        about: about,
+                        firstLifeAbout: firstLifeAbout,
+                        allowPublish: allowPublish,
+                        imageId: imageId,
+                        firstLifeImageId: firstLifeImageId,
+                        profileUrl: AgentProfileUpdateCodec.normalizedProfileUrl(profileUrl) ?? ""
+                    )
+                    onSave(draft) { error in
+                        isSaving = false
+                        if let error {
+                            errorMessage = error
+                        } else {
+                            dismiss()
+                        }
+                    }
+                }
+                .frame(minHeight: 44)
+                .disabled(isSaving)
+                .accessibilityIdentifier("profile_editor_save_button")
+            }
+        }
+        .sheet(item: $activePhotoPicker) { target in
+            InventoryAssetPickerSheetView(
+                assetType: InventoryAssetPickerLogic.assetTexture,
+                title: target.pickerTitle,
+                onSelect: { assetId, _ in
+                    switch target {
+                    case .secondLife:
+                        imageId = assetId
+                    case .firstLife:
+                        firstLifeImageId = assetId
+                    }
+                    activePhotoPicker = nil
+                },
+                onDismiss: {
+                    activePhotoPicker = nil
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.editProfile,
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("resident_profile_editor_sheet")
+    }
+
+    @ViewBuilder
+    private func photoEditorRow(
+        title: String,
+        assetId: UUID?,
+        chooseIdentifier: String,
+        clearIdentifier: String,
+        onChoose: @escaping () -> Void,
+        onClear: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 12) {
+            ProfileAssetImageView(
+                assetId: assetId,
+                size: CGSize(width: 56, height: 56),
+                cornerRadius: 10,
+                fallbackInitials: nil,
+                placeholderSystemImage: "photo",
+                accessibilityDescription: title
+            )
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                HStack(spacing: 8) {
+                    Button(L10n.Profile.chooseTexture.key, action: onChoose)
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .disabled(isSaving)
+                        .accessibilityLabel(L10n.Profile.chooseTextureFor.formatted(in: locale, ["title": title]))
+                        .accessibilityIdentifier(chooseIdentifier)
+
+                    if assetId != nil {
+                        Button(L10n.Common.clear.key, role: .destructive, action: onClear)
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .disabled(isSaving)
+                            .accessibilityLabel(L10n.Profile.clearPhoto.formatted(in: locale, ["title": title]))
+                            .accessibilityIdentifier(clearIdentifier)
+                    }
                 }
             }
         }
-        .accessibilityIdentifier("resident_profile_editor_sheet")
+        .padding(.vertical, 2)
     }
 }

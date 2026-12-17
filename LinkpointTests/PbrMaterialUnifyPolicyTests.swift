@@ -274,4 +274,40 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
             XCTFail("expected includeTooDeep, got \(result)")
         }
     }
+
+    func testVariantWarmupMasksSyncWaterFogAndPcss() {
+        typealias Warmup = MaterialVariantWarmupPolicy
+        // Water warms the fog variant, never the unlit base.
+        XCTAssertEqual(Warmup.variantMask(for: "water"), Warmup.fog)
+        XCTAssertEqual(Warmup.variantMask(for: "underwater"), 0)
+        XCTAssertEqual(Warmup.variantMask(for: "sky", ssrEnabled: true,
+                                          vsmEnabled: true), 0)
+        // Lit skinned scene materials take SSR+VSM only when active.
+        for name in ["prim_lit", "prim_lit_mask", "prim_lit_blend"] {
+            XCTAssertEqual(Warmup.variantMask(for: name),
+                           Warmup.skinnedSceneVariantMask)
+            XCTAssertEqual(
+                Warmup.variantMask(for: name, ssrEnabled: true, vsmEnabled: true),
+                Warmup.skinnedSceneVariantMask | Warmup.ssr | Warmup.vsm)
+        }
+        // The 2-pass blend never takes VSM, even under PCSS.
+        XCTAssertEqual(
+            Warmup.variantMask(for: "prim_lit_blend_2pass",
+                               ssrEnabled: true, vsmEnabled: true),
+            Warmup.skinnedSceneVariantMask | Warmup.ssr)
+        // Unskinned scene + unknown names share the scene mask.
+        for name in ["terrain", "prim_mirror", "something_new"] {
+            XCTAssertEqual(
+                Warmup.variantMask(for: name, vsmEnabled: true),
+                Warmup.sceneVariantMask | Warmup.vsm)
+        }
+        // Unlit prims: fog + skinning, SSR/VSM ignored.
+        XCTAssertEqual(
+            Warmup.variantMask(for: "prim_blend", ssrEnabled: true, vsmEnabled: true),
+            Warmup.fog | Warmup.skinning)
+        // STE / motion-vector bits are never warmed.
+        XCTAssertEqual(
+            Warmup.variantMask(for: "prim_lit", ssrEnabled: true, vsmEnabled: true)
+                & 0x180, 0)
+    }
 }

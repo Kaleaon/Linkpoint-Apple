@@ -70,6 +70,7 @@ enum BuyLindenPlacement: Equatable {
     case objectBuyLateFeedback
     case paymentEntry
     case paymentConfirm
+    case buyLandShortfall
 
     var accessibilityIdentifier: String {
         switch self {
@@ -81,6 +82,8 @@ enum BuyLindenPlacement: Equatable {
             return "payment_entry_buy_l_button"
         case .paymentConfirm:
             return "payment_confirm_buy_l_button"
+        case .buyLandShortfall:
+            return "buy_land_buy_l_button"
         }
     }
 }
@@ -114,7 +117,7 @@ struct BuyLindenReturnPlan: Equatable {
 
 enum BuyLindenShortfallPolicy {
     static let label = "Buy L$"
-    static let symbolName = "arrow.up.right.square"
+    static let symbolName = DirectionalSymbol.externalLink.systemName
     static let minTouchHeight: Double = 44
     static let accessibilityHint =
         "Opens your grid's Buy L$ page in the browser"
@@ -216,6 +219,20 @@ enum BuyLindenShortfallPolicy {
         }
     }
 
+    /// Buy-land offer: shown when a verified balance is below the
+    /// parcel sale price and the active grid provides a valid HTTPS
+    /// currency URL.
+    static func buyLandOffer(
+        price: Int,
+        balance: Int?,
+        rawBuyCurrencyURL: String?
+    ) -> BuyLindenOffer? {
+        guard shortfall(price: price, balance: balance) != nil,
+              let url = validatedURL(raw: rawBuyCurrencyURL)
+        else { return nil }
+        return offer(url: url, placement: .buyLandShortfall)
+    }
+
     /// L$ still needed, or nil when unknown/covered.
     static func shortfall(price: Int, balance: Int?) -> Int? {
         guard price > 0, let balance, balance < price
@@ -312,12 +329,16 @@ enum BuyLindenShortfallPolicy {
 
         var body: some View {
             Button(action: onTap) {
-                Label(offer.label, systemImage: offer.symbolName)
-                    .linkpointFont(.subheadline, weight: .semibold)
-                    .frame(
-                        maxWidth: .infinity,
-                        minHeight: CGFloat(offer.minTouchHeight)
-                    )
+                Label {
+                    Text(offer.label)
+                } icon: {
+                    DirectionalIcon(.externalLink)
+                }
+                .linkpointFont(.subheadline, weight: .semibold)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: CGFloat(offer.minTouchHeight)
+                )
             }
             .buttonStyle(.bordered)
             .disabled(isDisabled)

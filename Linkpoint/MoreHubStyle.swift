@@ -1014,10 +1014,10 @@ struct MoreSectionTitleView: View {
                 .fill(theme.scheme.primary.color)
                 .frame(width: 3, height: 14)
         case .chevronText:
-            Text(">")
+            DirectionalIcon(.chevronForward)
                 .linkpointFont(14, weight: .semibold)
-                .tracking(theme.layout.headerLetterSpacing)
                 .foregroundStyle(theme.scheme.primary.color)
+                .accessibilityHidden(true)
         case .none:
             EmptyView()
         }
@@ -1163,6 +1163,14 @@ enum MoreHubSearch {
             sectionTitle: "Controls, Voice & Privacy",
             systemImage: "faceid",
             keywords: ["biometric", "face id", "touch id", "passcode", "payment", "confirm", "security", "linden"]
+        ),
+        SettingsSearchItem(
+            destinationId: "spendGuardrails",
+            title: "Spend guardrails",
+            subtitle: "Daily L$ cap, single-payment limit & alerts",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "shield.lefthalf.filled",
+            keywords: ["spend", "guardrails", "limit", "cap", "daily", "linden", "payment", "budget", "duplicate"]
         ),
         SettingsSearchItem(
             destinationId: "messageRules",
@@ -1330,6 +1338,7 @@ struct MoreHubView: View {
     let onOpenProfile: () -> Void
     let onOpenScreen: (MoreScreen) -> Void
     var onOpenSettingsDestination: ((String) -> Void)?
+    var onOpenMcpAgent: (() -> Void)?
 
     @State private var searchQuery: String = ""
 
@@ -1368,6 +1377,9 @@ struct MoreHubView: View {
                 }
                 ForEach(filteredSections, id: \.section) { entry in
                     sectionBlock(entry.section, items: entry.items)
+                }
+                if !isSearching, let onOpenMcpAgent {
+                    mcpAgentCard(onOpenMcpAgent)
                 }
                 if !filteredSettingsMatches.isEmpty {
                     settingsMatchesSection(filteredSettingsMatches)
@@ -1471,7 +1483,7 @@ struct MoreHubView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                DirectionalIcon(.chevronForward)
                     .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(
                         MoreHubStyle.profileChevronTintIsPrimary(chrome)
@@ -1492,6 +1504,46 @@ struct MoreHubView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: radius))
         .accessibilityIdentifier("more_item_my_profile")
+    }
+
+    private func mcpAgentCard(_ action: @escaping () -> Void) -> some View {
+        let layout = theme.layout
+        let chrome = layout.navChrome
+        let radius = MoreHubStyle.tileCornerRadius(layout)
+        return Button(action: action) {
+            HStack(spacing: MoreHubStyle.rowContentSpacing) {
+                Image(systemName: "cpu")
+                    .linkpointFont(MoreHubStyle.tileIconSize)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("MCP Agent")
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(theme.scheme.onSurface.color)
+                    Text("Local loopback server & encrypted WSS relay")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                }
+                Spacer()
+                DirectionalIcon(.chevronForward)
+                    .linkpointFont(MoreHubStyle.chevronSize)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+            }
+            .padding(.horizontal, MoreHubStyle.rowPaddingH)
+            .padding(.vertical, 12)
+            .frame(minHeight: 48)
+            .background(
+                MoreHubStyle.sectionSurface(chrome).color(theme.scheme),
+                in: RoundedRectangle(cornerRadius: radius)
+            )
+            .overlay {
+                borderOverlay(layout: layout, radius: radius)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: radius))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("more_item_mcp_agent")
     }
 
     private func avatarBox(_ chrome: NavChrome) -> some View {
@@ -1644,7 +1696,7 @@ struct MoreHubView: View {
                     }
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                DirectionalIcon(.chevronForward)
                     .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color
                         .opacity(MoreHubStyle.rowChevronAlpha))
@@ -1713,7 +1765,7 @@ struct MoreHubView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
+                DirectionalIcon(.chevronForward)
                     .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color
                         .opacity(MoreHubStyle.rowChevronAlpha))

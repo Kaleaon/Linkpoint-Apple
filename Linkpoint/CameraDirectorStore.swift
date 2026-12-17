@@ -147,6 +147,7 @@ final class CameraDirectorStore {
     private(set) var cameraBookmarks: [CameraBookmark] = []
     private(set) var cinematicLookState = CinematicLookState()
     private(set) var resolvedCinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
+    private(set) var studioLightState = StudioLightState()
 
     // MARK: - Director Track & Playback State (U-66)
 
@@ -718,6 +719,14 @@ final class CameraDirectorStore {
     func updateCinematicLook(_ state: CinematicLookState) {
         cinematicLookState = state
         resolvedCinematicLook = state.resolve()
+    }
+
+    func updateStudioLight(_ state: StudioLightState) {
+        studioLightState = state
+    }
+
+    func resetStudioLight() {
+        studioLightState = StudioLightState()
     }
 
     func sampleAnimationRotation(keys: [AnimRotKey], at t: Float) -> CameraQuat? {

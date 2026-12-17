@@ -615,7 +615,7 @@ struct RadarScopeOverlayView: View {
         if showMapBackdrop {
             context.fill(
                 Path(rect),
-                with: .color(Color.black.opacity(RadarScopeStyle.backdropDimAlpha(for: chrome)))
+                with: .color(scheme.scrim.color.opacity(RadarScopeStyle.backdropDimAlpha(for: chrome)))
             )
         }
 

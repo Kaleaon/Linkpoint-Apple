@@ -141,36 +141,29 @@ struct ChatLogHistoryView: View {
     }()
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                logContent
-            } else {
-                NavigationStack {
-                    logContent
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(L10n.Common.close.key) { dismiss() }
-                            }
-                        }
-                }
+        logContent
+            .linkpointSheetChrome(
+                title: L10n.Shell.Ui.chatImLogs,
+                dismissLabel: L10n.Common.close,
+                dismissPlacement: .cancellationAction,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
+            .accessibilityIdentifier("chat_log_history_sheet")
+            .onChange(of: searchQuery) { _, _ in
+                recomputeFiltered()
             }
-        }
-        .accessibilityIdentifier("chat_log_history_sheet")
-        .onChange(of: searchQuery) { _, _ in
-            recomputeFiltered()
-        }
-        .onChange(of: selectedChannel) { _, _ in
-            recomputeFiltered()
-        }
-        .task {
-            loading = true
-            let loaded = await socialChatStore.loadChatLogs()
-            guard !Task.isCancelled else { return }
-            allRecords = loaded
-            recomputeChannels()
-            recomputeFiltered()
-            loading = false
-        }
+            .onChange(of: selectedChannel) { _, _ in
+                recomputeFiltered()
+            }
+            .task {
+                loading = true
+                let loaded = await socialChatStore.loadChatLogs()
+                guard !Task.isCancelled else { return }
+                allRecords = loaded
+                recomputeChannels()
+                recomputeFiltered()
+                loading = false
+            }
     }
 
     private var logContent: some View {
@@ -216,7 +209,7 @@ struct ChatLogHistoryView: View {
                     allRecords = []
                     recomputeChannels()
                     recomputeFiltered()
-                    statusMessage = "Cleared saved logs."
+                    statusMessage = L10n.Shell.Typed.Status.chatLogsCleared.localized(in: locale)
                     clearing = false
                 }
             }
@@ -233,9 +226,9 @@ struct ChatLogHistoryView: View {
             pendingExportDocument = nil
             switch result {
             case .success:
-                statusMessage = "Saved \(cachedFilteredChronological.count) log lines."
+                statusMessage = L10n.Shell.Typed.Status.chatLogsSavedCount.formatted(in: locale, ["count": "\(cachedFilteredChronological.count)"])
             case .failure(let error):
-                statusMessage = "Export failed: \(error.localizedDescription)"
+                statusMessage = L10n.Shell.Typed.Status.chatLogsExportFailed.formatted(in: locale, ["error": error.localizedDescription])
             }
         }
         .onChange(of: showingSaveExporter) { _, isPresented in
@@ -380,6 +373,7 @@ struct ChatLogHistoryView: View {
                 .accessibilityLabel("\(entry.senderName), \(entry.channelLabel): \(entry.message)")
             }
             .listStyle(.plain)
+            .linkpointFormSurface()
         }
     }
 }

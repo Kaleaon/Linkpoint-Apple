@@ -196,26 +196,26 @@ struct TeleportProgressView: View {
     // (Appetize 49783648043, df17c43f); each section below is
     // type-checked independently. Rendering is unchanged.
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    headerSection
-                    progressSection
-                    milestonesSection
-                    destinationSection
-                    statusSection
-                    elapsedSection
-                    debugSection
-                    notConnectedSection
-                }
-                .padding()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                headerSection
+                progressSection
+                milestonesSection
+                destinationSection
+                statusSection
+                elapsedSection
+                debugSection
+                notConnectedSection
             }
-            .safeAreaInset(edge: .bottom) {
-                actionsBar
-            }
-            .navigationTitle(L10n.Screen.teleport.key)
-            .navigationBarTitleDisplayMode(.inline)
+            .padding()
         }
+        .safeAreaInset(edge: .bottom) {
+            actionsBar
+        }
+        .linkpointSheetChrome(
+            title: L10n.Screen.teleport,
+            showsDismissButton: false
+        )
     }
 
     @ViewBuilder
@@ -552,6 +552,7 @@ struct TeleportProgressOverlayModifier: ViewModifier {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
+    @Environment(\.linkpointTheme) private var theme
 
     private var isConnected: Bool {
         if case .connected = lifecycleStore.state { return true }
@@ -562,7 +563,7 @@ struct TeleportProgressOverlayModifier: ViewModifier {
         ZStack {
             content
             if let recoverySheet = teleportStore.teleportRecovery.sheet {
-                Color.black.opacity(0.45)
+                theme.scheme.scrim.color.opacity(0.45)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                 TeleportRecoveryView(
@@ -583,7 +584,7 @@ struct TeleportProgressOverlayModifier: ViewModifier {
                 .padding()
                 .zIndex(101)
             } else if let teleportSession = navigation.teleportSession {
-                Color.black.opacity(0.45)
+                theme.scheme.scrim.color.opacity(0.45)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
                 TeleportProgressView(

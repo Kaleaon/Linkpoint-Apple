@@ -478,3 +478,59 @@ extension PbrMaterialUnifyPolicy {
         return name.isEmpty ? nil : name
     }
 }
+
+/// Filament variant warmup masks (mirror cycle 721, G-715-1):
+/// iOS translation of Android 7afd2dcc "sync shader warmup
+/// masks for water fog and PCSS". Bit values are Filament's
+/// UserVariantFilterBit (bundled MaterialEnums.h): the mask
+/// names the variant the renderer host must warm so the first
+/// visible frame does not compile it on the spot. Two sync
+/// fixes ride here: `water` warms the fog variant (it sat in
+/// the unlit base group, so its fog specialization compiled
+/// late), and lit scene materials gain the VSM bit only while
+/// PCSS shadows are active — except prim_lit_blend_2pass,
+/// which never takes VSM. Unlit groups ignore SSR/VSM.
+/// Pure policy: the Metal renderer host consumption (and
+/// verifying each bundled .mat fog declaration against this
+/// table) stays with the G-693-1 renderer host chunk.
+enum MaterialVariantWarmupPolicy {
+    static let directionalLighting: UInt32 = 0x01
+    static let dynamicLighting: UInt32 = 0x02
+    static let shadowReceiver: UInt32 = 0x04
+    static let skinning: UInt32 = 0x08
+    static let fog: UInt32 = 0x10
+    static let vsm: UInt32 = 0x20
+    static let ssr: UInt32 = 0x40
+
+    static let sceneVariantMask: UInt32 =
+        directionalLighting | dynamicLighting | shadowReceiver | fog
+    static let skinnedSceneVariantMask: UInt32 = sceneVariantMask | skinning
+    static let unlitBaseVariantMask: UInt32 = 0
+    static let unlitFogVariantMask: UInt32 = fog
+    static let unlitSkinnedVariantMask: UInt32 = fog | skinning
+
+    static func variantMask(
+        for name: String, ssrEnabled: Bool = false, vsmEnabled: Bool = false
+    ) -> UInt32 {
+        let ssrBit: UInt32 = ssrEnabled ? ssr : 0
+        let vsmBit: UInt32 = vsmEnabled ? vsm : 0
+        switch name {
+        case "prim_lit", "prim_lit_mask", "prim_lit_blend":
+            return skinnedSceneVariantMask | ssrBit | vsmBit
+        case "prim_lit_blend_2pass":
+            return skinnedSceneVariantMask | ssrBit
+        case "terrain", "prim_mirror":
+            return sceneVariantMask | ssrBit | vsmBit
+        case "prim", "prim_mask", "prim_blend", "prim_blend_2pass":
+            return unlitSkinnedVariantMask
+        case "sky", "clouds", "stars", "aurora_sky", "god_rays",
+             "underwater", "probe_ggx_prefilter":
+            return unlitBaseVariantMask
+        case "water", "weather_precip", "beacon", "particle",
+             "particle_add", "flat":
+            return unlitFogVariantMask
+        default:
+            return sceneVariantMask | ssrBit | vsmBit
+        }
+    }
+}

@@ -53,15 +53,14 @@ struct ClientAoSettingsView: View {
     @State private var newAnimName: String = ""
     @State private var newAnimAssetId: String = ""
     @State private var stopAnimationsStatusMessage: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Ui.animationOverrider,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var content: some View {
@@ -116,12 +115,21 @@ struct ClientAoSettingsView: View {
                         .disabled(newSetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .help(L10n.Shell.Ui.createASetWithThisName.key)
                     if store.profile.sets.count > 1 {
-                        Button(L10n.Shell.Ao.deleteSet.key) {
-                            store.deleteSet(id: activeSet.id)
-                            adapter.reevaluate(profile: store.profile)
+                        Button(L10n.Shell.Ao.deleteSet.key, role: .destructive) {
+                            let targetId = activeSet.id
+                            let targetName = activeSet.name
+                            pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                                .deleteAoSet,
+                                name: targetName,
+                                cancelLabel: L10n.Common.cancel.localized(in: locale)
+                            ) {
+                                store.deleteSet(id: targetId)
+                                adapter.reevaluate(profile: store.profile)
+                            }
                         }
                         .frame(minHeight: 48)
                         .help(L10n.Shell.Ui.deleteTheActiveSetTheLast.key)
+                        .accessibilityIdentifier("ao_delete_set_button")
                     }
                 }
             }
@@ -271,22 +279,27 @@ struct ClientAoSettingsView: View {
             }
 
             Section {
-                Button(L10n.Shell.Ao.resetToViewerDefaults.key) {
-                    store.resetToViewerDefaults()
-                    adapter.reevaluate(profile: store.profile)
+                Button(L10n.Shell.Ao.resetToViewerDefaults.key, role: .destructive) {
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                        .resetAoDefaults,
+                        cancelLabel: L10n.Common.cancel.localized(in: locale)
+                    ) {
+                        store.resetToViewerDefaults()
+                        adapter.reevaluate(profile: store.profile)
+                    }
                 }
                 .frame(minHeight: 48)
                 .help(L10n.Shell.Ui.turnTheAoOffAndRestore.key)
+                .accessibilityIdentifier("ao_reset_defaults_button")
             } footer: {
                 Text(L10n.Shell.Ao.thisIsTheD261Client.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(L10n.Shell.Ui.animationOverrider.key)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The live subtitle, mirroring the trunk drawer's

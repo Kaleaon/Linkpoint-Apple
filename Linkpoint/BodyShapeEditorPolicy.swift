@@ -299,4 +299,57 @@ enum BodyShapeEditorPolicy {
     static func viewerAssetQuery(assetId: String) -> String {
         "bodypart_id=\(assetId)"
     }
+
+    // MARK: Sheet close guard + bounded sync indicator
+    // (mirror cycle 719; Android ffd685ee)
+
+    /// Android's sheet close guard reads live sync/dirty state
+    /// at tap time and refuses to close while a sync is active.
+    /// SwiftUI state is already live at tap time here, but the
+    /// iOS sheet had no sync-active block at all: Done and
+    /// swipe-dismiss could leave mid-upload/bake.
+    enum ShapeStudioCloseDecision: Equatable {
+        case blockedBySync
+        case promptDiscard
+        case close
+    }
+
+    static func closeDecision(
+        syncActive: Bool, hasUnsavedChanges: Bool
+    ) -> ShapeStudioCloseDecision {
+        if syncActive { return .blockedBySync }
+        return hasUnsavedChanges ? .promptDiscard : .close
+    }
+
+    /// Swipe-dismiss follows the same guard as Done.
+    static func interactiveDismissDisabled(
+        syncActive: Bool, hasUnsavedChanges: Bool
+    ) -> Bool {
+        syncActive || hasUnsavedChanges
+    }
+
+    /// Android bounds its loader beside the interactive slider
+    /// list to a single <4.5 s cycle (WCAG 2.2 SC 2.2.2) and
+    /// settles in a static frame. The iOS banner's system
+    /// spinner ran unbounded beside the same sliders; it now
+    /// settles to a static glyph after this bound, and
+    /// immediately under Reduce Motion. The status text and
+    /// polite announcement are unchanged either way.
+    static let boundedSyncIndicatorSeconds: Double = 4.5
+
+    enum SyncIndicatorPhase: Equatable {
+        case hidden
+        case spinning
+        case settled
+    }
+
+    static func syncIndicatorPhase(
+        syncActive: Bool, elapsedSeconds: Double, reduceMotion: Bool
+    ) -> SyncIndicatorPhase {
+        guard syncActive else { return .hidden }
+        if reduceMotion { return .settled }
+        let elapsed = elapsedSeconds.isNaN ? 0 : elapsedSeconds
+        return elapsed >= boundedSyncIndicatorSeconds
+            ? .settled : .spinning
+    }
 }

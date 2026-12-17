@@ -60,11 +60,19 @@ struct MacroConsoleView: View {
         Group {
             if embeddedInNavigationStack {
                 consoleContent
+                    .linkpointSheetChrome(
+                        title: L10n.Shell.Macro.consoleTitle,
+                        embeddedInNavigationStack: true,
+                        showsDismissButton: false
+                    )
             } else {
-                NavigationStack {
-                    consoleContent
-                }
-                .presentationDetents([.medium, .large])
+                consoleContent
+                    .linkpointSheetChrome(
+                        title: L10n.Shell.Macro.consoleTitle,
+                        embeddedInNavigationStack: false,
+                        showsDismissButton: false
+                    )
+                    .presentationDetents([.medium, .large])
             }
         }
         .onAppear {

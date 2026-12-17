@@ -12,6 +12,10 @@ import SwiftUI
 // MARK: - Shared SSA Appearance Sync Status Banner
 
 struct SsaAppearanceSyncBannerView: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var indicatorSettled: Bool = false
+
     let state: SsaAppearanceSyncState
     let onRetry: () -> Void
     let onSaveAsNew: () -> Void
@@ -39,21 +43,43 @@ struct SsaAppearanceSyncBannerView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ssa_sync_status_banner")
         .linkpointPoliteStatus(statusMessage)
+        .task(id: state.isActive) {
+            indicatorSettled = false
+            guard state.isActive, !reduceMotion else { return }
+            try? await Task.sleep(
+                for: .seconds(
+                    BodyShapeEditorPolicy.boundedSyncIndicatorSeconds))
+            if !Task.isCancelled {
+                indicatorSettled = true
+            }
+        }
     }
 
     @ViewBuilder
     private var statusIcon: some View {
         switch state {
         case .uploading, .baking:
-            ProgressView()
-                .accessibilityHidden(true)
+            // Bounded beside the interactive slider list: spin
+            // for one short cycle, then settle static (at once
+            // under Reduce Motion); text carries the status.
+            if BodyShapeEditorPolicy.syncIndicatorPhase(
+                syncActive: state.isActive,
+                elapsedSeconds: indicatorSettled ? .infinity : 0,
+                reduceMotion: reduceMotion
+            ) == .settled {
+                Image(systemName: "hourglass")
+                    .accessibilityHidden(true)
+            } else {
+                ProgressView()
+                    .accessibilityHidden(true)
+            }
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Color.green)
+                .foregroundStyle(theme.extra.ok.color)
                 .accessibilityHidden(true)
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(theme.extra.warn.color)
                 .accessibilityHidden(true)
         case .idle:
             EmptyView()
@@ -118,6 +144,7 @@ struct ShapeStudioSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
 
     let initialOpenSaveAs: Bool
@@ -135,6 +162,8 @@ struct ShapeStudioSheet: View {
     @State private var saveAsNameDraft: String = ""
     @State private var saveAsDescriptionDraft: String = ""
     @State private var saveSwitchGuard = WearableSaveSwitchGuard()
+    @State private var editHistory = EditHistoryStack<[UInt8]>()
+    @State private var isRestoringHistory: Bool = false
 
     private let sliders: [ShapeSliderSpec] = ShapeSliderCatalog.canonicalSliders
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
@@ -160,14 +189,6 @@ struct ShapeStudioSheet: View {
 
     private var wornShapeName: String? {
         commerceInventoryStore.wornShapeInventoryItem()?.name ?? wornShape?.name
-    }
-
-    private var canonicalVisualParams: [UInt8] {
-        WearableCodecPolicy.ensureStandardParamArray(visualParams)
-    }
-
-    private var estimatedAvatarSize: AppearanceAvatarSize {
-        AppearanceWire148Policy.estimateAvatarSize(visualParams: canonicalVisualParams)
     }
 
     private var canModifyWornShape: Bool {
@@ -209,129 +230,158 @@ struct ShapeStudioSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                categoryChipBar
-                Divider()
-                sliderListContent
-                Divider()
-                bottomActionBar
-            }
-            .linkpointScreenSurface()
-            .navigationTitle(wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.Shell.Common.done.key) {
-                        requestClose()
-                    }
-                    .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
-                           minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                    .accessibilityLabel(L10n.Shell.ShapeStudio.closeShapeStudioA11y.key)
-                    .accessibilityIdentifier("shape_studio_done_button")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.Shell.ShapeStudio.reset.key) {
-                        requestResetToNeutral()
-                    }
-                    .disabled(syncState.isActive || saveSwitchGuard.isSaving)
-                    .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
-                           minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                    .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
-                    .accessibilityIdentifier("shape_studio_reset_button")
-                }
-            }
-            .task {
-                await loadWornShapeAsset()
-                if initialOpenSaveAs {
-                    openSaveAsPrompt()
-                }
-            }
-            .onDisappear {
-                commerceInventoryStore.clearLiveShapePreview()
-            }
-            .onChange(of: syncState) { _, newState in
-                var guardState = saveSwitchGuard
-                guardState.setSyncActive(newState.isActive)
-                saveSwitchGuard = guardState
-            }
-            .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .background {
-                    pendingLeaveAction = BodyShapeEditorPolicy.pendingLeaveOutcome(
-                        pending: pendingLeaveAction,
-                        saveSucceeded: false
-                    )
-                    showingUnsavedPrompt = false
-                }
-            }
-            .confirmationDialog(
-                L10n.Shell.ShapeStudio.unsavedChangesTitle.key,
-                isPresented: $showingUnsavedPrompt,
-                titleVisibility: .visible
-            ) {
-                if canSaveInPlace {
-                    Button(L10n.Shell.ShapeStudio.saveAndContinue.key) {
-                        Task { await saveInPlaceAndResolvePendingLeave() }
-                    }
-                }
-                Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
-                    applyPendingLeaveAction()
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {
-                    pendingLeaveAction = nil
-                }
-            } message: {
-                Text(L10n.Shell.ShapeStudio.unsavedChangesMessage.key)
-            }
-            .sheet(isPresented: $showingSaveAsAlert) {
-                saveShapeAsSheet
-            }
-            .interactiveDismissDisabled(hasUnsavedChanges)
-            .accessibilityIdentifier("shape_studio_sheet")
+        VStack(spacing: 0) {
+            categoryChipBar
+            Divider()
+            sliderListContent
+            Divider()
+            bottomActionBar
         }
+        .linkpointScreenSurface()
+        .navigationTitle(wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(L10n.Shell.Common.done.key) {
+                    requestClose()
+                }
+                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                .accessibilityLabel(L10n.Shell.ShapeStudio.closeShapeStudioA11y.key)
+                .accessibilityIdentifier("shape_studio_done_button")
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    performUndo()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                               minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                }
+                .disabled(!editHistory.canUndo || syncState.isActive || saveSwitchGuard.isSaving)
+                .accessibilityLabel("Undo")
+                .accessibilityValue("\(editHistory.undoCount) steps available")
+                .accessibilityIdentifier("shape_studio_undo_button")
+
+                Button {
+                    performRedo()
+                } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                        .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                               minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                }
+                .disabled(!editHistory.canRedo || syncState.isActive || saveSwitchGuard.isSaving)
+                .accessibilityLabel("Redo")
+                .accessibilityValue("\(editHistory.redoCount) steps available")
+                .accessibilityIdentifier("shape_studio_redo_button")
+
+                Button(L10n.Shell.ShapeStudio.reset.key) {
+                    requestResetToNeutral()
+                }
+                .disabled(syncState.isActive || saveSwitchGuard.isSaving)
+                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
+                .accessibilityIdentifier("shape_studio_reset_button")
+            }
+        }
+        .task {
+            await loadWornShapeAsset()
+            if initialOpenSaveAs {
+                openSaveAsPrompt()
+            }
+        }
+        .onDisappear {
+            commerceInventoryStore.clearLiveShapePreview()
+        }
+        .onChange(of: syncState) { _, newState in
+            var guardState = saveSwitchGuard
+            guardState.setSyncActive(newState.isActive)
+            saveSwitchGuard = guardState
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background {
+                pendingLeaveAction = BodyShapeEditorPolicy.pendingLeaveOutcome(
+                    pending: pendingLeaveAction,
+                    saveSucceeded: false
+                )
+                showingUnsavedPrompt = false
+            }
+        }
+        .confirmationDialog(
+            L10n.Shell.ShapeStudio.unsavedChangesTitle.key,
+            isPresented: $showingUnsavedPrompt,
+            titleVisibility: .visible
+        ) {
+            if canSaveInPlace {
+                Button(L10n.Shell.ShapeStudio.saveAndContinue.key) {
+                    Task { await saveInPlaceAndResolvePendingLeave() }
+                }
+            }
+            Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
+                applyPendingLeaveAction()
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingLeaveAction = nil
+            }
+        } message: {
+            Text(L10n.Shell.ShapeStudio.unsavedChangesMessage.key)
+        }
+        .sheet(isPresented: $showingSaveAsAlert) {
+            saveShapeAsSheet
+        }
+        .interactiveDismissDisabled(
+                BodyShapeEditorPolicy.interactiveDismissDisabled(
+                    syncActive: syncState.isActive,
+                    hasUnsavedChanges: hasUnsavedChanges))
+        .accessibilityIdentifier("shape_studio_sheet")
+        .linkpointSheetChrome(
+            verbatimTitle: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),
+            showsDismissButton: false
+        )
     }
 
     // MARK: - Subviews
 
     private var saveShapeAsSheet: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.ShapeStudio.shapeNamePlaceholder.key,
-                        text: $saveAsNameDraft,
-                        accessibilityIdentifier: "shape_studio_save_as_name_field"
-                    )
-                    AccessibleLabeledTextField(
-                        L10n.Shell.ShapeStudio.descriptionOptionalPlaceholder.key,
-                        text: $saveAsDescriptionDraft,
-                        accessibilityIdentifier: "shape_studio_save_as_description_field"
-                    )
-                } footer: {
-                    Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
-                        .linkpointFont(.footnote)
-                }
-            }
-            .linkpointFormSurface()
-            .navigationTitle(L10n.Shell.ShapeStudio.saveShapeAsTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key, role: .cancel) {
-                        showingSaveAsAlert = false
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.ShapeStudio.saveCopy.key) {
-                        let rawName = saveAsNameDraft
-                        let rawDesc = saveAsDescriptionDraft
-                        showingSaveAsAlert = false
-                        Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
-                    }
-                    .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
-                }
+        Form {
+            Section {
+                AccessibleLabeledTextField(
+                    L10n.Shell.ShapeStudio.shapeNamePlaceholder.key,
+                    text: $saveAsNameDraft,
+                    accessibilityIdentifier: "shape_studio_save_as_name_field"
+                )
+                AccessibleLabeledTextField(
+                    L10n.Shell.ShapeStudio.descriptionOptionalPlaceholder.key,
+                    text: $saveAsDescriptionDraft,
+                    accessibilityIdentifier: "shape_studio_save_as_description_field"
+                )
+            } footer: {
+                Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
+                    .linkpointFont(.footnote)
             }
         }
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    showingSaveAsAlert = false
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.ShapeStudio.saveCopy.key) {
+                    let rawName = saveAsNameDraft
+                    let rawDesc = saveAsDescriptionDraft
+                    showingSaveAsAlert = false
+                    Task { await performSaveAs(rawName: rawName, rawDescription: rawDesc) }
+                }
+                .disabled(BodyShapeEditorPolicy.sanitizeSaveAsName(saveAsNameDraft) == nil)
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.ShapeStudio.saveShapeAsTitle,
+            showsDismissButton: false
+        )
         .presentationDetents([.medium])
     }
 
@@ -402,7 +452,7 @@ struct ShapeStudioSheet: View {
                             .foregroundStyle(Color.secondary)
                     } icon: {
                         Image(systemName: "lock.fill")
-                            .foregroundStyle(Color.orange)
+                            .foregroundStyle(theme.extra.warn.color)
                     }
                     .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                     .accessibilityIdentifier("shape_studio_nomodify_banner")
@@ -487,7 +537,11 @@ struct ShapeStudioSheet: View {
             },
             set: { newValue in
                 guard visualParams.indices.contains(spec.paramIndex) else { return }
+                let before = visualParams
                 visualParams[spec.paramIndex] = ShapeSliderCatalog.normalizedToByte(Double(newValue))
+                if !isRestoringHistory {
+                    editHistory.recordTransition(before: before, after: visualParams)
+                }
                 commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
             }
         )
@@ -507,6 +561,8 @@ struct ShapeStudioSheet: View {
             let loadedBytes = ShapeSliderCatalog.visualParams(from: parsed, sliders: sliders)
             visualParams = loadedBytes
             savedBaseline = loadedBytes
+            editHistory.clear()
+            editHistory.push(loadedBytes)
             commerceInventoryStore.updateLiveShapePreview(visualParams: loadedBytes)
         } else {
             existingFetchFailed = true
@@ -520,15 +576,19 @@ struct ShapeStudioSheet: View {
     }
 
     private func requestClose() {
-        if BodyShapeEditorPolicy.shouldPromptOnTabSwitch(
-            currentTab: 1,
-            targetTab: 0,
-            bodyShapeTabIndex: 1,
+        // Live state at tap time (syncState/hasUnsavedChanges
+        // are computed from current store/@State), and no
+        // close at all while an upload/bake is in flight.
+        switch BodyShapeEditorPolicy.closeDecision(
+            syncActive: syncState.isActive,
             hasUnsavedChanges: hasUnsavedChanges
         ) {
+        case .blockedBySync:
+            break
+        case .promptDiscard:
             pendingLeaveAction = .switchTab(targetTab: 0)
             showingUnsavedPrompt = true
-        } else {
+        case .close:
             dismiss()
         }
     }
@@ -538,9 +598,27 @@ struct ShapeStudioSheet: View {
             pendingLeaveAction = .resetNeutral
             showingUnsavedPrompt = true
         } else {
+            let before = visualParams
             visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
+            editHistory.recordTransition(before: before, after: visualParams)
             commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
         }
+    }
+
+    private func performUndo() {
+        guard let restored = editHistory.undo() else { return }
+        isRestoringHistory = true
+        visualParams = restored
+        isRestoringHistory = false
+        commerceInventoryStore.updateLiveShapePreview(visualParams: restored)
+    }
+
+    private func performRedo() {
+        guard let restored = editHistory.redo() else { return }
+        isRestoringHistory = true
+        visualParams = restored
+        isRestoringHistory = false
+        commerceInventoryStore.updateLiveShapePreview(visualParams: restored)
     }
 
     private func applyPendingLeaveAction() {
@@ -548,7 +626,9 @@ struct ShapeStudioSheet: View {
         pendingLeaveAction = nil
         switch action {
         case .resetNeutral:
+            let before = visualParams
             visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
+            editHistory.recordTransition(before: before, after: visualParams)
             commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
         case .switchTab:
             commerceInventoryStore.clearLiveShapePreview()

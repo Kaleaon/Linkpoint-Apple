@@ -1,6 +1,7 @@
-# Pre-commit hooks for Linkpoint-Apple
-# Install locally with: pre-commit install
-# Run across all files: pre-commit run --all-files
+# Pre-commit configuration for Linkpoint-Apple
+# Versioned Git hooks (.githooks/pre-commit, enabled via `sh scripts/install-hooks.sh`)
+# enforce SwiftFormat and SwiftLint automatically; do not run `pre-commit install`.
+# Optional manual run across all files: pre-commit run --all-files
 
 repos:
   - repo: local
@@ -18,3 +19,10 @@ repos:
         language: system
         types: [swift]
         exclude: ^(\.build/|\.swiftpm/|DerivedData/|build-appetize/|build-test/|Linkpoint/Frameworks/|Linkpoint/Linkpoint\.xcodeproj/)
+
+      - id: check-source-scraping-tests
+        name: Source-scraping test ratchet
+        entry: python3 tools/ci/check_source_scraping_tests.py
+        language: system
+        pass_filenames: false
+        files: (\.swift$|^tools/ci/)

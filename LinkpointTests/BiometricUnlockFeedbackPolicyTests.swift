@@ -1,0 +1,194 @@
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class BiometricUnlockFeedbackPolicyTests: XCTestCase {
+    private static let supportedLocales = [
+        "en", "es", "fr", "de", "it", "pt-BR", "ru", "ja", "ko", "zh-Hans", "ar",
+    ]
+
+    func testUnlockedOutcomeProducesNoFeedback() {
+        XCTAssertNil(BiometricUnlockFeedbackPolicy.feedback(for: .unlocked("secret-password")))
+    }
+
+    func testNotFoundFeedbackIsAssertiveClearsAvailabilityAndFocusesPassword() {
+        let feedback = BiometricUnlockFeedbackPolicy.feedback(for: .notFound)
+        XCTAssertEqual(
+            feedback,
+            BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockNotFound,
+                announcementPriority: .assertive,
+                bannerRole: .error,
+                canRetry: false,
+                shouldClearSavedPasswordAvailability: true,
+                shouldFocusPasswordField: true
+            )
+        )
+        XCTAssertEqual(feedback?.bannerRole.priority, feedback?.announcementPriority)
+    }
+
+    func testCancelledFeedbackIsPoliteRetryableAndFocusesPassword() {
+        let feedback = BiometricUnlockFeedbackPolicy.feedback(for: .cancelled)
+        XCTAssertEqual(
+            feedback,
+            BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockCancelled,
+                announcementPriority: .polite,
+                bannerRole: .status,
+                canRetry: true,
+                shouldClearSavedPasswordAvailability: false,
+                shouldFocusPasswordField: true
+            )
+        )
+        XCTAssertEqual(feedback?.bannerRole.priority, feedback?.announcementPriority)
+    }
+
+    func testUnavailableFeedbackIsAssertiveNonRetryableAndFocusesPassword() {
+        let feedback = BiometricUnlockFeedbackPolicy.feedback(for: .unavailable)
+        XCTAssertEqual(
+            feedback,
+            BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockUnavailable,
+                announcementPriority: .assertive,
+                bannerRole: .error,
+                canRetry: false,
+                shouldClearSavedPasswordAvailability: false,
+                shouldFocusPasswordField: true
+            )
+        )
+        XCTAssertEqual(feedback?.bannerRole.priority, feedback?.announcementPriority)
+    }
+
+    func testFailedFeedbackIsAssertiveRetryableAndFocusesPassword() {
+        let feedback = BiometricUnlockFeedbackPolicy.feedback(for: .failed)
+        XCTAssertEqual(
+            feedback,
+            BiometricUnlockFeedback(
+                messageKey: L10n.Shell.Login.biometricUnlockFailed,
+                announcementPriority: .assertive,
+                bannerRole: .error,
+                canRetry: true,
+                shouldClearSavedPasswordAvailability: false,
+                shouldFocusPasswordField: true
+            )
+        )
+        XCTAssertEqual(feedback?.bannerRole.priority, feedback?.announcementPriority)
+    }
+
+    func testAllFailureOutcomesProduceDistinctKeys() {
+        let outcomes: [BiometricUnlockOutcome] = [.notFound, .cancelled, .unavailable, .failed]
+        let keys = outcomes.compactMap { BiometricUnlockFeedbackPolicy.feedback(for: $0)?.messageKey }
+        XCTAssertEqual(keys.count, outcomes.count)
+        XCTAssertEqual(Set(keys).count, outcomes.count)
+    }
+
+    func testResetEventsClearStaleFeedback() {
+        let initial = BiometricUnlockFeedbackPolicy.feedback(for: .failed)
+        XCTAssertNotNil(initial)
+
+        let events: [BiometricUnlockFeedbackResetEvent] = [
+            .manualPasswordEdit,
+            .accountOrGridChanged,
+            .clearedSavedPassword,
+            .unlockStarted,
+            .loginOrReconnectSubmitted,
+        ]
+        for event in events {
+            XCTAssertNil(
+                BiometricUnlockFeedbackPolicy.reduce(current: initial, event: event),
+                "Expected event \(event) to clear stale biometric unlock feedback"
+            )
+            XCTAssertNil(
+                BiometricUnlockFeedbackPolicy.reduce(current: nil, event: event),
+                "Expected event \(event) to keep nil feedback nil"
+            )
+        }
+    }
+
+    func testProfileSelectionNeverAutoUnlocks() {
+        XCTAssertFalse(BiometricUnlockFeedbackPolicy.autoUnlockOnProfileSelection)
+    }
+
+    func testAllFeedbackKeysExistInL10nAndCatalogAcrossSupportedLocales() throws {
+        let keys = [
+            L10n.Shell.Login.biometricUnlockCancelled,
+            L10n.Shell.Login.biometricUnlockFailed,
+            L10n.Shell.Login.biometricUnlockNotFound,
+            L10n.Shell.Login.biometricUnlockUnavailable,
+        ]
+        for key in keys {
+            XCTAssertTrue(
+                L10n.Shell.Login.allKeys.contains(key),
+                "Expected \(key.rawValue) in L10n.Shell.Login.allKeys"
+            )
+        }
+
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let catalogURL = repoRoot.appendingPathComponent("Linkpoint/Localizable.xcstrings")
+        guard FileManager.default.fileExists(atPath: catalogURL.path) else {
+            throw XCTSkip("Localizable.xcstrings not accessible via #filePath in this test environment")
+        }
+
+        let data = try Data(contentsOf: catalogURL)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+
+        for key in keys {
+            let entry = try XCTUnwrap(
+                strings[key.rawValue] as? [String: Any],
+                "Missing catalog entry for \(key.rawValue)"
+            )
+            let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any])
+            for locale in Self.supportedLocales {
+                let locEntry = try XCTUnwrap(
+                    localizations[locale] as? [String: Any],
+                    "Missing locale '\(locale)' for \(key.rawValue)"
+                )
+                let unit = try XCTUnwrap(locEntry["stringUnit"] as? [String: Any])
+                let value = try XCTUnwrap(unit["value"] as? String)
+                XCTAssertFalse(
+                    value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    "Empty translation for \(key.rawValue) [\(locale)]"
+                )
+            }
+        }
+    }
+
+    func testLoginViewAndReconnectBannerWiringContracts() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let loginViewURL = repoRoot.appendingPathComponent("Linkpoint/LoginView.swift")
+        let appURL = repoRoot.appendingPathComponent("Linkpoint/LinkpointApp.swift")
+        guard FileManager.default.fileExists(atPath: loginViewURL.path),
+              FileManager.default.fileExists(atPath: appURL.path) else {
+            throw XCTSkip("Source files not accessible via #filePath in this test environment")
+        }
+
+        let loginSource = try String(contentsOf: loginViewURL, encoding: .utf8)
+        let appSource = try String(contentsOf: appURL, encoding: .utf8)
+
+        // Both views route biometric unlock outcomes through the shared policy.
+        XCTAssertTrue(loginSource.contains("BiometricUnlockFeedbackPolicy.feedback(for: outcome)"))
+        XCTAssertTrue(appSource.contains("BiometricUnlockFeedbackPolicy.feedback(for: outcome)"))
+        XCTAssertTrue(loginSource.contains("login_biometric_unlock_feedback"))
+        XCTAssertTrue(appSource.contains("reconnect_biometric_unlock_feedback"))
+
+        // Selecting a saved profile in LoginView.applyProfile(_:) must never auto-trigger unlock.
+        let applyProfileMarker = "private func applyProfile(_ profile: LoginProfile?) {"
+        let saveProfileMarker = "private func saveProfileFromForm()"
+        let startRange = try XCTUnwrap(loginSource.range(of: applyProfileMarker))
+        let endRange = try XCTUnwrap(loginSource.range(of: saveProfileMarker))
+        let applyProfileBody = String(loginSource[startRange.lowerBound ..< endRange.lowerBound])
+        XCTAssertFalse(
+            applyProfileBody.contains("unlockSavedPasswordAndSignIn()"),
+            "LoginView.applyProfile(_:) must not automatically invoke unlockSavedPasswordAndSignIn()"
+        )
+    }
+}

@@ -43,6 +43,16 @@ public enum RadarDistanceBand: String, CaseIterable, Equatable, Hashable, Sendab
         }
     }
 
+    /// Typed localization key for the ring badge label.
+    public var ringLabelKey: L10nKey {
+        switch self {
+        case .whisper: return L10n.Shell.Typed.RadarBand.whisperRing
+        case .chat: return L10n.Shell.Typed.RadarBand.chatRing
+        case .shout: return L10n.Shell.Typed.RadarBand.shoutRing
+        case .outOfRange: return L10n.Shell.Typed.RadarBand.outOfRangeRing
+        }
+    }
+
     /// Short human-readable band name for rows and nearest-target readouts.
     public var shortLabel: String {
         switch self {
@@ -50,6 +60,16 @@ public enum RadarDistanceBand: String, CaseIterable, Equatable, Hashable, Sendab
         case .chat: return "Chat"
         case .shout: return "Shout"
         case .outOfRange: return "Out of Range"
+        }
+    }
+
+    /// Typed localization key for the short band name.
+    public var shortLabelKey: L10nKey {
+        switch self {
+        case .whisper: return L10n.Shell.Typed.RadarBand.whisper
+        case .chat: return L10n.Shell.Typed.RadarBand.chat
+        case .shout: return L10n.Shell.Typed.RadarBand.shout
+        case .outOfRange: return L10n.Shell.Typed.RadarBand.outOfRange
         }
     }
 }
@@ -278,7 +298,7 @@ public enum RadarModerationAction: String, CaseIterable, Identifiable, Equatable
         case .muteOrUnblock: return isBlocked ? "speaker.wave.2" : "speaker.slash"
         case .derender: return "eye.slash"
         case .freeze: return "snowflake"
-        case .eject: return "arrow.up.right.square"
+        case .eject: return DirectionalSymbol.externalLink.systemName
         case .ban: return "hand.raised.slash"
         case .returnObjects: return "arrow.uturn.backward"
         case .report: return "exclamationmark.bubble"
@@ -841,17 +861,17 @@ public enum RadarPolarScopeModel {
     }
 }
 
-/// UI copy constants for polar radar scope chrome so views avoid raw string literals.
+/// Typed localization keys for polar radar scope chrome so views avoid raw string literals.
 enum RadarPolarScopeCopy {
-    static let ringLegendAccessibility = "Polar scope range rings: Whisper 10 meters, Chat 20 meters, Shout 100 meters"
-    static let moderationBarShow = "Moderation"
-    static let moderationBarHide = "Hide Moderation"
-    static let nearbyObjectsHeading = "Nearby Objects"
-    static let noNearbyObjectsHint = "No nearby objects with coordinates loaded."
-    static let trackWaypointSetPrefix = "Tracking"
-    static let reportSubmittedPrefix = "Abuse report queued for"
-    static let focusPrefix = "Focusing camera on"
-    static let derenderedPrefix = "Derendered"
-    static let mutedPrefix = "Muted"
-    static let touchedPrefix = "Touched"
+    static let ringLegendAccessibility = L10n.Shell.Typed.RadarCopy.ringLegendAccessibility
+    static let moderationBarShow = L10n.Shell.Typed.RadarCopy.moderationBarShow
+    static let moderationBarHide = L10n.Shell.Typed.RadarCopy.moderationBarHide
+    static let nearbyObjectsHeading = L10n.Shell.Typed.RadarCopy.nearbyObjectsHeading
+    static let noNearbyObjectsHint = L10n.Shell.Typed.RadarCopy.noNearbyObjectsHint
+    static let trackWaypointSetPrefix = L10n.Shell.Typed.RadarCopy.trackWaypointSetPrefix
+    static let reportSubmittedPrefix = L10n.Shell.Typed.RadarCopy.reportSubmittedPrefix
+    static let focusPrefix = L10n.Shell.Typed.RadarCopy.focusPrefix
+    static let derenderedPrefix = L10n.Shell.Typed.RadarCopy.derenderedPrefix
+    static let mutedPrefix = L10n.Shell.Typed.RadarCopy.mutedPrefix
+    static let touchedPrefix = L10n.Shell.Typed.RadarCopy.touchedPrefix
 }

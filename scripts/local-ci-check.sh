@@ -1,12 +1,15 @@
 #!/bin/sh
-# Run strict local CI parity checks mirroring .github/workflows/appetize.yml.
+# Run strict local CI parity checks mirroring .github/workflows/appetize.yml
+# and .github/workflows/swift-lint.yml.
 #
 # Default checks (Linux and macOS):
 #   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
-#   3. SwiftUI theme and typography guardrail (`python3 scripts/check-theme-typography.py`)
-#   4. Xcode project manifest parity & policy reachability (`python3 scripts/check-pbxproj-manifest.py` / `python3 scripts/check-policy-reachability.py`)
-#   5. Focus ring static guardrail (`sh scripts/check-focus-rings.sh`)
+#   3. Static guardrails (`sh scripts/run-static-guardrails.sh`: localization, accessible controls,
+#      material freshness, Swift/policy reachability, source-scraping ratchet, Xcode manifest parity,
+#      theme/typography, focus rings)
+#   4. Swift formatting check (`swiftformat --lint .` — mirrors .github/workflows/swift-lint.yml)
+#   5. Strict SwiftLint check (`swiftlint lint --strict` — mirrors .github/workflows/swift-lint.yml)
 #   6. `swift build` (LinkpointCore)
 #   7. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml)
 #
@@ -108,24 +111,36 @@ if git grep -nI -E '^(<<<<<<< |=======$|>>>>>>> )' >/dev/null 2>&1; then
 fi
 echo "OK: no whitespace errors or merge-conflict markers found."
 
-echo "== [3/7] Checking SwiftUI theme and typography guardrail"
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "FAIL: 'python3' command not found in PATH." >&2
-  echo "Install Python 3 before running local CI checks:" >&2
-  echo "  - macOS: install Xcode Command Line Tools ('xcode-select --install') or Python 3 from https://www.python.org/downloads/" >&2
-  echo "  - Linux: install python3 via your package manager (e.g., 'sudo apt-get install python3')" >&2
+echo "== [3/7] Running static guardrails (scripts/run-static-guardrails.sh)"
+sh scripts/run-static-guardrails.sh
+
+echo "== [4/7] Checking Swift formatting (swiftformat --lint .)"
+if ! command -v swiftformat >/dev/null 2>&1; then
+  echo "FAIL: 'swiftformat' command not found in PATH (CI pins SwiftFormat 0.64.8)." >&2
+  echo "Install SwiftFormat 0.64.8 before running local CI checks:" >&2
+  echo "  - macOS: download https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.8/swiftformat.zip (or 'brew install swiftformat')" >&2
+  echo "  - Linux: download https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.8/swiftformat_linux.zip" >&2
+  if ! command -v swiftlint >/dev/null 2>&1; then
+    echo "FAIL: 'swiftlint' command not found in PATH (CI pins SwiftLint 0.65.1)." >&2
+    echo "Install SwiftLint 0.65.1 before running local CI checks:" >&2
+    echo "  - macOS: download https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip (or 'brew install swiftlint')" >&2
+    echo "  - Linux: download https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip" >&2
+  fi
   exit 1
 fi
-python3 scripts/check-theme-typography.py
+swiftformat --version
+swiftformat --lint .
 
-echo "== [4/7] Verifying Xcode project manifest parity and Swift/policy reachability"
-python3 scripts/check-pbxproj-manifest.py
-python3 scripts/check-reachability.py
-python3 scripts/check-policy-reachability.py
-echo "OK: Xcode project manifest and reachability checks passed."
-
-echo "== [5/7] Auditing focus ring usage (scripts/check-focus-rings.sh)"
-sh scripts/check-focus-rings.sh "$REPO_ROOT"
+echo "== [5/7] Linting Swift sources (swiftlint lint --strict)"
+if ! command -v swiftlint >/dev/null 2>&1; then
+  echo "FAIL: 'swiftlint' command not found in PATH (CI pins SwiftLint 0.65.1)." >&2
+  echo "Install SwiftLint 0.65.1 before running local CI checks:" >&2
+  echo "  - macOS: download https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip (or 'brew install swiftlint')" >&2
+  echo "  - Linux: download https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip" >&2
+  exit 1
+fi
+swiftlint version
+swiftlint lint --strict
 
 echo "== [6/7] Checking Swift toolchain and running swift build"
 if ! command -v swift >/dev/null 2>&1; then

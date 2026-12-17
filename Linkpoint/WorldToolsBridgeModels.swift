@@ -11,20 +11,33 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     // Slice 1: Objects, Area Search, and Inventory Commerce
     public var objectProperties: Bool
     public var taskInventory: Bool
+    public var taskInventoryRead: Bool
+    public var taskInventoryCopy: Bool
+    public var taskInventoryRemove: Bool
+    public var taskInventoryInsert: Bool
+    public var scriptControl: Bool
+    public var scriptCompile: Bool
     public var buyObject: Bool
     public var deleteObject: Bool
+    public var takeObject: Bool
+    public var takeObjectCopy: Bool
     public var notecardWrite: Bool
 
-    // Slice 2: Parcel Administration
+    // Slice 2: Parcel Administration & Land Commerce
     public var groupPowers: Bool
     public var parcelAdminMeta: Bool
     public var updateParcelProperties: Bool
     public var updateParcelAccessList: Bool
     public var returnParcelObjects: Bool
+    public var fetchEstateCovenant: Bool
+    public var buyParcel: Bool
+    public var deedParcel: Bool
+    public var abandonParcel: Bool
 
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
     public var localAssetDerender: Bool
+    public var userReport: Bool
 
     // Slice 4: Creator Tools (EEP & Materials)
     public var eepGridApply: Bool
@@ -32,48 +45,122 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var objectImageWrite: Bool
     public var modifyMaterialParams: Bool
 
+    // Slice 5: Build Studio Prim Verbs
+    public var primCreate: Bool
+    public var primTransform: Bool
+    public var primShape: Bool
+    public var primFlags: Bool
+    public var primLink: Bool
+    public var primDuplicate: Bool
+    public var primDeRez: Bool
+
     // Directory & Inspector Teleports
     public var directoryParcelTeleport: Bool
+
+    // Live Notification & Script Permission Protocols
+    public var liveLoadUrl: Bool
+    public var liveScriptQuestion: Bool
+    public var revokeScriptPermissions: Bool
+    public var forceScriptControlRelease: Bool
+
+    // Group Notices
+    public var sendGroupNotice: Bool
+    public var requestGroupNotices: Bool
+    public var setGroupAcceptNotices: Bool
 
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
+        taskInventoryRead: Bool = false,
+        taskInventoryCopy: Bool = false,
+        taskInventoryRemove: Bool = false,
+        taskInventoryInsert: Bool = false,
+        scriptControl: Bool = false,
+        scriptCompile: Bool = false,
         buyObject: Bool = false,
         deleteObject: Bool = false,
+        takeObject: Bool = false,
+        takeObjectCopy: Bool = false,
         notecardWrite: Bool = false,
         groupPowers: Bool = false,
         parcelAdminMeta: Bool = false,
         updateParcelProperties: Bool = false,
         updateParcelAccessList: Bool = false,
         returnParcelObjects: Bool = false,
+        fetchEstateCovenant: Bool = false,
+        buyParcel: Bool = false,
+        deedParcel: Bool = false,
+        abandonParcel: Bool = false,
         muteListSync: Bool = false,
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
         // so `.none` really means no capabilities.
         localAssetDerender: Bool = false,
+        userReport: Bool = false,
         eepGridApply: Bool = false,
         eepAssetUpload: Bool = false,
         objectImageWrite: Bool = false,
         modifyMaterialParams: Bool = false,
-        directoryParcelTeleport: Bool = false
+        primCreate: Bool = false,
+        primTransform: Bool = false,
+        primShape: Bool = false,
+        primFlags: Bool = false,
+        primLink: Bool = false,
+        primDuplicate: Bool = false,
+        primDeRez: Bool = false,
+        directoryParcelTeleport: Bool = false,
+        liveLoadUrl: Bool = false,
+        liveScriptQuestion: Bool = false,
+        revokeScriptPermissions: Bool = false,
+        forceScriptControlRelease: Bool = false,
+        sendGroupNotice: Bool = false,
+        requestGroupNotices: Bool = false,
+        setGroupAcceptNotices: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
+        self.taskInventoryRead = taskInventoryRead
+        self.taskInventoryCopy = taskInventoryCopy
+        self.taskInventoryRemove = taskInventoryRemove
+        self.taskInventoryInsert = taskInventoryInsert
+        self.scriptControl = scriptControl
+        self.scriptCompile = scriptCompile
         self.buyObject = buyObject
         self.deleteObject = deleteObject
+        self.takeObject = takeObject
+        self.takeObjectCopy = takeObjectCopy
         self.notecardWrite = notecardWrite
         self.groupPowers = groupPowers
         self.parcelAdminMeta = parcelAdminMeta
         self.updateParcelProperties = updateParcelProperties
         self.updateParcelAccessList = updateParcelAccessList
         self.returnParcelObjects = returnParcelObjects
+        self.fetchEstateCovenant = fetchEstateCovenant
+        self.buyParcel = buyParcel
+        self.deedParcel = deedParcel
+        self.abandonParcel = abandonParcel
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
+        self.userReport = userReport
         self.eepGridApply = eepGridApply
         self.eepAssetUpload = eepAssetUpload
         self.objectImageWrite = objectImageWrite
         self.modifyMaterialParams = modifyMaterialParams
+        self.primCreate = primCreate
+        self.primTransform = primTransform
+        self.primShape = primShape
+        self.primFlags = primFlags
+        self.primLink = primLink
+        self.primDuplicate = primDuplicate
+        self.primDeRez = primDeRez
         self.directoryParcelTeleport = directoryParcelTeleport
+        self.liveLoadUrl = liveLoadUrl
+        self.liveScriptQuestion = liveScriptQuestion
+        self.revokeScriptPermissions = revokeScriptPermissions
+        self.forceScriptControlRelease = forceScriptControlRelease
+        self.sendGroupNotice = sendGroupNotice
+        self.requestGroupNotices = requestGroupNotices
+        self.setGroupAcceptNotices = setGroupAcceptNotices
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -81,34 +168,115 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public static let allLive = LinkpointBaseCapabilities(
         objectProperties: true,
         taskInventory: true,
+        taskInventoryRead: true,
+        taskInventoryCopy: true,
+        taskInventoryRemove: true,
+        taskInventoryInsert: true,
+        scriptControl: true,
+        scriptCompile: true,
         buyObject: true,
         deleteObject: true,
+        takeObject: true,
+        takeObjectCopy: true,
         notecardWrite: true,
         groupPowers: true,
         parcelAdminMeta: true,
         updateParcelProperties: true,
         updateParcelAccessList: true,
         returnParcelObjects: true,
+        fetchEstateCovenant: true,
+        buyParcel: true,
+        deedParcel: true,
+        abandonParcel: true,
         muteListSync: true,
         localAssetDerender: true,
+        userReport: true,
         eepGridApply: true,
         eepAssetUpload: true,
         objectImageWrite: true,
         modifyMaterialParams: true,
-        directoryParcelTeleport: true
+        primCreate: true,
+        primTransform: true,
+        primShape: true,
+        primFlags: true,
+        primLink: true,
+        primDuplicate: true,
+        primDeRez: true,
+        directoryParcelTeleport: true,
+        liveLoadUrl: true,
+        liveScriptQuestion: true,
+        revokeScriptPermissions: true,
+        forceScriptControlRelease: true,
+        sendGroupNotice: true,
+        requestGroupNotices: true,
+        setGroupAcceptNotices: true
     )
+
+    public static let loadUrlEventSelectors: [String] = [
+        "loadUrlEvents",
+        "loadURLs",
+        "webLinkRequests",
+        "gotoUrlEvents",
+    ]
+
+    public static let scriptQuestionEventSelectors: [String] = [
+        "scriptQuestions",
+        "scriptPermissionRequests",
+        "scriptQuestionEvents",
+    ]
+
+    public static let scriptAnswerYesSelectors: [String] = [
+        "answerScriptQuestionTaskId:itemId:questions:",
+        "sendScriptAnswerYesTaskId:itemId:questions:",
+        "respondToScriptQuestionTaskId:itemId:questions:",
+        "answerScriptPermissionTaskId:itemId:questions:",
+    ]
+
+    public static let revokeScriptPermissionsSelectors: [String] = [
+        "revokeScriptPermissionsTaskId:permissions:",
+        "revokePermissionsTaskId:permissions:",
+        "sendRevokePermissionsTaskId:permissions:",
+    ]
+
+    public static let forceScriptControlReleaseSelectors: [String] = [
+        "forceScriptControlRelease",
+        "sendForceScriptControlRelease",
+        "releaseScriptControls",
+    ]
 
     public var supportsSlice1Unpack: Bool {
         taskInventory && deleteObject
     }
 
+    public var supportsAnyLandTransfer: Bool {
+        buyParcel || deedParcel || abandonParcel
+    }
+
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
+            || buyParcel || deedParcel || abandonParcel
     }
 
     public var supportsCreatorMaterialCommits: Bool {
         objectImageWrite || modifyMaterialParams
     }
+
+    public var supportsPrimBuildVerbs: Bool {
+        primCreate || primTransform || primShape || primFlags || primLink || primDuplicate || primDeRez
+    }
+
+    public var supportsLiveNotificationProtocols: Bool {
+        liveLoadUrl && liveScriptQuestion
+    }
+
+    /// Objective-C selectors probed on `ViewerSession` for Second Life `UserReport` submission.
+    public static let userReportSelectors: [String] = [
+        "sendUserReportCategory:abuserId:objectId:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:",
+        "sendUserReportCategory:abuserId:objectId:regionName:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:",
+        "submitUserReportCategory:abuserId:objectId:summary:details:screenshotId:completionHandler:",
+        "sendUserReportCategory:abuserId:objectId:summary:details:screenshotId:",
+        "userReportCategory:abuserId:objectId:summary:details:screenshotId:",
+    ]
 
     /// Probes runtime selectors against a `ViewerSession` / `GroupInfo` pair.
     /// Extracted as a pure-Swift helper so both `SessionBridge` and unit tests
@@ -121,20 +289,63 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         func hasAny(_ selectors: [String]) -> Bool {
             selectors.contains(where: sessionRespondsTo)
         }
+        let taskInventoryRead = hasAny([
+            "requestTaskInventoryLocalId:",
+            "taskInventoryForTaskId:",
+            "taskInventories",
+        ])
+        let taskInventoryCopy = hasAny([
+            "moveTaskInventoryToFolderLocalId:itemId:folderId:",
+            "copyTaskInventoryLocalId:itemId:folderId:",
+        ])
+        let taskInventoryRemove = hasAny([
+            "removeTaskInventoryItemLocalId:itemId:",
+            "removeTaskInventoryLocalId:itemId:",
+            "removeTaskInventoryItemAsyncLocalId:itemId:completionHandler:",
+        ])
+        let taskInventoryInsert = hasAny([
+            "updateTaskInventoryLocalId:itemId:",
+            "insertTaskInventoryItemLocalId:itemId:",
+            "copyInventoryToTaskLocalId:itemId:",
+            "rezScriptLocalId:name:source:running:mono:",
+            "rezScriptAsyncLocalId:name:source:running:mono:completionHandler:",
+        ])
+        let scriptControl = hasAny([
+            "setScriptRunningLocalId:itemId:running:",
+            "setScriptRunningTaskId:itemId:running:",
+            "resetScriptLocalId:itemId:",
+            "resetScriptTaskId:itemId:",
+            "requestScriptRunningLocalId:itemId:",
+        ])
+        let scriptCompile = hasAny([
+            "updateScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            "updateScriptAgentItemId:source:mono:completionHandler:",
+            "saveScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            "saveScriptAgentItemId:source:mono:completionHandler:",
+        ])
         return LinkpointBaseCapabilities(
             objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties(respondsToSelector: sessionRespondsTo),
-            taskInventory: hasAny([
-                "requestTaskInventoryLocalId:",
-                "moveTaskInventoryToFolderLocalId:itemId:folderId:",
-                "taskInventoryForTaskId:",
-                "taskInventories",
-            ]),
+            taskInventory: taskInventoryRead || taskInventoryCopy || taskInventoryRemove || taskInventoryInsert,
+            taskInventoryRead: taskInventoryRead,
+            taskInventoryCopy: taskInventoryCopy,
+            taskInventoryRemove: taskInventoryRemove,
+            taskInventoryInsert: taskInventoryInsert,
+            scriptControl: scriptControl,
+            scriptCompile: scriptCompile,
             buyObject: hasAny([
                 "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:",
                 "buyObjectLocalId:saleType:salePrice:",
             ]),
             deleteObject: hasAny([
                 "deleteObjectLocalId:force:",
+            ]),
+            takeObject: hasAny([
+                "takeObjectLocalId:",
+                "deRezObjectLocalId:destination:",
+            ]),
+            takeObjectCopy: hasAny([
+                "takeObjectCopyLocalId:",
+                "deRezObjectLocalId:destination:",
             ]),
             notecardWrite: hasAny([
                 "createNotecardAsyncFolderId:name:bodyText:description:completionHandler:",
@@ -157,12 +368,33 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "returnParcelObjectsLocalId:returnType:",
                 "returnParcelObjectsParcelId:returnType:",
             ]),
+            fetchEstateCovenant: hasAny([
+                "requestEstateCovenant",
+                "requestEstateCovenantWithCompletionHandler:",
+                "requestEstateCovenantTimeoutMs:completionHandler:",
+            ]),
+            buyParcel: hasAny([
+                "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:",
+                "buyParcelLocalId:groupId:forGroup:parcelArea:parcelPrice:",
+                "buyParcelLocalId:forGroup:groupId:parcelArea:parcelPrice:completionHandler:",
+            ]),
+            deedParcel: hasAny([
+                "deedParcelToGroupLocalId:groupId:contributeWithDeed:",
+                "deedParcelLocalId:groupId:contributeWithDeed:",
+                "deedParcelToGroupLocalId:groupId:",
+            ]),
+            abandonParcel: hasAny([
+                "abandonParcelLocalId:",
+                "releaseParcelLocalId:",
+                "abandonLandLocalId:",
+            ]),
             muteListSync: hasAny([
                 "requestMuteList",
                 "addMuteEntryId:name:type:",
                 "muteList",
             ]),
             localAssetDerender: localAssetDerender,
+            userReport: hasAny(Self.userReportSelectors),
             eepGridApply: hasAny([
                 "applyEnvironmentToGridParcelLocalId:envLlsdXml:completionHandler:",
             ]),
@@ -178,9 +410,44 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "commitPbrMaterialBatchObjectId:sides:baseMaterialId:overrideGltfJson:completionHandler:",
                 "flushMaterialUpdatesWithCompletionHandler:",
             ]),
+            primCreate: hasAny([
+                "createPrimPcode:material:pathCurve:profileCurve:pathBegin:pathEnd:pathScaleX:pathScaleY:profileBegin:profileEnd:profileHollow:rayEndX:rayEndY:rayEndZ:scaleX:scaleY:scaleZ:rotationX:rotationY:rotationZ:",
+            ]),
+            primTransform: hasAny([
+                "updateObjectTransformLocalId:typeMask:posX:posY:posZ:rotX:rotY:rotZ:scaleX:scaleY:scaleZ:",
+            ]),
+            primShape: hasAny([
+                "updateObjectShapeLocalId:pathCurve:profileCurve:pathBegin:pathEnd:pathScaleX:pathScaleY:pathShearX:pathShearY:pathTwist:pathTwistBegin:pathRadiusOffset:pathTaperX:pathTaperY:pathRevolutions:pathSkew:profileBegin:profileEnd:profileHollow:",
+            ]),
+            primFlags: hasAny([
+                "updateObjectFlagsLocalId:usePhysics:isTemporary:isPhantom:castsShadows:",
+            ]),
+            primLink: hasAny([
+                "linkObjectsLocalIds:",
+                "delinkObjectsLocalIds:",
+            ]),
+            primDuplicate: hasAny([
+                "duplicateObjectsLocalIds:offsetX:offsetY:offsetZ:duplicateFlags:",
+            ]),
+            primDeRez: hasAny([
+                "deRezObjectsLocalIds:destination:destinationFolderId:",
+            ]),
             directoryParcelTeleport: hasAny([
                 "requestParcelInfoParcelId:completionHandler:",
                 "requestEventInfoEventId:completionHandler:",
+            ]),
+            liveLoadUrl: hasAny(loadUrlEventSelectors),
+            liveScriptQuestion: hasAny(scriptQuestionEventSelectors) && hasAny(scriptAnswerYesSelectors),
+            revokeScriptPermissions: hasAny(revokeScriptPermissionsSelectors),
+            forceScriptControlRelease: hasAny(forceScriptControlReleaseSelectors),
+            sendGroupNotice: hasAny([
+                "sendGroupNoticeGroupId:subject:body:attachmentItemId:",
+            ]),
+            requestGroupNotices: hasAny([
+                "requestGroupNoticesGroupId:",
+            ]),
+            setGroupAcceptNotices: hasAny([
+                "setGroupAcceptNoticesGroupId:acceptNotices:listInProfile:",
             ])
         )
     }
@@ -199,6 +466,9 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
     public let groupId: UUID?
     public let saleType: Int
     public let salePrice: Int
+    public let baseMask: Int64
+    public let ownerMask: Int64
+    public let everyoneMask: Int64
     public let isAvatar: Bool
     public let isAnimeshRoot: Bool
     public let parentId: Int64
@@ -217,6 +487,9 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
         groupId: UUID? = nil,
         saleType: Int = 0,
         salePrice: Int = 0,
+        baseMask: Int64 = 0,
+        ownerMask: Int64 = 0,
+        everyoneMask: Int64 = 0,
         isAvatar: Bool = false,
         isAnimeshRoot: Bool = false,
         parentId: Int64 = 0
@@ -232,6 +505,9 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
         self.groupId = groupId
         self.saleType = saleType
         self.salePrice = max(0, salePrice)
+        self.baseMask = baseMask
+        self.ownerMask = ownerMask
+        self.everyoneMask = everyoneMask
         self.isAvatar = isAvatar
         self.isAnimeshRoot = isAnimeshRoot
         self.parentId = parentId
@@ -265,6 +541,15 @@ public enum AreaSearchKindFilter: String, CaseIterable, Equatable, Sendable {
     case objects = "Objects"
     case avatars = "Avatars"
     case animesh = "Animesh"
+
+    public var labelKey: L10nKey {
+        switch self {
+        case .all: return L10n.Shell.Typed.EnumLabel.areaSearchAll
+        case .objects: return L10n.Shell.Typed.EnumLabel.areaSearchObjects
+        case .avatars: return L10n.Shell.Typed.EnumLabel.areaSearchAvatars
+        case .animesh: return L10n.Shell.Typed.EnumLabel.areaSearchAnimesh
+        }
+    }
 }
 
 /// Pure-Swift Area Search filter matching live object names, descriptions,
@@ -418,6 +703,9 @@ public struct RawObjectProperties: Equatable, Sendable {
     public let groupId: UUID?
     public let saleType: Int
     public let salePrice: Int
+    public let baseMask: Int64
+    public let ownerMask: Int64
+    public let everyoneMask: Int64
 
     public init(
         fullId: UUID? = nil,
@@ -427,7 +715,10 @@ public struct RawObjectProperties: Equatable, Sendable {
         ownerId: UUID? = nil,
         groupId: UUID? = nil,
         saleType: Int = 0,
-        salePrice: Int = 0
+        salePrice: Int = 0,
+        baseMask: Int64 = 0,
+        ownerMask: Int64 = 0,
+        everyoneMask: Int64 = 0
     ) {
         self.fullId = fullId
         self.name = name
@@ -437,6 +728,9 @@ public struct RawObjectProperties: Equatable, Sendable {
         self.groupId = groupId
         self.saleType = saleType
         self.salePrice = max(0, salePrice)
+        self.baseMask = baseMask
+        self.ownerMask = ownerMask
+        self.everyoneMask = everyoneMask
     }
 }
 
@@ -482,6 +776,9 @@ enum ObjectPropertiesMapper {
             groupId: groupId,
             saleType: raw.saleType,
             salePrice: max(0, raw.salePrice),
+            baseMask: raw.baseMask,
+            ownerMask: raw.ownerMask,
+            everyoneMask: raw.everyoneMask,
             isAvatar: isAvatar,
             isAnimeshRoot: isAnimeshRoot,
             parentId: parentId
@@ -500,8 +797,59 @@ enum ObjectPropertiesMapper {
             ownerId: metadata.ownerId,
             saleType: metadata.saleType,
             saleTypeLabel: metadata.saleTypeLabel,
-            salePrice: metadata.salePrice
+            salePrice: metadata.salePrice,
+            baseMask: metadata.baseMask,
+            ownerMask: metadata.ownerMask,
+            everyoneMask: metadata.everyoneMask
         )
+    }
+}
+
+/// Pure-Swift permission-gating policy for in-world object Take and Take Copy
+/// actions (`DeRezObject`, Low 291), matching Firestorm and Second Life rules:
+/// - Take requires non-avatar, active session, live `takeObject` capability,
+///   and `ownerId == selfId` (ignoring nil UUIDs).
+/// - Take Copy requires non-avatar, active session, live `takeObjectCopy`
+///   capability, and either owner effective copy (`ownerMask & baseMask & permCopy != 0`)
+///   or Anyone Copy (`everyoneMask & permCopy != 0`).
+public enum ObjectTakePolicy {
+    public static let permCopy: Int64 = 0x0000_8000
+
+    public struct Eligibility: Equatable, Sendable {
+        public let canTake: Bool
+        public let canTakeCopy: Bool
+
+        public init(canTake: Bool, canTakeCopy: Bool) {
+            self.canTake = canTake
+            self.canTakeCopy = canTakeCopy
+        }
+
+        public static let none = Eligibility(canTake: false, canTakeCopy: false)
+    }
+
+    public static func evaluate(
+        isAvatar: Bool,
+        hasActiveSession: Bool,
+        capabilities: LinkpointBaseCapabilities,
+        selfId: UUID?,
+        ownerId: UUID?,
+        baseMask: Int64,
+        ownerMask: Int64,
+        everyoneMask: Int64
+    ) -> Eligibility {
+        guard !isAvatar, hasActiveSession else {
+            return .none
+        }
+        let normalizedSelf = ObjectPropertiesMapper.normalizedUUID(selfId)
+        let normalizedOwner = ObjectPropertiesMapper.normalizedUUID(ownerId)
+        let isOwnedBySelf = normalizedSelf != nil && normalizedSelf == normalizedOwner
+
+        let canTake = capabilities.takeObject && isOwnedBySelf
+        let ownerCanCopy = isOwnedBySelf && ((ownerMask & baseMask & permCopy) != 0)
+        let anyoneCanCopy = (everyoneMask & permCopy) != 0
+        let canTakeCopy = capabilities.takeObjectCopy && (ownerCanCopy || anyoneCanCopy)
+
+        return Eligibility(canTake: canTake, canTakeCopy: canTakeCopy)
     }
 }
 

@@ -1,5 +1,5 @@
 // LinkpointTests — Pure-Swift unit tests for Custom Theme Studio engine,
-// v1 JSON validation, #RGB normalization, 500 KB payload cap, 18-pair WCAG AA
+// v1 JSON validation, #RGB normalization, 500 KB payload cap, 27-pair WCAG AA
 // contrast auditing, unpadded base64url share-link codec, theme override
 // merging, and per-account `custom_theme_v1` persistence.
 
@@ -39,7 +39,7 @@ final class CustomThemeStudioTests: XCTestCase {
         XCTAssertEqual(required.count, 11)
         XCTAssertEqual(optional.count, 4)
         XCTAssertEqual(Set(optional.map(\.key)), CustomThemeCodec.optionalThemeTokens)
-        XCTAssertEqual(CustomThemeCodec.customThemeContrastPairs.count, 18)
+        XCTAssertEqual(CustomThemeCodec.customThemeContrastPairs.count, 27)
     }
 
     // MARK: - Hex Normalization & Parsing
@@ -203,7 +203,7 @@ final class CustomThemeStudioTests: XCTestCase {
         }
     }
 
-    // MARK: - 18-Pair WCAG AA Contrast Auditor
+    // MARK: - 27-Pair WCAG AA Contrast Auditor
 
     func testContrastAuditorPassesHighContrastThemeAndFlagsLowContrastPairs() {
         let passingWarnings = CustomThemeCodec.auditCustomThemeContrast(colors: sampleColors)
@@ -225,13 +225,51 @@ final class CustomThemeStudioTests: XCTestCase {
         }
     }
 
-    func testContrastAuditorCoversAll18PairsWhenAllIdentical() {
+    func testContrastAuditorCoversAll27PairsWhenAllIdentical() {
         var flatColors: [String: String] = [:]
         for token in CustomThemeCodec.editableThemeTokens {
             flatColors[token.key] = "#777777"
         }
         let warnings = CustomThemeCodec.auditCustomThemeContrast(colors: flatColors)
-        XCTAssertEqual(warnings.count, 18)
+        XCTAssertEqual(warnings.count, 27)
+    }
+
+    func testContrastAuditorFlagsStatusColorsInvisibleOnSurfaces() {
+        var colors = sampleColors
+        colors["ok"] = colors["bg"]
+        colors["warn"] = colors["surf"]
+        colors["err"] = colors["surf2"]
+        let ids = Set(CustomThemeCodec.auditCustomThemeContrast(colors: colors).map(\.id))
+        XCTAssertTrue(ids.contains("ok_on_bg"))
+        XCTAssertTrue(ids.contains("warn_on_surf"))
+        XCTAssertTrue(ids.contains("err_on_surf2"))
+    }
+
+    func testInferLightPolarityUsesInkAgainstBothSurfaces() {
+        func rgb(_ hex: String) -> LinkpointRGB {
+            CustomThemeCodec.parseHexToRGB(hex)!
+        }
+        // Mid-tone surfaces with dark text: light, though bg luminance
+        // alone is below the old fixed 0.45 threshold.
+        XCTAssertTrue(CustomThemeCodec.inferLightPolarity(
+            bg: rgb("#B0B0B0"), surf: rgb("#C0C0C0"), ink: rgb("#111111"),
+            fallbackLight: false))
+        // Dark surfaces with pale text: dark.
+        XCTAssertFalse(CustomThemeCodec.inferLightPolarity(
+            bg: rgb("#101418"), surf: rgb("#1B2229"), ink: rgb("#EEEEEE"),
+            fallbackLight: true))
+        // Ink between bg and surf luminance is ambiguous: fallback wins.
+        XCTAssertTrue(CustomThemeCodec.inferLightPolarity(
+            bg: rgb("#FFFFFF"), surf: rgb("#000000"), ink: rgb("#777777"),
+            fallbackLight: true))
+        XCTAssertFalse(CustomThemeCodec.inferLightPolarity(
+            bg: rgb("#FFFFFF"), surf: rgb("#000000"), ink: rgb("#777777"),
+            fallbackLight: false))
+        // No ink and no fallback: surface luminance decides.
+        XCTAssertTrue(CustomThemeCodec.inferLightPolarity(
+            bg: rgb("#FFFFFF"), surf: rgb("#FFFFFF"), ink: nil))
+        XCTAssertFalse(CustomThemeCodec.inferLightPolarity(
+            bg: rgb("#000000"), surf: rgb("#000000"), ink: nil))
     }
 
     // MARK: - Unpadded Base64url Share-Link Codec
@@ -518,5 +556,55 @@ final class CustomThemeStudioTests: XCTestCase {
         XCTAssertNil(store.persistedCustomTheme)
         XCTAssertNil(store.previewCustomTheme)
         XCTAssertNil(store.customTheme)
+    }
+
+    // MARK: - Hoisted Draft & Dirty-State Tracking
+
+    func testCustomThemeDraftStatePreservesUnsavedEditsAcrossTabSwitchesAndSupportsSaveDiscardReset() {
+        let basePalette = Palettes.byKey("phosphor")
+        var state = CustomThemeDraftState()
+
+        // Initial sync seeds from base palette with clean state.
+        state.syncFromStore(palette: basePalette, persistedCustomTheme: nil, force: true)
+        XCTAssertEqual(state.initializedPaletteKey, basePalette.key)
+        XCTAssertFalse(state.hasUnsavedEdits)
+        let originalPrimary = state.draftTheme.colors["pri"]
+
+        // Applying a color edit marks the draft dirty.
+        var edited = state.draftTheme
+        edited.active = true
+        edited.colors["pri"] = "#FF3366"
+        state.applyEdit(edited)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], "#FF3366")
+
+        // Non-forced sync (e.g. switching tabs and returning to Customize) preserves unsaved edits.
+        state.syncFromStore(palette: basePalette, persistedCustomTheme: nil, force: false)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], "#FF3366")
+
+        // External persisted change reconciliation does not clobber active unsaved edits.
+        state.reconcilePersistedChange(nil, palette: basePalette)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], "#FF3366")
+
+        // Discarding reverts to baseline and clears dirty state.
+        state.discardUnsavedEdits()
+        XCTAssertFalse(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], originalPrimary)
+
+        // Saving updates baseline and clears dirty state.
+        state.applyEdit(edited)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        state.markSaved(edited)
+        XCTAssertFalse(state.hasUnsavedEdits)
+        XCTAssertEqual(state.baselineTheme, edited)
+        XCTAssertEqual(state.draftTheme, edited)
+
+        // Resetting restores base palette and clears dirty state.
+        state.markReset(palette: basePalette)
+        XCTAssertFalse(state.hasUnsavedEdits)
+        XCTAssertFalse(state.draftTheme.active)
+        XCTAssertEqual(state.draftTheme.colors["pri"], originalPrimary)
     }
 }

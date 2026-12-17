@@ -36,9 +36,17 @@
     "shell.ui.label_4",
     "shell.ui.label_5",
     "shell.ui.label_6",
+    "shell.ui.lsl_mono",
     "shell.ui.x",
     "shell.ui.y",
-    "shell.ui.z"
+    "shell.ui.z",
+    "typed.enum_label.director_format_16_9",
+    "typed.enum_label.director_format_185_1",
+    "typed.enum_label.director_format_1_1",
+    "typed.enum_label.director_format_239_1",
+    "typed.enum_label.director_format_2_1",
+    "typed.enum_label.director_format_4_3",
+    "typed.enum_label.director_format_9_16"
   ],
   "perLocale": {
     "es": [
@@ -49,9 +57,19 @@
       "shell.docked.poser_joint_pelvis",
       "shell.graphics.general",
       "shell.ui.error",
+      "shell.ui.lsl_byte_count_utf8",
       "shell.ui.zoom_x",
       "tab_chat",
-      "tab_radar"
+      "tab_radar",
+      "typed.enum_label.area_search_animesh",
+      "typed.enum_label.bug_report_error",
+      "typed.enum_label.bug_report_manual",
+      "typed.enum_label.director_joint_pelvis",
+      "typed.enum_label.director_lock_avatar",
+      "typed.radar_band.chat",
+      "typed.radar_band.chat_ring",
+      "typed.radar_band.out_of_range_ring",
+      "typed.tool_hub.director_title"
     ],
     "fr": [
       "blacklist.filter.permanent",
@@ -140,6 +158,13 @@
       "streaming.section.cache_upper",
       "tab_chat",
       "tab_radar",
+      "typed.enum_label.area_search_animesh",
+      "typed.enum_label.area_search_avatars",
+      "typed.enum_label.director_lock_avatar",
+      "typed.radar_band.chat",
+      "typed.radar_band.chat_ring",
+      "typed.world_action_category.interaction",
+      "typed.world_action_category.interface",
       "updates.version_build"
     ],
     "de": [
@@ -186,7 +211,14 @@
       "shell.ui.zoom_x",
       "social_info_teleport",
       "tab_chat",
-      "tab_radar"
+      "tab_radar",
+      "typed.enum_label.area_search_animesh",
+      "typed.enum_label.director_lock_avatar",
+      "typed.enum_label.notif_tab_links",
+      "typed.radar_band.chat",
+      "typed.radar_band.chat_ring",
+      "typed.radar_copy.moderation_bar_show",
+      "typed.wearable_slot.tattoo"
     ],
     "it": [
       "common.offline",
@@ -214,7 +246,11 @@
       "shell.ui.volume",
       "shell.ui.zoom_x",
       "tab_chat",
-      "tab_radar"
+      "tab_radar",
+      "typed.enum_label.area_search_animesh",
+      "typed.enum_label.director_lock_avatar",
+      "typed.radar_band.chat",
+      "typed.radar_band.chat_ring"
     ],
     "pt-BR": [
       "common.item",
@@ -233,12 +269,20 @@
       "shell.inventory_ext.item_section",
       "shell.outfits.item_count_one",
       "shell.ui.ao_status",
+      "shell.ui.lsl_byte_count_utf8",
       "shell.ui.offline",
       "shell.ui.online",
       "shell.ui.status",
       "shell.ui.volume",
       "shell.ui.zoom_x",
-      "tab_radar"
+      "tab_radar",
+      "typed.enum_label.area_search_animesh",
+      "typed.enum_label.bug_report_manual",
+      "typed.enum_label.director_lock_avatar",
+      "typed.enum_label.notif_tab_links",
+      "typed.radar_band.chat",
+      "typed.radar_band.chat_ring",
+      "typed.world_action_category.interface"
     ],
     "ja": [
       "chat.channel_short",
@@ -248,13 +292,18 @@
       "shell.docked.coord_y",
       "shell.docked.coord_z",
       "shell.help.report_issue_on_github",
-      "shell.inventory_ext.teleport_destination_label"
+      "shell.inventory_ext.teleport_destination_label",
+      "typed.radar_band.out_of_range_ring"
     ],
     "ru": [
       "shell.appearance.color_swatch_a11y_label"
     ],
     "ko": [
-      "shell.appearance.color_swatch_a11y_label"
+      "shell.appearance.color_swatch_a11y_label",
+      "typed.radar_band.out_of_range_ring"
+    ],
+    "zh-CN": [
+      "typed.radar_band.out_of_range_ring"
     ]
   }
 }

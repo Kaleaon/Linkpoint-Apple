@@ -16,11 +16,13 @@ struct HelpAndAboutView: View {
 
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
 
     @State private var showingDiagnosticsSheet = false
     @State private var showingBugReportsSheet = false
+    @State private var showingReportAbuseSheet = false
     @State private var showingShareSheet = false
     @State private var copyConfirmation: String?
     @State private var replayControlsConfirmation: String?
@@ -157,7 +159,7 @@ struct HelpAndAboutView: View {
                     HStack {
                         Label(L10n.Shell.Help.openDiagnostics.key, systemImage: "waveform.path.ecg")
                         Spacer()
-                        Image(systemName: "chevron.right")
+                        DirectionalIcon(.chevronForward)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -179,7 +181,7 @@ struct HelpAndAboutView: View {
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Image(systemName: "chevron.right")
+                        DirectionalIcon(.chevronForward)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -189,6 +191,23 @@ struct HelpAndAboutView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.Shell.Help.openBugReports.key)
                 .accessibilityIdentifier("help_open_bug_reports_button")
+
+                Button {
+                    showingReportAbuseSheet = true
+                } label: {
+                    HStack {
+                        Label("Report Abuse", systemImage: "exclamationmark.shield")
+                        Spacer()
+                        DirectionalIcon(.chevronForward)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Report Abuse")
+                .accessibilityIdentifier("help_report_abuse_button")
             } header: {
                 Text(L10n.Shell.Help.diagnosticsAndReportsSection.key)
                     .accessibilityAddTraits(.isHeader)
@@ -202,7 +221,7 @@ struct HelpAndAboutView: View {
                         HStack {
                             Label(L10n.Shell.Help.reportIssueOnGithub.key, systemImage: "exclamationmark.bubble")
                             Spacer()
-                            Image(systemName: "arrow.up.right.square")
+                            DirectionalIcon(.externalLink)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -221,7 +240,7 @@ struct HelpAndAboutView: View {
                         HStack {
                             Label(L10n.Shell.Help.openGithubRepository.key, systemImage: "chevron.left.forwardslash.chevron.right")
                             Spacer()
-                            Image(systemName: "arrow.up.right.square")
+                            DirectionalIcon(.externalLink)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -258,6 +277,20 @@ struct HelpAndAboutView: View {
         .sheet(isPresented: $showingBugReportsSheet) {
             BugReportsView()
                 .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $showingReportAbuseSheet) {
+            let snapshot = teleportStore.minimapSnapshot
+            let resolvedRegion = regionName.isEmpty ? (snapshot?.regionName ?? "") : regionName
+            let coordinates = snapshot?.selfPosition.map {
+                AbuseReportCoordinates(x: $0.x, y: $0.y, z: $0.z)
+            }
+            AbuseReportSheetView(
+                prefill: AbuseReportPrefill(
+                    source: .help,
+                    regionName: resolvedRegion,
+                    coordinates: coordinates
+                )
+            )
         }
         .sheet(isPresented: $showingShareSheet) {
             CrashReportShareSheet(text: sanitizedSystemInfoText)

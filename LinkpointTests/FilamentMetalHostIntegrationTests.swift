@@ -573,4 +573,90 @@ final class FilamentMetalHostIntegrationTests: XCTestCase {
         XCTAssertEqual(counts.lowest, 1)
         XCTAssertEqual(counts.total, 2)
     }
+
+    // MARK: - PBR Unify & Terrain Projector Shadow Lifecycle Gating
+
+    func testPbrMaterialUnifyPolicyGatesWarmupAndLitBlendByScenePhaseAndThermalState() {
+        XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_skinned"))
+        XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_mask_skinned"))
+        XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_blend_skinned"))
+
+        let inactivePlan = PbrMaterialUnifyPolicy.lifecyclePlan(phase: .inactive, memoryWarning: false)
+        XCTAssertFalse(inactivePlan.mayWarmUp, "Material warmup must pause when scenePhase leaves .active")
+
+        let allowLowPower = PbrMaterialUnifyPolicy.allowLitBlend(lowPowerMode: true, thermalState: .nominal)
+        XCTAssertFalse(allowLowPower, "Low Power Mode must disable lit-blend material routing")
+
+        let allowSeriousThermal = PbrMaterialUnifyPolicy.allowLitBlend(lowPowerMode: false, thermalState: .serious)
+        XCTAssertFalse(allowSeriousThermal, "Serious thermal state must disable lit-blend routing")
+
+        let conservedShader = PbrMaterialUnifyPolicy.faceShader(
+            resolvedKind: .blend,
+            resolvedIsBlended: true,
+            fullbright: false,
+            glow: 0.0,
+            isHud: false,
+            allowLitBlend: allowLowPower
+        )
+        XCTAssertEqual(conservedShader, .success(.unlitBlend))
+    }
+
+    func testTerrainProjectorShadowPolicyGuardsUniformsAndPausesOffActiveOrConserved() {
+        let allDeclared = Set(TerrainProjectorShadowPolicy.allParameters)
+
+        let activePlan = TerrainProjectorShadowPolicy.plan(
+            TerrainProjectorShadowPolicy.Inputs(
+                declaredParameters: allDeclared,
+                shadowTextureAvailable: true,
+                lightSpaceMatrix: TerrainProjectorShadowPolicy.identityMatrix,
+                sceneActive: true,
+                lowPowerMode: false,
+                thermalSeriousOrWorse: false
+            )
+        )
+        XCTAssertTrue(activePlan.shadowMapEnabled)
+        XCTAssertNil(activePlan.disableReason)
+        XCTAssertFalse(activePlan.bindings.isEmpty)
+
+        let inactivePlan = TerrainProjectorShadowPolicy.plan(
+            TerrainProjectorShadowPolicy.Inputs(
+                declaredParameters: allDeclared,
+                shadowTextureAvailable: true,
+                lightSpaceMatrix: TerrainProjectorShadowPolicy.identityMatrix,
+                sceneActive: false,
+                lowPowerMode: false,
+                thermalSeriousOrWorse: false
+            )
+        )
+        XCTAssertFalse(inactivePlan.shadowMapEnabled)
+        XCTAssertEqual(inactivePlan.disableReason, .sceneInactive)
+        XCTAssertTrue(inactivePlan.bindings.isEmpty)
+
+        let lowPowerPlan = TerrainProjectorShadowPolicy.plan(
+            TerrainProjectorShadowPolicy.Inputs(
+                declaredParameters: allDeclared,
+                shadowTextureAvailable: true,
+                lightSpaceMatrix: TerrainProjectorShadowPolicy.identityMatrix,
+                sceneActive: true,
+                lowPowerMode: true,
+                thermalSeriousOrWorse: false
+            )
+        )
+        XCTAssertFalse(lowPowerPlan.shadowMapEnabled)
+        XCTAssertEqual(lowPowerPlan.disableReason, .lowPowerOrThermal)
+
+        let partialPlan = TerrainProjectorShadowPolicy.plan(
+            TerrainProjectorShadowPolicy.Inputs(
+                declaredParameters: [TerrainProjectorShadowPolicy.paramUseShadowMap],
+                shadowTextureAvailable: true,
+                lightSpaceMatrix: TerrainProjectorShadowPolicy.identityMatrix,
+                sceneActive: true,
+                lowPowerMode: false,
+                thermalSeriousOrWorse: false
+            )
+        )
+        XCTAssertFalse(partialPlan.shadowMapEnabled)
+        XCTAssertTrue(partialPlan.skippedUndeclared.contains(TerrainProjectorShadowPolicy.paramShadowMap))
+        XCTAssertTrue(partialPlan.skippedUndeclared.contains(TerrainProjectorShadowPolicy.paramLightSpaceMatrix))
+    }
 }

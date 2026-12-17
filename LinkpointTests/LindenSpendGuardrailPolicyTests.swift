@@ -45,6 +45,50 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
         XCTAssertEqual(SpendGuardrailMode.fromWireName("bogus"), .softWarning)
     }
 
+    func testConfigFromJsonRejectsBooleansAndSaturatesHugeValues() {
+        // JSON booleans bridge to NSNumber: true must not invent a
+        // 1 L$ cap or a 1 s duplicate window; absent keys keep the
+        // documented fallbacks (0 = disabled, 60 s window).
+        let booleans = LindenSpendGuardrailConfig.fromJson(
+            "{\"daily_cap_linden\":true,"
+                + "\"single_payment_threshold_linden\":false,"
+                + "\"duplicate_window_seconds\":true}"
+        )
+        XCTAssertEqual(booleans.dailyCapLinden, 0)
+        XCTAssertEqual(booleans.singlePaymentThresholdLinden, 0)
+        XCTAssertEqual(
+            booleans.duplicateWindowSeconds,
+            LindenSpendGuardrailConfig.defaultDuplicateWindowSeconds
+        )
+        // A huge persisted cap saturates and clamps to the maximum
+        // instead of truncating negative and disabling the guard.
+        let huge = LindenSpendGuardrailConfig.fromJson(
+            "{\"daily_cap_linden\":1e30,"
+                + "\"single_payment_threshold_linden\":1e30,"
+                + "\"duplicate_window_seconds\":1e30}"
+        )
+        XCTAssertEqual(
+            huge.dailyCapLinden, LindenSpendGuardrailConfig.maxLindenLimit
+        )
+        XCTAssertEqual(
+            huge.singlePaymentThresholdLinden,
+            LindenSpendGuardrailConfig.maxLindenLimit
+        )
+        XCTAssertEqual(
+            huge.duplicateWindowSeconds,
+            LindenSpendGuardrailConfig.maxDuplicateWindowSeconds
+        )
+        // Genuine 0/1 numbers and fractional truncation are unchanged.
+        let genuine = LindenSpendGuardrailConfig.fromJson(
+            "{\"daily_cap_linden\":1,"
+                + "\"single_payment_threshold_linden\":0,"
+                + "\"duplicate_window_seconds\":42.9}"
+        )
+        XCTAssertEqual(genuine.dailyCapLinden, 1)
+        XCTAssertEqual(genuine.singlePaymentThresholdLinden, 0)
+        XCTAssertEqual(genuine.duplicateWindowSeconds, 42)
+    }
+
     func testTodayOutflowExcludesFailedIncomingAndOtherDays() {
         let dayMs: Int64 = 86_400_000
         let notices = [
@@ -247,5 +291,296 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
             )?.name,
             "Resident One"
         )
+    }
+
+    func testRemainingDailyAllowanceAndParsingHelpers() {
+        XCTAssertNil(
+            LindenSpendGuardrailStore.remainingDailyAllowance(
+                dailyCapLinden: 0,
+                todayOutflowLinden: 250
+            )
+        )
+        XCTAssertEqual(
+            LindenSpendGuardrailStore.remainingDailyAllowance(
+                dailyCapLinden: 1_000,
+                todayOutflowLinden: 350
+            ),
+            650
+        )
+        XCTAssertEqual(
+            LindenSpendGuardrailStore.remainingDailyAllowance(
+                dailyCapLinden: 1_000,
+                todayOutflowLinden: 1_500
+            ),
+            0
+        )
+        XCTAssertEqual(LindenSpendGuardrailStore.parseNonNegativeInt(""), 0)
+        XCTAssertEqual(LindenSpendGuardrailStore.parseNonNegativeInt("  "), 0)
+        XCTAssertEqual(LindenSpendGuardrailStore.parseNonNegativeInt("1,250"), 1_250)
+        XCTAssertEqual(LindenSpendGuardrailStore.parseNonNegativeInt("-50"), 0)
+        XCTAssertEqual(LindenSpendGuardrailStore.parseNonNegativeInt("abc", fallback: 60), 60)
+    }
+
+    func testLedgerStorePersistsPerAccountPrunesOldDaysAndCapsRecords() {
+        let suite = "linkpoint.test.spendLedgerStore"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let dayMs: Int64 = 86_400_000
+        let entries = [
+            LindenSpendLedgerEntry(
+                id: -1,
+                timestampMs: nowMs - 1_000,
+                amount: 150,
+                targetId: target,
+                targetName: "Resident One"
+            ),
+            LindenSpendLedgerEntry(
+                id: -2,
+                timestampMs: nowMs - dayMs,
+                amount: 200,
+                targetId: target,
+                targetName: "Yesterday"
+            ),
+            LindenSpendLedgerEntry(
+                id: -3,
+                timestampMs: nowMs - (3 * dayMs),
+                amount: 999,
+                targetId: target,
+                targetName: "Three Days Ago"
+            ),
+            LindenSpendLedgerEntry(
+                id: -4,
+                timestampMs: nowMs,
+                amount: 0,
+                targetId: target,
+                targetName: "Zero Amount"
+            ),
+        ]
+
+        LindenSpendLedgerStore.save(
+            entries,
+            gridKey: "agni",
+            name: "Alice Resident",
+            nowMs: nowMs,
+            timeZone: utc,
+            defaults: defaults
+        )
+
+        let loadedAlice = LindenSpendLedgerStore.load(
+            gridKey: "agni",
+            name: "Alice Resident",
+            nowMs: nowMs,
+            timeZone: utc,
+            defaults: defaults
+        )
+        XCTAssertEqual(loadedAlice.map(\.id), [-1, -2])
+
+        // Account isolation and unscoped no-op.
+        let loadedBob = LindenSpendLedgerStore.load(
+            gridKey: "agni",
+            name: "Bob Resident",
+            nowMs: nowMs,
+            timeZone: utc,
+            defaults: defaults
+        )
+        XCTAssertTrue(loadedBob.isEmpty)
+        XCTAssertTrue(
+            LindenSpendLedgerStore.load(
+                gridKey: nil,
+                name: nil,
+                nowMs: nowMs,
+                timeZone: utc,
+                defaults: defaults
+            ).isEmpty
+        )
+        LindenSpendLedgerStore.save(
+            entries,
+            gridKey: " ",
+            name: "",
+            nowMs: nowMs,
+            timeZone: utc,
+            defaults: defaults
+        )
+
+        // Cap at maxEntries (200), keeping newest records.
+        let overflow = (1 ... (LindenSpendLedgerStore.maxEntries + 35)).map { idx in
+            LindenSpendLedgerEntry(
+                id: Int64(idx),
+                timestampMs: nowMs - Int64((LindenSpendLedgerStore.maxEntries + 35 - idx) * 100),
+                amount: 10,
+                targetId: target,
+                targetName: "Vendor \(idx)"
+            )
+        }
+        let pruned = LindenSpendLedgerStore.prune(overflow, nowMs: nowMs, timeZone: utc)
+        XCTAssertEqual(pruned.count, LindenSpendLedgerStore.maxEntries)
+        XCTAssertEqual(pruned.first?.id, Int64(LindenSpendLedgerStore.maxEntries + 35))
+        XCTAssertEqual(pruned.last?.id, 36)
+    }
+
+    func testLedgerStoreDeduplicatesOptimisticSendAgainstSimulatorHistory() {
+        let localFirst = LindenSpendLedgerEntry(
+            id: -1,
+            timestampMs: nowMs - 15_000,
+            amount: 250,
+            targetId: target,
+            targetName: "Resident One"
+        )
+        let localSecond = LindenSpendLedgerEntry(
+            id: -2,
+            timestampMs: nowMs - 5_000,
+            amount: 250,
+            targetId: target,
+            targetName: "Resident One"
+        )
+        let simFirst = LindenSpendLedgerEntry(
+            id: 501,
+            timestampMs: nowMs - 13_000,
+            amount: 250,
+            targetId: target,
+            targetName: "Resident One"
+        )
+
+        // First simulator confirmation replaces only the closest optimistic send.
+        let afterFirstSync = LindenSpendLedgerStore.reconcile(
+            existing: [localFirst, localSecond],
+            incoming: [simFirst],
+            nowMs: nowMs,
+            timeZone: utc
+        )
+        XCTAssertEqual(afterFirstSync.count, 2)
+        XCTAssertEqual(
+            LindenSpendGuardrailEvaluator.computeTodayOutflow(
+                notices: afterFirstSync.map { $0.toPaymentNotice() },
+                nowMs: nowMs,
+                timeZone: utc
+            ),
+            500
+        )
+
+        // Repeated simulator sync with the same positive ID never double-counts.
+        let afterRepeatSync = LindenSpendLedgerStore.reconcile(
+            existing: afterFirstSync,
+            incoming: [simFirst],
+            nowMs: nowMs,
+            timeZone: utc
+        )
+        XCTAssertEqual(afterRepeatSync.count, 2)
+        XCTAssertEqual(
+            LindenSpendGuardrailEvaluator.computeTodayOutflow(
+                notices: afterRepeatSync.map { $0.toPaymentNotice() },
+                nowMs: nowMs,
+                timeZone: utc
+            ),
+            500
+        )
+
+        // Second simulator confirmation reconciles the remaining optimistic send.
+        let simSecond = LindenSpendLedgerEntry(
+            id: 502,
+            timestampMs: nowMs - 4_000,
+            amount: 250,
+            targetId: target,
+            targetName: "Resident One"
+        )
+        let afterSecondSync = LindenSpendLedgerStore.reconcile(
+            existing: afterRepeatSync,
+            incoming: [simFirst, simSecond],
+            nowMs: nowMs,
+            timeZone: utc
+        )
+        XCTAssertEqual(afterSecondSync.map(\.id).sorted(), [501, 502])
+        XCTAssertEqual(
+            LindenSpendGuardrailEvaluator.computeTodayOutflow(
+                notices: afterSecondSync.map { $0.toPaymentNotice() },
+                nowMs: nowMs,
+                timeZone: utc
+            ),
+            500
+        )
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreHydratesPreservesAcrossClearAndRecordsBuyObject() async {
+        let suite = "linkpoint.test.commerceSpendLedger"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let fixedNowMs = nowMs
+        let store = CommerceInventoryStore()
+        store.spendLedgerDefaults = defaults
+        store.spendLedgerClockMs = { fixedNowMs }
+        store.bindSession(gridKey: "opensim", name: "Alice Resident", agentId: UUID())
+        store.applyLindenBalance(2_000)
+        store.onPayResident = { _, _, _ in }
+        store.onBuyObject = { _, _, _, _, _ in .sent }
+
+        let payResult = store.submitConfirmedPayment(
+            target: .resident(id: target, name: "Vendor Owner"),
+            amount: 300,
+            isResident: true,
+            ownerName: nil,
+            description: "Tip",
+            usingCustomInput: true,
+            payPrice: nil
+        )
+        if case .sent = payResult {
+            // Expected
+        } else {
+            XCTFail("Expected confirmed payment to succeed")
+        }
+
+        let objectId = UUID()
+        let buyResult = await store.buyObject(
+            objectId: objectId,
+            localId: 42,
+            saleType: 2,
+            salePrice: 200,
+            objectName: "Mesh Jacket"
+        )
+        if case .sent = buyResult {
+            // Expected
+        } else {
+            XCTFail("Expected buyObject to succeed")
+        }
+        XCTAssertEqual(store.todaySpendOutflowLinden(nowMs: fixedNowMs, timeZone: utc), 500)
+
+        // Incoming simulator history matching the L$300 transfer must not double-count.
+        store.applyTransactionHistoryRecords([
+            PaymentTransactionRecord(
+                id: 9001,
+                incoming: false,
+                success: true,
+                amount: 300,
+                transactionType: PaymentValidator.transGift,
+                counterpartId: target,
+                counterpartIsGroup: false,
+                itemDescription: "Tip",
+                balanceAfter: 1_700,
+                timestampMs: fixedNowMs + 1_000
+            ),
+        ])
+        XCTAssertEqual(store.todaySpendOutflowLinden(nowMs: fixedNowMs, timeZone: utc), 500)
+
+        // clearPaymentState (reconnect) preserves today's persisted spend.
+        store.clearPaymentState()
+        XCTAssertTrue(store.paymentNotices.isEmpty)
+        XCTAssertEqual(store.todaySpendOutflowLinden(nowMs: fixedNowMs, timeZone: utc), 500)
+
+        // Logout clears in-memory state; switching to Bob shows L$0; re-logging Alice restores L$500.
+        store.resetForLogout()
+        XCTAssertEqual(store.todaySpendOutflowLinden(nowMs: fixedNowMs, timeZone: utc), 0)
+
+        store.bindSession(gridKey: "opensim", name: "Bob Resident", agentId: UUID())
+        XCTAssertEqual(store.todaySpendOutflowLinden(nowMs: fixedNowMs, timeZone: utc), 0)
+
+        let restartedStore = CommerceInventoryStore()
+        restartedStore.spendLedgerDefaults = defaults
+        restartedStore.spendLedgerClockMs = { fixedNowMs }
+        restartedStore.bindSession(gridKey: "opensim", name: "Alice Resident", agentId: UUID())
+        XCTAssertEqual(restartedStore.todaySpendOutflowLinden(nowMs: fixedNowMs, timeZone: utc), 500)
     }
 }

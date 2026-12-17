@@ -110,6 +110,7 @@ struct MoreMountInputs {
     var onOpenProfile: () -> Void = {}
     var onOpenScreen: (MoreScreen) -> Void = { _ in }
     var onOpenSettingsDestination: (String) -> Void = { _ in }
+    var onOpenMcpAgent: (() -> Void)?
 }
 
 /// Host inputs for the shell frame (D353-9, closed by this
@@ -175,7 +176,7 @@ struct RadarScreenView: View {
         @State private var nearbySceneObjects: [TextModeObject] = []
         @State private var pulseActive = false
 
-        private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255)
+        private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255) // linkpoint-theme-opt-out: 2D radar/map water surface rendering tint
 
         private var resolvedLayout: LayoutPack {
             layout ?? theme.layout
@@ -189,13 +190,6 @@ struct RadarScreenView: View {
                 return CGFloat(-Double(cameraYaw) * 180.0 / Double.pi)
             }
             return -CGFloat(renderingSettingsStore.movementBodyYaw) * 180 / .pi
-        }
-
-        private var resolvedSelfPoint: CGPoint {
-            RadarScreenModel.selfCanvasUnitPoint(
-                from: teleportStore.minimapSnapshot,
-                fallback: inputs.selfPoint
-            )
         }
 
         private var isConnected: Bool {
@@ -304,6 +298,10 @@ struct RadarScreenView: View {
                     }
                 case .teleport:
                     radarTeleportModalContent
+                case .reportAbuse(let prefill):
+                    AbuseReportSheetView(prefill: prefill) { confirmation in
+                        statusBanner = confirmation
+                    }
                 }
             }
         }
@@ -597,7 +595,7 @@ struct RadarScreenView: View {
                                 // GraphicsContext.draw needs a Text, not some View,
                                 // so style with Text-returning modifiers here.
                                 let text = Text(badge)
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 11)) // linkpoint-theme-opt-out: Canvas GraphicsContext.draw requires a Text-returning font modifier
                                     .foregroundColor(theme.scheme.onSurface.color)
                                 context.draw(text, at: CGPoint(x: center.x + 14, y: center.y - 8), anchor: .leading)
                             }
@@ -667,15 +665,15 @@ struct RadarScreenView: View {
 
         private var polarRingLegend: some View {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(RadarDistanceBand.whisper.ringLabel)
+                Text(RadarDistanceBand.whisper.ringLabelKey.key)
                     .linkpointFont(.caption2)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.secondary.color)
-                Text(RadarDistanceBand.chat.ringLabel)
+                Text(RadarDistanceBand.chat.ringLabelKey.key)
                     .linkpointFont(.caption2)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.primary.color)
-                Text(RadarDistanceBand.shout.ringLabel)
+                Text(RadarDistanceBand.shout.ringLabelKey.key)
                     .linkpointFont(.caption2)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.tertiary.color)
@@ -683,7 +681,7 @@ struct RadarScreenView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
-            .accessibilityLabel(RadarPolarScopeCopy.ringLegendAccessibility)
+            .accessibilityLabel(RadarPolarScopeCopy.ringLegendAccessibility.key)
             .accessibilityIdentifier("radar_polar_ring_legend")
         }
 
@@ -822,7 +820,7 @@ struct RadarScreenView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 if let band {
-                                    Text(band.shortLabel)
+                                    Text(band.shortLabelKey.key)
                                         .linkpointFont(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -931,7 +929,7 @@ struct RadarScreenView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "shield.lefthalf.filled")
                             .accessibilityHidden(true)
-                        Text(showingModeration ? RadarPolarScopeCopy.moderationBarHide : RadarPolarScopeCopy.moderationBarShow)
+                        Text((showingModeration ? RadarPolarScopeCopy.moderationBarHide : RadarPolarScopeCopy.moderationBarShow).key)
                             .linkpointFont(.caption)
                             .fontWeight(.semibold)
                     }
@@ -972,12 +970,12 @@ struct RadarScreenView: View {
         private func nearbyObjectsList(snapshot: MinimapSnapshot?, polarObjects: [RadarPolarObject]) -> some View {
             let selfZ = snapshot?.selfPosition?.z
             return VStack(alignment: .leading, spacing: 10) {
-                Text("\(RadarPolarScopeCopy.nearbyObjectsHeading) (\(polarObjects.count))")
+                Text("\(RadarPolarScopeCopy.nearbyObjectsHeading.localized(in: locale)) (\(polarObjects.count))")
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
                 if polarObjects.isEmpty {
-                    Text(RadarPolarScopeCopy.noNearbyObjectsHint)
+                    Text(RadarPolarScopeCopy.noNearbyObjectsHint.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -1145,7 +1143,7 @@ struct RadarScreenView: View {
                 activeModal = .actions(resident)
             case .track:
                 _ = teleportStore.setWaypointFromMapTap(x: resident.x, y: resident.y, z: resident.z)
-                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix) \(resident.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: resident.x, y: resident.y, z: resident.z))"
+                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix.localized(in: locale)) \(resident.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: resident.x, y: resident.y, z: resident.z))"
             case .teleportTo:
                 _ = performAvatarTeleport(for: resident)
             case .offerTeleport:
@@ -1206,11 +1204,21 @@ struct RadarScreenView: View {
                     timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
                 )
                 _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
-                statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix) \(resident.displayName)"
+                statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(resident.displayName)"
             case .freeze, .eject, .ban, .returnObjects:
                 statusBanner = "\(action.title()) \(resident.displayName)"
             case .report:
-                statusBanner = "\(RadarPolarScopeCopy.reportSubmittedPrefix) \(resident.displayName)"
+                activeModal = .reportAbuse(AbuseReportPrefill(
+                    source: .radar,
+                    abuserName: resident.displayName,
+                    abuserId: uuid,
+                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                    coordinates: AbuseReportCoordinates(
+                        x: resident.x,
+                        y: resident.y,
+                        z: resident.z
+                    )
+                ))
             }
         }
 
@@ -1246,7 +1254,7 @@ struct RadarScreenView: View {
                 }
             case .touch:
                 commerceInventoryStore.touchObject(localId: object.localId)
-                statusBanner = "\(RadarPolarScopeCopy.touchedPrefix) \(object.displayName)"
+                statusBanner = "\(RadarPolarScopeCopy.touchedPrefix.localized(in: locale)) \(object.displayName)"
             case .mute:
                 guard let uuid = object.uuid else {
                     statusBanner = L10n.Shell.Radar.muteUnavailableId.localized(in: locale)
@@ -1264,7 +1272,7 @@ struct RadarScreenView: View {
                         flags: MuteFlags.all.rawValue
                     )
                     statusBanner = ok
-                        ? "\(RadarPolarScopeCopy.mutedPrefix) \(object.displayName)"
+                        ? "\(RadarPolarScopeCopy.mutedPrefix.localized(in: locale)) \(object.displayName)"
                         : (socialChatStore.muteListStatusMessage ?? "Could not mute \(object.displayName).")
                 }
             case .derender:
@@ -1277,11 +1285,11 @@ struct RadarScreenView: View {
                         timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
                     )
                     _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
-                    statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix) \(object.displayName)"
+                    statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(object.displayName)"
                 }
             case .track:
                 _ = teleportStore.setWaypointFromMapTap(x: object.x, y: object.y, z: object.z)
-                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix) \(object.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: object.x, y: object.y, z: object.z))"
+                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix.localized(in: locale)) \(object.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: object.x, y: object.y, z: object.z))"
             case .focus:
                 navigation.lookAtAvatar(RadarNearbyAvatar(
                     id: object.uuid ?? UUID(),
@@ -1290,7 +1298,7 @@ struct RadarScreenView: View {
                     y: Int(object.y.rounded()),
                     z: Int(object.z.rounded())
                 ))
-                statusBanner = "\(RadarPolarScopeCopy.focusPrefix) \(object.displayName)"
+                statusBanner = "\(RadarPolarScopeCopy.focusPrefix.localized(in: locale)) \(object.displayName)"
             }
         }
 
@@ -1351,6 +1359,7 @@ struct RadarScreenView: View {
         case inspectObject(TextModeObject)
         case payment(PaymentTarget)
         case teleport
+        case reportAbuse(AbuseReportPrefill)
 
         var id: String {
             switch self {
@@ -1358,6 +1367,7 @@ struct RadarScreenView: View {
             case .inspectObject(let object): return "inspect-\(object.localId)"
             case .payment(let target): return "payment-\(target.id)"
             case .teleport: return "teleport"
+            case .reportAbuse(let prefill): return "report-abuse-\(prefill.id.uuidString)"
             }
         }
     }
@@ -1381,30 +1391,27 @@ struct RadarScreenView: View {
         @State private var feedbackMessage: String?
 
         var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        headerSection
-                        if let feedbackMessage {
-                            Text(feedbackMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("radar_action_feedback")
-                        }
-                        instantMessageSection
-                        actionButtonsSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    headerSection
+                    if let feedbackMessage {
+                        Text(feedbackMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("radar_action_feedback")
                     }
-                    .padding()
+                    instantMessageSection
+                    actionButtonsSection
                 }
-                .navigationTitle(resident.displayName)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key, action: onClose)
-                    }
-                }
+                .padding()
             }
+            .linkpointSheetChrome(
+                title: resident.displayName,
+                dismissLabel: L10n.Common.close,
+                dismissPlacement: .cancellationAction,
+                onDismiss: onClose
+            )
             .presentationDetents([.medium, .large])
         }
 
@@ -1981,6 +1988,7 @@ extension EnvironmentValues {
         @Environment(VoiceStore.self) private var voiceStore
         @Environment(NavigationCoordinator.self) private var navigation
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+        @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()
@@ -2064,7 +2072,7 @@ extension EnvironmentValues {
                     safeAreaLeading: Double(proxy.safeAreaInsets.leading),
                     safeAreaTrailing: Double(proxy.safeAreaInsets.trailing),
                     zenMode: effectiveZenMode,
-                    mcpKillSwitchVisible: false,
+                    mcpKillSwitchVisible: mcpCoordinator?.killSwitchChipVisible ?? false,
                     topStartContentHeight: HudMeasuredSlot.minTouchTarget,
                     bannerActive: !socialChatStore.pendingOffers.isEmpty,
                     bannerHeight: HudMeasuredSlot.minBannerHeight,
@@ -2117,19 +2125,34 @@ extension EnvironmentValues {
                                 }
                             }
 
-                            if reopenPlan.visible {
-                                ThemedHudChip(
-                                    label: reopenPlan.label,
-                                    systemImage: "sidebar.right",
-                                    accessibilityId: reopenPlan.identifier,
-                                    onTap: {
-                                        splitCockpitEnabled = true
-                                    }
-                                )
-                                .frame(minHeight: CGFloat(reopenPlan.minTarget))
-                                .accessibilityLabel(reopenPlan.accessibilityLabel)
-                                .padding(CGFloat(reopenPlan.edgePadding))
+                            HStack(spacing: 8) {
+                                if let mcp = mcpCoordinator, mcp.killSwitchChipVisible {
+                                    McpKillSwitchChipView(
+                                        killSwitchEngaged: mcp.killSwitchEngaged,
+                                        onTap: {
+                                            if mcp.killSwitchEngaged {
+                                                modalCoordinator?.present(.tool(.mcpAgent))
+                                            } else {
+                                                mcp.engageKillSwitch()
+                                            }
+                                        }
+                                    )
+                                }
+
+                                if reopenPlan.visible {
+                                    ThemedHudChip(
+                                        label: reopenPlan.label,
+                                        systemImage: "sidebar.right",
+                                        accessibilityId: reopenPlan.identifier,
+                                        onTap: {
+                                            splitCockpitEnabled = true
+                                        }
+                                    )
+                                    .frame(minHeight: CGFloat(reopenPlan.minTarget))
+                                    .accessibilityLabel(reopenPlan.accessibilityLabel)
+                                }
                             }
+                            .padding(CGFloat(reopenPlan.edgePadding))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -2150,6 +2173,23 @@ extension EnvironmentValues {
                 if target != nil {
                     modalCoordinator?.transition(to: .messages)
                 }
+            }
+            .sheet(
+                item: Binding(
+                    get: { mcpCoordinator?.pendingApproval },
+                    set: { next in
+                        if next == nil {
+                            mcpCoordinator?.denyPendingTool()
+                        }
+                    }
+                )
+            ) { approval in
+                McpApprovalSheetView(
+                    approval: approval,
+                    onApproveOnce: { mcpCoordinator?.approvePendingTool(forSession: false) },
+                    onApproveSession: { mcpCoordinator?.approvePendingTool(forSession: true) },
+                    onDeny: { mcpCoordinator?.denyPendingTool() }
+                )
             }
         }
 
@@ -2271,7 +2311,8 @@ extension EnvironmentValues {
                                 more.onOpenScreen(screen)
                             }
                         },
-                        onOpenSettingsDestination: more.onOpenSettingsDestination
+                        onOpenSettingsDestination: more.onOpenSettingsDestination,
+                        onOpenMcpAgent: more.onOpenMcpAgent
                     )
                     .opacity(activeTab == .more ? 1 : 0)
                     .allowsHitTesting(activeTab == .more)

@@ -35,6 +35,7 @@ private struct OutfitsContentView: View {
     @State private var deletingOutfitFolder: InventoryFolderInfo?
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
+    @State private var showingAvatarHealthSheet = false
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
 
@@ -65,546 +66,580 @@ private struct OutfitsContentView: View {
             uncountedAttachments: attachments.count
         )
 
-        NavigationStack {
-            List {
-                if !controller.supportsLiveWearablePackets {
-                    Section {
-                        Label {
-                            Text(WearablesController.liveWearablesUnavailableNotice)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        } icon: {
-                            Image(systemName: "info.circle")
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("outfits_capability_banner")
+        List {
+            if !controller.supportsLiveWearablePackets {
+                Section {
+                    Label {
+                        Text(WearablesController.liveWearablesUnavailableNotice)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "info.circle")
+                            .foregroundStyle(.secondary)
                     }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("outfits_capability_banner")
                 }
+            }
 
-                if commerceInventoryStore.appearanceSyncState != .idle {
-                    Section {
-                        SsaAppearanceSyncBannerView(
-                            state: commerceInventoryStore.appearanceSyncState,
-                            onRetry: {
-                                Task { await commerceInventoryStore.retryLastAppearanceSync() }
+            if commerceInventoryStore.appearanceSyncState != .idle {
+                Section {
+                    SsaAppearanceSyncBannerView(
+                        state: commerceInventoryStore.appearanceSyncState,
+                        onRetry: {
+                            Task { await commerceInventoryStore.retryLastAppearanceSync() }
+                        },
+                        onSaveAsNew: {
+                            openShapeStudioInSaveAs = true
+                            showingShapeStudio = true
+                        },
+                        onDismiss: {
+                            commerceInventoryStore.clearAppearanceSyncStatus()
+                        }
+                    )
+                }
+            }
+
+            if let notice = controller.lastNotice {
+                Section {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text(notice)
+                            .linkpointFont(.footnote)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button(L10n.Common.dismiss.key) {
+                            controller.clearNotice()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("outfits_dismiss_notice")
+                    }
+                    .accessibilityIdentifier("outfits_notice_banner")
+                }
+            }
+
+            Section {
+                if wornEntries.isEmpty {
+                    Text(L10n.Shell.Outfits.noWornWearables.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
+                } else {
+                    ForEach(wornEntries, id: \.slot.code) { entry in
+                        WornWearableRow(
+                            entry: entry,
+                            livePacketsAvailable: controller.supportsLiveWearablePackets,
+                            onFindOriginal: {
+                                handleFindOriginalDirect(itemId: entry.itemId, label: entry.name)
                             },
-                            onSaveAsNew: {
-                                openShapeStudioInSaveAs = true
+                            onEditShape: {
+                                openShapeStudioInSaveAs = false
                                 showingShapeStudio = true
                             },
-                            onDismiss: {
-                                commerceInventoryStore.clearAppearanceSyncStatus()
+                            onTakeOff: {
+                                Task {
+                                    _ = await controller.takeOffWearable(slot: entry.slot)
+                                }
                             }
                         )
                     }
                 }
+            } header: {
+                Text(L10n.Shell.Outfits.currentlyWornCount.formatted(in: locale, values: ["count": "\(totalWorn)"]))
+            }
 
-                if let notice = controller.lastNotice {
-                    Section {
-                        HStack(alignment: .center, spacing: 12) {
-                            Text(notice)
-                                .linkpointFont(.footnote)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Button(L10n.Common.dismiss.key) {
-                                controller.clearNotice()
+            Section(L10n.Shell.Outfits.attachmentsCount.formatted(in: locale, values: ["count": "\(attachments.count)"])) {
+                if attachments.isEmpty {
+                    Text(L10n.Shell.Outfits.noAdditionalAttachments.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
+                } else {
+                    ForEach(attachments) { item in
+                        WornAttachmentRow(
+                            item: item,
+                            resolvedName: snapshot.resolveLinkedItem(item).name,
+                            livePacketsAvailable: controller.supportsLiveWearablePackets,
+                            onFindOriginal: {
+                                handleFindOriginalItem(item)
+                            },
+                            onDetach: {
+                                Task {
+                                    _ = await controller.takeOffOrDetachItem(item)
+                                }
                             }
-                            .buttonStyle(.bordered)
-                            .frame(minHeight: 44)
-                            .accessibilityIdentifier("outfits_dismiss_notice")
-                        }
-                        .accessibilityIdentifier("outfits_notice_banner")
+                        )
                     }
                 }
+            }
 
-                Section {
-                    if wornEntries.isEmpty {
-                        Text(L10n.Shell.Outfits.noWornWearables.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(minHeight: 44)
-                    } else {
-                        ForEach(wornEntries, id: \.slot.code) { entry in
-                            WornWearableRow(
-                                entry: entry,
-                                livePacketsAvailable: controller.supportsLiveWearablePackets,
-                                onFindOriginal: {
-                                    handleFindOriginalDirect(itemId: entry.itemId, label: entry.name)
-                                },
-                                onEditShape: {
-                                    openShapeStudioInSaveAs = false
-                                    showingShapeStudio = true
-                                },
-                                onTakeOff: {
-                                    Task {
-                                        _ = await controller.takeOffWearable(slot: entry.slot)
-                                    }
-                                }
+            Section {
+                HStack(spacing: 8) {
+                    Button {
+                        lookbookFilter = .all
+                    } label: {
+                        Text(L10n.Shell.Outfits.allCount.formatted(in: locale, values: ["count": "\(outfits.count)"]))
+                            .linkpointFont(.footnote, weight: lookbookFilter == .all ? .semibold : .regular)
+                            .foregroundStyle(
+                                lookbookFilter == .all
+                                    ? theme.scheme.onPrimaryContainer.color
+                                    : theme.scheme.onSurfaceVariant.color
                             )
-                        }
-                    }
-                } header: {
-                    Text(L10n.Shell.Outfits.currentlyWornCount.formatted(in: locale, values: ["count": "\(totalWorn)"]))
-                }
-
-                Section(L10n.Shell.Outfits.attachmentsCount.formatted(in: locale, values: ["count": "\(attachments.count)"])) {
-                    if attachments.isEmpty {
-                        Text(L10n.Shell.Outfits.noAdditionalAttachments.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(minHeight: 44)
-                    } else {
-                        ForEach(attachments) { item in
-                            WornAttachmentRow(
-                                item: item,
-                                resolvedName: snapshot.resolveLinkedItem(item).name,
-                                livePacketsAvailable: controller.supportsLiveWearablePackets,
-                                onFindOriginal: {
-                                    handleFindOriginalItem(item)
-                                },
-                                onDetach: {
-                                    Task {
-                                        _ = await controller.takeOffOrDetachItem(item)
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Section {
-                    HStack(spacing: 8) {
-                        Button {
-                            lookbookFilter = .all
-                        } label: {
-                            Text(L10n.Shell.Outfits.allCount.formatted(in: locale, values: ["count": "\(outfits.count)"]))
-                                .linkpointFont(.footnote, weight: lookbookFilter == .all ? .semibold : .regular)
-                                .foregroundStyle(
-                                    lookbookFilter == .all
-                                        ? theme.scheme.onPrimaryContainer.color
-                                        : theme.scheme.onSurfaceVariant.color
-                                )
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 48)
-                                .background(
-                                    Capsule()
-                                        .fill(
-                                            lookbookFilter == .all
-                                                ? theme.scheme.primaryContainer.color
-                                                : theme.scheme.surfaceContainerHigh.color
-                                        )
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(lookbookFilter == .all ? .isSelected : [])
-                        .accessibilityIdentifier("outfits_filter_all")
-
-                        Button {
-                            lookbookFilter = .pinned
-                        } label: {
-                            Text(L10n.Shell.Outfits.pinnedCount.formatted(in: locale, values: ["count": "\(pinnedOutfitCount)"]))
-                                .linkpointFont(.footnote, weight: lookbookFilter == .pinned ? .semibold : .regular)
-                                .foregroundStyle(
-                                    lookbookFilter == .pinned
-                                        ? theme.scheme.onPrimaryContainer.color
-                                        : theme.scheme.onSurfaceVariant.color
-                                )
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 48)
-                                .background(
-                                    Capsule()
-                                        .fill(
-                                            lookbookFilter == .pinned
-                                                ? theme.scheme.primaryContainer.color
-                                                : theme.scheme.surfaceContainerHigh.color
-                                        )
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(lookbookFilter == .pinned ? .isSelected : [])
-                        .accessibilityIdentifier("outfits_filter_pinned")
-
-                        Spacer(minLength: 4)
-
-                        Button {
-                            displayMode = displayMode == .grid ? .list : .grid
-                        } label: {
-                            Image(systemName: displayMode == .grid ? "list.bullet" : "square.grid.2x2")
-                                .linkpointFont(.body, weight: .medium)
-                                .foregroundStyle(theme.scheme.onSurface.color)
-                                .frame(minWidth: 48, minHeight: 48)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(displayMode == .grid ? "Switch to list view" : "Switch to lookbook grid view")
-                        .accessibilityIdentifier("outfits_display_mode_toggle")
-                    }
-
-                    if lookbookEntries.isEmpty {
-                        Text(lookbookFilter == .pinned ? "No pinned outfits yet." : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 12)
                             .frame(minHeight: 48)
-                    } else if displayMode == .grid {
-                        LazyVGrid(columns: lookbookGridColumns, spacing: 10) {
-                            ForEach(lookbookEntries) { entry in
-                                OutfitLookbookCardTile(
-                                    entry: entry,
-                                    lookbookStore: lookbookStore,
-                                    canRefreshThumbnail: canCaptureViewportThumbnail,
-                                    onTap: {
-                                        selectedOutfitFolder = entry.folder
-                                    },
-                                    onTogglePin: {
+                            .background(
+                                Capsule()
+                                    .fill(
+                                        lookbookFilter == .all
+                                            ? theme.scheme.primaryContainer.color
+                                            : theme.scheme.surfaceContainerHigh.color
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(lookbookFilter == .all ? .isSelected : [])
+                    .accessibilityIdentifier("outfits_filter_all")
+
+                    Button {
+                        lookbookFilter = .pinned
+                    } label: {
+                        Text(L10n.Shell.Outfits.pinnedCount.formatted(in: locale, values: ["count": "\(pinnedOutfitCount)"]))
+                            .linkpointFont(.footnote, weight: lookbookFilter == .pinned ? .semibold : .regular)
+                            .foregroundStyle(
+                                lookbookFilter == .pinned
+                                    ? theme.scheme.onPrimaryContainer.color
+                                    : theme.scheme.onSurfaceVariant.color
+                            )
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 48)
+                            .background(
+                                Capsule()
+                                    .fill(
+                                        lookbookFilter == .pinned
+                                            ? theme.scheme.primaryContainer.color
+                                            : theme.scheme.surfaceContainerHigh.color
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(lookbookFilter == .pinned ? .isSelected : [])
+                    .accessibilityIdentifier("outfits_filter_pinned")
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        displayMode = displayMode == .grid ? .list : .grid
+                    } label: {
+                        Image(systemName: displayMode == .grid ? "list.bullet" : "square.grid.2x2")
+                            .linkpointFont(.body, weight: .medium)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                            .frame(minWidth: 48, minHeight: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(displayMode == .grid ? "Switch to list view" : "Switch to lookbook grid view")
+                    .accessibilityIdentifier("outfits_display_mode_toggle")
+                }
+
+                if lookbookEntries.isEmpty {
+                    Text(lookbookFilter == .pinned ? "No pinned outfits yet." : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 48)
+                } else if displayMode == .grid {
+                    LazyVGrid(columns: lookbookGridColumns, spacing: 10) {
+                        ForEach(lookbookEntries) { entry in
+                            OutfitLookbookCardView(
+                                entry: entry,
+                                lookbookStore: lookbookStore,
+                                onSelect: {
+                                    selectedOutfitFolder = entry.folder
+                                },
+                                onTogglePin: {
+                                    lookbookStore.togglePin(entry.id)
+                                },
+                                cardAccessibilityIdentifier: "outfits_card_\(entry.id.uuidString)",
+                                pinAccessibilityIdentifier: "outfit_lookbook_pin_\(entry.id.uuidString.lowercased())",
+                                footer: {
+                                    EmptyView()
+                                },
+                                contextMenuContent: {
+                                    Button {
                                         lookbookStore.togglePin(entry.id)
-                                    },
-                                    onRefreshThumbnail: {
-                                        refreshOutfitThumbnail(for: entry.folder)
-                                    },
-                                    onRename: {
+                                    } label: {
+                                        Label(
+                                            entry.isPinned ? "Unpin" : "Pin to Top",
+                                            systemImage: entry.isPinned ? "pin.slash" : "pin.fill"
+                                        )
+                                    }
+                                    if canCaptureViewportThumbnail {
+                                        Button {
+                                            refreshOutfitThumbnail(for: entry.folder)
+                                        } label: {
+                                            Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
+                                        }
+                                    }
+                                    Button {
                                         renameOutfitText = entry.folder.name
                                         renamingOutfitFolder = entry.folder
-                                    },
-                                    onDelete: {
-                                        deletingOutfitFolder = entry.folder
-                                    }
-                                )
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    } else {
-                        ForEach(lookbookEntries) { entry in
-                            let folder = entry.folder
-                            HStack(spacing: 8) {
-                                Button {
-                                    selectedOutfitFolder = folder
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        OutfitMiniThumbnailView(
-                                            folderId: folder.id,
-                                            lookbookStore: lookbookStore
-                                        )
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            HStack(spacing: 6) {
-                                                Text(folder.name)
-                                                    .linkpointFont(.body)
-                                                    .lineLimit(1)
-                                                if entry.isActive {
-                                                    Text(L10n.Shell.Common.active.key)
-                                                        .linkpointFont(.caption2, weight: .semibold)
-                                                        .foregroundStyle(theme.scheme.onPrimary.color)
-                                                        .padding(.horizontal, 6)
-                                                        .padding(.vertical, 2)
-                                                        .background(
-                                                            Capsule()
-                                                                .fill(theme.scheme.primary.color)
-                                                        )
-                                                }
-                                            }
-                                            Text(
-                                                entry.itemCount == 1
-                                                    ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
-                                                    : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
-                                            )
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .frame(minHeight: 48)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                Button {
-                                    lookbookStore.togglePin(folder.id)
-                                } label: {
-                                    Image(systemName: entry.isPinned ? "pin.fill" : "pin")
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(
-                                            entry.isPinned
-                                                ? theme.scheme.primary.color
-                                                : theme.scheme.onSurfaceVariant.color
-                                        )
-                                        .frame(minWidth: 48, minHeight: 48)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(entry.isPinned ? "Unpin \(folder.name)" : "Pin \(folder.name)")
-                            }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    deletingOutfitFolder = folder
-                                } label: {
-                                    Label(L10n.Shell.Common.delete.key, systemImage: "trash")
-                                }
-                                Button {
-                                    renameOutfitText = folder.name
-                                    renamingOutfitFolder = folder
-                                } label: {
-                                    Label(L10n.Shell.Outfits.rename.key, systemImage: "pencil")
-                                }
-                                .tint(.accentColor)
-                            }
-                            .contextMenu {
-                                Button {
-                                    lookbookStore.togglePin(folder.id)
-                                } label: {
-                                    Label(entry.isPinned ? "Unpin" : "Pin to Top", systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
-                                }
-                                if canCaptureViewportThumbnail {
-                                    Button {
-                                        refreshOutfitThumbnail(for: folder)
                                     } label: {
-                                        Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
+                                        Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
+                                    }
+                                    Button(role: .destructive) {
+                                        deletingOutfitFolder = entry.folder
+                                    } label: {
+                                        Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
                                     }
                                 }
-                                Button {
-                                    renameOutfitText = folder.name
-                                    renamingOutfitFolder = folder
-                                } label: {
-                                    Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
-                                }
-                                Button(role: .destructive) {
-                                    deletingOutfitFolder = folder
-                                } label: {
-                                    Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
-                                }
-                            }
-                            .accessibilityIdentifier("outfits_folder_\(folder.id.uuidString)")
+                            )
                         }
                     }
-                } header: {
-                    Text(L10n.Shell.Outfits.myOutfitsCount.formatted(in: locale, values: ["count": "\(outfits.count)"]))
+                    .padding(.vertical, 4)
+                } else {
+                    ForEach(lookbookEntries) { entry in
+                        let folder = entry.folder
+                        HStack(spacing: 8) {
+                            Button {
+                                selectedOutfitFolder = folder
+                            } label: {
+                                HStack(spacing: 10) {
+                                    OutfitMiniThumbnailView(
+                                        folderId: folder.id,
+                                        lookbookStore: lookbookStore
+                                    )
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(folder.name)
+                                                .linkpointFont(.body)
+                                                .lineLimit(1)
+                                            if entry.isActive {
+                                                Text(L10n.Shell.Common.active.key)
+                                                    .linkpointFont(.caption2, weight: .semibold)
+                                                    .foregroundStyle(theme.scheme.onPrimary.color)
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(
+                                                        Capsule()
+                                                            .fill(theme.scheme.primary.color)
+                                                    )
+                                            }
+                                        }
+                                        Text(
+                                            entry.itemCount == 1
+                                                ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
+                                                : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
+                                        )
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    DirectionalIcon(.chevronForward)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(minHeight: 48)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                lookbookStore.togglePin(folder.id)
+                            } label: {
+                                Image(systemName: entry.isPinned ? "pin.fill" : "pin")
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(
+                                        entry.isPinned
+                                            ? theme.scheme.primary.color
+                                            : theme.scheme.onSurfaceVariant.color
+                                    )
+                                    .frame(minWidth: 48, minHeight: 48)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(entry.isPinned ? "Unpin \(folder.name)" : "Pin \(folder.name)")
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                deletingOutfitFolder = folder
+                            } label: {
+                                Label(L10n.Shell.Common.delete.key, systemImage: "trash")
+                            }
+                            Button {
+                                renameOutfitText = folder.name
+                                renamingOutfitFolder = folder
+                            } label: {
+                                Label(L10n.Shell.Outfits.rename.key, systemImage: "pencil")
+                            }
+                            .tint(.accentColor)
+                        }
+                        .contextMenu {
+                            Button {
+                                lookbookStore.togglePin(folder.id)
+                            } label: {
+                                Label(entry.isPinned ? "Unpin" : "Pin to Top", systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
+                            }
+                            if canCaptureViewportThumbnail {
+                                Button {
+                                    refreshOutfitThumbnail(for: folder)
+                                } label: {
+                                    Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
+                                }
+                            }
+                            Button {
+                                renameOutfitText = folder.name
+                                renamingOutfitFolder = folder
+                            } label: {
+                                Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
+                            }
+                            Button(role: .destructive) {
+                                deletingOutfitFolder = folder
+                            } label: {
+                                Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
+                            }
+                        }
+                        .accessibilityIdentifier("outfits_folder_\(folder.id.uuidString)")
+                    }
+                }
+            } header: {
+                Text(L10n.Shell.Outfits.myOutfitsCount.formatted(in: locale, values: ["count": "\(outfits.count)"]))
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(L10n.Shell.Common.done.key) {
+                    dismiss()
+                }
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if controller.isBusy {
+                    ProgressView()
+                        .linkpointLoadingStatus(L10n.Shell.Outfits.updatingOutfit.localized(in: locale))
+                }
+                Button {
+                    Task { _ = await commerceInventoryStore.requestManualRebake() }
+                } label: {
+                    Text(L10nKey(rawValue: "settings_outfit_bom_dialogs_rebake").key)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(
+                    !SsaShapeSaveBakePolicy.rebakeEnabled(
+                        state: commerceInventoryStore.appearanceSyncState
+                    ) || !commerceInventoryStore.isConnected
+                )
+                .accessibilityLabel(L10nKey(rawValue: "settings_outfit_bom_dialogs_rebake").key)
+                .accessibilityIdentifier("outfits_rebake_button")
+
+                Button {
+                    showingAvatarHealthSheet = true
+                } label: {
+                    Image(systemName: "heart.text.square.fill")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Avatar Health")
+                .accessibilityIdentifier("outfits_avatar_health_button")
+
+                Button {
+                    Task { await controller.refreshOutfitsInventory() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(L10n.Shell.Outfits.refreshOutfits.key)
+                .accessibilityIdentifier("outfits_refresh_button")
+
+                Button {
+                    newOutfitName = ""
+                    showingSaveOutfitAlert = true
+                } label: {
+                    Label(L10n.Common.save.key, systemImage: "square.and.arrow.down")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityLabel(L10n.Shell.Outfits.saveCurrentOutfit.key)
+                .accessibilityIdentifier("outfits_save_button")
+            }
+        }
+        .task {
+            _ = commerceInventoryStore.planOutfitScreenFolderIds()
+            _ = await controller.requestWearablesIfNeeded()
+            await controller.refreshOutfitsInventory()
+        }
+        .sheet(isPresented: $showingAvatarHealthSheet) {
+            AvatarHealthSheetView()
+        }
+        .sheet(item: $selectedOutfitFolder) { folder in
+            let replaceOutcome = commerceInventoryStore.evaluateFolderWearAction(
+                folder: folder,
+                mode: .replace
+            )
+            let folderItems = commerceInventoryStore.inventorySnapshot.items[folder.id] ?? []
+            OutfitActionSheetView(
+                folder: folder,
+                folderItems: folderItems,
+                isPinned: commerceInventoryStore.outfitLookbookStore.isPinned(folder.id),
+                canRefreshThumbnail: canCaptureViewportThumbnail,
+                livePacketsAvailable: controller.supportsLiveWearablePackets,
+                folderGateSummary: folderOutcomeSummary(replaceOutcome),
+                onReplace: {
+                    selectedOutfitFolder = nil
+                    _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
+                    Task { _ = await controller.wearOutfitFolder(folder, replace: true) }
+                },
+                onAdd: {
+                    selectedOutfitFolder = nil
+                    _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
+                    Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
+                },
+                onTogglePin: {
+                    commerceInventoryStore.outfitLookbookStore.togglePin(folder.id)
+                },
+                onRefreshThumbnail: {
+                    selectedOutfitFolder = nil
+                    refreshOutfitThumbnail(for: folder)
+                },
+                onFindOriginalItem: { item in
+                    selectedOutfitFolder = nil
+                    handleFindOriginalItem(item)
+                },
+                onRename: {
+                    selectedOutfitFolder = nil
+                    renameOutfitText = folder.name
+                    renamingOutfitFolder = folder
+                },
+                onDelete: {
+                    selectedOutfitFolder = nil
+                    deletingOutfitFolder = folder
+                }
+            )
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
+            .task(id: folder.id) {
+                if !commerceInventoryStore.inventorySnapshot.loaded.contains(folder.id) {
+                    try? await commerceInventoryStore.fetchInventoryFolder(id: folder.id)
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Outfits.title.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(L10n.Shell.Common.done.key) {
-                        dismiss()
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if controller.isBusy {
-                        ProgressView()
-                            .linkpointLoadingStatus(L10n.Shell.Outfits.updatingOutfit.localized(in: locale))
-                    }
-                    Button {
-                        Task { _ = await commerceInventoryStore.requestManualRebake() }
-                    } label: {
-                        Text(L10nKey(rawValue: "settings_outfit_bom_dialogs_rebake").key)
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .disabled(
-                        !SsaShapeSaveBakePolicy.rebakeEnabled(
-                            state: commerceInventoryStore.appearanceSyncState
-                        ) || !commerceInventoryStore.isConnected
-                    )
-                    .accessibilityLabel(L10nKey(rawValue: "settings_outfit_bom_dialogs_rebake").key)
-                    .accessibilityIdentifier("outfits_rebake_button")
-
-                    Button {
+        }
+        .sheet(isPresented: $showingShapeStudio) {
+            ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
+                .environment(commerceInventoryStore)
+        }
+        .alert(L10n.Shell.Outfits.saveCurrentOutfit.key, isPresented: $showingSaveOutfitAlert) {
+            TextField(L10n.Shell.Outfits.outfitName.key, text: $newOutfitName)
+            Button(L10n.Common.save.key) {
+                let name = newOutfitName
+                Task { _ = await controller.saveCurrentOutfit(named: name) }
+            }
+            .disabled(newOutfitName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        } message: {
+            Text(L10n.Shell.Outfits.saveOutfitMessage.key)
+        }
+        .alert(
+            L10n.Shell.Outfits.renameOutfit.key,
+            isPresented: Binding(
+                get: { renamingOutfitFolder != nil },
+                set: { if !$0 { renamingOutfitFolder = nil } }
+            )
+        ) {
+            TextField(L10n.Shell.Outfits.outfitName.key, text: $renameOutfitText)
+            Button(L10n.Shell.Outfits.rename.key) {
+                guard let folder = renamingOutfitFolder else { return }
+                let trimmed = renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines)
+                renamingOutfitFolder = nil
+                guard !trimmed.isEmpty else { return }
+                let currentLocale = locale
+                commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: trimmed) { error in
+                    if let error {
+                        controller.recordNotice(
+                            L10n.Shell.Outfits.renameFailed.formatted(
+                                in: currentLocale,
+                                values: ["error": error.localizedDescription]
+                            )
+                        )
+                    } else {
+                        controller.recordNotice(
+                            L10n.Shell.Outfits.renamedOutfit.formatted(
+                                in: currentLocale,
+                                values: ["name": trimmed]
+                            )
+                        )
                         Task { await controller.refreshOutfitsInventory() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel(L10n.Shell.Outfits.refreshOutfits.key)
-                    .accessibilityIdentifier("outfits_refresh_button")
-
-                    Button {
-                        newOutfitName = ""
-                        showingSaveOutfitAlert = true
-                    } label: {
-                        Label(L10n.Common.save.key, systemImage: "square.and.arrow.down")
-                            .frame(minHeight: 44)
-                    }
-                    .accessibilityLabel(L10n.Shell.Outfits.saveCurrentOutfit.key)
-                    .accessibilityIdentifier("outfits_save_button")
-                }
-            }
-            .task {
-                _ = commerceInventoryStore.planOutfitScreenFolderIds()
-                _ = await controller.requestWearablesIfNeeded()
-                await controller.refreshOutfitsInventory()
-            }
-            .sheet(item: $selectedOutfitFolder) { folder in
-                let replaceOutcome = commerceInventoryStore.evaluateFolderWearAction(
-                    folder: folder,
-                    mode: .replace
-                )
-                let folderItems = commerceInventoryStore.inventorySnapshot.items[folder.id] ?? []
-                OutfitActionSheetView(
-                    folder: folder,
-                    folderItems: folderItems,
-                    isPinned: commerceInventoryStore.outfitLookbookStore.isPinned(folder.id),
-                    canRefreshThumbnail: canCaptureViewportThumbnail,
-                    livePacketsAvailable: controller.supportsLiveWearablePackets,
-                    folderGateSummary: folderOutcomeSummary(replaceOutcome),
-                    onReplace: {
-                        selectedOutfitFolder = nil
-                        _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
-                        Task { _ = await controller.wearOutfitFolder(folder, replace: true) }
-                    },
-                    onAdd: {
-                        selectedOutfitFolder = nil
-                        _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
-                        Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
-                    },
-                    onTogglePin: {
-                        commerceInventoryStore.outfitLookbookStore.togglePin(folder.id)
-                    },
-                    onRefreshThumbnail: {
-                        selectedOutfitFolder = nil
-                        refreshOutfitThumbnail(for: folder)
-                    },
-                    onFindOriginalItem: { item in
-                        selectedOutfitFolder = nil
-                        handleFindOriginalItem(item)
-                    },
-                    onRename: {
-                        selectedOutfitFolder = nil
-                        renameOutfitText = folder.name
-                        renamingOutfitFolder = folder
-                    },
-                    onDelete: {
-                        selectedOutfitFolder = nil
-                        deletingOutfitFolder = folder
-                    }
-                )
-                .linkpointScreenSurface()
-                .presentationDetents([.medium, .large])
-                .task(id: folder.id) {
-                    if !commerceInventoryStore.inventorySnapshot.loaded.contains(folder.id) {
-                        try? await commerceInventoryStore.fetchInventoryFolder(id: folder.id)
                     }
                 }
             }
-            .sheet(isPresented: $showingShapeStudio) {
-                ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
-                    .environment(commerceInventoryStore)
+            .disabled(renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(L10n.Common.cancel.key, role: .cancel) { renamingOutfitFolder = nil }
+        } message: {
+            if let folder = renamingOutfitFolder {
+                Text(L10n.Shell.Outfits.renamePrompt.formatted(in: locale, values: ["name": folder.name]))
             }
-            .alert(L10n.Shell.Outfits.saveCurrentOutfit.key, isPresented: $showingSaveOutfitAlert) {
-                TextField(L10n.Shell.Outfits.outfitName.key, text: $newOutfitName)
-                Button(L10n.Common.save.key) {
-                    let name = newOutfitName
-                    Task { _ = await controller.saveCurrentOutfit(named: name) }
-                }
-                .disabled(newOutfitName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button(L10n.Common.cancel.key, role: .cancel) {}
-            } message: {
-                Text(L10n.Shell.Outfits.saveOutfitMessage.key)
-            }
-            .alert(
-                L10n.Shell.Outfits.renameOutfit.key,
-                isPresented: Binding(
-                    get: { renamingOutfitFolder != nil },
-                    set: { if !$0 { renamingOutfitFolder = nil } }
-                )
-            ) {
-                TextField(L10n.Shell.Outfits.outfitName.key, text: $renameOutfitText)
-                Button(L10n.Shell.Outfits.rename.key) {
-                    guard let folder = renamingOutfitFolder else { return }
-                    let trimmed = renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    renamingOutfitFolder = nil
-                    guard !trimmed.isEmpty else { return }
+        }
+        .confirmationDialog(
+            L10n.Shell.Outfits.deleteOutfit.key,
+            isPresented: Binding(
+                get: { deletingOutfitFolder != nil },
+                set: { if !$0 { deletingOutfitFolder = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let folder = deletingOutfitFolder {
+                Button(L10n.Shell.Outfits.moveToTrash.key) {
+                    deletingOutfitFolder = nil
                     let currentLocale = locale
-                    commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: trimmed) { error in
+                    commerceInventoryStore.trashInventoryFolder(folderId: folder.id) { error in
                         if let error {
                             controller.recordNotice(
-                                L10n.Shell.Outfits.renameFailed.formatted(
+                                L10n.Shell.Outfits.moveToTrashFailed.formatted(
                                     in: currentLocale,
                                     values: ["error": error.localizedDescription]
                                 )
                             )
                         } else {
+                            commerceInventoryStore.outfitLookbookStore.removeOutfitArtifacts(for: folder.id)
                             controller.recordNotice(
-                                L10n.Shell.Outfits.renamedOutfit.formatted(
+                                L10n.Shell.Outfits.movedToTrash.formatted(
                                     in: currentLocale,
-                                    values: ["name": trimmed]
+                                    values: ["name": folder.name]
                                 )
                             )
                             Task { await controller.refreshOutfitsInventory() }
                         }
                     }
                 }
-                .disabled(renameOutfitText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button(L10n.Common.cancel.key, role: .cancel) { renamingOutfitFolder = nil }
-            } message: {
-                if let folder = renamingOutfitFolder {
-                    Text(L10n.Shell.Outfits.renamePrompt.formatted(in: locale, values: ["name": folder.name]))
+                Button(L10n.Shell.Outfits.deletePermanently.key, role: .destructive) {
+                    deletingOutfitFolder = nil
+                    let currentLocale = locale
+                    commerceInventoryStore.removeInventoryFolder(folderId: folder.id) { error in
+                        if let error {
+                            controller.recordNotice(
+                                L10n.Shell.Outfits.deleteFailed.formatted(
+                                    in: currentLocale,
+                                    values: ["error": error.localizedDescription]
+                                )
+                            )
+                        } else {
+                            controller.recordNotice(
+                                L10n.Shell.Outfits.deletedOutfit.formatted(
+                                    in: currentLocale,
+                                    values: ["name": folder.name]
+                                )
+                            )
+                            Task { await controller.refreshOutfitsInventory() }
+                        }
+                    }
                 }
             }
-            .confirmationDialog(
-                L10n.Shell.Outfits.deleteOutfit.key,
-                isPresented: Binding(
-                    get: { deletingOutfitFolder != nil },
-                    set: { if !$0 { deletingOutfitFolder = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                if let folder = deletingOutfitFolder {
-                    Button(L10n.Shell.Outfits.moveToTrash.key) {
-                        deletingOutfitFolder = nil
-                        let currentLocale = locale
-                        commerceInventoryStore.trashInventoryFolder(folderId: folder.id) { error in
-                            if let error {
-                                controller.recordNotice(
-                                    L10n.Shell.Outfits.moveToTrashFailed.formatted(
-                                        in: currentLocale,
-                                        values: ["error": error.localizedDescription]
-                                    )
-                                )
-                            } else {
-                                commerceInventoryStore.outfitLookbookStore.removeOutfitArtifacts(for: folder.id)
-                                controller.recordNotice(
-                                    L10n.Shell.Outfits.movedToTrash.formatted(
-                                        in: currentLocale,
-                                        values: ["name": folder.name]
-                                    )
-                                )
-                                Task { await controller.refreshOutfitsInventory() }
-                            }
-                        }
-                    }
-                    Button(L10n.Shell.Outfits.deletePermanently.key, role: .destructive) {
-                        deletingOutfitFolder = nil
-                        let currentLocale = locale
-                        commerceInventoryStore.removeInventoryFolder(folderId: folder.id) { error in
-                            if let error {
-                                controller.recordNotice(
-                                    L10n.Shell.Outfits.deleteFailed.formatted(
-                                        in: currentLocale,
-                                        values: ["error": error.localizedDescription]
-                                    )
-                                )
-                            } else {
-                                controller.recordNotice(
-                                    L10n.Shell.Outfits.deletedOutfit.formatted(
-                                        in: currentLocale,
-                                        values: ["name": folder.name]
-                                    )
-                                )
-                                Task { await controller.refreshOutfitsInventory() }
-                            }
-                        }
-                    }
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) { deletingOutfitFolder = nil }
-            } message: {
-                if let folder = deletingOutfitFolder {
-                    Text(L10n.Shell.Outfits.deleteMessage.formatted(in: locale, values: ["name": folder.name]))
-                }
+            Button(L10n.Common.cancel.key, role: .cancel) { deletingOutfitFolder = nil }
+        } message: {
+            if let folder = deletingOutfitFolder {
+                Text(L10n.Shell.Outfits.deleteMessage.formatted(in: locale, values: ["name": folder.name]))
             }
         }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Outfits.title,
+            showsDismissButton: false
+        )
     }
 
     private var canCaptureViewportThumbnail: Bool {
@@ -702,10 +737,12 @@ private struct WornWearableRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        let localizedSlotLabel = entry.slot.labelKey.localized(in: locale)
+        let displayEntryName = WearableResolutionPolicy.isBlank(entry.name) ? localizedSlotLabel : entry.name
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(entry.slot.label)
+                    Text(entry.slot.labelKey.key)
                         .linkpointFont(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(Color.secondary)
@@ -728,13 +765,13 @@ private struct WornWearableRow: View {
                             .background(Color.accentColor.opacity(0.14), in: Capsule())
                     }
                 }
-                Text(WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name)
+                Text(displayEntryName)
                     .linkpointFont(.body)
                     .lineLimit(1)
                 Text(
                     isMandatory
                         ? L10n.Shell.Outfits.requiredBodyPartNote.localized(in: locale)
-                        : L10n.Shell.Outfits.removeFromSlot.formatted(in: locale, values: ["slot": entry.slot.label])
+                        : L10n.Shell.Outfits.removeFromSlot.formatted(in: locale, values: ["slot": localizedSlotLabel])
                 )
                 .linkpointFont(.caption2)
                 .foregroundStyle(
@@ -757,7 +794,7 @@ private struct WornWearableRow: View {
             .accessibilityLabel(
                 L10n.Shell.Outfits.findOriginalA11y.formatted(
                     in: locale,
-                    values: ["name": WearableResolutionPolicy.isBlank(entry.name) ? entry.slot.label : entry.name]
+                    values: ["name": displayEntryName]
                 )
             )
             .accessibilityIdentifier("outfits_find_original_slot_\(entry.slot.code)")
@@ -791,7 +828,7 @@ private struct WornWearableRow: View {
                         : 1.0
                 )
                 .accessibilityLabel(
-                    L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": entry.slot.label])
+                    L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": localizedSlotLabel])
                 )
                 .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
             }
@@ -890,42 +927,74 @@ private struct OutfitMiniThumbnailView: View {
     }
 }
 
-private struct OutfitLookbookCardTile: View {
+struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     let entry: OutfitLookbookEntry
     let lookbookStore: OutfitLookbookStore
-    let canRefreshThumbnail: Bool
-    let onTap: () -> Void
+    let onSelect: (() -> Void)?
     let onTogglePin: () -> Void
-    let onRefreshThumbnail: () -> Void
-    let onRename: () -> Void
-    let onDelete: () -> Void
+    let cardAccessibilityIdentifier: String?
+    let pinAccessibilityIdentifier: String?
+    private let footer: Footer
+    private let contextMenuContent: ContextMenuContent
+
+    init(
+        entry: OutfitLookbookEntry,
+        lookbookStore: OutfitLookbookStore,
+        onSelect: (() -> Void)? = nil,
+        onTogglePin: @escaping () -> Void,
+        cardAccessibilityIdentifier: String? = nil,
+        pinAccessibilityIdentifier: String? = nil,
+        @ViewBuilder footer: () -> Footer,
+        @ViewBuilder contextMenuContent: () -> ContextMenuContent
+    ) {
+        self.entry = entry
+        self.lookbookStore = lookbookStore
+        self.onSelect = onSelect
+        self.onTogglePin = onTogglePin
+        self.cardAccessibilityIdentifier = cardAccessibilityIdentifier
+        self.pinAccessibilityIdentifier = pinAccessibilityIdentifier
+        self.footer = footer()
+        self.contextMenuContent = contextMenuContent()
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                Button(action: onTap) {
-                    thumbnailContent
+                if let onSelect {
+                    Button(action: onSelect) {
+                        thumbnailSurface
+                            .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Shell.Outfits.openActionsA11y.formatted(in: locale, values: ["name": entry.folder.name]))
+                } else {
+                    thumbnailSurface
                         .aspectRatio(3.0 / 4.0, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.Shell.Outfits.openActionsA11y.formatted(in: locale, values: ["name": entry.folder.name]))
 
                 HStack(spacing: 4) {
                     if entry.isActive {
                         Text(L10n.Shell.Common.active.key)
                             .linkpointFont(.caption2, weight: .semibold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(theme.scheme.primary.color))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule()
+                                    .fill(theme.scheme.primary.color)
+                            )
+                            .accessibilityLabel(L10n.Shell.Outfits.currentlyActiveOutfitA11y.key)
                     }
-                    Spacer(minLength: 2)
+
+                    Spacer(minLength: 4)
+
                     Button(action: onTogglePin) {
                         Image(systemName: entry.isPinned ? "pin.fill" : "pin")
-                            .linkpointFont(.caption, weight: .semibold)
+                            .linkpointFont(.subheadline, weight: .semibold)
                             .foregroundStyle(
                                 entry.isPinned
                                     ? theme.scheme.primary.color
@@ -935,35 +1004,29 @@ private struct OutfitLookbookCardTile: View {
                             .background(
                                 Circle()
                                     .fill(theme.scheme.surface.color.opacity(0.86))
-                                    .frame(width: 32, height: 32)
+                                    .frame(width: 34, height: 34)
                             )
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(entry.isPinned ? "Unpin \(entry.folder.name)" : "Pin \(entry.folder.name)")
+                    .outfitCardAccessibilityIdentifier(pinAccessibilityIdentifier)
                 }
                 .padding(4)
             }
 
-            Button(action: onTap) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.folder.name)
-                        .linkpointFont(.subheadline, weight: .semibold)
-                        .foregroundStyle(theme.scheme.onSurface.color)
-                        .lineLimit(1)
-                    Text(
-                        entry.itemCount == 1
-                            ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
-                            : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
-                    )
-                    .linkpointFont(.caption)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+            if let onSelect {
+                Button(action: onSelect) {
+                    metadataLabels
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+            } else {
+                metadataLabels
             }
-            .buttonStyle(.plain)
+
+            footer
         }
         .padding(8)
         .linkpointCardSurface(cornerRadius: 12)
@@ -977,26 +1040,32 @@ private struct OutfitLookbookCardTile: View {
                 )
         )
         .contextMenu {
-            Button(action: onTogglePin) {
-                Label(entry.isPinned ? "Unpin" : "Pin to Top", systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
-            }
-            if canRefreshThumbnail {
-                Button(action: onRefreshThumbnail) {
-                    Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
-                }
-            }
-            Button(action: onRename) {
-                Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
-            }
-            Button(role: .destructive, action: onDelete) {
-                Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
-            }
+            contextMenuContent
         }
-        .accessibilityIdentifier("outfits_card_\(entry.id.uuidString)")
+        .outfitCardAccessibilityIdentifier(cardAccessibilityIdentifier)
+    }
+
+    private var metadataLabels: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(entry.folder.name)
+                .linkpointFont(.subheadline, weight: .semibold)
+                .foregroundStyle(theme.scheme.onSurface.color)
+                .lineLimit(1)
+
+            Text(
+                entry.itemCount == 1
+                    ? L10n.Shell.Outfits.itemCountOne.localized(in: locale)
+                    : L10n.Shell.Outfits.itemCountMany.formatted(in: locale, values: ["count": "\(entry.itemCount)"])
+            )
+            .linkpointFont(.caption)
+            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 4)
     }
 
     @ViewBuilder
-    private var thumbnailContent: some View {
+    private var thumbnailSurface: some View {
         #if canImport(UIKit)
             if let image = lookbookStore.thumbnailImage(for: entry.id) {
                 Color.clear
@@ -1006,25 +1075,43 @@ private struct OutfitLookbookCardTile: View {
                             .scaledToFill()
                     }
                     .clipped()
+                    .accessibilityLabel(L10n.Shell.Outfits.thumbnailForA11y.formatted(in: locale, values: ["name": entry.folder.name]))
             } else {
-                fallbackContent
+                fallbackThumbnail
             }
         #else
-            fallbackContent
+            fallbackThumbnail
         #endif
     }
 
-    private var fallbackContent: some View {
+    private var fallbackThumbnail: some View {
         ZStack {
             theme.scheme.surfaceContainerHigh.color
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 Image(systemName: "hanger")
-                    .linkpointFont(.title3)
+                    .linkpointFont(.title2)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 Text("\(entry.itemCount)")
                     .linkpointFont(.caption, weight: .semibold)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
+        }
+        .accessibilityLabel(
+            L10n.Shell.Outfits.thumbnailPlaceholderA11y.formatted(
+                in: locale,
+                values: ["name": entry.folder.name, "count": "\(entry.itemCount)"]
+            )
+        )
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func outfitCardAccessibilityIdentifier(_ identifier: String?) -> some View {
+        if let identifier, !identifier.isEmpty {
+            accessibilityIdentifier(identifier)
+        } else {
+            self
         }
     }
 }
@@ -1048,135 +1135,135 @@ private struct OutfitActionSheetView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let folderGateSummary {
-                    Section {
-                        Text(folderGateSummary)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("outfits_sheet_gate_summary")
-                    }
-                }
+        List {
+            if let folderGateSummary {
                 Section {
-                    Button {
-                        onReplace()
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(OutfitActionPolicy.FolderWearMode.replace.rawValue)
-                                Text(L10n.Shell.Outfits.replaceDescription.key)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .opacity(
-                        livePacketsAvailable
-                            ? 1.0
-                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                    )
-                    .accessibilityIdentifier("outfits_sheet_replace")
-
-                    Button {
-                        onAdd()
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(OutfitActionPolicy.FolderWearMode.add.rawValue)
-                                Text(L10n.Shell.Outfits.addDescription.key)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } icon: {
-                            Image(systemName: "plus.circle")
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .opacity(
-                        livePacketsAvailable
-                            ? 1.0
-                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                    )
-                    .accessibilityIdentifier("outfits_sheet_add")
-                }
-
-                Section(L10n.Shell.Outfits.manageFolder.key) {
-                    Button {
-                        onTogglePin()
-                    } label: {
-                        Label(
-                            isPinned ? "Unpin from Lookbook Top" : "Pin to Lookbook Top",
-                            systemImage: isPinned ? "pin.slash" : "pin.fill"
-                        )
-                        .frame(minHeight: 48)
-                    }
-                    .accessibilityIdentifier("outfits_sheet_pin")
-
-                    if canRefreshThumbnail {
-                        Button {
-                            onRefreshThumbnail()
-                        } label: {
-                            Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
-                                .frame(minHeight: 48)
-                        }
-                        .accessibilityIdentifier("outfits_sheet_refresh_thumbnail")
-                    }
-
-                    Button {
-                        onRename()
-                    } label: {
-                        Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
-                            .frame(minHeight: 44)
-                    }
-                    .accessibilityIdentifier("outfits_sheet_rename")
-
-                    Button(role: .destructive) {
-                        onDelete()
-                    } label: {
-                        Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
-                            .frame(minHeight: 44)
-                    }
-                    .accessibilityIdentifier("outfits_sheet_delete")
-                }
-
-                if !folderItems.isEmpty {
-                    Section(L10n.Shell.Outfits.outfitItemsCount.formatted(in: locale, values: ["count": "\(folderItems.count)"])) {
-                        ForEach(folderItems) { item in
-                            HStack(spacing: 8) {
-                                Text(item.name)
-                                    .linkpointFont(.body)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                                Button {
-                                    onFindOriginalItem(item)
-                                } label: {
-                                    Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass")
-                                        .linkpointFont(.footnote, weight: .medium)
-                                        .frame(minHeight: 48)
-                                }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel(L10n.Shell.Outfits.findOriginalA11y.formatted(in: locale, values: ["name": item.name]))
-                                .accessibilityIdentifier("outfits_sheet_find_original_\(item.id.uuidString)")
-                            }
-                        }
-                    }
+                    Text(folderGateSummary)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("outfits_sheet_gate_summary")
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(folder.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .frame(minWidth: 44, minHeight: 44)
+            Section {
+                Button {
+                    onReplace()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(OutfitActionPolicy.FolderWearMode.replace.labelKey.key)
+                            Text(L10n.Shell.Outfits.replaceDescription.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                    }
+                    .frame(minHeight: 44)
+                }
+                .opacity(
+                    livePacketsAvailable
+                        ? 1.0
+                        : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                )
+                .accessibilityIdentifier("outfits_sheet_replace")
+
+                Button {
+                    onAdd()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(OutfitActionPolicy.FolderWearMode.add.labelKey.key)
+                            Text(L10n.Shell.Outfits.addDescription.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "plus.circle")
+                    }
+                    .frame(minHeight: 44)
+                }
+                .opacity(
+                    livePacketsAvailable
+                        ? 1.0
+                        : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                )
+                .accessibilityIdentifier("outfits_sheet_add")
+            }
+
+            Section(L10n.Shell.Outfits.manageFolder.key) {
+                Button {
+                    onTogglePin()
+                } label: {
+                    Label(
+                        isPinned ? "Unpin from Lookbook Top" : "Pin to Lookbook Top",
+                        systemImage: isPinned ? "pin.slash" : "pin.fill"
+                    )
+                    .frame(minHeight: 48)
+                }
+                .accessibilityIdentifier("outfits_sheet_pin")
+
+                if canRefreshThumbnail {
+                    Button {
+                        onRefreshThumbnail()
+                    } label: {
+                        Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
+                            .frame(minHeight: 48)
+                    }
+                    .accessibilityIdentifier("outfits_sheet_refresh_thumbnail")
+                }
+
+                Button {
+                    onRename()
+                } label: {
+                    Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("outfits_sheet_rename")
+
+                Button(role: .destructive) {
+                    onDelete()
+                } label: {
+                    Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("outfits_sheet_delete")
+            }
+
+            if !folderItems.isEmpty {
+                Section(L10n.Shell.Outfits.outfitItemsCount.formatted(in: locale, values: ["count": "\(folderItems.count)"])) {
+                    ForEach(folderItems) { item in
+                        HStack(spacing: 8) {
+                            Text(item.name)
+                                .linkpointFont(.body)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Button {
+                                onFindOriginalItem(item)
+                            } label: {
+                                Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass")
+                                    .linkpointFont(.footnote, weight: .medium)
+                                    .frame(minHeight: 48)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel(L10n.Shell.Outfits.findOriginalA11y.formatted(in: locale, values: ["name": item.name]))
+                            .accessibilityIdentifier("outfits_sheet_find_original_\(item.id.uuidString)")
+                        }
+                    }
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: folder.name,
+            showsDismissButton: false
+        )
     }
 }

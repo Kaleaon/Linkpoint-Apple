@@ -13,28 +13,26 @@ import SwiftUI
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
-    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @State private var showingVoiceMixer = false
     @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
     @State private var spatialAnnouncementText: String?
+    @State private var newAllowedDomainInput = ""
+    @State private var newBlockedDomainInput = ""
+    @State private var sharedMediaStatusMessage: String?
 
     var body: some View {
-        if embeddedInNavigationStack {
-            settingsList
-        } else {
-            NavigationStack {
-                settingsList
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.Shell.Common.done.key) { dismiss() }
-                        }
-                    }
-            }
-        }
+        settingsList
+            .linkpointSheetChrome(
+                verbatimTitle: MoreScreen.sound.label,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var settingsList: some View {
@@ -67,7 +65,7 @@ struct SoundSettingsView: View {
                             : L10n.Shell.Sound.live.key
                     )
                     .linkpointFont(.footnote)
-                    .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : Color.green)
+                    .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : theme.extra.ok.color)
                 }
             }
 
@@ -157,7 +155,6 @@ struct SoundSettingsView: View {
                         get: { voiceStore.soundAudioSettings.parcelStreamEnabled },
                         set: { enabled in
                             voiceStore.setParcelStreamEnabled(enabled)
-                            voiceStore.setParcelAudioEnabled(enabled)
                         }
                     )
                 )
@@ -336,6 +333,9 @@ struct SoundSettingsView: View {
                 )
             }
 
+            // Shared Media (Media on a Prim) preferences & domain filtering
+            sharedMediaSection
+
             // Voice processing settings (persisted per account + mid-session track swap)
             VoiceProcessingSectionView(
                 footerText: L10n.Shell.Sound.voiceProcessingFooter.localized(in: locale)
@@ -368,6 +368,113 @@ struct SoundSettingsView: View {
         }
     }
 
+    private var sharedMediaSection: some View {
+        Section(L10n.Settings.sharedMedia.key) {
+            AccessibleSwitchRow(
+                title: L10n.Settings.sharedMedia.localized(in: locale),
+                isOn: Binding(
+                    get: { sharedMediaStore.preferences.enabled },
+                    set: { sharedMediaStore.setEnabled($0) }
+                )
+            )
+            .accessibilityIdentifier("sound_settings_shared_media_toggle")
+
+            AccessibleSwitchRow(
+                title: L10n.Settings.autoplayMedia.localized(in: locale),
+                isOn: Binding(
+                    get: { sharedMediaStore.preferences.autoplayEnabled },
+                    set: { sharedMediaStore.setAutoplayEnabled($0) }
+                ),
+                enabled: sharedMediaStore.preferences.enabled
+            )
+            .accessibilityIdentifier("sound_settings_shared_media_autoplay_toggle")
+
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    "Allowed domain pattern",
+                    text: $newAllowedDomainInput,
+                    prompt: "e.g. *.example.com",
+                    accessibilityIdentifier: "sound_settings_shared_media_allow_input"
+                )
+                Button(L10n.Shell.SharedMedia.addAllowedDomain.key) {
+                    if sharedMediaStore.addAllowedDomain(newAllowedDomainInput) {
+                        newAllowedDomainInput = ""
+                        sharedMediaStatusMessage = "Added allowed Shared Media domain."
+                    } else {
+                        sharedMediaStatusMessage = "Enter a valid, unique domain pattern."
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("sound_settings_shared_media_add_allowed")
+
+                ForEach(sharedMediaStore.preferences.allowedDomains, id: \.self) { pattern in
+                    HStack {
+                        Text(pattern)
+                            .linkpointFont(.footnote)
+                        Spacer()
+                        Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                            sharedMediaStore.removeAllowedDomain(pattern)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    "Blocked domain pattern",
+                    text: $newBlockedDomainInput,
+                    prompt: "e.g. tracker.example",
+                    accessibilityIdentifier: "sound_settings_shared_media_block_input"
+                )
+                Button(L10n.Shell.SharedMedia.addBlockedDomain.key) {
+                    if sharedMediaStore.addBlockedDomain(newBlockedDomainInput) {
+                        newBlockedDomainInput = ""
+                        sharedMediaStatusMessage = "Added blocked Shared Media domain."
+                    } else {
+                        sharedMediaStatusMessage = "Enter a valid, unique domain pattern."
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("sound_settings_shared_media_add_blocked")
+
+                ForEach(sharedMediaStore.preferences.blockedDomains, id: \.self) { pattern in
+                    HStack {
+                        Text(pattern)
+                            .linkpointFont(.footnote)
+                        Spacer()
+                        Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                            sharedMediaStore.removeBlockedDomain(pattern)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            Button(L10n.Shell.SharedMedia.clearGridWebData.key, role: .destructive) {
+                let gridKey = lifecycleStore.lastGridKey ?? GridWebDataStorePolicy.defaultKey
+                let actions = sharedMediaStore.clearGrid(gridKey)
+                GridWebStoreWebKitExecutor.execute(actions)
+                sharedMediaStatusMessage = "Cleared isolated web data for \(GridWebDataStorePolicy.sanitize(gridKey))."
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("sound_settings_shared_media_clear_grid_data")
+
+            if let sharedMediaStatusMessage {
+                Text(sharedMediaStatusMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .linkpointPoliteStatus(sharedMediaStatusMessage)
+            }
+        }
+    }
+
     private var isParcelAudioPausedForDataSaver: Bool {
         guard voiceStore.soundAudioSettings.parcelStreamEnabled else {
             return false
@@ -379,25 +486,24 @@ struct SoundSettingsView: View {
 
     private var parcelStreamStatusText: String {
         if isParcelAudioPausedForDataSaver {
-            return "Paused by Data Saver (\(dataSaverMonitor.triggerReason.shortTriggerLabel))"
+            let reason = parcelAudioPlayer.dataSaverPauseReason ?? dataSaverMonitor.triggerReason.shortTriggerLabel
+            return "Paused by Data Saver (\(reason))"
         }
-        if voiceStore.parcelAudioStreamState == .stopped,
-           ParcelAudioStreamURLValidator.validatedStreamURL(from: teleportStore.currentParcel?.musicUrl) == nil {
-            return "No parcel stream"
-        }
-        return voiceStore.parcelAudioStreamState.statusLabel
+        return parcelAudioPlayer.playbackState.statusLabel
     }
 
     private var parcelStreamStatusColor: Color {
         if isParcelAudioPausedForDataSaver {
             return .orange
         }
-        switch voiceStore.parcelAudioStreamState {
+        switch parcelAudioPlayer.playbackState {
         case .playing:
             return .green
-        case .error:
+        case .ducked:
+            return .orange
+        case .blocked, .failed:
             return .red
-        case .stopped, .buffering, .pausedForVoice, .pausedForInterruption:
+        case .idle, .stopped, .loading, .pausedByFocus:
             return .secondary
         }
     }

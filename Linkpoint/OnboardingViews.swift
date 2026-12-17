@@ -16,70 +16,67 @@ struct FirstRunWelcomeSheetView: View {
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    welcomeCard(
-                        icon: "globe.americas.fill",
-                        title: L10n.Shell.Onboarding.welcomeCard1Title.key,
-                        detail: L10n.Shell.Onboarding.welcomeCard1Body.key,
-                        identifier: "welcome_card_grids"
-                    )
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                welcomeCard(
+                    icon: "globe.americas.fill",
+                    title: L10n.Shell.Onboarding.welcomeCard1Title.key,
+                    detail: L10n.Shell.Onboarding.welcomeCard1Body.key,
+                    identifier: "welcome_card_grids"
+                )
 
-                    welcomeCard(
-                        icon: "person.crop.circle.badge.plus",
-                        title: L10n.Shell.Onboarding.welcomeCard2Title.key,
-                        detail: L10n.Shell.Onboarding.welcomeCard2Body.key,
-                        identifier: "welcome_card_account"
-                    )
+                welcomeCard(
+                    icon: "person.crop.circle.badge.plus",
+                    title: L10n.Shell.Onboarding.welcomeCard2Title.key,
+                    detail: L10n.Shell.Onboarding.welcomeCard2Body.key,
+                    identifier: "welcome_card_account"
+                )
 
-                    VStack(spacing: 12) {
-                        Button {
-                            onContinueToLogin()
-                        } label: {
-                            Text(L10n.Shell.Onboarding.welcomeContinueLogin.key)
-                                .linkpointFont(.body, weight: .semibold)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityLabel(L10n.Shell.Onboarding.welcomeContinueLogin.key)
-                        .accessibilityIdentifier("welcome_continue_login_button")
-
-                        Button {
-                            onCreateAccount()
-                        } label: {
-                            Text(L10n.Shell.Onboarding.welcomeCreateAccount.key)
-                                .linkpointFont(.body, weight: .medium)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel(L10n.Shell.Onboarding.welcomeCreateAccount.key)
-                        .accessibilityIdentifier("welcome_create_account_button")
+                VStack(spacing: 12) {
+                    Button {
+                        onContinueToLogin()
+                    } label: {
+                        Text(L10n.Shell.Onboarding.welcomeContinueLogin.key)
+                            .linkpointFont(.body, weight: .semibold)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .padding(.top, 8)
-                }
-                .frame(maxWidth: 480, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-            }
-            .navigationTitle(L10n.Shell.Onboarding.welcomeTitle.key)
-            #if os(iOS) || os(visionOS)
-                .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Onboarding.welcomeSkip.key) {
-                        onSkip()
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel(L10n.Shell.Onboarding.welcomeContinueLogin.key)
+                    .accessibilityIdentifier("welcome_continue_login_button")
+
+                    Button {
+                        onCreateAccount()
+                    } label: {
+                        Text(L10n.Shell.Onboarding.welcomeCreateAccount.key)
+                            .linkpointFont(.body, weight: .medium)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityLabel(L10n.Shell.Onboarding.welcomeSkip.key)
-                    .accessibilityIdentifier("welcome_skip_button")
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Onboarding.welcomeCreateAccount.key)
+                    .accessibilityIdentifier("welcome_create_account_button")
                 }
+                .padding(.top, 8)
             }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
+            .frame(maxWidth: 480, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
         }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.Onboarding.welcomeSkip.key) {
+                    onSkip()
+                }
+                .frame(minHeight: 44)
+                .accessibilityLabel(L10n.Shell.Onboarding.welcomeSkip.key)
+                .accessibilityIdentifier("welcome_skip_button")
+            }
+        }
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Onboarding.welcomeTitle,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("first_run_welcome_sheet")
     }
 

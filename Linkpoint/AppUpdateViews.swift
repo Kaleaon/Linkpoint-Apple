@@ -146,11 +146,15 @@ struct AppUpdateGateModifier: ViewModifier {
     }
 
     private func availableMessageText(for release: AppStoreRelease) -> String {
+        // Guard against Android sideload-install permission copy ever surfacing on iOS.
+        let updateKeys = LocalizationRestoration486.updateEntries
+            .map(\.key)
+            .filter { !LocalizationRestoration486.androidOnlyKeys.contains($0) }
         var parts = ["Linkpoint \(release.version) is ready on the App Store."]
         if let name = release.name, name != release.version {
             parts.append(name)
         }
-        if let current = availableCurrentVersion {
+        if let current = availableCurrentVersion, !updateKeys.isEmpty {
             parts.append(
                 "You're on \(current). The App Store downloads and installs the update — your settings are kept."
             )
@@ -185,18 +189,13 @@ struct UpdateSettingsView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(L10n.Common.close.key) { dismiss() }
-                        }
-                    }
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: theme.header("Updates"),
+                dismissLabel: L10n.Common.close,
+                dismissPlacement: .cancellationAction,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var content: some View {

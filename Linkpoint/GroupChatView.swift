@@ -120,17 +120,35 @@ private struct GroupConversationListView: View {
     @Environment(\.locale) private var locale
     let onOpen: (UUID, String) -> Void
 
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
+    @State private var feedbackBanner: (message: String, isError: Bool)?
+
     private var conversations: [GroupConversationRow] {
-        mergeGroupConversations(
+        let sessionNames = Dictionary(
+            uniqueKeysWithValues: socialChatStore.groupChatSessions.compactMap { row in
+                row.name.map { (row.id, $0) }
+            }
+        )
+        return mergeGroupConversations(
             memberships: socialChatStore.groupMemberships,
             activeSessionIds: socialChatStore.groupChatSessions.map(\.id),
             chatSessionIds: socialChatStore.groupChatEntries.map(\.groupId),
-            notices: socialChatStore.groupNotices
+            notices: socialChatStore.groupNotices,
+            sessionNames: sessionNames
         )
     }
 
     var body: some View {
         List {
+            if let feedbackBanner {
+                Section {
+                    AccessibleStatusBanner(
+                        feedbackBanner.message,
+                        role: feedbackBanner.isError ? .error : .status
+                    )
+                    .accessibilityIdentifier("group_list_feedback_banner")
+                }
+            }
             if !socialChatStore.groupChatInvites.isEmpty {
                 Section {
                     ForEach(socialChatStore.groupChatInvites) { invite in
@@ -147,15 +165,38 @@ private struct GroupConversationListView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(conversations) { conversation in
+                    let groupDisplayName = conversation.name.isEmpty ? "this group" : conversation.name
                     GroupConversationRowView(
                         conversation: conversation,
                         lastMessage: socialChatStore.groupChatEntries
                             .filter { $0.groupId == conversation.id }.last,
                         isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
-                        noticeCount: socialChatStore.groupNotices.filter { $0.groupId == conversation.id }.count,
+                        isActiveTag: conversation.id == socialChatStore.activeGroupId,
+                        noticeCount: socialChatStore.mergedNotices(for: conversation.id).count,
                         unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
                         isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
-                        onOpen: { onOpen(conversation.id, conversation.name) }
+                        onOpen: { onOpen(conversation.id, conversation.name) },
+                        onActivateTag: conversation.isMember ? {
+                            socialChatStore.activateGroupTag(
+                                groupId: conversation.id,
+                                name: conversation.name
+                            ) { ok, message in
+                                feedbackBanner = (message, !ok)
+                            }
+                        } : nil,
+                        onLeaveGroup: conversation.isMember ? {
+                            pendingDestructiveAction = PendingDestructiveAction(
+                                title: "Leave \(groupDisplayName)?",
+                                message: "Leaving permanently removes your membership in \(groupDisplayName). This does not just close a chat session.",
+                                confirmLabel: "Leave Group",
+                                confirmAccessibilityLabel: "Leave group \(groupDisplayName) permanently",
+                                onConfirm: {
+                                    socialChatStore.leaveGroup(groupId: conversation.id) { ok, message in
+                                        feedbackBanner = (message, !ok)
+                                    }
+                                }
+                            )
+                        } : nil
                     )
                 }
             }
@@ -165,10 +206,12 @@ private struct GroupConversationListView: View {
         .refreshable {
             socialChatStore.refreshGroupChat()
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 }
 
-/// One group row: name, preview, Live badge, notice chip.
+/// One group row: name, preview, Active tag badge, Live badge, notice chip,
+/// and member context menu / swipe actions for Activate Tag and Leave Group.
 /// The trunk's leading icon is the Groups glyph; iOS uses the
 /// SF Symbol person.3.fill — the same meaning, the platform's
 /// own glyph, never a copied asset. A snoozed group shows
@@ -176,13 +219,17 @@ private struct GroupConversationListView: View {
 /// row text, verbatim: `"${info.name}$snoozedTag — …"`).
 private struct GroupConversationRowView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     let conversation: GroupConversationRow
     let lastMessage: GroupChatEntry?
     let isActive: Bool
+    let isActiveTag: Bool
     let noticeCount: Int
     let unreadCount: Int
     let isSnoozed: Bool
     let onOpen: () -> Void
+    let onActivateTag: (() -> Void)?
+    let onLeaveGroup: (() -> Void)?
 
     private var displayTitle: String {
         let baseName = conversation.name.isEmpty ? "—" : conversation.name
@@ -200,7 +247,7 @@ private struct GroupConversationRowView: View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
                 Image(systemName: "person.3.fill")
-                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                    .foregroundStyle((isActive || isActiveTag) ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayTitle)
@@ -214,6 +261,18 @@ private struct GroupConversationRowView: View {
                         .truncationMode(.tail)
                 }
                 Spacer()
+                if isActiveTag {
+                    Text(L10n.Shell.Groups.activeBadge.key)
+                        .linkpointFont(.caption)
+                        .fontWeight(.bold)
+                        .foregroundStyle(theme.extra.ok.color)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(theme.extra.ok.color.opacity(0.18))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
+                        .accessibilityIdentifier("group_active_tag_badge_\(conversation.id.uuidString)")
+                }
                 if unreadCount > 0 {
                     Text("\(unreadCount)")
                         .linkpointFont(.caption2)
@@ -252,6 +311,57 @@ private struct GroupConversationRowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("group_chat_item_\(conversation.id.uuidString)")
+        .contextMenu {
+            if conversation.isMember {
+                if let onActivateTag {
+                    Button {
+                        onActivateTag()
+                    } label: {
+                        Label(
+                            isActiveTag ? L10n.Shell.Groups.activeTag.key : L10n.Shell.Groups.activateTag.key,
+                            systemImage: isActiveTag ? "checkmark.seal.fill" : "tag.fill"
+                        )
+                    }
+                    .disabled(isActiveTag)
+                }
+                if let onLeaveGroup {
+                    Button(role: .destructive) {
+                        onLeaveGroup()
+                    } label: {
+                        Label {
+                            Text(L10n.Shell.Groups.leaveGroup.key)
+                        } icon: {
+                            DirectionalIcon(.signOut)
+                        }
+                    }
+                }
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if conversation.isMember {
+                if let onLeaveGroup {
+                    Button(role: .destructive) {
+                        onLeaveGroup()
+                    } label: {
+                        Label {
+                            Text(L10n.Shell.Groups.leaveGroup.key)
+                        } icon: {
+                            DirectionalIcon(.signOut)
+                        }
+                    }
+                    .accessibilityLabel(L10n.Shell.Groups.leaveGroupA11y.formatted(in: locale, values: ["name": displayTitle]))
+                }
+                if let onActivateTag, !isActiveTag {
+                    Button {
+                        onActivateTag()
+                    } label: {
+                        Label(L10n.Shell.Groups.activateTag.key, systemImage: "tag.fill")
+                    }
+                    .tint(.accentColor)
+                    .accessibilityLabel(L10n.Shell.Groups.activateTagA11y.formatted(in: locale, values: ["name": displayTitle]))
+                }
+            }
+        }
     }
 }
 
@@ -298,32 +408,67 @@ private struct GroupChatInviteRowView: View {
     }
 }
 
-/// One open group session: header (back / name / status /
+/// One open group or ad-hoc conference session: header (back / name / status /
 /// Notices toggle / Leave), the notices panel, the transcript,
-/// and the composer. Opening the view starts the session lazily
+/// and the composer. Opening a group session starts it lazily
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
-private struct GroupSessionView: View {
+struct GroupSessionView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
     /// Switch the open session to another group (G-698-1
     /// switcher strip); defaults to staying put.
     var onSwitchGroup: (UUID, String) -> Void = { _, _ in }
+    /// True when rendering an ad-hoc ChatterBox conference IM session.
+    var isConference: Bool = false
 
     @State private var showNotices = false
+    @State private var showNoticeComposer = false
     @State private var text = ""
     @State private var pendingDestructiveAction: PendingDestructiveAction?
+    @State private var actionFeedback: (message: String, isError: Bool)?
+
+    private var membership: GroupMembership? {
+        socialChatStore.groupMemberships.first { $0.id == groupId }
+    }
+
+    private var isMember: Bool {
+        membership != nil
+    }
+
+    private var isActiveTag: Bool {
+        socialChatStore.activeGroupId == groupId
+    }
 
     private var isActive: Bool {
         socialChatStore.groupChatSessions.contains { $0.id == groupId }
     }
 
     private var resolvedName: String {
-        socialChatStore.groupMemberships.first { $0.id == groupId }?.name
-            ?? (groupName.isEmpty ? "—" : groupName)
+        if let memberName = membership?.name {
+            return memberName
+        }
+        if let sessionName = socialChatStore.groupChatSessions.first(where: { $0.id == groupId })?.name,
+           !sessionName.isEmpty {
+            return sessionName
+        }
+        if !groupName.isEmpty {
+            return groupName
+        }
+        return isConference ? "Conference" : "—"
+    }
+
+    private var sessionStatusText: String {
+        if isConference {
+            return isActive ? "Conference session active" : "Starting conference session…"
+        }
+        return groupSessionStatus(isActive: isActive)
     }
 
     private var lines: [GroupChatEntry] {
@@ -345,6 +490,14 @@ private struct GroupSessionView: View {
         socialChatStore.groupNotices.filter { $0.groupId == groupId }
     }
 
+    private var mergedSessionNotices: [GroupNoticeListItem] {
+        socialChatStore.mergedNotices(for: groupId)
+    }
+
+    private var canSendNotice: Bool {
+        socialChatStore.canPublishGroupNotice(groupId: groupId)
+    }
+
     private var hasPendingNoticeAttachment: Bool {
         sessionNotices.contains { $0.hasAttachment && $0.attachmentState == .available }
     }
@@ -359,26 +512,81 @@ private struct GroupSessionView: View {
                     }
                     .accessibilityLabel(L10n.Groups.backToGroups.key)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(resolvedName)
-                            .linkpointFont(.headline)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .linkpointHeading(.h1)
-                        Text(groupSessionStatus(isActive: isActive))
+                        HStack(spacing: 6) {
+                            Text(resolvedName)
+                                .linkpointFont(.headline)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .linkpointHeading(.h1)
+                            if !isConference && isActiveTag {
+                                Text(L10n.Shell.Groups.activeBadge.key)
+                                    .linkpointFont(.caption2)
+                                    .fontWeight(.bold)
+                                    .foregroundStyle(theme.extra.ok.color)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(theme.extra.ok.color.opacity(0.18))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
+                            }
+                        }
+                        Text(sessionStatusText)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
                 WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                    Button(action: { showNotices.toggle() }, label: {
-                        Label(L10n.Shell.Ui.notices.formatted(in: locale, ["v1": "\(sessionNotices.count)"]), systemImage: "megaphone")
+                    if !isConference {
+                        Button(action: {
+                            showNotices.toggle()
+                            if showNotices {
+                                socialChatStore.refreshGroupNotices(groupId: groupId)
+                            }
+                        }, label: {
+                            Label(L10n.Shell.Ui.notices.formatted(in: locale, ["v1": "\(mergedSessionNotices.count)"]), systemImage: "megaphone")
+                                .labelStyle(.titleAndIcon)
+                        })
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("group_session_notices_toggle")
+                        if canSendNotice {
+                            Button(action: { showNoticeComposer = true }, label: {
+                                Label(L10n.Shell.Groups.composeNotice.key, systemImage: "square.and.pencil")
+                                    .labelStyle(.titleAndIcon)
+                            })
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .frame(minHeight: 48)
+                            .accessibilityLabel(L10n.Shell.Groups.composeNoticeA11y.formatted(in: locale, values: ["name": resolvedName]))
+                            .accessibilityHint(L10n.Shell.Groups.composeNoticeA11yHint.key)
+                            .accessibilityIdentifier("group_session_compose_notice_button")
+                        }
+                    }
+                    if !isConference && isMember {
+                        Button {
+                            socialChatStore.activateGroupTag(groupId: groupId, name: resolvedName) { ok, message in
+                                actionFeedback = (message, !ok)
+                            }
+                        } label: {
+                            Label(
+                                isActiveTag ? L10n.Shell.Groups.activeTag.key : L10n.Shell.Groups.activateTag.key,
+                                systemImage: isActiveTag ? "checkmark.seal.fill" : "tag.fill"
+                            )
                             .labelStyle(.titleAndIcon)
-                    })
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("group_session_notices_toggle")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .disabled(isActiveTag)
+                        .accessibilityLabel(
+                            isActiveTag
+                                ? L10n.Shell.Groups.activeTagA11y.localized(in: locale)
+                                : L10n.Shell.Groups.activateTagA11y.formatted(in: locale, values: ["name": resolvedName])
+                        )
+                        .accessibilityIdentifier("group_session_activate_tag_button")
+                    }
                     // Mirror cycle 139 (chat modernisation): the
                     // per-group snooze control — a Menu, not a desktop
                     // JOptionPane dialog. A snoozed group offers only
@@ -411,12 +619,25 @@ private struct GroupSessionView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_session_snooze_button")
                     if isActive {
-                        Button(L10n.Shell.Groups.leave.key, role: .destructive) {
+                        Button(
+                            isConference ? L10n.Shell.Groups.leave.key : L10n.Shell.Groups.closeChat.key,
+                            role: .destructive
+                        ) {
+                            let title = isConference
+                                ? "Leave \(resolvedName)?"
+                                : "Close \(resolvedName) chat?"
+                            let message = isConference
+                                ? "Leaving exits this conference IM session and returns to Messages."
+                                : "Closing chat exits only this current chat session and keeps your membership in \(resolvedName)."
+                            let confirmLabel = isConference ? "Leave" : "Close Chat"
+                            let confirmA11y = isConference
+                                ? "Leave chat \(resolvedName)"
+                                : "Close group chat session for \(resolvedName)"
                             pendingDestructiveAction = PendingDestructiveAction(
-                                title: "Leave \(resolvedName)?",
-                                message: "Leaving exits this active group chat session and returns to the groups list.",
-                                confirmLabel: "Leave",
-                                confirmAccessibilityLabel: "Leave group chat \(resolvedName)",
+                                title: title,
+                                message: message,
+                                confirmLabel: confirmLabel,
+                                confirmAccessibilityLabel: confirmA11y,
                                 onConfirm: {
                                     socialChatStore.leaveGroupChat(groupId: groupId)
                                     onBack()
@@ -426,14 +647,79 @@ private struct GroupSessionView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: 48)
-                        .accessibilityIdentifier("group_session_leave_button")
+                        .accessibilityLabel(
+                            isConference
+                                ? "Leave chat \(resolvedName)"
+                                : L10n.Shell.Groups.closeChatA11y.formatted(in: locale, values: ["name": resolvedName])
+                        )
+                        .accessibilityIdentifier("group_session_close_chat_button")
                     }
+                    if isMember {
+                        Menu {
+                            Button {
+                                socialChatStore.activateGroupTag(groupId: groupId, name: resolvedName) { ok, message in
+                                    actionFeedback = (message, !ok)
+                                }
+                            } label: {
+                                Label(
+                                    isActiveTag ? L10n.Shell.Groups.activeTag.key : L10n.Shell.Groups.activateTag.key,
+                                    systemImage: isActiveTag ? "checkmark.seal.fill" : "tag.fill"
+                                )
+                            }
+                            .disabled(isActiveTag)
+                            if canSendNotice {
+                                Button {
+                                    showNoticeComposer = true
+                                } label: {
+                                    Label(L10n.Shell.Groups.composeNotice.key, systemImage: "square.and.pencil")
+                                }
+                            }
+                            Button(role: .destructive) {
+                                pendingDestructiveAction = PendingDestructiveAction(
+                                    title: "Leave \(resolvedName)?",
+                                    message: "Leaving permanently removes your membership in \(resolvedName). This does not just close the chat session.",
+                                    confirmLabel: "Leave Group",
+                                    confirmAccessibilityLabel: "Leave group \(resolvedName) permanently",
+                                    onConfirm: {
+                                        socialChatStore.leaveGroup(groupId: groupId) { ok, message in
+                                            if ok {
+                                                onBack()
+                                            } else {
+                                                actionFeedback = (message, true)
+                                            }
+                                        }
+                                    }
+                                )
+                            } label: {
+                                Label {
+                                    Text(L10n.Shell.Groups.leaveGroup.key)
+                                } icon: {
+                                    DirectionalIcon(.signOut)
+                                }
+                            }
+                        } label: {
+                            Label(L10n.Shell.Groups.groupActions.key, systemImage: "ellipsis.circle")
+                                .labelStyle(.titleAndIcon)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityLabel(L10n.Shell.Groups.groupActionsA11y.formatted(in: locale, values: ["name": resolvedName]))
+                        .accessibilityIdentifier("group_session_actions_menu")
+                    }
+                }
+                if let actionFeedback {
+                    AccessibleStatusBanner(
+                        actionFeedback.message,
+                        role: actionFeedback.isError ? .error : .status
+                    )
+                    .accessibilityIdentifier("group_session_feedback_banner")
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
 
-            if switcherGroups.count > 1 {
+            if !isConference && switcherGroups.count > 1 {
                 Divider()
 
                 BoundedFlowActionRow(
@@ -457,9 +743,16 @@ private struct GroupSessionView: View {
             }
 
             if showNotices {
-                GroupSessionNoticeListView(notices: sessionNotices, groupName: resolvedName)
-                    .frame(maxHeight: 260)
-                    .accessibilityIdentifier("group_session_notice_list")
+                GroupSessionNoticeListView(
+                    groupId: groupId,
+                    membership: membership,
+                    groupName: resolvedName,
+                    items: mergedSessionNotices,
+                    canSendNotice: canSendNotice,
+                    onComposeNotice: { showNoticeComposer = true }
+                )
+                .frame(maxHeight: 320)
+                .accessibilityIdentifier("group_session_notice_list")
                 Divider()
             }
 
@@ -478,6 +771,29 @@ private struct GroupSessionView: View {
                     guard let targetId else { return }
                     let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
                     socialChatStore.openProfile(id: targetId, name: displayName)
+                },
+                linkLabelProvider: { span in
+                    viewerUriRouter.cachedEntityLabel(
+                        for: span,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore
+                    )
+                },
+                isLinkLoadingProvider: { span in
+                    socialChatStore.isViewerUriLookupInFlight(for: span)
+                },
+                onPrepareLinks: { spans in
+                    socialChatStore.prepareViewerUriLookups(for: spans)
+                },
+                onTapLink: { span, line in
+                    viewerUriRouter.openInlineLink(
+                        span,
+                        senderName: line.fromName.isEmpty ? nil : line.fromName,
+                        body: line.text,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore,
+                        lifecycleStore: lifecycleStore
+                    )
                 },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .group, conversationId: groupId
@@ -501,35 +817,155 @@ private struct GroupSessionView: View {
         .accessibilityIdentifier("group_session_view")
         .onAppear {
             socialChatStore.markGroupRead(groupId: groupId)
-            socialChatStore.openGroupChat(groupId: groupId)
+            if !isConference {
+                socialChatStore.openGroupChat(groupId: groupId)
+            }
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
+        }
+        .sheet(isPresented: $showNoticeComposer) {
+            GroupNoticeComposerSheetView(
+                initialGroupId: groupId,
+                lockedGroupName: resolvedName,
+                onSent: { message in
+                    showNotices = true
+                    actionFeedback = (message, false)
+                }
+            )
         }
         .destructiveConfirmation($pendingDestructiveAction)
     }
 }
 
-/// The notices panel inside a session: the group's notices, or
-/// the empty line (verbatim trunk wording).
+/// The notices panel inside a session: per-group receive-notices toggle,
+/// refresh control, optional compose button for authorized officers, inline
+/// status feedback, tappable historical summary rows, and full notice cards
+/// deduplicated by notice UUID.
 private struct GroupSessionNoticeListView: View {
     @Environment(\.locale) private var locale
-    let notices: [GroupNoticeRow]
+    @Environment(SocialChatStore.self) private var socialChatStore
+    let groupId: UUID
+    let membership: GroupMembership?
     let groupName: String
+    let items: [GroupNoticeListItem]
+    let canSendNotice: Bool
+    let onComposeNotice: () -> Void
+
+    private var isLoadingList: Bool {
+        socialChatStore.loadingNoticeListGroupIds.contains(groupId)
+    }
+
+    private var statusFeedback: GroupNoticeStatusFeedback? {
+        socialChatStore.noticeStatusByGroup[groupId]
+    }
 
     var body: some View {
-        Group {
-            if notices.isEmpty {
+        VStack(alignment: .leading, spacing: 8) {
+            if let membership, socialChatStore.supportsSetGroupAcceptNotices {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Groups.receiveNotices.localized(in: locale),
+                    isOn: Binding(
+                        get: { membership.acceptNotices },
+                        set: { enabled in
+                            _ = socialChatStore.setGroupAcceptNotices(
+                                groupId: groupId,
+                                acceptNotices: enabled
+                            )
+                        }
+                    ),
+                    summary: L10n.Shell.Groups.receiveNoticesSummary.localized(in: locale),
+                    accessibilityIdentifier: "group_session_receive_notices_toggle"
+                )
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+            }
+
+            HStack(spacing: 8) {
+                if socialChatStore.supportsRequestGroupNotices {
+                    Button {
+                        socialChatStore.refreshGroupNotices(groupId: groupId)
+                    } label: {
+                        Label(L10n.Shell.Groups.refreshNotices.key, systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .disabled(isLoadingList)
+                    .accessibilityHint(L10n.Shell.Groups.refreshNoticesA11yHint.key)
+                    .accessibilityIdentifier("group_session_notices_refresh_button")
+                }
+
+                if canSendNotice {
+                    Button {
+                        onComposeNotice()
+                    } label: {
+                        Label(L10n.Shell.Groups.newNotice.key, systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityLabel(L10n.Shell.Groups.composeNoticeA11y.formatted(in: locale, values: ["name": groupName]))
+                    .accessibilityIdentifier("group_session_notices_compose_button")
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, membership != nil && socialChatStore.supportsSetGroupAcceptNotices ? 0 : 8)
+
+            if isLoadingList {
+                AccessibleLoadingRow(
+                    L10n.Shell.Groups.loadingNotices.localized(in: locale),
+                    font: .footnote
+                )
+                .padding(.horizontal, 10)
+                .accessibilityIdentifier("group_session_notices_loading")
+            }
+
+            if let statusFeedback {
+                AccessibleStatusBanner(
+                    statusFeedback.message,
+                    role: statusFeedback.isError ? .error : .status
+                )
+                .padding(.horizontal, 10)
+                .accessibilityIdentifier("group_session_notices_status")
+            }
+
+            if !canSendNotice {
+                Text(L10n.Shell.Groups.noticesReadOnlyHint.key)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .accessibilityIdentifier("group_session_notices_readonly_hint")
+            }
+
+            if items.isEmpty && !isLoadingList {
                 Text(AppLocalization.string("group.notices.empty_session", locale: locale, placeholders: ["name": groupName]))
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
+            } else if !items.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        ForEach(notices) { notice in
-                            GroupNoticeCardView(notice: notice, showGroupName: false)
+                        ForEach(items) { item in
+                            switch item {
+                            case .full(let notice):
+                                GroupNoticeCardView(notice: notice, showGroupName: false)
+                            case .summary(let summary):
+                                GroupNoticeSummaryRowView(
+                                    summary: summary,
+                                    showGroupName: false,
+                                    minTouchHeight: 48,
+                                    isLoading: socialChatStore.loadingNoticeDetailIds.contains(summary.id)
+                                ) {
+                                    socialChatStore.requestGroupNoticeDetail(
+                                        noticeId: summary.id,
+                                        groupId: groupId
+                                    )
+                                }
+                            }
                         }
                     }
                     .padding(10)
@@ -537,6 +973,375 @@ private struct GroupSessionNoticeListView: View {
             }
         }
         .background(Color.secondary.opacity(0.08))
+    }
+}
+
+/// Tappable historical group notice summary row showing attachment indicator,
+/// subject, sender, date, and per-row detail-fetch loading state.
+struct GroupNoticeSummaryRowView: View {
+    @Environment(\.locale) private var locale
+    let summary: GroupNoticeSummaryRow
+    var showGroupName: Bool = true
+    var minTouchHeight: CGFloat = 48
+    let isLoading: Bool
+    let onTap: () -> Void
+
+    private var displaySubject: String {
+        summary.subject.isEmpty
+            ? L10n.Shell.Docked.groupNotice.localized(in: locale)
+            : summary.subject
+    }
+
+    private var metaLine: String {
+        var parts = ""
+        if showGroupName {
+            parts += (summary.groupName.isEmpty ? "—" : summary.groupName) + " · "
+        }
+        parts += "From " + (summary.fromName.isEmpty ? "—" : summary.fromName)
+        return parts
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if summary.hasAttachment {
+                        Image(systemName: "paperclip")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                    }
+                    Text(displaySubject)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    Text(Date(timeIntervalSince1970: TimeInterval(summary.timestampMs) / 1000), format: .dateTime)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 8) {
+                    Text(metaLine)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    if summary.hasAttachment, let assetType = summary.attachmentAssetType {
+                        Text(assetTypeLabel(for: assetType))
+                            .linkpointFont(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.secondary.opacity(0.18))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+
+                if isLoading {
+                    AccessibleLoadingRow(
+                        L10n.Shell.Groups.loadingNoticeDetail.localized(in: locale),
+                        font: .caption
+                    )
+                } else {
+                    Text(L10n.Shell.Groups.tapToLoadNotice.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: minTouchHeight, alignment: .leading)
+            .background(Color.secondary.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .disabled(isLoading)
+        .accessibilityIdentifier("group_notice_summary_\(summary.id.uuidString)")
+    }
+}
+
+// MARK: - Group notice composer sheet
+
+/// Role- and capability-gated SwiftUI composer sheet for officers with
+/// `GP_NOTICES_SEND` to publish a text or copy+transfer inventory-attached
+/// group notice (dialog 32).
+struct GroupNoticeComposerSheetView: View {
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+
+    let initialGroupId: UUID?
+    var lockedGroupName: String?
+    var onSent: ((String) -> Void)?
+
+    @State private var selectedGroupId: UUID?
+    @State private var subject = ""
+    @State private var messageBody = ""
+    @State private var selectedAttachment: InventoryItemInfo?
+    @State private var showAttachmentPicker = false
+    @State private var statusMessage: String?
+    @State private var statusIsError = false
+    @State private var didSend = false
+
+    private var authorizedGroups: [GroupMembership] {
+        socialChatStore.authorizedNoticeGroups
+    }
+
+    private var activeGroupId: UUID? {
+        selectedGroupId ?? initialGroupId ?? authorizedGroups.first?.id
+    }
+
+    private var activeGroupName: String {
+        if let lockedGroupName, !lockedGroupName.isEmpty {
+            return lockedGroupName
+        }
+        if let activeGroupId,
+           let match = socialChatStore.groupMemberships.first(where: { $0.id == activeGroupId }) {
+            return match.name
+        }
+        return "—"
+    }
+
+    private var subjectByteCount: Int {
+        GroupNoticeComposerValidation.subjectUtf8ByteCount(subject)
+    }
+
+    private var bodyByteCount: Int {
+        GroupNoticeComposerValidation.bodyUtf8ByteCount(messageBody)
+    }
+
+    private var validationResult: GroupNoticeComposerValidation.ValidationResult {
+        GroupNoticeComposerValidation.validate(subject: subject, body: messageBody)
+    }
+
+    private var isValidDraft: Bool {
+        guard let activeGroupId else { return false }
+        if case .valid = validationResult {
+            return lifecycleStore.hasLiveSession
+                && socialChatStore.canPublishGroupNotice(groupId: activeGroupId)
+        }
+        return false
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if !lifecycleStore.hasLiveSession {
+                    AccessibleStatusBanner(
+                        "Not connected. Reconnect to send a group notice.",
+                        role: .error
+                    )
+                    .accessibilityIdentifier("group_notice_composer_offline_banner")
+                }
+
+                if lockedGroupName == nil && authorizedGroups.count > 1 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.Shell.Groups.noticeGroupPicker.key)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        Picker(
+                            L10n.Shell.Groups.noticeGroupPicker.localized(in: locale),
+                            selection: Binding(
+                                get: { activeGroupId ?? authorizedGroups[0].id },
+                                set: { selectedGroupId = $0 }
+                            )
+                        ) {
+                            ForEach(authorizedGroups) { group in
+                                Text(group.name).tag(group.id)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("group_notice_composer_group_picker")
+                    }
+                } else {
+                    Text(activeGroupName)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                        .accessibilityIdentifier("group_notice_composer_group_name")
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Groups.noticeSubjectLabel.key,
+                        text: $subject,
+                        prompt: L10n.Shell.Groups.noticeSubjectPlaceholder.key,
+                        accessibilityIdentifier: "group_notice_subject_field",
+                        minHeight: 48
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    HStack {
+                        Spacer()
+                        Text("\(subjectByteCount)/\(GroupNoticeComposerValidation.maxSubjectUtf8Bytes)")
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(
+                                subjectByteCount > GroupNoticeComposerValidation.maxSubjectUtf8Bytes
+                                    ? theme.scheme.error.color
+                                    : Color.secondary
+                            )
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Groups.noticeMessageLabel.key,
+                        text: $messageBody,
+                        prompt: L10n.Shell.Groups.noticeMessagePlaceholder.key,
+                        axis: .vertical,
+                        accessibilityIdentifier: "group_notice_message_field",
+                        minHeight: 96
+                    )
+                    .lineLimit(4 ... 8)
+                    .textFieldStyle(.roundedBorder)
+                    HStack {
+                        Spacer()
+                        Text("\(bodyByteCount)/\(GroupNoticeComposerValidation.maxBodyUtf8Bytes)")
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(
+                                bodyByteCount > GroupNoticeComposerValidation.maxBodyUtf8Bytes
+                                    ? theme.scheme.error.color
+                                    : Color.secondary
+                            )
+                    }
+                }
+
+                attachmentSection
+
+                if let statusMessage {
+                    AccessibleStatusBanner(
+                        statusMessage,
+                        role: statusIsError ? .error : .status
+                    )
+                    .accessibilityIdentifier(statusIsError ? "group_notice_error_banner" : "group_notice_status_banner")
+                }
+
+                Button(action: submitNotice) {
+                    Label(L10n.Shell.Groups.sendNotice.key, systemImage: "paperplane.fill")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!isValidDraft || didSend)
+                .accessibilityLabel(L10n.Shell.Groups.sendNoticeA11y.formatted(in: locale, values: ["name": activeGroupName]))
+                .accessibilityIdentifier("group_notice_send_button")
+            }
+            .padding(16)
+        }
+        .linkpointFormSurface()
+        .linkpointSheetChrome(
+            title: L10n.Shell.Groups.noticeComposerTitle,
+            dismissLabel: L10n.Common.cancel,
+            dismissPlacement: .cancellationAction
+        )
+        .accessibilityIdentifier("group_notice_composer_sheet")
+        .onAppear {
+            if selectedGroupId == nil {
+                selectedGroupId = initialGroupId ?? authorizedGroups.first?.id
+            }
+        }
+        .sheet(isPresented: $showAttachmentPicker) {
+            InventoryAssetPickerSheetView(
+                filterMode: .noticeAttachment,
+                title: L10n.Shell.Groups.attachInventoryItem.localized(in: locale),
+                onSelectItem: { item in
+                    selectedAttachment = item
+                    statusMessage = nil
+                    statusIsError = false
+                },
+                onDismiss: {
+                    showAttachmentPicker = false
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
+    }
+
+    private var attachmentSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.Shell.Groups.noticeAttachmentSection.key)
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
+                .linkpointHeading(.h2)
+
+            if let item = selectedAttachment {
+                HStack(spacing: 10) {
+                    Image(systemName: "paperclip")
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name)
+                            .linkpointFont(.body)
+                            .lineLimit(2)
+                        Text(assetTypeLabel(for: item.assetType))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        selectedAttachment = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .frame(minWidth: 48, minHeight: 48)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Shell.Groups.clearAttachment.key)
+                    .accessibilityHint(L10n.Shell.Groups.clearAttachmentHint.key)
+                    .accessibilityIdentifier("group_notice_clear_attachment_button")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityIdentifier("group_notice_selected_attachment")
+            } else {
+                Button {
+                    showAttachmentPicker = true
+                } label: {
+                    Label(L10n.Shell.Groups.attachInventoryItem.key, systemImage: "paperclip")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityLabel(L10n.Shell.Groups.attachInventoryItem.key)
+                .accessibilityHint(L10n.Shell.Groups.attachInventoryItemHint.key)
+                .accessibilityIdentifier("group_notice_attach_item_button")
+            }
+        }
+    }
+
+    private func submitNotice() {
+        guard let targetGroupId = activeGroupId else {
+            statusIsError = true
+            statusMessage = "Select a group before sending."
+            return
+        }
+        let outcome = socialChatStore.publishGroupNotice(
+            groupId: targetGroupId,
+            subject: subject,
+            body: messageBody,
+            attachmentItemId: selectedAttachment?.id
+        )
+        switch outcome {
+        case .sent:
+            didSend = true
+            statusIsError = false
+            let sentText = L10n.Shell.Groups.noticeSentStatus.localized(in: locale)
+            statusMessage = sentText
+            onSent?(sentText)
+            dismiss()
+        case .invalidInput(let reason):
+            statusIsError = true
+            statusMessage = reason
+        case .unauthorized:
+            statusIsError = true
+            statusMessage = L10n.Shell.Groups.noticeUnauthorizedError.localized(in: locale)
+        case .unsupported:
+            statusIsError = true
+            statusMessage = L10n.Shell.Groups.noticeUnsupportedError.localized(in: locale)
+        case .failed(let reason):
+            statusIsError = true
+            statusMessage = reason
+        }
     }
 }
 
@@ -552,15 +1357,20 @@ private struct GroupSessionNoticeListView: View {
 /// fresh on every tap, never cached as a calendar event.
 struct GroupNoticeCardView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(EventReminderStore.self) private var eventReminderStore
     @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
 
     let notice: GroupNoticeRow
     var showGroupName: Bool = true
 
     @State private var calendarSavePayload: EventCalendarPayload?
     @State private var showReminderLeadTimeDialog = false
-    @State private var statusMessage: String?
+    @State private var statusFeedback: EventReminderScheduleFeedback?
 
     private var isEventLike: Bool {
         GroupIcs.looksLikeEventNotice(subject: notice.subject, body: notice.body)
@@ -601,6 +1411,29 @@ struct GroupNoticeCardView: View {
             if !notice.body.isEmpty {
                 Text(notice.body)
                     .linkpointFont(.body)
+                let noticeLinks = InlineChatLinkParser.parse(notice.body)
+                if !noticeLinks.isEmpty {
+                    SharedLinkListView(
+                        links: noticeLinks,
+                        labelProvider: { span in
+                            viewerUriRouter.cachedEntityLabel(
+                                for: span,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore
+                            )
+                        },
+                        onTapLink: { span in
+                            viewerUriRouter.openInlineLink(
+                                span,
+                                senderName: notice.fromName.isEmpty ? nil : notice.fromName,
+                                body: notice.body,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore,
+                                lifecycleStore: lifecycleStore
+                            )
+                        }
+                    )
+                }
             }
             if notice.hasAttachment {
                 GroupNoticeAttachmentView(notice: notice)
@@ -642,19 +1475,19 @@ struct GroupNoticeCardView: View {
                     )
                 }
 
-                if let statusMessage {
-                    Text(statusMessage)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
+                if let statusFeedback {
+                    AccessibleStatusBanner(
+                        statusFeedback.message,
+                        role: statusFeedback.tone.bannerRole,
+                        font: .footnote
+                    )
                 }
 
                 if reminderNotifications.authorizationState == .denied {
-                    Label(
-                        L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
-                        systemImage: "bell.slash"
+                    EventReminderNotificationsDeniedBanner(
+                        accessibilityIdentifier: "notice_notifications_denied_\(notice.id.uuidString)",
+                        settingsButtonIdentifier: "notice_notifications_settings_\(notice.id.uuidString)"
                     )
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
                 }
             }
             HStack {
@@ -685,8 +1518,22 @@ struct GroupNoticeCardView: View {
         .sheet(item: $calendarSavePayload) { payload in
             NativeCalendarSaveSheet(payload: payload) { result in
                 if result == .saved {
-                    statusMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                    statusFeedback = EventReminderScheduleFeedback(
+                        message: L10n.Shell.Calendar.calendarSaved.localized(in: locale),
+                        tone: .status
+                    )
                 }
+            }
+        }
+        .task {
+            if isEventLike {
+                _ = await reminderNotifications.refreshAuthorizationStatus()
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard isEventLike, newPhase == .active else { return }
+            Task {
+                _ = await reminderNotifications.refreshAuthorizationStatus()
             }
         }
         .confirmationDialog(
@@ -700,11 +1547,14 @@ struct GroupNoticeCardView: View {
                         notice,
                         leadTime: leadTime
                     )
-                    eventReminderStore.schedule(reminder)
-                    statusMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
-                        in: locale,
-                        values: ["minutes": "\(leadTime.minutes)"]
-                    )
+                    Task {
+                        let result = await reminderNotifications.scheduleReminder(
+                            reminder,
+                            in: eventReminderStore,
+                            locale: locale
+                        )
+                        statusFeedback = result.feedback(locale: locale)
+                    }
                 }
             }
             if eventReminderStore.hasReminder(forId: reminderId) {

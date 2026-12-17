@@ -95,7 +95,7 @@ struct BugReportsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(report.title)
                                 .linkpointFont(.body)
-                            Text("\(report.kind.rawValue) · \(Self.dateString(epochMs: report.epochMs))")
+                            Text("\(report.kind.labelKey.localized(in: locale)) · \(Self.dateString(epochMs: report.epochMs))")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                             if lifecycleStore.diagnosticsSentReportIds.contains(report.id) {

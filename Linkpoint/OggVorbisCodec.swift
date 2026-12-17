@@ -304,6 +304,29 @@ enum OggVorbisCodec {
 
     // MARK: - Resampling & Sanitization Helpers
 
+    /// Session 1456: output frame count for a resample,
+    /// saturated at `cap` before any Double -> Int conversion.
+    /// The previous `Int((Double(count) / ratio).rounded())`
+    /// trapped on extreme rate ratios even though the result
+    /// was about to be capped (and a non-positive cap trapped
+    /// in reserveCapacity / the output range); in-range counts
+    /// are unchanged.
+    static func resampledFrameCount(
+        inputFrames: Int,
+        fromRate: Int,
+        toRate: Int,
+        cap: Int
+    ) -> Int {
+        guard inputFrames > 0, fromRate > 0, toRate > 0, cap > 0 else {
+            return 0
+        }
+        let scaled = Double(inputFrames) * Double(toRate) / Double(fromRate)
+        guard scaled.isFinite, scaled.rounded() < Double(cap) else {
+            return cap
+        }
+        return max(1, Int(scaled.rounded()))
+    }
+
     /// Linearly resamples mono PCM from `fromRate` to `toRate`, capped at `maxOutputSamples`.
     static func resampleMono(
         _ input: [Float],
@@ -311,18 +334,20 @@ enum OggVorbisCodec {
         toRate: Int,
         maxOutputSamples: Int = maxDecodeMonoSamples
     ) -> [Float] {
-        guard !input.isEmpty, fromRate > 0, toRate > 0 else { return [] }
+        guard !input.isEmpty, fromRate > 0, toRate > 0, maxOutputSamples > 0 else { return [] }
         if fromRate == toRate {
             return sanitizeSamples(input, cap: maxOutputSamples)
         }
         let ratio = Double(fromRate) / Double(toRate)
-        let expected = min(maxOutputSamples, max(1, Int((Double(input.count) / ratio).rounded())))
+        let expected = resampledFrameCount(
+            inputFrames: input.count, fromRate: fromRate, toRate: toRate, cap: maxOutputSamples
+        )
         var output = [Float]()
         output.reserveCapacity(expected)
         let lastIdx = input.count - 1
         for i in 0 ..< expected {
-            let srcPos = Double(i) * ratio
-            let idx0 = min(lastIdx, Int(srcPos))
+            let srcPos = min(Double(lastIdx), Double(i) * ratio)
+            let idx0 = Int(srcPos)
             let idx1 = min(lastIdx, idx0 + 1)
             let frac = Float(srcPos - Double(idx0))
             let s0 = sanitizeSample(input[idx0])
@@ -337,22 +362,28 @@ enum OggVorbisCodec {
         _ input: [Float],
         channels: Int,
         fromRate: Int,
-        toRate: Int
+        toRate: Int,
+        maxOutputFrames: Int = maxDecodeMonoSamples
     ) -> [Float] {
-        guard !input.isEmpty, channels > 0, fromRate > 0, toRate > 0 else { return [] }
+        guard !input.isEmpty, channels > 0, fromRate > 0, toRate > 0, maxOutputFrames > 0 else {
+            return []
+        }
         let inputFrames = input.count / channels
         guard inputFrames > 0 else { return [] }
         if fromRate == toRate {
             return input.map(sanitizeSample)
         }
         let ratio = Double(fromRate) / Double(toRate)
-        let outputFrames = max(1, Int((Double(inputFrames) / ratio).rounded()))
+        let outputFrames = resampledFrameCount(
+            inputFrames: inputFrames, fromRate: fromRate, toRate: toRate, cap: maxOutputFrames
+        )
         var output = [Float]()
-        output.reserveCapacity(outputFrames * channels)
+        let reserve = outputFrames.multipliedReportingOverflow(by: channels)
+        output.reserveCapacity(reserve.overflow ? outputFrames : reserve.partialValue)
         let lastFrame = inputFrames - 1
         for outFrame in 0 ..< outputFrames {
-            let srcPos = Double(outFrame) * ratio
-            let f0 = min(lastFrame, Int(srcPos))
+            let srcPos = min(Double(lastFrame), Double(outFrame) * ratio)
+            let f0 = Int(srcPos)
             let f1 = min(lastFrame, f0 + 1)
             let frac = Float(srcPos - Double(f0))
             for ch in 0 ..< channels {

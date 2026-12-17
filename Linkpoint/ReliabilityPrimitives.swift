@@ -256,11 +256,13 @@ struct ActionErrorBanner: View {
     var retryAccessibilityIdentifier: String?
     var dismissAccessibilityIdentifier: String?
 
+    @Environment(\.linkpointTheme) private var theme
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.scheme.error.color)
                     .accessibilityHidden(true)
                 messageText
             }
@@ -280,12 +282,12 @@ struct ActionErrorBanner: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Color.red.opacity(0.12),
+            theme.scheme.error.color.opacity(0.12),
             in: RoundedRectangle(cornerRadius: 10)
         )
         .overlay {
             RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.red.opacity(0.35), lineWidth: 1)
+                .stroke(theme.scheme.error.color.opacity(0.35), lineWidth: 1)
         }
         .linkpointAssertiveAlert(message)
     }

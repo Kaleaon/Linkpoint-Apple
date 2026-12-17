@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 62,
+  "max_unwired_policies": 34,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -20,35 +20,11 @@
       "kind": "zero-caller",
       "reason": "SwiftUI async container/banner surfaces consume AsyncStateFeedbackPolicy; grid-search timedOut feed, VoiceOver posting, localisation keys (cycle 571)"
     },
-    "Linkpoint/BuildManifestIntegrityPolicy.swift": {
-      "owner_wave": "wave-3-security-release",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Xcode release build manifest generation script"
-    },
-    "Linkpoint/BuyLandCovenantPurchaseErrorPolicy.swift": {
-      "owner_wave": "wave-3-commerce-land",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "linkpoint-base U-67 parcel covenant fetch and Buy Land flow"
-    },
-    "Linkpoint/CheckedChipFlowErrorPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Area-search/radar chip surfaces apply VoiceOver selected trait, radar header consumes flow plan, ScriptDialogView shows byte counter + inline over-limit error and gates Submit, localisation key in Localizable.xcstrings (cycle 600)"
-    },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
       "owner_wave": "wave-3-networking",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
       "reason": "linkpoint-base seed capability handover lifecycle hook"
-    },
-    "Linkpoint/DockedViewportPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "SwiftUI docked host (DockedPanelHostViews) consumes docked-viewport detent policy; DragGesture velocity, VoiceOver adjustable action, safe-area/keyboard geometry (cycle 569)"
     },
     "Linkpoint/EepSettingsPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -86,29 +62,11 @@
       "kind": "zero-caller",
       "reason": "Filament Metal glTF PBR shadow caster pass"
     },
-    "Linkpoint/GridWebDataStorePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "WKWebView shared-media/places/splash and account-creation sheets bind per-grid WKWebsiteDataStore identifiers / ephemeral fallback, persist known grid keys and execute planned clear/delete/flush actions on the main actor (cycle 596)"
-    },
-    "Linkpoint/HudOverlayLayoutPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "UserDefaults persistence, SwiftUI Quick Prefs / settings controls, cockpit insets, and Metal HUD fit/pick-ray wiring (cycle 583)"
-    },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
       "reason": "linkpoint-base U-67 AISv3 / UDP inventory fetch fallback"
-    },
-    "Linkpoint/InventoryGiveConsolidationPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "give/properties sheet consume canonical give plan + sole-owner action catalogue, base give verb dispatch and localized copied-UUID strings (cycle 562)"
     },
     "Linkpoint/InventoryParentBatchSortPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -146,47 +104,11 @@
       "kind": "zero-caller",
       "reason": "iOS LocalWorldSession tangent move + base heightAt sampler run grounded terrain snap per scene tick (cycle 580)"
     },
-    "Linkpoint/LocalizationRestoration486Policy.swift": {
-      "owner_wave": "wave-3-localization",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Localized string catalog restoration contract"
-    },
-    "Linkpoint/LocalizedContextPolicy.swift": {
-      "owner_wave": "wave-3-localization",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "AppleLanguages/UserDefaults persistence, environment locale/layout-direction injection, notification-category/WidgetKit/Live Activity/App Shortcuts refresh, string catalog values (cycle 572)"
-    },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "base session MapBlockReply dispatch consumes search/teleport arbitration, search snapshot merge/sort and waiter resolution (cycle 563)"
-    },
-    "Linkpoint/McpAppShellPolicy.swift": {
-      "owner_wave": "wave-3-automation",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Optional MCP automation bridge runtime (disabled on iOS sandbox)"
-    },
-    "Linkpoint/McpBridgeLifecyclePolicy.swift": {
-      "owner_wave": "wave-3-automation",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Optional MCP automation bridge lifecycle host"
-    },
-    "Linkpoint/NarrowRowMigrationPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Compact-width row migration audit contract"
-    },
-    "Linkpoint/OfflinePresenceOrderingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Session connect resets presence to Online, shell surfaces pending-reapply banner (44pt) and reapplies saved Away/Busy explicitly, offline-IM routing suppresses auto-reply/auto-decline for historical origin (cycle 601)"
     },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -194,47 +116,17 @@
       "kind": "zero-caller",
       "reason": "Parent-frame transform handling across SceneStore, CameraRig, and ViewerSession (cycle 541)"
     },
-    "Linkpoint/PbrMaterialUnifyPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Filament Metal host consumes PBR unify policy; canonical material load/warmup, lit-blend routing, Low Power/thermal conserve tier, scene-phase gate (cycle 570)"
-    },
-    "Linkpoint/PictureInPicturePolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "iOS AVPictureInPictureController world viewport integration"
-    },
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "Background texture decode offload queue"
     },
-    "Linkpoint/PresenceWidgetPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "iOS WidgetKit presence widget and Control Center extension"
-    },
-    "Linkpoint/ProductionTransportBoundaryPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "build-time manifest audit over app target transport declarations and AIS bridge shared outcome mapping (cycle 588)"
-    },
     "Linkpoint/ProjectorShadowMotionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Render host owns projector shadow motion tracker, feeds static-pool/Drawn motion spheres and frustum answers, drives offscreen depth pass redraw cadence on Metal (cycle 602)"
-    },
-    "Linkpoint/RebindDialogInputForwardingPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Controller/keyboard key-rebind dialog input forwarding hook"
     },
     "Linkpoint/RenderPipelineHygienePolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -254,12 +146,6 @@
       "kind": "zero-caller",
       "reason": "Native Filament Metal scene teardown residual check"
     },
-    "Linkpoint/SafeListRowPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Safe list row layout contract across dynamic-type views"
-    },
     "Linkpoint/ScaledSceneMetalTargetPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
@@ -271,30 +157,6 @@
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Native Filament Metal dirty-object transform sync loop"
-    },
-    "Linkpoint/ScriptWireIdPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "base session bridge consumes pinned ScriptAnswerYes Low 132 / ScriptControlChange Low 189 wire IDs, body layouts and prompt/touch routing for script permissions and control capture (cycle 590)"
-    },
-    "Linkpoint/SharedStateSimStatsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "base/session SimStats dispatch, SwiftUI state-block/diagnostics/transactions/offline-grid/parity screens consume shared state + SimStats policy (cycle 567)"
-    },
-    "Linkpoint/ShellChromePanelPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Docked shell panel chrome contract"
-    },
-    "Linkpoint/SimulatorConnectionGatePolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Connection-state simulator control gating and safe UI action boundary (cycle 542)"
     },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -308,29 +170,11 @@
       "kind": "zero-caller",
       "reason": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
     },
-    "Linkpoint/TerrainProjectorShadowPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Terrain registration/per-frame guarded projector shadow-map bind, Metal terrain.filamat rebuild and base shadow texture/matrix feed consume terrain projector shadow policy (cycle 576)"
-    },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
-    },
-    "Linkpoint/ThemedTextFieldErrorPolicy.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "ThemedTextField inline errorMessage semantics adoption"
-    },
-    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
     },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
@@ -343,12 +187,6 @@
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Metal GPU texture upload completion callback for CPU buffer eviction"
-    },
-    "Linkpoint/VersionMetadataIntegrityPolicy.swift": {
-      "owner_wave": "wave-3-security-release",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Release Info.plist version metadata check"
     },
     "Linkpoint/VoiceDetachPolicy.swift": {
       "owner_wave": "wave-3-voice-audio",
@@ -367,12 +205,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
-    },
-    "Linkpoint/XmlSupportPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "linkpoint-base LLSD/XML serializer integration"
     }
   }
 }

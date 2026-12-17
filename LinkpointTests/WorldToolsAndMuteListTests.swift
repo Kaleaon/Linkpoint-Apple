@@ -1163,4 +1163,544 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         store.returnParcelObjectsHandler = nil
         XCTAssertFalse(store.supportsParcelMutation)
     }
+
+    // MARK: - DeRezObject Take & Take Copy
+
+    func testLinkpointBaseCapabilitiesProbesTakeAndTakeCopyFailClosed() {
+        XCTAssertFalse(LinkpointBaseCapabilities.none.takeObject)
+        XCTAssertFalse(LinkpointBaseCapabilities.none.takeObjectCopy)
+        XCTAssertTrue(LinkpointBaseCapabilities.allLive.takeObject)
+        XCTAssertTrue(LinkpointBaseCapabilities.allLive.takeObjectCopy)
+
+        let empty = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertFalse(empty.takeObject)
+        XCTAssertFalse(empty.takeObjectCopy)
+
+        let takeOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "takeObjectLocalId:" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(takeOnly.takeObject)
+        XCTAssertFalse(takeOnly.takeObjectCopy)
+
+        let takeCopyOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "takeObjectCopyLocalId:" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertFalse(takeCopyOnly.takeObject)
+        XCTAssertTrue(takeCopyOnly.takeObjectCopy)
+
+        let combinedDeRez = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "deRezObjectLocalId:destination:" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(combinedDeRez.takeObject)
+        XCTAssertTrue(combinedDeRez.takeObjectCopy)
+    }
+
+    func testObjectPropertiesMapperProjectsPermissionMasksWithSafeZeroDefaults() {
+        let fullId = UUID()
+        let ownerId = UUID()
+        let copyMask = ObjectTakePolicy.permCopy
+
+        let withMasks = RawObjectProperties(
+            fullId: fullId,
+            name: "Copyable Crate",
+            ownerId: ownerId,
+            baseMask: copyMask | 0x4000,
+            ownerMask: copyMask,
+            everyoneMask: copyMask
+        )
+        let metadata = ObjectPropertiesMapper.worldMetadata(localId: 700, raw: withMasks)
+        XCTAssertEqual(metadata.baseMask, copyMask | 0x4000)
+        XCTAssertEqual(metadata.ownerMask, copyMask)
+        XCTAssertEqual(metadata.everyoneMask, copyMask)
+
+        let snapshot = ObjectPropertiesMapper.snapshot(from: metadata)
+        XCTAssertEqual(snapshot.baseMask, copyMask | 0x4000)
+        XCTAssertEqual(snapshot.ownerMask, copyMask)
+        XCTAssertEqual(snapshot.everyoneMask, copyMask)
+
+        let withoutMasks = RawObjectProperties(fullId: fullId, name: "Legacy Prim")
+        let defaultMetadata = ObjectPropertiesMapper.worldMetadata(localId: 701, raw: withoutMasks)
+        XCTAssertEqual(defaultMetadata.baseMask, 0)
+        XCTAssertEqual(defaultMetadata.ownerMask, 0)
+        XCTAssertEqual(defaultMetadata.everyoneMask, 0)
+
+        let defaultSnapshot = ObjectPropertiesMapper.snapshot(from: defaultMetadata)
+        XCTAssertEqual(defaultSnapshot.baseMask, 0)
+        XCTAssertEqual(defaultSnapshot.ownerMask, 0)
+        XCTAssertEqual(defaultSnapshot.everyoneMask, 0)
+
+        let defaultSale = ObjectSaleMetadata(
+            objectId: fullId,
+            name: "Legacy Prim",
+            description: "",
+            ownerId: ownerId,
+            groupId: nil,
+            saleType: 0,
+            salePrice: 0
+        )
+        XCTAssertEqual(defaultSale.baseMask, 0)
+        XCTAssertEqual(defaultSale.ownerMask, 0)
+        XCTAssertEqual(defaultSale.everyoneMask, 0)
+    }
+
+    func testObjectTakePolicyEligibilityAcrossOwnershipPermissionsAndCapabilities() {
+        let selfId = UUID()
+        let otherOwnerId = UUID()
+        let copy = ObjectTakePolicy.permCopy
+        let modify: Int64 = 0x0000_4000
+        let allLive = LinkpointBaseCapabilities.allLive
+
+        // Owned copyable: both Take and Take Copy enabled.
+        let ownedCopyable = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: allLive,
+            selfId: selfId,
+            ownerId: selfId,
+            baseMask: copy | modify,
+            ownerMask: copy | modify,
+            everyoneMask: 0
+        )
+        XCTAssertTrue(ownedCopyable.canTake)
+        XCTAssertTrue(ownedCopyable.canTakeCopy)
+
+        // Owned no-copy (ownerMask lacks permCopy): Take enabled, Take Copy disabled.
+        let ownedNoCopyOwner = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: allLive,
+            selfId: selfId,
+            ownerId: selfId,
+            baseMask: copy | modify,
+            ownerMask: modify,
+            everyoneMask: 0
+        )
+        XCTAssertTrue(ownedNoCopyOwner.canTake)
+        XCTAssertFalse(ownedNoCopyOwner.canTakeCopy)
+
+        // Owned no-copy (baseMask lacks permCopy): Take enabled, Take Copy disabled.
+        let ownedNoCopyBase = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: allLive,
+            selfId: selfId,
+            ownerId: selfId,
+            baseMask: modify,
+            ownerMask: copy | modify,
+            everyoneMask: 0
+        )
+        XCTAssertTrue(ownedNoCopyBase.canTake)
+        XCTAssertFalse(ownedNoCopyBase.canTakeCopy)
+
+        // Unowned Anyone Copy: Take disabled, Take Copy enabled.
+        let unownedAnyoneCopy = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: allLive,
+            selfId: selfId,
+            ownerId: otherOwnerId,
+            baseMask: 0,
+            ownerMask: 0,
+            everyoneMask: copy
+        )
+        XCTAssertFalse(unownedAnyoneCopy.canTake)
+        XCTAssertTrue(unownedAnyoneCopy.canTakeCopy)
+
+        // Unowned locked: neither enabled.
+        let unownedLocked = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: allLive,
+            selfId: selfId,
+            ownerId: otherOwnerId,
+            baseMask: copy,
+            ownerMask: copy,
+            everyoneMask: 0
+        )
+        XCTAssertFalse(unownedLocked.canTake)
+        XCTAssertFalse(unownedLocked.canTakeCopy)
+
+        // Nil UUID owner never counts as owned by self.
+        let nilOwner = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: allLive,
+            selfId: ObjectPropertiesMapper.nilUUID,
+            ownerId: ObjectPropertiesMapper.nilUUID,
+            baseMask: copy,
+            ownerMask: copy,
+            everyoneMask: 0
+        )
+        XCTAssertFalse(nilOwner.canTake)
+        XCTAssertFalse(nilOwner.canTakeCopy)
+
+        // Avatar target: neither enabled even if masks and IDs match.
+        let avatar = ObjectTakePolicy.evaluate(
+            isAvatar: true,
+            hasActiveSession: true,
+            capabilities: allLive,
+            selfId: selfId,
+            ownerId: selfId,
+            baseMask: copy,
+            ownerMask: copy,
+            everyoneMask: copy
+        )
+        XCTAssertEqual(avatar, .none)
+
+        // Disconnected session: neither enabled.
+        let disconnected = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: false,
+            capabilities: allLive,
+            selfId: selfId,
+            ownerId: selfId,
+            baseMask: copy,
+            ownerMask: copy,
+            everyoneMask: copy
+        )
+        XCTAssertEqual(disconnected, .none)
+
+        // Pending capabilities: each flag fails closed independently.
+        let takeOnlyCaps = LinkpointBaseCapabilities(takeObject: true, takeObjectCopy: false)
+        let pendingTakeCopy = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: takeOnlyCaps,
+            selfId: selfId,
+            ownerId: selfId,
+            baseMask: copy,
+            ownerMask: copy,
+            everyoneMask: copy
+        )
+        XCTAssertTrue(pendingTakeCopy.canTake)
+        XCTAssertFalse(pendingTakeCopy.canTakeCopy)
+
+        let copyOnlyCaps = LinkpointBaseCapabilities(takeObject: false, takeObjectCopy: true)
+        let pendingTake = ObjectTakePolicy.evaluate(
+            isAvatar: false,
+            hasActiveSession: true,
+            capabilities: copyOnlyCaps,
+            selfId: selfId,
+            ownerId: selfId,
+            baseMask: copy,
+            ownerMask: copy,
+            everyoneMask: copy
+        )
+        XCTAssertFalse(pendingTake.canTake)
+        XCTAssertTrue(pendingTake.canTakeCopy)
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreTakeClearsCacheAndTakeCopyRetainsCache() async {
+        let store = CommerceInventoryStore()
+        let selfId = UUID()
+        let localId: Int64 = 4242
+
+        store.bindSession(gridKey: "agni", name: "Resident", agentId: selfId)
+        store.applyBaseCapabilities(.allLive)
+        store.applyObjectProperties(
+            WorldObjectMetadata(
+                localId: localId,
+                fullId: UUID(),
+                name: "No-Copy Chair",
+                ownerId: selfId,
+                baseMask: ObjectTakePolicy.permCopy,
+                ownerMask: ObjectTakePolicy.permCopy
+            )
+        )
+        store.applyTaskInventory(
+            localId: localId,
+            items: [
+                TaskInventoryEntry(
+                    itemId: UUID(),
+                    name: "Sit Script",
+                    assetType: 10,
+                    invType: 10,
+                    isScript: true
+                ),
+            ]
+        )
+
+        var takenIds: [Int64] = []
+        var copiedIds: [Int64] = []
+        store.onTakeObject = { id in
+            takenIds.append(id)
+            return true
+        }
+        store.onTakeObjectCopy = { id in
+            copiedIds.append(id)
+            return true
+        }
+
+        // Take Copy succeeds and retains cached properties and task inventory.
+        let copied = await store.takeObjectCopy(localId: localId)
+        XCTAssertTrue(copied)
+        XCTAssertEqual(copiedIds, [localId])
+        XCTAssertNotNil(store.objectPropertiesByLocalId[localId])
+        XCTAssertNotNil(store.taskInventoryByLocalId[localId])
+
+        // Take succeeds and clears cached properties and task inventory.
+        let taken = await store.takeObject(localId: localId)
+        XCTAssertTrue(taken)
+        XCTAssertEqual(takenIds, [localId])
+        XCTAssertNil(store.objectPropertiesByLocalId[localId])
+        XCTAssertNil(store.taskInventoryByLocalId[localId])
+
+        // Pending capabilities fail closed without invoking handlers.
+        store.applyBaseCapabilities(.none)
+        let blockedTake = await store.takeObject(localId: localId)
+        let blockedCopy = await store.takeObjectCopy(localId: localId)
+        XCTAssertFalse(blockedTake)
+        XCTAssertFalse(blockedCopy)
+        XCTAssertEqual(takenIds, [localId])
+        XCTAssertEqual(copiedIds, [localId])
+    }
+
+    func testParcelSnapshotCovenantAndSaleMetadataHelpers() {
+        let covenantId = UUID()
+        let buyerId = UUID()
+        let otherBuyerId = UUID()
+        let snapshot = ParcelSnapshot(
+            localId: 12,
+            name: "Emerald Cove",
+            flags: (1 << 7) | (1 << 16) | (1 << 24) | (1 << 29),
+            salePrice: 4096,
+            covenantId: covenantId,
+            covenantText: "Residential use only.",
+            estateName: "Emerald Estates",
+            authorizedBuyerId: buyerId,
+            saleIncludesObjects: true
+        )
+
+        XCTAssertTrue(snapshot.isForSale)
+        XCTAssertTrue(snapshot.includesObjectsInSale)
+        XCTAssertTrue(snapshot.allowsDeedToGroup)
+        XCTAssertTrue(snapshot.defaultContributeWithDeed)
+        XCTAssertTrue(snapshot.hasCovenantMetadata)
+        XCTAssertTrue(snapshot.requiresCovenantAcceptance)
+        XCTAssertTrue(snapshot.isAuthorizedBuyer(buyerId))
+        XCTAssertFalse(snapshot.isAuthorizedBuyer(otherBuyerId))
+
+        let openParcel = ParcelSnapshot(
+            localId: 13,
+            name: "Mainland Plot",
+            salePrice: 500
+        )
+        XCTAssertTrue(openParcel.isForSale)
+        XCTAssertFalse(openParcel.includesObjectsInSale)
+        XCTAssertFalse(openParcel.hasCovenantMetadata)
+        XCTAssertFalse(openParcel.requiresCovenantAcceptance)
+        XCTAssertTrue(openParcel.isAuthorizedBuyer(otherBuyerId))
+    }
+
+    func testLinkpointBaseCapabilitiesProbeLandCommerceSelectors() {
+        let none = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertFalse(none.fetchEstateCovenant)
+        XCTAssertFalse(none.buyParcel)
+        XCTAssertFalse(none.deedParcel)
+        XCTAssertFalse(none.abandonParcel)
+        XCTAssertFalse(none.supportsAnyLandTransfer)
+
+        let selectors: Set<String> = [
+            "requestEstateCovenantTimeoutMs:completionHandler:",
+            "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:",
+            "deedParcelToGroupLocalId:groupId:contributeWithDeed:",
+            "abandonParcelLocalId:",
+        ]
+        let probed = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { selectors.contains($0) },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertTrue(probed.fetchEstateCovenant)
+        XCTAssertTrue(probed.buyParcel)
+        XCTAssertTrue(probed.deedParcel)
+        XCTAssertTrue(probed.abandonParcel)
+        XCTAssertTrue(probed.supportsAnyLandTransfer)
+        XCTAssertTrue(probed.supportsSlice2AnyParcelMutation)
+    }
+
+    func testPendingBaseParcelAdminGatewayLandTransferFailClosed() async {
+        let gateway = PendingBaseParcelAdminGateway()
+        let ownerId = UUID()
+        let groupId = UUID()
+        let parcel = ParcelAdminParcel(localId: 5, ownerId: ownerId)
+        let ownerAuth = ParcelAdminAuthorityContext(
+            parcel: parcel,
+            selfId: ownerId,
+            groups: [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landDeed.rawValue)]
+        )
+        let visitorAuth = ParcelAdminAuthorityContext(
+            parcel: parcel,
+            selfId: UUID(),
+            groups: []
+        )
+
+        // Covenant fails closed when disconnected, unsupported when connected.
+        let covenantOffline = await gateway.requestEstateCovenant(parcelLocalId: 5, hasSession: false)
+        if case .failed = covenantOffline {} else { XCTFail("Expected .failed when disconnected") }
+        let covenantPending = await gateway.requestEstateCovenant(parcelLocalId: 5, hasSession: true)
+        if case .unsupported = covenantPending {} else { XCTFail("Expected .unsupported on pending gateway") }
+
+        // Group buy rejects without landDeed power before reporting unsupported.
+        let groupBuy = ParcelBuyRequest(parcelLocalId: 5, forGroup: true, groupId: groupId, parcelArea: 512, parcelPrice: 1000)
+        XCTAssertEqual(gateway.buyParcel(groupBuy, groups: [], hasSession: true), .notAuthorized)
+        let groupBuyPending = gateway.buyParcel(groupBuy, groups: ownerAuth.groups, hasSession: true)
+        if case .unsupported = groupBuyPending {} else { XCTFail("Expected .unsupported for authorized group buy") }
+
+        // Deed & abandon enforce authority before reporting unsupported.
+        let deedReq = ParcelDeedRequest(parcelLocalId: 5, groupId: groupId, contributeWithDeed: true)
+        XCTAssertEqual(gateway.deedParcel(deedReq, authority: visitorAuth, hasSession: true), .notAuthorized)
+        let deedPending = gateway.deedParcel(deedReq, authority: ownerAuth, hasSession: true)
+        if case .unsupported = deedPending {} else { XCTFail("Expected .unsupported for authorized deed") }
+
+        let abandonReq = ParcelAbandonRequest(parcelLocalId: 5)
+        XCTAssertEqual(gateway.abandonParcel(abandonReq, authority: visitorAuth, hasSession: true), .notAuthorized)
+        let abandonPending = gateway.abandonParcel(abandonReq, authority: ownerAuth, hasSession: true)
+        if case .unsupported = abandonPending {} else { XCTFail("Expected .unsupported for authorized abandon") }
+    }
+
+    @MainActor
+    func testTeleportStoreBuyDeedAbandonAndCovenantFlows() async {
+        let store = TeleportStore()
+        let ownerId = UUID()
+        let groupId = UUID()
+        let covenantId = UUID()
+        let parcel = ParcelSnapshot(
+            localId: 42,
+            name: "Harbor Point",
+            ownerId: ownerId,
+            area: 1024,
+            flags: 1 << 7,
+            salePrice: 2000,
+            covenantId: covenantId,
+            covenantText: "No skyboxes below 1000m.",
+            estateName: "Harbor Estate"
+        )
+        store.bindSession(gridKey: "sl", name: "Test Resident")
+        store.applyParcelInfo(parcel)
+
+        // Fail-closed when capabilities are absent.
+        store.applyParcelCapabilities(.none)
+        let buyBlocked = store.buyParcel(
+            ParcelBuyRequest(parcelLocalId: 42, forGroup: false, parcelArea: 1024, parcelPrice: 2000),
+            groups: []
+        )
+        if case .unsupported = buyBlocked {} else { XCTFail("Expected .unsupported without buyParcel capability") }
+
+        // Inline covenant fallback works when parcel already carries covenant metadata.
+        let fallbackCovenant = await store.requestEstateCovenant(parcelLocalId: 42)
+        if case .loaded(let reply) = fallbackCovenant {
+            XCTAssertEqual(reply.covenantId, covenantId)
+            XCTAssertTrue(reply.requiresAcceptance)
+        } else {
+            XCTFail("Expected inline covenant fallback to succeed")
+        }
+
+        // With capabilities and handlers wired, buy/deed/abandon dispatch cleanly.
+        store.applyParcelCapabilities(.allLive)
+        var bought = 0
+        var deeded = 0
+        var abandoned = 0
+        store.buyParcelHandler = { _, _ in
+            bought += 1
+            return .sent
+        }
+        store.deedParcelHandler = { _, _ in
+            deeded += 1
+            return .sent
+        }
+        store.abandonParcelHandler = { _, _ in
+            abandoned += 1
+            return .sent
+        }
+
+        let deedGroups = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landDeed.rawValue)]
+        XCTAssertEqual(
+            store.buyParcel(
+                ParcelBuyRequest(parcelLocalId: 42, forGroup: true, groupId: groupId, parcelArea: 1024, parcelPrice: 2000),
+                groups: deedGroups
+            ),
+            .sent
+        )
+        XCTAssertEqual(bought, 1)
+
+        XCTAssertEqual(
+            store.deedParcel(
+                ParcelDeedRequest(parcelLocalId: 42, groupId: groupId, contributeWithDeed: true),
+                selfId: ownerId,
+                groups: deedGroups
+            ),
+            .sent
+        )
+        XCTAssertEqual(deeded, 1)
+
+        XCTAssertEqual(
+            store.abandonParcel(selfId: ownerId, groups: deedGroups),
+            .sent
+        )
+        XCTAssertEqual(abandoned, 1)
+
+        store.resetForLogout()
+        XCTAssertNil(store.currentCovenant)
+    }
+
+    func testLinkpointBaseCapabilitiesProbeLiveNotificationProtocols() {
+        // Older linkpoint_base binary without new selectors falls back cleanly.
+        let legacyCaps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertFalse(legacyCaps.liveLoadUrl)
+        XCTAssertFalse(legacyCaps.liveScriptQuestion)
+        XCTAssertFalse(legacyCaps.revokeScriptPermissions)
+        XCTAssertFalse(legacyCaps.forceScriptControlRelease)
+        XCTAssertFalse(legacyCaps.supportsLiveNotificationProtocols)
+
+        // LoadURL alone is insufficient for full live notification protocols.
+        let loadUrlOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "loadUrlEvents" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(loadUrlOnly.liveLoadUrl)
+        XCTAssertFalse(loadUrlOnly.liveScriptQuestion)
+        XCTAssertFalse(loadUrlOnly.supportsLiveNotificationProtocols)
+
+        // Inbound ScriptQuestion without outbound ScriptAnswerYes stays disabled.
+        let inboundQuestionOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "loadUrlEvents" || $0 == "scriptQuestions" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(inboundQuestionOnly.liveLoadUrl)
+        XCTAssertFalse(inboundQuestionOnly.liveScriptQuestion)
+        XCTAssertFalse(inboundQuestionOnly.supportsLiveNotificationProtocols)
+
+        // Both LoadURL and full ScriptQuestion + ScriptAnswerYes enable live protocols.
+        let fullLiveSelectors: Set<String> = [
+            "loadUrlEvents",
+            "scriptQuestions",
+            "answerScriptQuestionTaskId:itemId:questions:",
+            "revokeScriptPermissionsTaskId:permissions:",
+            "forceScriptControlRelease",
+        ]
+        let fullCaps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { fullLiveSelectors.contains($0) },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(fullCaps.liveLoadUrl)
+        XCTAssertTrue(fullCaps.liveScriptQuestion)
+        XCTAssertTrue(fullCaps.revokeScriptPermissions)
+        XCTAssertTrue(fullCaps.forceScriptControlRelease)
+        XCTAssertTrue(fullCaps.supportsLiveNotificationProtocols)
+    }
 }

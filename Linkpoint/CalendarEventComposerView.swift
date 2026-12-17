@@ -8,6 +8,7 @@ import SwiftUI
 struct CalendarEventComposerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(EventReminderStore.self) private var eventReminderStore
@@ -15,7 +16,11 @@ struct CalendarEventComposerView: View {
 
     @State private var draft = CalendarEventDraft()
     @State private var calendarSavePayload: EventCalendarPayload?
-    @State private var feedbackMessage: String?
+    @State private var feedback: EventReminderScheduleFeedback?
+    @State private var isSchedulingReminder = false
+    @State private var teleportErrorMessage: String?
+    @State private var pendingUndoReminder: ScheduledEventReminder?
+    @State private var undoClearTask: Task<Void, Never>?
 
     private var currentRegionName: String {
         let regionName = teleportStore.minimapSnapshot?.regionName
@@ -62,205 +67,229 @@ struct CalendarEventComposerView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                savedUpcomingEventsSection
+        Form {
+            savedUpcomingEventsSection
 
-                Section {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Calendar.eventTitle.key,
-                        text: $draft.title,
-                        accessibilityIdentifier: "calendar_composer_title_field"
-                    )
+            Section {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Calendar.eventTitle.key,
+                    text: $draft.title,
+                    accessibilityIdentifier: "calendar_composer_title_field"
+                )
 
-                    DatePicker(
-                        L10n.Shell.Calendar.starts.key,
-                        selection: $draft.startDate,
-                        displayedComponents: [.date, .hourAndMinute]
-                    )
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("calendar_composer_start_picker")
+                DatePicker(
+                    L10n.Shell.Calendar.starts.key,
+                    selection: $draft.startDate,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("calendar_composer_start_picker")
 
-                    Picker(L10n.Shell.Calendar.duration.key, selection: $draft.durationMinutes) {
-                        ForEach(CalendarEventDraft.durationOptionsMinutes, id: \.self) { minutes in
-                            Text(durationLabel(minutes)).tag(minutes)
-                        }
+                Picker(L10n.Shell.Calendar.duration.key, selection: $draft.durationMinutes) {
+                    ForEach(CalendarEventDraft.durationOptionsMinutes, id: \.self) { minutes in
+                        Text(durationLabel(minutes)).tag(minutes)
                     }
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("calendar_composer_duration_picker")
+                }
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("calendar_composer_duration_picker")
 
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Calendar.useSltTimeZone.localized(in: locale),
-                        isOn: $draft.useSltTimeZone,
-                        summary: draft.useSltTimeZone
-                            ? L10n.Shell.Calendar.sltTimeZoneName.localized(in: locale)
-                            : L10n.Shell.Calendar.deviceLocalTimeZone.localized(in: locale)
-                    )
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("calendar_composer_slt_toggle")
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Calendar.useSltTimeZone.localized(in: locale),
+                    isOn: $draft.useSltTimeZone,
+                    summary: draft.useSltTimeZone
+                        ? L10n.Shell.Calendar.sltTimeZoneName.localized(in: locale)
+                        : L10n.Shell.Calendar.deviceLocalTimeZone.localized(in: locale)
+                )
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("calendar_composer_slt_toggle")
 
-                    Picker(L10n.Shell.Calendar.reminder.key, selection: $draft.reminderMinutes) {
-                        ForEach(CalendarEventDraft.reminderOptionsMinutes, id: \.self) { minutes in
-                            Text(reminderLabel(minutes)).tag(minutes)
-                        }
+                Picker(L10n.Shell.Calendar.reminder.key, selection: $draft.reminderMinutes) {
+                    ForEach(CalendarEventDraft.reminderOptionsMinutes, id: \.self) { minutes in
+                        Text(reminderLabel(minutes)).tag(minutes)
                     }
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("calendar_composer_reminder_picker")
-                } header: {
-                    Text(L10n.Shell.Calendar.eventDetails.key)
-                        .accessibilityAddTraits(.isHeader)
+                }
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("calendar_composer_reminder_picker")
+            } header: {
+                Text(L10n.Shell.Calendar.eventDetails.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Calendar.locationA11y.key,
+                    text: $draft.location,
+                    prompt: L10n.Shell.Calendar.locationPlaceholder.key,
+                    accessibilityLabel: L10n.Shell.Calendar.locationA11y.key,
+                    accessibilityIdentifier: "calendar_composer_location_field"
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+                if let slurl = currentRegionSlurl {
+                    Button {
+                        draft.location = slurl
+                    } label: {
+                        Label(L10n.Shell.Calendar.useCurrentRegionSlurl.key, systemImage: "mappin.and.ellipse")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("calendar_composer_use_region_button")
                 }
 
-                Section {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Calendar.locationA11y.key,
-                        text: $draft.location,
-                        prompt: L10n.Shell.Calendar.locationPlaceholder.key,
-                        accessibilityLabel: L10n.Shell.Calendar.locationA11y.key,
-                        accessibilityIdentifier: "calendar_composer_location_field"
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                AccessibleLabeledTextField(
+                    L10n.Shell.Calendar.descriptionOptional.key,
+                    text: $draft.notes,
+                    axis: .vertical,
+                    accessibilityIdentifier: "calendar_composer_notes_field"
+                )
+                .lineLimit(3 ... 6)
+            } header: {
+                Text(L10n.Shell.Calendar.locationAndNotes.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-                    if let slurl = currentRegionSlurl {
-                        Button {
-                            draft.location = slurl
-                        } label: {
-                            Label(L10n.Shell.Calendar.useCurrentRegionSlurl.key, systemImage: "mappin.and.ellipse")
-                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        }
-                        .accessibilityIdentifier("calendar_composer_use_region_button")
-                    }
-
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Calendar.descriptionOptional.key,
-                        text: $draft.notes,
-                        axis: .vertical,
-                        accessibilityIdentifier: "calendar_composer_notes_field"
+            Section {
+                if let feedback {
+                    AccessibleStatusBanner(
+                        feedback.message,
+                        role: feedback.tone.bannerRole,
+                        font: .footnote
                     )
-                    .lineLimit(3 ... 6)
-                } header: {
-                    Text(L10n.Shell.Calendar.locationAndNotes.key)
-                        .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("calendar_composer_feedback")
                 }
 
-                Section {
-                    if let feedbackMessage {
-                        Text(feedbackMessage)
+                if draft.canExport {
+                    let selectedLeadTime = draft.resolvedReminderLeadTime
+
+                    Button {
+                        calendarSavePayload = EventCalendarPayload.fromCalendarDraft(
+                            draft,
+                            fallbackRegion: currentRegionName
+                        )
+                    } label: {
+                        Label(L10n.Shell.Calendar.saveToCalendar.key, systemImage: "calendar.badge.plus")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("calendar_composer_save_calendar_button")
+                    .accessibilityLabel(
+                        L10n.Shell.Calendar.saveToCalendarA11y.formatted(
+                            in: locale,
+                            values: ["name": draft.effectiveSummary]
+                        )
+                    )
+
+                    Button {
+                        guard let leadTime = draft.resolvedReminderLeadTime else { return }
+                        let reminder = ScheduledEventReminder.fromCalendarDraft(
+                            draft,
+                            leadTime: leadTime,
+                            fallbackRegion: currentRegionName
+                        )
+                        isSchedulingReminder = true
+                        Task {
+                            defer { isSchedulingReminder = false }
+                            let result = await reminderNotifications.scheduleReminder(
+                                reminder,
+                                in: eventReminderStore,
+                                locale: locale
+                            )
+                            feedback = result.feedback(locale: locale)
+                        }
+                    } label: {
+                        Label(L10n.Shell.Calendar.remindMe.key, systemImage: "bell.badge")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(selectedLeadTime == nil || isSchedulingReminder)
+                    .accessibilityIdentifier("calendar_composer_remind_me_button")
+                    .accessibilityLabel(
+                        L10n.Shell.Calendar.remindMeA11y.formatted(
+                            in: locale,
+                            values: ["name": draft.effectiveSummary]
+                        )
+                    )
+
+                    if selectedLeadTime == nil {
+                        Text(L10n.Shell.Calendar.reminderSelectLeadTimeHint.localized(in: locale))
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("calendar_composer_feedback")
+                            .accessibilityIdentifier("calendar_composer_reminder_lead_time_hint")
                     }
 
-                    if draft.canExport {
-                        Button {
-                            calendarSavePayload = EventCalendarPayload.fromCalendarDraft(
-                                draft,
-                                fallbackRegion: currentRegionName
-                            )
-                        } label: {
-                            Label(L10n.Shell.Calendar.saveToCalendar.key, systemImage: "calendar.badge.plus")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("calendar_composer_save_calendar_button")
-                        .accessibilityLabel(
-                            L10n.Shell.Calendar.saveToCalendarA11y.formatted(
-                                in: locale,
-                                values: ["name": draft.effectiveSummary]
-                            )
+                    let transferable = CalendarEventIcsTransferable(draft: draft)
+                    ShareLink(
+                        item: transferable,
+                        preview: SharePreview(
+                            draft.effectiveSummary,
+                            image: Image(systemName: "calendar")
                         )
-
-                        Button {
-                            let leadTime = EventReminderLeadTime.closest(to: draft.reminderMinutes)
-                            let reminder = ScheduledEventReminder.fromCalendarDraft(
-                                draft,
-                                leadTime: leadTime,
-                                fallbackRegion: currentRegionName
-                            )
-                            eventReminderStore.schedule(reminder)
-                            feedbackMessage = L10n.Shell.Calendar.reminderScheduled.formatted(
-                                in: locale,
-                                values: ["minutes": "\(leadTime.minutes)"]
-                            )
-                        } label: {
-                            Label(L10n.Shell.Calendar.remindMe.key, systemImage: "bell.badge")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("calendar_composer_remind_me_button")
-                        .accessibilityLabel(
-                            L10n.Shell.Calendar.remindMeA11y.formatted(
-                                in: locale,
-                                values: ["name": draft.effectiveSummary]
-                            )
-                        )
-
-                        let transferable = CalendarEventIcsTransferable(draft: draft)
-                        ShareLink(
-                            item: transferable,
-                            preview: SharePreview(
-                                draft.effectiveSummary,
-                                image: Image(systemName: "calendar")
-                            )
-                        ) {
-                            Label(L10n.Shell.Calendar.exportAndShare.key, systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .accessibilityIdentifier("calendar_composer_share_button")
-                    } else {
-                        Button {} label: {
-                            Label(L10n.Shell.Calendar.enterTitleToExport.key, systemImage: "calendar.badge.exclamationmark")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(true)
-                        .accessibilityIdentifier("calendar_composer_share_disabled_button")
+                    ) {
+                        Label(L10n.Shell.Calendar.exportAndShare.key, systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity, minHeight: 48)
                     }
-
-                    HStack {
-                        Text(L10n.Shell.Calendar.filename.key)
-                        Spacer()
-                        Text(draft.suggestedFileName)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("calendar_composer_share_button")
+                } else {
+                    Button {} label: {
+                        Label(L10n.Shell.Calendar.enterTitleToExport.key, systemImage: "calendar.badge.exclamationmark")
+                            .frame(maxWidth: .infinity, minHeight: 48)
                     }
-                    .frame(minHeight: 48)
-                } header: {
-                    Text(L10n.Shell.Calendar.exportSection.key)
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(L10n.Shell.Calendar.exportFooter.key)
-                        .linkpointFont(.footnote)
+                    .buttonStyle(.bordered)
+                    .disabled(true)
+                    .accessibilityIdentifier("calendar_composer_share_disabled_button")
+                }
+
+                HStack {
+                    Text(L10n.Shell.Calendar.filename.key)
+                    Spacer()
+                    Text(draft.suggestedFileName)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(minHeight: 48)
+            } header: {
+                Text(L10n.Shell.Calendar.exportSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.Calendar.exportFooter.key)
+                    .linkpointFont(.footnote)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .sheet(item: $calendarSavePayload) { payload in
+            NativeCalendarSaveSheet(payload: payload) { result in
+                if result == .saved {
+                    feedback = EventReminderScheduleFeedback(
+                        message: L10n.Shell.Calendar.calendarSaved.localized(in: locale),
+                        tone: .status
+                    )
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(MoreScreen.calendar.label)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                        .frame(minHeight: 48)
-                }
-            }
-            .sheet(item: $calendarSavePayload) { payload in
-                NativeCalendarSaveSheet(payload: payload) { result in
-                    if result == .saved {
-                        feedbackMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
-                    }
-                }
-            }
-            .task {
-                _ = eventReminderStore.pruneExpired()
+        }
+        .task {
+            _ = eventReminderStore.pruneExpired()
+            _ = await reminderNotifications.refreshAuthorizationStatus()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            Task {
                 _ = await reminderNotifications.refreshAuthorizationStatus()
             }
         }
+        .onDisappear {
+            undoClearTask?.cancel()
+            undoClearTask = nil
+        }
+        .linkpointSheetChrome(
+            title: MoreScreen.calendar.label,
+            dismissLabel: L10n.Shell.Common.done
+        )
         .accessibilityIdentifier("calendar_event_composer_view")
     }
 
@@ -268,13 +297,41 @@ struct CalendarEventComposerView: View {
     private var savedUpcomingEventsSection: some View {
         Section {
             if reminderNotifications.authorizationState == .denied {
-                Label(
-                    L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
-                    systemImage: "bell.slash"
+                EventReminderNotificationsDeniedBanner(
+                    accessibilityIdentifier: "calendar_notifications_denied_banner",
+                    settingsButtonIdentifier: "calendar_notifications_settings_button"
                 )
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("calendar_notifications_denied_banner")
+            }
+
+            if let teleportErrorMessage {
+                AccessibleStatusBanner(
+                    teleportErrorMessage,
+                    role: .error,
+                    font: .footnote
+                )
+                .accessibilityIdentifier("calendar_upcoming_teleport_error")
+            }
+
+            if let deletedReminder = pendingUndoReminder {
+                HStack(spacing: 8) {
+                    AccessibleStatusBanner(
+                        L10n.Shell.Calendar.reminderCancelledUndoNotice.formatted(
+                            in: locale,
+                            values: ["name": deletedReminder.effectiveTitle]
+                        ),
+                        role: .status,
+                        font: .footnote
+                    )
+                    Spacer(minLength: 8)
+                    Button(L10n.Shell.Calendar.undoCancelReminder.localized(in: locale)) {
+                        restoreCancelledReminder(deletedReminder)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                    .accessibilityIdentifier("calendar_upcoming_undo_cancel_button")
+                }
+                .accessibilityIdentifier("calendar_upcoming_undo_banner")
             }
 
             TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -334,8 +391,12 @@ struct CalendarEventComposerView: View {
             HStack(spacing: 8) {
                 if let slurl = reminder.preferredTeleportSlurl {
                     Button {
-                        _ = lifecycleStore.handleExternalSlurl(slurl)
-                        dismiss()
+                        if lifecycleStore.handleExternalSlurl(slurl) {
+                            teleportErrorMessage = nil
+                            dismiss()
+                        } else {
+                            teleportErrorMessage = L10n.Shell.Calendar.teleportFailed.localized(in: locale)
+                        }
                     } label: {
                         Label(L10n.Shell.Calendar.teleportNow.key, systemImage: "location.fill")
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -366,7 +427,7 @@ struct CalendarEventComposerView: View {
                 )
 
                 Button(role: .destructive) {
-                    eventReminderStore.cancel(id: reminder.id)
+                    cancelReminderWithUndo(reminder)
                 } label: {
                     Text(L10n.Shell.Calendar.cancelShort.key)
                         .frame(minHeight: 48)
@@ -378,5 +439,74 @@ struct CalendarEventComposerView: View {
         }
         .padding(.vertical, 4)
         .accessibilityIdentifier("upcoming_event_row_\(reminder.id)")
+    }
+
+    private func cancelReminderWithUndo(_ reminder: ScheduledEventReminder) {
+        undoClearTask?.cancel()
+        pendingUndoReminder = reminder
+        eventReminderStore.cancel(id: reminder.id)
+        let cancelledId = reminder.id
+        undoClearTask = Task {
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            if pendingUndoReminder?.id == cancelledId {
+                pendingUndoReminder = nil
+            }
+        }
+    }
+
+    private func restoreCancelledReminder(_ reminder: ScheduledEventReminder) {
+        undoClearTask?.cancel()
+        undoClearTask = nil
+        pendingUndoReminder = nil
+        Task {
+            let result = await reminderNotifications.scheduleReminder(
+                reminder,
+                in: eventReminderStore,
+                locale: locale
+            )
+            feedback = result.feedback(locale: locale)
+        }
+    }
+}
+
+extension EventReminderFeedbackTone {
+    var bannerRole: AccessibleStatusBannerRole {
+        switch self {
+        case .status:
+            return .status
+        case .warning:
+            return .warning
+        case .error:
+            return .error
+        }
+    }
+}
+
+/// Reusable warning banner paired with a Settings recovery button when local
+/// notification permission is denied, matching `VoiceMixerView`.
+struct EventReminderNotificationsDeniedBanner: View {
+    @Environment(\.locale) private var locale
+
+    let accessibilityIdentifier: String
+    let settingsButtonIdentifier: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            AccessibleStatusBanner(
+                L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
+                role: .warning,
+                font: .footnote
+            )
+            Spacer(minLength: 8)
+            Button(AppLocalization.string(.screenSettings, locale: locale)) {
+                PlatformBridge.openAppSettings()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+            .accessibilityIdentifier(settingsButtonIdentifier)
+        }
+        .accessibilityIdentifier(accessibilityIdentifier)
     }
 }

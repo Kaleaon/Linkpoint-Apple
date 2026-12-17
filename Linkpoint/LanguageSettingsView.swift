@@ -95,6 +95,7 @@ struct LanguageSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -132,13 +133,12 @@ struct LanguageSettingsView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Language.title,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
     }
 
     /// Canonical picker tag corresponding to `stagedCode` for `LanguagePickerSheet`.
@@ -217,6 +217,22 @@ struct LanguageSettingsView: View {
             }
             .accessibilityIdentifier(settingsPanelPlan.panelIdentifier)
 
+            #if canImport(Translation)
+                if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                    Section {
+                        AccessibleSwitchRow(
+                            title: L10n.Settings.translateChat.localized(in: locale),
+                            isOn: Binding(
+                                get: { socialChatStore.translateIncomingChat },
+                                set: { socialChatStore.setTranslateIncomingChat($0) }
+                            ),
+                            summary: chatTranslationSummary
+                        )
+                        .accessibilityIdentifier("language_settings_translate_chat_toggle")
+                    }
+                }
+            #endif
+
             Section {
                 Text(
                     L10n.Shell.Language.usingLanguage.formatted(
@@ -290,10 +306,28 @@ struct LanguageSettingsView: View {
     /// values already match the saved preference after a
     /// successful Apply, so the button disables itself.
     private func applyStaged() {
-        lastApplyOutcome = renderingSettingsStore.applyLanguageSettings(
+        let outcome = renderingSettingsStore.applyLanguageSettings(
             code: stagedCode,
             isPublic: stagedIsPublic
         )
+        lastApplyOutcome = outcome
+        if outcome == .saved {
+            let rawTags = stagedCode == LanguagePreferenceValue.defaultCode ? nil : stagedCode
+            let normalized = LocalizedContextPolicy.normalizeStoredTags(rawTags)
+            switch normalized.selection {
+            case .followSystem:
+                UserDefaults.standard.removeObject(forKey: LocalizedContextPolicy.storedTagsDefaultsKey)
+            case .explicit(let tags):
+                UserDefaults.standard.set(
+                    tags.joined(separator: ","),
+                    forKey: LocalizedContextPolicy.storedTagsDefaultsKey
+                )
+            }
+            _ = LocalizedContextPolicy.resolve(
+                selection: normalized.selection,
+                systemPreferred: Locale.preferredLanguages
+            )
+        }
     }
 
     /// Localized Apply status line computed against `@Environment(\.locale)`
@@ -362,5 +396,12 @@ struct LanguageSettingsView: View {
         case .noSession:
             return L10n.Shell.Language.pushNoSession.localized(in: locale)
         }
+    }
+
+    private var chatTranslationSummary: String {
+        if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
+            return "Translates incoming nearby chat on-device using Apple Translation."
+        }
+        return "Shows an on-device Apple Translation action on incoming nearby chat messages."
     }
 }

@@ -90,13 +90,14 @@ struct OmnifilterSettingsView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: showMuteListSyncNote
+                    ? L10n.Shell.Omnifilter.blockedAndMessageRulesTitle
+                    : L10n.Shell.Omnifilter.messageRulesTitle,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
     }
 
     private var content: some View {

@@ -121,13 +121,11 @@ struct AccessibilitySettingsView: View {
     }
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Connected.accessibility,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var content: some View {
@@ -282,14 +280,6 @@ struct AccessibilitySettingsView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(L10n.Shell.Connected.accessibility.key)
-        .toolbar {
-            if !embeddedInNavigationStack {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-            }
-        }
     }
 
     /// Persist a preference change immediately using write-then-update:

@@ -189,17 +189,9 @@ struct MinimapView: View {
         }
 
         if isStandaloneSheet {
-            NavigationStack {
-                content
-                    .navigationTitle(L10n.Shell.Connected.minimap.key)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.Shell.Common.done.key) { dismiss() }
-                        }
-                    }
-            }
-            .teleportProgressOverlay()
+            content
+                .linkpointSheetChrome(title: L10n.Shell.Connected.minimap)
+                .teleportProgressOverlay()
         } else {
             content
         }
@@ -280,56 +272,21 @@ struct MinimapView: View {
 
     // MARK: - Canvas (§4/§5)
 
-    /// Cartographic water fallback derived from the active theme's sky/scrim
-    /// tokens so tile-unavailable grids stay readable across light and dark palettes.
-    private var waterRGB: LinkpointRGB {
-        ColorContrast.blend(
-            theme.extra.sky2,
-            theme.scheme.scrim,
-            fraction: theme.extra.isLight ? 0.55 : 0.35
-        )
-    }
-
-    /// High-contrast ink over `waterRGB` (WCAG AA >= 4.5:1).
-    private var mapOverlayInk: LinkpointRGB {
-        ColorContrast.bestOnColor(
-            container: waterRGB,
-            preferred: theme.scheme.onSurface,
-            alternate: theme.scheme.inverseOnSurface
-        )
-    }
-
-    /// Scrim-backed badge fill and WCAG AA foreground for canvas callout labels.
-    private var mapBadgeBackground: Color {
-        theme.scheme.scrim.color.opacity(0.6)
-    }
-
-    private var mapBadgeForeground: Color {
-        ColorContrast.bestOnColor(
-            container: theme.scheme.scrim,
-            preferred: theme.scheme.onSurface,
-            alternate: theme.scheme.inverseOnSurface
-        ).color
-    }
-
     /// Self marker & camera wedge accent contrast-checked against `waterRGB`.
     private var selfMarkerColor: Color {
-        ColorContrast.ensureMinContrast(
-            fg: theme.extra.warn,
-            bg: waterRGB,
-            minRatio: ColorContrast.wcagAAChrome
-        ).color
+        theme.mapCartographicPalette.waterChromeAccent(theme.extra.warn).color
     }
 
     private func minimapCanvas(snapshot: MinimapSnapshot) -> some View {
         let heading = activeHeadingDegrees(for: snapshot)
+        let mapPalette = theme.mapCartographicPalette
         return GeometryReader { proxy in
             let size = min(proxy.size.width, proxy.size.height)
             ZStack {
                 // Grid-aware map tile backdrop with clean themed water fallback
                 // on OpenSim/local grids or while loading.
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(waterRGB.color)
+                    .fill(mapPalette.waterRGB.color)
                 if let tileImage = currentTileImage(for: snapshot) {
                     let tileScale = 256.0 / zoom.spanMetres
                     let tileSizePx = size * tileScale
@@ -354,7 +311,7 @@ struct MinimapView: View {
                 if let region = snapshot.regionName {
                     Text(region)
                         .linkpointFont(.caption)
-                        .foregroundStyle(mapOverlayInk.color.opacity(0.85))
+                        .foregroundStyle(mapPalette.overlayInk.color.opacity(0.85))
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
                 }
@@ -397,13 +354,13 @@ struct MinimapView: View {
                         .fill(selfMarkerColor)
                         .frame(width: 14, height: 14)
                         .overlay {
-                            Circle().stroke(mapOverlayInk.color, lineWidth: 2)
+                            Circle().stroke(mapPalette.overlayInk.color, lineWidth: 2)
                         }
                         .position(x: size / 2, y: size / 2)
                     Text(L10n.Shell.Minimap.you.key)
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
-                        .foregroundStyle(mapOverlayInk.color)
+                        .foregroundStyle(mapPalette.overlayInk.color)
                         .position(x: size / 2, y: size / 2 + 18)
                 }
             }
@@ -440,16 +397,17 @@ struct MinimapView: View {
     /// summary carries the rings state instead.
     private func rangeRings(size: Double) -> some View {
         let centre = size / 2
+        let mapPalette = theme.mapCartographicPalette
         return ZStack {
             ForEach(MinimapGeometry.visibleRangeRings(spanMetres: zoom.spanMetres, canvasSize: size), id: \.label) { ring in
                 let radius = MinimapGeometry.rangeRingRadiusPx(rangeMetres: ring.rangeMetres, spanMetres: zoom.spanMetres, canvasSize: size)
                 Circle()
-                    .stroke(mapOverlayInk.color.opacity(110 / 255), lineWidth: 1)
+                    .stroke(mapPalette.overlayInk.color.opacity(110 / 255), lineWidth: 1)
                     .frame(width: radius * 2, height: radius * 2)
                     .position(x: centre, y: centre)
                 Text(ring.label)
                     .linkpointFont(.caption2)
-                    .foregroundStyle(mapOverlayInk.color.opacity(0.85))
+                    .foregroundStyle(mapPalette.overlayInk.color.opacity(0.85))
                     .position(x: centre + 3, y: centre - radius + 11)
             }
         }
@@ -507,7 +465,7 @@ struct MinimapView: View {
                 path.move(to: CGPoint(x: centre, y: centre))
                 path.addLine(to: CGPoint(x: end.x, y: end.y))
             }
-            .stroke(mapOverlayInk.color.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            .stroke(theme.mapCartographicPalette.overlayInk.color.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
             .accessibilityHidden(true)
         )
     }
@@ -524,17 +482,14 @@ struct MinimapView: View {
             canvasSize: size,
             headingDegrees: headingDegrees
         )
+        let mapPalette = theme.mapCartographicPalette
         let selected = selectedMarkerId == marker.id
         let preset = renderingSettingsStore.accessibilitySettings.colourblind
         let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)
             ?? theme.extra.ok.color
         let strangerColor = AccessibilityCueColors.color(for: .radarStranger, preset: preset)
             ?? theme.scheme.error.color
-        let pingColor = ColorContrast.ensureMinContrast(
-            fg: theme.extra.warn,
-            bg: waterRGB,
-            minRatio: ColorContrast.wcagAAChrome
-        ).color
+        let pingColor = mapPalette.waterChromeAccent(theme.extra.warn).color
         // Edge arrow (§5.5): an avatar outside the span clamps
         // to the edge circle as a triangle pointing outward
         // (WoW/Forever shape, survey T3). Waypoint and ping pins
@@ -556,16 +511,16 @@ struct MinimapView: View {
                         Text(L10n.Shell.Ui.label3.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")"]))
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
-                            .foregroundStyle(mapBadgeForeground)
+                            .foregroundStyle(mapPalette.badgeForeground.color)
                             .padding(.horizontal, 4)
-                            .background(mapBadgeBackground)
+                            .background(mapPalette.badgeBackground)
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .offset(y: -20)
                     }
                     if let distance = marker.distanceMetres {
                         Text("\(Int(distance.rounded())) m")
                             .linkpointFont(.caption2)
-                            .foregroundStyle(mapOverlayInk.color)
+                            .foregroundStyle(mapPalette.overlayInk.color)
                             .offset(y: 14)
                     }
                 }
@@ -583,7 +538,7 @@ struct MinimapView: View {
                     .frame(width: 12, height: 12)
                     .overlay {
                         if selected {
-                            Circle().stroke(mapOverlayInk.color, lineWidth: 2)
+                            Circle().stroke(mapPalette.overlayInk.color, lineWidth: 2)
                         }
                     }
             )
@@ -597,7 +552,7 @@ struct MinimapView: View {
                     .overlay {
                         if selected {
                             Rectangle()
-                                .stroke(mapOverlayInk.color, lineWidth: 1)
+                                .stroke(mapPalette.overlayInk.color, lineWidth: 1)
                                 .rotationEffect(.degrees(45))
                         }
                     }
@@ -615,7 +570,7 @@ struct MinimapView: View {
                     }
                     .overlay {
                         if selected {
-                            Circle().stroke(mapOverlayInk.color, lineWidth: 2)
+                            Circle().stroke(mapPalette.overlayInk.color, lineWidth: 2)
                         }
                     }
             )
@@ -631,7 +586,7 @@ struct MinimapView: View {
                         Text(type)
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
-                            .foregroundStyle(mapOverlayInk.color)
+                            .foregroundStyle(mapPalette.overlayInk.color)
                     }
                 }
             )
@@ -648,9 +603,9 @@ struct MinimapView: View {
                     Text(L10n.Shell.Ui.label4.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")", "v3": "\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")"]))
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
-                        .foregroundStyle(mapBadgeForeground)
+                        .foregroundStyle(mapPalette.badgeForeground.color)
                         .padding(.horizontal, 4)
-                        .background(mapBadgeBackground)
+                        .background(mapPalette.badgeBackground)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .offset(y: -20)
                 } else if point.clamped, let distance = marker.distanceMetres {
@@ -659,7 +614,7 @@ struct MinimapView: View {
                     // not a name.
                     Text("\(Int(distance.rounded())) m")
                         .linkpointFont(.caption2)
-                        .foregroundStyle(mapOverlayInk.color)
+                        .foregroundStyle(mapPalette.overlayInk.color)
                         .offset(y: 14)
                 }
             }
@@ -726,20 +681,21 @@ struct MinimapView: View {
 
     /// A flag glyph (pole + triangle) with a label underneath.
     private func flagGlyph(at point: (x: Double, y: Double), label: String) -> some View {
-        VStack(spacing: 0) {
+        let mapPalette = theme.mapCartographicPalette
+        return VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
                 Rectangle()
-                    .fill(mapOverlayInk.color)
+                    .fill(mapPalette.overlayInk.color)
                     .frame(width: 2, height: 18)
-                triangle(size: 10, color: mapOverlayInk.color)
+                triangle(size: 10, color: mapPalette.overlayInk.color)
                     .rotationEffect(.degrees(90))
             }
             Text(label)
                 .linkpointFont(.caption2)
                 .fontWeight(.bold)
-                .foregroundStyle(mapBadgeForeground)
+                .foregroundStyle(mapPalette.badgeForeground.color)
                 .padding(.horizontal, 4)
-                .background(mapBadgeBackground)
+                .background(mapPalette.badgeBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .position(x: point.x, y: point.y)

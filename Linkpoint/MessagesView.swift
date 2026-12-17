@@ -16,6 +16,9 @@ struct MessagesView: View {
 
     @State private var openPartnerId: UUID?
     @State private var openPartnerName = ""
+    @State private var openConferenceId: UUID?
+    @State private var openConferenceName = ""
+    @State private var showingNewConferenceSheet = false
     @State private var detachedSheetTarget: ResidentProfileTarget?
 
     private var activeImTarget: ImTarget? {
@@ -42,20 +45,18 @@ struct MessagesView: View {
 
     var body: some View {
         Group {
-            if embeddedInNavigationStack {
-                messagesContent
-            } else {
-                NavigationStack {
-                    messagesContent
-                        .navigationTitle(AppLocalization.string(.chatMessagesTitle, locale: locale))
-                        .navigationBarTitleDisplayMode(.inline)
-                }
-            }
+            messagesContent
+                .linkpointSheetChrome(
+                    verbatimTitle: AppLocalization.string(.chatMessagesTitle, locale: locale),
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
         }
         .accessibilityIdentifier("messages_view")
         .onAppear {
             socialChatStore.refreshGroupChat()
             consumePendingImTarget()
+            consumePendingConferenceTarget()
         }
         .onChange(of: socialChatStore.imTarget) { _, _ in
             consumePendingImTarget()
@@ -63,12 +64,32 @@ struct MessagesView: View {
         .onChange(of: socialChatStore.imTargetPartner?.id) { _, _ in
             consumePendingImTarget()
         }
+        .onChange(of: socialChatStore.conferenceTarget) { _, _ in
+            consumePendingConferenceTarget()
+        }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { break }
                 socialChatStore.refreshGroupChat()
             }
+        }
+        .sheet(isPresented: $showingNewConferenceSheet) {
+            NewConferenceSheet(
+                friends: socialChatStore.friendsList,
+                onStart: { participantIds in
+                    if let sessionId = socialChatStore.startConferenceIm(participantIds: participantIds) {
+                        let resolvedName = socialChatStore.conferenceTarget?.name ?? "Conference"
+                        openPartnerId = nil
+                        openConferenceId = sessionId
+                        openConferenceName = resolvedName
+                        socialChatStore.consumeConferenceTarget()
+                        showingNewConferenceSheet = false
+                    }
+                }
+            )
+            .linkpointScreenSurface()
+            .linkpointFont(.body)
         }
         .sheet(
             item: $detachedSheetTarget,
@@ -100,7 +121,15 @@ struct MessagesView: View {
 
     @ViewBuilder
     private var messagesContent: some View {
-        if let partnerId = openPartnerId {
+        if let conferenceId = openConferenceId {
+            GroupSessionView(
+                groupId: conferenceId,
+                groupName: openConferenceName,
+                onBack: { openConferenceId = nil },
+                isConference: true
+            )
+            .id(conferenceId)
+        } else if let partnerId = openPartnerId {
             let resolvedName = threads.first(where: { $0.id == partnerId })?.partnerName
                 ?? (openPartnerName.isEmpty ? partnerId.uuidString : openPartnerName)
             ImThreadDetailView(
@@ -131,10 +160,28 @@ struct MessagesView: View {
             ImConversationListView(
                 threads: threads,
                 detachedPartners: socialChatStore.detachedImPartners,
+                conferenceSessions: socialChatStore.conferenceSessions,
+                conferenceInvites: socialChatStore.conferenceInvites,
+                onStartConference: { showingNewConferenceSheet = true },
+                onOpenConference: { session in
+                    openPartnerId = nil
+                    openConferenceId = session.id
+                    openConferenceName = session.name ?? "Conference"
+                },
+                onJoinConferenceInvite: { invite in
+                    socialChatStore.acceptGroupChatInvite(invite)
+                    openPartnerId = nil
+                    openConferenceId = invite.sessionId
+                    openConferenceName = invite.fromName.isEmpty ? "Conference" : invite.fromName
+                },
+                onDismissConferenceInvite: { invite in
+                    socialChatStore.dismissGroupChatInvite(invite)
+                },
                 onOpen: { thread in
                     if socialChatStore.detachedImPartners.contains(thread.id) {
                         detachedSheetTarget = ResidentProfileTarget(id: thread.id, name: thread.partnerName)
                     } else {
+                        openConferenceId = nil
                         openPartnerId = thread.id
                         openPartnerName = thread.partnerName
                     }
@@ -148,13 +195,24 @@ struct MessagesView: View {
 
     private func consumePendingImTarget() {
         if let target = socialChatStore.imTarget {
+            openConferenceId = nil
             openPartnerId = target.partnerId
             openPartnerName = target.partnerName
             socialChatStore.consumeImTarget()
         } else if let target = socialChatStore.imTargetPartner {
+            openConferenceId = nil
             openPartnerId = target.id
             openPartnerName = target.name
             socialChatStore.consumeImTarget()
+        }
+    }
+
+    private func consumePendingConferenceTarget() {
+        if let target = socialChatStore.conferenceTarget {
+            openPartnerId = nil
+            openConferenceId = target.id
+            openConferenceName = target.name
+            socialChatStore.consumeConferenceTarget()
         }
     }
 }
@@ -164,15 +222,119 @@ private struct ImConversationListView: View {
     @Environment(\.locale) private var locale
     let threads: [ImConversationSummary]
     let detachedPartners: Set<UUID>
+    let conferenceSessions: [GroupChatSessionRow]
+    let conferenceInvites: [GroupChatInviteRow]
+    let onStartConference: () -> Void
+    let onOpenConference: (GroupChatSessionRow) -> Void
+    let onJoinConferenceInvite: (GroupChatInviteRow) -> Void
+    let onDismissConferenceInvite: (GroupChatInviteRow) -> Void
     let onOpen: (ImConversationSummary) -> Void
     let onOpenProfile: (ImConversationSummary) -> Void
 
+    private var newConferenceLabel: String { "New Conference" }
+    private var conferenceInvitesHeader: String { "Conference Invitations" }
+    private var conferencesHeader: String { "Conferences" }
+    private var conferenceSessionSubtitle: String { "Conference IM" }
+
     var body: some View {
         List {
-            if threads.isEmpty {
+            Section {
+                Button(action: onStartConference) {
+                    Label(newConferenceLabel, systemImage: "person.3.sequence.fill")
+                        .linkpointFont(.body)
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("messages_new_conference_button")
+            }
+
+            if !conferenceInvites.isEmpty {
+                Section {
+                    ForEach(conferenceInvites) { invite in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: invite.fromName.isEmpty ? conferenceSessionSubtitle : invite.fromName)
+                                .linkpointFont(.body)
+                                .fontWeight(.semibold)
+                            if !invite.text.isEmpty {
+                                Text(verbatim: invite.text)
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(3)
+                            }
+                            HStack(spacing: 10) {
+                                Button(L10n.Shell.Groups.join.key) {
+                                    onJoinConferenceInvite(invite)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.large)
+                                .frame(minHeight: 48)
+                                .accessibilityIdentifier("conference_invite_join_\(invite.sessionId.uuidString)")
+
+                                Button(L10n.Common.dismiss.key) {
+                                    onDismissConferenceInvite(invite)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                                .frame(minHeight: 48)
+                                .accessibilityIdentifier("conference_invite_dismiss_\(invite.sessionId.uuidString)")
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } header: {
+                    Text(verbatim: conferenceInvitesHeader)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+
+            if !conferenceSessions.isEmpty {
+                Section {
+                    ForEach(conferenceSessions) { session in
+                        let lastEntry = socialChatStore.groupChatEntries.last { $0.groupId == session.id }
+                        Button {
+                            onOpenConference(session)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "person.3.fill")
+                                    .foregroundStyle(Color.accentColor)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: session.name?.isEmpty == false ? (session.name ?? "") : conferenceSessionSubtitle)
+                                        .linkpointFont(.body)
+                                        .fontWeight(.semibold)
+                                        .lineLimit(1)
+                                    Text(verbatim: lastEntry.map { "\($0.fromName): \($0.text)" } ?? conferenceSessionSubtitle)
+                                        .linkpointFont(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                }
+                                Spacer()
+                                Text(L10n.Shell.Groups.live.key)
+                                    .linkpointFont(.caption)
+                                    .fontWeight(.bold)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.accentColor.opacity(0.2))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
+                            .contentShape(Rectangle())
+                            .frame(minHeight: 48)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("conference_thread_row_\(session.id.uuidString)")
+                    }
+                } header: {
+                    Text(verbatim: conferencesHeader)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+
+            if threads.isEmpty && conferenceSessions.isEmpty {
                 Text(AppLocalization.string(.chatMessagesEmptyList, locale: locale))
                     .foregroundStyle(.secondary)
-            } else {
+            } else if !threads.isEmpty {
                 ForEach(threads) { thread in
                     let isDetached = detachedPartners.contains(thread.id)
                     let hasMention = socialChatStore.imChatEntries.contains {
@@ -267,6 +429,7 @@ private struct ImConversationListView: View {
             }
         }
         .listStyle(.plain)
+        .linkpointFormSurface()
         .accessibilityIdentifier("im_conversations_list")
         .refreshable {
             socialChatStore.refreshGroupChat()
@@ -278,6 +441,8 @@ private struct ImThreadDetailView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let partnerId: UUID
     let partnerName: String
@@ -343,10 +508,11 @@ private struct ImThreadDetailView: View {
                 Spacer()
 
                 Button(action: onDetach) {
-                    Label(
-                        AppLocalization.string(.chatMessagesDetach, locale: locale),
-                        systemImage: "rectangle.portrait.and.arrow.right"
-                    )
+                    Label {
+                        Text(AppLocalization.string(.chatMessagesDetach, locale: locale))
+                    } icon: {
+                        DirectionalIcon(.signOut)
+                    }
                     .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.bordered)
@@ -391,6 +557,29 @@ private struct ImThreadDetailView: View {
                 ),
                 fallbackSenderName: partnerName,
                 onOpenProfile: { line in openSenderProfile(for: line) },
+                linkLabelProvider: { span in
+                    viewerUriRouter.cachedEntityLabel(
+                        for: span,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore
+                    )
+                },
+                isLinkLoadingProvider: { span in
+                    socialChatStore.isViewerUriLookupInFlight(for: span)
+                },
+                onPrepareLinks: { spans in
+                    socialChatStore.prepareViewerUriLookups(for: spans)
+                },
+                onTapLink: { span, line in
+                    viewerUriRouter.openInlineLink(
+                        span,
+                        senderName: line.fromName.isEmpty ? partnerName : line.fromName,
+                        body: line.text,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore,
+                        lifecycleStore: lifecycleStore
+                    )
+                },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .im, conversationId: partnerId
                 )
@@ -579,5 +768,108 @@ private struct ImThreadDetailView: View {
         guard let targetId = resolvedId else { return }
         let name = line.fromName.isEmpty ? partnerName : line.fromName
         onOpenProfile(targetId, name)
+    }
+}
+
+private struct NewConferenceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let friends: [FriendRow]
+    let onStart: ([UUID]) -> Void
+
+    @State private var selectedIds: [UUID] = []
+
+    private var canStart: Bool {
+        ConferenceImSelectionPolicy.canStart(participantIds: selectedIds)
+    }
+
+    private var atCap: Bool {
+        selectedIds.count >= ConferenceImBounds.maxParticipants
+    }
+
+    private var sheetTitle: String { "New Conference" }
+    private var selectionSummary: String {
+        "Select \(ConferenceImBounds.minParticipants)–\(ConferenceImBounds.maxParticipants) friends (\(selectedIds.count)/\(ConferenceImBounds.maxParticipants))"
+    }
+
+    private var emptyFriendsMessage: String { "Add friends to start a conference IM." }
+    private var startLabel: String { "Start Conference" }
+
+    var body: some View {
+        List {
+            Section {
+                Text(verbatim: selectionSummary)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("new_conference_selection_summary")
+            }
+
+            if friends.isEmpty {
+                Text(verbatim: emptyFriendsMessage)
+                    .linkpointFont(.body)
+                    .foregroundStyle(.secondary)
+            } else {
+                Section {
+                    ForEach(friends) { friend in
+                        let isSelected = selectedIds.contains(friend.id)
+                        let isDisabled = !isSelected && atCap
+                        Button {
+                            toggleSelection(friend.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: friend.name)
+                                        .linkpointFont(.body)
+                                        .foregroundStyle(isDisabled ? .secondary : .primary)
+                                        .lineLimit(1)
+                                    if friend.online {
+                                        Text(L10n.Shell.Ui.online.key)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                            .frame(minHeight: 48)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isDisabled)
+                        .accessibilityIdentifier("conference_friend_row_\(friend.id.uuidString)")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .linkpointFormSurface()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 48)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(startLabel) {
+                    onStart(selectedIds)
+                }
+                .disabled(!canStart)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("new_conference_start_button")
+            }
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: sheetTitle,
+            showsDismissButton: false
+        )
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        if let index = selectedIds.firstIndex(of: id) {
+            selectedIds.remove(at: index)
+        } else if selectedIds.count < ConferenceImBounds.maxParticipants {
+            selectedIds.append(id)
+        }
     }
 }

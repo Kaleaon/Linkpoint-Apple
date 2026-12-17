@@ -70,29 +70,30 @@ struct DockedResidentProfilePanelHost: View {
         if let target = resolvedTarget {
             ResidentProfileSheet(target: target)
         } else {
-            NavigationStack {
-                List {
-                    Section {
-                        Text(L10n.Shell.Docked.selectResidentProfileHint.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } header: {
-                        Text(L10n.Shell.Docked.residentProfile.key)
-                            .accessibilityAddTraits(.isHeader)
-                    }
+            List {
+                Section {
+                    Text(L10n.Shell.Docked.selectResidentProfileHint.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text(L10n.Shell.Docked.residentProfile.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
-                .linkpointFormSurface()
-                .linkpointFont(.body)
-                .navigationTitle(L10n.Shell.Docked.profileTitle.key)
-                .navigationBarTitleDisplayMode(.inline)
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .linkpointSheetChrome(
+                title: L10n.Shell.Docked.profileTitle,
+                presentationContext: .dockedPanel
+            )
         }
     }
 }
 
 // MARK: - Notices (`notices`)
 
-/// Docked host for `ViewerNoticeBannerView` and live group notices.
+/// Docked host for `ViewerNoticeBannerView`, historical group notice summaries,
+/// full notice cards, and a permission-gated notice composer.
 struct DockedNoticesPanelHost: View {
     /// Inventory route for the offer view action, supplied by
     /// the panel builders (G-689-1); nil hides the control.
@@ -101,76 +102,149 @@ struct DockedNoticesPanelHost: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
 
+    @State private var showNoticeComposer = false
+
+    private var mergedNotices: [GroupNoticeListItem] {
+        socialChatStore.mergedNotices(for: nil)
+    }
+
+    private var isLoadingNotices: Bool {
+        !socialChatStore.loadingNoticeListGroupIds.isEmpty
+    }
+
+    private var canComposeAnyNotice: Bool {
+        !socialChatStore.authorizedNoticeGroups.isEmpty
+    }
+
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if lifecycleStore.viewerNotices.isEmpty {
-                        Text(L10n.Shell.Docked.noViewerAlerts.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ViewerNoticeBannerView(
-                            onRetry: { _ in lifecycleStore.retryViewerNotice() },
-                            onAcknowledgeToLogin: { _ in lifecycleStore.logout() },
-                            onViewInventory: onViewInventory
-                        )
+        List {
+            Section {
+                if lifecycleStore.viewerNotices.isEmpty {
+                    Text(L10n.Shell.Docked.noViewerAlerts.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ViewerNoticeBannerView(
+                        onRetry: { _ in lifecycleStore.retryViewerNotice() },
+                        onAcknowledgeToLogin: { _ in lifecycleStore.logout() },
+                        onViewInventory: onViewInventory
+                    )
+                }
+            } header: {
+                Text(L10n.Shell.Docked.viewerNotices.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                HStack(spacing: 8) {
+                    Button {
+                        socialChatStore.refreshGroupChat()
+                    } label: {
+                        Label(L10n.Shell.Groups.refreshNotices.key, systemImage: "arrow.clockwise")
                     }
-                } header: {
-                    Text(L10n.Shell.Docked.viewerNotices.key)
-                        .accessibilityAddTraits(.isHeader)
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .disabled(isLoadingNotices || !lifecycleStore.hasLiveSession)
+                    .accessibilityIdentifier("docked_notices_refresh_button")
+
+                    if canComposeAnyNotice {
+                        Button {
+                            showNoticeComposer = true
+                        } label: {
+                            Label(L10n.Shell.Groups.newNotice.key, systemImage: "square.and.pencil")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: 44)
+                        .disabled(!lifecycleStore.hasLiveSession)
+                        .accessibilityIdentifier("docked_notices_new_notice_button")
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 2)
+
+                if !lifecycleStore.hasLiveSession {
+                    AccessibleStatusBanner(
+                        L10n.Shell.Docked.disconnected.localized(in: locale),
+                        role: .warning
+                    )
+                    .accessibilityIdentifier("docked_notices_offline_banner")
+                } else if let status = socialChatStore.globalNoticeStatus {
+                    AccessibleStatusBanner(
+                        status.message,
+                        role: status.isError ? .error : .status
+                    )
+                    .accessibilityIdentifier("docked_notices_status_banner")
                 }
 
-                Section {
-                    if socialChatStore.groupNotices.isEmpty {
-                        Text(L10n.Shell.Docked.noGroupNoticesYet.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(socialChatStore.groupNotices) { notice in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(
-                                    notice.subject.isEmpty
-                                        ? L10n.Shell.Docked.groupNotice.localized(in: locale)
-                                        : notice.subject
+                if isLoadingNotices {
+                    AccessibleLoadingRow(
+                        L10n.Shell.Groups.loadingNotices.localized(in: locale),
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("docked_notices_loading")
+                }
+
+                if !canComposeAnyNotice && !socialChatStore.groupMemberships.isEmpty {
+                    Text(L10n.Shell.Groups.noticesReadOnlyHint.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("docked_notices_readonly_hint")
+                }
+
+                if mergedNotices.isEmpty && !isLoadingNotices {
+                    Text(L10n.Shell.Docked.noGroupNoticesYet.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("docked_notices_empty")
+                } else {
+                    ForEach(mergedNotices) { item in
+                        switch item {
+                        case .full(let notice):
+                            GroupNoticeCardView(notice: notice, showGroupName: true)
+                                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                                .listRowBackground(Color.clear)
+                        case .summary(let summary):
+                            GroupNoticeSummaryRowView(
+                                summary: summary,
+                                showGroupName: true,
+                                minTouchHeight: 44,
+                                isLoading: socialChatStore.loadingNoticeDetailIds.contains(summary.id)
+                            ) {
+                                socialChatStore.requestGroupNoticeDetail(
+                                    noticeId: summary.id,
+                                    groupId: summary.groupId
                                 )
-                                .linkpointFont(.subheadline)
-                                .fontWeight(.semibold)
-                                Text("\(notice.groupName) · \(notice.fromName)")
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                if !notice.body.isEmpty {
-                                    Text(notice.body)
-                                        .linkpointFont(.body)
-                                }
-                                if notice.hasAttachment {
-                                    HStack(spacing: 8) {
-                                        Button(L10n.Shell.Docked.acceptAttachment.key) {
-                                            socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
-                                        }
-                                        .buttonStyle(.borderedProminent)
-                                        .frame(minHeight: 44)
-                                        Button(L10n.Shell.Docked.decline.key) {
-                                            socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .frame(minHeight: 44)
-                                    }
-                                }
                             }
-                            .padding(.vertical, 4)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                            .listRowBackground(Color.clear)
                         }
                     }
-                } header: {
-                    Text(L10n.Shell.Docked.groupNotices.key)
-                        .accessibilityAddTraits(.isHeader)
                 }
+            } header: {
+                Text(L10n.Shell.Docked.groupNotices.key)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.noticesTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .onAppear {
+            if lifecycleStore.hasLiveSession && socialChatStore.groupNoticeSummariesByGroup.isEmpty {
+                socialChatStore.refreshGroupChat()
+            }
+        }
+        .sheet(isPresented: $showNoticeComposer) {
+            GroupNoticeComposerSheetView(
+                initialGroupId: socialChatStore.authorizedNoticeGroups.first?.id,
+                lockedGroupName: socialChatStore.authorizedNoticeGroups.count == 1
+                    ? socialChatStore.authorizedNoticeGroups.first?.name
+                    : nil
+            )
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.noticesTitle,
+            presentationContext: .dockedPanel
+        )
     }
 }
 
@@ -201,74 +275,74 @@ struct DockedTeleportPanelHost: View {
                 }
             )
         } else {
-            NavigationStack {
-                List {
-                    Section {
-                        LabeledContent(
-                            L10n.Shell.Docked.currentRegion.key,
-                            value: teleportStore.minimapSnapshot?.regionName
-                                ?? session.regionName
-                                ?? L10n.Shell.Docked.unknown.localized(in: locale)
-                        )
-                        LabeledContent(
-                            L10n.Shell.Docked.session.key,
-                            value: lifecycleStore.hasLiveSession
-                                ? L10n.Shell.Docked.connected.localized(in: locale)
-                                : L10n.Shell.Docked.disconnected.localized(in: locale)
-                        )
-                    } header: {
-                        Text(L10n.Shell.Docked.teleportStatus.key)
-                            .accessibilityAddTraits(.isHeader)
+            List {
+                Section {
+                    LabeledContent(
+                        L10n.Shell.Docked.currentRegion.key,
+                        value: teleportStore.minimapSnapshot?.regionName
+                            ?? session.regionName
+                            ?? L10n.Shell.Docked.unknown.localized(in: locale)
+                    )
+                    LabeledContent(
+                        L10n.Shell.Docked.session.key,
+                        value: lifecycleStore.hasLiveSession
+                            ? L10n.Shell.Docked.connected.localized(in: locale)
+                            : L10n.Shell.Docked.disconnected.localized(in: locale)
+                    )
+                } header: {
+                    Text(L10n.Shell.Docked.teleportStatus.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Button(L10n.Shell.Docked.teleportHomeA11y.key) {
+                        navigationCoordinator.teleportHome()
+                        statusMessage = lifecycleStore.hasLiveSession
+                            ? L10n.Shell.Docked.teleportingToHome.localized(in: locale)
+                            : L10n.Shell.Docked.teleportHomeRequiresSession.localized(in: locale)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .disabled(!lifecycleStore.hasLiveSession)
 
+                    HStack(spacing: 12) {
+                        Button(L10n.Shell.Docked.back.key) {
+                            navigationCoordinator.teleportBack()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(!navigationCoordinator.canGoBack || !lifecycleStore.hasLiveSession)
+
+                        Button(L10n.Shell.Docked.forward.key) {
+                            navigationCoordinator.teleportForward()
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(!navigationCoordinator.canGoForward || !lifecycleStore.hasLiveSession)
+                    }
+                } header: {
+                    Text(L10n.Shell.Docked.quickActions.key)
+                        .accessibilityAddTraits(.isHeader)
+                } footer: {
+                    Text(L10n.Shell.Docked.teleportProgressFooter.key)
+                        .linkpointFont(.footnote)
+                }
+
+                if let statusMessage {
                     Section {
-                        Button(L10n.Shell.Docked.teleportHomeA11y.key) {
-                            navigationCoordinator.teleportHome()
-                            statusMessage = lifecycleStore.hasLiveSession
-                                ? L10n.Shell.Docked.teleportingToHome.localized(in: locale)
-                                : L10n.Shell.Docked.teleportHomeRequiresSession.localized(in: locale)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .disabled(!lifecycleStore.hasLiveSession)
-
-                        HStack(spacing: 12) {
-                            Button(L10n.Shell.Docked.back.key) {
-                                navigationCoordinator.teleportBack()
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .disabled(!navigationCoordinator.canGoBack || !lifecycleStore.hasLiveSession)
-
-                            Button(L10n.Shell.Docked.forward.key) {
-                                navigationCoordinator.teleportForward()
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .disabled(!navigationCoordinator.canGoForward || !lifecycleStore.hasLiveSession)
-                        }
-                    } header: {
-                        Text(L10n.Shell.Docked.quickActions.key)
-                            .accessibilityAddTraits(.isHeader)
-                    } footer: {
-                        Text(L10n.Shell.Docked.teleportProgressFooter.key)
+                        Text(statusMessage)
                             .linkpointFont(.footnote)
-                    }
-
-                    if let statusMessage {
-                        Section {
-                            Text(statusMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .linkpointPoliteStatus(statusMessage)
-                        }
+                            .foregroundStyle(.secondary)
+                            .linkpointPoliteStatus(statusMessage)
                     }
                 }
-                .linkpointFormSurface()
-                .linkpointFont(.body)
-                .navigationTitle(L10n.Shell.Docked.teleport.key)
-                .navigationBarTitleDisplayMode(.inline)
             }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .linkpointSheetChrome(
+                title: L10n.Shell.Docked.teleport,
+                presentationContext: .dockedPanel
+            )
         }
     }
 }
@@ -280,6 +354,8 @@ struct DockedTeleportPanelHost: View {
 /// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
+    var onOpenSharedMedia: ((ObjectMediaSnapshot) -> Void)?
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
@@ -290,6 +366,8 @@ struct ObjectInteractionSheetView: View {
     @State private var taskItems: [ShoppingTaskItem]?
     @State private var copyBusy = false
     @State private var showingBuySheet = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
     @State private var paymentTarget: PaymentTarget?
     @State private var saleMetadata: ObjectSaleMetadata?
     @State private var loadingMetadata = false
@@ -297,6 +375,15 @@ struct ObjectInteractionSheetView: View {
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
+    @State private var abuseReportPrefill: AbuseReportPrefill?
+    @State private var objectMediaSnapshot: ObjectMediaSnapshot?
+    @State private var presentedSharedMedia: ObjectMediaSnapshot?
+    @State private var editingScriptTarget: LSLEditorTarget?
+    @State private var showingAddInventoryPicker = false
+    @State private var readingContainedNotecard: ShoppingTaskItem?
+    @State private var containedNotecardBody: String?
+    @State private var containedNotecardLoading = false
+    @State private var containedNotecardError: String?
     @State private var muteBusy = false
 
     private var effectiveMetadata: WorldObjectMetadata {
@@ -312,6 +399,14 @@ struct ObjectInteractionSheetView: View {
     private var objectUUID: UUID? {
         guard let fullId = object.fullId else { return nil }
         return UUID(uuidString: fullId)
+    }
+
+    private var resolvedObjectMedia: ObjectMediaSnapshot? {
+        if let objectMediaSnapshot {
+            return objectMediaSnapshot
+        }
+        guard let objectUUID else { return nil }
+        return commerceInventoryStore.objectMedia(for: objectUUID)
     }
 
     private var objectTitle: String {
@@ -348,6 +443,31 @@ struct ObjectInteractionSheetView: View {
         case (true, true):
             return nil
         }
+    }
+
+    private var canCopyContents: Bool {
+        capabilities.taskInventoryCopy || capabilities.taskInventory
+    }
+
+    private var canRemoveContents: Bool {
+        capabilities.taskInventoryRemove || capabilities.taskInventory
+    }
+
+    private var canInsertContents: Bool {
+        capabilities.taskInventoryInsert || capabilities.taskInventory
+    }
+
+    private var canCreateObjectScript: Bool {
+        capabilities.taskInventoryInsert || capabilities.scriptCompile || capabilities.taskInventory
+    }
+
+    private var contentsCapabilityNotice: String? {
+        guard canMutateContents else { return nil }
+        var missing: [String] = []
+        if !canInsertContents { missing.append("adding items") }
+        if !canRemoveContents { missing.append("removing items") }
+        guard !missing.isEmpty else { return nil }
+        return "This build does not support \(missing.joined(separator: " or ")) in object contents yet."
     }
 
     private var liveTaskInventoryItems: [ShoppingTaskItem] {
@@ -403,6 +523,53 @@ struct ObjectInteractionSheetView: View {
         return objectProperties?.description ?? ""
     }
 
+    private var resolvedOwnerId: UUID? {
+        saleMetadata?.ownerId ?? objectProperties?.ownerId ?? effectiveMetadata.ownerId
+    }
+
+    private var resolvedBaseMask: Int64 {
+        if let saleMetadata {
+            return saleMetadata.baseMask
+        }
+        if let properties = objectProperties {
+            return properties.baseMask
+        }
+        return effectiveMetadata.baseMask
+    }
+
+    private var resolvedOwnerMask: Int64 {
+        if let saleMetadata {
+            return saleMetadata.ownerMask
+        }
+        if let properties = objectProperties {
+            return properties.ownerMask
+        }
+        return effectiveMetadata.ownerMask
+    }
+
+    private var resolvedEveryoneMask: Int64 {
+        if let saleMetadata {
+            return saleMetadata.everyoneMask
+        }
+        if let properties = objectProperties {
+            return properties.everyoneMask
+        }
+        return effectiveMetadata.everyoneMask
+    }
+
+    private var takeEligibility: ObjectTakePolicy.Eligibility {
+        ObjectTakePolicy.evaluate(
+            isAvatar: object.isAvatar,
+            hasActiveSession: commerceInventoryStore.hasActiveSession,
+            capabilities: capabilities,
+            selfId: commerceInventoryStore.selfId,
+            ownerId: resolvedOwnerId,
+            baseMask: resolvedBaseMask,
+            ownerMask: resolvedOwnerMask,
+            everyoneMask: resolvedEveryoneMask
+        )
+    }
+
     private var resolvedOwnerLabel: String? {
         if let objectUUID {
             let target = PaymentTarget.objectTarget(
@@ -420,424 +587,686 @@ struct ObjectInteractionSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent(L10n.Shell.Common.name.key, value: objectTitle)
-                    LabeledContent(L10n.Shell.Docked.localId.key, value: "\(object.localId)")
-                    if let fullId = object.fullId, !fullId.isEmpty {
-                        LabeledContent(L10n.Shell.Docked.objectUuid.key, value: fullId)
+        List {
+            Section {
+                LabeledContent(L10n.Shell.Common.name.key, value: objectTitle)
+                LabeledContent(L10n.Shell.Docked.localId.key, value: "\(object.localId)")
+                if let fullId = object.fullId, !fullId.isEmpty {
+                    LabeledContent(L10n.Shell.Docked.objectUuid.key, value: fullId)
+                }
+                LabeledContent(
+                    L10n.Shell.Docked.kind.key,
+                    value: object.isAvatar
+                        ? L10n.Shell.Docked.avatar.localized(in: locale)
+                        : (
+                            object.isAnimeshRoot
+                                ? L10n.Shell.Docked.filterAnimesh.localized(in: locale)
+                                : L10n.Shell.Docked.inWorldObject.localized(in: locale)
+                        )
+                )
+                if !resolvedDescriptionText.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.Shell.Docked.description.key)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(resolvedDescriptionText)
+                            .linkpointFont(.body)
+                            .textSelection(.enabled)
                     }
+                    .padding(.vertical, 4)
+                }
+                if let creator = effectiveMetadata.creatorName, !creator.isEmpty {
+                    LabeledContent(L10n.Shell.Docked.creator.key, value: creator)
+                }
+                if let ownerLabel = resolvedOwnerLabel, !ownerLabel.isEmpty {
+                    LabeledContent(L10n.Shell.Docked.owner.key, value: ownerLabel)
+                }
+                if let saleMetadata {
                     LabeledContent(
-                        L10n.Shell.Docked.kind.key,
-                        value: object.isAvatar
-                            ? L10n.Shell.Docked.avatar.localized(in: locale)
-                            : (
-                                object.isAnimeshRoot
-                                    ? L10n.Shell.Docked.filterAnimesh.localized(in: locale)
-                                    : L10n.Shell.Docked.inWorldObject.localized(in: locale)
+                        L10n.Shell.Docked.sale.key,
+                        value: saleMetadata.isForSale
+                            ? "\(saleMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
+                            : saleMetadata.saleTypeLabel
+                    )
+                } else if effectiveMetadata.isForSale {
+                    LabeledContent(
+                        L10n.Shell.Docked.forSale.key,
+                        value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
+                    )
+                } else if let properties = objectProperties {
+                    LabeledContent(
+                        L10n.Shell.Docked.sale.key,
+                        value: "\(properties.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: properties.salePrice))"
+                    )
+                } else if loadingMetadata {
+                    LabeledContent(
+                        L10n.Shell.Docked.sale.key,
+                        value: L10n.Common.loading.localized(in: locale)
+                    )
+                }
+                LabeledContent(
+                    L10n.Shell.Docked.yourBalance.key,
+                    value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance)
+                )
+            } header: {
+                Text(L10n.Shell.Docked.objectDetails.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            if let banner = pendingCapabilityBanner {
+                Section {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "info.circle")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(banner)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("object_interaction_capability_banner")
+                }
+            }
+
+            Section {
+                if !object.isAvatar {
+                    HStack(spacing: 10) {
+                        Button(L10n.Shell.Docked.touch.key) {
+                            commerceInventoryStore.touchObject(localId: object.localId)
+                            actionFeedback = L10n.Shell.Docked.touchedName.formatted(
+                                in: locale,
+                                values: ["name": objectTitle]
                             )
-                    )
-                    if !resolvedDescriptionText.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L10n.Shell.Docked.description.key)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(resolvedDescriptionText)
-                                .linkpointFont(.body)
-                                .textSelection(.enabled)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    if let creator = effectiveMetadata.creatorName, !creator.isEmpty {
-                        LabeledContent(L10n.Shell.Docked.creator.key, value: creator)
-                    }
-                    if let ownerLabel = resolvedOwnerLabel, !ownerLabel.isEmpty {
-                        LabeledContent(L10n.Shell.Docked.owner.key, value: ownerLabel)
-                    }
-                    if let saleMetadata {
-                        LabeledContent(
-                            L10n.Shell.Docked.sale.key,
-                            value: saleMetadata.isForSale
-                                ? "\(saleMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
-                                : saleMetadata.saleTypeLabel
-                        )
-                    } else if effectiveMetadata.isForSale {
-                        LabeledContent(
-                            L10n.Shell.Docked.forSale.key,
-                            value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
-                        )
-                    } else if let properties = objectProperties {
-                        LabeledContent(
-                            L10n.Shell.Docked.sale.key,
-                            value: "\(properties.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: properties.salePrice))"
-                        )
-                    } else if loadingMetadata {
-                        LabeledContent(
-                            L10n.Shell.Docked.sale.key,
-                            value: L10n.Common.loading.localized(in: locale)
-                        )
-                    }
-                    LabeledContent(
-                        L10n.Shell.Docked.yourBalance.key,
-                        value: ObjectBuySheetLogic.balanceFormatted(balance: commerceInventoryStore.lindenBalance)
-                    )
-                } header: {
-                    Text(L10n.Shell.Docked.objectDetails.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                if let banner = pendingCapabilityBanner {
-                    Section {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "info.circle")
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                            Text(banner)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityIdentifier("object_interaction_capability_banner")
-                    }
-                }
-
-                Section {
-                    if !object.isAvatar {
-                        HStack(spacing: 10) {
-                            Button(L10n.Shell.Docked.touch.key) {
-                                commerceInventoryStore.touchObject(localId: object.localId)
-                                actionFeedback = L10n.Shell.Docked.touchedName.formatted(
-                                    in: locale,
-                                    values: ["name": objectTitle]
-                                )
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-
-                            Button(L10n.Shell.Docked.grab.key) {
-                                commerceInventoryStore.grabObject(localId: object.localId)
-                                actionFeedback = L10n.Shell.Docked.grabbedName.formatted(
-                                    in: locale,
-                                    values: ["name": objectTitle]
-                                )
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-
-                        Button(resolvedIsForSale
-                            ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(resolvedSalePrice)))…"
-                            : L10n.Shell.Docked.purchasePreview.localized(in: locale)) {
-                                showingBuySheet = true
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(!canPreviewPurchase)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .accessibilityIdentifier("object_interaction_buy_preview")
-                    }
-
-                    if let uuid = objectUUID {
-                        Button(L10n.Shell.Docked.payLindenEllipsis.key) {
-                            if object.isAvatar {
-                                paymentTarget = .resident(id: uuid, name: objectTitle)
-                            } else {
-                                paymentTarget = PaymentTarget.objectTarget(
-                                    id: uuid,
-                                    name: objectTitle,
-                                    localId: object.localId,
-                                    knownOwnerId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
-                                    objectOwnerId: saleMetadata?.groupId
-                                )
-                            }
                         }
                         .buttonStyle(.bordered)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        HStack(spacing: 10) {
-                            Button(L10n.Shell.Docked.derenderSession.key) {
-                                let entry = AssetBlacklistEntry(
-                                    id: uuid,
-                                    name: objectTitle,
-                                    type: object.isAvatar ? .avatar : .object,
-                                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
-                                    timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
-                                )
-                                let added = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
-                                actionFeedback = added
-                                    ? "Temporarily derendered \(objectTitle) for this session."
-                                    : "Could not derender \(objectTitle)."
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(maxWidth: .infinity, minHeight: 44)
 
-                            Button(L10n.Shell.Docked.blacklistPermanently.key) {
-                                let entry = AssetBlacklistEntry(
-                                    id: uuid,
-                                    name: objectTitle,
-                                    type: object.isAvatar ? .avatar : .object,
-                                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
-                                    timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
-                                )
-                                let added = socialChatStore.addAssetBlacklistEntry(entry, permanent: true)
-                                actionFeedback = added
-                                    ? "Added \(objectTitle) to permanent Asset Blacklist."
-                                    : "Could not blacklist \(objectTitle)."
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                        Button(L10n.Shell.Docked.grab.key) {
+                            commerceInventoryStore.grabObject(localId: object.localId)
+                            actionFeedback = L10n.Shell.Docked.grabbedName.formatted(
+                                in: locale,
+                                values: ["name": objectTitle]
+                            )
                         }
-                    } else if object.isAvatar {
-                        Text(L10n.Shell.Docked.payLindenPendingUuid.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 48)
                     }
 
-                    let muteType: MuteEntryType = object.isAvatar ? .resident : .object
-                    let existingMuteEntry = objectUUID.flatMap {
-                        socialChatStore.muteEntry(id: $0, type: muteType)
-                    }
-                    Button {
-                        guard let uuid = objectUUID else { return }
-                        muteBusy = true
-                        Task {
-                            if let existingMuteEntry {
-                                let removed = await socialChatStore.removeMuteEntry(existingMuteEntry)
-                                actionFeedback = removed
-                                    ? "Unmuted \(objectTitle)."
-                                    : (socialChatStore.muteListStatusMessage ?? "Could not unmute \(objectTitle).")
-                            } else {
-                                let added = await socialChatStore.addMuteEntry(
-                                    id: uuid,
-                                    name: objectTitle,
-                                    type: muteType,
-                                    flags: MuteFlags.all.rawValue
-                                )
-                                actionFeedback = added
-                                    ? "Muted \(objectTitle)."
-                                    : (socialChatStore.muteListStatusMessage ?? "Could not mute \(objectTitle).")
-                            }
-                            muteBusy = false
-                        }
-                    } label: {
-                        Label(
-                            existingMuteEntry == nil ? L10n.Shell.Radar.mute.key : L10n.Shell.Ui.unmute.key,
-                            systemImage: existingMuteEntry == nil ? "speaker.slash" : "speaker.wave.2"
-                        )
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(muteBusy || objectUUID == nil || !socialChatStore.muteCapabilities.muteListSync)
-                    .accessibilityIdentifier("object_interaction_mute_button")
-
-                    if !object.isAvatar && capabilities.deleteObject {
-                        Button(role: .destructive) {
-                            showingDeleteConfirm = true
+                    HStack(spacing: 10) {
+                        Button {
+                            let accepted = commerceInventoryStore.deRezObjects(
+                                localIds: [object.localId],
+                                action: .take
+                            )
+                            actionFeedback = accepted
+                                ? "Took \(objectTitle) into inventory."
+                                : "Could not take \(objectTitle)."
                         } label: {
-                            Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")
+                            Label(L10n.Shell.BuildStudio.take.key, systemImage: "tray.and.arrow.down")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
-                        .accessibilityIdentifier("object_interaction_delete_button")
-                    }
-                } header: {
-                    Text(L10n.Shell.Docked.actions.key)
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    if object.isAvatar {
-                        Text(L10n.Shell.Docked.avatarPickFooter.key)
-                            .linkpointFont(.footnote)
-                    } else {
-                        Text(L10n.Shell.Docked.objectActionsFooter.key)
-                            .linkpointFont(.footnote)
-                    }
-                }
+                        .accessibilityIdentifier("object_interaction_take_button")
 
-                Section {
-                    ContentsActionsView(
-                        items: capabilities.taskInventory ? (taskItems ?? []) : liveTaskInventoryItems,
-                        copyBusy: copyBusy || !canMutateContents,
-                        statusMessage: canMutateContents ? contentsStatusMessage : nil,
-                        onCopyToInventory: {
-                            if capabilities.taskInventory {
-                                handleCopyAllToInventory()
-                            } else {
-                                handleTaskInventoryResult(
-                                    commerceInventoryStore.copyTaskInventoryToInventory(localId: object.localId)
-                                )
-                            }
-                        },
-                        onCopyAndWear: {
-                            if capabilities.taskInventory {
-                                handleCopyAndWear()
-                            } else {
-                                handleTaskInventoryResult(
-                                    commerceInventoryStore.copyTaskInventoryAndWear(localId: object.localId)
-                                )
-                            }
-                        },
-                        onCopyItem: { item in
-                            if capabilities.taskInventory {
-                                handleCopySingleItem(item)
-                            } else {
-                                handleTaskInventoryResult(
-                                    commerceInventoryStore.copyTaskInventoryItem(localId: object.localId, item: item)
-                                )
-                            }
-                        },
-                        onRemoveItem: { item in
-                            if capabilities.taskInventory {
-                                pendingRemoveItem = item
-                            } else {
-                                handleTaskInventoryResult(
-                                    commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
-                                )
-                            }
+                        Button {
+                            let accepted = commerceInventoryStore.deRezObjects(
+                                localIds: [object.localId],
+                                action: .takeCopy
+                            )
+                            actionFeedback = accepted
+                                ? "Took a copy of \(objectTitle) into inventory."
+                                : "Could not take a copy of \(objectTitle)."
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.takeCopy.key, systemImage: "doc.on.doc")
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                    )
-                    .disabled(!canMutateContents)
-                } header: {
-                    Text(L10n.Shell.Docked.contents.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("object_interaction_take_copy_button")
+                    }
 
-                if let actionFeedback {
-                    Section {
-                        Text(actionFeedback)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(actionFeedback)
+                    HStack(spacing: 10) {
+                        Button {
+                            let accepted = commerceInventoryStore.duplicateObjects(localIds: [object.localId])
+                            actionFeedback = accepted
+                                ? "Duplicated \(objectTitle)."
+                                : "Could not duplicate \(objectTitle)."
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.duplicate.key, systemImage: "plus.square.on.square")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("object_interaction_duplicate_button")
+
+                        Button {
+                            let accepted = commerceInventoryStore.delinkObjects(localIds: [object.localId])
+                            actionFeedback = accepted
+                                ? "Unlinked \(objectTitle)."
+                                : "Could not unlink \(objectTitle)."
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("object_interaction_unlink_button")
+                    }
+
+                    Button(resolvedIsForSale
+                        ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(resolvedSalePrice)))…"
+                        : L10n.Shell.Docked.purchasePreview.localized(in: locale)) {
+                            showingBuySheet = true
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canPreviewPurchase)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .accessibilityIdentifier("object_interaction_buy_preview")
+
+                    if let media = resolvedObjectMedia, media.hasMedia {
+                        Button {
+                            if let onOpenSharedMedia {
+                                dismiss()
+                                onOpenSharedMedia(media)
+                            } else {
+                                presentedSharedMedia = media
+                            }
+                        } label: {
+                            Label(
+                                L10n.Settings.sharedMedia.localized(in: locale),
+                                systemImage: "globe"
+                            )
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("object_interaction_open_shared_media")
                     }
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(objectTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { dismiss() }
-                        .frame(minHeight: 44)
-                }
-            }
-            .task(id: object.localId) {
-                await refreshObjectMetadata()
-                if commerceInventoryStore.objectPropertiesCapabilityStatus == .available {
-                    commerceInventoryStore.requestObjectProperties(localId: object.localId)
-                }
-                if capabilities.objectProperties {
-                    metadata = await commerceInventoryStore.inspectObject(localId: object.localId)
-                }
-                if capabilities.taskInventory {
-                    taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
-                    contentsStatusMessage = nil
-                } else if commerceInventoryStore.taskInventoryCapabilityStatus == .available {
-                    commerceInventoryStore.requestTaskInventory(localId: object.localId)
-                    taskItems = commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? []
-                    contentsStatusMessage = nil
-                } else {
-                    await refreshTaskContents()
-                }
-            }
-            .alert(
-                L10n.Shell.Docked.removeTaskItemTitle.key,
-                isPresented: Binding(
-                    get: { pendingRemoveItem != nil },
-                    set: { if !$0 { pendingRemoveItem = nil } }
-                ),
-                presenting: pendingRemoveItem
-            ) { item in
-                Button(L10n.Shell.Common.remove.key, role: .destructive) {
-                    handleRemoveItem(item)
-                    pendingRemoveItem = nil
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {
-                    pendingRemoveItem = nil
-                }
-            } message: { item in
-                Text(
-                    L10n.Shell.Docked.removeTaskItemConfirm.formatted(
-                        in: locale,
-                        values: ["item": item.name, "object": objectTitle]
-                    )
-                )
-            }
-            .alert(L10n.Shell.Docked.deleteInWorldObjectTitle.key, isPresented: $showingDeleteConfirm) {
-                Button(L10n.Shell.Common.delete.key, role: .destructive) {
-                    Task {
-                        let deleted = await commerceInventoryStore.deleteObject(localId: object.localId)
-                        if deleted {
-                            actionFeedback = "Deleted \(objectTitle)."
-                            dismiss()
+
+                if let uuid = objectUUID {
+                    Button(L10n.Shell.Docked.payLindenEllipsis.key) {
+                        if object.isAvatar {
+                            paymentTarget = .resident(id: uuid, name: objectTitle)
                         } else {
-                            actionFeedback = "Could not delete \(objectTitle)."
-                        }
-                    }
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {}
-            } message: {
-                Text(
-                    L10n.Shell.Docked.deleteInWorldObjectConfirm.formatted(
-                        in: locale,
-                        values: ["object": objectTitle]
-                    )
-                )
-            }
-            .sheet(isPresented: $showingBuySheet) {
-                ObjectBuySheetView(
-                    objectName: objectTitle,
-                    saleType: resolvedSaleType,
-                    saleTypeLabel: resolvedSaleTypeLabel,
-                    salePrice: resolvedSalePrice,
-                    balance: commerceInventoryStore.lindenBalance,
-                    contents: capabilities.taskInventory
-                        ? taskItems
-                        : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
-                    buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
-                    onAppearRequest: {
-                        commerceInventoryStore.refreshLindenBalance()
-                        if canMutateContents {
-                            commerceInventoryStore.requestTaskInventory(localId: object.localId)
-                        }
-                        Task {
-                            await refreshObjectMetadata()
-                            if capabilities.taskInventory {
-                                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
-                            } else {
-                                await refreshTaskContents()
-                            }
-                        }
-                    },
-                    onRefreshBalance: {
-                        commerceInventoryStore.refreshLindenBalance()
-                    },
-                    onConfirmBuy: {
-                        if let objectUUID {
-                            return await commerceInventoryStore.buyObject(
-                                objectId: objectUUID,
+                            paymentTarget = PaymentTarget.objectTarget(
+                                id: uuid,
+                                name: objectTitle,
                                 localId: object.localId,
-                                saleType: resolvedSaleType,
-                                salePrice: resolvedSalePrice,
-                                objectName: objectTitle
+                                knownOwnerId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                                objectOwnerId: saleMetadata?.groupId
                             )
                         }
-                        return await commerceInventoryStore.buyObject(
-                            localId: object.localId,
-                            saleType: resolvedSaleType,
-                            salePrice: resolvedSalePrice
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    HStack(spacing: 10) {
+                        Button(L10n.Shell.Docked.derenderSession.key) {
+                            let entry = AssetBlacklistEntry(
+                                id: uuid,
+                                name: objectTitle,
+                                type: object.isAvatar ? .avatar : .object,
+                                regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                                timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                            )
+                            let added = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
+                            actionFeedback = added
+                                ? "Temporarily derendered \(objectTitle) for this session."
+                                : "Could not derender \(objectTitle)."
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+
+                        Button(L10n.Shell.Docked.blacklistPermanently.key) {
+                            let entry = AssetBlacklistEntry(
+                                id: uuid,
+                                name: objectTitle,
+                                type: object.isAvatar ? .avatar : .object,
+                                regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                                timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                            )
+                            let added = socialChatStore.addAssetBlacklistEntry(entry, permanent: true)
+                            actionFeedback = added
+                                ? "Added \(objectTitle) to permanent Asset Blacklist."
+                                : "Could not blacklist \(objectTitle)."
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                } else if object.isAvatar {
+                    Text(L10n.Shell.Docked.payLindenPendingUuid.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                let muteType: MuteEntryType = object.isAvatar ? .resident : .object
+                let existingMuteEntry = objectUUID.flatMap {
+                    socialChatStore.muteEntry(id: $0, type: muteType)
+                }
+                Button {
+                    guard let uuid = objectUUID else { return }
+                    muteBusy = true
+                    Task {
+                        if let existingMuteEntry {
+                            let removed = await socialChatStore.removeMuteEntry(existingMuteEntry)
+                            actionFeedback = removed
+                                ? "Unmuted \(objectTitle)."
+                                : (socialChatStore.muteListStatusMessage ?? "Could not unmute \(objectTitle).")
+                        } else {
+                            let added = await socialChatStore.addMuteEntry(
+                                id: uuid,
+                                name: objectTitle,
+                                type: muteType,
+                                flags: MuteFlags.all.rawValue
+                            )
+                            actionFeedback = added
+                                ? "Muted \(objectTitle)."
+                                : (socialChatStore.muteListStatusMessage ?? "Could not mute \(objectTitle).")
+                        }
+                        muteBusy = false
+                    }
+                } label: {
+                    Label(
+                        existingMuteEntry == nil ? L10n.Shell.Radar.mute.key : L10n.Shell.Ui.unmute.key,
+                        systemImage: existingMuteEntry == nil ? "speaker.slash" : "speaker.wave.2"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(muteBusy || objectUUID == nil || !socialChatStore.muteCapabilities.muteListSync)
+                .accessibilityIdentifier("object_interaction_mute_button")
+
+                if takeEligibility.canTake || takeEligibility.canTakeCopy {
+                    HStack(spacing: 10) {
+                        if takeEligibility.canTake {
+                            Button {
+                                Task {
+                                    let taken = await commerceInventoryStore.takeObject(localId: object.localId)
+                                    if taken {
+                                        actionFeedback = L10n.Shell.Docked.tookName.formatted(
+                                            in: locale,
+                                            values: ["name": objectTitle]
+                                        )
+                                        dismiss()
+                                    } else {
+                                        actionFeedback = L10n.Shell.Docked.couldNotTakeName.formatted(
+                                            in: locale,
+                                            values: ["name": objectTitle]
+                                        )
+                                    }
+                                }
+                            } label: {
+                                Label(L10n.Shell.Docked.takeObject.key, systemImage: "tray.and.arrow.down")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_take_button")
+                        }
+
+                        if takeEligibility.canTakeCopy {
+                            Button {
+                                Task {
+                                    let copied = await commerceInventoryStore.takeObjectCopy(localId: object.localId)
+                                    if copied {
+                                        actionFeedback = L10n.Shell.Docked.tookCopyName.formatted(
+                                            in: locale,
+                                            values: ["name": objectTitle]
+                                        )
+                                    } else {
+                                        actionFeedback = L10n.Shell.Docked.couldNotTakeCopyName.formatted(
+                                            in: locale,
+                                            values: ["name": objectTitle]
+                                        )
+                                    }
+                                }
+                            } label: {
+                                Label(L10n.Shell.Docked.takeObjectCopy.key, systemImage: "doc.on.doc")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_take_copy_button")
+                        }
+                    }
+                }
+
+                if !object.isAvatar && capabilities.deleteObject {
+                    Button(role: .destructive) {
+                        showingDeleteConfirm = true
+                    } label: {
+                        Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("object_interaction_delete_button")
+                }
+
+                Button(role: .destructive) {
+                    let snapshot = teleportStore.minimapSnapshot
+                    let objectCoordinates: AbuseReportCoordinates?
+                    if let x = object.x, let y = object.y, let z = object.z {
+                        objectCoordinates = AbuseReportCoordinates(x: x, y: y, z: z)
+                    } else if let pos = snapshot?.selfPosition {
+                        objectCoordinates = AbuseReportCoordinates(x: pos.x, y: pos.y, z: pos.z)
+                    } else {
+                        objectCoordinates = nil
+                    }
+                    if object.isAvatar {
+                        abuseReportPrefill = AbuseReportPrefill(
+                            source: .objectInspector,
+                            abuserName: objectTitle,
+                            abuserId: objectUUID,
+                            regionName: snapshot?.regionName ?? "",
+                            coordinates: objectCoordinates
                         )
+                    } else {
+                        abuseReportPrefill = AbuseReportPrefill(
+                            source: .objectInspector,
+                            abuserName: resolvedOwnerLabel ?? "",
+                            abuserId: saleMetadata?.ownerId ?? effectiveMetadata.ownerId,
+                            objectName: objectTitle,
+                            objectId: objectUUID,
+                            regionName: snapshot?.regionName ?? "",
+                            coordinates: objectCoordinates
+                        )
+                    }
+                } label: {
+                    Label("Report Abuse", systemImage: "exclamationmark.shield")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("object_interaction_report_abuse_button")
+            } header: {
+                Text(L10n.Shell.Docked.actions.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                if object.isAvatar {
+                    Text(L10n.Shell.Docked.avatarPickFooter.key)
+                        .linkpointFont(.footnote)
+                } else {
+                    Text(L10n.Shell.Docked.objectActionsFooter.key)
+                        .linkpointFont(.footnote)
+                }
+            }
+
+            Section {
+                ContentsActionsView(
+                    items: capabilities.taskInventory ? (taskItems ?? []) : liveTaskInventoryItems,
+                    copyBusy: copyBusy || !canMutateContents,
+                    statusMessage: canMutateContents ? contentsStatusMessage : nil,
+                    onCopyToInventory: {
+                        if capabilities.taskInventory {
+                            handleCopyAllToInventory()
+                        } else {
+                            handleTaskInventoryResult(
+                                commerceInventoryStore.copyTaskInventoryToInventory(localId: object.localId)
+                            )
+                        }
                     },
-                    onPurchased: { message in
-                        actionFeedback = message
+                    onCopyAndWear: {
+                        if capabilities.taskInventory {
+                            handleCopyAndWear()
+                        } else {
+                            handleTaskInventoryResult(
+                                commerceInventoryStore.copyTaskInventoryAndWear(localId: object.localId)
+                            )
+                        }
                     },
-                    onDismiss: {
-                        showingBuySheet = false
+                    onCopyItem: { item in
+                        if capabilities.taskInventory {
+                            handleCopySingleItem(item)
+                        } else {
+                            handleTaskInventoryResult(
+                                commerceInventoryStore.copyTaskInventoryItem(localId: object.localId, item: item)
+                            )
+                        }
+                    },
+                    onRemoveItem: { item in
+                        if capabilities.taskInventory {
+                            pendingRemoveItem = item
+                        } else {
+                            handleTaskInventoryResult(
+                                commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
+                            )
+                        }
+                    },
+                    canCopyItems: canCopyContents,
+                    canAddItems: canInsertContents,
+                    canCreateScript: canCreateObjectScript,
+                    canRemoveItems: canRemoveContents,
+                    capabilityNotice: contentsCapabilityNotice,
+                    onAddFromInventory: {
+                        showingAddInventoryPicker = true
+                    },
+                    onNewScript: {
+                        handleCreateNewScript()
+                    },
+                    onOpenItem: { item in
+                        handleOpenTaskItem(item)
                     }
                 )
+                .disabled(!canMutateContents)
+            } header: {
+                Text(L10n.Shell.Docked.contents.key)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .sheet(item: $paymentTarget) { target in
-                LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+
+            if let actionFeedback {
+                Section {
+                    Text(actionFeedback)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(actionFeedback)
+                }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+        }
+        .task(id: object.localId) {
+            await refreshObjectMetadata()
+            if commerceInventoryStore.objectPropertiesCapabilityStatus == .available {
+                commerceInventoryStore.requestObjectProperties(localId: object.localId)
+            }
+            if capabilities.objectProperties {
+                metadata = await commerceInventoryStore.inspectObject(localId: object.localId)
+            }
+            if let uuid = objectUUID, !object.isAvatar {
+                objectMediaSnapshot = await commerceInventoryStore.fetchObjectMedia(
+                    objectId: uuid,
+                    localId: object.localId,
+                    objectName: objectTitle
+                )
+            }
+            if capabilities.taskInventory {
+                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                contentsStatusMessage = nil
+            } else if commerceInventoryStore.taskInventoryCapabilityStatus == .available {
+                commerceInventoryStore.requestTaskInventory(localId: object.localId)
+                taskItems = commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? []
+                contentsStatusMessage = nil
+            } else {
+                await refreshTaskContents()
+            }
+        }
+        .alert(
+            L10n.Shell.Docked.removeTaskItemTitle.key,
+            isPresented: Binding(
+                get: { pendingRemoveItem != nil },
+                set: { if !$0 { pendingRemoveItem = nil } }
+            ),
+            presenting: pendingRemoveItem
+        ) { item in
+            Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                handleRemoveItem(item)
+                pendingRemoveItem = nil
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingRemoveItem = nil
+            }
+        } message: { item in
+            Text(
+                L10n.Shell.Docked.removeTaskItemConfirm.formatted(
+                    in: locale,
+                    values: ["item": item.name, "object": objectTitle]
+                )
+            )
+        }
+        .alert(L10n.Shell.Docked.deleteInWorldObjectTitle.key, isPresented: $showingDeleteConfirm) {
+            Button(L10n.Shell.Common.delete.key, role: .destructive) {
+                Task {
+                    let deleted = await commerceInventoryStore.deleteObject(localId: object.localId)
+                    if deleted {
+                        actionFeedback = "Deleted \(objectTitle)."
+                        dismiss()
+                    } else {
+                        actionFeedback = "Could not delete \(objectTitle)."
+                    }
+                }
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        } message: {
+            Text(
+                L10n.Shell.Docked.deleteInWorldObjectConfirm.formatted(
+                    in: locale,
+                    values: ["object": objectTitle]
+                )
+            )
+        }
+        .sheet(item: $presentedSharedMedia) { media in
+            SharedMediaSheetView(snapshot: media) {
+                presentedSharedMedia = nil
+            }
+        }
+        .sheet(isPresented: $showingBuySheet) {
+            ObjectBuySheetView(
+                objectName: objectTitle,
+                saleType: resolvedSaleType,
+                saleTypeLabel: resolvedSaleTypeLabel,
+                salePrice: resolvedSalePrice,
+                balance: commerceInventoryStore.lindenBalance,
+                contents: capabilities.taskInventory
+                    ? taskItems
+                    : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
+                buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+                objectId: objectUUID,
+                spendGuardrailConfig: spendGuardrailConfig,
+                spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,
+                onOpenSpendGuardrails: {
+                    showingSpendGuardrails = true
+                },
+                onAppearRequest: {
+                    reloadSpendGuardrailConfig()
+                    commerceInventoryStore.refreshLindenBalance()
+                    if canMutateContents {
+                        commerceInventoryStore.requestTaskInventory(localId: object.localId)
+                    }
+                    Task {
+                        await refreshObjectMetadata()
+                        if capabilities.taskInventory {
+                            taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                        } else {
+                            await refreshTaskContents()
+                        }
+                    }
+                },
+                onRefreshBalance: {
+                    commerceInventoryStore.refreshLindenBalance()
+                },
+                onConfirmBuy: {
+                    if let objectUUID {
+                        return await commerceInventoryStore.buyObject(
+                            objectId: objectUUID,
+                            localId: object.localId,
+                            saleType: resolvedSaleType,
+                            salePrice: resolvedSalePrice,
+                            objectName: objectTitle
+                        )
+                    }
+                    return await commerceInventoryStore.buyObject(
+                        localId: object.localId,
+                        saleType: resolvedSaleType,
+                        salePrice: resolvedSalePrice
+                    )
+                },
+                onPurchased: { message in
+                    actionFeedback = message
+                },
+                onDismiss: {
+                    showingBuySheet = false
+                }
+            )
+            .sheet(
+                isPresented: $showingSpendGuardrails,
+                onDismiss: { reloadSpendGuardrailConfig() },
+                content: {
+                    LindenSpendGuardrailsSettingsView()
+                }
+            )
+        }
+        .sheet(item: $abuseReportPrefill) { prefill in
+            AbuseReportSheetView(prefill: prefill) { confirmation in
+                actionFeedback = confirmation
+            }
+        }
+        .sheet(item: $paymentTarget) { target in
+            LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+        }
+        .sheet(item: $editingScriptTarget) { target in
+            LSLEditorSheetView(target: target) {
+                editingScriptTarget = nil
+            }
+        }
+        .sheet(isPresented: $showingAddInventoryPicker) {
+            ContentsInventoryItemPickerSheet(
+                objectTitle: objectTitle,
+                onSelect: { item in
+                    showingAddInventoryPicker = false
+                    handleAddInventoryItem(item)
+                },
+                onDismiss: {
+                    showingAddInventoryPicker = false
+                }
+            )
+        }
+        .sheet(item: $readingContainedNotecard) { notecardItem in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if containedNotecardLoading {
+                        AccessibleLoadingRow("Loading notecard…")
+                    } else if let containedNotecardError {
+                        Text(containedNotecardError)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.red)
+                            .linkpointPoliteStatus(containedNotecardError)
+                    } else {
+                        Text(containedNotecardBody ?? "")
+                            .linkpointFont(.body)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding()
+            }
+            .linkpointSheetChrome(
+                title: notecardItem.name,
+                dismissLabel: L10n.Common.close,
+                dismissPlacement: .cancellationAction,
+                onDismiss: { readingContainedNotecard = nil }
+            )
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: objectTitle,
+            showsDismissButton: false
+        )
+    }
+
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey
+                ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
     }
 
     @MainActor
@@ -943,7 +1372,7 @@ struct ObjectInteractionSheetView: View {
     }
 
     private func handleRemoveItem(_ item: ShoppingTaskItem) {
-        guard capabilities.taskInventory else {
+        guard canRemoveContents else {
             contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
             return
         }
@@ -962,6 +1391,147 @@ struct ObjectInteractionSheetView: View {
             }
         }
     }
+
+    private func handleAddInventoryItem(_ item: InventoryItemInfo) {
+        guard canInsertContents else {
+            contentsStatusMessage = "Adding items to object contents is not available in this build yet."
+            return
+        }
+        copyBusy = true
+        Task {
+            let inserted = await commerceInventoryStore.insertTaskInventoryItem(
+                localId: object.localId,
+                itemId: item.id
+            )
+            if inserted {
+                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? taskItems
+                contentsStatusMessage = "Added \"\(item.name)\" to \(objectTitle)."
+            } else {
+                contentsStatusMessage = "Could not add \"\(item.name)\" to \(objectTitle)."
+            }
+            copyBusy = false
+        }
+    }
+
+    private func handleCreateNewScript() {
+        guard canCreateObjectScript else {
+            contentsStatusMessage = "Creating scripts inside object contents is not available in this build yet."
+            return
+        }
+        let existingIds = Set((taskItems ?? []).map(\.itemId))
+        copyBusy = true
+        Task {
+            let created = await commerceInventoryStore.createTaskScript(localId: object.localId)
+            if created {
+                let refreshed = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
+                taskItems = refreshed
+                contentsStatusMessage = "Created a new script in \(objectTitle)."
+                if let newScript = refreshed.first(where: { $0.isScript && !existingIds.contains($0.itemId) })
+                    ?? refreshed.last(where: \.isScript) {
+                    editingScriptTarget = .objectScript(
+                        localId: object.localId,
+                        objectName: objectTitle,
+                        item: newScript
+                    )
+                }
+            } else {
+                contentsStatusMessage = "Could not create a new script in \(objectTitle)."
+            }
+            copyBusy = false
+        }
+    }
+
+    private func handleOpenTaskItem(_ item: ShoppingTaskItem) {
+        if item.isScript {
+            editingScriptTarget = .objectScript(
+                localId: object.localId,
+                objectName: objectTitle,
+                item: item
+            )
+            return
+        }
+        if item.isNotecard {
+            readingContainedNotecard = item
+            containedNotecardBody = nil
+            containedNotecardError = nil
+            guard let assetId = item.assetId else {
+                containedNotecardLoading = false
+                containedNotecardError = "This contained notecard has no readable asset ID."
+                return
+            }
+            containedNotecardLoading = true
+            commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, error in
+                Task { @MainActor in
+                    containedNotecardLoading = false
+                    if let error {
+                        containedNotecardError = error.localizedDescription
+                    } else {
+                        containedNotecardBody = body ?? ""
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Compact picker sheet for selecting an inventory item to insert into a rezzed object's contents.
+private struct ContentsInventoryItemPickerSheet: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
+    let objectTitle: String
+    let onSelect: (InventoryItemInfo) -> Void
+    let onDismiss: () -> Void
+
+    @State private var searchQuery = ""
+
+    private var matchingItems: [InventoryItemInfo] {
+        let allItems = commerceInventoryStore.inventorySnapshot.items.values.flatMap { $0 }
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = trimmed.isEmpty
+            ? allItems
+            : allItems.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        List {
+            if matchingItems.isEmpty {
+                Text(L10n.Shell.Ui.noMatchingInventoryItems.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(matchingItems) { item in
+                    Button {
+                        onSelect(item)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name)
+                                    .linkpointFont(.body)
+                                    .lineLimit(1)
+                                Text(InventoryActionLogic.assetTypeLabel(item.assetType))
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("contents_picker_item")
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .searchable(text: $searchQuery, prompt: "Search Inventory")
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.addToObject.formatted(in: locale, ["name": objectTitle]),
+            dismissLabel: L10n.Common.cancel,
+            dismissPlacement: .cancellationAction,
+            onDismiss: onDismiss
+        )
+    }
 }
 
 /// Shared host for the `objects` docked panel and `MoreScreen.objects`:
@@ -978,119 +1548,119 @@ struct DockedObjectsPanelHost: View {
     @State private var statusMessage: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    if objects.isEmpty {
-                        Text(L10n.Shell.Docked.noNearbyObjectsRefresh.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(objects) { object in
-                            let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
-                            let displayName = cached?.displayName ?? object.displayName
-                            let salePrice = cached?.salePrice ?? object.salePrice
-                            let isForSale = (cached?.isForSale ?? (object.saleType > 0))
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(displayName)
-                                            .linkpointFont(.body)
-                                            .fontWeight(.semibold)
-                                        if let owner = cached?.ownerName ?? object.ownerName, !owner.isEmpty {
-                                            Text(
-                                                L10n.Shell.Docked.ownerWithName.formatted(
-                                                    in: locale,
-                                                    values: ["name": owner]
-                                                )
+        List {
+            Section {
+                if objects.isEmpty {
+                    Text(L10n.Shell.Docked.noNearbyObjectsRefresh.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(objects) { object in
+                        let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
+                        let displayName = cached?.displayName ?? object.displayName
+                        let salePrice = cached?.salePrice ?? object.salePrice
+                        let isForSale = (cached?.isForSale ?? (object.saleType > 0))
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(displayName)
+                                        .linkpointFont(.body)
+                                        .fontWeight(.semibold)
+                                    if let owner = cached?.ownerName ?? object.ownerName, !owner.isEmpty {
+                                        Text(
+                                            L10n.Shell.Docked.ownerWithName.formatted(
+                                                in: locale,
+                                                values: ["name": owner]
                                             )
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    if isForSale {
-                                        Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(Color.accentColor)
-                                    } else if object.isAvatar {
-                                        Text(L10n.Shell.Docked.avatar.key)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    } else if object.isAnimeshRoot {
-                                        Text(L10n.Shell.Docked.filterAnimesh.key)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
+                                        )
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
                                     }
                                 }
-                                HStack(spacing: 8) {
-                                    Button(L10n.Shell.Docked.touch.key) {
-                                        commerceInventoryStore.touchObject(localId: object.localId)
-                                        statusMessage = "Touched \(displayName)."
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .frame(minHeight: 44)
-
-                                    Button(L10n.Shell.Docked.inspect.key) {
-                                        inspectedObject = object
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .frame(minHeight: 44)
+                                Spacer()
+                                if isForSale {
+                                    Text(ObjectBuySheetLogic.priceFormatted(price: salePrice))
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(Color.accentColor)
+                                } else if object.isAvatar {
+                                    Text(L10n.Shell.Docked.avatar.key)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                } else if object.isAnimeshRoot {
+                                    Text(L10n.Shell.Docked.filterAnimesh.key)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
-                            .padding(.vertical, 4)
-                        }
-                    }
-                } header: {
-                    Text(L10n.Shell.Docked.nearbyObjects.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
+                            HStack(spacing: 8) {
+                                Button(L10n.Shell.Docked.touch.key) {
+                                    commerceInventoryStore.touchObject(localId: object.localId)
+                                    statusMessage = L10n.Shell.Typed.Status.areaSearchTouched.formatted(in: locale, ["name": displayName])
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 44)
 
-                if let statusMessage {
-                    Section {
-                        Text(statusMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(statusMessage)
+                                Button(L10n.Shell.Docked.inspect.key) {
+                                    inspectedObject = object
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .frame(minHeight: 44)
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
                 }
+            } header: {
+                Text(L10n.Shell.Docked.nearbyObjects.key)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.filterObjects.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if showCloseButton {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) { dismiss() }
-                            .frame(minHeight: 44)
-                    }
-                } else if showsDoneButton {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Shell.Common.done.key) { dismiss() }
-                            .frame(minHeight: 44)
-                    }
+
+            if let statusMessage {
+                Section {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(statusMessage)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.Shell.Docked.refresh.key) {
-                        objects = commerceInventoryStore.nearbyObjects()
-                        commerceInventoryStore.refreshLindenBalance()
-                        commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
-                    }
-                    .frame(minHeight: 44)
-                }
-            }
-            .onAppear {
-                objects = commerceInventoryStore.nearbyObjects()
-                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
-            }
-            .onDisappear {
-                commerceInventoryStore.cancelObjectPropertiesPrefetch()
-            }
-            .sheet(item: $inspectedObject) { object in
-                ObjectInteractionSheetView(object: object)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            if showCloseButton {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.close.key) { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            } else if showsDoneButton {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button(L10n.Shell.Docked.refresh.key) {
+                    objects = commerceInventoryStore.nearbyObjects()
+                    commerceInventoryStore.refreshLindenBalance()
+                    commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .onAppear {
+            objects = commerceInventoryStore.nearbyObjects()
+            commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+        }
+        .onDisappear {
+            commerceInventoryStore.cancelObjectPropertiesPrefetch()
+        }
+        .sheet(item: $inspectedObject) { object in
+            ObjectInteractionSheetView(object: object)
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.filterObjects,
+            presentationContext: .dockedPanel
+        )
         .accessibilityIdentifier("objects_panel_view")
     }
 }
@@ -1162,35 +1732,35 @@ struct DockedAreaSearchPanelHost: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let banner = teleportStatusBanner, !banner.isEmpty {
-                    Section {
-                        Text(banner)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(banner)
-                    }
+        List {
+            if let banner = teleportStatusBanner, !banner.isEmpty {
+                Section {
+                    Text(banner)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(banner)
                 }
-                filterSection
-                resultsSection
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.areaSearch.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { areaSearchToolbar }
-            .onAppear {
-                objects = commerceInventoryStore.nearbyObjects()
-                commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
-            }
-            .onDisappear {
-                commerceInventoryStore.cancelObjectPropertiesPrefetch()
-            }
-            .sheet(item: $inspectedObject) { object in
-                ObjectInteractionSheetView(object: object)
-            }
+            filterSection
+            resultsSection
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar { areaSearchToolbar }
+        .onAppear {
+            objects = commerceInventoryStore.nearbyObjects()
+            commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+        }
+        .onDisappear {
+            commerceInventoryStore.cancelObjectPropertiesPrefetch()
+        }
+        .sheet(item: $inspectedObject) { object in
+            ObjectInteractionSheetView(object: object)
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.areaSearch,
+            presentationContext: .dockedPanel
+        )
         .accessibilityIdentifier("area_search_panel_view")
     }
 
@@ -1218,7 +1788,7 @@ struct DockedAreaSearchPanelHost: View {
 
             Picker(L10n.Shell.Docked.category.key, selection: $kindFilter) {
                 ForEach(AreaSearchKindFilter.allCases, id: \.self) { kind in
-                    Text(kind.rawValue).tag(kind)
+                    Text(kind.labelKey.key).tag(kind)
                 }
             }
             .pickerStyle(.segmented)
@@ -1465,162 +2035,155 @@ struct DockedPoserPanelHost: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 8) {
-                        Image(systemName: "person.crop.circle.badge.checkmark")
-                            .foregroundStyle(.tint)
-                            .accessibilityHidden(true)
-                        Text(L10n.Shell.Docked.poserLocalPreviewBadge.key)
-                            .linkpointFont(.footnote)
-                            .fontWeight(.semibold)
-                    }
-                    .frame(minHeight: minTouchTarget, alignment: .leading)
-                    .accessibilityIdentifier("poser_local_preview_badge")
-                    LabeledContent(
-                        L10n.Shell.Docked.skinningDistance.key,
-                        value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m"
-                    )
-                    LabeledContent(
-                        L10n.Shell.Docked.overrideScope.key,
-                        value: L10n.Shell.Docked.selfAvatarOnly.localized(in: locale)
-                    )
-                } header: {
-                    Text(L10n.Shell.Docked.posePipeline.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(SelfPoserPreset.allCases) { preset in
-                                let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
-                                Button {
-                                    cameraDirectorStore.applySelfPoserPreset(preset)
-                                } label: {
-                                    Text(presetLabel(preset).key)
-                                        .linkpointFont(.subheadline)
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: minTouchTarget)
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(isSelected ? .accentColor : .secondary)
-                                .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                } header: {
-                    Text(L10n.Shell.Docked.poserPresets.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(SelfPoserJoint.allCases) { joint in
-                                let isSelected = selectedJoint == joint
-                                Button {
-                                    selectedJoint = joint
-                                } label: {
-                                    Text(jointLabel(joint).key)
-                                        .linkpointFont(.subheadline)
-                                        .padding(.horizontal, 12)
-                                        .frame(minHeight: minTouchTarget)
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(isSelected ? .accentColor : .secondary)
-                                .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                } header: {
-                    Text(L10n.Shell.Docked.poserJointSection.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    poserAxisRow(
-                        label: L10n.Shell.Docked.poserPitch,
-                        value: pitchBinding(for: selectedJoint),
-                        identifier: "poser_slider_pitch"
-                    )
-                    poserAxisRow(
-                        label: L10n.Shell.Docked.poserYaw,
-                        value: yawBinding(for: selectedJoint),
-                        identifier: "poser_slider_yaw"
-                    )
-                    poserAxisRow(
-                        label: L10n.Shell.Docked.poserRoll,
-                        value: rollBinding(for: selectedJoint),
-                        identifier: "poser_slider_roll"
-                    )
-
-                    HStack(spacing: 12) {
-                        Button(L10n.Shell.Docked.poserResetJoint.key) {
-                            cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                        .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
-                        .accessibilityIdentifier("poser_reset_joint_button")
-
-                        Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
-                            cameraDirectorStore.resetAllSelfPoserOverrides()
-                            statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                        .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
-                        .accessibilityIdentifier("poser_reset_all_button")
-                    }
-                } header: {
-                    Text(L10n.Shell.Docked.poserRotationSection.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    Button(L10n.Shell.Docked.stopAllAnimations.key) {
-                        commerceInventoryStore.stopAllAnimations()
-                        statusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                } header: {
-                    Text(L10n.Shell.Docked.liveControls.key)
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(L10n.Shell.Docked.poserLocalPreviewFooter.key)
+        List {
+            Section {
+                HStack(spacing: 8) {
+                    Image(systemName: "person.crop.circle.badge.checkmark")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                    Text(L10n.Shell.Docked.poserLocalPreviewBadge.key)
                         .linkpointFont(.footnote)
-                        .accessibilityIdentifier("poser_local_preview_footer")
+                        .fontWeight(.semibold)
                 }
-
-                if let statusMessage {
-                    Section {
-                        Text(statusMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(statusMessage)
-                    }
-                }
+                .frame(minHeight: minTouchTarget, alignment: .leading)
+                .accessibilityIdentifier("poser_local_preview_badge")
+                LabeledContent(
+                    L10n.Shell.Docked.skinningDistance.key,
+                    value: "\(Int(PoseRiggedUnifyPolicy.avatarSkinDistance)) m"
+                )
+                LabeledContent(
+                    L10n.Shell.Docked.overrideScope.key,
+                    value: L10n.Shell.Docked.selfAvatarOnly.localized(in: locale)
+                )
+            } header: {
+                Text(L10n.Shell.Docked.posePipeline.key)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.poserTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let onClose {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) {
-                            onClose()
+
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SelfPoserPreset.allCases) { preset in
+                            let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
+                            Button {
+                                cameraDirectorStore.applySelfPoserPreset(preset)
+                            } label: {
+                                Text(presetLabel(preset).key)
+                                    .linkpointFont(.subheadline)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(isSelected ? .accentColor : .secondary)
+                            .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
                         }
-                        .frame(minHeight: 48)
                     }
+                    .padding(.vertical, 2)
+                }
+            } header: {
+                Text(L10n.Shell.Docked.poserPresets.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SelfPoserJoint.allCases) { joint in
+                            let isSelected = selectedJoint == joint
+                            Button {
+                                selectedJoint = joint
+                            } label: {
+                                Text(jointLabel(joint).key)
+                                    .linkpointFont(.subheadline)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(isSelected ? .accentColor : .secondary)
+                            .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            } header: {
+                Text(L10n.Shell.Docked.poserJointSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                poserAxisRow(
+                    label: L10n.Shell.Docked.poserPitch,
+                    value: pitchBinding(for: selectedJoint),
+                    identifier: "poser_slider_pitch"
+                )
+                poserAxisRow(
+                    label: L10n.Shell.Docked.poserYaw,
+                    value: yawBinding(for: selectedJoint),
+                    identifier: "poser_slider_yaw"
+                )
+                poserAxisRow(
+                    label: L10n.Shell.Docked.poserRoll,
+                    value: rollBinding(for: selectedJoint),
+                    identifier: "poser_slider_roll"
+                )
+
+                HStack(spacing: 12) {
+                    Button(L10n.Shell.Docked.poserResetJoint.key) {
+                        cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
+                    .accessibilityIdentifier("poser_reset_joint_button")
+
+                    Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
+                        cameraDirectorStore.resetAllSelfPoserOverrides()
+                        statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
+                    .accessibilityIdentifier("poser_reset_all_button")
+                }
+            } header: {
+                Text(L10n.Shell.Docked.poserRotationSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button(L10n.Shell.Docked.stopAllAnimations.key) {
+                    commerceInventoryStore.stopAllAnimations()
+                    statusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity, minHeight: 48)
+            } header: {
+                Text(L10n.Shell.Docked.liveControls.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.Docked.poserLocalPreviewFooter.key)
+                    .linkpointFont(.footnote)
+                    .accessibilityIdentifier("poser_local_preview_footer")
+            }
+
+            if let statusMessage {
+                Section {
+                    Text(statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(statusMessage)
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.poserTitle,
+            dismissLabel: L10n.Common.close,
+            dismissPlacement: .cancellationAction,
+            showsDismissButton: onClose != nil,
+            onDismiss: onClose
+        )
     }
 
     private func poserAxisRow(
@@ -1722,6 +2285,7 @@ struct DockedPhotoToolsPanelHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var showingCameraSheet = false
     @State private var showingDirectorSheet = false
@@ -1896,248 +2460,411 @@ struct DockedPhotoToolsPanelHost: View {
     #endif
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button {
-                        if renderingSettingsStore.viewportPhotoToolsAvailable {
-                            dismiss()
-                            if !renderingSettingsStore.requestOpenEepEnvironmentStudio() {
-                                eepSessionState = makeEepSessionState()
-                                syncDockedEepSessionState()
-                                showingEepSheet = true
-                            }
-                        } else {
+        List {
+            Section {
+                Button {
+                    if renderingSettingsStore.viewportPhotoToolsAvailable {
+                        dismiss()
+                        if !renderingSettingsStore.requestOpenEepEnvironmentStudio() {
                             eepSessionState = makeEepSessionState()
                             syncDockedEepSessionState()
                             showingEepSheet = true
                         }
-                    } label: {
-                        Label(L10n.Shell.Docked.openEepEnvironmentStudio.key, systemImage: "sun.horizon")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    } else {
+                        eepSessionState = makeEepSessionState()
+                        syncDockedEepSessionState()
+                        showingEepSheet = true
                     }
-                    .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
-                    .accessibilityIdentifier("photo_tools_open_eep_studio_button")
+                } label: {
+                    Label(L10n.Shell.Docked.openEepEnvironmentStudio.key, systemImage: "sun.horizon")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
+                .accessibilityIdentifier("photo_tools_open_eep_studio_button")
 
-                    Button {
-                        if renderingSettingsStore.viewportPhotoToolsAvailable {
-                            dismiss()
-                            Task { @MainActor in
-                                try? await Task.sleep(for: .milliseconds(150))
-                                if !renderingSettingsStore.requestCaptureViewportSnapshot() {
-                                    #if canImport(UIKit)
-                                        capturedSnapshotImage = captureActiveWindowImage()
-                                        showingSnapshotSheet = true
-                                    #endif
-                                }
-                            }
-                        } else {
-                            #if canImport(UIKit)
-                                capturedSnapshotImage = captureActiveWindowImage()
-                                showingSnapshotSheet = true
-                            #endif
-                        }
-                    } label: {
-                        Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: "camera")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
-                    .accessibilityIdentifier("photo_tools_capture_snapshot_button")
-                } header: {
-                    Text(L10n.Shell.Docked.environmentAndSnapshotTools.key)
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(L10n.Shell.Docked.photoToolsPendingFooter.key)
-                        .linkpointFont(.footnote)
-                }
-
-                Section {
-                    LabeledContent(L10n.Shell.Docked.renderBackend.key, value: renderingSettingsStore.renderBackend.label)
-                    LabeledContent(
-                        L10n.Shell.Docked.customCameraPresets.key,
-                        value: "\(cameraDirectorStore.cameraPresetSettings.customs.count)"
-                    )
-                    LabeledContent(L10n.Shell.Docked.activePreset.key, value: cameraDirectorStore.cameraPresetSettings.activeName)
-                    LabeledContent(L10n.Shell.Docked.directorTracks.key, value: "\(cameraDirectorStore.directorTrackNames.count)")
-                    LabeledContent(
-                        L10n.Shell.Docked.localSkyPreview.key,
-                        value: renderingSettingsStore.eepLocalPreview?.assetName ?? "Region Default"
-                    )
-                } header: {
-                    Text(L10n.Shell.Docked.captureLightingContext.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Section {
-                    Button {
-                        showingCameraSheet = true
-                    } label: {
-                        Label(L10n.Shell.Docked.cameraPresets.key, systemImage: "camera")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("photo_tools_open_camera")
-
-                    Button {
-                        showingDirectorSheet = true
-                    } label: {
-                        Label(L10n.Shell.Docked.directorTimeline.key, systemImage: "film")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("photo_tools_open_director")
-                } header: {
-                    Text(LocalizedStringKey("docked.creator_tools"))
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
-                        Button {
-                            applyQuickSkyPreview(preset)
-                        } label: {
-                            HStack {
-                                Text(preset.label)
-                                    .linkpointFont(.body)
-                                Spacer()
-                                if renderingSettingsStore.quickPrefsSkyPreset == preset {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(Color.accentColor)
-                                }
-                            }
-                            .frame(minHeight: 44)
-                        }
-                        .accessibilityIdentifier("photo_tools_sky_\(preset.rawValue)")
-                    }
-                } header: {
-                    Text(LocalizedStringKey("docked.local_eep_sky_preview"))
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(LocalizedStringKey("docked.local_eep_sky_preview_footer"))
-                        .linkpointFont(.footnote)
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.photoToolsTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .sheet(isPresented: $showingCameraSheet) {
-                CameraView()
-            }
-            .sheet(isPresented: $showingDirectorSheet) {
-                NavigationStack {
-                    DirectorView()
-                        .navigationTitle(L10n.Shell.AppShell.director.key)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(L10n.Common.close.key) { showingDirectorSheet = false }
-                                    .frame(minHeight: 44)
-                            }
-                        }
-                }
-            }
-            .sheet(isPresented: $showingEepSheet) {
-                EepEditorDrawerView(
-                    sessionState: $eepSessionState,
-                    worldInput: renderingSettingsStore.worldInputController,
-                    savedPresets: renderingSettingsStore.eepPresets,
-                    onPreviewLocal: { payload in
-                        renderingSettingsStore.applyEepLocalPreview(payload)
-                    },
-                    onRevert: {
-                        renderingSettingsStore.clearEepLocalPreview()
-                        eepSessionState.revert(
-                            to: EepEnvironmentSnapshot(
-                                regionName: activeRegionName,
-                                parcelLocalId: teleportStore.currentParcel?.localId,
-                                parcelName: teleportStore.currentParcel?.displayName
-                            )
-                        )
-                    },
-                    onApplyToGrid: { scope, draft in
-                        applyDockedEepToGrid(scope: scope, draft: draft)
-                    },
-                    onSaveAsset: { draftSnapshot in
-                        eepSessionState.isWorking = true
-                        eepSessionState.errorMessage = nil
-                        eepSessionState.statusMessage = nil
+                Button {
+                    if renderingSettingsStore.viewportPhotoToolsAvailable {
+                        dismiss()
                         Task { @MainActor in
-                            defer { eepSessionState.isWorking = false }
-                            let result = await renderingSettingsStore.saveEepInventoryAsset(
-                                from: draftSnapshot
-                            )
-                            switch result {
-                            case .success:
-                                eepSessionState.errorMessage = nil
-                                eepSessionState.statusMessage =
-                                    "Saved \(draftSnapshot.saveTarget.label) \"\(draftSnapshot.resolvedAssetName)\" to Inventory"
-                            case .failure(let error):
-                                eepSessionState.statusMessage = nil
-                                eepSessionState.errorMessage = error.localizedDescription
+                            try? await Task.sleep(for: .milliseconds(150))
+                            if !renderingSettingsStore.requestCaptureViewportSnapshot() {
+                                #if canImport(UIKit)
+                                    capturedSnapshotImage = captureActiveWindowImage()
+                                    showingSnapshotSheet = true
+                                #endif
                             }
                         }
-                    },
-                    onSaveLocalPreset: { draftSnapshot in
-                        do {
-                            let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
-                            eepSessionState.errorMessage = nil
-                            eepSessionState.statusMessage =
-                                "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
-                        } catch {
-                            eepSessionState.statusMessage = nil
-                            eepSessionState.errorMessage =
-                                "Could not save preset locally: \(error.localizedDescription)"
+                    } else {
+                        #if canImport(UIKit)
+                            capturedSnapshotImage = captureActiveWindowImage()
+                            showingSnapshotSheet = true
+                        #endif
+                    }
+                } label: {
+                    Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: "camera")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
+                .accessibilityIdentifier("photo_tools_capture_snapshot_button")
+            } header: {
+                Text(L10n.Shell.Docked.environmentAndSnapshotTools.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.Docked.photoToolsPendingFooter.key)
+                    .linkpointFont(.footnote)
+            }
+
+            Section {
+                LabeledContent(L10n.Shell.Docked.renderBackend.key, value: renderingSettingsStore.renderBackend.label)
+                LabeledContent(
+                    L10n.Shell.Docked.customCameraPresets.key,
+                    value: "\(cameraDirectorStore.cameraPresetSettings.customs.count)"
+                )
+                LabeledContent(L10n.Shell.Docked.activePreset.key, value: cameraDirectorStore.cameraPresetSettings.activeName)
+                LabeledContent(L10n.Shell.Docked.directorTracks.key, value: "\(cameraDirectorStore.directorTrackNames.count)")
+                LabeledContent(
+                    L10n.Shell.Docked.localSkyPreview.key,
+                    value: renderingSettingsStore.eepLocalPreview?.assetName ?? "Region Default"
+                )
+            } header: {
+                Text(L10n.Shell.Docked.captureLightingContext.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            depthOfFieldSection
+            studioLightSection
+
+            Section {
+                Button {
+                    showingCameraSheet = true
+                } label: {
+                    Label(L10n.Shell.Docked.cameraPresets.key, systemImage: "camera")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier("photo_tools_open_camera")
+
+                Button {
+                    showingDirectorSheet = true
+                } label: {
+                    Label(L10n.Shell.Docked.directorTimeline.key, systemImage: "film")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier("photo_tools_open_director")
+            } header: {
+                Text(LocalizedStringKey("docked.creator_tools"))
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
+                    Button {
+                        applyQuickSkyPreview(preset)
+                    } label: {
+                        HStack {
+                            Text(preset.label)
+                                .linkpointFont(.body)
+                            Spacer()
+                            if renderingSettingsStore.quickPrefsSkyPreset == preset {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                            }
                         }
-                    },
-                    onApplyPreset: { preset in
-                        _ = renderingSettingsStore.applyEepPreset(
-                            preset,
-                            to: &eepSessionState
+                        .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("photo_tools_sky_\(preset.rawValue)")
+                }
+            } header: {
+                Text(LocalizedStringKey("docked.local_eep_sky_preview"))
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(LocalizedStringKey("docked.local_eep_sky_preview_footer"))
+                    .linkpointFont(.footnote)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .sheet(isPresented: $showingCameraSheet) {
+            CameraView()
+        }
+        .sheet(isPresented: $showingDirectorSheet) {
+            DirectorView()
+                .linkpointSheetChrome(
+                    title: L10n.Shell.AppShell.director,
+                    dismissLabel: L10n.Common.close,
+                    dismissPlacement: .cancellationAction,
+                    onDismiss: { showingDirectorSheet = false }
+                )
+        }
+        .sheet(isPresented: $showingEepSheet) {
+            EepEditorDrawerView(
+                sessionState: $eepSessionState,
+                worldInput: renderingSettingsStore.worldInputController,
+                savedPresets: renderingSettingsStore.eepPresets,
+                onPreviewLocal: { payload in
+                    renderingSettingsStore.applyEepLocalPreview(payload)
+                },
+                onRevert: {
+                    renderingSettingsStore.clearEepLocalPreview()
+                    eepSessionState.revert(
+                        to: EepEnvironmentSnapshot(
+                            regionName: activeRegionName,
+                            parcelLocalId: teleportStore.currentParcel?.localId,
+                            parcelName: teleportStore.currentParcel?.displayName
                         )
-                    },
-                    onDeletePreset: { preset in
-                        do {
-                            let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                    )
+                },
+                onApplyToGrid: { scope, draft in
+                    applyDockedEepToGrid(scope: scope, draft: draft)
+                },
+                onSaveAsset: { draftSnapshot in
+                    eepSessionState.isWorking = true
+                    eepSessionState.errorMessage = nil
+                    eepSessionState.statusMessage = nil
+                    Task { @MainActor in
+                        defer { eepSessionState.isWorking = false }
+                        let result = await renderingSettingsStore.saveEepInventoryAsset(
+                            from: draftSnapshot
+                        )
+                        switch result {
+                        case .success:
                             eepSessionState.errorMessage = nil
                             eepSessionState.statusMessage =
-                                "Deleted \(removed.target.label) preset \"\(removed.name)\""
-                        } catch {
+                                "Saved \(draftSnapshot.saveTarget.label) \"\(draftSnapshot.resolvedAssetName)\" to Inventory"
+                        case .failure(let error):
                             eepSessionState.statusMessage = nil
-                            eepSessionState.errorMessage =
-                                "Could not delete preset: \(error.localizedDescription)"
+                            eepSessionState.errorMessage = error.localizedDescription
                         }
-                    },
-                    onClose: {
-                        showingEepSheet = false
                     }
-                )
-                .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
-                    syncDockedEepSessionState()
-                }
-                .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
-                    syncDockedEepSessionState()
-                }
-                .onChange(of: teleportStore.currentParcel) { _, _ in
-                    syncDockedEepSessionState()
-                }
-                .onChange(of: socialChatStore.groupMemberships) { _, _ in
-                    syncDockedEepSessionState()
-                }
-                .onChange(of: teleportStore.isCurrentRegionEstateManager) { _, _ in
-                    syncDockedEepSessionState()
-                }
-            }
-            #if canImport(UIKit)
-            .sheet(isPresented: $showingSnapshotSheet) {
-                SnapshotPreviewSheetView(
-                    capturedImage: $capturedSnapshotImage,
-                    hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
-                    isConnected: isSessionConnected,
-                    uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                    onRetake: { _ in
-                        captureActiveWindowImage()
+                },
+                onSaveLocalPreset: { draftSnapshot in
+                    do {
+                        let saved = try renderingSettingsStore.saveEepPreset(from: draftSnapshot)
+                        eepSessionState.errorMessage = nil
+                        eepSessionState.statusMessage =
+                            "Saved \(saved.target.label) preset \"\(saved.name)\" locally"
+                    } catch {
+                        eepSessionState.statusMessage = nil
+                        eepSessionState.errorMessage =
+                            "Could not save preset locally: \(error.localizedDescription)"
                     }
-                )
+                },
+                onApplyPreset: { preset in
+                    _ = renderingSettingsStore.applyEepPreset(
+                        preset,
+                        to: &eepSessionState
+                    )
+                },
+                onDeletePreset: { preset in
+                    do {
+                        let removed = try renderingSettingsStore.deleteEepPreset(id: preset.id)
+                        eepSessionState.errorMessage = nil
+                        eepSessionState.statusMessage =
+                            "Deleted \(removed.target.label) preset \"\(removed.name)\""
+                    } catch {
+                        eepSessionState.statusMessage = nil
+                        eepSessionState.errorMessage =
+                            "Could not delete preset: \(error.localizedDescription)"
+                    }
+                },
+                onClose: {
+                    showingEepSheet = false
+                }
+            )
+            .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
+                syncDockedEepSessionState()
             }
-            #endif
+            .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
+                syncDockedEepSessionState()
+            }
+            .onChange(of: teleportStore.currentParcel) { _, _ in
+                syncDockedEepSessionState()
+            }
+            .onChange(of: socialChatStore.groupMemberships) { _, _ in
+                syncDockedEepSessionState()
+            }
+            .onChange(of: teleportStore.isCurrentRegionEstateManager) { _, _ in
+                syncDockedEepSessionState()
+            }
+        }
+        #if canImport(UIKit)
+        .sheet(isPresented: $showingSnapshotSheet) {
+            SnapshotPreviewSheetView(
+                capturedImage: $capturedSnapshotImage,
+                hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                isConnected: isSessionConnected,
+                uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                onRetake: { _ in
+                    captureActiveWindowImage()
+                }
+            )
+        }
+        #endif
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.photoToolsTitle,
+            presentationContext: .dockedPanel
+        )
+    }
+
+    private var photoToolsThermalResolution: CinematicLookThermalResolution {
+        cameraDirectorStore.resolvedCinematicLook.applyingThermalPolicy(
+            tier: ThermalHeadroomPolicy.tier(thermalState: ProcessInfo.processInfo.thermalState),
+            batterySaverEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+    }
+
+    private var depthOfFieldSection: some View {
+        let lookState = cameraDirectorStore.cinematicLookState
+        let thermal = photoToolsThermalResolution
+        return Section {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Docked.photoToolsDofTitle.localized(in: locale),
+                isOn: Binding(
+                    get: { lookState.depthOfFieldEnabled },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.depthOfFieldEnabled = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                accessibilityIdentifier: "photo_tools_dof_toggle"
+            )
+            .frame(minHeight: 44)
+
+            if thermal.depthOfFieldThermalCapped {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(L10n.Shell.Docked.photoToolsDofThermalNotice.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier("photo_tools_dof_thermal_notice")
+            }
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsDofFocusDistance.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.cinematicLookState.focusDistanceMeters },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.focusDistanceMeters = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                range: 0.5 ... 120.0,
+                unit: .meters,
+                enabled: lookState.depthOfFieldEnabled,
+                accessibilityIdentifier: "photo_tools_dof_focus_slider"
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsDofAperture.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.cinematicLookState.fStop },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.fStop = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                range: 1.4 ... 16.0,
+                enabled: lookState.depthOfFieldEnabled,
+                accessibilityIdentifier: "photo_tools_dof_fstop_slider",
+                valueFormatter: { value in
+                    String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
+                }
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsDofTitle.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsDofFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var studioLightSection: some View {
+        let studioLight = cameraDirectorStore.studioLightState
+        return Section {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Docked.photoToolsStudioLightEnable.localized(in: locale),
+                isOn: Binding(
+                    get: { studioLight.enabled },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.enabled = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                summary: L10n.Shell.Docked.photoToolsStudioLightSummary.localized(in: locale),
+                accessibilityIdentifier: "photo_tools_studio_light_toggle"
+            )
+            .frame(minHeight: 44)
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsStudioLightIntensity.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.studioLightState.intensity },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.intensity = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                range: StudioLightState.minIntensity ... StudioLightState.maxIntensity,
+                unit: .multiplier,
+                enabled: studioLight.enabled,
+                accessibilityIdentifier: "photo_tools_studio_light_intensity_slider"
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsStudioLightColorTemp.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.studioLightState.colorTemperatureKelvin },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.colorTemperatureKelvin = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                range: StudioLightState.minTemperatureKelvin ... StudioLightState.maxTemperatureKelvin,
+                enabled: studioLight.enabled,
+                accessibilityIdentifier: "photo_tools_studio_light_temperature_slider",
+                valueFormatter: { value in
+                    "\(Int(value.rounded())) K"
+                }
+            )
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(StudioLightPlacementPreset.allCases) { preset in
+                        let isSelected = studioLight.placement == preset
+                        Button {
+                            var updated = cameraDirectorStore.studioLightState
+                            updated.placement = preset
+                            cameraDirectorStore.updateStudioLight(updated)
+                        } label: {
+                            Text(preset.label)
+                                .linkpointFont(.subheadline)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(isSelected ? .accentColor : .secondary)
+                        .disabled(!studioLight.enabled)
+                        .accessibilityIdentifier("photo_tools_studio_light_preset_\(preset.rawValue)")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsStudioLightSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsStudioLightFooter.key)
+                .linkpointFont(.footnote)
         }
     }
 
@@ -2168,81 +2895,101 @@ struct DockedMaterialEditorPanelHost: View {
     @State private var selectedBuildTarget: BuildStudioTarget?
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent(L10n.Shell.Docked.renderBackend.key, value: renderingSettingsStore.renderBackend.label)
-                    LabeledContent(L10n.Shell.Docked.filamentPin.key, value: MaterialBundlePolicy.filamentVersion)
-                    LabeledContent(L10n.Shell.Docked.compiledMetalMaterials.key, value: "\(MaterialBundlePolicy.catalog.count)")
-                } header: {
-                    Text(L10n.Shell.Docked.materialPipeline.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
+        List {
+            Section {
+                LabeledContent(L10n.Shell.Docked.renderBackend.key, value: renderingSettingsStore.renderBackend.label)
+                LabeledContent(L10n.Shell.Docked.filamentPin.key, value: MaterialBundlePolicy.filamentVersion)
+                LabeledContent(L10n.Shell.Docked.compiledMetalMaterials.key, value: "\(MaterialBundlePolicy.catalog.count)")
+            } header: {
+                Text(L10n.Shell.Docked.materialPipeline.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
-                Section {
-                    if objects.isEmpty {
-                        Text(LocalizedStringKey("docked.objects.empty"))
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(objects) { object in
-                            Button {
-                                selectedBuildTarget = BuildStudioTarget(
-                                    localId: object.localId,
-                                    objectId: object.fullId.flatMap(UUID.init(uuidString:)),
-                                    label: object.displayName,
-                                    initialFaceIndex: -1
-                                )
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(object.displayName)
-                                            .linkpointFont(.body)
-                                            .fontWeight(.semibold)
-                                        if let fullId = object.fullId, !fullId.isEmpty {
-                                            Text(fullId)
-                                                .linkpointFont(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
+            Section {
+                Button {
+                    selectedBuildTarget = BuildStudioTarget(
+                        localId: 0,
+                        objectId: nil,
+                        label: "New Prim",
+                        initialFaceIndex: -1,
+                        initialTab: .create
+                    )
+                } label: {
+                    Label(L10n.Shell.BuildStudio.createNewPrim.key, systemImage: "plus.cube.fill")
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("material_editor_create_prim_button")
+            } header: {
+                Text(L10n.Shell.Common.create.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                if objects.isEmpty {
+                    Text(LocalizedStringKey("docked.objects.empty"))
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(objects) { object in
+                        Button {
+                            selectedBuildTarget = BuildStudioTarget(
+                                localId: object.localId,
+                                objectId: object.fullId.flatMap(UUID.init(uuidString:)),
+                                label: object.displayName,
+                                initialFaceIndex: -1
+                            )
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(object.displayName)
+                                        .linkpointFont(.body)
+                                        .fontWeight(.semibold)
+                                    if let fullId = object.fullId, !fullId.isEmpty {
+                                        Text(fullId)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
                                     }
-                                    Spacer()
-                                    Text(LocalizedStringKey("docked.edit_materials"))
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(Color.accentColor)
                                 }
-                                .frame(minHeight: 44)
+                                Spacer()
+                                Text(LocalizedStringKey("docked.edit_materials"))
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(Color.accentColor)
                             }
-                            .accessibilityIdentifier("material_editor_select_\(object.localId)")
+                            .frame(minHeight: 44)
                         }
+                        .accessibilityIdentifier("material_editor_select_\(object.localId)")
                     }
-                } header: {
-                    Text(LocalizedStringKey("docked.select_nearby_object"))
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(LocalizedStringKey("docked.material_editor_footer"))
-                        .linkpointFont(.footnote)
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.materialEditorTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.Shell.Docked.refresh.key) {
-                        objects = commerceInventoryStore.nearbyObjects()
-                    }
-                    .frame(minHeight: 44)
-                }
-            }
-            .onAppear {
-                objects = commerceInventoryStore.nearbyObjects()
-            }
-            .sheet(item: $selectedBuildTarget) { target in
-                BuildStudioSheetView(target: target)
+            } header: {
+                Text(LocalizedStringKey("docked.select_nearby_object"))
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(LocalizedStringKey("docked.material_editor_footer"))
+                    .linkpointFont(.footnote)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(L10n.Shell.Docked.refresh.key) {
+                    objects = commerceInventoryStore.nearbyObjects()
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        .onAppear {
+            objects = commerceInventoryStore.nearbyObjects()
+        }
+        .sheet(item: $selectedBuildTarget) { target in
+            BuildStudioSheetView(target: target)
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.materialEditorTitle,
+            presentationContext: .dockedPanel
+        )
     }
 }
 
@@ -2262,68 +3009,68 @@ struct DockedGridConsolePanelHost: View {
     @State private var running = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    LabeledContent(
-                        L10n.Shell.Docked.region.key,
-                        value: session.regionName ?? L10n.Shell.Docked.unknown.localized(in: locale)
-                    )
-                    LabeledContent(L10n.Shell.Docked.agent.key, value: session.displayName)
-                    LabeledContent(L10n.Shell.Docked.capabilities.key, value: "\(commerceInventoryStore.capabilities.count)")
-                    LabeledContent(
-                        L10n.Shell.Docked.connection.key,
-                        value: lifecycleStore.hasLiveSession
-                            ? L10n.Shell.Docked.connected.localized(in: locale)
-                            : L10n.Shell.Docked.disconnected.localized(in: locale)
-                    )
-                } header: {
-                    Text(L10n.Shell.Docked.sessionTelemetry.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    HStack(spacing: 8) {
-                        TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)
-                            .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
-                            .submitLabel(.send)
-                            .onSubmit { runCommand() }
-                            .frame(minHeight: 44)
-
-                        Button(L10n.Shell.Docked.run.key) {
-                            runCommand()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .frame(minWidth: 48, minHeight: 44)
-                        .disabled(running || commandLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                } header: {
-                    Text(L10n.Shell.Docked.consoleInput.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    if outputLines.isEmpty {
-                        Text(L10n.Shell.Docked.runCommandPrompt.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(Array(outputLines.enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .linkpointMonospacedFont(.footnote)
-                        }
-                    }
-                } header: {
-                    Text(L10n.Shell.Docked.output.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
+        List {
+            Section {
+                LabeledContent(
+                    L10n.Shell.Docked.region.key,
+                    value: session.regionName ?? L10n.Shell.Docked.unknown.localized(in: locale)
+                )
+                LabeledContent(L10n.Shell.Docked.agent.key, value: session.displayName)
+                LabeledContent(L10n.Shell.Docked.capabilities.key, value: "\(commerceInventoryStore.capabilities.count)")
+                LabeledContent(
+                    L10n.Shell.Docked.connection.key,
+                    value: lifecycleStore.hasLiveSession
+                        ? L10n.Shell.Docked.connected.localized(in: locale)
+                        : L10n.Shell.Docked.disconnected.localized(in: locale)
+                )
+            } header: {
+                Text(L10n.Shell.Docked.sessionTelemetry.key)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Docked.gridConsoleTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
+
+            Section {
+                HStack(spacing: 8) {
+                    TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                        .submitLabel(.send)
+                        .onSubmit { runCommand() }
+                        .frame(minHeight: 44)
+
+                    Button(L10n.Shell.Docked.run.key) {
+                        runCommand()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minWidth: 48, minHeight: 44)
+                    .disabled(running || commandLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } header: {
+                Text(L10n.Shell.Docked.consoleInput.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                if outputLines.isEmpty {
+                    Text(L10n.Shell.Docked.runCommandPrompt.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(outputLines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .linkpointMonospacedFont(.footnote)
+                    }
+                }
+            } header: {
+                Text(L10n.Shell.Docked.output.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.gridConsoleTitle,
+            presentationContext: .dockedPanel
+        )
     }
 
     private func runCommand() {

@@ -180,8 +180,8 @@ struct AssetUploadView: View {
             }
         }
         .linkpointSheetChrome(
-            title: "Local Asset Upload Studio",
-            dismissLabel: L10n.Common.close.localized(in: locale),
+            title: L10n.Shell.Typed.Sheet.localAssetUploadStudio,
+            dismissLabel: L10n.Common.close,
             dismissPlacement: .cancellationAction
         )
         .accessibilityIdentifier("asset_upload_screen")
@@ -672,7 +672,10 @@ struct AssetUploadView: View {
                         guard !Task.isCancelled else { return }
                         isPreparingGlbExport = false
                         glbExportTask = nil
-                        errorText = "Could not prepare \"\(exportFileName)\" for export: \(error.localizedDescription)"
+                        errorText = L10n.Shell.Typed.Status.uploadPrepareExportFailed.formatted(
+                            in: locale,
+                            ["file": exportFileName, "error": error.localizedDescription]
+                        )
                     }
                 }
             }
