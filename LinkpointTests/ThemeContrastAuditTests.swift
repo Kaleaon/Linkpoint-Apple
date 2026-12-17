@@ -332,8 +332,8 @@ final class ThemeContrastAuditTests: XCTestCase {
 
                 let expectedWater = ColorContrast.blend(
                     theme.extra.sky2,
-                    theme.scheme.scrim,
-                    fraction: theme.extra.isLight ? 0.55 : 0.35
+                    theme.extra.info,
+                    fraction: 0.35
                 )
                 XCTAssertEqual(
                     mapPalette.waterRGB,
@@ -341,18 +341,27 @@ final class ThemeContrastAuditTests: XCTestCase {
                     "mapCartographicPalette.waterRGB mismatch for \(palette.key) + \(layout.key)"
                 )
 
-                let overlayRatio = ColorContrast.contrastRatio(mapPalette.overlayInk, mapPalette.waterRGB)
+                let overlayRatio = ColorContrast.contrastRatio(mapPalette.overlayInk, mapPalette.overlayScrimRGB)
                 XCTAssertGreaterThanOrEqual(
                     overlayRatio,
                     ColorContrast.wcagAAText,
-                    "mapCartographicPalette.overlayInk vs waterRGB failed for \(palette.key) + \(layout.key): \(overlayRatio)"
+                    "mapCartographicPalette.overlayInk vs overlayScrimRGB failed for \(palette.key) + \(layout.key): \(overlayRatio)"
                 )
 
-                let badgeRatio = ColorContrast.contrastRatio(mapPalette.badgeForeground, theme.scheme.scrim)
+                let badgeRatio = ColorContrast.contrastRatio(mapPalette.badgeForeground, mapPalette.badgeBackgroundRGB)
                 XCTAssertGreaterThanOrEqual(
                     badgeRatio,
                     ColorContrast.wcagAAText,
-                    "mapCartographicPalette.badgeForeground vs scrim failed for \(palette.key) + \(layout.key): \(badgeRatio)"
+                    "mapCartographicPalette.badgeForeground vs badgeBackgroundRGB failed for \(palette.key) + \(layout.key): \(badgeRatio)"
+                )
+
+                let waterAccentRatio = ColorContrast.contrastRatio(
+                    mapPalette.waterChromeAccentRGB, mapPalette.waterRGB
+                )
+                XCTAssertGreaterThanOrEqual(
+                    waterAccentRatio,
+                    ColorContrast.wcagAAText,
+                    "mapCartographicPalette.waterChromeAccentRGB vs waterRGB failed for \(palette.key) + \(layout.key): \(waterAccentRatio)"
                 )
 
                 let warnAccent = mapPalette.waterChromeAccent(theme.extra.warn)

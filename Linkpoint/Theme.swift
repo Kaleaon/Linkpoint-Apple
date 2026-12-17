@@ -1229,26 +1229,31 @@ struct LinkpointTheme: Equatable {
     /// `WorldMapView`), keeping water fallbacks, overlay ink, scrim badges,
     /// and marker chrome contrast-checked from one source of truth.
     var mapCartographicPalette: MapCartographicPalette {
-        let waterRGB = ColorContrast.blend(
-            extra.sky2,
-            scheme.scrim,
-            fraction: extra.isLight ? 0.55 : 0.35
-        )
+        // Mirror cycle 722: Android e1ec2cc6 derivation. Water is
+        // sky2 blended toward info; every ink/background pair is
+        // enforced to WCAG AA text at derivation time. iOS has no
+        // overlayScrim/onOverlayScrim tokens, so the scheme scrim
+        // is the opaque overlay backdrop and bestOnColor picks
+        // the ink (preferred, alternate, then ensured).
+        let waterRGB = ColorContrast.blend(extra.sky2, extra.info, fraction: 0.35)
+        let overlayScrimRGB = scheme.scrim
         let overlayInk = ColorContrast.bestOnColor(
-            container: waterRGB,
-            preferred: scheme.onSurface,
-            alternate: scheme.inverseOnSurface
-        )
-        let badgeForeground = ColorContrast.bestOnColor(
-            container: scheme.scrim,
+            container: overlayScrimRGB,
             preferred: scheme.onSurface,
             alternate: scheme.inverseOnSurface
         )
         return MapCartographicPalette(
             waterRGB: waterRGB,
+            waterChromeAccentRGB: ColorContrast.ensureMinContrast(
+                fg: extra.onInfo, bg: waterRGB, minRatio: ColorContrast.wcagAAText
+            ),
+            overlayScrimRGB: overlayScrimRGB,
             overlayInk: overlayInk,
-            badgeForeground: badgeForeground,
-            badgeBackground: scheme.scrim.color.opacity(0.6)
+            badgeForeground: ColorContrast.ensureMinContrast(
+                fg: extra.onBadge, bg: extra.badge, minRatio: ColorContrast.wcagAAText
+            ),
+            badgeBackgroundRGB: extra.badge,
+            badgeBackground: extra.badge.color
         )
     }
 }
@@ -1259,13 +1264,23 @@ struct MapCartographicPalette: Equatable {
     /// tokens so tile-unavailable grids stay readable across light and dark palettes.
     let waterRGB: LinkpointRGB
 
-    /// High-contrast ink over `waterRGB` (WCAG AA >= 4.5:1).
+    /// Label/accent ink legible on `waterRGB` (WCAG AA text).
+    let waterChromeAccentRGB: LinkpointRGB
+
+    /// Opaque chrome backdrop drawn over map tiles; hosts apply
+    /// alpha at use (Android e1ec2cc6 `overlayScrim`).
+    let overlayScrimRGB: LinkpointRGB
+
+    /// High-contrast ink over `overlayScrimRGB` (WCAG AA >= 4.5:1).
     let overlayInk: LinkpointRGB
 
-    /// WCAG AA foreground for scrim-backed canvas callout labels.
+    /// WCAG AA foreground for badge labels, on `badgeBackgroundRGB`.
     let badgeForeground: LinkpointRGB
 
-    /// Scrim-backed badge fill for canvas callout labels.
+    /// Opaque badge fill (e.g. the world-map YOU badge).
+    let badgeBackgroundRGB: LinkpointRGB
+
+    /// Badge fill as a SwiftUI colour for canvas callout labels.
     let badgeBackground: Color
 
     /// Contrast-checks a marker or pin accent against `waterRGB` using the
