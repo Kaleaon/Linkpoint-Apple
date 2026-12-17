@@ -484,6 +484,17 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     view.native->setVisibleLayers(select, values);
 }
 
+- (void)setBlendMode:(LPFilamentViewBlendMode)blendMode onView:(LPFilamentView *)view {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    view.native->setBlendMode(
+        blendMode == LPFilamentViewBlendModeTranslucent
+            ? View::BlendMode::TRANSLUCENT
+            : View::BlendMode::OPAQUE
+    );
+}
+
 - (void)setPostProcessingEnabled:(BOOL)enabled onView:(LPFilamentView *)view {
     if (!_engine || _destroyed || !view.native) {
         return;
@@ -526,6 +537,21 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     opts.blendMode = BloomOptions::BlendMode::ADD;
     opts.threshold = true;
     view.native->setBloomOptions(opts);
+}
+
+- (void)setDepthOfFieldEnabled:(BOOL)enabled cocScale:(float)cocScale focusDistance:(float)focusDistance onView:(LPFilamentView *)view camera:(LPFilamentCamera *)camera {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    if (camera && camera.native) {
+        camera.native->setFocusDistance(fmaxf(focusDistance, 0.5f));
+    }
+    DepthOfFieldOptions opts;
+    opts.enabled = (enabled == YES);
+    opts.cocScale = fmaxf(0.18f, fminf(cocScale, 2.2f));
+    opts.filter = DepthOfFieldOptions::Filter::MEDIAN;
+    opts.nativeResolution = false;
+    view.native->setDepthOfFieldOptions(opts);
 }
 
 - (void)setFogEnabled:(BOOL)enabled distance:(float)distance density:(float)density color:(simd_float3)color iblColor:(BOOL)iblColor onView:(LPFilamentView *)view {
@@ -703,6 +729,27 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         return;
     }
     camera.native->setProjection(fovDegrees, aspect, nearPlane, farPlane, Camera::Fov::VERTICAL);
+}
+
+- (void)setOrthographicProjectionLeft:(double)left
+                                right:(double)right
+                               bottom:(double)bottom
+                                  top:(double)top
+                                 near:(double)nearPlane
+                                  far:(double)farPlane
+                             onCamera:(LPFilamentCamera *)camera {
+    if (!_engine || _destroyed || !camera.native) {
+        return;
+    }
+    camera.native->setProjection(
+        Camera::Projection::ORTHO,
+        left,
+        right,
+        bottom,
+        top,
+        nearPlane,
+        farPlane
+    );
 }
 
 - (void)lookAtEye:(simd_double3)eye center:(simd_double3)center up:(simd_double3)up onCamera:(LPFilamentCamera *)camera {

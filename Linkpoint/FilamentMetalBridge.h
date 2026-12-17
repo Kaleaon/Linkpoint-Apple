@@ -101,6 +101,11 @@ typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
     LPFilamentAntiAliasingModeMSAA4x = 3,
 };
 
+typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
+    LPFilamentViewBlendModeOpaque = 0,
+    LPFilamentViewBlendModeTranslucent = 1,
+};
+
 // MARK: - Filament Metal Engine Bridge
 
 @interface LPFilamentMetalBridge : NSObject
@@ -153,10 +158,12 @@ typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
 - (void)setViewportX:(int32_t)x y:(int32_t)y width:(uint32_t)width height:(uint32_t)height onView:(LPFilamentView *)view;
 - (void)setRenderTarget:(nullable LPFilamentRenderTarget *)renderTarget onView:(LPFilamentView *)view;
 - (void)setVisibleLayersSelect:(uint8_t)select values:(uint8_t)values onView:(LPFilamentView *)view;
+- (void)setBlendMode:(LPFilamentViewBlendMode)blendMode onView:(LPFilamentView *)view;
 - (void)setPostProcessingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)setShadowingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)configureLinearColorGradingOnView:(LPFilamentView *)view;
 - (void)setBloomEnabled:(BOOL)enabled strength:(float)strength levels:(uint8_t)levels highlight:(float)highlight onView:(LPFilamentView *)view;
+- (void)setDepthOfFieldEnabled:(BOOL)enabled cocScale:(float)cocScale focusDistance:(float)focusDistance onView:(LPFilamentView *)view camera:(LPFilamentCamera *)camera;
 - (void)setFogEnabled:(BOOL)enabled distance:(float)distance density:(float)density color:(simd_float3)color iblColor:(BOOL)iblColor onView:(LPFilamentView *)view;
 - (void)setDynamicResolutionEnabled:(BOOL)enabled minScale:(float)minScale maxScale:(float)maxScale onView:(LPFilamentView *)view;
 /// Configure SSAO quality (0=off, 1=low, 2=medium, 3=high), anti-aliasing mode
@@ -174,6 +181,13 @@ typedef NS_ENUM(NSInteger, LPFilamentAntiAliasingMode) {
 - (nullable LPFilamentCamera *)createCameraForEntity:(LPFilamentEntity *)entity;
 - (void)destroyCameraForEntity:(LPFilamentEntity *)entity;
 - (void)setProjectionFovDegrees:(double)fovDegrees aspect:(double)aspect near:(double)nearPlane far:(double)farPlane onCamera:(LPFilamentCamera *)camera;
+- (void)setOrthographicProjectionLeft:(double)left
+                                right:(double)right
+                               bottom:(double)bottom
+                                  top:(double)top
+                                 near:(double)nearPlane
+                                  far:(double)farPlane
+                             onCamera:(LPFilamentCamera *)camera;
 - (void)lookAtEye:(simd_double3)eye center:(simd_double3)center up:(simd_double3)up onCamera:(LPFilamentCamera *)camera;
 - (void)setExposure:(float)exposure onCamera:(LPFilamentCamera *)camera;
 

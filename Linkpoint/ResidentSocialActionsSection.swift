@@ -10,7 +10,7 @@ import SwiftUI
 struct ResidentSocialActionsSection: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(\.linkpointTheme) private var theme
+    @Environment(TeleportStore.self) private var teleportStore
 
     let residentId: UUID
     let residentName: String
@@ -20,6 +20,7 @@ struct ResidentSocialActionsSection: View {
     @State private var statusMessage: String?
     @State private var pendingDestructive: SocialDestructiveAction?
     @State private var showingPermissions = false
+    @State private var abuseReportPrefill: AbuseReportPrefill?
 
     private var isConnected: Bool {
         socialChatStore.isSessionConnected
@@ -151,8 +152,33 @@ struct ResidentSocialActionsSection: View {
                     .accessibilityLabel(L10n.Shell.Ui.mute.formatted(in: locale, ["v1": "\(resolvedName)"]))
                     .accessibilityIdentifier("social_action_mute")
                 }
+
+                Button(role: .destructive) {
+                    let snapshot = teleportStore.minimapSnapshot
+                    let coordinates = snapshot?.selfPosition.map {
+                        AbuseReportCoordinates(x: $0.x, y: $0.y, z: $0.z)
+                    }
+                    abuseReportPrefill = AbuseReportPrefill(
+                        source: .profile,
+                        abuserName: resolvedName,
+                        abuserId: residentId,
+                        regionName: snapshot?.regionName ?? "",
+                        coordinates: coordinates
+                    )
+                } label: {
+                    Label("Report Abuse", systemImage: "exclamationmark.shield")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Report Abuse for \(resolvedName)")
+                .accessibilityIdentifier("social_action_report_abuse")
             }
             .accessibilityIdentifier("resident_social_actions_section")
+            .sheet(item: $abuseReportPrefill) { prefill in
+                AbuseReportSheetView(prefill: prefill) { confirmation in
+                    statusMessage = confirmation
+                }
+            }
             .confirmationDialog(
                 confirmationSpec?.title ?? "",
                 isPresented: Binding(

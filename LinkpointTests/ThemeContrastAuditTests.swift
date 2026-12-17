@@ -323,4 +323,54 @@ final class ThemeContrastAuditTests: XCTestCase {
         XCTAssertEqual(env.linkpointColourblindPreset, .deutan)
         XCTAssertTrue(env.linkpointDifferentiateWithoutColor)
     }
+
+    func testMapCartographicPaletteMeetsWcagContrastAcrossAllPalettesAndLayouts() {
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(paletteKey: palette.key, layoutKey: layout.key)
+                let mapPalette = theme.mapCartographicPalette
+
+                let expectedWater = ColorContrast.blend(
+                    theme.extra.sky2,
+                    theme.scheme.scrim,
+                    fraction: theme.extra.isLight ? 0.55 : 0.35
+                )
+                XCTAssertEqual(
+                    mapPalette.waterRGB,
+                    expectedWater,
+                    "mapCartographicPalette.waterRGB mismatch for \(palette.key) + \(layout.key)"
+                )
+
+                let overlayRatio = ColorContrast.contrastRatio(mapPalette.overlayInk, mapPalette.waterRGB)
+                XCTAssertGreaterThanOrEqual(
+                    overlayRatio,
+                    ColorContrast.wcagAAText,
+                    "mapCartographicPalette.overlayInk vs waterRGB failed for \(palette.key) + \(layout.key): \(overlayRatio)"
+                )
+
+                let badgeRatio = ColorContrast.contrastRatio(mapPalette.badgeForeground, theme.scheme.scrim)
+                XCTAssertGreaterThanOrEqual(
+                    badgeRatio,
+                    ColorContrast.wcagAAText,
+                    "mapCartographicPalette.badgeForeground vs scrim failed for \(palette.key) + \(layout.key): \(badgeRatio)"
+                )
+
+                let warnAccent = mapPalette.waterChromeAccent(theme.extra.warn)
+                let warnRatio = ColorContrast.contrastRatio(warnAccent, mapPalette.waterRGB)
+                XCTAssertGreaterThanOrEqual(
+                    warnRatio,
+                    ColorContrast.wcagAAChrome,
+                    "mapCartographicPalette.waterChromeAccent(warn) failed for \(palette.key) + \(layout.key): \(warnRatio)"
+                )
+
+                let errorAccent = mapPalette.waterChromeAccent(theme.scheme.error)
+                let errorRatio = ColorContrast.contrastRatio(errorAccent, mapPalette.waterRGB)
+                XCTAssertGreaterThanOrEqual(
+                    errorRatio,
+                    ColorContrast.wcagAAChrome,
+                    "mapCartographicPalette.waterChromeAccent(error) failed for \(palette.key) + \(layout.key): \(errorRatio)"
+                )
+            }
+        }
+    }
 }

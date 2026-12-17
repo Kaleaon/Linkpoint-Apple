@@ -282,13 +282,18 @@ final class SpatialAudioAndBackgroundSuspendTests: XCTestCase {
         XCTAssertTrue(coordinator.contains("NSWorkspace.didWakeNotification"))
 
         let bridge = try readRepoFile("Linkpoint/SessionBridge.swift")
-        XCTAssertTrue(bridge.contains("let spatialAudioEngine = InWorldSpatialAudioEngine()"))
-        XCTAssertTrue(bridge.contains("spatialAudioEngine.suspendForBackground()"))
-        XCTAssertTrue(bridge.contains("spatialAudioEngine.resumeFromForeground()"))
+        XCTAssertTrue(bridge.contains("private lazy var inWorldAudioEngine = InWorldAudioEngine("))
+        XCTAssertTrue(bridge.contains("inWorldAudioEngine.handleScenePhaseChanged(isForeground: false)"))
+        XCTAssertTrue(bridge.contains("inWorldAudioEngine.handleScenePhaseChanged(isForeground: true)"))
         XCTAssertTrue(bridge.contains("parcelAudioPlayer.suspendForBackground()"))
         XCTAssertTrue(bridge.contains("parcelAudioPlayer.resumeFromBackground()"))
         XCTAssertTrue(bridge.contains("audioSessionCoordinator.handleSceneDidEnterBackground("))
         XCTAssertTrue(bridge.contains("audioSessionCoordinator.handleSceneDidBecomeActive()"))
+        XCTAssertFalse(bridge.contains("InWorldSpatialAudioEngine"))
+        XCTAssertFalse(bridge.contains("InWorldSoundCoordinator"))
+        XCTAssertFalse(bridge.contains("WorldSoundEngine"))
+        XCTAssertFalse(bridge.contains("ParcelAudioStreamCoordinator"))
+        XCTAssertFalse(bridge.contains("startWorldSoundCollectors"))
 
         let settingsView = try readRepoFile("Linkpoint/SoundSettingsView.swift")
         XCTAssertTrue(settingsView.contains("HeadTrackedSpatialAudioPolicy.toggleIdentifier"))
@@ -300,10 +305,14 @@ final class SpatialAudioAndBackgroundSuspendTests: XCTestCase {
         XCTAssertTrue(settingsView.contains("setUiVolume"))
 
         let packageManifest = try readRepoFile("Package.swift")
-        XCTAssertTrue(packageManifest.contains("\"InWorldSpatialAudioEngine.swift\""))
+        XCTAssertTrue(packageManifest.contains("\"InWorldAudioEngine.swift\""))
+        XCTAssertFalse(packageManifest.contains("\"InWorldSpatialAudioEngine.swift\""))
+        XCTAssertFalse(packageManifest.contains("\"WorldSoundEngine.swift\""))
 
         let pbxproj = try readRepoFile("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
-        XCTAssertTrue(pbxproj.contains("InWorldSpatialAudioEngine.swift in Sources"))
+        XCTAssertTrue(pbxproj.contains("InWorldAudioEngine.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("InWorldSpatialAudioEngine.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("WorldSoundEngine.swift in Sources"))
         XCTAssertTrue(pbxproj.contains("SpatialAudioAndBackgroundSuspendTests.swift in Sources"))
     }
 }

@@ -43,16 +43,21 @@ struct CustomThemeStudioView: View {
     @Environment(\.locale) private var locale
     @Environment(\.self) private var environment
 
-    @State private var draftTheme: CustomTheme = CustomTheme()
-    @State private var initializedPaletteKey: String?
+    @Binding var draftState: CustomThemeDraftState
+
     @State private var errorMessage: String?
     @State private var statusMessage: String?
     @State private var isExportingJSON = false
     @State private var isImportingJSON = false
     @State private var exportDocument = CustomThemeJSONDocument(jsonText: "{}")
     @State private var actionHapticCount = 0
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private static let minTouchTarget: CGFloat = 48
+
+    private var draftTheme: CustomTheme {
+        draftState.draftTheme
+    }
 
     private var activePalette: PaletteDef {
         Palettes.byKey(renderingSettingsStore.appearancePaletteKey)
@@ -96,23 +101,7 @@ struct CustomThemeStudioView: View {
 
             footerActionsSection
         }
-        .onAppear {
-            syncDraftFromStoreIfNeeded(force: initializedPaletteKey == nil)
-        }
-        .onChange(of: renderingSettingsStore.appearancePaletteKey) { _, _ in
-            syncDraftFromStoreIfNeeded(force: true)
-        }
-        .onChange(of: renderingSettingsStore.customTheme) { _, next in
-            if let next, next != draftTheme {
-                draftTheme = next
-            } else if next == nil && draftTheme.active {
-                draftTheme = CustomThemeCodec.themeFromPalette(
-                    activePalette,
-                    name: activePalette.name,
-                    active: false
-                )
-            }
-        }
+        .destructiveConfirmation($pendingDestructiveAction)
         .fileExporter(
             isPresented: $isExportingJSON,
             document: exportDocument,
@@ -199,7 +188,7 @@ struct CustomThemeStudioView: View {
                 var updated = draftTheme
                 updated.active = true
                 updated.name = capped
-                draftTheme = updated
+                draftState.applyEdit(updated)
                 statusMessage = nil
                 renderingSettingsStore.setCustomThemePreview(updated)
             }
@@ -421,7 +410,7 @@ struct CustomThemeStudioView: View {
                 var updated = draftTheme
                 updated.active = true
                 updated.colors[token.key] = hex
-                draftTheme = updated
+                draftState.applyEdit(updated)
                 errorMessage = nil
                 statusMessage = nil
                 renderingSettingsStore.setCustomThemePreview(updated)
@@ -508,9 +497,14 @@ struct CustomThemeStudioView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("custom_theme_import_button")
 
-                Button {
+                Button(role: .destructive) {
                     actionHapticCount += 1
-                    resetCurrentDraft()
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                        .resetCustomTheme,
+                        cancelLabel: L10n.Common.cancel.localized(in: locale)
+                    ) {
+                        resetCurrentDraft()
+                    }
                 } label: {
                     Label(L10n.Shell.Appearance.actionReset.key, systemImage: "arrow.counterclockwise")
                         .linkpointFont(.footnote)
@@ -533,21 +527,6 @@ struct CustomThemeStudioView: View {
 
     // MARK: - Actions
 
-    private func syncDraftFromStoreIfNeeded(force: Bool) {
-        let key = renderingSettingsStore.appearancePaletteKey
-        guard force || initializedPaletteKey != key else { return }
-        initializedPaletteKey = key
-        if let saved = renderingSettingsStore.customTheme {
-            draftTheme = saved
-        } else {
-            draftTheme = CustomThemeCodec.themeFromPalette(
-                activePalette,
-                name: activePalette.name,
-                active: false
-            )
-        }
-    }
-
     private func saveCurrentDraft() {
         let toSave = CustomTheme(
             version: CustomThemeCodec.schemaVersion,
@@ -555,7 +534,7 @@ struct CustomThemeStudioView: View {
             name: CustomThemeCodec.normalizeThemeName(draftTheme.name),
             colors: draftTheme.colors
         )
-        draftTheme = toSave
+        draftState.markSaved(toSave)
         renderingSettingsStore.saveCustomTheme(toSave)
         errorMessage = nil
         statusMessage = L10n.Shell.Appearance.statusSaved.localized(in: locale)
@@ -563,11 +542,7 @@ struct CustomThemeStudioView: View {
 
     private func resetCurrentDraft() {
         renderingSettingsStore.resetCustomTheme()
-        draftTheme = CustomThemeCodec.themeFromPalette(
-            activePalette,
-            name: activePalette.name,
-            active: false
-        )
+        draftState.markReset(palette: activePalette)
         errorMessage = nil
         statusMessage = L10n.Shell.Appearance.statusReset.localized(in: locale)
     }
@@ -623,7 +598,7 @@ struct CustomThemeStudioView: View {
             }
             let validation = renderingSettingsStore.importCustomThemeJson(rawJson)
             if validation.valid, let imported = validation.theme {
-                draftTheme = imported
+                draftState.markSaved(imported)
                 errorMessage = nil
                 statusMessage = L10n.Shell.Appearance.statusImported.formatted(
                     in: locale,

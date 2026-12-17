@@ -110,6 +110,7 @@ struct MoreMountInputs {
     var onOpenProfile: () -> Void = {}
     var onOpenScreen: (MoreScreen) -> Void = { _ in }
     var onOpenSettingsDestination: (String) -> Void = { _ in }
+    var onOpenMcpAgent: (() -> Void)?
 }
 
 /// Host inputs for the shell frame (D353-9, closed by this
@@ -189,13 +190,6 @@ struct RadarScreenView: View {
                 return CGFloat(-Double(cameraYaw) * 180.0 / Double.pi)
             }
             return -CGFloat(renderingSettingsStore.movementBodyYaw) * 180 / .pi
-        }
-
-        private var resolvedSelfPoint: CGPoint {
-            RadarScreenModel.selfCanvasUnitPoint(
-                from: teleportStore.minimapSnapshot,
-                fallback: inputs.selfPoint
-            )
         }
 
         private var isConnected: Bool {
@@ -304,6 +298,10 @@ struct RadarScreenView: View {
                     }
                 case .teleport:
                     radarTeleportModalContent
+                case .reportAbuse(let prefill):
+                    AbuseReportSheetView(prefill: prefill) { confirmation in
+                        statusBanner = confirmation
+                    }
                 }
             }
         }
@@ -1210,7 +1208,17 @@ struct RadarScreenView: View {
             case .freeze, .eject, .ban, .returnObjects:
                 statusBanner = "\(action.title()) \(resident.displayName)"
             case .report:
-                statusBanner = "\(RadarPolarScopeCopy.reportSubmittedPrefix) \(resident.displayName)"
+                activeModal = .reportAbuse(AbuseReportPrefill(
+                    source: .radar,
+                    abuserName: resident.displayName,
+                    abuserId: uuid,
+                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
+                    coordinates: AbuseReportCoordinates(
+                        x: resident.x,
+                        y: resident.y,
+                        z: resident.z
+                    )
+                ))
             }
         }
 
@@ -1351,6 +1359,7 @@ struct RadarScreenView: View {
         case inspectObject(TextModeObject)
         case payment(PaymentTarget)
         case teleport
+        case reportAbuse(AbuseReportPrefill)
 
         var id: String {
             switch self {
@@ -1358,6 +1367,7 @@ struct RadarScreenView: View {
             case .inspectObject(let object): return "inspect-\(object.localId)"
             case .payment(let target): return "payment-\(target.id)"
             case .teleport: return "teleport"
+            case .reportAbuse(let prefill): return "report-abuse-\(prefill.id.uuidString)"
             }
         }
     }
@@ -1981,6 +1991,7 @@ extension EnvironmentValues {
         @Environment(VoiceStore.self) private var voiceStore
         @Environment(NavigationCoordinator.self) private var navigation
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+        @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()
@@ -2064,7 +2075,7 @@ extension EnvironmentValues {
                     safeAreaLeading: Double(proxy.safeAreaInsets.leading),
                     safeAreaTrailing: Double(proxy.safeAreaInsets.trailing),
                     zenMode: effectiveZenMode,
-                    mcpKillSwitchVisible: false,
+                    mcpKillSwitchVisible: mcpCoordinator?.killSwitchChipVisible ?? false,
                     topStartContentHeight: HudMeasuredSlot.minTouchTarget,
                     bannerActive: !socialChatStore.pendingOffers.isEmpty,
                     bannerHeight: HudMeasuredSlot.minBannerHeight,
@@ -2117,19 +2128,34 @@ extension EnvironmentValues {
                                 }
                             }
 
-                            if reopenPlan.visible {
-                                ThemedHudChip(
-                                    label: reopenPlan.label,
-                                    systemImage: "sidebar.right",
-                                    accessibilityId: reopenPlan.identifier,
-                                    onTap: {
-                                        splitCockpitEnabled = true
-                                    }
-                                )
-                                .frame(minHeight: CGFloat(reopenPlan.minTarget))
-                                .accessibilityLabel(reopenPlan.accessibilityLabel)
-                                .padding(CGFloat(reopenPlan.edgePadding))
+                            HStack(spacing: 8) {
+                                if let mcp = mcpCoordinator, mcp.killSwitchChipVisible {
+                                    McpKillSwitchChipView(
+                                        killSwitchEngaged: mcp.killSwitchEngaged,
+                                        onTap: {
+                                            if mcp.killSwitchEngaged {
+                                                modalCoordinator?.present(.tool(.mcpAgent))
+                                            } else {
+                                                mcp.engageKillSwitch()
+                                            }
+                                        }
+                                    )
+                                }
+
+                                if reopenPlan.visible {
+                                    ThemedHudChip(
+                                        label: reopenPlan.label,
+                                        systemImage: "sidebar.right",
+                                        accessibilityId: reopenPlan.identifier,
+                                        onTap: {
+                                            splitCockpitEnabled = true
+                                        }
+                                    )
+                                    .frame(minHeight: CGFloat(reopenPlan.minTarget))
+                                    .accessibilityLabel(reopenPlan.accessibilityLabel)
+                                }
                             }
+                            .padding(CGFloat(reopenPlan.edgePadding))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -2150,6 +2176,23 @@ extension EnvironmentValues {
                 if target != nil {
                     modalCoordinator?.transition(to: .messages)
                 }
+            }
+            .sheet(
+                item: Binding(
+                    get: { mcpCoordinator?.pendingApproval },
+                    set: { next in
+                        if next == nil {
+                            mcpCoordinator?.denyPendingTool()
+                        }
+                    }
+                )
+            ) { approval in
+                McpApprovalSheetView(
+                    approval: approval,
+                    onApproveOnce: { mcpCoordinator?.approvePendingTool(forSession: false) },
+                    onApproveSession: { mcpCoordinator?.approvePendingTool(forSession: true) },
+                    onDeny: { mcpCoordinator?.denyPendingTool() }
+                )
             }
         }
 
@@ -2271,7 +2314,8 @@ extension EnvironmentValues {
                                 more.onOpenScreen(screen)
                             }
                         },
-                        onOpenSettingsDestination: more.onOpenSettingsDestination
+                        onOpenSettingsDestination: more.onOpenSettingsDestination,
+                        onOpenMcpAgent: more.onOpenMcpAgent
                     )
                     .opacity(activeTab == .more ? 1 : 0)
                     .allowsHitTesting(activeTab == .more)
