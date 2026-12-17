@@ -44,9 +44,16 @@ final class SocialChatStore {
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
     private(set) var groupTarget: GroupTarget?
+    private(set) var conferenceTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
     private(set) var resolvedGroupNames: [UUID: String] = [:]
     var pendingPaidOfferConfirmation: PendingOfferRow?
+
+    // MARK: - Chat Translation & Active Gesture Triggers
+
+    static let translateIncomingChatDefaultsKey = "linkpoint.chat.translate_incoming_chat"
+    private(set) var translateIncomingChat: Bool = false
+    private(set) var gestureTriggers: [LocalChatGestureTrigger] = []
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
@@ -112,6 +119,7 @@ final class SocialChatStore {
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored private let muteStore: ResidentMuteStore
+    @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
@@ -184,6 +192,7 @@ final class SocialChatStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onStartConferenceIm: (([UUID], String?) -> UUID?)?
     @ObservationIgnored var onSendGroupChat: ((UUID, String) -> Bool)?
     @ObservationIgnored var onLeaveGroupChat: ((UUID) -> Void)?
     @ObservationIgnored var onAnswerGroupNoticeAttachment: ((GroupNoticeRow, Bool) -> Void)?
@@ -229,6 +238,8 @@ final class SocialChatStore {
     ) {
         self.chatLogStore = chatLogStore
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
+        self.preferencesDefaults = muteDefaults
+        self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
             status: .online,
@@ -539,6 +550,8 @@ final class SocialChatStore {
         pendingScriptPermissions = []
         presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
+        gestureTriggers = []
+        conferenceTarget = nil
         #if canImport(UIKit)
             imChatEntries = []
         #endif
@@ -550,6 +563,65 @@ final class SocialChatStore {
         let groupName = groupMemberships.first(where: { $0.id == groupId })?.name ?? "Group"
         groupTarget = GroupTarget(id: groupId, name: groupName)
         onOpenGroupChat?(groupId)
+    }
+
+    /// Active ad-hoc conference sessions (ChatterBox sessions whose ID is not one of the resident's groups).
+    var conferenceSessions: [GroupChatSessionRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatSessions
+            .filter { !memberIds.contains($0.id) }
+            .sorted { ($0.name ?? "").localizedCaseInsensitiveCompare($1.name ?? "") == .orderedAscending }
+    }
+
+    /// Pending ad-hoc conference invitations (non-member ChatterBox invitations).
+    var conferenceInvites: [GroupChatInviteRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatInvites.filter { !memberIds.contains($0.sessionId) }
+    }
+
+    /// Starts an ad-hoc ChatterBox conference IM with 2 to 20 selected friends.
+    @discardableResult
+    func startConferenceIm(participantIds: [UUID], title: String? = nil) -> UUID? {
+        let normalized = ConferenceImSelectionPolicy.normalizedParticipants(
+            participantIds,
+            excluding: signedInAgentId
+        )
+        guard normalized.count >= ConferenceImBounds.minParticipants else { return nil }
+        let resolvedTitle: String
+        if let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            resolvedTitle = trimmed
+        } else {
+            let namesById = Dictionary(uniqueKeysWithValues: friendsList.map { ($0.id, $0.name) })
+            let names = normalized.compactMap { namesById[$0] }
+            resolvedTitle = ConferenceImSelectionPolicy.defaultTitle(forNames: names)
+        }
+        guard let sessionId = onStartConferenceIm?(normalized, resolvedTitle) else { return nil }
+        if !groupChatSessions.contains(where: { $0.id == sessionId }) {
+            groupChatSessions.append(GroupChatSessionRow(id: sessionId, name: resolvedTitle, joined: true))
+        }
+        conferenceTarget = GroupTarget(id: sessionId, name: resolvedTitle)
+        return sessionId
+    }
+
+    func openConferenceSession(id: UUID, name: String) {
+        conferenceTarget = GroupTarget(id: id, name: name.isEmpty ? "Conference" : name)
+    }
+
+    func consumeConferenceTarget() {
+        conferenceTarget = nil
+    }
+
+    func setTranslateIncomingChat(_ enabled: Bool) {
+        translateIncomingChat = enabled
+        preferencesDefaults.set(enabled, forKey: Self.translateIncomingChatDefaultsKey)
+    }
+
+    func toggleTranslateIncomingChat() {
+        setTranslateIncomingChat(!translateIncomingChat)
+    }
+
+    func applyGestureTriggers(_ triggers: [LocalChatGestureTrigger]) {
+        gestureTriggers = triggers
     }
 
     @discardableResult

@@ -301,4 +301,130 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertTrue(ChatMessageComposerView.canSend("hi"))
         XCTAssertTrue(ChatMessageComposerView.canSend("  hi  "))
     }
+
+    // MARK: - Step-4 Gesture Expansion
+
+    func testGestureTriggerExpandsAtStepFourAndReturnsItemId() {
+        let waveId = UUID()
+        let triggers = [
+            LocalChatGestureTrigger(itemId: waveId, trigger: "/wave", replaceWith: "waves hello!"),
+        ]
+        let route = LocalChatPipeline.classify(
+            line: "/WAVE everyone",
+            luaPrefix: "/lua",
+            speechRange: .say,
+            channel: 0,
+            cmdLineEnabled: true,
+            gestureTriggers: triggers,
+            lookupCommand: { sampleCmdLineWords[$0.lowercased()] }
+        )
+        XCTAssertEqual(
+            route,
+            .chat(text: "waves hello! everyone", chatType: 1, channel: 0, matchedGestureItemId: waveId)
+        )
+    }
+
+    func testGestureExpansionFeedsExpandedTextIntoStepFiveCmdLine() {
+        let tpGestureId = UUID()
+        let triggers = [
+            LocalChatGestureTrigger(itemId: tpGestureId, trigger: "gohome", replaceWith: "gtp 128 128 30"),
+        ]
+        let route = LocalChatPipeline.classify(
+            line: "gohome",
+            luaPrefix: "/lua",
+            speechRange: .say,
+            channel: 0,
+            cmdLineEnabled: true,
+            gestureTriggers: triggers,
+            lookupCommand: { sampleCmdLineWords[$0.lowercased()] }
+        )
+        XCTAssertEqual(
+            route,
+            .cmdLineCandidate(
+                command: "TELEPORT_POSITION",
+                text: "gtp 128 128 30",
+                chatType: 1,
+                channel: 0,
+                matchedGestureItemId: tpGestureId
+            )
+        )
+
+        // Non-zero channel expands gesture text but never triggers CmdLine.
+        let nonZeroRoute = LocalChatPipeline.classify(
+            line: "gohome",
+            luaPrefix: "/lua",
+            speechRange: .say,
+            channel: 5,
+            cmdLineEnabled: true,
+            gestureTriggers: triggers,
+            lookupCommand: { sampleCmdLineWords[$0.lowercased()] }
+        )
+        XCTAssertEqual(
+            nonZeroRoute,
+            .chat(text: "gtp 128 128 30", chatType: 1, channel: 5, matchedGestureItemId: tpGestureId)
+        )
+    }
+
+    func testGestureTriggerNeverOverridesLuaPrefix() {
+        let luaGestureId = UUID()
+        let triggers = [
+            LocalChatGestureTrigger(itemId: luaGestureId, trigger: "/lua", replaceWith: "should not run"),
+        ]
+        let route = LocalChatPipeline.classify(
+            line: "/lua print('hello')",
+            luaPrefix: "/lua",
+            speechRange: .say,
+            channel: 0,
+            cmdLineEnabled: true,
+            gestureTriggers: triggers,
+            lookupCommand: { sampleCmdLineWords[$0.lowercased()] }
+        )
+        XCTAssertEqual(route, .macro)
+    }
+
+    // MARK: - Conference IM Selection & SocialChatStore Persistence
+
+    func testConferenceImSelectionPolicyEnforcesBoundsAndDeduplicates() {
+        let selfId = UUID()
+        let first = UUID()
+        XCTAssertFalse(ConferenceImSelectionPolicy.canStart(participantIds: [first], excluding: selfId))
+        XCTAssertFalse(ConferenceImSelectionPolicy.canStart(participantIds: [first, first, selfId], excluding: selfId))
+
+        let many = (0 ..< 25).map { _ in UUID() }
+        let normalized = ConferenceImSelectionPolicy.normalizedParticipants(many, excluding: selfId)
+        XCTAssertEqual(normalized.count, ConferenceImBounds.maxParticipants)
+        XCTAssertTrue(ConferenceImSelectionPolicy.canStart(participantIds: many, excluding: selfId))
+        XCTAssertEqual(ConferenceImSelectionPolicy.defaultTitle(forNames: ["Alice", "Bob"]), "Alice, Bob")
+        XCTAssertEqual(ConferenceImSelectionPolicy.defaultTitle(forNames: ["Alice", "Bob", "Carol", "Dan"]), "Alice, Bob +2")
+    }
+
+    @MainActor
+    func testSocialChatStorePersistsTranslateChatAndStartsConference() {
+        let suiteName = "linkpoint.tests.chat.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        XCTAssertFalse(store.translateIncomingChat)
+        store.setTranslateIncomingChat(true)
+        XCTAssertTrue(store.translateIncomingChat)
+
+        let reloaded = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        XCTAssertTrue(reloaded.translateIncomingChat)
+
+        let expectedSessionId = UUID()
+        var capturedParticipants: [UUID] = []
+        store.onStartConferenceIm = { ids, _ in
+            capturedParticipants = ids
+            return expectedSessionId
+        }
+        let friendA = UUID()
+        let friendB = UUID()
+        XCTAssertNil(store.startConferenceIm(participantIds: [friendA]))
+        let created = store.startConferenceIm(participantIds: [friendA, friendB])
+        XCTAssertEqual(created, expectedSessionId)
+        XCTAssertEqual(capturedParticipants, [friendA, friendB])
+        XCTAssertEqual(store.conferenceTarget?.id, expectedSessionId)
+        XCTAssertTrue(store.conferenceSessions.contains { $0.id == expectedSessionId })
+    }
 }

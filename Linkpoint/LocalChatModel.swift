@@ -225,19 +225,86 @@ enum LocalChatTriggerParser {
     }
 }
 
+/// Active inventory gesture chat-trigger metadata for step-4 composer expansion.
+struct LocalChatGestureTrigger: Identifiable, Equatable, Sendable {
+    let itemId: UUID
+    let trigger: String
+    let replaceWith: String
+
+    var id: UUID { itemId }
+}
+
+/// Result of step-4 gesture expansion on a chat line.
+struct LocalChatGestureExpansionResult: Equatable, Sendable {
+    let text: String
+    let matchedGestureItemId: UUID?
+}
+
+/// Pure step-4 gesture expander matching active gesture triggers case-insensitively
+/// on exact line matches or leading trigger tokens followed by whitespace.
+enum LocalChatGestureExpander {
+    static func expand(
+        text: String,
+        triggers: [LocalChatGestureTrigger]
+    ) -> LocalChatGestureExpansionResult {
+        guard !text.isEmpty, !triggers.isEmpty else {
+            return LocalChatGestureExpansionResult(text: text, matchedGestureItemId: nil)
+        }
+        let sorted = triggers
+            .map {
+                LocalChatGestureTrigger(
+                    itemId: $0.itemId,
+                    trigger: $0.trigger.trimmingCharacters(in: .whitespacesAndNewlines),
+                    replaceWith: $0.replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+            }
+            .filter { !$0.trigger.isEmpty }
+            .sorted { $0.trigger.count > $1.trigger.count }
+
+        let loweredText = text.lowercased()
+        for entry in sorted {
+            let loweredTrigger = entry.trigger.lowercased()
+            if loweredText == loweredTrigger {
+                let expanded = entry.replaceWith.isEmpty ? text : entry.replaceWith
+                return LocalChatGestureExpansionResult(text: expanded, matchedGestureItemId: entry.itemId)
+            }
+            if loweredText.hasPrefix(loweredTrigger) {
+                let boundaryIndex = text.index(text.startIndex, offsetBy: entry.trigger.count)
+                if boundaryIndex < text.endIndex, text[boundaryIndex].isWhitespace {
+                    let remainder = text[boundaryIndex...]
+                    let expanded = entry.replaceWith.isEmpty ? text : entry.replaceWith + String(remainder)
+                    return LocalChatGestureExpansionResult(text: expanded, matchedGestureItemId: entry.itemId)
+                }
+            }
+        }
+        return LocalChatGestureExpansionResult(text: text, matchedGestureItemId: nil)
+    }
+}
+
 /// Pure, framework-independent classification of a local chat composer line,
 /// enforcing strict pipeline order:
 /// 1. Trim
 /// 2. `/lua` macro prefix (always first, independent of channel/range)
 /// 3. Chat-type & channel triggers (`/me`, `/whisper`, `/shout`, `/<channel>`)
-/// 4. Gesture expansion (reserved)
-/// 5. `CmdLine` word match (ONLY on channel 0 when no trigger matched)
-/// 6. Ordinary chat with resolved text, `chatType`, and `channel`
+/// 4. Gesture expansion (replaces matched trigger text before step 5 `CmdLine`)
+/// 5. `CmdLine` word match (ONLY on channel 0 when no step-3 trigger matched)
+/// 6. Ordinary chat with resolved text, `chatType`, `channel`, and optional gesture ID
 enum LocalChatPipelineRoute<Command: Equatable>: Equatable {
     case empty
     case macro
-    case cmdLineCandidate(command: Command, text: String, chatType: Int, channel: Int)
-    case chat(text: String, chatType: Int, channel: Int)
+    case cmdLineCandidate(
+        command: Command,
+        text: String,
+        chatType: Int,
+        channel: Int,
+        matchedGestureItemId: UUID? = nil
+    )
+    case chat(
+        text: String,
+        chatType: Int,
+        channel: Int,
+        matchedGestureItemId: UUID? = nil
+    )
 }
 
 enum LocalChatPipeline {
@@ -247,6 +314,7 @@ enum LocalChatPipeline {
         speechRange: LocalChatSpeechRange = .say,
         channel: Int = 0,
         cmdLineEnabled: Bool,
+        gestureTriggers: [LocalChatGestureTrigger] = [],
         lookupCommand: (String) -> Command?
     ) -> LocalChatPipelineRoute<Command> {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -263,26 +331,43 @@ enum LocalChatPipeline {
         case .empty:
             return .empty
         case .triggered(let resolvedText, let chatType, let resolvedChannel):
-            return .chat(text: resolvedText, chatType: chatType, channel: resolvedChannel)
+            // Step 4: Gesture expansion after chat-type/channel triggers.
+            let expanded = LocalChatGestureExpander.expand(text: resolvedText, triggers: gestureTriggers)
+            return .chat(
+                text: expanded.text,
+                chatType: chatType,
+                channel: resolvedChannel,
+                matchedGestureItemId: expanded.matchedGestureItemId
+            )
         case .passthrough(let resolvedText, let chatType, let resolvedChannel):
+            // Step 4: Gesture expansion before step 5 CmdLine matching.
+            let expanded = LocalChatGestureExpander.expand(text: resolvedText, triggers: gestureTriggers)
+            let candidateText = expanded.text
+
             // Step 5: CmdLine word matching runs ONLY on channel 0.
             if cmdLineEnabled && resolvedChannel == 0 {
                 let firstWord: String
-                if let ws = resolvedText.firstIndex(where: { $0.isWhitespace }) {
-                    firstWord = String(resolvedText[..<ws])
+                if let ws = candidateText.firstIndex(where: { $0.isWhitespace }) {
+                    firstWord = String(candidateText[..<ws])
                 } else {
-                    firstWord = resolvedText
+                    firstWord = candidateText
                 }
                 if let command = lookupCommand(firstWord) {
                     return .cmdLineCandidate(
                         command: command,
-                        text: resolvedText,
+                        text: candidateText,
                         chatType: chatType,
-                        channel: resolvedChannel
+                        channel: resolvedChannel,
+                        matchedGestureItemId: expanded.matchedGestureItemId
                     )
                 }
             }
-            return .chat(text: resolvedText, chatType: chatType, channel: resolvedChannel)
+            return .chat(
+                text: candidateText,
+                chatType: chatType,
+                channel: resolvedChannel,
+                matchedGestureItemId: expanded.matchedGestureItemId
+            )
         }
     }
 }
