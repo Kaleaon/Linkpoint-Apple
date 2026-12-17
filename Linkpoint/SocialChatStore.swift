@@ -40,6 +40,12 @@ final class SocialChatStore {
     private(set) var groupMemberships: [GroupMembership] = []
     private(set) var groupChatSessions: [GroupChatSessionRow] = []
     private(set) var groupNotices: [GroupNoticeRow] = []
+    private(set) var groupNoticeSummariesByGroup: [UUID: [GroupNoticeSummaryRow]] = [:]
+    private(set) var loadingNoticeListGroupIds: Set<UUID> = []
+    private(set) var loadingNoticeDetailIds: Set<UUID> = []
+    private(set) var sendingNoticeGroupIds: Set<UUID> = []
+    private(set) var noticeStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
+    private(set) var globalNoticeStatus: GroupNoticeStatusFeedback?
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
@@ -123,6 +129,7 @@ final class SocialChatStore {
     @ObservationIgnored private var notificationNextId: Int64 = 1
     @ObservationIgnored private var recordedOfferNotificationIds: Set<String> = []
     @ObservationIgnored private var recordedDialogNotificationIds: Set<String> = []
+    @ObservationIgnored private var answeredNoticeAttachments: [UUID: GroupNoticeAttachmentState] = [:]
     @ObservationIgnored private var signedInAgentId: UUID?
     @ObservationIgnored private var signedInDisplayName: String?
 
@@ -186,6 +193,9 @@ final class SocialChatStore {
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
     @ObservationIgnored var onSendGroupChat: ((UUID, String) -> Bool)?
     @ObservationIgnored var onLeaveGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onRequestGroupNotices: ((UUID) -> Bool)?
+    @ObservationIgnored var onRequestGroupNotice: ((UUID) -> Bool)?
+    @ObservationIgnored var onSendGroupNotice: ((UUID, String, String, UUID?) -> Bool)?
     @ObservationIgnored var onAnswerGroupNoticeAttachment: ((GroupNoticeRow, Bool) -> Void)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
@@ -303,11 +313,39 @@ final class SocialChatStore {
     }
 
     func applyGroupNotices(_ rows: [GroupNoticeRow]) {
-        groupNotices = rows
-        for notice in rows where resolvedGroupNames[notice.groupId] == nil {
-            if let clean = GroupInviteNameResolver.sanitizedGroupName(notice.groupName) {
+        let updatedRows = rows.map { row -> GroupNoticeRow in
+            guard let localState = answeredNoticeAttachments[row.id] else {
+                return row
+            }
+            var copy = row
+            copy.attachmentState = localState
+            return copy
+        }
+        groupNotices = updatedRows
+        for notice in updatedRows {
+            loadingNoticeDetailIds.remove(notice.id)
+            if resolvedGroupNames[notice.groupId] == nil,
+               let clean = GroupInviteNameResolver.sanitizedGroupName(notice.groupName) {
                 resolvedGroupNames[notice.groupId] = clean
             }
+        }
+    }
+
+    func applyGroupNoticeSummaries(_ summariesByGroup: [UUID: [GroupNoticeSummaryRow]]) {
+        groupNoticeSummariesByGroup = summariesByGroup
+        for (groupId, summaries) in summariesByGroup {
+            loadingNoticeListGroupIds.remove(groupId)
+            if noticeStatusByGroup[groupId]?.isError == true {
+                noticeStatusByGroup[groupId] = nil
+            }
+            for summary in summaries where resolvedGroupNames[groupId] == nil {
+                if let clean = GroupInviteNameResolver.sanitizedGroupName(summary.groupName) {
+                    resolvedGroupNames[groupId] = clean
+                }
+            }
+        }
+        if globalNoticeStatus?.isError == true {
+            globalNoticeStatus = nil
         }
     }
 
@@ -499,14 +537,191 @@ final class SocialChatStore {
 
     // MARK: - Group Chat / Offers / Snooze Verbs
 
-    /// No-op compatibility hook: groups, notices, invites, offers, and chat
-    /// update reactively via `FlowBridge`.
-    func refreshGroupChat() {}
+    /// Requests recent historical group notice summaries for every member group.
+    func refreshGroupChat() {
+        guard hasActiveSession else {
+            globalNoticeStatus = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to refresh group notices.",
+                isError: true
+            )
+            return
+        }
+        let groupIds = groupMemberships.map(\.id)
+        guard !groupIds.isEmpty else {
+            globalNoticeStatus = nil
+            return
+        }
+        var anyDispatched = false
+        for groupId in groupIds where refreshGroupNotices(groupId: groupId) {
+            anyDispatched = true
+        }
+        if anyDispatched {
+            globalNoticeStatus = nil
+        } else {
+            globalNoticeStatus = GroupNoticeStatusFeedback(
+                message: "Unable to refresh group notices right now.",
+                isError: true
+            )
+        }
+    }
+
+    /// Requests recent historical notice summaries for a single group.
+    @discardableResult
+    func refreshGroupNotices(groupId: UUID) -> Bool {
+        guard hasActiveSession else {
+            loadingNoticeListGroupIds.remove(groupId)
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to refresh group notices.",
+                isError: true
+            )
+            return false
+        }
+        loadingNoticeListGroupIds.insert(groupId)
+        noticeStatusByGroup[groupId] = nil
+        let dispatched = onRequestGroupNotices?(groupId) ?? false
+        if !dispatched {
+            loadingNoticeListGroupIds.remove(groupId)
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Could not request group notices. Check your connection and try again.",
+                isError: true
+            )
+        }
+        return dispatched
+    }
+
+    /// Fetches the full body and attachment metadata for a historical notice summary.
+    @discardableResult
+    func requestGroupNoticeDetail(noticeId: UUID, groupId: UUID? = nil) -> Bool {
+        if groupNotices.contains(where: { $0.id == noticeId }) {
+            loadingNoticeDetailIds.remove(noticeId)
+            return true
+        }
+        guard hasActiveSession else {
+            loadingNoticeDetailIds.remove(noticeId)
+            let feedback = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to open this notice.",
+                isError: true
+            )
+            if let groupId {
+                noticeStatusByGroup[groupId] = feedback
+            } else {
+                globalNoticeStatus = feedback
+            }
+            return false
+        }
+        loadingNoticeDetailIds.insert(noticeId)
+        if let groupId {
+            noticeStatusByGroup[groupId] = nil
+        } else {
+            globalNoticeStatus = nil
+        }
+        let dispatched = onRequestGroupNotice?(noticeId) ?? false
+        if !dispatched {
+            loadingNoticeDetailIds.remove(noticeId)
+            let feedback = GroupNoticeStatusFeedback(
+                message: "Could not load notice details. Try again.",
+                isError: true
+            )
+            if let groupId {
+                noticeStatusByGroup[groupId] = feedback
+            } else {
+                globalNoticeStatus = feedback
+            }
+        }
+        return dispatched
+    }
+
+    /// True when the resident's group membership grants `GP_NOTICES_SEND` (`1 << 42`).
+    func canSendGroupNotice(groupId: UUID) -> Bool {
+        groupMemberships.first(where: { $0.id == groupId })?.canSendNotices ?? false
+    }
+
+    /// Member groups where the resident holds `GP_NOTICES_SEND` permission.
+    var authorizedNoticeGroups: [GroupMembership] {
+        groupMemberships.filter(\.canSendNotices)
+    }
+
+    /// Returns merged chronological notices (newest first), deduplicated by notice UUID.
+    func mergedNotices(for groupId: UUID? = nil) -> [GroupNoticeListItem] {
+        var names = resolvedGroupNames
+        for membership in groupMemberships where !membership.name.isEmpty {
+            names[membership.id] = membership.name
+        }
+        return mergeGroupNoticeItems(
+            summariesByGroup: groupNoticeSummariesByGroup,
+            fullNotices: groupNotices,
+            groupId: groupId,
+            groupNames: names
+        )
+    }
+
+    /// Validates permissions and fields, dispatches `sendGroupNotice` via `linkpoint-base`,
+    /// and triggers a notice list refresh for the group upon success.
+    @discardableResult
+    func sendGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachmentItemId: UUID? = nil
+    ) -> GroupNoticeSendResult {
+        guard canSendGroupNotice(groupId: groupId) else {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "You do not have permission to send notices to this group.",
+                isError: true
+            )
+            return .unauthorized
+        }
+        let validation = GroupNoticeComposerValidator.validate(subject: subject, body: body)
+        if let error = validation.error {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: error.message,
+                isError: true
+            )
+            return .validationFailed(error)
+        }
+        guard hasActiveSession else {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Not connected. Reconnect to send a group notice.",
+                isError: true
+            )
+            return .disconnected
+        }
+        sendingNoticeGroupIds.insert(groupId)
+        let dispatched = onSendGroupNotice?(
+            groupId,
+            validation.trimmedSubject,
+            body.trimmingCharacters(in: .whitespacesAndNewlines),
+            attachmentItemId
+        ) ?? false
+        sendingNoticeGroupIds.remove(groupId)
+        guard dispatched else {
+            noticeStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+                message: "Could not send group notice. Check your connection and try again.",
+                isError: true
+            )
+            return .disconnected
+        }
+        let sentFeedback = GroupNoticeStatusFeedback(
+            message: "Group notice sent.",
+            isError: false
+        )
+        _ = refreshGroupNotices(groupId: groupId)
+        noticeStatusByGroup[groupId] = sentFeedback
+        globalNoticeStatus = sentFeedback
+        return .sent
+    }
 
     func clearGroupChat() {
         groupMemberships = []
         groupChatSessions = []
         groupNotices = []
+        groupNoticeSummariesByGroup = [:]
+        loadingNoticeListGroupIds = []
+        loadingNoticeDetailIds = []
+        sendingNoticeGroupIds = []
+        noticeStatusByGroup = [:]
+        globalNoticeStatus = nil
+        answeredNoticeAttachments = [:]
         groupChatInvites = []
         pendingOffers = []
         pendingPaidOfferConfirmation = nil
@@ -562,6 +777,13 @@ final class SocialChatStore {
     }
 
     func answerGroupNoticeAttachment(notice: GroupNoticeRow, accept: Bool) {
+        let nextState: GroupNoticeAttachmentState = accept ? .accepted : .declined
+        answeredNoticeAttachments[notice.id] = nextState
+        if let index = groupNotices.firstIndex(where: { $0.id == notice.id }) {
+            var updated = groupNotices
+            updated[index].attachmentState = nextState
+            groupNotices = updated
+        }
         onAnswerGroupNoticeAttachment?(notice, accept)
     }
 

@@ -1633,6 +1633,8 @@ extension LocalizedStrings.Shell {
 
     public enum Groups {
         public static let addEventIcs = L10nKey(rawValue: "shell.groups.add_event_ics")
+        public static let chooseAttachment = L10nKey(rawValue: "shell.groups.choose_attachment")
+        public static let clearAttachment = L10nKey(rawValue: "shell.groups.clear_attachment")
         public static let confirmPayFee = L10nKey(rawValue: "shell.groups.confirm_pay_fee")
         public static let declined = L10nKey(rawValue: "shell.groups.declined")
         public static let exportIcs = L10nKey(rawValue: "shell.groups.export_ics")
@@ -1641,7 +1643,17 @@ extension LocalizedStrings.Shell {
         public static let join = L10nKey(rawValue: "shell.groups.join")
         public static let leave = L10nKey(rawValue: "shell.groups.leave")
         public static let live = L10nKey(rawValue: "shell.groups.live")
+        public static let loadingNoticeDetail = L10nKey(rawValue: "shell.groups.loading_notice_detail")
+        public static let loadingNotices = L10nKey(rawValue: "shell.groups.loading_notices")
+        public static let newNotice = L10nKey(rawValue: "shell.groups.new_notice")
         public static let noGroupsYetJoinA = L10nKey(rawValue: "shell.groups.no_groups_yet_join_a")
+        public static let noTransferableItems = L10nKey(rawValue: "shell.groups.no_transferable_items")
+        public static let noticeAttachment = L10nKey(rawValue: "shell.groups.notice_attachment")
+        public static let noticeAttachmentPickerTitle = L10nKey(rawValue: "shell.groups.notice_attachment_picker_title")
+        public static let noticeGroupPicker = L10nKey(rawValue: "shell.groups.notice_group_picker")
+        public static let noticeMessage = L10nKey(rawValue: "shell.groups.notice_message")
+        public static let noticeSubject = L10nKey(rawValue: "shell.groups.notice_subject")
+        public static let noticesReadOnlyHint = L10nKey(rawValue: "shell.groups.notices_read_only_hint")
         public static let paidInviteBalanceAfterLabel = L10nKey(rawValue: "shell.groups.paid_invite_balance_after_label")
         public static let paidInviteCurrentBalanceLabel = L10nKey(rawValue: "shell.groups.paid_invite_current_balance_label")
         public static let paidInviteFeeLabel = L10nKey(rawValue: "shell.groups.paid_invite_fee_label")
@@ -1650,14 +1662,18 @@ extension LocalizedStrings.Shell {
         public static let paidInviteInviterLabel = L10nKey(rawValue: "shell.groups.paid_invite_inviter_label")
         public static let paidInviteMessageLabel = L10nKey(rawValue: "shell.groups.paid_invite_message_label")
         public static let paidInviteTitle = L10nKey(rawValue: "shell.groups.paid_invite_title")
+        public static let refreshNotices = L10nKey(rawValue: "shell.groups.refresh_notices")
         public static let saveAttachment = L10nKey(rawValue: "shell.groups.save_attachment")
         public static let savedToInventory = L10nKey(rawValue: "shell.groups.saved_to_inventory")
+        public static let sendNotice = L10nKey(rawValue: "shell.groups.send_notice")
+        public static let sendingNotice = L10nKey(rawValue: "shell.groups.sending_notice")
         public static let sessionInvitations = L10nKey(rawValue: "shell.groups.session_invitations")
         public static let snoozeFor1Hour = L10nKey(rawValue: "shell.groups.snooze_for_1_hour")
         public static let snoozeFor8Hours = L10nKey(rawValue: "shell.groups.snooze_for_8_hours")
         public static let snoozeUntilITurnIt = L10nKey(rawValue: "shell.groups.snooze_until_i_turn_it")
+        public static let tapToLoadNotice = L10nKey(rawValue: "shell.groups.tap_to_load_notice")
         public static let turnSnoozeOff = L10nKey(rawValue: "shell.groups.turn_snooze_off")
-        public static let allKeys: [L10nKey] = [addEventIcs, confirmPayFee, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, noGroupsYetJoinA, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, saveAttachment, savedToInventory, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
+        public static let allKeys: [L10nKey] = [addEventIcs, chooseAttachment, clearAttachment, confirmPayFee, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, loadingNoticeDetail, loadingNotices, newNotice, noGroupsYetJoinA, noTransferableItems, noticeAttachment, noticeAttachmentPickerTitle, noticeGroupPicker, noticeMessage, noticeSubject, noticesReadOnlyHint, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, refreshNotices, saveAttachment, savedToInventory, sendNotice, sendingNotice, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, tapToLoadNotice, turnSnoozeOff]
     }
 
     public enum Help {

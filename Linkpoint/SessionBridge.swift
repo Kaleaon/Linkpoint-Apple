@@ -2427,6 +2427,53 @@ final class SessionBridge {
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
             session.leaveGroupChat(groupId: id)
         }
+        socialChatStore.onRequestGroupNotices = { [weak self] groupId in
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session,
+                  let id = Uuid.companion.parse(text: groupId.uuidString)
+            else {
+                return false
+            }
+            session.requestGroupNotices(groupId: id)
+            return true
+        }
+        socialChatStore.onRequestGroupNotice = { [weak self] noticeId in
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session,
+                  let id = Uuid.companion.parse(text: noticeId.uuidString)
+            else {
+                return false
+            }
+            session.requestGroupNotice(noticeId: id)
+            return true
+        }
+        socialChatStore.onSendGroupNotice = { [weak self] groupId, subject, body, attachmentItemId in
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session,
+                  let groupUuid = Uuid.companion.parse(text: groupId.uuidString)
+            else {
+                return false
+            }
+            let attachmentUuid: linkpoint_base.Uuid?
+            if let attachmentItemId {
+                guard let parsed = Uuid.companion.parse(text: attachmentItemId.uuidString) else {
+                    return false
+                }
+                attachmentUuid = parsed
+            } else {
+                attachmentUuid = nil
+            }
+            session.sendGroupNotice(
+                groupId: groupUuid,
+                subject: subject,
+                body: body,
+                attachmentItemId: attachmentUuid
+            )
+            return true
+        }
         socialChatStore.onAnswerGroupNoticeAttachment = { [weak self] notice, accept in
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
             session.respondToGroupNoticeAttachment(notice: base, accept: accept)
@@ -6394,6 +6441,36 @@ final class SessionBridge {
             }
             self?.latestCoreNoticesById = map
             socialChatStore?.applyGroupNotices(rows)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.groupStore.noticeLists,
+            as: [linkpoint_base.Uuid: [linkpoint_base.GroupNoticeSummary]].self,
+            in: flowSubscriptions
+        ) { [weak socialChatStore] noticeLists in
+            let membershipNames = Dictionary(
+                uniqueKeysWithValues: (socialChatStore?.groupMemberships ?? []).map { ($0.id, $0.name) }
+            )
+            let rawMap: [linkpoint_base.Uuid: [linkpoint_base.GroupNoticeSummary]] = noticeLists ?? [:]
+            var mapped: [UUID: [GroupNoticeSummaryRow]] = [:]
+            for (rawGroupId, summaries) in rawMap {
+                guard let groupId = UUID(uuidString: "\(rawGroupId)") else { continue }
+                let groupName = membershipNames[groupId] ?? "—"
+                mapped[groupId] = summaries.compactMap { summary -> GroupNoticeSummaryRow? in
+                    guard let noticeId = UUID(uuidString: "\(summary.id)") else { return nil }
+                    return GroupNoticeSummaryRow(
+                        id: noticeId,
+                        groupId: groupId,
+                        groupName: groupName,
+                        fromName: summary.fromName,
+                        subject: summary.subject,
+                        timestampMs: summary.timestampSec * 1000,
+                        hasAttachment: summary.hasAttachment,
+                        attachmentAssetType: summary.hasAttachment ? Int(summary.assetType) : nil
+                    )
+                }
+            }
+            socialChatStore?.applyGroupNoticeSummaries(mapped)
         }
 
         FlowBridge.collectStateFlow(
