@@ -149,7 +149,6 @@ let package = Package(
                 "OutfitsView.swift",
                 "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelAudioPlayerController.swift",
-                "ParcelAudioStreamCoordinator.swift",
                 "ParcelInfoView.swift",
                 "PlacesDrawerView.swift",
                 "ResidentProfileSheet.swift",
