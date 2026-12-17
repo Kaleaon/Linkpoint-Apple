@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 52,
+  "max_deferred_files": 51,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -126,11 +126,6 @@
       "owner_wave": "wave-3-automation",
       "reason_category": "ffi_blocked",
       "dependency": "Optional MCP automation bridge lifecycle host"
-    },
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
     },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",

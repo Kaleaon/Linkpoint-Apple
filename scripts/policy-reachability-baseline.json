@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 46,
+  "max_unwired_policies": 45,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -133,12 +133,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "Optional MCP automation bridge lifecycle host"
-    },
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "session bridge/commerce store fetch parsed notecard block, editor carries item-bound EditContext + preserved notice, save resolves supplied/load-existing fail-closed before UpdateNotecardAgentInventory upload (cycle 593)"
     },
     "Linkpoint/ParentFramePolicy.swift": {
       "owner_wave": "wave-3-rendering",
