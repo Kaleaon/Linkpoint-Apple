@@ -167,10 +167,15 @@ enum CommerceConfirmationPolicy {
 /// Before that step the sheet keeps its ordinary swipe
 /// and no warning border; explicit controls stay the
 /// caller's, gated by `CommerceConfirmationPolicy.dismissal`.
+/// Escape (hardware keyboard) dismisses through the sheet's
+/// own dismiss action only while the policy allows it, so
+/// a purchase in flight can never be escaped out of.
 struct CommerceConfirmationModifier: ViewModifier {
     let canDismiss: Bool
     let submitting: Bool
     let isConfirmation: Bool
+
+    @Environment(\.dismiss) private var dismiss
 
     func body(content: Content) -> some View {
         let dismissal = CommerceConfirmationPolicy.dismissal(
@@ -190,12 +195,24 @@ struct CommerceConfirmationModifier: ViewModifier {
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
             }
+            .background {
+                Button("") {
+                    dismiss()
+                }
+                .keyboardShortcut(.escape, modifiers: [])
+                .disabled(!dismissal.allowsEscapeDismiss)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
     }
 }
 
 extension View {
     /// Applies the commerce-confirmation contract:
-    /// no swipe/backdrop dismissal, warning top border.
+    /// no swipe/backdrop dismissal, warning top border,
+    /// Escape dismissal only while the policy allows it.
     /// Gate explicit Cancel/Close controls with
     /// `CommerceConfirmationPolicy.dismissal(...)`.
     func linkpointCommerceConfirmation(

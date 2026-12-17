@@ -555,8 +555,7 @@ private struct ImThreadDetailView: View {
         if let blockedReason = CockpitDragDropPolicy
             .confirmShareBlockedReason(
                 restrictions: liveRestrictions
-            )
-        {
+            ) {
             shareError = blockedReason
             return
         }

@@ -189,8 +189,7 @@ final class CockpitDragDropPolicyTests: XCTestCase {
         XCTAssertNil(
             CockpitDragDropPolicy
                 .confirmShareBlockedReason(
-                    restrictions:
-                        CockpitDragDropPolicy.Restrictions()
+                    restrictions: CockpitDragDropPolicy.Restrictions()
                 )
         )
         // Other verbs' restrictions never block a

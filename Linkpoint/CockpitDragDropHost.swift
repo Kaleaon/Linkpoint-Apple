@@ -102,7 +102,7 @@
                 }
             }
 
-        /// Pencil hover reticle host (session 1441,
+            /// Pencil hover reticle host (session 1441,
             /// G-702-1): iOS-only modifier behind the
             /// unconditional `cockpitPencilHoverHost()`.
             func cockpitPencilHoverReticleHost() -> some View {
