@@ -449,7 +449,15 @@ final class InventoryCapabilityUploadTests: XCTestCase {
             description: "",
             assetId: UUID()
         )
-        try await store.saveNotecardText(item: item, body: "Line 1\r\nCafé ✨")
+        let plainContext = NotecardEmbeddedItemsPolicy.EditContext(
+            itemId: itemId.uuidString,
+            parsed: NotecardParser.ParsedNotecard(bodyText: "")
+        )
+        try await store.saveNotecardText(
+            item: item,
+            body: "Line 1\r\nCafé ✨",
+            editContext: plainContext
+        )
 
         XCTAssertEqual(transport.requests.count, 2)
         XCTAssertEqual(transport.requests[0].url, "https://sim.secondlife.com/cap/update-notecard")
@@ -457,8 +465,81 @@ final class InventoryCapabilityUploadTests: XCTestCase {
         XCTAssertTrue(step1Xml.contains("<key>item_id</key><uuid>\(itemId.uuidString.lowercased())</uuid>"))
 
         XCTAssertEqual(transport.requests[1].url, "https://sim.secondlife.com/cap/notecard-uploader")
-        XCTAssertEqual(transport.requests[1].body, NotecardEncoder.encodeLindenTextV2("Line 1\r\nCafé ✨"))
+        XCTAssertEqual(
+            transport.requests[1].body,
+            Data(NotecardParser.encodeLindenNotecard("Line 1\r\nCafé ✨"))
+        )
         XCTAssertEqual(refreshedFolder, parentId)
+    }
+
+    @MainActor
+    func testUpdateNotecardAgentInventoryPreservesEmbeddedItemsBlockVerbatim() async throws {
+        let itemId = UUID(uuidString: "aaaaaaaa-1111-4222-8333-444444444444")!
+        let parentId = UUID(uuidString: "bbbbbbbb-1111-4222-8333-444444444444")!
+        let newAssetId = UUID(uuidString: "cccccccc-1111-4222-8333-444444444444")!
+        let block = Array((
+            "LLEmbeddedItems version 1\n{\ncount 1\n{\n"
+                + "ext char index 0\ninv_item\t0\n\t{\n"
+                + "\tname\tHome Landmark|\n\t}\n}\n}"
+        ).utf8)
+
+        let transport = MockCapabilityHTTPTransport { _, callIndex in
+            if callIndex == 0 {
+                let step1 = """
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>https://sim.secondlife.com/cap/notecard-uploader</string>
+                </map></llsd>
+                """
+                return (Data(step1.utf8), 200)
+            }
+            let step2 = """
+            <llsd><map>
+                <key>state</key><string>complete</string>
+                <key>new_asset</key><uuid>\(newAssetId.uuidString.lowercased())</uuid>
+            </map></llsd>
+            """
+            return (Data(step2.utf8), 200)
+        }
+
+        let store = CommerceInventoryStore(uploadTransport: transport)
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        store.applyCapabilities([
+            "UpdateNotecardAgentInventory": "https://sim.secondlife.com/cap/update-notecard",
+        ])
+
+        let item = InventoryItemInfo(
+            id: itemId,
+            parentId: parentId,
+            name: "Landmarks",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let originalWire = NotecardParser.encodeLindenNotecard(
+            "Old body",
+            embeddedItemsBlock: block
+        )
+        let editContext = NotecardEmbeddedItemsPolicy.EditContext(
+            itemId: itemId.uuidString,
+            parsed: NotecardParser.parse(originalWire)
+        )
+
+        try await store.saveNotecardText(
+            item: item,
+            body: "Updated body",
+            editContext: editContext
+        )
+
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(
+            transport.requests[1].body,
+            Data(NotecardParser.encodeLindenNotecard("Updated body", embeddedItemsBlock: block))
+        )
+        let reparsed = NotecardParser.parse(Array(transport.requests[1].body))
+        XCTAssertEqual(reparsed.bodyText, "Updated body")
+        XCTAssertEqual(reparsed.embeddedItemsBlock, block)
+        XCTAssertEqual(reparsed.embeddedItemCount, 1)
     }
 
     @MainActor

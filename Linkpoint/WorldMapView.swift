@@ -1058,6 +1058,14 @@ struct MapTeleportHistorySectionView: View {
             Section(L10n.Shell.WorldMap.visitedLocations.key) {
                 if !historyEntries.isEmpty {
                     ForEach(Array(historyEntries.enumerated()), id: \.offset) { _, entry in
+                        // One health verdict per row, shared by
+                        // the visual badge and the VoiceOver
+                        // label so they can never disagree
+                        // (mirror cycle 713 exactly-once).
+                        let health = teleportStore.regionHealth(
+                            forRegionHandle: entry.regionHandle,
+                            regionName: entry.regionName
+                        )
                         Button {
                             if entry.regionHandle != 0 {
                                 navigation.teleport(to: .regionHandle(
@@ -1090,23 +1098,28 @@ struct MapTeleportHistorySectionView: View {
                                 }
                                 Spacer()
                                 TeleportRegionHealthBadge(
-                                    health: teleportStore.regionHealth(
-                                        forRegion: entry.regionName
-                                    )
+                                    health: health
                                 )
                                 .accessibilityHidden(true)
                             }
                             .frame(minHeight: 44)
                         }
                         .accessibilityLabel(
-                            L10n.Shell.WorldMap.teleportToRegionCoordsA11y.formatted(
-                                in: locale,
-                                values: [
-                                    "region": entry.regionName,
-                                    "x": "\(Int(entry.x))",
-                                    "y": "\(Int(entry.y))",
-                                    "z": "\(Int(entry.z))",
-                                ]
+                            health.historyRowAccessibilityLabel(
+                                base: L10n.Shell.WorldMap
+                                    .teleportToRegionCoordsA11y
+                                    .formatted(
+                                        in: locale,
+                                        values: [
+                                            "region": entry.regionName,
+                                            "x": "\(Int(entry.x))",
+                                            "y": "\(Int(entry.y))",
+                                            "z": "\(Int(entry.z))",
+                                        ]
+                                    ),
+                                healthLabel: L10nKey(
+                                    rawValue: health.badgeLabelKey
+                                ).localized(in: locale)
                             )
                         )
                     }
