@@ -14,8 +14,8 @@ sh scripts/install-hooks.sh
 
 This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scripts/*.sh` executable. Because files landed via the GitHub API can lose their `+x` bit (see `.github/workflows/appetize.yml`), always invoke helper scripts with `sh scripts/...` or re-run `sh scripts/install-hooks.sh`.
 
-- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs shebang-aware shell syntax checks (`bash -n` for bash scripts, `sh -n` for POSIX scripts) on staged `*.sh` and `.githooks/*` files, runs `python3 scripts/check-theme-typography.py` whenever `Linkpoint/*.swift` or `scripts/check-theme-typography.py` is staged, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
-- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, `python3 scripts/check-theme-typography.py`, `python3 scripts/check-pbxproj-manifest.py`, `swift build`, and `swift test`).
+- **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs shebang-aware shell syntax checks (`bash -n` for bash scripts, `sh -n` for POSIX scripts) on staged `*.sh` and `.githooks/*` files, runs `python3 scripts/check-theme-typography.py` whenever `Linkpoint/*.swift` or `scripts/check-theme-typography.py` is staged, runs `python3 tools/ci/check_source_scraping_tests.py` whenever `*.swift` or `tools/ci/*` files are staged, and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
+- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, `python3 scripts/check-theme-typography.py`, `python3 scripts/check-pbxproj-manifest.py`, `python3 scripts/check-reachability.py`, `python3 scripts/check-policy-reachability.py`, `python3 tools/ci/check_source_scraping_tests.py`, `swift build`, and `swift test`).
 
 ### Pre-commit Framework Hooks (SwiftFormat & SwiftLint)
 
@@ -69,11 +69,14 @@ shellcheck -S warning scripts/*.sh
 
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
 actionlint -shellcheck shellcheck
+
+# 4. Swift source-scraping test ratchet (fail-closed; also runs with --previous-allowlist on PRs in CI)
+python3 tools/ci/check_source_scraping_tests.py
 ```
 
 ### Cross-platform SwiftPM & guardrail checks (Linux & macOS)
 
-Mirrors `.github/workflows/appetize.yml` (`Verify SwiftUI theme and typography guardrail`, `Verify Xcode project manifest parity`, and `Run SwiftPM unit tests (LinkpointCore)`):
+Mirrors `.github/workflows/appetize.yml` (`Verify SwiftUI theme and typography guardrail`, `Verify Xcode project manifest parity`, `Enforce Swift source-scraping test ratchet`, and `Run SwiftPM unit tests (LinkpointCore)`):
 
 ```sh
 sh scripts/local-ci-check.sh
@@ -84,6 +87,9 @@ Or run the underlying guardrail and SwiftPM commands directly:
 ```sh
 python3 scripts/check-theme-typography.py
 python3 scripts/check-pbxproj-manifest.py
+python3 scripts/check-reachability.py
+python3 scripts/check-policy-reachability.py
+python3 tools/ci/check_source_scraping_tests.py
 swift build
 swift test
 ```

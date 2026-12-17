@@ -19,6 +19,9 @@
 # Baseline at cycle 603 (parent 14d840cc, 729 .swift files,
 # 62 disk-read candidates analysed at that parent): 19
 # scrapers, all in LinkpointTests, 421 scraping checks, zero
+# in the Linkpoint app target.
+# Reconciled baseline on main when wiring CI enforcement: 28
+# scrapers, all in LinkpointTests, 767 scraping checks, zero
 # in the Linkpoint app target. In-memory seam policies that
 # receive source strings as parameters are not scrapers and
 # never belong here.
@@ -27,19 +30,28 @@
 LinkpointTests/AccessibilityMotionTests.swift 17
 LinkpointTests/AccessibleHeadingAuditTests.swift 41
 LinkpointTests/AccessibleLoadingAuditTests.swift 29
-LinkpointTests/AccessibleTextFieldAuditTests.swift 28
+LinkpointTests/AccessibleTextFieldAuditTests.swift 29
 LinkpointTests/AppContentDispatcherTests.swift 8
-LinkpointTests/AppLocalizationTests.swift 9
+LinkpointTests/AppLocalizationTests.swift 20
 LinkpointTests/BuildManifestIntegrityPolicyTests.swift 6
+LinkpointTests/BuyLindenShortfallPolicyTests.swift 18
 LinkpointTests/DesignPackShellsTests.swift 7
 LinkpointTests/DisplayScaleAuditTests.swift 6
-LinkpointTests/DockedPanelWiringAuditTests.swift 45
-LinkpointTests/LocalizationCatalogPolicyTests.swift 32
+LinkpointTests/DockedPanelWiringAuditTests.swift 120
+LinkpointTests/InWorldSoundEngineTests.swift 25
+LinkpointTests/LocalizationCatalogPolicyTests.swift 38
 LinkpointTests/LoginLocalizationTests.swift 20
 LinkpointTests/MotionAndShadowSharedControlsPolicyTests.swift 40
+LinkpointTests/MultiplatformBuildConfigTests.swift 42
+LinkpointTests/ParcelAudioAndLiveGatewaysTests.swift 31
+LinkpointTests/ParcelAudioAndPhotoToolsTests.swift 31
 LinkpointTests/ParcelAudioPolicyTests.swift 15
+LinkpointTests/SessionModalCoordinatorTests.swift 8
+LinkpointTests/SpatialAudioAndBackgroundSuspendTests.swift 26
 LinkpointTests/ThemedSurfaceTypographyTests.swift 4
 LinkpointTests/TouchTargetPolicyTests.swift 50
 LinkpointTests/UiCopyHygieneTests.swift 11
 LinkpointTests/UiFontScaleTests.swift 8
 LinkpointTests/VoiceMixerAndAudioSettingsTests.swift 45
+LinkpointTests/WorldMapGridSearchTeleportTests.swift 50
+LinkpointTests/WorldToolsAndMuteListTests.swift 22

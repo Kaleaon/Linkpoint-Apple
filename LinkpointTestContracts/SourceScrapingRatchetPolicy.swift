@@ -53,10 +53,10 @@ enum SourceScrapingRatchetPolicy {
     static let checkerPath =
         "tools/ci/check_source_scraping_tests.py"
 
-    /// Baseline pinned at cycle 603 so drift in
-    /// either direction is visible in review.
-    static let baselineScraperFiles = 19
-    static let baselineScrapingChecks = 421
+    /// Reconciled baseline pinned on main so drift
+    /// in either direction is visible in review.
+    static let baselineScraperFiles = 28
+    static let baselineScrapingChecks = 767
     static let baselineAppTargetScrapers = 0
 
     /// Flags the checker must never grow: a

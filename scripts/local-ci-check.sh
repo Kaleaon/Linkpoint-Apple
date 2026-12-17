@@ -5,7 +5,7 @@
 #   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
 #   3. SwiftUI theme and typography guardrail (`python3 scripts/check-theme-typography.py`)
-#   4. Xcode project manifest parity & policy reachability (`python3 scripts/check-pbxproj-manifest.py` / `python3 scripts/check-policy-reachability.py`)
+#   4. Xcode project manifest parity, reachability, and source-scraping ratchet (`python3 scripts/check-pbxproj-manifest.py`, `python3 scripts/check-reachability.py`, `python3 scripts/check-policy-reachability.py`, `python3 tools/ci/check_source_scraping_tests.py`)
 #   5. Focus ring static guardrail (`sh scripts/check-focus-rings.sh`)
 #   6. `swift build` (LinkpointCore)
 #   7. `swift test` (LinkpointTests — mirrors .github/workflows/appetize.yml)
@@ -118,11 +118,12 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 python3 scripts/check-theme-typography.py
 
-echo "== [4/7] Verifying Xcode project manifest parity and Swift/policy reachability"
+echo "== [4/7] Verifying Xcode project manifest parity, reachability, and source-scraping ratchet"
 python3 scripts/check-pbxproj-manifest.py
 python3 scripts/check-reachability.py
 python3 scripts/check-policy-reachability.py
-echo "OK: Xcode project manifest and reachability checks passed."
+python3 tools/ci/check_source_scraping_tests.py
+echo "OK: Xcode project manifest, reachability, and source-scraping ratchet checks passed."
 
 echo "== [5/7] Auditing focus ring usage (scripts/check-focus-rings.sh)"
 sh scripts/check-focus-rings.sh "$REPO_ROOT"
