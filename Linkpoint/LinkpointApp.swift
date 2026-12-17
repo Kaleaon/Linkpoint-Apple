@@ -3133,6 +3133,8 @@ private struct SessionToolSheetDestinationView: View {
             InventoryView()
         case .outfits:
             OutfitsView()
+        case .avatarHealth:
+            AvatarHealthSheetView()
         case .assetUpload:
             AssetUploadView()
         case .presenceSettings:

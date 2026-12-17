@@ -90,6 +90,7 @@ let package = Package(
                 "AssetStreamingView.swift",
                 "AssetUploadViews.swift",
                 "AvAudioSessionCoordinator.swift",
+                "AvatarHealthSheetView.swift",
                 "BackgroundSessionSettingsView.swift",
                 "BuildStudioSheetView.swift",
                 "CalendarEventComposerView.swift",

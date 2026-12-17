@@ -2083,6 +2083,37 @@ final class SessionBridge {
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
         }
+        commerceInventoryStore.onDispatchScriptWireMessage = { [weak self] message in
+            guard let self, let session = self.session,
+                  self.commerceInventoryStore.isConnected,
+                  message.viewerOutbound else {
+                return false
+            }
+            let sessionObj = session as NSObject
+            let candidateSelectors: [String]
+            switch message.lowNumber {
+            case ScriptWireIdPolicy.revokePermissions.lowNumber:
+                candidateSelectors = [
+                    "revokePermissions",
+                    "revokeAllScriptPermissions",
+                ]
+            case ScriptWireIdPolicy.forceScriptControlRelease.lowNumber:
+                candidateSelectors = [
+                    "forceScriptControlRelease",
+                    "releaseScriptControls",
+                ]
+            default:
+                candidateSelectors = []
+            }
+            for selectorName in candidateSelectors {
+                let selector = NSSelectorFromString(selectorName)
+                if sessionObj.responds(to: selector) {
+                    _ = sessionObj.perform(selector)
+                    return true
+                }
+            }
+            return false
+        }
         commerceInventoryStore.onCreateLandmark = { [weak self] name, description in
             guard let self, let session = self.session else { return false }
             let created = session.createLandmark(name: name, description: description)
@@ -2408,6 +2439,11 @@ final class SessionBridge {
                   self.currentSitPauseConnectionState() == .connected else { return }
             session.standUp()
             self.sitPauseHandoverExecutor.standUp()
+            if self.renderingSettingsStore.autoResetSkeletonAfterStandUp {
+                let trackedIds = self.renderingSettingsStore.avatarPoseCoordinator.trackedAvatarIds
+                self.cameraDirectorStore.resetAllSelfPoserOverrides(trackedAvatarIds: trackedIds)
+                self.renderingSettingsStore.resetSelfSkeleton()
+            }
         }
         commerceInventoryStore.onQueueTeleportPrompt = { [weak self] dest in
             self?.teleportStore.queueTeleportPrompt(dest)
