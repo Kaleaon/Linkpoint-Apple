@@ -104,6 +104,7 @@ struct LinkpointApp: App {
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
     @State private var automationCoordinator = AutomationCoordinator()
+    @State private var sharedMediaStore = SharedMediaStore()
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -130,6 +131,7 @@ struct LinkpointApp: App {
                 .environment(clientAoStore)
                 .environment(clientAoAdapter)
                 .environment(automationCoordinator)
+                .environment(sharedMediaStore)
                 // U-63 live switch (D-LANG-4): the root injects
                 // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
                 // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
@@ -265,6 +267,21 @@ struct LinkpointApp: App {
                             navigationCoordinator.resetForDisconnect()
                         }
                     }
+                    .onChange(of: bridge.lifecycleStore.lastGridKey) { _, nextGridKey in
+                        let key = nextGridKey ?? GridWebDataStorePolicy.defaultKey
+                        let actions = sharedMediaStore.gridSwitched(to: key)
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #if canImport(UIKit)
+                    .onReceive(
+                        NotificationCenter.default.publisher(
+                            for: UIApplication.didReceiveMemoryWarningNotification
+                        )
+                    ) { _ in
+                        let actions = sharedMediaStore.handleMemoryWarning()
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #endif
                     .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
                         syncAutomationLocation()
                     }
@@ -295,6 +312,8 @@ struct LinkpointApp: App {
             navigationCoordinator.setForegroundActive(phase == .active)
             if phase == .background {
                 automationCoordinator.updateAppForeground(false)
+                let webActions = sharedMediaStore.handleSceneDidEnterBackground()
+                GridWebStoreWebKitExecutor.execute(webActions)
             } else if phase == .active {
                 automationCoordinator.updateAppForeground(true)
                 _ = bridge.eventReminderStore.pruneExpired()
@@ -1362,6 +1381,8 @@ private struct ReconnectRecoveryBannerView: View {
     @State private var mfaCode = ""
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var biometricUnlockFeedback: BiometricUnlockFeedback?
+    @FocusState private var isPasswordFieldFocused: Bool
     @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var reconnectGridKey: String {
@@ -1490,9 +1511,22 @@ private struct ReconnectRecoveryBannerView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(disconnected.isReconnecting || isUnlockingSavedPassword)
+                        .disabled(
+                            disconnected.isReconnecting
+                                || isUnlockingSavedPassword
+                                || biometricUnlockFeedback?.canRetry == false
+                        )
                         .accessibilityIdentifier("reconnect_biometric_unlock_button")
                         .accessibilityLabel(L10n.Shell.Login.unlockSavedPassword.localized(in: locale))
+                    }
+
+                    if let feedback = biometricUnlockFeedback {
+                        AccessibleStatusBanner(
+                            feedback.messageKey.localized(in: locale),
+                            role: feedback.bannerRole,
+                            font: .footnote
+                        )
+                        .accessibilityIdentifier("reconnect_biometric_unlock_feedback")
                     }
 
                     AccessibleLabeledSecureField(
@@ -1501,9 +1535,16 @@ private struct ReconnectRecoveryBannerView: View {
                         accessibilityIdentifier: "reconnect_password_field",
                         minHeight: minTouchTarget
                     )
+                    .focused($isPasswordFieldFocused)
                     .textContentType(.password)
                     .textFieldStyle(.roundedBorder)
                     .disabled(disconnected.isReconnecting)
+                    .onChange(of: password) { _, _ in
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .manualPasswordEdit
+                        )
+                    }
                 }
 
                 if disconnected.needsMfa {
@@ -1529,6 +1570,10 @@ private struct ReconnectRecoveryBannerView: View {
 
                 HStack(spacing: 12) {
                     Button {
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .loginOrReconnectSubmitted
+                        )
                         let enteredPassword = password.isEmpty ? nil : password
                         let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                         lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
@@ -1579,6 +1624,10 @@ private struct ReconnectRecoveryBannerView: View {
             refreshSavedPasswordAvailability()
         }
         .onChange(of: disconnected.needsPassword) { _, needsPassword in
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                current: biometricUnlockFeedback,
+                event: .accountOrGridChanged
+            )
             if needsPassword {
                 password = ""
                 refreshSavedPasswordAvailability()
@@ -1587,6 +1636,7 @@ private struct ReconnectRecoveryBannerView: View {
         .onDisappear {
             password = ""
             mfaCode = ""
+            biometricUnlockFeedback = nil
         }
     }
 
@@ -1599,6 +1649,10 @@ private struct ReconnectRecoveryBannerView: View {
 
     private func unlockSavedPasswordAndReconnect() {
         guard !isUnlockingSavedPassword else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .unlockStarted
+        )
         isUnlockingSavedPassword = true
         let targetGridKey = reconnectGridKey
         let targetName = reconnectAccountName
@@ -1613,14 +1667,25 @@ private struct ReconnectRecoveryBannerView: View {
                 avatarName: targetName,
                 reason: reason
             )
+            guard reconnectGridKey == targetGridKey,
+                  reconnectAccountName.lowercased() == targetName.lowercased() else {
+                return
+            }
             switch outcome {
             case .unlocked(let unlockedPassword):
+                biometricUnlockFeedback = nil
                 let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                 lifecycleStore.reconnectSession(password: unlockedPassword, mfaToken: enteredMfa)
-            case .notFound:
-                hasSavedPassword = false
-            case .cancelled, .unavailable, .failed:
-                break
+            case .notFound, .cancelled, .unavailable, .failed:
+                if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
+                    biometricUnlockFeedback = feedback
+                    if feedback.shouldClearSavedPasswordAvailability {
+                        hasSavedPassword = false
+                    }
+                    if feedback.shouldFocusPasswordField {
+                        isPasswordFieldFocused = true
+                    }
+                }
             }
         }
     }
