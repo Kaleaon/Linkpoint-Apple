@@ -120,6 +120,68 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
             filter: InventoryFilterState(tab: .inbox)
         )
         XCTAssertEqual(inboxTab.items.map(\.name), ["Gift"])
+        XCTAssertFalse(inboxTab.isGlobalSearch)
+    }
+
+    func testInboxSearchFilteringSubfoldersAndMissingFolderFallback() {
+        let inboxSubfolder = UUID(uuidString: "00000000-0000-0000-0000-000000000006")!
+        let otherInboxSubfolder = UUID(uuidString: "00000000-0000-0000-0000-000000000007")!
+        let outfitBox = InventoryFolderInfo(
+            id: inboxSubfolder, parentId: inbox, name: "Market Outfit Box",
+            typeDefault: -1, version: 1
+        )
+        let chairFolder = InventoryFolderInfo(
+            id: otherInboxSubfolder, parentId: inbox, name: "Chair Pack",
+            typeDefault: -1, version: 1
+        )
+        let giftItem = item("Marketplace Dress", parent: inbox, assetType: 5, created: 40)
+        let lampItem = item("Desk Lamp", parent: inbox, assetType: 6, created: 30)
+        let state = InventorySnapshot(
+            rootId: root,
+            folders: [root: folder(root, "My Inventory", type: 8),
+                      trash: folder(trash, "Trash", type: 14),
+                      inbox: folder(inbox, "Received Items", type: 50),
+                      inboxSubfolder: outfitBox,
+                      otherInboxSubfolder: chairFolder,
+                      userFolder: folder(userFolder, "Stuff")],
+            items: [inbox: [lampItem, giftItem]],
+            loaded: [root, trash, inbox, inboxSubfolder, otherInboxSubfolder, userFolder]
+        )
+
+        XCTAssertEqual(InventoryTabsPolicy.receivedItemsFolderId(state), inbox)
+
+        let allInbox = InventoryTabsPolicy.resolveVisibleEntries(
+            state: state, currentFolderId: root, query: "",
+            filter: InventoryFilterState(tab: .inbox)
+        )
+        XCTAssertFalse(allInbox.isGlobalSearch)
+        XCTAssertEqual(Set(allInbox.folders.map(\.name)), ["Market Outfit Box", "Chair Pack"])
+        XCTAssertEqual(allInbox.items.map(\.name), ["Marketplace Dress", "Desk Lamp"])
+
+        let searchedInbox = InventoryTabsPolicy.resolveVisibleEntries(
+            state: state, currentFolderId: root, query: "market",
+            filter: InventoryFilterState(tab: .inbox)
+        )
+        XCTAssertFalse(searchedInbox.isGlobalSearch)
+        XCTAssertEqual(searchedInbox.folders.map(\.name), ["Market Outfit Box"])
+        XCTAssertEqual(searchedInbox.items.map(\.name), ["Marketplace Dress"])
+
+        let missingInboxSnapshot = InventorySnapshot(
+            rootId: root,
+            folders: [root: folder(root, "My Inventory", type: 8),
+                      trash: folder(trash, "Trash", type: 14),
+                      userFolder: folder(userFolder, "Stuff")],
+            items: [userFolder: [lampItem]],
+            loaded: [root, trash, userFolder]
+        )
+        XCTAssertNil(InventoryTabsPolicy.receivedItemsFolderId(missingInboxSnapshot))
+        let missingEntries = InventoryTabsPolicy.resolveVisibleEntries(
+            state: missingInboxSnapshot, currentFolderId: root, query: "",
+            filter: InventoryFilterState(tab: .inbox)
+        )
+        XCTAssertFalse(missingEntries.isGlobalSearch)
+        XCTAssertTrue(missingEntries.folders.isEmpty)
+        XCTAssertTrue(missingEntries.items.isEmpty)
     }
 
     func testPropertiesUpdateClampsToAllowedMask() {
