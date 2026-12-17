@@ -4,7 +4,10 @@
 // `ViewerNotice` events (session disconnect, circuit/caps errors, chat
 // session/invite errors, group invite errors, camera preset errors,
 // gesture playback errors, and landmark errors) reach a visible,
-// localized, dismissible iOS surface.
+// localized, dismissible iOS surface. Mirror cycle 688 (G-687-1):
+// the stack routes through LocalizedMessagePresentation — a
+// session-ended blocking alert preempts banners and takes
+// VoiceOver alert focus; other notices announce in place.
 
 import SwiftUI
 
@@ -16,7 +19,7 @@ struct ViewerNoticeBannerView: View {
     var body: some View {
         if !lifecycleStore.viewerNotices.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(lifecycleStore.viewerNotices) { notice in
+                ForEach(LocalizedMessageBannerRouting.visibleBannerItems(lifecycleStore.viewerNotices)) { notice in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: notice.isDisconnect
                             ? "wifi.slash"
@@ -50,6 +53,7 @@ struct ViewerNoticeBannerView: View {
                         in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     )
                     .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(notice.localizedPresentation?.voiceOver == .alertFocus ? .isModal : [])
                     .accessibilityIdentifier("viewer_notice_banner_item")
                 }
             }

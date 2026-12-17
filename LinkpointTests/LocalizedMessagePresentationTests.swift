@@ -81,4 +81,22 @@ final class LocalizedMessagePresentationTests: XCTestCase {
         XCTAssertNil(state.alertKey)
         XCTAssertTrue(state.transcriptKeys.isEmpty)
     }
+
+    // Mirror cycle 688 (G-687-1): banner-stack routing binding.
+    func testBannerRoutingAlertPreemptsBanners() {
+        let banner = ViewerNoticeItem(key: "session.circuit.no_answer", message: "b")
+        let offer = ViewerNoticeItem(key: "inventory.offer_received", message: "o")
+        let alert = ViewerNoticeItem(key: "session.disconnected.no_response", message: "a", isDisconnect: true)
+        XCTAssertEqual(LocalizedMessageBannerRouting.visibleBannerItems([banner, offer]), [banner, offer])
+        XCTAssertEqual(LocalizedMessageBannerRouting.visibleBannerItems([banner, alert, offer]), [alert])
+        XCTAssertEqual(LocalizedMessageBannerRouting.visibleBannerItems([]), [])
+    }
+
+    func testNoticeItemPresentationBridge() {
+        let alert = ViewerNoticeItem(key: "session.disconnected.by_simulator", message: "a", isDisconnect: true)
+        XCTAssertEqual(alert.localizedPresentation?.surface, .blockingAlert)
+        XCTAssertEqual(alert.localizedPresentation?.voiceOver, .alertFocus)
+        XCTAssertNil(ViewerNoticeItem(message: "raw").localizedPresentation)
+        XCTAssertNil(ViewerNoticeItem(key: "unknown.key", message: "u").localizedPresentation)
+    }
 }

@@ -141,3 +141,24 @@ struct LocalizedMessagePresentationState: Equatable {
         alertKey = nil
     }
 }
+
+extension ViewerNoticeItem {
+    /// Defined iOS presentation for this notice's catalog key,
+    /// if any (mirror cycle 688, G-687-1 view binding).
+    var localizedPresentation: LocalizedMessagePresentation? {
+        guard let key else { return nil }
+        return LocalizedMessagePresentation.presentation(forKey: key)
+    }
+}
+
+/// Banner routing for the mounted notice stack: a session-ended
+/// blocking alert preempts every banner, so while one is queued
+/// only the alert notices render. Without an alert every notice
+/// keeps its existing banner route — inline-transcript keys stay
+/// visible here until a transcript host adopts them, never lost.
+enum LocalizedMessageBannerRouting {
+    static func visibleBannerItems(_ items: [ViewerNoticeItem]) -> [ViewerNoticeItem] {
+        let alerts = items.filter { $0.localizedPresentation?.surface == .blockingAlert }
+        return alerts.isEmpty ? items : alerts
+    }
+}
