@@ -1860,4 +1860,38 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertTrue(patch.contains("suspend fun searchGroups("))
         XCTAssertTrue(patch.contains("DirGroupsReply"))
     }
+
+    func testTeleportHistoryRecordDecodeAndRecordClampCoordinates() throws {
+        // Persisted out-of-range coordinates must clamp on decode,
+        // not trap displayLabel's Int conversion.
+        let json = "{\"id\":\"00000000-0000-0000-0000-000000000001\","
+            + "\"regionName\":\"Ahern\",\"regionHandle\":1001,"
+            + "\"x\":1e30,\"y\":-5,\"z\":99999,\"visitedAt\":0}"
+        let decoded = try JSONDecoder().decode(
+            TeleportHistoryRecord.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.x, 255)
+        XCTAssertEqual(decoded.y, 0)
+        XCTAssertEqual(decoded.z, 4096)
+        XCTAssertEqual(decoded.displayLabel, "Ahern (255, 0, 4096)")
+
+        // A mutated entry normalizes on record, and the label
+        // itself stays trap-free for NaN/extreme public vars.
+        var mutated = TeleportHistoryRecord(
+            regionName: "Morris", regionHandle: 1002, x: 64, y: 90, z: 25)
+        mutated.x = .infinity
+        mutated.y = .nan
+        mutated.z = -1e30
+        XCTAssertEqual(mutated.displayLabel, "Morris (255, 0, 0)")
+        let store = TeleportHistoryStore()
+        store.record(mutated)
+        XCTAssertEqual(store.current?.x, 255)
+        XCTAssertEqual(store.current?.y, 0)
+        XCTAssertEqual(store.current?.z, 0)
+
+        // In-range values are unchanged, label truncates as before.
+        let genuine = TeleportHistoryRecord(
+            regionName: "Sandbox", regionHandle: 1003,
+            x: 128.9, y: 64.2, z: 30.7)
+        XCTAssertEqual(genuine.displayLabel, "Sandbox (128, 64, 30)")
+    }
 }

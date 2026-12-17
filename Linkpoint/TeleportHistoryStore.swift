@@ -35,11 +35,38 @@ public struct TeleportHistoryRecord: Equatable, Identifiable, Codable {
         self.visitedAt = visitedAt
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, regionName, regionHandle, x, y, z, visitedAt
+    }
+
+    /// Decoded records rebuild through the clamping initializer:
+    /// synthesized Codable would otherwise carry persisted
+    /// out-of-range coordinates (a finite 1e30 in the JSON) past
+    /// the clamp, and `displayLabel`'s `Int(x)` would trap.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(UUID.self, forKey: .id),
+            regionName: try container.decode(String.self, forKey: .regionName),
+            regionHandle: try container.decode(UInt64.self, forKey: .regionHandle),
+            x: try container.decode(Float.self, forKey: .x),
+            y: try container.decode(Float.self, forKey: .y),
+            z: try container.decode(Float.self, forKey: .z),
+            visitedAt: try container.decode(Date.self, forKey: .visitedAt)
+        )
+    }
+
     /// Human-readable label for teleport progress and VoiceOver announcements.
     public var displayLabel: String {
         let trimmed = regionName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? "Region" : trimmed
-        return "\(name) (\(Int(x)), \(Int(y)), \(Int(z)))"
+        // Clamp before converting: the coordinate vars are public,
+        // so a mutated extreme/NaN value must not trap `Int(_:)`.
+        // Argument order makes NaN land on the lower bound.
+        let labelX = Int(min(255, max(0, x)))
+        let labelY = Int(min(255, max(0, y)))
+        let labelZ = Int(min(4096, max(0, z)))
+        return "\(name) (\(labelX), \(labelY), \(labelZ))"
     }
 
     /// Matches two entries representing the same region (by non-zero handle or case-insensitive name).
@@ -99,7 +126,18 @@ public final class TeleportHistoryStore {
             entries.removeSubrange((currentIndex + 1) ..< entries.count)
         }
 
-        entries.append(entry)
+        // Normalize through the clamping initializer, matching the
+        // same-region path: a decoded or mutated entry must not
+        // store out-of-range coordinates.
+        entries.append(TeleportHistoryRecord(
+            id: entry.id,
+            regionName: entry.regionName,
+            regionHandle: entry.regionHandle,
+            x: entry.x,
+            y: entry.y,
+            z: entry.z,
+            visitedAt: entry.visitedAt
+        ))
         if entries.count > maxEntries {
             let overflow = entries.count - maxEntries
             entries.removeFirst(overflow)
