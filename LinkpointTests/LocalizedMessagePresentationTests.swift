@@ -99,4 +99,38 @@ final class LocalizedMessagePresentationTests: XCTestCase {
         XCTAssertNil(ViewerNoticeItem(message: "raw").localizedPresentation)
         XCTAssertNil(ViewerNoticeItem(key: "unknown.key", message: "u").localizedPresentation)
     }
+
+    // Mirror cycle 689 (G-688-1): banner action controls.
+    func testBannerControlsTable() {
+        let retry = ViewerNoticeItem(key: "session.caps.unreachable", message: "r").bannerControls
+        XCTAssertEqual(retry.primaryAction, .retry)
+        XCTAssertEqual(retry.primaryLabelKey, "common.retry")
+        XCTAssertTrue(retry.showsDismiss)
+        XCTAssertFalse(retry.dismissesOnPrimary)
+        let circuit = ViewerNoticeItem(key: "session.circuit.no_answer", message: "r").bannerControls
+        XCTAssertEqual(circuit, retry)
+        let view = ViewerNoticeItem(key: "inventory.offer_received", message: "v").bannerControls
+        XCTAssertEqual(view.primaryAction, .view)
+        XCTAssertNil(view.primaryLabelKey)
+        XCTAssertTrue(view.showsDismiss)
+        XCTAssertTrue(view.dismissesOnPrimary)
+    }
+
+    func testAcknowledgeToLoginIsSingleExplicitControl() {
+        for key in ["session.disconnected.by_simulator", "session.disconnected.no_response"] {
+            let controls = ViewerNoticeItem(key: key, message: "a", isDisconnect: true).bannerControls
+            XCTAssertEqual(controls.primaryAction, .acknowledgeToLogin, key)
+            XCTAssertEqual(controls.primaryLabelKey, "common.dismiss", key)
+            XCTAssertFalse(controls.showsDismiss, key)
+            XCTAssertTrue(controls.dismissesOnPrimary, key)
+        }
+        XCTAssertEqual(LocalizedMessage.sessionDisconnectedNoResponse.presentation?.action, .acknowledgeToLogin)
+    }
+
+    func testTranscriptAndUnmappedStayDismissOnly() {
+        for key in ["chat.session.closed_reason", "chat.invite.failed", "unknown.key"] {
+            XCTAssertEqual(ViewerNoticeItem(key: key, message: "t").bannerControls, .dismissOnly, key)
+        }
+        XCTAssertEqual(ViewerNoticeItem(message: "raw").bannerControls, .dismissOnly)
+    }
 }

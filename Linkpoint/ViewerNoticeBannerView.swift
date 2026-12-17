@@ -8,10 +8,22 @@
 // the stack routes through LocalizedMessagePresentation — a
 // session-ended blocking alert preempts banners and takes
 // VoiceOver alert focus; other notices announce in place.
+// Mirror cycle 689 (G-688-1): banner controls follow
+// LocalizedMessageBannerControls — retry renders only with a
+// host handler and keeps the notice until reconnect, and a
+// session-ended alert's single explicit acknowledgement fires
+// the host's return-to-login hook before dismissal.
 
 import SwiftUI
 
 struct ViewerNoticeBannerView: View {
+    /// Host retry hook for recoverable session notices; the
+    /// retry control renders only when a host supplies it.
+    var onRetry: ((ViewerNoticeItem) -> Void)?
+    /// Host hook fired when a session-ended alert is explicitly
+    /// acknowledged, before the notice is dismissed, so the
+    /// host can route back to login.
+    var onAcknowledgeToLogin: ((ViewerNoticeItem) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -39,13 +51,32 @@ struct ViewerNoticeBannerView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Button(LocalizedStringKey("common.dismiss")) {
-                            lifecycleStore.dismissViewerNotice(id: notice.id)
+                        VStack(alignment: .trailing, spacing: 8) {
+                            if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .retry, let onRetry {
+                                Button(LocalizedStringKey(primaryLabelKey)) { onRetry(notice) }
+                                .buttonStyle(.borderedProminent)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("viewer_notice_retry_\(notice.id.uuidString)")
+                            }
+                            if notice.bannerControls.primaryAction == .acknowledgeToLogin {
+                                Button(LocalizedStringKey(notice.bannerControls.primaryLabelKey ?? "common.dismiss")) {
+                                    onAcknowledgeToLogin?(notice)
+                                    lifecycleStore.dismissViewerNotice(id: notice.id)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .frame(minHeight: 44)
+                                .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                                .accessibilityIdentifier("viewer_notice_acknowledge_\(notice.id.uuidString)")
+                            } else if notice.bannerControls.showsDismiss {
+                                Button(LocalizedStringKey("common.dismiss")) {
+                                    lifecycleStore.dismissViewerNotice(id: notice.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 44)
+                                .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                                .accessibilityIdentifier("viewer_notice_dismiss_\(notice.id.uuidString)")
+                            }
                         }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
-                        .accessibilityIdentifier("viewer_notice_dismiss_\(notice.id.uuidString)")
                     }
                     .padding(12)
                     .background(

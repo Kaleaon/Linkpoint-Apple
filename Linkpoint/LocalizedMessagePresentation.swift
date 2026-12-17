@@ -50,6 +50,9 @@ enum LocalizedMessageDismissal: Equatable {
 enum LocalizedMessageAction: Equatable {
     case retry
     case view
+    /// Explicit acknowledgement of a session-ended alert; the
+    /// host routes back to login (mirror cycle 689, G-688-1).
+    case acknowledgeToLogin
     case none
 }
 
@@ -84,7 +87,7 @@ struct LocalizedMessagePresentation: Equatable {
         case "session.caps.unreachable", "session.circuit.no_answer":
             return LocalizedMessagePresentation(surface: .safeAreaBanner, voiceOver: .announce, dismissal: .autoOnReconnectOrSwipe, action: .retry)
         case "session.disconnected.by_simulator", "session.disconnected.no_response":
-            return LocalizedMessagePresentation(surface: .blockingAlert, voiceOver: .alertFocus, dismissal: .explicitOKToLogin, action: .none)
+            return LocalizedMessagePresentation(surface: .blockingAlert, voiceOver: .alertFocus, dismissal: .explicitOKToLogin, action: .acknowledgeToLogin)
         case "chat.session.closed_reason", "chat.invite.failed":
             return LocalizedMessagePresentation(surface: .inlineTranscript, voiceOver: .announce, dismissal: .persistsInTranscript, action: .none)
         case "inventory.offer_received":
@@ -160,5 +163,44 @@ enum LocalizedMessageBannerRouting {
     static func visibleBannerItems(_ items: [ViewerNoticeItem]) -> [ViewerNoticeItem] {
         let alerts = items.filter { $0.localizedPresentation?.surface == .blockingAlert }
         return alerts.isEmpty ? items : alerts
+    }
+}
+
+/// Controls the mounted banner offers for one notice (mirror
+/// cycle 689, G-688-1). A session-ended alert gets exactly one
+/// explicit acknowledgement control, never acknowledgement plus
+/// a duplicate dismiss. Retry keeps the notice up until
+/// reconnect clears it (autoOnReconnectOrSwipe owns removal);
+/// view dismisses the banner while the offer stays actionable
+/// in inventory. The view action has no catalog label key yet,
+/// so its label key is nil and the banner must not invent copy
+/// for it until the catalog gains one.
+struct LocalizedMessageBannerControls: Equatable {
+    let primaryAction: LocalizedMessageAction?
+    let primaryLabelKey: String?
+    let showsDismiss: Bool
+    let dismissesOnPrimary: Bool
+
+    static let dismissOnly = LocalizedMessageBannerControls(primaryAction: nil, primaryLabelKey: nil, showsDismiss: true, dismissesOnPrimary: false)
+
+    static func controls(for presentation: LocalizedMessagePresentation?) -> LocalizedMessageBannerControls {
+        guard let presentation else { return .dismissOnly }
+        switch presentation.action {
+        case .retry:
+            return LocalizedMessageBannerControls(primaryAction: .retry, primaryLabelKey: "common.retry", showsDismiss: true, dismissesOnPrimary: false)
+        case .view:
+            return LocalizedMessageBannerControls(primaryAction: .view, primaryLabelKey: nil, showsDismiss: true, dismissesOnPrimary: true)
+        case .acknowledgeToLogin:
+            return LocalizedMessageBannerControls(primaryAction: .acknowledgeToLogin, primaryLabelKey: "common.dismiss", showsDismiss: false, dismissesOnPrimary: true)
+        case .none:
+            return .dismissOnly
+        }
+    }
+}
+
+extension ViewerNoticeItem {
+    /// Banner controls for this notice's presentation, if mapped.
+    var bannerControls: LocalizedMessageBannerControls {
+        LocalizedMessageBannerControls.controls(for: localizedPresentation)
     }
 }
