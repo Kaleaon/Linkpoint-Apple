@@ -36,6 +36,28 @@ struct MinimapNearbyAvatarInput: Equatable, Sendable {
 @MainActor
 @Observable
 final class TeleportStore {
+    /// Session 1458: rounded coordinate as Int without
+    /// trapping. Swift `Int(Double)` traps on NaN,
+    /// infinity, and out-of-range values, and every
+    /// input here can carry one: SLurl coordinates
+    /// saturate at `Int.max` in the parser (so
+    /// `Float(dest.x)` is 2^63, past `Int.max`, on
+    /// the retry fallback), waypoint coordinates
+    /// arrive unclamped from chat links/persistence,
+    /// and radar destinations derive from server
+    /// positions. Saturates like the parser (D74.3);
+    /// NaN reads as 0, matching the named-region
+    /// clamp. In-range rounding is unchanged.
+    static func saturatingRoundedInt(_ value: Double) -> Int {
+        guard value.isFinite else {
+            if value.isNaN { return 0 }
+            return value > 0 ? Int.max : Int.min
+        }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value.rounded())
+    }
+
     /// Live teleport session mirror, updated reactively from
     /// `session.teleportSession` and stamped locally via `TeleportSessionStore`.
     private(set) var teleportSession: TeleportSessionState?
@@ -391,9 +413,9 @@ final class TeleportStore {
                 } else {
                     self.onTeleportToSlurlRequested?(SlurlDestination(
                         region: regionName,
-                        x: Int(x.rounded()),
-                        y: Int(y.rounded()),
-                        z: Int(z.rounded())
+                        x: TeleportStore.saturatingRoundedInt(Double(x)),
+                        y: TeleportStore.saturatingRoundedInt(Double(y)),
+                        z: TeleportStore.saturatingRoundedInt(Double(z))
                     ))
                 }
             case .regionHandle(let handle, let x, let y, let z, _):
@@ -892,7 +914,9 @@ final class TeleportStore {
         guard let waypoint else { return }
         let handle = UInt64(bitPattern: waypoint.regionHandle)
         let regionName = waypoint.regionName ?? minimapSnapshot?.regionName ?? "Waypoint"
-        let label = "\(regionName) (\(Int(waypoint.x.rounded())), \(Int(waypoint.y.rounded())), \(Int(waypoint.z.rounded())))"
+        let label = "\(regionName) (\(TeleportStore.saturatingRoundedInt(waypoint.x)), "
+            + "\(TeleportStore.saturatingRoundedInt(waypoint.y)), "
+            + "\(TeleportStore.saturatingRoundedInt(waypoint.z)))"
         teleportToRegionHandle(
             handle,
             x: Float(waypoint.x),
@@ -2012,7 +2036,9 @@ final class TeleportStore {
         } else {
             prefix = "Resident"
         }
-        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        let destination = "\(prefix) (\(TeleportStore.saturatingRoundedInt(Double(dest.x))), "
+            + "\(TeleportStore.saturatingRoundedInt(Double(dest.y))), "
+            + "\(TeleportStore.saturatingRoundedInt(Double(dest.z))))"
         _ = startTeleportSession(destination: destination)
         return .startedTeleport(
             destination: destination,
