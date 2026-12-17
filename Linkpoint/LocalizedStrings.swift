@@ -521,11 +521,25 @@ public enum LocalizedStrings {
         public static let offerReceived = L10nKey(rawValue: "teleport.offer_received")
         public static let openKeypad = L10nKey(rawValue: "teleport.open_keypad")
         public static let pasteSlurl = L10nKey(rawValue: "teleport.paste_slurl")
+        public static let recoveryClientOfflineReason = L10nKey(rawValue: "teleport.recovery.client_offline.reason")
+        public static let recoveryClientOfflineTitle = L10nKey(rawValue: "teleport.recovery.client_offline.title")
+        public static let recoveryRegionFullReason = L10nKey(rawValue: "teleport.recovery.region_full.reason")
+        public static let recoveryRegionFullTitle = L10nKey(rawValue: "teleport.recovery.region_full.title")
+        public static let recoveryRegionOfflineReason = L10nKey(rawValue: "teleport.recovery.region_offline.reason")
+        public static let recoveryRegionOfflineTitle = L10nKey(rawValue: "teleport.recovery.region_offline.title")
+        public static let recoveryRegionUnreachableReason = L10nKey(rawValue: "teleport.recovery.region_unreachable.reason")
+        public static let recoveryRegionUnreachableTitle = L10nKey(rawValue: "teleport.recovery.region_unreachable.title")
+        public static let recoveryTransferTimeoutReason = L10nKey(rawValue: "teleport.recovery.transfer_timeout.reason")
+        public static let recoveryTransferTimeoutTitle = L10nKey(rawValue: "teleport.recovery.transfer_timeout.title")
+        public static let regionHealthFull = L10nKey(rawValue: "teleport.region.health.full")
+        public static let regionHealthOffline = L10nKey(rawValue: "teleport.region.health.offline")
+        public static let regionHealthOnline = L10nKey(rawValue: "teleport.region.health.online")
+        public static let regionHealthUnknown = L10nKey(rawValue: "teleport.region.health.unknown")
         public static let setHome = L10nKey(rawValue: "teleport.set_home")
         public static let slurlInput = L10nKey(rawValue: "teleport.slurl_input")
         public static let teleportHome = L10nKey(rawValue: "teleport.teleport_home")
         public static let teleportToSlurl = L10nKey(rawValue: "teleport.teleport_to_slurl")
-        public static let allKeys: [L10nKey] = [clearHistory, clearInput, copySlurl, enterSlurl, offerReceived, openKeypad, pasteSlurl, setHome, slurlInput, teleportHome, teleportToSlurl]
+        public static let allKeys: [L10nKey] = [clearHistory, clearInput, copySlurl, enterSlurl, offerReceived, openKeypad, pasteSlurl, recoveryClientOfflineReason, recoveryClientOfflineTitle, recoveryRegionFullReason, recoveryRegionFullTitle, recoveryRegionOfflineReason, recoveryRegionOfflineTitle, recoveryRegionUnreachableReason, recoveryRegionUnreachableTitle, recoveryTransferTimeoutReason, recoveryTransferTimeoutTitle, regionHealthFull, regionHealthOffline, regionHealthOnline, regionHealthUnknown, setHome, slurlInput, teleportHome, teleportToSlurl]
     }
 
     public enum Transactions {
@@ -575,7 +589,7 @@ public enum LocalizedStrings {
 
     public enum Shell {}
 
-    /// All 362 core keys from `Localizable.xcstrings`.
+    /// All 383 core keys from `Localizable.xcstrings`.
     public static var coreKeys: [L10nKey] { [Camera.allKeys, Chat.allKeys, Chrome.allKeys, Common.allKeys, Diagnostics.allKeys, Friends.allKeys, Gesture.allKeys, GridConsole.allKeys, Group.allKeys, Groups.allKeys, Inventory.allKeys, Login.allKeys, Map.allKeys, MuteList.allKeys, Notices.allKeys, Objects.allKeys, OfflineGrid.allKeys, Outfits.allKeys, Parcel.allKeys, Profile.allKeys, Screen.allKeys, Search.allKeys, Session.allKeys, Settings.allKeys, Teleport.allKeys, Transactions.allKeys, World.allKeys].flatMap { $0 } }
 
     /// All shell-owned `shell.*` keys from `Localizable.xcstrings`.

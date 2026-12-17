@@ -440,6 +440,63 @@ final class TeleportStore {
         teleportRecovery.dismiss()
     }
 
+    /// Coordinates retained on a recovery sheet, parsed back
+    /// for a retry dispatch. Absent/unparseable coordinates
+    /// fall back to the named-region dispatch defaults; the
+    /// sheet display itself never defaults them.
+    static func parseRecoveryCoords(
+        _ coordsText: String?
+    ) -> (x: Float, y: Float, z: Float) {
+        let parts = (coordsText ?? "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "() "))
+            .split(separator: ",")
+            .map { Float($0.trimmingCharacters(in: .whitespaces)) }
+        guard parts.count == 3, let x = parts[0], let y = parts[1],
+              let z = parts[2] else {
+            return (x: 128, y: 128, z: 30)
+        }
+        return (x: x, y: y, z: z)
+    }
+
+    /// Retry from the recovery sheet: exactly once per tap,
+    /// attempt + 1, pre-check re-run on the retained target.
+    /// Client-offline returns false — the sheet offers
+    /// reconnect instead of dispatching into a dead session.
+    @discardableResult
+    func retryTeleportRecovery() -> Bool {
+        let coords = Self.parseRecoveryCoords(
+            teleportRecovery.sheet?.coordsText
+        )
+        switch teleportRecovery.retry() {
+        case .redispatch(let region, let attempt, _):
+            teleportToRegion(
+                name: region,
+                x: coords.x,
+                y: coords.y,
+                z: coords.z,
+                attempt: attempt
+            )
+            return true
+        case .teleportHome, .reconnect, .none:
+            return false
+        }
+    }
+
+    /// Teleport Home from the recovery sheet. The core home
+    /// verb needs no home-region name, so availability is
+    /// session + not-client-offline only; an unset home is
+    /// the core's verdict, never a guessed destination here.
+    @discardableResult
+    func teleportHomeFromRecovery() -> Bool {
+        guard let sheet = teleportRecovery.sheet,
+              sheet.code != .clientOffline,
+              hasActiveSession else {
+            return false
+        }
+        teleportRecovery.dismiss()
+        return teleportHome()
+    }
+
     /// Trigger a Home teleport and stamp the local epoch.
     @discardableResult
     func teleportHome() -> Bool {
@@ -610,7 +667,8 @@ final class TeleportStore {
         name: String,
         x: Float = 128,
         y: Float = 128,
-        z: Float = 30
+        z: Float = 30,
+        attempt: Int = 1
     ) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -632,7 +690,7 @@ final class TeleportStore {
                 code: code,
                 region: trimmed,
                 coordsText: "(\(Int(clampedX)), \(Int(clampedY)), \(Int(clampedZ)))",
-                attempt: 1,
+                attempt: attempt,
                 simulatorReason: nil
             ))
             teleportSessionStore.failTeleportSession(

@@ -449,9 +449,107 @@ struct TeleportProgressView: View {
 /// presented sheets (such as `TextModeView`, `MinimapView`, or
 /// directory inspector sheets) surface immediately without dismissing
 /// the presenter.
+/// Teleport error recovery sheet (G-692-2): typed code title
+/// and reason from the catalog, target exactly as dispatched,
+/// attempt label from the second attempt, simulator reason
+/// verbatim when present. Retry re-runs the pre-check;
+/// client-offline offers reconnect; Home is absent into a
+/// dead session; dismiss is shell-local.
+struct TeleportRecoveryView: View {
+    let sheet: TeleportRecoverySheet
+    let onRetry: () -> Void
+    let onHome: () -> Void
+    let onReconnect: () -> Void
+    let onDismiss: () -> Void
+
+    private var titleKey: L10nKey {
+        switch sheet.code {
+        case .regionOffline: return L10n.Teleport.recoveryRegionOfflineTitle
+        case .regionFull: return L10n.Teleport.recoveryRegionFullTitle
+        case .transferTimeout: return L10n.Teleport.recoveryTransferTimeoutTitle
+        case .regionUnreachable: return L10n.Teleport.recoveryRegionUnreachableTitle
+        case .clientOffline: return L10n.Teleport.recoveryClientOfflineTitle
+        }
+    }
+
+    private var reasonKey: L10nKey {
+        switch sheet.code {
+        case .regionOffline: return L10n.Teleport.recoveryRegionOfflineReason
+        case .regionFull: return L10n.Teleport.recoveryRegionFullReason
+        case .transferTimeout: return L10n.Teleport.recoveryTransferTimeoutReason
+        case .regionUnreachable: return L10n.Teleport.recoveryRegionUnreachableReason
+        case .clientOffline: return L10n.Teleport.recoveryClientOfflineReason
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: sheet.code.iconName)
+                    .foregroundStyle(.red)
+                    .accessibilityHidden(true)
+                Text(titleKey.key)
+                    .linkpointFont(.title2)
+                Spacer()
+                if let attemptLabel = sheet.attemptLabel {
+                    Text(attemptLabel)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Text(sheet.targetText)
+                .linkpointFont(.headline)
+            if let simulatorReason = sheet.simulatorReason,
+               !simulatorReason.isEmpty {
+                Text(simulatorReason)
+                    .linkpointFont(.body)
+            } else {
+                Text(reasonKey.key)
+                    .linkpointFont(.body)
+            }
+            VStack(spacing: 10) {
+                if sheet.code == .clientOffline {
+                    Button(L10n.Settings.reconnectGrid.key) {
+                        onReconnect()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("teleport-recovery-reconnect")
+                } else {
+                    Button(L10n.Common.retry.key) {
+                        onRetry()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("teleport-recovery-retry")
+                    Button(L10n.Teleport.teleportHome.key) {
+                        onHome()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("teleport-recovery-home")
+                }
+                Button(L10n.Common.dismiss.key, role: .cancel) {
+                    onDismiss()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityIdentifier("teleport-recovery-dismiss")
+            }
+        }
+        .padding()
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct TeleportProgressOverlayModifier: ViewModifier {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
 
@@ -463,7 +561,28 @@ struct TeleportProgressOverlayModifier: ViewModifier {
     func body(content: Content) -> some View {
         ZStack {
             content
-            if let teleportSession = navigation.teleportSession {
+            if let recoverySheet = teleportStore.teleportRecovery.sheet {
+                Color.black.opacity(0.45)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                TeleportRecoveryView(
+                    sheet: recoverySheet,
+                    onRetry: { teleportStore.retryTeleportRecovery() },
+                    onHome: { teleportStore.teleportHomeFromRecovery() },
+                    onReconnect: {
+                        teleportStore.dismissTeleportRecovery()
+                        navigation.cancelTeleport()
+                        lifecycleStore.reconnectSession()
+                    },
+                    onDismiss: { teleportStore.dismissTeleportRecovery() }
+                )
+                .background(.background)
+                .frame(maxWidth: 500)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
+                .padding()
+                .zIndex(101)
+            } else if let teleportSession = navigation.teleportSession {
                 Color.black.opacity(0.45)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
@@ -492,7 +611,7 @@ struct TeleportProgressOverlayModifier: ViewModifier {
                 inApp: linkpointReduceMotion,
                 system: systemReduceMotion
             ),
-            value: navigation.teleportSession != nil
+            value: navigation.teleportSession != nil || teleportStore.teleportRecovery.sheet != nil
         )
     }
 }
