@@ -311,49 +311,51 @@
         }
 
         var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        previewCard
-                        quickLookSection
-                        resolutionSection
-                        formatSection
-                        metadataSection
-                        captureOptionsSection
-                        destinationAndFeeSection
-                        statusSection
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 24)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    previewCard
+                    quickLookSection
+                    resolutionSection
+                    formatSection
+                    metadataSection
+                    captureOptionsSection
+                    destinationAndFeeSection
+                    statusSection
                 }
-                .safeAreaInset(edge: .bottom) {
-                    actionBar
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 24)
+            }
+            .safeAreaInset(edge: .bottom) {
+                actionBar
+            }
+            .navigationTitle(L10n.Shell.Ui.snapshotPreview.key)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Common.close.key) {
+                        handleCloseTapped()
+                    }
+                    .disabled(!state.canDismiss)
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                    .accessibilityIdentifier("snapshot_close_button")
                 }
-                .navigationTitle(L10n.Shell.Ui.snapshotPreview.key)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Common.close.key) {
-                            handleCloseTapped()
-                        }
-                        .disabled(!state.canDismiss)
-                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-                        .accessibilityIdentifier("snapshot_close_button")
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        Task { await handleRetakeTapped() }
+                    } label: {
+                        Label(L10n.Shell.Ui.retake.key, systemImage: "camera.rotate")
                     }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            Task { await handleRetakeTapped() }
-                        } label: {
-                            Label(L10n.Shell.Ui.retake.key, systemImage: "camera.rotate")
-                        }
-                        .disabled(state.isBusy)
-                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-                        .accessibilityLabel(L10n.Shell.Ui.retakeSnapshot.key)
-                        .accessibilityIdentifier("snapshot_retake_button")
-                    }
+                    .disabled(state.isBusy)
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                    .accessibilityLabel(L10n.Shell.Ui.retakeSnapshot.key)
+                    .accessibilityIdentifier("snapshot_retake_button")
                 }
             }
+            .linkpointSheetChrome(
+                title: L10n.Shell.Ui.snapshotPreview,
+                showsDismissButton: false
+            )
             .preferredColorScheme(.dark)
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -418,7 +420,7 @@
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.black.opacity(0.85))
+                        .fill(theme.scheme.scrim.color.opacity(0.85))
                         .overlay {
                             if let image = capturedImage {
                                 Image(uiImage: image)
@@ -456,10 +458,10 @@
                                     .background(
                                         state.framingMode == mode
                                             ? Color.accentColor
-                                            : Color.black.opacity(0.65),
+                                            : theme.scheme.scrim.color.opacity(0.65),
                                         in: Capsule()
                                     )
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(theme.scheme.onPrimary.color)
                             }
                             .buttonStyle(.plain)
                             .disabled(state.isBusy)
@@ -474,7 +476,7 @@
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                        .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: 1)
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("snapshot_preview_frame")
@@ -793,7 +795,7 @@
                 }
             }
             .padding(12)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
 
         // MARK: - Capture Options
@@ -813,7 +815,7 @@
             .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
 
         // MARK: - Destination & Fee
@@ -831,7 +833,7 @@
                         .accessibilityIdentifier("snapshot_fee_label")
                 }
                 .padding(12)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("snapshot_destination_fee_row")
 

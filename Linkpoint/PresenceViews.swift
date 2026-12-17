@@ -381,13 +381,12 @@ struct PresenceSettingsView: View {
 
     var body: some View {
         Group {
-            if embeddedInNavigationStack {
-                formContent
-            } else {
-                NavigationStack {
-                    formContent
-                }
-            }
+            formContent
+                .linkpointSheetChrome(
+                    title: L10n.Shell.Ui.presenceAutoResponse,
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
         }
         .accessibilityIdentifier("presence_settings_dialog")
     }
@@ -444,6 +443,7 @@ struct PresenceSettingsView: View {
                 )
             }
         }
+        .linkpointFormSurface()
         .navigationTitle(L10n.Shell.Ui.presenceAutoResponse.key)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

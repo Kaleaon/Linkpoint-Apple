@@ -485,6 +485,7 @@ struct NotificationPresentationOverlayModifier: ViewModifier {
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var appReduceMotion
+    @Environment(\.linkpointTheme) private var theme
 
     private var coordinator: NotificationPresentationCoordinator {
         lifecycleStore.notificationPresentation
@@ -515,7 +516,7 @@ struct NotificationPresentationOverlayModifier: ViewModifier {
                 if !isYieldingToHigherPriorityModal {
                     if let activeAlert = coordinator.activeModalAlert {
                         ZStack {
-                            Color.black.opacity(0.45)
+                            theme.scheme.scrim.color.opacity(0.45)
                                 .ignoresSafeArea()
                                 .accessibilityHidden(true)
                             SimulatorAlertModalView(
@@ -529,7 +530,7 @@ struct NotificationPresentationOverlayModifier: ViewModifier {
                         .zIndex(80)
                     } else if let webLink = coordinator.pendingWebLinkModal {
                         ZStack {
-                            Color.black.opacity(0.45)
+                            theme.scheme.scrim.color.opacity(0.45)
                                 .ignoresSafeArea()
                                 .contentShape(Rectangle())
                                 .onTapGesture {

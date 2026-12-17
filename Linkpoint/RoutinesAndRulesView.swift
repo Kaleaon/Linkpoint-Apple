@@ -163,141 +163,143 @@ struct RoutinesAndRulesView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                telemetryStatusRow
+        VStack(spacing: 12) {
+            telemetryStatusRow
 
-                if automation.isKillSwitchEngaged {
-                    killSwitchBanner
-                }
+            if automation.isKillSwitchEngaged {
+                killSwitchBanner
+            }
 
-                if let banner = automation.bannerState {
-                    AutomationStatusBannerView(
-                        banner: banner,
-                        onStop: { automation.stopActiveRoutine() },
-                        onUndo: { _ = automation.undoLastAutomationExecution() },
-                        onDismiss: { automation.dismissBanner() }
-                    )
-                    .padding(.horizontal)
-                }
-
-                Picker(L10n.Shell.Automation.studioSection.key, selection: $selectedTab) {
-                    ForEach(AutomationStudioTab.allCases) { tab in
-                        Text(tab.labelKey).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
+            if let banner = automation.bannerState {
+                AutomationStatusBannerView(
+                    banner: banner,
+                    onStop: { automation.stopActiveRoutine() },
+                    onUndo: { _ = automation.undoLastAutomationExecution() },
+                    onDismiss: { automation.dismissBanner() }
+                )
                 .padding(.horizontal)
-                .accessibilityLabel(L10n.Shell.Automation.tabsA11y.key)
-                .accessibilityIdentifier("automation_studio_segmented_control")
+            }
 
-                Group {
-                    switch selectedTab {
-                    case .routines:
-                        routinesTabContent
-                    case .autoRules:
-                        autoRulesTabContent
-                    }
+            Picker(L10n.Shell.Automation.studioSection.key, selection: $selectedTab) {
+                ForEach(AutomationStudioTab.allCases) { tab in
+                    Text(tab.labelKey).tag(tab)
                 }
             }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Automation.navigationTitle.key)
-            #if canImport(UIKit)
-                .navigationBarTitleDisplayMode(.inline)
-            #endif
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Shell.Automation.done.key) { dismiss() }
-                            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                            .accessibilityIdentifier("routines_rules_close_button")
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            if selectedTab == .routines {
-                                routineSheetMode = .create
-                            } else {
-                                ruleSheetMode = .create
-                            }
-                        } label: {
-                            Label(L10n.Shell.Automation.new.key, systemImage: "plus")
-                        }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .accessibilityLabel(L10n.Shell.Automation.tabsA11y.key)
+            .accessibilityIdentifier("automation_studio_segmented_control")
+
+            Group {
+                switch selectedTab {
+                case .routines:
+                    routinesTabContent
+                case .autoRules:
+                    autoRulesTabContent
+                }
+            }
+        }
+        .linkpointScreenSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Automation.navigationTitle.key)
+        #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Shell.Automation.done.key) { dismiss() }
                         .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                        .accessibilityLabel(
-                            selectedTab == .routines
-                                ? L10n.Shell.Automation.createCustomRoutineA11y.key
-                                : L10n.Shell.Automation.createAutoRuleA11y.key
-                        )
-                        .accessibilityIdentifier("routines_rules_new_button")
+                        .accessibilityIdentifier("routines_rules_close_button")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        if selectedTab == .routines {
+                            routineSheetMode = .create
+                        } else {
+                            ruleSheetMode = .create
+                        }
+                    } label: {
+                        Label(L10n.Shell.Automation.new.key, systemImage: "plus")
                     }
-                }
-                .onAppear {
-                    automation.refreshSystemPowerAndThermal(notifyEngine: false)
-                }
-                .sheet(item: $routineSheetMode) { mode in
-                    RoutineBuilderSheet(
-                        initialRoutine: mode.initialRoutine,
-                        availableAoSetNames: clientAoStore.profile.sets.map(\.name),
-                        onSave: { routine in
-                            automation.saveCustomRoutine(routine)
-                        }
+                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                    .accessibilityLabel(
+                        selectedTab == .routines
+                            ? L10n.Shell.Automation.createCustomRoutineA11y.key
+                            : L10n.Shell.Automation.createAutoRuleA11y.key
                     )
+                    .accessibilityIdentifier("routines_rules_new_button")
                 }
-                .sheet(item: $ruleSheetMode) { mode in
-                    RuleEditorSheet(
-                        initialRule: mode.initialRule,
-                        availableRoutines: automation.allRoutines,
-                        onSave: { rule in
-                            automation.saveAutomationRule(rule)
-                        }
-                    )
-                }
-                .confirmationDialog(
-                    L10n.Shell.Automation.deleteRoutineTitle.key,
-                    isPresented: Binding(
-                        get: { pendingDeleteRoutine != nil },
-                        set: { if !$0 { pendingDeleteRoutine = nil } }
-                    ),
-                    titleVisibility: .visible
-                ) {
-                    if let routine = pendingDeleteRoutine {
-                        Button(
-                            L10n.Shell.Automation.deleteNamed.formatted(in: locale, ["name": routine.name]),
-                            role: .destructive
-                        ) {
-                            automation.deleteCustomRoutine(id: routine.id)
-                            pendingDeleteRoutine = nil
-                        }
+            }
+            .onAppear {
+                automation.refreshSystemPowerAndThermal(notifyEngine: false)
+            }
+            .sheet(item: $routineSheetMode) { mode in
+                RoutineBuilderSheet(
+                    initialRoutine: mode.initialRoutine,
+                    availableAoSetNames: clientAoStore.profile.sets.map(\.name),
+                    onSave: { routine in
+                        automation.saveCustomRoutine(routine)
                     }
-                    Button(L10n.Common.cancel.key, role: .cancel) {
+                )
+            }
+            .sheet(item: $ruleSheetMode) { mode in
+                RuleEditorSheet(
+                    initialRule: mode.initialRule,
+                    availableRoutines: automation.allRoutines,
+                    onSave: { rule in
+                        automation.saveAutomationRule(rule)
+                    }
+                )
+            }
+            .confirmationDialog(
+                L10n.Shell.Automation.deleteRoutineTitle.key,
+                isPresented: Binding(
+                    get: { pendingDeleteRoutine != nil },
+                    set: { if !$0 { pendingDeleteRoutine = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let routine = pendingDeleteRoutine {
+                    Button(
+                        L10n.Shell.Automation.deleteNamed.formatted(in: locale, ["name": routine.name]),
+                        role: .destructive
+                    ) {
+                        automation.deleteCustomRoutine(id: routine.id)
                         pendingDeleteRoutine = nil
                     }
-                } message: {
-                    Text(L10n.Shell.Automation.deleteRoutineMessage.key)
                 }
-                .confirmationDialog(
-                    L10n.Shell.Automation.deleteRuleTitle.key,
-                    isPresented: Binding(
-                        get: { pendingDeleteRule != nil },
-                        set: { if !$0 { pendingDeleteRule = nil } }
-                    ),
-                    titleVisibility: .visible
-                ) {
-                    if let rule = pendingDeleteRule {
-                        Button(
-                            L10n.Shell.Automation.deleteNamed.formatted(in: locale, ["name": rule.name]),
-                            role: .destructive
-                        ) {
-                            automation.deleteAutomationRule(id: rule.id)
-                            pendingDeleteRule = nil
-                        }
-                    }
-                    Button(L10n.Common.cancel.key, role: .cancel) {
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingDeleteRoutine = nil
+                }
+            } message: {
+                Text(L10n.Shell.Automation.deleteRoutineMessage.key)
+            }
+            .confirmationDialog(
+                L10n.Shell.Automation.deleteRuleTitle.key,
+                isPresented: Binding(
+                    get: { pendingDeleteRule != nil },
+                    set: { if !$0 { pendingDeleteRule = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let rule = pendingDeleteRule {
+                    Button(
+                        L10n.Shell.Automation.deleteNamed.formatted(in: locale, ["name": rule.name]),
+                        role: .destructive
+                    ) {
+                        automation.deleteAutomationRule(id: rule.id)
                         pendingDeleteRule = nil
                     }
                 }
-        }
-        .accessibilityIdentifier("routines_rules_studio")
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingDeleteRule = nil
+                }
+            }
+            .linkpointSheetChrome(
+                title: L10n.Shell.Automation.navigationTitle,
+                showsDismissButton: false
+            )
+            .accessibilityIdentifier("routines_rules_studio")
     }
 
     // MARK: - Live Apple Power & Thermal Telemetry Badges
@@ -725,101 +727,105 @@ struct RoutineBuilderSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(L10n.Shell.Automation.routineDetailsHeader.key) {
-                    TextField(L10n.Shell.Automation.routineNamePlaceholder.key, text: $name)
-                        .linkpointFont(.body)
-                        .accessibilityIdentifier("routine_builder_name_field")
+        Form {
+            Section(L10n.Shell.Automation.routineDetailsHeader.key) {
+                TextField(L10n.Shell.Automation.routineNamePlaceholder.key, text: $name)
+                    .linkpointFont(.body)
+                    .accessibilityIdentifier("routine_builder_name_field")
 
-                    Picker(L10n.Shell.Automation.iconLabel.key, selection: $selectedIcon) {
-                        ForEach(QuickRoutineIcon.allCases, id: \.self) { icon in
-                            Label(icon.displayName, systemImage: icon.systemImage)
-                                .tag(icon)
-                        }
-                    }
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                }
-
-                Section(L10n.Shell.Automation.addStepHeader.key) {
-                    Picker(L10n.Shell.Automation.actionLabel.key, selection: $selectedKind) {
-                        ForEach(AutomationStepKind.allCases, id: \.self) { kind in
-                            Label(kind.displayName, systemImage: kind.systemImage)
-                                .tag(kind)
-                        }
-                    }
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-
-                    stepParameterInputs
-
-                    Button {
-                        steps.append(buildDraftStep())
-                    } label: {
-                        Label(L10n.Shell.Automation.addStepToRoutine.key, systemImage: "plus.circle.fill")
-                            .linkpointFont(.subheadline, weight: .semibold)
-                    }
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityIdentifier("routine_builder_add_step_button")
-                }
-
-                Section(L10n.Shell.Automation.orderedStepsHeader.formatted(in: locale, ["count": "\(steps.count)"])) {
-                    if steps.isEmpty {
-                        Text(L10n.Shell.Automation.addAtLeastOneStep.key)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(steps) { step in
-                            HStack(spacing: 10) {
-                                Image(systemName: AutomationStepKind.fromToolName(step.toolName)?.systemImage ?? "sparkles")
-                                    .linkpointFont(.subheadline)
-                                    .accessibilityHidden(true)
-                                Text(step.label)
-                                    .linkpointFont(.body)
-                            }
-                        }
-                        .onDelete { offsets in
-                            steps.remove(atOffsets: offsets)
-                        }
-                        .onMove { offsets, destination in
-                            steps.move(fromOffsets: offsets, toOffset: destination)
-                        }
+                Picker(L10n.Shell.Automation.iconLabel.key, selection: $selectedIcon) {
+                    ForEach(QuickRoutineIcon.allCases, id: \.self) { icon in
+                        Label(icon.displayName, systemImage: icon.systemImage)
+                            .tag(icon)
                     }
                 }
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(
-                initialRoutine == nil
-                    ? L10n.Shell.Automation.newRoutineTitle.key
-                    : L10n.Shell.Automation.editRoutineTitle.key
-            )
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Common.save.key) {
-                        let routine = QuickRoutine(
-                            id: initialRoutine?.id ?? "custom_\(UUID().uuidString.prefix(8))",
-                            name: name,
-                            summary: AutomationStepBuilders.summarizeSteps(steps),
-                            icon: selectedIcon,
-                            steps: steps,
-                            isBuiltIn: false
-                        )
-                        onSave(routine)
-                        dismiss()
+
+            Section(L10n.Shell.Automation.addStepHeader.key) {
+                Picker(L10n.Shell.Automation.actionLabel.key, selection: $selectedKind) {
+                    ForEach(AutomationStepKind.allCases, id: \.self) { kind in
+                        Label(kind.displayName, systemImage: kind.systemImage)
+                            .tag(kind)
                     }
-                    .disabled(!canSave)
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityIdentifier("routine_builder_save_button")
+                }
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+
+                stepParameterInputs
+
+                Button {
+                    steps.append(buildDraftStep())
+                } label: {
+                    Label(L10n.Shell.Automation.addStepToRoutine.key, systemImage: "plus.circle.fill")
+                        .linkpointFont(.subheadline, weight: .semibold)
+                }
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                .accessibilityIdentifier("routine_builder_add_step_button")
+            }
+
+            Section(L10n.Shell.Automation.orderedStepsHeader.formatted(in: locale, ["count": "\(steps.count)"])) {
+                if steps.isEmpty {
+                    Text(L10n.Shell.Automation.addAtLeastOneStep.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(steps) { step in
+                        HStack(spacing: 10) {
+                            Image(systemName: AutomationStepKind.fromToolName(step.toolName)?.systemImage ?? "sparkles")
+                                .linkpointFont(.subheadline)
+                                .accessibilityHidden(true)
+                            Text(step.label)
+                                .linkpointFont(.body)
+                        }
+                    }
+                    .onDelete { offsets in
+                        steps.remove(atOffsets: offsets)
+                    }
+                    .onMove { offsets, destination in
+                        steps.move(fromOffsets: offsets, toOffset: destination)
+                    }
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(
+            initialRoutine == nil
+                ? L10n.Shell.Automation.newRoutineTitle.key
+                : L10n.Shell.Automation.editRoutineTitle.key
+        )
+        #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Common.save.key) {
+                    let routine = QuickRoutine(
+                        id: initialRoutine?.id ?? "custom_\(UUID().uuidString.prefix(8))",
+                        name: name,
+                        summary: AutomationStepBuilders.summarizeSteps(steps),
+                        icon: selectedIcon,
+                        steps: steps,
+                        isBuiltIn: false
+                    )
+                    onSave(routine)
+                    dismiss()
+                }
+                .disabled(!canSave)
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                .accessibilityIdentifier("routine_builder_save_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: initialRoutine == nil
+                ? L10n.Shell.Automation.newRoutineTitle
+                : L10n.Shell.Automation.editRoutineTitle,
+            showsDismissButton: false
+        )
     }
 
     @ViewBuilder
@@ -986,119 +992,123 @@ struct RuleEditorSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section(L10n.Shell.Automation.ruleHeader.key) {
-                    TextField(L10n.Shell.Automation.ruleNamePlaceholder.key, text: $name)
-                        .linkpointFont(.body)
-                        .accessibilityIdentifier("rule_editor_name_field")
+        Form {
+            Section(L10n.Shell.Automation.ruleHeader.key) {
+                TextField(L10n.Shell.Automation.ruleNamePlaceholder.key, text: $name)
+                    .linkpointFont(.body)
+                    .accessibilityIdentifier("rule_editor_name_field")
 
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Automation.enabledLabel.localized(in: locale),
-                        isOn: $enabled
-                    )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Automation.enabledLabel.localized(in: locale),
+                    isOn: $enabled
+                )
+            }
+
+            Section(L10n.Shell.Automation.whenHeader.key) {
+                Picker(L10n.Shell.Automation.triggerLabel.key, selection: $triggerType) {
+                    ForEach(AutomationTriggerType.allCases, id: \.self) { trigger in
+                        Label(trigger.displayName, systemImage: trigger.systemImage)
+                            .tag(trigger)
+                    }
                 }
-
-                Section(L10n.Shell.Automation.whenHeader.key) {
-                    Picker(L10n.Shell.Automation.triggerLabel.key, selection: $triggerType) {
-                        ForEach(AutomationTriggerType.allCases, id: \.self) { trigger in
-                            Label(trigger.displayName, systemImage: trigger.systemImage)
-                                .tag(trigger)
-                        }
-                    }
-                    .onChange(of: triggerType) { _, next in
-                        if initialRule == nil {
-                            debounceSeconds = Int(next.defaultDebounceMs / 1_000)
-                        }
-                    }
-
-                    if triggerType.requiresLocationMatch {
-                        TextField(
-                            triggerType == .regionEnter
-                                ? L10n.Shell.Automation.regionMatchPlaceholder.key
-                                : L10n.Shell.Automation.parcelMatchPlaceholder.key,
-                            text: $matchValue
-                        )
-                        .linkpointFont(.body)
-                        .accessibilityIdentifier("rule_editor_match_field")
+                .onChange(of: triggerType) { _, next in
+                    if initialRule == nil {
+                        debounceSeconds = Int(next.defaultDebounceMs / 1_000)
                     }
                 }
 
-                Section(L10n.Shell.Automation.runRoutineHeader.key) {
-                    Picker(L10n.Shell.Automation.routineLabel.key, selection: $selectedRoutineId) {
-                        ForEach(availableRoutines) { routine in
-                            Text(routine.name).tag(routine.id)
-                        }
-                    }
-
-                    if hasTeleportLoopConflict {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .linkpointFont(.headline)
-                                .foregroundStyle(theme.scheme.error.color)
-                                .accessibilityHidden(true)
-                            Text(L10n.Shell.Automation.teleportLoopGuardWarning.key)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(theme.scheme.error.color)
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("rule_editor_teleport_loop_warning")
-                    }
-                }
-
-                Section(L10n.Shell.Automation.safetyTimersHeader.key) {
-                    Stepper(
-                        L10n.Shell.Automation.debounceSeconds.formatted(in: locale, ["seconds": "\(debounceSeconds)"]),
-                        value: $debounceSeconds,
-                        in: 0 ... 120,
-                        step: 1
+                if triggerType.requiresLocationMatch {
+                    TextField(
+                        triggerType == .regionEnter
+                            ? L10n.Shell.Automation.regionMatchPlaceholder.key
+                            : L10n.Shell.Automation.parcelMatchPlaceholder.key,
+                        text: $matchValue
                     )
-                    .accessibilityHint(L10n.Shell.Automation.debounceHint.key)
-                    Stepper(
-                        L10n.Shell.Automation.cooldownSeconds.formatted(in: locale, ["seconds": "\(cooldownSeconds)"]),
-                        value: $cooldownSeconds,
-                        in: 5 ... 3600,
-                        step: 5
-                    )
-                    .accessibilityHint(L10n.Shell.Automation.cooldownHint.key)
+                    .linkpointFont(.body)
+                    .accessibilityIdentifier("rule_editor_match_field")
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(
-                initialRule == nil
-                    ? L10n.Shell.Automation.newAutoRuleTitle.key
-                    : L10n.Shell.Automation.editAutoRuleTitle.key
-            )
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Common.save.key) {
-                        let rule = AutomationRule(
-                            id: initialRule?.id ?? "rule_\(UUID().uuidString.prefix(8))",
-                            name: name,
-                            routineId: selectedRoutineId,
-                            triggerType: triggerType,
-                            matchValue: triggerType.requiresLocationMatch ? matchValue : "",
-                            enabled: enabled,
-                            debounceMs: Int64(debounceSeconds) * 1_000,
-                            cooldownMs: Int64(cooldownSeconds) * 1_000
-                        )
-                        onSave(rule)
-                        dismiss()
+
+            Section(L10n.Shell.Automation.runRoutineHeader.key) {
+                Picker(L10n.Shell.Automation.routineLabel.key, selection: $selectedRoutineId) {
+                    ForEach(availableRoutines) { routine in
+                        Text(routine.name).tag(routine.id)
                     }
-                    .disabled(!canSave)
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityIdentifier("rule_editor_save_button")
                 }
+
+                if hasTeleportLoopConflict {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .linkpointFont(.headline)
+                            .foregroundStyle(theme.scheme.error.color)
+                            .accessibilityHidden(true)
+                        Text(L10n.Shell.Automation.teleportLoopGuardWarning.key)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(theme.scheme.error.color)
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("rule_editor_teleport_loop_warning")
+                }
+            }
+
+            Section(L10n.Shell.Automation.safetyTimersHeader.key) {
+                Stepper(
+                    L10n.Shell.Automation.debounceSeconds.formatted(in: locale, ["seconds": "\(debounceSeconds)"]),
+                    value: $debounceSeconds,
+                    in: 0 ... 120,
+                    step: 1
+                )
+                .accessibilityHint(L10n.Shell.Automation.debounceHint.key)
+                Stepper(
+                    L10n.Shell.Automation.cooldownSeconds.formatted(in: locale, ["seconds": "\(cooldownSeconds)"]),
+                    value: $cooldownSeconds,
+                    in: 5 ... 3600,
+                    step: 5
+                )
+                .accessibilityHint(L10n.Shell.Automation.cooldownHint.key)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(
+            initialRule == nil
+                ? L10n.Shell.Automation.newAutoRuleTitle.key
+                : L10n.Shell.Automation.editAutoRuleTitle.key
+        )
+        #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Common.save.key) {
+                    let rule = AutomationRule(
+                        id: initialRule?.id ?? "rule_\(UUID().uuidString.prefix(8))",
+                        name: name,
+                        routineId: selectedRoutineId,
+                        triggerType: triggerType,
+                        matchValue: triggerType.requiresLocationMatch ? matchValue : "",
+                        enabled: enabled,
+                        debounceMs: Int64(debounceSeconds) * 1_000,
+                        cooldownMs: Int64(cooldownSeconds) * 1_000
+                    )
+                    onSave(rule)
+                    dismiss()
+                }
+                .disabled(!canSave)
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                .accessibilityIdentifier("rule_editor_save_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: initialRule == nil
+                ? L10n.Shell.Automation.newAutoRuleTitle
+                : L10n.Shell.Automation.editAutoRuleTitle,
+            showsDismissButton: false
+        )
     }
 }

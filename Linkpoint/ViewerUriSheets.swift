@@ -36,67 +36,67 @@ struct ViewerUriGroupProfileSheet: View {
         let uuidLabel = "UUID"
         let founderLabel = "Founder"
 
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(titleText)
-                        .linkpointFont(.title2, weight: .semibold)
-                        .linkpointHeading(.h2)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(titleText)
+                    .linkpointFont(.title2, weight: .semibold)
+                    .linkpointHeading(.h2)
 
-                    if presentation.isLoading {
-                        AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
-                            .padding(.vertical, 8)
-                    } else if let errorMessage = presentation.errorMessage, !errorMessage.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(errorMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                            Button(L10n.Common.retry.key) {
-                                viewerUriRouter.retryGroupProfileHydration(using: teleportStore)
-                            }
-                            .buttonStyle(.bordered)
-                            .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
-                            .accessibilityIdentifier("viewer_uri_group_retry")
+                if presentation.isLoading {
+                    AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+                        .padding(.vertical, 8)
+                } else if let errorMessage = presentation.errorMessage, !errorMessage.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(errorMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button(L10n.Common.retry.key) {
+                            viewerUriRouter.retryGroupProfileHydration(using: teleportStore)
                         }
-                    }
-
-                    if !group.charter.isEmpty {
-                        Text(group.charter)
-                            .linkpointFont(.body)
-                    }
-
-                    LabeledContent(uuidLabel, value: group.id.uuidString)
-                        .linkpointFont(.footnote)
-                    LabeledContent(memberLabel, value: memberCountText)
-                        .linkpointFont(.body)
-                    LabeledContent(roleLabel, value: roleCountText)
-                        .linkpointFont(.body)
-                    LabeledContent(enrollmentLabel, value: enrollmentText)
-                        .linkpointFont(.body)
-                    LabeledContent(feeLabel, value: feeText)
-                        .linkpointFont(.body)
-                    if let founderName = group.founderName, !founderName.isEmpty {
-                        LabeledContent(founderLabel, value: founderName)
-                            .linkpointFont(.body)
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
+                        .accessibilityIdentifier("viewer_uri_group_retry")
                     }
                 }
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !group.charter.isEmpty {
+                    Text(group.charter)
+                        .linkpointFont(.body)
+                }
+
+                LabeledContent(uuidLabel, value: group.id.uuidString)
+                    .linkpointFont(.footnote)
+                LabeledContent(memberLabel, value: memberCountText)
+                    .linkpointFont(.body)
+                LabeledContent(roleLabel, value: roleCountText)
+                    .linkpointFont(.body)
+                LabeledContent(enrollmentLabel, value: enrollmentText)
+                    .linkpointFont(.body)
+                LabeledContent(feeLabel, value: feeText)
+                    .linkpointFont(.body)
+                if let founderName = group.founderName, !founderName.isEmpty {
+                    LabeledContent(founderLabel, value: founderName)
+                        .linkpointFont(.body)
+                }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(titleText)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) {
-                        viewerUriRouter.dismissPresentedGroupProfile()
-                        dismiss()
-                    }
-                    .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) {
+                    viewerUriRouter.dismissPresentedGroupProfile()
+                    dismiss()
                 }
+                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
             }
         }
+        .linkpointSheetChrome(
+            title: titleText,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("viewer_uri_group_profile_sheet")
     }
 }
@@ -119,33 +119,33 @@ struct ViewerUriDetailSheet: View {
 
     var body: some View {
         let detail = activeDetail
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    switch detail {
-                    case .parcel(let parcel):
-                        parcelBody(parcel)
-                    case .objectIm(let object):
-                        objectBody(object)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                switch detail {
+                case .parcel(let parcel):
+                    parcelBody(parcel)
+                case .objectIm(let object):
+                    objectBody(object)
                 }
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(sheetTitle(for: detail))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) {
-                        viewerUriRouter.dismissPresentedDetail()
-                        dismiss()
-                    }
-                    .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) {
+                    viewerUriRouter.dismissPresentedDetail()
+                    dismiss()
                 }
+                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
             }
         }
+        .linkpointSheetChrome(
+            title: sheetTitle(for: detail),
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("viewer_uri_detail_sheet")
     }
 

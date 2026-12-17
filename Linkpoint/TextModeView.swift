@@ -56,74 +56,76 @@ struct TextModeView: View {
     @State private var status: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let textModeError = lifecycleStore.textModeErrorNotice {
-                    Section(LocalizedStringKey("shell.notice.error_title")) {
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(textModeError.message)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.red)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            Button(LocalizedStringKey("common.dismiss")) {
-                                lifecycleStore.dismissViewerNotices(in: .textMode)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .linkpointTouchTarget()
-                            .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
-                        }
-                        .accessibilityIdentifier("text_mode_inline_error")
-                    }
-                }
-                settingsSection
-                objectsSection
-                markersSection
-                moveSection
-                landmarksSection
-                gesturesSection
-                animationsSection
-                worldSection
-                if let status {
-                    Section {
-                        Text(status)
+        List {
+            if let textModeError = lifecycleStore.textModeErrorNotice {
+                Section(LocalizedStringKey("shell.notice.error_title")) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(textModeError.message)
                             .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .linkpointPoliteStatus(status)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button(LocalizedStringKey("common.dismiss")) {
+                            lifecycleStore.dismissViewerNotices(in: .textMode)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .linkpointTouchTarget()
+                        .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
                     }
+                    .accessibilityIdentifier("text_mode_inline_error")
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .linkpointPoliteStatus(status)
-            .navigationTitle(L10n.Shell.Connected.textMode.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
+            settingsSection
+            objectsSection
+            markersSection
+            moveSection
+            landmarksSection
+            gesturesSection
+            animationsSection
+            worldSection
+            if let status {
+                Section {
+                    Text(status)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(status)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(L10n.Shell.Common.refresh.key) { refresh() }
-                        .accessibilityLabel(L10n.Shell.Ui.refreshNearbyObjectsLandmarksGesturesAnd.key)
-                }
-            }
-            .onAppear { refresh() }
-            // Confirmed L$ payment (mirror cycle 77): the sheet is
-            // presented from inside Text Mode, not from
-            // ConnectedView — iOS shows one modal at a time, and a
-            // payment sheet mounted on the presenter would not
-            // surface while this sheet is up (the teleport-progress
-            // note in LinkpointApp). The bridge's `paymentTarget`
-            // stays the API for entries that live outside sheets
-            // (People/profile when it lands).
-            .sheet(item: $paymentTarget) { target in
-                LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
-            }
-            .sheet(item: $inspectedObject) { object in
-                ObjectInteractionSheetView(object: object)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointPoliteStatus(status)
+        .navigationTitle(L10n.Shell.Connected.textMode.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button(L10n.Shell.Common.refresh.key) { refresh() }
+                    .accessibilityLabel(L10n.Shell.Ui.refreshNearbyObjectsLandmarksGesturesAnd.key)
+            }
+        }
+        .onAppear { refresh() }
+        // Confirmed L$ payment (mirror cycle 77): the sheet is
+        // presented from inside Text Mode, not from
+        // ConnectedView — iOS shows one modal at a time, and a
+        // payment sheet mounted on the presenter would not
+        // surface while this sheet is up (the teleport-progress
+        // note in LinkpointApp). The bridge's `paymentTarget`
+        // stays the API for entries that live outside sheets
+        // (People/profile when it lands).
+        .sheet(item: $paymentTarget) { target in
+            LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
+        }
+        .sheet(item: $inspectedObject) { object in
+            ObjectInteractionSheetView(object: object)
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Connected.textMode,
+            showsDismissButton: false
+        )
         .teleportProgressOverlay()
     }
 

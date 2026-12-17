@@ -36,13 +36,12 @@ struct RecordingConsentView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Connected.privacy,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
     }
 
     private var content: some View {

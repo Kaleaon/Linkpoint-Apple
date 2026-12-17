@@ -8,6 +8,7 @@ import SwiftUI
 struct ContactsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(SocialChatStore.self) private var socialChatStore
 
@@ -42,91 +43,93 @@ struct ContactsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if allEntries.isEmpty {
-                    emptyStateView
-                } else if filteredEntries.isEmpty {
-                    ContentUnavailableView.search(text: searchQuery)
-                } else {
-                    List {
-                        if !filteredFriends.isEmpty {
-                            Section(
-                                L10n.Shell.Contacts.gridFriendsSection.formatted(
-                                    in: locale,
-                                    values: ["count": "\(filteredFriends.count)"]
-                                )
-                            ) {
-                                ForEach(filteredFriends) { entry in
-                                    contactRow(entry)
-                                }
+        Group {
+            if allEntries.isEmpty {
+                emptyStateView
+            } else if filteredEntries.isEmpty {
+                ContentUnavailableView.search(text: searchQuery)
+            } else {
+                List {
+                    if !filteredFriends.isEmpty {
+                        Section(
+                            L10n.Shell.Contacts.gridFriendsSection.formatted(
+                                in: locale,
+                                values: ["count": "\(filteredFriends.count)"]
+                            )
+                        ) {
+                            ForEach(filteredFriends) { entry in
+                                contactRow(entry)
                             }
                         }
+                    }
 
-                        if !filteredLocalOnly.isEmpty {
-                            Section(
-                                L10n.Shell.Contacts.onDeviceContactsSection.formatted(
-                                    in: locale,
-                                    values: ["count": "\(filteredLocalOnly.count)"]
-                                )
-                            ) {
-                                ForEach(filteredLocalOnly) { entry in
-                                    contactRow(entry)
-                                }
-                                .onDelete { offsets in
-                                    let ids = offsets.compactMap { filteredLocalOnly[$0].localContact?.id }
-                                    store.delete(ids: ids)
-                                }
+                    if !filteredLocalOnly.isEmpty {
+                        Section(
+                            L10n.Shell.Contacts.onDeviceContactsSection.formatted(
+                                in: locale,
+                                values: ["count": "\(filteredLocalOnly.count)"]
+                            )
+                        ) {
+                            ForEach(filteredLocalOnly) { entry in
+                                contactRow(entry)
+                            }
+                            .onDelete { offsets in
+                                let ids = offsets.compactMap { filteredLocalOnly[$0].localContact?.id }
+                                store.delete(ids: ids)
                             }
                         }
                     }
-                    .linkpointFormSurface()
                 }
-            }
-            .linkpointFont(.body)
-            .navigationTitle(MoreScreen.contacts.label)
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchQuery, prompt: L10n.Shell.Contacts.searchPrompt.key)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        showingAddSheet = true
-                    } label: {
-                        Label(L10n.Shell.Contacts.addContact.key, systemImage: "plus")
-                    }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("contacts_add_button")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                        .frame(minHeight: 44)
-                }
-            }
-            .sheet(isPresented: $showingAddSheet) {
-                ContactEditorSheet(contact: nil) { name, uuid, notes, slurl in
-                    store.add(name: name, residentUUID: uuid, notes: notes, slurl: slurl)
-                }
-            }
-            .sheet(item: $editingContact) { contact in
-                ContactEditorSheet(contact: contact) { name, uuid, notes, slurl in
-                    var updated = contact
-                    updated.name = name
-                    updated.residentUUID = uuid
-                    updated.notes = notes
-                    updated.slurl = slurl
-                    store.update(updated)
-                }
-            }
-            .sheet(item: $prefilledDraft) { draft in
-                ContactEditorSheet(
-                    contact: nil,
-                    initialName: draft.name,
-                    initialResidentUUID: draft.residentUUID
-                ) { name, uuid, notes, slurl in
-                    store.add(name: name, residentUUID: uuid, notes: notes, slurl: slurl)
-                }
+                .linkpointFormSurface()
             }
         }
+        .linkpointFont(.body)
+        .navigationTitle(MoreScreen.contacts.label)
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchQuery, prompt: L10n.Shell.Contacts.searchPrompt.key)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showingAddSheet = true
+                } label: {
+                    Label(L10n.Shell.Contacts.addContact.key, systemImage: "plus")
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("contacts_add_button")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+        }
+        .sheet(isPresented: $showingAddSheet) {
+            ContactEditorSheet(contact: nil) { name, uuid, notes, slurl in
+                store.add(name: name, residentUUID: uuid, notes: notes, slurl: slurl)
+            }
+        }
+        .sheet(item: $editingContact) { contact in
+            ContactEditorSheet(contact: contact) { name, uuid, notes, slurl in
+                var updated = contact
+                updated.name = name
+                updated.residentUUID = uuid
+                updated.notes = notes
+                updated.slurl = slurl
+                store.update(updated)
+            }
+        }
+        .sheet(item: $prefilledDraft) { draft in
+            ContactEditorSheet(
+                contact: nil,
+                initialName: draft.name,
+                initialResidentUUID: draft.residentUUID
+            ) { name, uuid, notes, slurl in
+                store.add(name: name, residentUUID: uuid, notes: notes, slurl: slurl)
+            }
+        }
+        .linkpointSheetChrome(
+            title: MoreScreen.contacts.label,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("contacts_view")
     }
 
@@ -174,7 +177,7 @@ struct ContactsView: View {
             HStack(alignment: .top, spacing: CGFloat(SafeListRowPolicy.defaultItemSpacing)) {
                 if entry.isFriend {
                     Circle()
-                        .fill(entry.isOnline ? Color.green : Color.secondary.opacity(0.45))
+                        .fill(entry.isOnline ? theme.extra.ok.color : Color.secondary.opacity(0.45))
                         .frame(width: 10, height: 10)
                         .padding(.top, 6)
                         .accessibilityHidden(true)
@@ -355,72 +358,72 @@ private struct ContactEditorSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Contacts.residentName.key,
-                        text: $name,
-                        accessibilityIdentifier: "contact_editor_name_field"
-                    )
+        Form {
+            Section {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Contacts.residentName.key,
+                    text: $name,
+                    accessibilityIdentifier: "contact_editor_name_field"
+                )
 
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Contacts.residentUuidOptional.key,
-                        text: $residentUUID,
-                        accessibilityIdentifier: "contact_editor_uuid_field"
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                } header: {
-                    Text(L10n.Shell.Contacts.residentSection.key)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                Section {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Contacts.slurlLinkOptional.key,
-                        text: $slurl,
-                        accessibilityIdentifier: "contact_editor_slurl_field"
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Contacts.notesOptional.key,
-                        text: $notes,
-                        axis: .vertical,
-                        accessibilityIdentifier: "contact_editor_notes_field"
-                    )
-                    .lineLimit(3 ... 8)
-                } header: {
-                    Text(L10n.Shell.Contacts.detailsSection.key)
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    Text(L10n.Shell.Contacts.localStorageFooter.key)
-                        .linkpointFont(.footnote)
-                }
+                AccessibleLabeledTextField(
+                    L10n.Shell.Contacts.residentUuidOptional.key,
+                    text: $residentUUID,
+                    accessibilityIdentifier: "contact_editor_uuid_field"
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            } header: {
+                Text(L10n.Shell.Contacts.residentSection.key)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(contact == nil ? L10n.Shell.Contacts.newContact.key : L10n.Shell.Contacts.editContact.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .frame(minHeight: 44)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Common.save.key) {
-                        onSave(name, residentUUID, notes, slurl)
-                        dismiss()
-                    }
-                    .disabled(!canSave)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("contact_editor_save_button")
-                }
+
+            Section {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Contacts.slurlLinkOptional.key,
+                    text: $slurl,
+                    accessibilityIdentifier: "contact_editor_slurl_field"
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+
+                AccessibleLabeledTextField(
+                    L10n.Shell.Contacts.notesOptional.key,
+                    text: $notes,
+                    axis: .vertical,
+                    accessibilityIdentifier: "contact_editor_notes_field"
+                )
+                .lineLimit(3 ... 8)
+            } header: {
+                Text(L10n.Shell.Contacts.detailsSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.Contacts.localStorageFooter.key)
+                    .linkpointFont(.footnote)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Common.save.key) {
+                    onSave(name, residentUUID, notes, slurl)
+                    dismiss()
+                }
+                .disabled(!canSave)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("contact_editor_save_button")
+            }
+        }
+        .linkpointSheetChrome(
+            title: contact == nil ? L10n.Shell.Contacts.newContact : L10n.Shell.Contacts.editContact,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("contact_editor_sheet")
     }
 }

@@ -10,6 +10,7 @@ struct LSLEditorSheetView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let target: LSLEditorTarget
     let onDismiss: () -> Void
@@ -131,89 +132,89 @@ struct LSLEditorSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 10) {
-                headerSubtitle
+        VStack(alignment: .leading, spacing: 10) {
+            headerSubtitle
 
-                if let banner = connectionBanner {
-                    noticeBanner(banner.fallbackText, tint: .orange)
-                        .accessibilityIdentifier("lsl_editor_connection_banner")
-                }
-
-                if !target.isModifiable {
-                    noticeBanner(
-                        "Read-only script: you do not have modify permission to edit, compile, or reset this script.",
-                        tint: .secondary
-                    )
-                    .accessibilityIdentifier("lsl_editor_readonly_banner")
-                } else if let capabilityNotice {
-                    noticeBanner(capabilityNotice, tint: .secondary)
-                        .accessibilityIdentifier("lsl_editor_capability_banner")
-                }
-
-                editorBody
-
-                footerStatusBar
-
-                controlsBar
-
-                if let statusBanner {
-                    Text(statusBanner)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .linkpointPoliteStatus(statusBanner)
-                        .accessibilityIdentifier("lsl_editor_status_message")
-                }
-
-                if !compileLogLines.isEmpty {
-                    compileOutputSection
-                }
+            if let banner = connectionBanner {
+                noticeBanner(banner.fallbackText, tint: .orange)
+                    .accessibilityIdentifier("lsl_editor_connection_banner")
             }
-            .padding()
-            .navigationTitle(target.scriptName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) {
-                        guard canClose else { return }
-                        if LSLEditorRules.shouldConfirmDiscard(
-                            source: sourceText,
-                            initialSource: initialSource
-                        ) {
-                            confirmDiscardChanges = true
-                        } else {
-                            onDismiss()
-                        }
-                    }
-                    .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
-                    .disabled(!canClose)
-                    .accessibilityIdentifier("lsl_editor_close_button")
-                }
-            }
-            .accessibilityIdentifier("lsl_editor_sheet")
-            .interactiveDismissDisabled(
-                LSLEditorRules.shouldPreventInteractiveDismiss(
-                    source: sourceText,
-                    initialSource: initialSource,
-                    compiling: compiling
+
+            if !target.isModifiable {
+                noticeBanner(
+                    "Read-only script: you do not have modify permission to edit, compile, or reset this script.",
+                    tint: .secondary
                 )
-            )
-            .confirmationDialog(
-                L10n.Shell.Ui.discardUnsavedChanges.key,
-                isPresented: $confirmDiscardChanges,
-                titleVisibility: .visible
-            ) {
-                Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
-                    onDismiss()
+                .accessibilityIdentifier("lsl_editor_readonly_banner")
+            } else if let capabilityNotice {
+                noticeBanner(capabilityNotice, tint: .secondary)
+                    .accessibilityIdentifier("lsl_editor_capability_banner")
+            }
+
+            editorBody
+
+            footerStatusBar
+
+            controlsBar
+
+            if let statusBanner {
+                Text(statusBanner)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .linkpointPoliteStatus(statusBanner)
+                    .accessibilityIdentifier("lsl_editor_status_message")
+            }
+
+            if !compileLogLines.isEmpty {
+                compileOutputSection
+            }
+        }
+        .padding()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) {
+                    guard canClose else { return }
+                    if LSLEditorRules.shouldConfirmDiscard(
+                        source: sourceText,
+                        initialSource: initialSource
+                    ) {
+                        confirmDiscardChanges = true
+                    } else {
+                        onDismiss()
+                    }
                 }
-                Button(L10n.Shell.Ui.keepEditing.key, role: .cancel) {}
-            } message: {
-                Text(L10n.Shell.Ui.lslDiscardChangesMessage.key)
+                .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+                .disabled(!canClose)
+                .accessibilityIdentifier("lsl_editor_close_button")
             }
-            .task(id: "\(target.id)-\(reloadNonce)") {
-                await loadScriptSource()
+        }
+        .linkpointSheetChrome(
+            title: target.scriptName,
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("lsl_editor_sheet")
+        .interactiveDismissDisabled(
+            LSLEditorRules.shouldPreventInteractiveDismiss(
+                source: sourceText,
+                initialSource: initialSource,
+                compiling: compiling
+            )
+        )
+        .confirmationDialog(
+            L10n.Shell.Ui.discardUnsavedChanges.key,
+            isPresented: $confirmDiscardChanges,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
+                onDismiss()
             }
+            Button(L10n.Shell.Ui.keepEditing.key, role: .cancel) {}
+        } message: {
+            Text(L10n.Shell.Ui.lslDiscardChangesMessage.key)
+        }
+        .task(id: "\(target.id)-\(reloadNonce)") {
+            await loadScriptSource()
         }
     }
 
@@ -394,7 +395,7 @@ struct LSLEditorSheetView: View {
             }
             .frame(maxHeight: 110)
             .background(
-                (compileLogIsError ? Color.red : Color.secondary).opacity(0.1),
+                (compileLogIsError ? theme.scheme.error.color : Color.secondary).opacity(0.1),
                 in: RoundedRectangle(cornerRadius: 8)
             )
             .linkpointPoliteStatus(compileLogLines.joined(separator: " "))

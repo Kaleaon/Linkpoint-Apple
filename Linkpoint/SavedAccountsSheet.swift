@@ -46,13 +46,12 @@ struct SavedAccountsSheet: View {
     @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     var body: some View {
-        if embeddedInNavigationStack {
-            content
-        } else {
-            NavigationStack {
-                content
-            }
-        }
+        content
+            .linkpointSheetChrome(
+                title: L10n.Shell.Ui.presenceSavedAccounts,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
     }
 
     private var content: some View {

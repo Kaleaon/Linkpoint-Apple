@@ -826,6 +826,7 @@
 		5E55104B0000000000000001 /* ViewerUriRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000002 /* ViewerUriRouter.swift */; };
 		5E55104B0000000000000003 /* ViewerUriSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000004 /* ViewerUriSheets.swift */; };
 		5E55104B0000000000000005 /* ViewerUriRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000006 /* ViewerUriRouterTests.swift */; };
+		5E55104C0000000000000001 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */; };
 		D11310000000002B /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002D /* AccountFileStore.swift */; };
 		D11310000000002E /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002F /* AccountFileStoreTests.swift */; };
 		D113100000000038 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000039 /* LoginValidation.swift */; };
@@ -1767,6 +1768,7 @@
 		5E55104B0000000000000002 /* ViewerUriRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriRouter.swift; sourceTree = "<group>"; };
 		5E55104B0000000000000004 /* ViewerUriSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriSheets.swift; sourceTree = "<group>"; };
 		5E55104B0000000000000006 /* ViewerUriRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriRouterTests.swift; sourceTree = "<group>"; };
+		5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		D11310000000002D /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		D11310000000002F /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
 		D113100000000039 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
@@ -2780,6 +2782,7 @@
 				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				5E55104A0000000000000004 /* SessionModalCoordinatorTests.swift */,
 				5E55104B0000000000000006 /* ViewerUriRouterTests.swift */,
+				5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */,
 				A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */,
 				A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */,
 				A1B2C3D4E5F602DF /* PresenceTests.swift */,
@@ -3793,6 +3796,7 @@
 				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				5E55104A0000000000000003 /* SessionModalCoordinatorTests.swift in Sources */,
 				5E55104B0000000000000005 /* ViewerUriRouterTests.swift in Sources */,
+				5E55104C0000000000000001 /* TeleportRecoveryHostTests.swift in Sources */,
 				A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */,
 				A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */,
 				A1B2C3D4E5F602DE /* PresenceTests.swift in Sources */,

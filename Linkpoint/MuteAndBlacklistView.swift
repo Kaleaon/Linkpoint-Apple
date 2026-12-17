@@ -47,116 +47,118 @@ struct MuteAndBlacklistView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Picker(L10n.Shell.Ui.moderationSection.key, selection: $selectedTab) {
-                        ForEach(MuteAndBlacklistTab.allCases, id: \.self) { tab in
-                            Text(tab.rawValue).tag(tab)
-                        }
+        List {
+            Section {
+                Picker(L10n.Shell.Ui.moderationSection.key, selection: $selectedTab) {
+                    ForEach(MuteAndBlacklistTab.allCases, id: \.self) { tab in
+                        Text(tab.rawValue).tag(tab)
                     }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("mute_blacklist_tab_picker")
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("mute_blacklist_tab_picker")
 
-                    AccessibleLabeledTextField(
-                        "Search",
-                        text: $searchQuery,
-                        prompt: selectedTab == .muted ? "Search muted residents or objects" : "Search derendered assets",
-                        accessibilityIdentifier: "mute_blacklist_search_field"
-                    )
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-                }
-
-                if selectedTab == .muted {
-                    mutedSection
-                } else {
-                    blacklistSection
-                }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(selectedTab == .muted ? "Blocked & Muted" : "Asset Blacklist")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if showsDoneButton {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(L10n.Shell.Common.done.key) { dismiss() }
-                            .frame(minHeight: 44)
-                    }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    if selectedTab == .muted {
-                        Button {
-                            showingAddMuteSheet = true
-                        } label: {
-                            Image(systemName: "plus")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .disabled(!socialChatStore.muteCapabilities.muteListSync)
-                        .accessibilityLabel(L10n.Shell.Ui.addMutedEntry.key)
-                        .accessibilityIdentifier("mute_list_add_button")
-                    } else {
-                        Button {
-                            showingAddBlacklistSheet = true
-                        } label: {
-                            Image(systemName: "plus")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityLabel(L10n.Shell.Ui.addAssetToBlacklist.key)
-                        .accessibilityIdentifier("blacklist_add_button")
-                    }
-                }
-            }
-            .onAppear {
-                if !initializedTab {
-                    selectedTab = initialTab
-                    initializedTab = true
-                }
-            }
-            .task {
-                if socialChatStore.muteCapabilities.muteListSync {
-                    await socialChatStore.refreshMuteList()
-                }
-            }
-            .sheet(isPresented: $showingAddMuteSheet) {
-                AddMuteEntrySheetView()
-            }
-            .sheet(isPresented: $showingAddBlacklistSheet) {
-                AddBlacklistEntrySheetView(
-                    regionName: teleportStore.minimapSnapshot?.regionName ?? ""
+                AccessibleLabeledTextField(
+                    "Search",
+                    text: $searchQuery,
+                    prompt: selectedTab == .muted ? "Search muted residents or objects" : "Search derendered assets",
+                    accessibilityIdentifier: "mute_blacklist_search_field"
                 )
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
             }
-            .alert(
-                L10n.Shell.Ui.unmuteEntry.key,
-                isPresented: Binding(
-                    get: { pendingUnmuteEntry != nil },
-                    set: { if !$0 { pendingUnmuteEntry = nil } }
-                ),
-                presenting: pendingUnmuteEntry
-            ) { entry in
-                Button(L10n.Shell.Ui.unmute.key, role: .destructive) {
-                    Task {
-                        _ = await socialChatStore.removeMuteEntry(entry)
-                    }
-                    pendingUnmuteEntry = nil
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {
-                    pendingUnmuteEntry = nil
-                }
-            } message: { entry in
-                Text(AppLocalization.string("mutelist.remove_confirm", locale: locale, placeholders: ["name": entry.displayName]))
-            }
-            .alert(L10n.Shell.Ui.clearTemporaryDerenders.key, isPresented: $showingClearTemporaryConfirm) {
-                Button(L10n.Shell.AssetBlacklist.clearTemporary.key, role: .destructive) {
-                    _ = socialChatStore.clearTemporaryAssetBlacklist()
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {}
-            } message: {
-                Text(L10n.Shell.AssetBlacklist.restoreSessionTemporaryConfirm.key)
+
+            if selectedTab == .muted {
+                mutedSection
+            } else {
+                blacklistSection
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(selectedTab == .muted ? "Blocked & Muted" : "Asset Blacklist")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsDoneButton {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Shell.Common.done.key) { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                if selectedTab == .muted {
+                    Button {
+                        showingAddMuteSheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(!socialChatStore.muteCapabilities.muteListSync)
+                    .accessibilityLabel(L10n.Shell.Ui.addMutedEntry.key)
+                    .accessibilityIdentifier("mute_list_add_button")
+                } else {
+                    Button {
+                        showingAddBlacklistSheet = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(L10n.Shell.Ui.addAssetToBlacklist.key)
+                    .accessibilityIdentifier("blacklist_add_button")
+                }
+            }
+        }
+        .onAppear {
+            if !initializedTab {
+                selectedTab = initialTab
+                initializedTab = true
+            }
+        }
+        .task {
+            if socialChatStore.muteCapabilities.muteListSync {
+                await socialChatStore.refreshMuteList()
+            }
+        }
+        .sheet(isPresented: $showingAddMuteSheet) {
+            AddMuteEntrySheetView()
+        }
+        .sheet(isPresented: $showingAddBlacklistSheet) {
+            AddBlacklistEntrySheetView(
+                regionName: teleportStore.minimapSnapshot?.regionName ?? ""
+            )
+        }
+        .alert(
+            L10n.Shell.Ui.unmuteEntry.key,
+            isPresented: Binding(
+                get: { pendingUnmuteEntry != nil },
+                set: { if !$0 { pendingUnmuteEntry = nil } }
+            ),
+            presenting: pendingUnmuteEntry
+        ) { entry in
+            Button(L10n.Shell.Ui.unmute.key, role: .destructive) {
+                Task {
+                    _ = await socialChatStore.removeMuteEntry(entry)
+                }
+                pendingUnmuteEntry = nil
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingUnmuteEntry = nil
+            }
+        } message: { entry in
+            Text(AppLocalization.string("mutelist.remove_confirm", locale: locale, placeholders: ["name": entry.displayName]))
+        }
+        .alert(L10n.Shell.Ui.clearTemporaryDerenders.key, isPresented: $showingClearTemporaryConfirm) {
+            Button(L10n.Shell.AssetBlacklist.clearTemporary.key, role: .destructive) {
+                _ = socialChatStore.clearTemporaryAssetBlacklist()
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        } message: {
+            Text(L10n.Shell.AssetBlacklist.restoreSessionTemporaryConfirm.key)
+        }
+        .linkpointSheetChrome(
+            title: selectedTab == .muted ? "Blocked & Muted" : "Asset Blacklist",
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("mute_and_blacklist_view")
     }
 
@@ -396,82 +398,84 @@ private struct AddMuteEntrySheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker(L10n.Shell.Ui.type.key, selection: $type) {
-                        ForEach(MuteEntryType.allCases, id: \.self) { entryType in
-                            Text(entryType.label).tag(entryType)
-                        }
+        Form {
+            Section {
+                Picker(L10n.Shell.Ui.type.key, selection: $type) {
+                    ForEach(MuteEntryType.allCases, id: \.self) { entryType in
+                        Text(entryType.label).tag(entryType)
                     }
-                    .frame(minHeight: 44)
-
-                    AccessibleLabeledTextField("Name", text: $name)
-
-                    if type != .byName {
-                        AccessibleLabeledTextField(
-                            "UUID",
-                            text: $uuidText,
-                            prompt: "UUID (optional for name-only)"
-                        )
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                    }
-                } header: {
-                    Text(L10n.Shell.AssetBlacklist.muteEntry.key)
-                        .accessibilityAddTraits(.isHeader)
                 }
+                .frame(minHeight: 44)
 
-                Section {
-                    ForEach(MuteFlags.Channel.allCases) { channel in
-                        AccessibleSwitchRow(
-                            title: channel.label,
-                            isOn: Binding(
-                                get: { selectedFlags.contains(channel.flag) },
-                                set: { enabled in
-                                    if enabled {
-                                        selectedFlags.insert(channel.flag)
-                                    } else {
-                                        selectedFlags.remove(channel.flag)
-                                    }
-                                }
-                            ),
-                            accessibilityIdentifier: "mute_add_flag_\(channel.id)"
-                        )
-                    }
-                } header: {
-                    Text("Muted Channels")
-                        .accessibilityAddTraits(.isHeader)
+                AccessibleLabeledTextField("Name", text: $name)
+
+                if type != .byName {
+                    AccessibleLabeledTextField(
+                        "UUID",
+                        text: $uuidText,
+                        prompt: "UUID (optional for name-only)"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
                 }
+            } header: {
+                Text(L10n.Shell.AssetBlacklist.muteEntry.key)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Ui.addToMuteList.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .frame(minHeight: 44)
+
+            Section {
+                ForEach(MuteFlags.Channel.allCases) { channel in
+                    AccessibleSwitchRow(
+                        title: channel.label,
+                        isOn: Binding(
+                            get: { selectedFlags.contains(channel.flag) },
+                            set: { enabled in
+                                if enabled {
+                                    selectedFlags.insert(channel.flag)
+                                } else {
+                                    selectedFlags.remove(channel.flag)
+                                }
+                            }
+                        ),
+                        accessibilityIdentifier: "mute_add_flag_\(channel.id)"
+                    )
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Radar.mute.key) {
-                        submitting = true
-                        Task {
-                            let ok = await socialChatStore.addMuteEntry(
-                                id: resolvedUUID,
-                                name: name,
-                                type: type,
-                                flags: selectedFlags.rawValue
-                            )
-                            submitting = false
-                            if ok { dismiss() }
-                        }
-                    }
-                    .disabled(!canSubmit)
-                    .frame(minHeight: 44)
-                }
+            } header: {
+                Text("Muted Channels")
+                    .accessibilityAddTraits(.isHeader)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Ui.addToMuteList.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Radar.mute.key) {
+                    submitting = true
+                    Task {
+                        let ok = await socialChatStore.addMuteEntry(
+                            id: resolvedUUID,
+                            name: name,
+                            type: type,
+                            flags: selectedFlags.rawValue
+                        )
+                        submitting = false
+                        if ok { dismiss() }
+                    }
+                }
+                .disabled(!canSubmit)
+                .frame(minHeight: 44)
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.addToMuteList,
+            showsDismissButton: false
+        )
     }
 }
 
@@ -491,56 +495,58 @@ private struct AddBlacklistEntrySheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    AccessibleLabeledTextField("Asset or Object UUID", text: $uuidText)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                    AccessibleLabeledTextField("Label", text: $name, prompt: "Label (optional)")
-                    Picker(L10n.Shell.Ui.assetType.key, selection: $type) {
-                        ForEach(AssetBlacklistType.allCases, id: \.self) { assetType in
-                            Text(assetType.label).tag(assetType)
-                        }
+        Form {
+            Section {
+                AccessibleLabeledTextField("Asset or Object UUID", text: $uuidText)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                AccessibleLabeledTextField("Label", text: $name, prompt: "Label (optional)")
+                Picker(L10n.Shell.Ui.assetType.key, selection: $type) {
+                    ForEach(AssetBlacklistType.allCases, id: \.self) { assetType in
+                        Text(assetType.label).tag(assetType)
                     }
-                    .frame(minHeight: 44)
-                    AccessibleSwitchRow(
-                        title: L10n.Shell.Ui.persistPermanently.localized(in: locale),
-                        isOn: $permanent,
-                        accessibilityIdentifier: "blacklist_add_permanent_toggle"
-                    )
-                } header: {
-                    Text(L10n.Shell.AssetBlacklist.derenderEntry.key)
-                        .accessibilityAddTraits(.isHeader)
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.Ui.addToAssetBlacklist.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { dismiss() }
-                        .frame(minHeight: 44)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Ui.derender.key) {
-                        guard let uuid = parsedUUID else { return }
-                        let entry = AssetBlacklistEntry(
-                            id: uuid,
-                            name: name,
-                            type: type,
-                            regionName: regionName,
-                            timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
-                        )
-                        if socialChatStore.addAssetBlacklistEntry(entry, permanent: permanent) {
-                            dismiss()
-                        }
-                    }
-                    .disabled(parsedUUID == nil)
-                    .frame(minHeight: 44)
-                }
+                .frame(minHeight: 44)
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Ui.persistPermanently.localized(in: locale),
+                    isOn: $permanent,
+                    accessibilityIdentifier: "blacklist_add_permanent_toggle"
+                )
+            } header: {
+                Text(L10n.Shell.AssetBlacklist.derenderEntry.key)
+                    .accessibilityAddTraits(.isHeader)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .navigationTitle(L10n.Shell.Ui.addToAssetBlacklist.key)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Ui.derender.key) {
+                    guard let uuid = parsedUUID else { return }
+                    let entry = AssetBlacklistEntry(
+                        id: uuid,
+                        name: name,
+                        type: type,
+                        regionName: regionName,
+                        timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                    )
+                    if socialChatStore.addAssetBlacklistEntry(entry, permanent: permanent) {
+                        dismiss()
+                    }
+                }
+                .disabled(parsedUUID == nil)
+                .frame(minHeight: 44)
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.addToAssetBlacklist,
+            showsDismissButton: false
+        )
     }
 }

@@ -1473,7 +1473,7 @@ struct WorldViewportHostView: View {
 
     private var initializingViewportFallback: some View {
         ZStack {
-            Color.black
+            theme.scheme.background.color
                 .ignoresSafeArea()
             AccessibleLoadingStateView(
                 AppLocalization.string("world.viewport.initializing", locale: locale),
@@ -1490,7 +1490,7 @@ struct WorldViewportHostView: View {
 
     private func failedViewportFallback(reason: String) -> some View {
         ZStack {
-            Color.black
+            theme.scheme.background.color
                 .ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "cube.transparent")
@@ -1546,7 +1546,7 @@ struct WorldViewportHostView: View {
                     .padding(.vertical, 3)
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.black.opacity(0.68))
+                            .fill(theme.scheme.scrim.color.opacity(0.68))
                     )
                     .position(x: CGFloat(label.screenX), y: CGFloat(label.screenY))
                     .accessibilityHidden(true)
@@ -1656,7 +1656,7 @@ struct WorldViewportHostView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
+                        .background(theme.scheme.error.color.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
                 }

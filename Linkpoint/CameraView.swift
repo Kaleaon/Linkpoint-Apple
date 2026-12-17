@@ -175,16 +175,12 @@ struct CameraView: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                cameraContent
-            } else {
-                NavigationStack {
-                    cameraContent
-                }
-            }
-        }
-        .destructiveConfirmation($pendingDestructiveAction)
+        cameraContent
+            .linkpointSheetChrome(
+                title: L10n.Shell.Connected.camera,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
+            .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private var cameraContent: some View {
@@ -226,14 +222,7 @@ struct CameraView: View {
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
-        .navigationTitle(L10n.Shell.Connected.camera.key)
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !embeddedInNavigationStack {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                }
-            }
             ToolbarItem(placement: .primaryAction) {
                 Button(L10n.Shell.Common.refresh.key) { refresh() }
                     .accessibilityLabel(L10n.Shell.Ui.refreshCameraPresetsAndTheCamera.key)

@@ -19,6 +19,7 @@ struct SoundSettingsView: View {
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @State private var showingVoiceMixer = false
     @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
     @State private var spatialAnnouncementText: String?
@@ -27,18 +28,11 @@ struct SoundSettingsView: View {
     @State private var sharedMediaStatusMessage: String?
 
     var body: some View {
-        if embeddedInNavigationStack {
-            settingsList
-        } else {
-            NavigationStack {
-                settingsList
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.Shell.Common.done.key) { dismiss() }
-                        }
-                    }
-            }
-        }
+        settingsList
+            .linkpointSheetChrome(
+                title: MoreScreen.sound.label,
+                embeddedInNavigationStack: embeddedInNavigationStack
+            )
     }
 
     private var settingsList: some View {
@@ -71,7 +65,7 @@ struct SoundSettingsView: View {
                             : L10n.Shell.Sound.live.key
                     )
                     .linkpointFont(.footnote)
-                    .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : Color.green)
+                    .foregroundStyle(voiceStore.microphoneMuted ? Color.secondary : theme.extra.ok.color)
                 }
             }
 

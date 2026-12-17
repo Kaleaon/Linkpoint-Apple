@@ -198,511 +198,508 @@ struct InventoryView: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                inventoryBody
-            } else {
-                NavigationStack {
-                    inventoryBody
-                }
+        inventoryBody
+            .linkpointSheetChrome(
+                title: navigationTitleText(visible: visible),
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                showsDismissButton: false
+            )
+            .onAppear {
+                commerceInventoryStore.refreshInventorySnapshot()
+                commerceInventoryStore.currentInventoryFolderId = current
             }
-        }
-        .onAppear {
-            commerceInventoryStore.refreshInventorySnapshot()
-            commerceInventoryStore.currentInventoryFolderId = current
-        }
-        .onChange(of: current) { _, newFolderId in
-            commerceInventoryStore.currentInventoryFolderId = newFolderId
-        }
-        .onDisappear {
-            cancelDeepSearch()
-            cancelBulkTask()
-        }
-        .onChange(of: filterQuery) { _, newValue in
-            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            .onChange(of: current) { _, newFolderId in
+                commerceInventoryStore.currentInventoryFolderId = newFolderId
+            }
+            .onDisappear {
                 cancelDeepSearch()
+                cancelBulkTask()
             }
-        }
-        .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)-\(forceRefreshNonce)") { fetchCurrentIfNeeded() }
-        .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
-            await loadNotecardIfNeeded()
-        }
-        .onChange(of: commerceInventoryStore.inventorySnapshot) { _, snap in
-            // Keep the navigation path valid if a parent folder
-            // was moved or deleted (trunk LaunchedEffect).
-            let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
-            if validPrefix.count != path.count {
-                path = validPrefix
+            .onChange(of: filterQuery) { _, newValue in
+                if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    cancelDeepSearch()
+                }
             }
-            var validIds = Set(snap.folders.keys)
-            for list in snap.items.values {
-                for item in list { validIds.insert(item.id) }
+            .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)-\(forceRefreshNonce)") { fetchCurrentIfNeeded() }
+            .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
+                await loadNotecardIfNeeded()
             }
-            multiSelectState = multiSelectState.retainingValid(validIds)
-        }
-        .sheet(item: $activeSheetTarget) { target in
-            InventoryActionSheetView(
-                target: target,
-                snapshot: snapshot,
-                onWearOrAttach: { item, replace in
-                    activeSheetTarget = nil
-                    runMutation(replace ? "wear" : "attach") { done in
-                        commerceInventoryStore.attachInventoryItem(itemId: item.id, replace: replace, completion: done)
-                    }
-                },
-                onRezInWorld: { item in
-                    activeSheetTarget = nil
-                    runMutation("rez object") { done in
-                        commerceInventoryStore.rezInventoryItem(itemId: item.id, completion: done)
-                    }
-                },
-                onToggleGestureActive: { item, active in
-                    activeSheetTarget = nil
-                    runMutation(active ? "activate gesture" : "deactivate gesture") { done in
-                        commerceInventoryStore.setGestureActive(itemId: item.id, active: active, completion: done)
-                    }
-                },
-                onEmptyTrashRequest: { folder in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        confirmEmptyTrashFolder = folder
-                    }
-                },
-                onPrimaryLandmarkTeleport: { item in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        confirmLandmarkTeleport = item
-                    }
-                },
-                onPrimaryReadNotecard: { item in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        notecardReloadNonce = 0
-                        readingNotecard = item
-                    }
-                },
-                onCreateSubfolder: { parentId in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        newFolderName = ""
-                        createFolderParentId = parentId
-                    }
-                },
-                onRename: { target in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        renameText = target.name
-                        renamingTarget = target
-                    }
-                },
-                onMove: { target in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        moveSearchQuery = ""
-                        moveRequest = .single(target)
-                    }
-                },
-                onMoveToTrash: { target in
-                    activeSheetTarget = nil
-                    runMutation("move to Trash") { done in
-                        switch target {
-                        case .folder(let folder):
-                            commerceInventoryStore.trashInventoryFolder(folderId: folder.id, completion: done)
-                        case .item(let item):
-                            commerceInventoryStore.trashInventoryItem(itemId: item.id, completion: done)
+            .onChange(of: commerceInventoryStore.inventorySnapshot) { _, snap in
+                // Keep the navigation path valid if a parent folder
+                // was moved or deleted (trunk LaunchedEffect).
+                let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
+                if validPrefix.count != path.count {
+                    path = validPrefix
+                }
+                var validIds = Set(snap.folders.keys)
+                for list in snap.items.values {
+                    for item in list { validIds.insert(item.id) }
+                }
+                multiSelectState = multiSelectState.retainingValid(validIds)
+            }
+            .sheet(item: $activeSheetTarget) { target in
+                InventoryActionSheetView(
+                    target: target,
+                    snapshot: snapshot,
+                    onWearOrAttach: { item, replace in
+                        activeSheetTarget = nil
+                        runMutation(replace ? "wear" : "attach") { done in
+                            commerceInventoryStore.attachInventoryItem(itemId: item.id, replace: replace, completion: done)
                         }
-                    }
-                },
-                onDeletePermanentlyRequest: { target in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        confirmPermanentDelete = target
-                    }
-                },
-                onToggleFavourite: { item in
-                    activeSheetTarget = nil
-                    commerceInventoryStore.toggleInventoryFavourite(itemId: item.id)
-                },
-                onEditNotecard: { item in
-                    activeSheetTarget = nil
-                    openNotecardEditor(for: item)
-                },
-                onOpenScript: { item in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        editingScriptTarget = .inventoryScript(item: item)
-                    }
-                },
-                onUnpackBox: { item in
-                    activeSheetTarget = nil
-                    commerceInventoryStore.unpackBoxItem(item: item)
-                },
-                onPlayGesture: { item in
-                    activeSheetTarget = nil
-                    playGesture(item)
-                },
-                onWear: { item in
-                    activeSheetTarget = nil
-                    Task { _ = await commerceInventoryStore.wearablesController.wearItem(item) }
-                },
-                onTakeOff: { item in
-                    activeSheetTarget = nil
-                    Task { _ = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item) }
-                },
-                onAttach: { item in
-                    activeSheetTarget = nil
-                    if OutfitActionPolicy.isAttachableObject(snapshot: snapshot, item: item) {
+                    },
+                    onRezInWorld: { item in
+                        activeSheetTarget = nil
+                        runMutation("rez object") { done in
+                            commerceInventoryStore.rezInventoryItem(itemId: item.id, completion: done)
+                        }
+                    },
+                    onToggleGestureActive: { item, active in
+                        activeSheetTarget = nil
+                        runMutation(active ? "activate gesture" : "deactivate gesture") { done in
+                            commerceInventoryStore.setGestureActive(itemId: item.id, active: active, completion: done)
+                        }
+                    },
+                    onEmptyTrashRequest: { folder in
+                        activeSheetTarget = nil
                         deferModalPresentation {
-                            attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(
-                                itemName: item.name,
-                                addMode: true
-                            )
-                            attachmentPickerItem = item
+                            confirmEmptyTrashFolder = folder
                         }
-                    } else {
-                        Task { _ = await commerceInventoryStore.wearablesController.wearItem(item) }
-                    }
-                },
-                onDetach: { item in
-                    activeSheetTarget = nil
-                    Task { _ = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item) }
-                },
-                onGiveToResident: { item in
-                    activeSheetTarget = nil
-                    deferModalPresentation {
-                        giveTargetItem = item
-                    }
-                },
-                onFindOriginal: { item in
-                    activeSheetTarget = nil
-                    handleFindOriginal(for: item)
-                }
-            )
-        }
-        .onAppear {
-            consumePendingRevealIfNeeded()
-        }
-        .onChange(of: commerceInventoryStore.pendingInventoryReveal) { _, _ in
-            consumePendingRevealIfNeeded()
-        }
-        .onDisappear {
-            highlightClearTask?.cancel()
-            highlightClearTask = nil
-        }
-        .sheet(item: $giveTargetItem) { item in
-            InventoryGiveSheetView(
-                item: item,
-                friends: socialChatStore.friendsList,
-                nearbyResidents: socialChatStore.nearbyResidents,
-                onDismiss: { giveTargetItem = nil }
-            )
-            .linkpointScreenSurface()
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $attachmentPickerItem) { item in
-            InventoryAttachmentPickerSheet(
-                item: item,
-                picker: $attachmentPickerModel,
-                onSelectPoint: { pointId in
-                    let addMode = attachmentPickerModel.addMode
-                    attachmentPickerItem = nil
-                    Task {
-                        _ = await commerceInventoryStore.wearablesController.attachItem(
-                            item,
-                            pointId: pointId,
-                            add: addMode
-                        )
-                    }
-                },
-                onCancel: {
-                    attachmentPickerItem = nil
-                }
-            )
-            .linkpointScreenSurface()
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $moveRequest) { request in
-            InventoryMovePickerView(
-                request: request,
-                snapshot: snapshot,
-                searchQuery: $moveSearchQuery,
-                onPick: { dest in
-                    moveRequest = nil
-                    switch request {
-                    case .single(let target):
-                        runMutation("move") { done in
+                    },
+                    onPrimaryLandmarkTeleport: { item in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            confirmLandmarkTeleport = item
+                        }
+                    },
+                    onPrimaryReadNotecard: { item in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            notecardReloadNonce = 0
+                            readingNotecard = item
+                        }
+                    },
+                    onCreateSubfolder: { parentId in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            newFolderName = ""
+                            createFolderParentId = parentId
+                        }
+                    },
+                    onRename: { target in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            renameText = target.name
+                            renamingTarget = target
+                        }
+                    },
+                    onMove: { target in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            moveSearchQuery = ""
+                            moveRequest = .single(target)
+                        }
+                    },
+                    onMoveToTrash: { target in
+                        activeSheetTarget = nil
+                        runMutation("move to Trash") { done in
                             switch target {
                             case .folder(let folder):
-                                commerceInventoryStore.moveInventoryFolder(folderId: folder.id, newParentId: dest.id, completion: done)
+                                commerceInventoryStore.trashInventoryFolder(folderId: folder.id, completion: done)
                             case .item(let item):
-                                commerceInventoryStore.moveInventoryItem(itemId: item.id, newFolderId: dest.id, completion: done)
+                                commerceInventoryStore.trashInventoryItem(itemId: item.id, completion: done)
                             }
                         }
-                    case .bulk:
-                        runBulkAction(.move, destinationId: dest.id)
+                    },
+                    onDeletePermanentlyRequest: { target in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            confirmPermanentDelete = target
+                        }
+                    },
+                    onToggleFavourite: { item in
+                        activeSheetTarget = nil
+                        commerceInventoryStore.toggleInventoryFavourite(itemId: item.id)
+                    },
+                    onEditNotecard: { item in
+                        activeSheetTarget = nil
+                        openNotecardEditor(for: item)
+                    },
+                    onOpenScript: { item in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            editingScriptTarget = .inventoryScript(item: item)
+                        }
+                    },
+                    onUnpackBox: { item in
+                        activeSheetTarget = nil
+                        commerceInventoryStore.unpackBoxItem(item: item)
+                    },
+                    onPlayGesture: { item in
+                        activeSheetTarget = nil
+                        playGesture(item)
+                    },
+                    onWear: { item in
+                        activeSheetTarget = nil
+                        Task { _ = await commerceInventoryStore.wearablesController.wearItem(item) }
+                    },
+                    onTakeOff: { item in
+                        activeSheetTarget = nil
+                        Task { _ = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item) }
+                    },
+                    onAttach: { item in
+                        activeSheetTarget = nil
+                        if OutfitActionPolicy.isAttachableObject(snapshot: snapshot, item: item) {
+                            deferModalPresentation {
+                                attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(
+                                    itemName: item.name,
+                                    addMode: true
+                                )
+                                attachmentPickerItem = item
+                            }
+                        } else {
+                            Task { _ = await commerceInventoryStore.wearablesController.wearItem(item) }
+                        }
+                    },
+                    onDetach: { item in
+                        activeSheetTarget = nil
+                        Task { _ = await commerceInventoryStore.wearablesController.takeOffOrDetachItem(item) }
+                    },
+                    onGiveToResident: { item in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            giveTargetItem = item
+                        }
+                    },
+                    onFindOriginal: { item in
+                        activeSheetTarget = nil
+                        handleFindOriginal(for: item)
                     }
-                },
-                onCancel: { moveRequest = nil }
-            )
-        }
-        .alert(L10n.Shell.Inventory.newFolder.key, isPresented: Binding(
-            get: { createFolderParentId != nil },
-            set: { if !$0 { createFolderParentId = nil } }
-        )) {
-            TextField(L10n.Shell.Inventory.folderName.key, text: $newFolderName)
-            Button(L10n.Shell.Common.create.key) {
-                guard let parentId = createFolderParentId else { return }
-                let name = newFolderName
-                createFolderParentId = nil
-                runMutation("create folder") { done in
-                    commerceInventoryStore.createInventoryFolder(parentId: parentId, name: name, completion: done)
-                }
+                )
             }
-            .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button(L10n.Common.cancel.key, role: .cancel) { createFolderParentId = nil }
-        } message: {
-            if let parentId = createFolderParentId {
-                let folderName = snapshot.folders[parentId]?.name ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
-                Text(L10n.Shell.InventoryExt.insideFolder.formatted(in: locale, ["folder": folderName]))
+            .onAppear {
+                consumePendingRevealIfNeeded()
             }
-        }
-        .alert(
-            renameAlertTitle,
-            isPresented: Binding(
-                get: { renamingTarget != nil },
-                set: { if !$0 { renamingTarget = nil } }
-            )
-        ) {
-            TextField(L10n.Shell.Inventory.newName.key, text: $renameText)
-            Button(L10n.Common.save.key) {
-                guard let target = renamingTarget else { return }
-                let name = renameText
-                renamingTarget = nil
-                runMutation("rename") { done in
-                    switch target {
-                    case .folder(let folder):
-                        commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: name, completion: done)
-                    case .item(let item):
-                        commerceInventoryStore.renameInventoryItem(itemId: item.id, newName: name, completion: done)
+            .onChange(of: commerceInventoryStore.pendingInventoryReveal) { _, _ in
+                consumePendingRevealIfNeeded()
+            }
+            .onDisappear {
+                highlightClearTask?.cancel()
+                highlightClearTask = nil
+            }
+            .sheet(item: $giveTargetItem) { item in
+                InventoryGiveSheetView(
+                    item: item,
+                    friends: socialChatStore.friendsList,
+                    nearbyResidents: socialChatStore.nearbyResidents,
+                    onDismiss: { giveTargetItem = nil }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $attachmentPickerItem) { item in
+                InventoryAttachmentPickerSheet(
+                    item: item,
+                    picker: $attachmentPickerModel,
+                    onSelectPoint: { pointId in
+                        let addMode = attachmentPickerModel.addMode
+                        attachmentPickerItem = nil
+                        Task {
+                            _ = await commerceInventoryStore.wearablesController.attachItem(
+                                item,
+                                pointId: pointId,
+                                add: addMode
+                            )
+                        }
+                    },
+                    onCancel: {
+                        attachmentPickerItem = nil
+                    }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $moveRequest) { request in
+                InventoryMovePickerView(
+                    request: request,
+                    snapshot: snapshot,
+                    searchQuery: $moveSearchQuery,
+                    onPick: { dest in
+                        moveRequest = nil
+                        switch request {
+                        case .single(let target):
+                            runMutation("move") { done in
+                                switch target {
+                                case .folder(let folder):
+                                    commerceInventoryStore.moveInventoryFolder(folderId: folder.id, newParentId: dest.id, completion: done)
+                                case .item(let item):
+                                    commerceInventoryStore.moveInventoryItem(itemId: item.id, newFolderId: dest.id, completion: done)
+                                }
+                            }
+                        case .bulk:
+                            runBulkAction(.move, destinationId: dest.id)
+                        }
+                    },
+                    onCancel: { moveRequest = nil }
+                )
+            }
+            .alert(L10n.Shell.Inventory.newFolder.key, isPresented: Binding(
+                get: { createFolderParentId != nil },
+                set: { if !$0 { createFolderParentId = nil } }
+            )) {
+                TextField(L10n.Shell.Inventory.folderName.key, text: $newFolderName)
+                Button(L10n.Shell.Common.create.key) {
+                    guard let parentId = createFolderParentId else { return }
+                    let name = newFolderName
+                    createFolderParentId = nil
+                    runMutation("create folder") { done in
+                        commerceInventoryStore.createInventoryFolder(parentId: parentId, name: name, completion: done)
                     }
                 }
+                .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(L10n.Common.cancel.key, role: .cancel) { createFolderParentId = nil }
+            } message: {
+                if let parentId = createFolderParentId {
+                    let folderName = snapshot.folders[parentId]?.name ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
+                    Text(L10n.Shell.InventoryExt.insideFolder.formatted(in: locale, ["folder": folderName]))
+                }
             }
-            .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button(L10n.Common.cancel.key, role: .cancel) { renamingTarget = nil }
-        }
-        .alert(L10n.Shell.InventoryExt.deletePermanentlyTitle.key, isPresented: Binding(
-            get: { confirmPermanentDelete != nil },
-            set: { if !$0 { confirmPermanentDelete = nil } }
-        )) {
-            Button(L10n.Shell.Inventory.deletePermanently.key, role: .destructive) {
-                guard let target = confirmPermanentDelete else { return }
-                confirmPermanentDelete = nil
-                runMutation("delete") { done in
-                    switch target {
-                    case .folder(let folder):
-                        commerceInventoryStore.removeInventoryFolder(folderId: folder.id, completion: done)
-                    case .item(let item):
-                        commerceInventoryStore.removeInventoryItem(itemId: item.id, completion: done)
+            .alert(
+                renameAlertTitle,
+                isPresented: Binding(
+                    get: { renamingTarget != nil },
+                    set: { if !$0 { renamingTarget = nil } }
+                )
+            ) {
+                TextField(L10n.Shell.Inventory.newName.key, text: $renameText)
+                Button(L10n.Common.save.key) {
+                    guard let target = renamingTarget else { return }
+                    let name = renameText
+                    renamingTarget = nil
+                    runMutation("rename") { done in
+                        switch target {
+                        case .folder(let folder):
+                            commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: name, completion: done)
+                        case .item(let item):
+                            commerceInventoryStore.renameInventoryItem(itemId: item.id, newName: name, completion: done)
+                        }
                     }
                 }
+                .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(L10n.Common.cancel.key, role: .cancel) { renamingTarget = nil }
             }
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmPermanentDelete = nil }
-        } message: {
-            if let target = confirmPermanentDelete {
-                Text(L10n.Shell.InventoryExt.deletePermanentlyMessage.formatted(in: locale, ["name": target.name]))
-            }
-        }
-        .alert(L10n.Shell.InventoryExt.emptyTrashTitle.key, isPresented: Binding(
-            get: { confirmEmptyTrashFolder != nil },
-            set: { if !$0 { confirmEmptyTrashFolder = nil } }
-        )) {
-            Button(L10n.Shell.InventoryExt.emptyTrashAction.key, role: .destructive) {
-                guard let folder = confirmEmptyTrashFolder else { return }
-                confirmEmptyTrashFolder = nil
-                runMutation("empty Trash") { done in
-                    commerceInventoryStore.purgeInventoryFolder(folderId: folder.id, completion: done)
+            .alert(L10n.Shell.InventoryExt.deletePermanentlyTitle.key, isPresented: Binding(
+                get: { confirmPermanentDelete != nil },
+                set: { if !$0 { confirmPermanentDelete = nil } }
+            )) {
+                Button(L10n.Shell.Inventory.deletePermanently.key, role: .destructive) {
+                    guard let target = confirmPermanentDelete else { return }
+                    confirmPermanentDelete = nil
+                    runMutation("delete") { done in
+                        switch target {
+                        case .folder(let folder):
+                            commerceInventoryStore.removeInventoryFolder(folderId: folder.id, completion: done)
+                        case .item(let item):
+                            commerceInventoryStore.removeInventoryItem(itemId: item.id, completion: done)
+                        }
+                    }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmPermanentDelete = nil }
+            } message: {
+                if let target = confirmPermanentDelete {
+                    Text(L10n.Shell.InventoryExt.deletePermanentlyMessage.formatted(in: locale, ["name": target.name]))
                 }
             }
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmEmptyTrashFolder = nil }
-        } message: {
-            if let folder = confirmEmptyTrashFolder {
-                Text(L10n.Shell.InventoryExt.emptyTrashMessage.formatted(in: locale, ["name": folder.name]))
-            }
-        }
-        .alert(L10n.Shell.InventoryExt.moveToTrashTitle.key, isPresented: $confirmBulkDeleteToTrash) {
-            Button(L10n.Shell.Inventory.moveToTrash.key, role: .destructive) {
-                confirmBulkDeleteToTrash = false
-                runBulkAction(.deleteToTrash)
-            }
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmBulkDeleteToTrash = false }
-        } message: {
-            let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
-            if count == 1 {
-                Text(L10n.Shell.InventoryExt.moveToTrashOneMessage.key)
-            } else {
-                Text(L10n.Shell.InventoryExt.moveToTrashManyMessage.formatted(in: locale, ["count": "\(count)"]))
-            }
-        }
-        .alert(L10n.Shell.InventoryExt.shareNoCopyTitle.key, isPresented: $confirmBulkNoCopyShare) {
-            Button(L10n.Shell.Common.share.key, role: .destructive) {
-                let recipientId = pendingBulkShareRecipientId
-                pendingBulkShareRecipientId = nil
-                pendingBulkShareRecipientName = ""
-                confirmBulkNoCopyShare = false
-                if let recipientId {
-                    runBulkAction(.share, recipientId: recipientId)
+            .alert(L10n.Shell.InventoryExt.emptyTrashTitle.key, isPresented: Binding(
+                get: { confirmEmptyTrashFolder != nil },
+                set: { if !$0 { confirmEmptyTrashFolder = nil } }
+            )) {
+                Button(L10n.Shell.InventoryExt.emptyTrashAction.key, role: .destructive) {
+                    guard let folder = confirmEmptyTrashFolder else { return }
+                    confirmEmptyTrashFolder = nil
+                    runMutation("empty Trash") { done in
+                        commerceInventoryStore.purgeInventoryFolder(folderId: folder.id, completion: done)
+                    }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmEmptyTrashFolder = nil }
+            } message: {
+                if let folder = confirmEmptyTrashFolder {
+                    Text(L10n.Shell.InventoryExt.emptyTrashMessage.formatted(in: locale, ["name": folder.name]))
                 }
             }
-            Button(L10n.Common.cancel.key, role: .cancel) {
-                pendingBulkShareRecipientId = nil
-                pendingBulkShareRecipientName = ""
-                confirmBulkNoCopyShare = false
+            .alert(L10n.Shell.InventoryExt.moveToTrashTitle.key, isPresented: $confirmBulkDeleteToTrash) {
+                Button(L10n.Shell.Inventory.moveToTrash.key, role: .destructive) {
+                    confirmBulkDeleteToTrash = false
+                    runBulkAction(.deleteToTrash)
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmBulkDeleteToTrash = false }
+            } message: {
+                let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
+                if count == 1 {
+                    Text(L10n.Shell.InventoryExt.moveToTrashOneMessage.key)
+                } else {
+                    Text(L10n.Shell.InventoryExt.moveToTrashManyMessage.formatted(in: locale, ["count": "\(count)"]))
+                }
             }
-        } message: {
-            let recipient = pendingBulkShareRecipientName.isEmpty
-                ? L10n.Shell.InventoryExt.thisResidentFallback.localized(in: locale)
-                : pendingBulkShareRecipientName
-            Text(L10n.Shell.InventoryExt.shareNoCopyMessage.formatted(in: locale, ["recipient": recipient]))
-        }
-        .sheet(isPresented: $showBulkSharePicker) {
-            let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
-            InventoryBulkSharePickerSheet(
-                selectedCount: count,
-                friends: socialChatStore.friendsList,
-                nearbyResidents: socialChatStore.nearbyResidents,
-                onPickRecipient: { recipientId, recipientName in
-                    showBulkSharePicker = false
-                    let selectedTargets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
-                        snapshot: snapshot,
-                        selectedIds: multiSelectState.selectedIds
-                    )
-                    let caps = InventoryMultiSelectBulkPolicy.bulkCapabilities(
-                        facts: commerceInventoryStore.bulkTargetFacts(for: selectedTargets)
-                    )
-                    if caps.requiresNoCopyTransferConfirm {
-                        pendingBulkShareRecipientId = recipientId
-                        pendingBulkShareRecipientName = recipientName
-                        confirmBulkNoCopyShare = true
-                    } else {
+            .alert(L10n.Shell.InventoryExt.shareNoCopyTitle.key, isPresented: $confirmBulkNoCopyShare) {
+                Button(L10n.Shell.Common.share.key, role: .destructive) {
+                    let recipientId = pendingBulkShareRecipientId
+                    pendingBulkShareRecipientId = nil
+                    pendingBulkShareRecipientName = ""
+                    confirmBulkNoCopyShare = false
+                    if let recipientId {
                         runBulkAction(.share, recipientId: recipientId)
                     }
-                },
-                onCancel: { showBulkSharePicker = false }
-            )
-            .linkpointScreenSurface()
-            .presentationDetents([.medium, .large])
-        }
-        .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
-            get: { confirmLandmarkTeleport != nil },
-            set: { if !$0 { confirmLandmarkTeleport = nil } }
-        )) {
-            Button(L10n.Screen.teleport.key) {
-                guard let landmark = confirmLandmarkTeleport else { return }
-                confirmLandmarkTeleport = nil
-                navigation.teleportToLandmark(id: landmark.id.uuidString, name: landmark.name)
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingBulkShareRecipientId = nil
+                    pendingBulkShareRecipientName = ""
+                    confirmBulkNoCopyShare = false
+                }
+            } message: {
+                let recipient = pendingBulkShareRecipientName.isEmpty
+                    ? L10n.Shell.InventoryExt.thisResidentFallback.localized(in: locale)
+                    : pendingBulkShareRecipientName
+                Text(L10n.Shell.InventoryExt.shareNoCopyMessage.formatted(in: locale, ["recipient": recipient]))
             }
-            .disabled(confirmLandmarkTeleport?.assetId == nil)
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmLandmarkTeleport = nil }
-        } message: {
-            if let landmark = confirmLandmarkTeleport {
-                if landmark.assetId == nil {
-                    Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
-                } else if !landmark.description.isEmpty {
-                    Text(landmark.description)
-                } else {
-                    Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
+            .sheet(isPresented: $showBulkSharePicker) {
+                let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
+                InventoryBulkSharePickerSheet(
+                    selectedCount: count,
+                    friends: socialChatStore.friendsList,
+                    nearbyResidents: socialChatStore.nearbyResidents,
+                    onPickRecipient: { recipientId, recipientName in
+                        showBulkSharePicker = false
+                        let selectedTargets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
+                            snapshot: snapshot,
+                            selectedIds: multiSelectState.selectedIds
+                        )
+                        let caps = InventoryMultiSelectBulkPolicy.bulkCapabilities(
+                            facts: commerceInventoryStore.bulkTargetFacts(for: selectedTargets)
+                        )
+                        if caps.requiresNoCopyTransferConfirm {
+                            pendingBulkShareRecipientId = recipientId
+                            pendingBulkShareRecipientName = recipientName
+                            confirmBulkNoCopyShare = true
+                        } else {
+                            runBulkAction(.share, recipientId: recipientId)
+                        }
+                    },
+                    onCancel: { showBulkSharePicker = false }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
+            .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
+                get: { confirmLandmarkTeleport != nil },
+                set: { if !$0 { confirmLandmarkTeleport = nil } }
+            )) {
+                Button(L10n.Screen.teleport.key) {
+                    guard let landmark = confirmLandmarkTeleport else { return }
+                    confirmLandmarkTeleport = nil
+                    navigation.teleportToLandmark(id: landmark.id.uuidString, name: landmark.name)
+                }
+                .disabled(confirmLandmarkTeleport?.assetId == nil)
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmLandmarkTeleport = nil }
+            } message: {
+                if let landmark = confirmLandmarkTeleport {
+                    if landmark.assetId == nil {
+                        Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
+                    } else if !landmark.description.isEmpty {
+                        Text(landmark.description)
+                    } else {
+                        Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
+                    }
                 }
             }
-        }
-        .sheet(item: $readingNotecard) { notecard in
-            InventoryNotecardReaderView(
-                notecard: notecard,
-                bodyText: notecardBody,
-                loading: notecardLoading,
-                error: notecardError,
-                supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
-                onRetry: { notecardReloadNonce += 1 },
-                onEdit: {
-                    guard NotecardEditorRules.canOpenEditorFromReader(
-                        loading: notecardLoading,
-                        error: notecardError,
-                        supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing
-                    ), let card = readingNotecard else { return }
-                    let currentBody = notecardBody ?? ""
-                    let currentContext = notecardEditContext
-                    readingNotecard = nil
-                    deferModalPresentation {
-                        notecardEditorMode = .edit(
-                            item: card,
-                            initialText: currentBody,
-                            editContext: currentContext
-                        )
-                    }
-                },
-                onOpenSlurl: { dest in
-                    readingNotecard = nil
-                    deferModalPresentation {
-                        commerceInventoryStore.queueTeleportPrompt(dest)
-                    }
-                },
-                linkLabelProvider: { span in
-                    viewerUriRouter.cachedEntityLabel(
-                        for: span,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore
-                    )
-                },
-                onTapLink: { span in
-                    let currentBody = notecardBody ?? ""
-                    let senderTitle = notecard.name
-                    readingNotecard = nil
-                    notecardEditContext = nil
-                    deferModalPresentation {
-                        viewerUriRouter.openInlineLink(
-                            span,
-                            senderName: senderTitle,
-                            body: currentBody,
+            .sheet(item: $readingNotecard) { notecard in
+                InventoryNotecardReaderView(
+                    notecard: notecard,
+                    bodyText: notecardBody,
+                    loading: notecardLoading,
+                    error: notecardError,
+                    supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
+                    onRetry: { notecardReloadNonce += 1 },
+                    onEdit: {
+                        guard NotecardEditorRules.canOpenEditorFromReader(
+                            loading: notecardLoading,
+                            error: notecardError,
+                            supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing
+                        ), let card = readingNotecard else { return }
+                        let currentBody = notecardBody ?? ""
+                        let currentContext = notecardEditContext
+                        readingNotecard = nil
+                        deferModalPresentation {
+                            notecardEditorMode = .edit(
+                                item: card,
+                                initialText: currentBody,
+                                editContext: currentContext
+                            )
+                        }
+                    },
+                    onOpenSlurl: { dest in
+                        readingNotecard = nil
+                        deferModalPresentation {
+                            commerceInventoryStore.queueTeleportPrompt(dest)
+                        }
+                    },
+                    linkLabelProvider: { span in
+                        viewerUriRouter.cachedEntityLabel(
+                            for: span,
                             socialChatStore: socialChatStore,
-                            teleportStore: teleportStore,
-                            lifecycleStore: lifecycleStore
+                            teleportStore: teleportStore
                         )
+                    },
+                    onTapLink: { span in
+                        let currentBody = notecardBody ?? ""
+                        let senderTitle = notecard.name
+                        readingNotecard = nil
+                        notecardEditContext = nil
+                        deferModalPresentation {
+                            viewerUriRouter.openInlineLink(
+                                span,
+                                senderName: senderTitle,
+                                body: currentBody,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore,
+                                lifecycleStore: lifecycleStore
+                            )
+                        }
+                    },
+                    onClose: {
+                        readingNotecard = nil
+                        notecardEditContext = nil
                     }
-                },
-                onClose: {
-                    readingNotecard = nil
-                    notecardEditContext = nil
-                }
-            )
-        }
-        .sheet(item: $previewingTexture) { item in
-            InventoryTexturePreviewView(item: item, loadImage: { assetId in
-                await commerceInventoryStore.loadTexturePreview(assetId: assetId)
-            }, onDismiss: { previewingTexture = nil })
-        }
-        .sheet(item: $notecardEditorMode) { mode in
-            NotecardEditorView(
-                mode: mode,
-                onSave: { title, body in
-                    switch mode {
-                    case .create(let folderId):
-                        try await commerceInventoryStore.createNotecard(folderId: folderId, name: title, body: body)
-                    case .edit(let item, _, let editContext):
-                        try await commerceInventoryStore.saveNotecardText(
-                            item: item,
-                            body: body,
-                            editContext: editContext
-                        )
-                    }
-                },
-                onSaved: { _ in notecardEditorMode = nil },
-                onDismiss: { notecardEditorMode = nil }
-            )
-        }
-        .sheet(item: $editingScriptTarget) { target in
-            LSLEditorSheetView(target: target) {
-                editingScriptTarget = nil
+                )
             }
-        }
+            .sheet(item: $previewingTexture) { item in
+                InventoryTexturePreviewView(item: item, loadImage: { assetId in
+                    await commerceInventoryStore.loadTexturePreview(assetId: assetId)
+                }, onDismiss: { previewingTexture = nil })
+            }
+            .sheet(item: $notecardEditorMode) { mode in
+                NotecardEditorView(
+                    mode: mode,
+                    onSave: { title, body in
+                        switch mode {
+                        case .create(let folderId):
+                            try await commerceInventoryStore.createNotecard(folderId: folderId, name: title, body: body)
+                        case .edit(let item, _, let editContext):
+                            try await commerceInventoryStore.saveNotecardText(
+                                item: item,
+                                body: body,
+                                editContext: editContext
+                            )
+                        }
+                    },
+                    onSaved: { _ in notecardEditorMode = nil },
+                    onDismiss: { notecardEditorMode = nil }
+                )
+            }
+            .sheet(item: $editingScriptTarget) { target in
+                LSLEditorSheetView(target: target) {
+                    editingScriptTarget = nil
+                }
+            }
     }
 
     private var inventoryBody: some View {
@@ -1078,13 +1075,13 @@ struct InventoryView: View {
                                     .frame(minWidth: minTouch, minHeight: minTouch)
                                     .background(
                                         action == .deleteToTrash
-                                            ? Color.red.opacity(0.12)
+                                            ? theme.scheme.error.color.opacity(0.12)
                                             : Color.secondary.opacity(0.12),
                                         in: Capsule()
                                     )
                             }
                             .buttonStyle(.plain)
-                            .foregroundStyle(action == .deleteToTrash ? Color.red : Color.accentColor)
+                            .foregroundStyle(action == .deleteToTrash ? theme.scheme.error.color : Color.accentColor)
                             .disabled(plan.isRunning)
                             .accessibilityLabel(action.label)
                             .accessibilityIdentifier("inventory_bulk_\(action.rawValue)")
@@ -1198,7 +1195,7 @@ struct InventoryView: View {
                                     selected ? Color.accentColor : Color.secondary.opacity(0.12),
                                     in: Capsule()
                                 )
-                                .foregroundStyle(selected ? Color.white : Color.primary)
+                                .foregroundStyle(selected ? theme.scheme.onPrimary.color : Color.primary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("inventory_recent_window_\(recentWindowIdentifier(window))")
@@ -1240,7 +1237,7 @@ struct InventoryView: View {
                                 isSelected ? Color.accentColor : Color.secondary.opacity(0.12),
                                 in: Capsule()
                             )
-                            .foregroundStyle(isSelected ? Color.white : Color.primary)
+                            .foregroundStyle(isSelected ? theme.scheme.onPrimary.color : Color.primary)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -1304,7 +1301,7 @@ struct InventoryView: View {
                                 filterTab == tab ? Color.accentColor : Color.secondary.opacity(0.12),
                                 in: Capsule()
                             )
-                            .foregroundStyle(filterTab == tab ? Color.white : Color.primary)
+                            .foregroundStyle(filterTab == tab ? theme.scheme.onPrimary.color : Color.primary)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.Shell.InventoryExt.filterA11y.formatted(in: locale, ["tab": tab.label]))
@@ -2227,316 +2224,312 @@ private struct InventoryActionSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(target.name)
-                            .linkpointFont(.headline)
-                            .lineLimit(2)
-                            .linkpointHeading(.h2)
-                        Text(meta)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    .frame(minHeight: 44)
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(target.name)
+                        .linkpointFont(.headline)
+                        .lineLimit(2)
+                        .linkpointHeading(.h2)
+                    Text(meta)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                Section {
-                    if case .item(let item) = target {
-                        if InventoryFindOriginalPolicy.canFindOriginal(item) {
-                            Button {
-                                onFindOriginal(item)
-                            } label: {
-                                Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass.circle")
-                                    .frame(minHeight: 48)
-                            }
-                            .accessibilityLabel(
-                                L10n.Shell.Inventory.findOriginalItemA11y.formatted(in: locale, values: ["name": item.name])
-                            )
-                            .accessibilityIdentifier("inventory_sheet_find_original")
-                        }
-                        // Mirror cycle 140: the pc's "★ Favourite"
-                        // button. The label flips with the state,
-                        // like the pc's status line ("Favourited
-                        // X." / "Removed X from favourites.").
-                        Button {
-                            onToggleFavourite(item)
-                        } label: {
-                            Label(
-                                commerceInventoryStore.isInventoryFavourite(itemId: item.id)
-                                    ? "Remove from Favourites" : "Favourite",
-                                systemImage: commerceInventoryStore.isInventoryFavourite(itemId: item.id)
-                                    ? "star.slash" : "star"
-                            )
-                        }
-                        let wearableSpec = InventoryWearableActionSpec.evaluate(
-                            item: item,
-                            snapshot: snapshot,
-                            worn: commerceInventoryStore.wearablesController.wornSorted
-                        )
-                        let visibility = sheetVisibility(showsWearableAttachRow: wearableSpec.showsAttachRow)
-                        if wearableSpec.showsWearRow {
-                            Button {
-                                onWear(item)
-                            } label: {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(L10n.Shell.InventoryExt.wearAction.key)
-                                        if let subtitle = wearableSpec.wearSubtitle {
-                                            Text(subtitle)
-                                                .linkpointFont(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                } icon: {
-                                    Image(systemName: "tshirt")
-                                }
-                                .frame(minHeight: 44)
-                            }
-                            .accessibilityIdentifier("inventory_sheet_wear")
-                        }
-                        if wearableSpec.showsTakeOffRow {
-                            Button {
-                                onTakeOff(item)
-                            } label: {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(L10n.Shell.InventoryExt.takeOffAction.key)
-                                        Text(wearableSpec.takeOffSubtitle)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(
-                                                wearableSpec.isMandatoryBodyPart
-                                                    ? Color.primary.opacity(
-                                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                                                    )
-                                                    : .secondary
-                                            )
-                                    }
-                                } icon: {
-                                    Image(systemName: "minus.circle")
-                                }
-                                .frame(minHeight: 44)
-                            }
-                            .disabled(!wearableSpec.takeOffEnabled)
-                            .opacity(
-                                wearableSpec.takeOffEnabled
-                                    ? 1.0
-                                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                            )
-                            .accessibilityIdentifier("inventory_sheet_take_off")
-                        }
-                        if wearableSpec.showsAttachRow {
-                            Button {
-                                onAttach(item)
-                            } label: {
-                                Label(L10n.Shell.InventoryExt.attachAction.key, systemImage: "paperclip")
-                                    .frame(minHeight: 44)
-                            }
-                            .accessibilityIdentifier("inventory_sheet_attach")
-                        }
-                        if wearableSpec.showsDetachRow {
-                            Button {
-                                onDetach(item)
-                            } label: {
-                                Label(L10n.Shell.InventoryExt.detachAction.key, systemImage: "xmark.circle")
-                                    .frame(minHeight: 44)
-                            }
-                            .accessibilityIdentifier("inventory_sheet_detach")
-                        }
-                        switch item.assetType {
-                        case InventoryActionLogic.assetLandmark:
-                            Button {
-                                onPrimaryLandmarkTeleport(item)
-                            } label: {
-                                Label(L10n.Shell.Inventory.teleportToLandmark.key, systemImage: "mappin")
-                            }
-                        case InventoryActionLogic.assetNotecard:
-                            Button {
-                                onPrimaryReadNotecard(item)
-                            } label: {
-                                Label(L10n.Shell.Inventory.readNotecard.key, systemImage: "doc.text")
-                            }
-                            if visibility.showsEditNotecard {
-                                Button {
-                                    onEditNotecard(item)
-                                } label: {
-                                    Label(L10n.Shell.Inventory.editNotecard.key, systemImage: "square.and.pencil")
-                                }
-                                .accessibilityIdentifier("inventory_sheet_edit_notecard")
-                            }
-                        case InventoryActionLogic.assetScript:
-                            Button {
-                                onOpenScript(item)
-                            } label: {
-                                let canModify = (Int64(item.ownerMask) & LSLEditorRules.permModifyMask) != 0
-                                Label(
-                                    canModify ? "Edit Script" : "View Script",
-                                    systemImage: "chevron.left.forwardslash.chevron.right"
-                                )
-                            }
-                            .accessibilityIdentifier("inventory_sheet_edit_script")
-                        case InventoryActionLogic.assetGesture:
-                            Button {
-                                onPlayGesture(item)
-                            } label: {
-                                Label(L10n.Shell.Inventory.playGesture.key, systemImage: "play")
-                            }
-                            if caps.canToggleGestureActive {
-                                let isActive = commerceInventoryStore.isGestureActive(itemId: item.id)
-                                Button {
-                                    onToggleGestureActive(item, !isActive)
-                                } label: {
-                                    Label(
-                                        isActive
-                                            ? L10n.Shell.InventoryExt.deactivateGesture.key
-                                            : L10n.Shell.InventoryExt.activateGesture.key,
-                                        systemImage: isActive ? "bolt.slash" : "bolt.fill"
-                                    )
-                                }
-                                .accessibilityIdentifier("inventory_sheet_toggle_gesture")
-                            }
-                        default:
-                            EmptyView()
-                        }
-                        if visibility.showsAddAttachment {
-                            Button {
-                                onWearOrAttach(item, false)
-                            } label: {
-                                Label(L10n.Shell.InventoryExt.addAction.key, systemImage: "plus.circle")
-                            }
-                            .accessibilityIdentifier("inventory_sheet_add_attachment")
-                        }
-                        if visibility.showsRezInWorld {
-                            Button {
-                                onRezInWorld(item)
-                            } label: {
-                                Label {
-                                    Text(InventoryRefreshPolicy.rezInWorldTitle)
-                                        .linkpointFont(.body)
-                                    Text(InventoryRefreshPolicy.rezInWorldSubtitle)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                } icon: {
-                                    Image(systemName: "cube")
-                                }
-                            }
-                            .accessibilityIdentifier("inventory_sheet_rez_in_world")
-                        }
-                        if visibility.showsUnpackBox {
-                            Button {
-                                onUnpackBox(item)
-                            } label: {
-                                Label {
-                                    Text(L10n.Shell.Inventory.unpackBoxRezCopyContents.key)
-                                        .linkpointFont(.body)
-                                    Text(InventoryRefreshPolicy.unpackSubtitle)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                } icon: {
-                                    Image(systemName: "archivebox")
-                                }
-                            }
-                            .accessibilityIdentifier("inventory_sheet_unpack_box")
-                        }
-                        Button {
-                            onGiveToResident(item)
-                        } label: {
-                            Label(L10n.Shell.InventoryExt.giveToResidentEllipsis.key, systemImage: "gift")
-                                .frame(minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints))
-                        }
-                        .accessibilityIdentifier("inventory_sheet_give")
-                    }
-                    if caps.canCreateSubfolder {
-                        Button {
-                            let parentId: UUID
-                            switch target {
-                            case .folder(let folder): parentId = folder.id
-                            case .item(let item): parentId = item.parentId
-                            }
-                            onCreateSubfolder(parentId)
-                        } label: {
-                            Label(L10n.Shell.Inventory.newFolder.key, systemImage: "folder.badge.plus")
-                        }
-                    }
-                    if caps.canRename {
-                        Button {
-                            onRename(target)
-                        } label: {
-                            Label(L10n.Shell.Inventory.rename.key, systemImage: "pencil")
-                        }
-                    }
-                    if caps.canMove {
-                        Button {
-                            onMove(target)
-                        } label: {
-                            Label(L10n.Shell.Inventory.moveToFolder.key, systemImage: "folder")
-                        }
-                    }
-                    if caps.canMoveToTrash {
-                        Button {
-                            onMoveToTrash(target)
-                        } label: {
-                            Label(L10n.Shell.Inventory.moveToTrash.key, systemImage: "trash")
-                        }
-                    }
-                    if sheetVisibility(showsWearableAttachRow: false).showsEmptyTrash,
-                       case .folder(let folder) = target {
-                        Button(role: .destructive) {
-                            onEmptyTrashRequest(folder)
-                        } label: {
-                            Label(L10n.Shell.InventoryExt.emptyTrashEllipsis.key, systemImage: "trash.slash")
-                                .frame(minHeight: 44)
-                        }
-                        .accessibilityLabel(L10n.Shell.InventoryExt.emptyTrashAction.key)
-                        .accessibilityIdentifier("inventory_sheet_empty_trash")
-                    }
-                    if caps.canDeletePermanentlyWithConfirm {
-                        Button(role: .destructive) {
-                            onDeletePermanentlyRequest(target)
-                        } label: {
-                            Label(L10n.Shell.Inventory.deletePermanently2.key, systemImage: "trash.fill")
-                        }
-                    }
-                }
-                if caps.isProtectedSystemFolder && !caps.isTrashRootFolder {
-                    Section {
-                        Text(L10n.Shell.Inventory.protectedSystemFoldersCannotBe.key)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                .frame(minHeight: 44)
+            }
+            Section {
                 if case .item(let item) = target {
+                    if InventoryFindOriginalPolicy.canFindOriginal(item) {
+                        Button {
+                            onFindOriginal(item)
+                        } label: {
+                            Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass.circle")
+                                .frame(minHeight: 48)
+                        }
+                        .accessibilityLabel(
+                            L10n.Shell.Inventory.findOriginalItemA11y.formatted(in: locale, values: ["name": item.name])
+                        )
+                        .accessibilityIdentifier("inventory_sheet_find_original")
+                    }
+                    // Mirror cycle 140: the pc's "★ Favourite"
+                    // button. The label flips with the state,
+                    // like the pc's status line ("Favourited
+                    // X." / "Removed X from favourites.").
+                    Button {
+                        onToggleFavourite(item)
+                    } label: {
+                        Label(
+                            commerceInventoryStore.isInventoryFavourite(itemId: item.id)
+                                ? "Remove from Favourites" : "Favourite",
+                            systemImage: commerceInventoryStore.isInventoryFavourite(itemId: item.id)
+                                ? "star.slash" : "star"
+                        )
+                    }
                     let wearableSpec = InventoryWearableActionSpec.evaluate(
                         item: item,
                         snapshot: snapshot,
                         worn: commerceInventoryStore.wearablesController.wornSorted
                     )
-                    if wearableSpec.isMandatoryBodyPart {
-                        Section {
-                            Text(wearableSpec.mandatoryRefusalNotice)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(
-                                    Color.primary.opacity(
-                                        AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                                    )
-                                )
-                                .accessibilityIdentifier("inventory_sheet_body_part_notice")
+                    let visibility = sheetVisibility(showsWearableAttachRow: wearableSpec.showsAttachRow)
+                    if wearableSpec.showsWearRow {
+                        Button {
+                            onWear(item)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.Shell.InventoryExt.wearAction.key)
+                                    if let subtitle = wearableSpec.wearSubtitle {
+                                        Text(subtitle)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "tshirt")
+                            }
+                            .frame(minHeight: 44)
                         }
+                        .accessibilityIdentifier("inventory_sheet_wear")
+                    }
+                    if wearableSpec.showsTakeOffRow {
+                        Button {
+                            onTakeOff(item)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.Shell.InventoryExt.takeOffAction.key)
+                                    Text(wearableSpec.takeOffSubtitle)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(
+                                            wearableSpec.isMandatoryBodyPart
+                                                ? Color.primary.opacity(
+                                                    AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                                )
+                                                : .secondary
+                                        )
+                                }
+                            } icon: {
+                                Image(systemName: "minus.circle")
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .disabled(!wearableSpec.takeOffEnabled)
+                        .opacity(
+                            wearableSpec.takeOffEnabled
+                                ? 1.0
+                                : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                        )
+                        .accessibilityIdentifier("inventory_sheet_take_off")
+                    }
+                    if wearableSpec.showsAttachRow {
+                        Button {
+                            onAttach(item)
+                        } label: {
+                            Label(L10n.Shell.InventoryExt.attachAction.key, systemImage: "paperclip")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("inventory_sheet_attach")
+                    }
+                    if wearableSpec.showsDetachRow {
+                        Button {
+                            onDetach(item)
+                        } label: {
+                            Label(L10n.Shell.InventoryExt.detachAction.key, systemImage: "xmark.circle")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("inventory_sheet_detach")
+                    }
+                    switch item.assetType {
+                    case InventoryActionLogic.assetLandmark:
+                        Button {
+                            onPrimaryLandmarkTeleport(item)
+                        } label: {
+                            Label(L10n.Shell.Inventory.teleportToLandmark.key, systemImage: "mappin")
+                        }
+                    case InventoryActionLogic.assetNotecard:
+                        Button {
+                            onPrimaryReadNotecard(item)
+                        } label: {
+                            Label(L10n.Shell.Inventory.readNotecard.key, systemImage: "doc.text")
+                        }
+                        if visibility.showsEditNotecard {
+                            Button {
+                                onEditNotecard(item)
+                            } label: {
+                                Label(L10n.Shell.Inventory.editNotecard.key, systemImage: "square.and.pencil")
+                            }
+                            .accessibilityIdentifier("inventory_sheet_edit_notecard")
+                        }
+                    case InventoryActionLogic.assetScript:
+                        Button {
+                            onOpenScript(item)
+                        } label: {
+                            let canModify = (Int64(item.ownerMask) & LSLEditorRules.permModifyMask) != 0
+                            Label(
+                                canModify ? "Edit Script" : "View Script",
+                                systemImage: "chevron.left.forwardslash.chevron.right"
+                            )
+                        }
+                        .accessibilityIdentifier("inventory_sheet_edit_script")
+                    case InventoryActionLogic.assetGesture:
+                        Button {
+                            onPlayGesture(item)
+                        } label: {
+                            Label(L10n.Shell.Inventory.playGesture.key, systemImage: "play")
+                        }
+                        if caps.canToggleGestureActive {
+                            let isActive = commerceInventoryStore.isGestureActive(itemId: item.id)
+                            Button {
+                                onToggleGestureActive(item, !isActive)
+                            } label: {
+                                Label(
+                                    isActive
+                                        ? L10n.Shell.InventoryExt.deactivateGesture.key
+                                        : L10n.Shell.InventoryExt.activateGesture.key,
+                                    systemImage: isActive ? "bolt.slash" : "bolt.fill"
+                                )
+                            }
+                            .accessibilityIdentifier("inventory_sheet_toggle_gesture")
+                        }
+                    default:
+                        EmptyView()
+                    }
+                    if visibility.showsAddAttachment {
+                        Button {
+                            onWearOrAttach(item, false)
+                        } label: {
+                            Label(L10n.Shell.InventoryExt.addAction.key, systemImage: "plus.circle")
+                        }
+                        .accessibilityIdentifier("inventory_sheet_add_attachment")
+                    }
+                    if visibility.showsRezInWorld {
+                        Button {
+                            onRezInWorld(item)
+                        } label: {
+                            Label {
+                                Text(InventoryRefreshPolicy.rezInWorldTitle)
+                                    .linkpointFont(.body)
+                                Text(InventoryRefreshPolicy.rezInWorldSubtitle)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            } icon: {
+                                Image(systemName: "cube")
+                            }
+                        }
+                        .accessibilityIdentifier("inventory_sheet_rez_in_world")
+                    }
+                    if visibility.showsUnpackBox {
+                        Button {
+                            onUnpackBox(item)
+                        } label: {
+                            Label {
+                                Text(L10n.Shell.Inventory.unpackBoxRezCopyContents.key)
+                                    .linkpointFont(.body)
+                                Text(InventoryRefreshPolicy.unpackSubtitle)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            } icon: {
+                                Image(systemName: "archivebox")
+                            }
+                        }
+                        .accessibilityIdentifier("inventory_sheet_unpack_box")
+                    }
+                    Button {
+                        onGiveToResident(item)
+                    } label: {
+                        Label(L10n.Shell.InventoryExt.giveToResidentEllipsis.key, systemImage: "gift")
+                            .frame(minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints))
+                    }
+                    .accessibilityIdentifier("inventory_sheet_give")
+                }
+                if caps.canCreateSubfolder {
+                    Button {
+                        let parentId: UUID
+                        switch target {
+                        case .folder(let folder): parentId = folder.id
+                        case .item(let item): parentId = item.parentId
+                        }
+                        onCreateSubfolder(parentId)
+                    } label: {
+                        Label(L10n.Shell.Inventory.newFolder.key, systemImage: "folder.badge.plus")
+                    }
+                }
+                if caps.canRename {
+                    Button {
+                        onRename(target)
+                    } label: {
+                        Label(L10n.Shell.Inventory.rename.key, systemImage: "pencil")
+                    }
+                }
+                if caps.canMove {
+                    Button {
+                        onMove(target)
+                    } label: {
+                        Label(L10n.Shell.Inventory.moveToFolder.key, systemImage: "folder")
+                    }
+                }
+                if caps.canMoveToTrash {
+                    Button {
+                        onMoveToTrash(target)
+                    } label: {
+                        Label(L10n.Shell.Inventory.moveToTrash.key, systemImage: "trash")
+                    }
+                }
+                if sheetVisibility(showsWearableAttachRow: false).showsEmptyTrash,
+                   case .folder(let folder) = target {
+                    Button(role: .destructive) {
+                        onEmptyTrashRequest(folder)
+                    } label: {
+                        Label(L10n.Shell.InventoryExt.emptyTrashEllipsis.key, systemImage: "trash.slash")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityLabel(L10n.Shell.InventoryExt.emptyTrashAction.key)
+                    .accessibilityIdentifier("inventory_sheet_empty_trash")
+                }
+                if caps.canDeletePermanentlyWithConfirm {
+                    Button(role: .destructive) {
+                        onDeletePermanentlyRequest(target)
+                    } label: {
+                        Label(L10n.Shell.Inventory.deletePermanently2.key, systemImage: "trash.fill")
                     }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(target.name)
-            .linkpointSheetPaneTitle(headerTitle: target.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { dismiss() }
+            if caps.isProtectedSystemFolder && !caps.isTrashRootFolder {
+                Section {
+                    Text(L10n.Shell.Inventory.protectedSystemFoldersCannotBe.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if case .item(let item) = target {
+                let wearableSpec = InventoryWearableActionSpec.evaluate(
+                    item: item,
+                    snapshot: snapshot,
+                    worn: commerceInventoryStore.wearablesController.wornSorted
+                )
+                if wearableSpec.isMandatoryBodyPart {
+                    Section {
+                        Text(wearableSpec.mandatoryRefusalNotice)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(
+                                Color.primary.opacity(
+                                    AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                )
+                            )
+                            .accessibilityIdentifier("inventory_sheet_body_part_notice")
+                    }
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetPaneTitle(headerTitle: target.name)
+        .linkpointSheetChrome(
+            title: target.name,
+            dismissLabel: L10n.Common.close,
+            dismissPlacement: .cancellationAction
+        )
     }
 }
 
@@ -2617,76 +2610,73 @@ private struct InventoryMovePickerView: View {
 
     var body: some View {
         let destinations = self.destinations
-        NavigationStack {
-            VStack(spacing: 0) {
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                    TextField(L10n.Shell.Inventory.filterDestinationFolders.key, text: $searchQuery)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                if destinations.isEmpty {
-                    Text(L10n.Shell.Inventory.noMatchingDestinationFolders.key)
-                        .linkpointFont(.body)
-                        .foregroundStyle(.secondary)
-                        .padding()
-                    Spacer()
-                } else {
-                    List(destinations) { entry in
-                        let dest = entry.folder
-                        let breadcrumb = entry.breadcrumb
-                        let isCurrentParent = dest.id == currentParentId
-                        AccessibleActionRow(
-                            accessibilityLabel: isCurrentParent
-                                ? "\(breadcrumb), current folder"
-                                : "Move to \(breadcrumb)",
-                            accessibilityHint: isCurrentParent
-                                ? "Current parent folder, unavailable as a move destination."
-                                : "Double-tap to move here.",
-                            action: {
-                                guard !isCurrentParent else { return }
-                                onPick(dest)
-                            },
-                            enabled: !isCurrentParent,
-                            content: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "folder.fill")
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField(L10n.Shell.Inventory.filterDestinationFolders.key, text: $searchQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            if destinations.isEmpty {
+                Text(L10n.Shell.Inventory.noMatchingDestinationFolders.key)
+                    .linkpointFont(.body)
+                    .foregroundStyle(.secondary)
+                    .padding()
+                Spacer()
+            } else {
+                List(destinations) { entry in
+                    let dest = entry.folder
+                    let breadcrumb = entry.breadcrumb
+                    let isCurrentParent = dest.id == currentParentId
+                    AccessibleActionRow(
+                        accessibilityLabel: isCurrentParent
+                            ? "\(breadcrumb), current folder"
+                            : "Move to \(breadcrumb)",
+                        accessibilityHint: isCurrentParent
+                            ? "Current parent folder, unavailable as a move destination."
+                            : "Double-tap to move here.",
+                        action: {
+                            guard !isCurrentParent else { return }
+                            onPick(dest)
+                        },
+                        enabled: !isCurrentParent,
+                        content: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "folder.fill")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(dest.name.isEmpty ? "My Inventory" : dest.name)
+                                        .linkpointFont(.body)
+                                        .lineLimit(2)
+                                    Text(isCurrentParent
+                                        ? "\(breadcrumb) · Current folder"
+                                        : breadcrumb)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(dest.name.isEmpty ? "My Inventory" : dest.name)
-                                            .linkpointFont(.body)
-                                            .lineLimit(2)
-                                        Text(isCurrentParent
-                                            ? "\(breadcrumb) · Current folder"
-                                            : breadcrumb)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(2)
-                                    }
+                                        .lineLimit(2)
                                 }
                             }
-                        )
-                    }
-                    .listStyle(.plain)
+                        }
+                    )
                 }
-            }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { onCancel() }
-                }
+                .listStyle(.plain)
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: title,
+            dismissLabel: L10n.Common.cancel,
+            dismissPlacement: .cancellationAction,
+            onDismiss: onCancel
+        )
     }
 }
 
@@ -2716,66 +2706,65 @@ private struct InventoryNotecardReaderView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if loading {
-                        AccessibleLoadingRow("Loading notecard…")
-                            .padding(.vertical, 24)
-                    } else if let error {
-                        AccessibleStatusBanner(error, role: .error, font: .body)
-                        Button(L10n.Common.retry.key) { onRetry() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                    } else {
-                        Text(
-                            (bodyText ?? "").isEmpty
-                                ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
-                                : bodyText!
-                        )
-                        .linkpointFont(.body)
-                        .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
-                        .textSelection(.enabled)
-                        if !extractedLinks.isEmpty {
-                            Divider()
-                            AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
-                            SharedLinkListView(
-                                links: extractedLinks,
-                                labelProvider: linkLabelProvider,
-                                onTapLink: { span in
-                                    if let onTapLink {
-                                        onTapLink(span)
-                                    } else if let dest = span.slurl {
-                                        onOpenSlurl(dest)
-                                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if loading {
+                    AccessibleLoadingRow("Loading notecard…")
+                        .padding(.vertical, 24)
+                } else if let error {
+                    AccessibleStatusBanner(error, role: .error, font: .body)
+                    Button(L10n.Common.retry.key) { onRetry() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                } else {
+                    Text(
+                        (bodyText ?? "").isEmpty
+                            ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
+                            : bodyText!
+                    )
+                    .linkpointFont(.body)
+                    .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
+                    .textSelection(.enabled)
+                    if !extractedLinks.isEmpty {
+                        Divider()
+                        AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
+                        SharedLinkListView(
+                            links: extractedLinks,
+                            labelProvider: linkLabelProvider,
+                            onTapLink: { span in
+                                if let onTapLink {
+                                    onTapLink(span)
+                                } else if let dest = span.slurl {
+                                    onOpenSlurl(dest)
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(notecard.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { onClose() }
-                }
-                if NotecardEditorRules.canOpenEditorFromReader(
-                    loading: loading,
-                    error: error,
-                    supportsNotecardEditing: supportsNotecardEditing
-                ) {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(L10n.Shell.Common.edit.key) { onEdit() }
-                            .accessibilityIdentifier("inventory_notecard_edit_button")
-                    }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            if NotecardEditorRules.canOpenEditorFromReader(
+                loading: loading,
+                error: error,
+                supportsNotecardEditing: supportsNotecardEditing
+            ) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L10n.Shell.Common.edit.key) { onEdit() }
+                        .accessibilityIdentifier("inventory_notecard_edit_button")
                 }
             }
         }
+        .linkpointSheetChrome(
+            title: notecard.name,
+            dismissLabel: L10n.Common.close,
+            dismissPlacement: .cancellationAction,
+            onDismiss: onClose
+        )
     }
 }
 
@@ -2789,65 +2778,35 @@ private struct InventoryAttachmentPickerSheet: View {
     let onCancel: () -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Picker(L10n.Shell.InventoryExt.attachModePicker.key, selection: $picker.addMode) {
-                        Text(L10n.Shell.InventoryExt.addAction.key).tag(true)
-                        Text(L10n.Shell.InventoryExt.replaceAction.key).tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("inventory_attach_mode_picker")
-
-                    Text(picker.helperFallback)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("inventory_attach_mode_helper")
-                } header: {
-                    Text(L10n.Shell.InventoryExt.modeHeader.key)
+        List {
+            Section {
+                Picker(L10n.Shell.InventoryExt.attachModePicker.key, selection: $picker.addMode) {
+                    Text(L10n.Shell.InventoryExt.addAction.key).tag(true)
+                    Text(L10n.Shell.InventoryExt.replaceAction.key).tag(false)
                 }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("inventory_attach_mode_picker")
 
-                Section(L10n.Shell.InventoryExt.bodyPointsSection.key) {
-                    ForEach(OutfitActionPolicy.bodyAttachmentPoints) { point in
-                        Button {
-                            onSelectPoint(point.id)
-                        } label: {
-                            HStack {
-                                Text(point.label)
-                                    .linkpointFont(.body)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if let encoded = picker.encoded(pointId: point.id) {
-                                    Text(
-                                        picker.addMode
-                                            ? L10n.Shell.InventoryExt.addAction.key
-                                            : L10n.Shell.InventoryExt.replaceAction.key
-                                    )
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                    .accessibilityValue("\(encoded)")
-                                }
-                            }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("inventory_attach_point_\(point.id)")
-                    }
-                }
+                Text(picker.helperFallback)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("inventory_attach_mode_helper")
+            } header: {
+                Text(L10n.Shell.InventoryExt.modeHeader.key)
+            }
 
-                Section(L10n.Shell.InventoryExt.hudPointsSection.key) {
-                    ForEach(OutfitActionPolicy.hudAttachmentPoints) { point in
-                        Button {
-                            onSelectPoint(point.id)
-                        } label: {
-                            HStack {
-                                Text(point.label)
-                                    .linkpointFont(.body)
-                                    .foregroundStyle(.primary)
-                                Spacer()
+            Section(L10n.Shell.InventoryExt.bodyPointsSection.key) {
+                ForEach(OutfitActionPolicy.bodyAttachmentPoints) { point in
+                    Button {
+                        onSelectPoint(point.id)
+                    } label: {
+                        HStack {
+                            Text(point.label)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if let encoded = picker.encoded(pointId: point.id) {
                                 Text(
                                     picker.addMode
                                         ? L10n.Shell.InventoryExt.addAction.key
@@ -2856,26 +2815,52 @@ private struct InventoryAttachmentPickerSheet: View {
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
+                                .accessibilityValue("\(encoded)")
                             }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("inventory_attach_point_\(point.id)")
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.InventoryExt.attachItemTitle.formatted(in: locale, ["item": picker.itemName]))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) { onCancel() }
-                        .frame(minWidth: 44, minHeight: 44)
+
+            Section(L10n.Shell.InventoryExt.hudPointsSection.key) {
+                ForEach(OutfitActionPolicy.hudAttachmentPoints) { point in
+                    Button {
+                        onSelectPoint(point.id)
+                    } label: {
+                        HStack {
+                            Text(point.label)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(
+                                picker.addMode
+                                    ? L10n.Shell.InventoryExt.addAction.key
+                                    : L10n.Shell.InventoryExt.replaceAction.key
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
                 }
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.InventoryExt.attachItemTitle.formatted(in: locale, ["item": picker.itemName]),
+            dismissLabel: L10n.Common.cancel,
+            dismissPlacement: .cancellationAction,
+            onDismiss: onCancel
+        )
     }
 }
 
@@ -2950,138 +2935,138 @@ private struct InventoryGiveSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section(L10n.Shell.InventoryExt.itemSection.key) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.name)
-                            .linkpointFont(.headline)
-                            .linkpointHeading(.h2)
-                        Text(InventoryActionLogic.assetTypeLabel(item.assetType))
-                            .linkpointFont(.caption)
+        List {
+            Section(L10n.Shell.InventoryExt.itemSection.key) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.name)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                    Text(InventoryActionLogic.assetTypeLabel(item.assetType))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minHeight: minTouch)
+            }
+
+            if !commerceInventoryStore.supportsGiveInventoryItem {
+                Section {
+                    Label {
+                        Text(L10n.Shell.InventoryExt.giveItemUnavailable.key)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "info.circle")
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: minTouch)
+                    .accessibilityIdentifier("inventory_give_capability_notice")
                 }
+            }
 
-                if !commerceInventoryStore.supportsGiveInventoryItem {
-                    Section {
-                        Label {
-                            Text(L10n.Shell.InventoryExt.giveItemUnavailable.key)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        } icon: {
-                            Image(systemName: "info.circle")
-                                .foregroundStyle(.secondary)
-                        }
+            Section(L10n.Shell.InventoryExt.selectRecipientSection.key) {
+                if recipients.isEmpty {
+                    Text(L10n.Shell.InventoryExt.noRecipientsAvailable.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
                         .frame(minHeight: minTouch)
-                        .accessibilityIdentifier("inventory_give_capability_notice")
-                    }
-                }
-
-                Section(L10n.Shell.InventoryExt.selectRecipientSection.key) {
-                    if recipients.isEmpty {
-                        Text(L10n.Shell.InventoryExt.noRecipientsAvailable.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(minHeight: minTouch)
-                    } else {
-                        ForEach(recipients, id: \.id) { recipient in
-                            Button {
-                                selectedRecipientId = recipient.id
-                                selectedRecipientName = recipient.name
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(recipient.name)
-                                            .linkpointFont(.body)
-                                        Text(recipient.subtitle)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if selectedRecipientId == recipient.id {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(Color.accentColor)
-                                    }
+                } else {
+                    ForEach(recipients, id: \.id) { recipient in
+                        Button {
+                            selectedRecipientId = recipient.id
+                            selectedRecipientName = recipient.name
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(recipient.name)
+                                        .linkpointFont(.body)
+                                    Text(recipient.subtitle)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .frame(minHeight: minTouch)
-                                .contentShape(Rectangle())
+                                Spacer()
+                                if selectedRecipientId == recipient.id {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Color.accentColor)
+                                }
                             }
-                            .buttonStyle(.plain)
+                            .frame(minHeight: minTouch)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+            }
 
-                if let decision {
-                    Section(L10n.Shell.InventoryExt.deliveryCheckSection.key) {
-                        Text(decisionSummary(decision))
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("inventory_give_decision_summary")
-                    }
+            if let decision {
+                Section(L10n.Shell.InventoryExt.deliveryCheckSection.key) {
+                    Text(decisionSummary(decision))
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("inventory_give_decision_summary")
                 }
+            }
 
-                if let sendError {
-                    Section {
-                        Text(sendError)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("inventory_give_error_text")
-                    }
-                }
-
+            if let sendError {
                 Section {
-                    Button {
-                        handleSendTap()
-                    } label: {
-                        Text(
-                            selectedRecipientName.isEmpty
-                                ? L10n.Shell.InventoryExt.giveItemAction.localized(in: locale)
-                                : L10n.Shell.InventoryExt.giveToRecipientAction.formatted(
-                                    in: locale,
-                                    ["name": selectedRecipientName]
-                                )
-                        )
-                        .frame(maxWidth: .infinity, minHeight: minTouch)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canLiveSend || isSending)
-                    .accessibilityIdentifier("inventory_give_send_button")
+                    Text(sendError)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("inventory_give_error_text")
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(L10n.Shell.InventoryExt.giveToResidentTitle.key)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key, action: onDismiss)
-                        .disabled(isSending)
-                        .frame(minWidth: minTouch, minHeight: minTouch)
-                }
-            }
-            .alert(L10n.Shell.InventoryExt.giveNoCopyTitle.key, isPresented: $showNoCopyConfirm) {
-                Button(L10n.Shell.InventoryExt.giveItemAction.key, role: .destructive) {
-                    if let recipientId = selectedRecipientId {
-                        performGive(recipientId: recipientId)
-                    }
-                }
-                Button(L10n.Common.cancel.key, role: .cancel) {}
-            } message: {
-                Text(
-                    L10n.Shell.InventoryExt.giveNoCopyMessage.formatted(
-                        in: locale,
-                        values: [
-                            "item": item.name,
-                            "recipient": selectedRecipientName.isEmpty
-                                ? L10n.Shell.InventoryExt.thisResidentFallback.localized(in: locale)
-                                : selectedRecipientName,
-                        ]
+
+            Section {
+                Button {
+                    handleSendTap()
+                } label: {
+                    Text(
+                        selectedRecipientName.isEmpty
+                            ? L10n.Shell.InventoryExt.giveItemAction.localized(in: locale)
+                            : L10n.Shell.InventoryExt.giveToRecipientAction.formatted(
+                                in: locale,
+                                ["name": selectedRecipientName]
+                            )
                     )
-                )
+                    .frame(maxWidth: .infinity, minHeight: minTouch)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canLiveSend || isSending)
+                .accessibilityIdentifier("inventory_give_send_button")
             }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key, action: onDismiss)
+                    .disabled(isSending)
+                    .frame(minWidth: minTouch, minHeight: minTouch)
+            }
+        }
+        .alert(L10n.Shell.InventoryExt.giveNoCopyTitle.key, isPresented: $showNoCopyConfirm) {
+            Button(L10n.Shell.InventoryExt.giveItemAction.key, role: .destructive) {
+                if let recipientId = selectedRecipientId {
+                    performGive(recipientId: recipientId)
+                }
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        } message: {
+            Text(
+                L10n.Shell.InventoryExt.giveNoCopyMessage.formatted(
+                    in: locale,
+                    values: [
+                        "item": item.name,
+                        "recipient": selectedRecipientName.isEmpty
+                            ? L10n.Shell.InventoryExt.thisResidentFallback.localized(in: locale)
+                            : selectedRecipientName,
+                    ]
+                )
+            )
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.InventoryExt.giveToResidentTitle,
+            showsDismissButton: false
+        )
     }
 
     private var canLiveSend: Bool {
@@ -3181,52 +3166,48 @@ private struct InventoryBulkSharePickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section(L10n.Shell.InventoryExt.selectRecipientSection.key) {
-                    if recipients.isEmpty {
-                        Text(L10n.Shell.InventoryExt.noRecipientsAvailable.key)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(minHeight: minTouch)
-                    } else {
-                        ForEach(recipients, id: \.id) { recipient in
-                            Button {
-                                onPickRecipient(recipient.id, recipient.name)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(recipient.name)
-                                            .linkpointFont(.body)
-                                        Text(recipient.subtitle)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
+        List {
+            Section(L10n.Shell.InventoryExt.selectRecipientSection.key) {
+                if recipients.isEmpty {
+                    Text(L10n.Shell.InventoryExt.noRecipientsAvailable.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: minTouch)
+                } else {
+                    ForEach(recipients, id: \.id) { recipient in
+                        Button {
+                            onPickRecipient(recipient.id, recipient.name)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(recipient.name)
+                                        .linkpointFont(.body)
+                                    Text(recipient.subtitle)
+                                        .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
                                 }
-                                .frame(minHeight: minTouch)
-                                .contentShape(Rectangle())
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("inventory_bulk_share_recipient_\(recipient.id.uuidString)")
+                            .frame(minHeight: minTouch)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("inventory_bulk_share_recipient_\(recipient.id.uuidString)")
                     }
                 }
             }
-            .linkpointFormSurface()
-            .linkpointFont(.body)
-            .navigationTitle(navigationTitleText)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key, action: onCancel)
-                        .frame(minWidth: minTouch, minHeight: minTouch)
-                }
-            }
         }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: navigationTitleText,
+            dismissLabel: L10n.Common.cancel,
+            dismissPlacement: .cancellationAction,
+            onDismiss: onCancel
+        )
     }
 }
 

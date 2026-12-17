@@ -58,52 +58,49 @@ struct McpApprovalSheetView: View {
     let onDeny: () -> Void
 
     var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                Label("MCP Tool Approval Required", systemImage: "exclamationmark.shield.fill")
-                    .linkpointFont(.headline)
-                    .foregroundStyle(theme.scheme.primary.color)
+        VStack(alignment: .leading, spacing: 16) {
+            Label("MCP Tool Approval Required", systemImage: "exclamationmark.shield.fill")
+                .linkpointFont(.headline)
+                .foregroundStyle(theme.scheme.primary.color)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Tool: \(approval.toolName)")
-                        .linkpointMonospacedFont(.subheadline)
-                    Text("Client: \(approval.clientName)")
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("Arguments: \(approval.argumentsSummary)")
-                        .linkpointMonospacedFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .linkpointCardSurface()
-
-                HStack(spacing: 10) {
-                    Button("Deny", role: .destructive, action: onDeny)
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("mcp_approval_deny_button")
-
-                    Button("Allow Once", action: onApproveOnce)
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("mcp_approval_once_button")
-
-                    Button("Allow Session", action: onApproveSession)
-                        .buttonStyle(.borderedProminent)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("mcp_approval_session_button")
-                }
-
-                Spacer()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Tool: \(approval.toolName)")
+                    .linkpointMonospacedFont(.subheadline)
+                Text("Client: \(approval.clientName)")
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("Arguments: \(approval.argumentsSummary)")
+                    .linkpointMonospacedFont(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .padding(16)
-            .linkpointScreenSurface()
-            .navigationTitle("Approve MCP Action")
-            #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-            #endif
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .linkpointCardSurface()
+
+            HStack(spacing: 10) {
+                Button("Deny", role: .destructive, action: onDeny)
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("mcp_approval_deny_button")
+
+                Button("Allow Once", action: onApproveOnce)
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("mcp_approval_once_button")
+
+                Button("Allow Session", action: onApproveSession)
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("mcp_approval_session_button")
+            }
+
+            Spacer()
         }
+        .padding(16)
+        .linkpointSheetChrome(
+            title: "Approve MCP Action",
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("mcp_approval_sheet")
     }
 }
@@ -134,24 +131,16 @@ struct McpControlCenterView: View {
     }
 
     var body: some View {
-        Group {
-            if embeddedInNavigationStack {
-                formContent
-            } else {
-                NavigationStack {
-                    formContent
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { dismiss() }
-                            }
-                        }
-                }
+        formContent
+            .linkpointSheetChrome(
+                title: McpControlCenterPolicy.title,
+                embeddedInNavigationStack: embeddedInNavigationStack,
+                onDismiss: { dismiss() }
+            )
+            .onAppear {
+                publicUrlDraft = coordinator.publicEndpointUrl
+                relayUrlDraft = coordinator.relayUrl
             }
-        }
-        .onAppear {
-            publicUrlDraft = coordinator.publicEndpointUrl
-            relayUrlDraft = coordinator.relayUrl
-        }
     }
 
     private var formContent: some View {
@@ -168,11 +157,7 @@ struct McpControlCenterView: View {
             auditLogSection
         }
         .linkpointFormSurface()
-        .navigationTitle(McpControlCenterPolicy.title)
-        #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-        #endif
-            .accessibilityIdentifier("mcp_control_center_view")
+        .accessibilityIdentifier("mcp_control_center_view")
     }
 
     private var statusAndEnableSection: some View {

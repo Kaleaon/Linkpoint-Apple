@@ -59,108 +59,108 @@ struct InventorySharePickerSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let guardMessage {
-                    Section {
-                        AccessibleStatusBanner(guardMessage, role: .error)
-                            .accessibilityIdentifier("inventory_share_picker_guard_banner")
-                    }
-                } else if let feedback {
-                    Section {
-                        AccessibleStatusBanner(feedback, role: feedbackIsError ? .error : .status)
-                            .accessibilityIdentifier("inventory_share_picker_feedback_banner")
-                    }
-                }
-
-                if !visible.isGlobalSearch, let activeFolderId {
-                    Section {
-                        HStack(spacing: 8) {
-                            if activeFolderId != snapshot.rootId,
-                               let parentId = snapshot.folders[activeFolderId]?.parentId {
-                                Button {
-                                    currentFolderId = parentId
-                                } label: {
-                                    Image(systemName: "chevron.left")
-                                        .frame(minWidth: 48, minHeight: 48)
-                                }
-                                .accessibilityLabel(L10n.Shell.Ui.upOneFolder.localized(in: locale))
-                                .accessibilityIdentifier("inventory_share_picker_up")
-                            }
-                            Text(snapshot.folderBreadcrumb(activeFolderId))
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                    }
-                }
-
+        List {
+            if let guardMessage {
                 Section {
-                    if visible.folders.isEmpty && visible.items.isEmpty {
-                        Text(L10n.Shell.Ui.nothingToShareHereYet.key)
-                            .linkpointFont(.subheadline)
+                    AccessibleStatusBanner(guardMessage, role: .error)
+                        .accessibilityIdentifier("inventory_share_picker_guard_banner")
+                }
+            } else if let feedback {
+                Section {
+                    AccessibleStatusBanner(feedback, role: feedbackIsError ? .error : .status)
+                        .accessibilityIdentifier("inventory_share_picker_feedback_banner")
+                }
+            }
+
+            if !visible.isGlobalSearch, let activeFolderId {
+                Section {
+                    HStack(spacing: 8) {
+                        if activeFolderId != snapshot.rootId,
+                           let parentId = snapshot.folders[activeFolderId]?.parentId {
+                            Button {
+                                currentFolderId = parentId
+                            } label: {
+                                Image(systemName: "chevron.left")
+                                    .frame(minWidth: 48, minHeight: 48)
+                            }
+                            .accessibilityLabel(L10n.Shell.Ui.upOneFolder.localized(in: locale))
+                            .accessibilityIdentifier("inventory_share_picker_up")
+                        }
+                        Text(snapshot.folderBreadcrumb(activeFolderId))
+                            .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
-                            .frame(minHeight: 48)
-                            .accessibilityIdentifier("inventory_share_picker_empty")
-                    }
-                    ForEach(visible.folders) { folder in
-                        folderRow(folder)
-                    }
-                    ForEach(visible.items) { item in
-                        itemRow(item)
+                            .lineLimit(2)
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Search inventory")
-            .navigationTitle(L10n.Shell.Ui.shareWith.formatted(in: locale, ["v1": "\(recipientName)"]))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.close.key) { dismiss() }
-                        .frame(minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints))
-                        .accessibilityIdentifier("inventory_share_picker_close")
+            Section {
+                if visible.folders.isEmpty && visible.items.isEmpty {
+                    Text(L10n.Shell.Ui.nothingToShareHereYet.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("inventory_share_picker_empty")
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        refreshCurrentFolder()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .frame(
-                                minWidth: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints),
-                                minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints)
-                            )
-                    }
-                    .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
-                    .accessibilityIdentifier("inventory_share_picker_refresh")
+                ForEach(visible.folders) { folder in
+                    folderRow(folder)
                 }
-            }
-            .alert(
-                confirmAlertTitle,
-                isPresented: Binding(
-                    get: { pendingTarget != nil },
-                    set: { if !$0 { pendingTarget = nil } }
-                ),
-                presenting: pendingTarget
-            ) { target in
-                Button(L10n.Shell.Common.share.key) {
-                    pendingTarget = nil
-                    dispatch(target)
+                ForEach(visible.items) { item in
+                    itemRow(item)
                 }
-                Button(L10n.Common.cancel.key, role: .cancel) {
-                    pendingTarget = nil
-                }
-            } message: { target in
-                Text(confirmAlertMessage(for: target))
-            }
-            .task(id: activeFolderId) {
-                if let activeFolderId, !snapshot.loaded.contains(activeFolderId) {
-                    await fetchFolder(activeFolderId)
-                }
-            }
-            .task(id: pendingTarget?.id) {
-                await verifyPendingSubtree()
             }
         }
+        .linkpointFormSurface()
+        .searchable(text: $query, prompt: "Search inventory")
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.close.key) { dismiss() }
+                    .frame(minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints))
+                    .accessibilityIdentifier("inventory_share_picker_close")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    refreshCurrentFolder()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(
+                            minWidth: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints),
+                            minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints)
+                        )
+                }
+                .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
+                .accessibilityIdentifier("inventory_share_picker_refresh")
+            }
+        }
+        .alert(
+            confirmAlertTitle,
+            isPresented: Binding(
+                get: { pendingTarget != nil },
+                set: { if !$0 { pendingTarget = nil } }
+            ),
+            presenting: pendingTarget
+        ) { target in
+            Button(L10n.Shell.Common.share.key) {
+                pendingTarget = nil
+                dispatch(target)
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingTarget = nil
+            }
+        } message: { target in
+            Text(confirmAlertMessage(for: target))
+        }
+        .task(id: activeFolderId) {
+            if let activeFolderId, !snapshot.loaded.contains(activeFolderId) {
+                await fetchFolder(activeFolderId)
+            }
+        }
+        .task(id: pendingTarget?.id) {
+            await verifyPendingSubtree()
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.shareWith.formatted(in: locale, ["v1": "\(recipientName)"]),
+            showsDismissButton: false
+        )
         .accessibilityIdentifier("inventory_share_picker_sheet")
     }
 
