@@ -3342,10 +3342,22 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 /// `fallbackOccurred == false`; on pre-Metal-3 devices or when Filament is
 /// unavailable, it falls back cleanly to `.metalReduced` (`MetalWorldRenderEngine`).
 enum WorldRenderBackendResolver {
+    /// `Filament.xcframework` currently ships `ios-arm64`, `ios-arm64-simulator`,
+    /// and `macos-arm64` slices only; visionOS windowed viewports run on native
+    /// Reduced Metal (`MetalWorldRenderEngine`) while immersive mode uses RealityKit.
+    static var supportsFilamentOnCurrentPlatform: Bool {
+        #if os(iOS) || os(macOS)
+            return true
+        #else
+            return false
+        #endif
+    }
+
     static func resolve(
         requested: RenderBackend,
         capability: MetalCapability = RenderBackendProbe.detectMetalCapability(),
-        filamentAvailable: Bool = true
+        filamentAvailable: Bool = true,
+        unavailableReason: String? = nil
     ) -> (backend: RenderBackend, status: RenderBackendStatus) {
         let preFlight = RenderBackendProbe.evaluatePreFlight(
             requested: requested,
@@ -3363,7 +3375,8 @@ enum WorldRenderBackendResolver {
                 activeBackend: .metalReduced,
                 capability: capability,
                 fallbackOccurred: true,
-                fallbackReason: "Filament Metal backend unavailable on this build. Running on Reduced Metal.",
+                fallbackReason: unavailableReason
+                    ?? "Filament Metal backend unavailable on this build. Running on Reduced Metal.",
                 noticeDismissed: false
             )
             return (.metalReduced, status)

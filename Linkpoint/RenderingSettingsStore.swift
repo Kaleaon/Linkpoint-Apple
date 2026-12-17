@@ -113,10 +113,32 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
     /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
     @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+    /// Latest live 3D scene snapshot published by `SessionBridge` / `WorldViewportHostController`
+    /// and observed reactively by `VisionOsImmersiveWorldView` without a duplicate engine or polling timer.
+    private(set) var latestLiveSceneSnapshot: WorldLiveSceneSnapshot?
+    /// Monotonic revision incremented whenever `latestLiveSceneSnapshot` changes.
+    private(set) var liveSceneRevision: UInt64 = 0
+    /// Monotonic revision incremented whenever `waterFogSettings` changes.
+    private(set) var waterFogRevision: UInt64 = 0
 
-    /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh).
+    /// Publishes a live scene snapshot for shared observers (such as the visionOS
+    /// RealityKit immersive space), suppressing redundant invalidations when unchanged.
+    func publishLiveSceneSnapshot(_ snapshot: WorldLiveSceneSnapshot) {
+        if latestLiveSceneSnapshot == snapshot {
+            return
+        }
+        latestLiveSceneSnapshot = snapshot
+        liveSceneRevision &+= 1
+    }
+
+    /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh)
+    /// and publish it to shared scene observers.
     func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        liveSceneSnapshotProvider?(terrainHeights)
+        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+            return nil
+        }
+        publishLiveSceneSnapshot(snapshot)
+        return snapshot
     }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
@@ -1492,7 +1514,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Replace the region water fog/height settings the next
     /// `syncFilamentLights` binds (water fog/glint/underwater).
     func updateWaterSettings(_ settings: WaterFogSettings) {
-        waterFogSettings = settings
+        if waterFogSettings != settings {
+            waterFogSettings = settings
+            waterFogRevision &+= 1
+        }
     }
 
     func nearbyLightsFaded(
@@ -1845,19 +1870,26 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
         eepLocalPreview = payload
         let water = payload.water
-        waterFogSettings = WaterFogSettings(
+        let nextWater = WaterFogSettings(
             fogColor: [Double(water.fogR), Double(water.fogG), Double(water.fogB)],
             fogDensity: Double(water.waterFogDensity),
             fogMod: Double(water.underwaterFogMod),
             waterHeight: waterFogSettings.waterHeight,
             blurMultiplier: Double(water.blurMultiplier)
         )
+        if waterFogSettings != nextWater {
+            waterFogSettings = nextWater
+            waterFogRevision &+= 1
+        }
     }
 
     func clearEepLocalPreview() {
         eepLocalPreview = nil
         if let saved = preEepPreviewWaterFogSettings {
-            waterFogSettings = saved
+            if waterFogSettings != saved {
+                waterFogSettings = saved
+                waterFogRevision &+= 1
+            }
             preEepPreviewWaterFogSettings = nil
         }
     }
