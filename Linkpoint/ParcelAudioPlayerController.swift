@@ -39,6 +39,9 @@ final class ParcelAudioPlayerController {
     private(set) var isPausedByDataSaver = false
     /// Human-readable reason shown in UI while paused by Data Saver.
     private(set) var dataSaverPauseReason: String?
+    /// True while an in-app parcel video player holds media focus so the
+    /// parcel audio stream yields cleanly and restores when video closes.
+    private(set) var isPausedForParcelVideo = false
 
     @ObservationIgnored private let audioSessionCoordinator: AvAudioSessionCoordinator
     @ObservationIgnored private var soundSettings: SoundAudioSettings = .default
@@ -262,6 +265,25 @@ final class ParcelAudioPlayerController {
         }
     }
 
+    /// Coordinates audio focus with in-app parcel video playback. While parcel
+    /// video is active, parcel audio yields without altering `isStreamEnabled`;
+    /// once parcel video closes, parcel audio resumes if still enabled.
+    func setParcelVideoActive(_ active: Bool) {
+        guard isPausedForParcelVideo != active else { return }
+        isPausedForParcelVideo = active
+        if active {
+            if playbackState.isPlayingOrLoading {
+                tearDownPlayer(deactivateFocus: false)
+                if validatedStreamUrl != nil {
+                    playbackState = .stopped
+                }
+            }
+        } else if isStreamEnabled, !isPausedByDataSaver, let url = validatedStreamUrl,
+                  !playbackState.isPlayingOrLoading {
+            beginPlayback(for: url)
+        }
+    }
+
     /// Suspends parcel stream playback when the app enters `.background` while
     /// preserving `isStreamEnabled` so returning to `.active` resumes automatically
     /// unless the user paused manually or Data Saver holds a pause.
@@ -314,6 +336,7 @@ final class ParcelAudioPlayerController {
         isParcelMuted = false
         isPausedByDataSaver = false
         dataSaverPauseReason = nil
+        isPausedForParcelVideo = false
         mediaAudioState = .gained
         suspensionReason = .none
         tearDownPlayer(deactivateFocus: true)
@@ -324,7 +347,7 @@ final class ParcelAudioPlayerController {
     // MARK: - Private AVPlayer Lifecycle
 
     private func beginPlayback(for url: URL) {
-        if isPausedByDataSaver {
+        if isPausedByDataSaver || isPausedForParcelVideo {
             tearDownPlayer(deactivateFocus: true)
             playbackState = .stopped
             return
