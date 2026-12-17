@@ -82,6 +82,7 @@ public enum WorldTool: String, CaseIterable, Sendable {
     case rlvaAudit
     case lovenseControl
     case buildStudio
+    case avatarHealth
 
     public var presentationMode: WorldToolPresentationMode {
         switch self {
@@ -92,7 +93,7 @@ public enum WorldTool: String, CaseIterable, Sendable {
             // visible and orbitable while they are open.
             return .dockedViewport
         case .toolsMenu, .quickPrefs, .ao, .voiceMixer,
-             .rlvaAudit, .lovenseControl:
+             .rlvaAudit, .lovenseControl, .avatarHealth:
             return .modalSheet
         }
     }
