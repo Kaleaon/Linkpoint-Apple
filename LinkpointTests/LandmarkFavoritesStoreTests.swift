@@ -146,6 +146,34 @@ final class LandmarkFavoritesStoreTests: XCTestCase {
 
     // MARK: - TeleportHistoryDropdownPolicy filtering & age formatting
 
+    func testMutationsWhileUnboundAreNoOps() {
+        let store = LandmarkFavoritesStore(defaults: defaults)
+        let idA = "11111111-1111-1111-1111-111111111111"
+        let idB = "22222222-2222-2222-2222-222222222222"
+
+        // Never bound: pin/toggle must not create in-memory-only
+        // favorites that can never persist.
+        store.pin(idA)
+        XCTAssertFalse(store.togglePin(idB))
+        XCTAssertTrue(store.pinnedLandmarkIds.isEmpty)
+
+        store.bindGrid("agni")
+        store.pin(idA)
+        XCTAssertEqual(store.pinnedLandmarkIds, [idA])
+
+        // After logout (unbind), mutations are no-ops and the
+        // persisted per-grid favorites are untouched.
+        store.unbindGrid()
+        store.pin(idB)
+        store.unpin(idA)
+        store.move(landmarkId: idA, toIndex: 0)
+        store.pruneOrphans(validLandmarkIds: [])
+        XCTAssertTrue(store.pinnedLandmarkIds.isEmpty)
+
+        store.bindGrid("agni")
+        XCTAssertEqual(store.pinnedLandmarkIds, [idA])
+    }
+
     func testTeleportHistoryDropdownPolicyFilteringAndFormatting() {
         let nowMs: Int64 = 1_700_000_000_000
         let entries = [

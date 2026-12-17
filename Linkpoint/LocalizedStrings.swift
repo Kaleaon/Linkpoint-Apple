@@ -254,6 +254,10 @@ public enum LocalizedStrings {
         public static let avatarNameExample = L10nKey(rawValue: "login.avatar_name_example")
         public static let cancelAddingGrid = L10nKey(rawValue: "login.cancel_adding_grid")
         public static let deleteCustomGrid = L10nKey(rawValue: "login.delete_custom_grid")
+        public static let editCustomGrid = L10nKey(rawValue: "login.edit_custom_grid")
+        public static let fetchGridInfo = L10nKey(rawValue: "login.fetch_grid_info")
+        public static let fetchingGridInfo = L10nKey(rawValue: "login.fetching_grid_info")
+        public static let gridInfoLoaded = L10nKey(rawValue: "login.grid_info_loaded")
         public static let gridName = L10nKey(rawValue: "login.grid_name")
         public static let gridNamePlaceholder = L10nKey(rawValue: "login.grid_name_placeholder")
         public static let insecureHttpConfirm = L10nKey(rawValue: "login.insecure_http.confirm")
@@ -263,13 +267,15 @@ public enum LocalizedStrings {
         public static let loginUriPlaceholder = L10nKey(rawValue: "login.login_uri_placeholder")
         public static let openSettings = L10nKey(rawValue: "login.open_settings")
         public static let password = L10nKey(rawValue: "login.password")
+        public static let refreshCustomGrid = L10nKey(rawValue: "login.refresh_custom_grid")
+        public static let refreshingGridInfo = L10nKey(rawValue: "login.refreshing_grid_info")
         public static let removeProfile = L10nKey(rawValue: "login.remove_profile")
         public static let saveCustomGrid = L10nKey(rawValue: "login.save_custom_grid")
         public static let saveProfile = L10nKey(rawValue: "login.save_profile")
         public static let savedProfile = L10nKey(rawValue: "login.saved_profile")
         public static let selectSavedProfile = L10nKey(rawValue: "login.select_saved_profile")
         public static let toggleLogoAnimation = L10nKey(rawValue: "login.toggle_logo_animation")
-        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
+        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, editCustomGrid, fetchGridInfo, fetchingGridInfo, gridInfoLoaded, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, refreshCustomGrid, refreshingGridInfo, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
     }
 
     public enum Map {
@@ -371,14 +377,38 @@ public enum LocalizedStrings {
     }
 
     public enum Profile {
+        public static let addClassified = L10nKey(rawValue: "profile.add_classified")
+        public static let addPick = L10nKey(rawValue: "profile.add_pick")
+        public static let category = L10nKey(rawValue: "profile.category")
+        public static let chooseTexture = L10nKey(rawValue: "profile.choose_texture")
+        public static let chooseTextureFor = L10nKey(rawValue: "profile.choose_texture_for")
+        public static let classified = L10nKey(rawValue: "profile.classified")
+        public static let classifiedRowHint = L10nKey(rawValue: "profile.classified_row_hint")
+        public static let classifiedsCount = L10nKey(rawValue: "profile.classifieds_count")
+        public static let clearPhoto = L10nKey(rawValue: "profile.clear_photo")
+        public static let coordinates = L10nKey(rawValue: "profile.coordinates")
         public static let firstLife = L10nKey(rawValue: "profile.first_life")
         public static let gridProfileUnavailable = L10nKey(rawValue: "profile.grid_profile_unavailable")
+        public static let locationActions = L10nKey(rawValue: "profile.location_actions")
+        public static let maturity = L10nKey(rawValue: "profile.maturity")
         public static let mutedSuffix = L10nKey(rawValue: "profile.muted_suffix")
+        public static let noClassifieds = L10nKey(rawValue: "profile.no_classifieds")
+        public static let noPicks = L10nKey(rawValue: "profile.no_picks")
         public static let offerTeleport = L10nKey(rawValue: "profile.offer_teleport")
+        public static let openWebProfile = L10nKey(rawValue: "profile.open_web_profile")
+        public static let photos = L10nKey(rawValue: "profile.photos")
+        public static let pick = L10nKey(rawValue: "profile.pick")
+        public static let pickRowHint = L10nKey(rawValue: "profile.pick_row_hint")
+        public static let price = L10nKey(rawValue: "profile.price")
+        public static let region = L10nKey(rawValue: "profile.region")
         public static let resident = L10nKey(rawValue: "profile.resident")
         public static let sendIm = L10nKey(rawValue: "profile.send_im")
+        public static let showOnMap = L10nKey(rawValue: "profile.show_on_map")
+        public static let showOnWorldMapA11y = L10nKey(rawValue: "profile.show_on_world_map_a11y")
+        public static let teleportToA11y = L10nKey(rawValue: "profile.teleport_to_a11y")
+        public static let webProfile = L10nKey(rawValue: "profile.web_profile")
         public static let yourAccount = L10nKey(rawValue: "profile.your_account")
-        public static let allKeys: [L10nKey] = [firstLife, gridProfileUnavailable, mutedSuffix, offerTeleport, resident, sendIm, yourAccount]
+        public static let allKeys: [L10nKey] = [addClassified, addPick, category, chooseTexture, chooseTextureFor, classified, classifiedRowHint, classifiedsCount, clearPhoto, coordinates, firstLife, gridProfileUnavailable, locationActions, maturity, mutedSuffix, noClassifieds, noPicks, offerTeleport, openWebProfile, photos, pick, pickRowHint, price, region, resident, sendIm, showOnMap, showOnWorldMapA11y, teleportToA11y, webProfile, yourAccount]
     }
 
     public enum Screen {
@@ -774,6 +804,7 @@ extension LocalizedStrings.Shell {
         public static let colorSwatchHint = L10nKey(rawValue: "shell.appearance.color_swatch_hint")
         public static let colorTokensSection = L10nKey(rawValue: "shell.appearance.color_tokens_section")
         public static let colorTokensSubtitle = L10nKey(rawValue: "shell.appearance.color_tokens_subtitle")
+        public static let discardChanges = L10nKey(rawValue: "shell.appearance.discard_changes")
         public static let dismissErrorLabel = L10nKey(rawValue: "shell.appearance.dismiss_error_label")
         public static let errorExportFailed = L10nKey(rawValue: "shell.appearance.error_export_failed")
         public static let errorImportFailed = L10nKey(rawValue: "shell.appearance.error_import_failed")
@@ -797,7 +828,9 @@ extension LocalizedStrings.Shell {
         public static let themeNameLabel = L10nKey(rawValue: "shell.appearance.theme_name_label")
         public static let themeNamePlaceholder = L10nKey(rawValue: "shell.appearance.theme_name_placeholder")
         public static let themeStudioTitle = L10nKey(rawValue: "shell.appearance.theme_studio_title")
-        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle]
+        public static let unsavedChangesMessage = L10nKey(rawValue: "shell.appearance.unsaved_changes_message")
+        public static let unsavedChangesTitle = L10nKey(rawValue: "shell.appearance.unsaved_changes_title")
+        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, discardChanges, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle, unsavedChangesMessage, unsavedChangesTitle]
     }
 
     public enum AssetBlacklist {
@@ -1644,15 +1677,32 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Groups {
+        public static let activateTag = L10nKey(rawValue: "shell.groups.activate_tag")
+        public static let activateTagA11y = L10nKey(rawValue: "shell.groups.activate_tag_a11y")
+        public static let activeBadge = L10nKey(rawValue: "shell.groups.active_badge")
+        public static let activeTag = L10nKey(rawValue: "shell.groups.active_tag")
+        public static let activeTagA11y = L10nKey(rawValue: "shell.groups.active_tag_a11y")
         public static let addEventIcs = L10nKey(rawValue: "shell.groups.add_event_ics")
+        public static let attachmentLabel = L10nKey(rawValue: "shell.groups.attachment_label")
+        public static let attachmentNone = L10nKey(rawValue: "shell.groups.attachment_none")
+        public static let cancelComposeNoticeA11y = L10nKey(rawValue: "shell.groups.cancel_compose_notice_a11y")
+        public static let closeChat = L10nKey(rawValue: "shell.groups.close_chat")
+        public static let closeChatA11y = L10nKey(rawValue: "shell.groups.close_chat_a11y")
+        public static let composeNotice = L10nKey(rawValue: "shell.groups.compose_notice")
+        public static let composeNoticeA11y = L10nKey(rawValue: "shell.groups.compose_notice_a11y")
         public static let confirmPayFee = L10nKey(rawValue: "shell.groups.confirm_pay_fee")
         public static let declined = L10nKey(rawValue: "shell.groups.declined")
         public static let exportIcs = L10nKey(rawValue: "shell.groups.export_ics")
+        public static let groupActions = L10nKey(rawValue: "shell.groups.group_actions")
+        public static let groupActionsA11y = L10nKey(rawValue: "shell.groups.group_actions_a11y")
         public static let groupChatInvitation = L10nKey(rawValue: "shell.groups.group_chat_invitation")
         public static let groupSessionJoinedMessagesSent = L10nKey(rawValue: "shell.groups.group_session_joined_messages_sent")
         public static let join = L10nKey(rawValue: "shell.groups.join")
         public static let leave = L10nKey(rawValue: "shell.groups.leave")
+        public static let leaveGroup = L10nKey(rawValue: "shell.groups.leave_group")
+        public static let leaveGroupA11y = L10nKey(rawValue: "shell.groups.leave_group_a11y")
         public static let live = L10nKey(rawValue: "shell.groups.live")
+        public static let loadInventoryAttachmentHint = L10nKey(rawValue: "shell.groups.load_inventory_attachment_hint")
         public static let noGroupsYetJoinA = L10nKey(rawValue: "shell.groups.no_groups_yet_join_a")
         public static let paidInviteBalanceAfterLabel = L10nKey(rawValue: "shell.groups.paid_invite_balance_after_label")
         public static let paidInviteCurrentBalanceLabel = L10nKey(rawValue: "shell.groups.paid_invite_current_balance_label")
@@ -1664,12 +1714,14 @@ extension LocalizedStrings.Shell {
         public static let paidInviteTitle = L10nKey(rawValue: "shell.groups.paid_invite_title")
         public static let saveAttachment = L10nKey(rawValue: "shell.groups.save_attachment")
         public static let savedToInventory = L10nKey(rawValue: "shell.groups.saved_to_inventory")
+        public static let sendNotice = L10nKey(rawValue: "shell.groups.send_notice")
+        public static let sendNoticeA11y = L10nKey(rawValue: "shell.groups.send_notice_a11y")
         public static let sessionInvitations = L10nKey(rawValue: "shell.groups.session_invitations")
         public static let snoozeFor1Hour = L10nKey(rawValue: "shell.groups.snooze_for_1_hour")
         public static let snoozeFor8Hours = L10nKey(rawValue: "shell.groups.snooze_for_8_hours")
         public static let snoozeUntilITurnIt = L10nKey(rawValue: "shell.groups.snooze_until_i_turn_it")
         public static let turnSnoozeOff = L10nKey(rawValue: "shell.groups.turn_snooze_off")
-        public static let allKeys: [L10nKey] = [addEventIcs, confirmPayFee, declined, exportIcs, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, live, noGroupsYetJoinA, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, saveAttachment, savedToInventory, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
+        public static let allKeys: [L10nKey] = [activateTag, activateTagA11y, activeBadge, activeTag, activeTagA11y, addEventIcs, attachmentLabel, attachmentNone, cancelComposeNoticeA11y, closeChat, closeChatA11y, composeNotice, composeNoticeA11y, confirmPayFee, declined, exportIcs, groupActions, groupActionsA11y, groupChatInvitation, groupSessionJoinedMessagesSent, join, leave, leaveGroup, leaveGroupA11y, live, loadInventoryAttachmentHint, noGroupsYetJoinA, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, saveAttachment, savedToInventory, sendNotice, sendNoticeA11y, sessionInvitations, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, turnSnoozeOff]
     }
 
     public enum Help {
@@ -2671,8 +2723,19 @@ extension LocalizedStrings.Shell {
         public static let createdLandmark = L10nKey(rawValue: "shell.world_map.created_landmark")
         public static let currentLocation = L10nKey(rawValue: "shell.world_map.current_location")
         public static let descriptionOptional = L10nKey(rawValue: "shell.world_map.description_optional")
+        public static let destinationGuideClearSearchA11y = L10nKey(rawValue: "shell.world_map.destination_guide_clear_search_a11y")
+        public static let destinationGuideLoading = L10nKey(rawValue: "shell.world_map.destination_guide_loading")
+        public static let destinationGuideMaturityA11y = L10nKey(rawValue: "shell.world_map.destination_guide_maturity_a11y")
+        public static let destinationGuideMaturityAdult = L10nKey(rawValue: "shell.world_map.destination_guide_maturity_adult")
+        public static let destinationGuideMaturityGeneral = L10nKey(rawValue: "shell.world_map.destination_guide_maturity_general")
+        public static let destinationGuideMaturityModerate = L10nKey(rawValue: "shell.world_map.destination_guide_maturity_moderate")
+        public static let destinationGuideNoMatchesDetail = L10nKey(rawValue: "shell.world_map.destination_guide_no_matches_detail")
+        public static let destinationGuideNoMatchesTitle = L10nKey(rawValue: "shell.world_map.destination_guide_no_matches_title")
+        public static let destinationGuideSearchLabel = L10nKey(rawValue: "shell.world_map.destination_guide_search_label")
+        public static let destinationGuideSearchPlaceholder = L10nKey(rawValue: "shell.world_map.destination_guide_search_placeholder")
         public static let destinationGuideUnavailableDetail = L10nKey(rawValue: "shell.world_map.destination_guide_unavailable_detail")
         public static let destinationGuideUnavailableTitle = L10nKey(rawValue: "shell.world_map.destination_guide_unavailable_title")
+        public static let destinationGuideVisitorsA11y = L10nKey(rawValue: "shell.world_map.destination_guide_visitors_a11y")
         public static let directory = L10nKey(rawValue: "shell.world_map.directory")
         public static let directoryA11y = L10nKey(rawValue: "shell.world_map.directory_a11y")
         public static let go = L10nKey(rawValue: "shell.world_map.go")
@@ -2709,7 +2772,7 @@ extension LocalizedStrings.Shell {
         public static let visitedLocations = L10nKey(rawValue: "shell.world_map.visited_locations")
         public static let zoomInA11y = L10nKey(rawValue: "shell.world_map.zoom_in_a11y")
         public static let zoomOutA11y = L10nKey(rawValue: "shell.world_map.zoom_out_a11y")
-        public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
+        public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideClearSearchA11y, destinationGuideLoading, destinationGuideMaturityA11y, destinationGuideMaturityAdult, destinationGuideMaturityGeneral, destinationGuideMaturityModerate, destinationGuideNoMatchesDetail, destinationGuideNoMatchesTitle, destinationGuideSearchLabel, destinationGuideSearchPlaceholder, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, destinationGuideVisitorsA11y, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
     }
 
     public enum Ui {
@@ -2723,11 +2786,13 @@ extension LocalizedStrings.Shell {
         public static let adaptiveDataSaverFooter = L10nKey(rawValue: "shell.ui.adaptive_data_saver_footer")
         public static let addAsAFriend = L10nKey(rawValue: "shell.ui.add_as_a_friend")
         public static let addAssetToBlacklist = L10nKey(rawValue: "shell.ui.add_asset_to_blacklist")
+        public static let addFromInventory = L10nKey(rawValue: "shell.ui.add_from_inventory")
         public static let addMutedEntry = L10nKey(rawValue: "shell.ui.add_muted_entry")
         public static let addThisAnimationToTheSelected = L10nKey(rawValue: "shell.ui.add_this_animation_to_the_selected")
         public static let addToAssetBlacklist = L10nKey(rawValue: "shell.ui.add_to_asset_blacklist")
         public static let addToList = L10nKey(rawValue: "shell.ui.add_to_list")
         public static let addToMuteList = L10nKey(rawValue: "shell.ui.add_to_mute_list")
+        public static let addToObject = L10nKey(rawValue: "shell.ui.add_to_object")
         public static let advanceToTheNextStandAnimation = L10nKey(rawValue: "shell.ui.advance_to_the_next_stand_animation")
         public static let ambientOcclusionSsao = L10nKey(rawValue: "shell.ui.ambient_occlusion_ssao")
         public static let animationOverrider = L10nKey(rawValue: "shell.ui.animation_overrider")
@@ -2782,6 +2847,7 @@ extension LocalizedStrings.Shell {
         public static let closeObjectSelection = L10nKey(rawValue: "shell.ui.close_object_selection")
         public static let closePurchasePreview = L10nKey(rawValue: "shell.ui.close_purchase_preview")
         public static let compactRenderStatsStrip = L10nKey(rawValue: "shell.ui.compact_render_stats_strip")
+        public static let compilerOutput = L10nKey(rawValue: "shell.ui.compiler_output")
         public static let confirmPayL = L10nKey(rawValue: "shell.ui.confirm_pay_l")
         public static let controllerMapping = L10nKey(rawValue: "shell.ui.controller_mapping")
         public static let controlsAndKeybindings = L10nKey(rawValue: "shell.ui.controls_and_keybindings")
@@ -2868,6 +2934,10 @@ extension LocalizedStrings.Shell {
         public static let localRegionFailed = L10nKey(rawValue: "shell.ui.local_region_failed")
         public static let lodDebugOverlay = L10nKey(rawValue: "shell.ui.lod_debug_overlay")
         public static let loopTrack = L10nKey(rawValue: "shell.ui.loop_track")
+        public static let lslByteCountUtf8 = L10nKey(rawValue: "shell.ui.lsl_byte_count_utf8")
+        public static let lslDiscardChangesMessage = L10nKey(rawValue: "shell.ui.lsl_discard_changes_message")
+        public static let lslMono = L10nKey(rawValue: "shell.ui.lsl_mono")
+        public static let lslRunning = L10nKey(rawValue: "shell.ui.lsl_running")
         public static let manageFriendPermissionsFor = L10nKey(rawValue: "shell.ui.manage_friend_permissions_for")
         public static let mention = L10nKey(rawValue: "shell.ui.mention")
         public static let mentionedYou = L10nKey(rawValue: "shell.ui.mentioned_you")
@@ -2886,7 +2956,9 @@ extension LocalizedStrings.Shell {
         public static let mute = L10nKey(rawValue: "shell.ui.mute")
         public static let muteResident = L10nKey(rawValue: "shell.ui.mute_resident")
         public static let navigatesUpOneFolder = L10nKey(rawValue: "shell.ui.navigates_up_one_folder")
+        public static let newScript = L10nKey(rawValue: "shell.ui.new_script")
         public static let noCopySharingGivesAwayOnlyCopy = L10nKey(rawValue: "shell.ui.no_copy_sharing_gives_away_only_copy")
+        public static let noMatchingInventoryItems = L10nKey(rawValue: "shell.ui.no_matching_inventory_items")
         public static let noViewportFrameCaptured = L10nKey(rawValue: "shell.ui.no_viewport_frame_captured")
         public static let noiseSuppression = L10nKey(rawValue: "shell.ui.noise_suppression")
         public static let notConnectedRetryWillFailImmediately = L10nKey(rawValue: "shell.ui.not_connected_retry_will_fail_immediately")
@@ -3046,6 +3118,7 @@ extension LocalizedStrings.Shell {
         public static let unmuteEntry = L10nKey(rawValue: "shell.ui.unmute_entry")
         public static let unmuteResident = L10nKey(rawValue: "shell.ui.unmute_resident")
         public static let unreadMessages = L10nKey(rawValue: "shell.ui.unread_messages")
+        public static let unsavedChanges = L10nKey(rawValue: "shell.ui.unsaved_changes")
         public static let upOneFolder = L10nKey(rawValue: "shell.ui.up_one_folder")
         public static let upToCharacters = L10nKey(rawValue: "shell.ui.up_to_characters")
         public static let updateAvailable = L10nKey(rawValue: "shell.ui.update_available")
@@ -3059,7 +3132,7 @@ extension LocalizedStrings.Shell {
         public static let y = L10nKey(rawValue: "shell.ui.y")
         public static let z = L10nKey(rawValue: "shell.ui.z")
         public static let zoomX = L10nKey(rawValue: "shell.ui.zoom_x")
-        public static let allKeys: [L10nKey] = [about, aboutSecondLife, accessBanLists, accessList, accountActionsFor, activeColourPresetGroup, adaptiveDataSaver, adaptiveDataSaverFooter, addAsAFriend, addAssetToBlacklist, addMutedEntry, addThisAnimationToTheSelected, addToAssetBlacklist, addToList, addToMuteList, advanceToTheNextStandAnimation, ambientOcclusionSsao, animationOverrider, antiAliasing, aoStatus, appleThermalPowerPerformance, appliesTheColourPalette, appliesTheLayoutPack, applyAccessibilitySettings, applyPreset, applyRemapTable, applyToParcel, applyToRegion, assetType, autoReconnectAfterNetworkChange, automaticGainControl, batterySaver, bind, bindsEscapeToThisActionEscape, bindsTabToThisActionShift, bindsTo, blacklist, blank, boundTo, browse, browseTexture, build, buyL, call, cameraMode, cameraMode2, cameraX, cameraY, cameraZ, cancelTeleport, captureKeyframeFromTheLiveCamera, channel0IsPublicLocalChat, chatChannel, chatImLogs, chatLogStatus, checksTheAppStoreForA, checksTheAppStoreForUpdates, clearAllCaches, clearAllQueuedBugReports, clearChatLogs, clearChatLogs2, clearLogSearch, clearSessionDerenders, clearTemporaryDerenders, clearTexture, close, closeObjectSelection, closePurchasePreview, compactRenderStatsStrip, confirmPayL, controllerMapping, controlsAndKeybindings, controlsAndKeybindingsTitle, copyMarkdownFor, copyTheActivePresetSOffsets, copyToInventory, copyUuidFor, copyWear, createASetWithThisName, customizeKeyboardChordsGameController, dPad, dPadIsTheOnScreen, dataSaverMode, dataSaverStatus, dataSaverStatusSummary, dataSaverTextureCapPreset, dayLength, deleteBox, deleteCustomPreset, deleteCustomPreset2, deletePreset, deleteReport, deleteSavedPreset, deleteTheActiveSetTheLast, deleteTrack, derender, destination, discardUnsavedChanges, discardUnsavedSliderEditsFor, dismissAlert, dismissCrashReportPrompt, dismissTeleportProgress, dismissUnpackStatus, dismissesThisScriptDialogWithoutSending, distance, dragToMoveOrUseVoiceover, echoCancellation, editProfile, editingPreset, elapsedTime, error, filterResidents, filtersColourPresetsTo, firstLifeNotes, focusX, focusY, focusZ, folder, framing, framingMode, fullbright, groups, hidesPromptsForThisRelease, holdOrToggle, holdToggleHint, hoverHeight, howLongEachStandAnimationPlays, imagePreviewByPixels, inspect, inspectBuyOrViewContentsOf, inspectInBuildStudio, interpolationPhaseOutDisabled, interpolationPhaseOutSeconds, interpolationTimeDisabled, interpolationTimeSeconds, joinDetails, joinSpatialVoice, joystickHorizontalDirection, keepEditing, keyframeAt, keyframeTime, label, label2, label3, label4, label5, label6, lastCaptureCameraSpec, leaveVoice, liveCaptionsVoiceDescription, localRegion, localRegionAccessMode, localRegionFailed, lodDebugOverlay, loopTrack, manageFriendPermissionsFor, mention, mentionedYou, mentionedYouTapToOpenProfile, meshLODDebugOverlay, message, meteredDataBudgetWarning, milestone, moderationSection, modifyMyObjects, moreActions, motionSmoothingComingWith3dView, moveGrabbedObject, moveGrabbedObjectToThePosition, movementControlStyle, mute, muteResident, navigatesUpOneFolder, noCopySharingGivesAwayOnlyCopy, noViewportFrameCaptured, noiseSuppression, notConnectedRetryWillFailImmediately, nothingToShareHereYet, notices, offerTeleportTo, offline, onYourSitAnimationPlaysWhen, online, openAppleLiveCaptionsSettings, openFolder, openInBrowser, openProfile, openProfileFor, openRoutinesAndAutoRulesStudio, opensFolder, opensLiveKeyboardAndGameController, opensModeratorVoiceControlsForAnd, opensPaymentSheetFor, opensSystemAccessibilityLiveCaptions, opensTheAppStorePageTo, opensTheGamepadDiagramTapA, parentFolder, pausedByDataSaverNote, payLToObject, people, peopleSection, performanceMonitorHud, permanentlyBlacklist, persistPermanently, pickTheNextStandAnimationAt, picks, playGesture, playTrack, playbackState, playhead, presenceAutoResponse, presenceSavedAccounts, presenceStatusTapToChange, presetName, previousCrashDetected, pushToTalk, rebind, rebind2, rebindKey, recenterGyro, refreshCameraPresetsAndTheCamera, refreshGestures, refreshLindenDollarBalance, refreshNearbyObjectsLandmarksGesturesAnd, region, regionCrossingInterpolationTimeDisabled, regionCrossingInterpolationTimeSeconds, reloadsTheCurrentInventoryFolder, remapKeysAndButtons, remapKeysButtons, removeFriend, removeFrom, removeFromFriends, removesTheBindingFrom, reopenPane, replace, replaceTheBuiltInLocomotionAnimations, replaceUnbind, replaceUnbindTheOtherAction, requestBriefBackgroundGraceTime, requestTeleport, requestTeleportFrom, resetCameraPresetsToDefaults, resetChatChannelTo0, resetCounter, resetLODFactorTo, resetSessionMeteredDataCounter, resetsAvatarHoverHeightTo0, residentDetails, residentId, resolution, restoresTheSlStandardPresetA, restoresTheViewerDefaultsKeyboardAnd, resumeAudio, resumeFromHold, retake, retakeSnapshot, retryTeleportTo, revert, routinesAndRules, saveAndApplyEditedPreset, saveCustomPreset, saveEditedPreset, saveGraphicsPreset, saveLogsAsTextFile, savePreset, saveToDiskEllipsis, saveToInventory, saveToPhotos, saveTrack, screenSpaceReflectionsSsr, searchLoadedInventory, searchTranscripts, seeOnMap, seeOnlineStatus, segmentDuration, selectObjectForMoving, selectsThis, sendBugReportToGithub, sendBugReportToGithub2, sendChatMessage, sendQueuedReportsToCollectorNow, sendsYourTypedReplyToThe, sessionBudgetWarning, sessionDataBudgetWarningThreshold, sessionMeteredData, shareChatLogs, shareInventory, shareInventoryWith, shareItemWith, shareReport, shareWith, showInSearch, sit, sitOn, slStandardIsTwinStickMovement, snapshot, snapshotDescription, snapshotName, snapshotPreview, socialActionsFor, speechRange, stand, start, startAnimation, status, step, stopAnimation, stopPlayback, streamVolume, tapAnyPresetGroupBelowTo, teleportPhase, teleportProgress, teleportToLandmark, temporarilyDerender, textureCapPreset, textureMode, theAoSetToPlaySets, theLocomotionSlotTheseAnimationsOverride, timeOfDayScrub, totalDuration, touch, track, turnSteersLeftAndRightStrafe, turnTheAoOffAndRestore, type, typeAMessageMeWhisperShout, unbindsEveryControllerButton, unmute, unmute2, unmuteEntry, unmuteResident, unreadMessages, upOneFolder, upToCharacters, updateAvailable, updateFailed, upload, visibility, visualControllerMappingGamepad, volume, waypoint, x, y, z, zoomX]
+        public static let allKeys: [L10nKey] = [about, aboutSecondLife, accessBanLists, accessList, accountActionsFor, activeColourPresetGroup, adaptiveDataSaver, adaptiveDataSaverFooter, addAsAFriend, addAssetToBlacklist, addFromInventory, addMutedEntry, addThisAnimationToTheSelected, addToAssetBlacklist, addToList, addToMuteList, addToObject, advanceToTheNextStandAnimation, ambientOcclusionSsao, animationOverrider, antiAliasing, aoStatus, appleThermalPowerPerformance, appliesTheColourPalette, appliesTheLayoutPack, applyAccessibilitySettings, applyPreset, applyRemapTable, applyToParcel, applyToRegion, assetType, autoReconnectAfterNetworkChange, automaticGainControl, batterySaver, bind, bindsEscapeToThisActionEscape, bindsTabToThisActionShift, bindsTo, blacklist, blank, boundTo, browse, browseTexture, build, buyL, call, cameraMode, cameraMode2, cameraX, cameraY, cameraZ, cancelTeleport, captureKeyframeFromTheLiveCamera, channel0IsPublicLocalChat, chatChannel, chatImLogs, chatLogStatus, checksTheAppStoreForA, checksTheAppStoreForUpdates, clearAllCaches, clearAllQueuedBugReports, clearChatLogs, clearChatLogs2, clearLogSearch, clearSessionDerenders, clearTemporaryDerenders, clearTexture, close, closeObjectSelection, closePurchasePreview, compactRenderStatsStrip, compilerOutput, confirmPayL, controllerMapping, controlsAndKeybindings, controlsAndKeybindingsTitle, copyMarkdownFor, copyTheActivePresetSOffsets, copyToInventory, copyUuidFor, copyWear, createASetWithThisName, customizeKeyboardChordsGameController, dPad, dPadIsTheOnScreen, dataSaverMode, dataSaverStatus, dataSaverStatusSummary, dataSaverTextureCapPreset, dayLength, deleteBox, deleteCustomPreset, deleteCustomPreset2, deletePreset, deleteReport, deleteSavedPreset, deleteTheActiveSetTheLast, deleteTrack, derender, destination, discardUnsavedChanges, discardUnsavedSliderEditsFor, dismissAlert, dismissCrashReportPrompt, dismissTeleportProgress, dismissUnpackStatus, dismissesThisScriptDialogWithoutSending, distance, dragToMoveOrUseVoiceover, echoCancellation, editProfile, editingPreset, elapsedTime, error, filterResidents, filtersColourPresetsTo, firstLifeNotes, focusX, focusY, focusZ, folder, framing, framingMode, fullbright, groups, hidesPromptsForThisRelease, holdOrToggle, holdToggleHint, hoverHeight, howLongEachStandAnimationPlays, imagePreviewByPixels, inspect, inspectBuyOrViewContentsOf, inspectInBuildStudio, interpolationPhaseOutDisabled, interpolationPhaseOutSeconds, interpolationTimeDisabled, interpolationTimeSeconds, joinDetails, joinSpatialVoice, joystickHorizontalDirection, keepEditing, keyframeAt, keyframeTime, label, label2, label3, label4, label5, label6, lastCaptureCameraSpec, leaveVoice, liveCaptionsVoiceDescription, localRegion, localRegionAccessMode, localRegionFailed, lodDebugOverlay, loopTrack, lslByteCountUtf8, lslDiscardChangesMessage, lslMono, lslRunning, manageFriendPermissionsFor, mention, mentionedYou, mentionedYouTapToOpenProfile, meshLODDebugOverlay, message, meteredDataBudgetWarning, milestone, moderationSection, modifyMyObjects, moreActions, motionSmoothingComingWith3dView, moveGrabbedObject, moveGrabbedObjectToThePosition, movementControlStyle, mute, muteResident, navigatesUpOneFolder, newScript, noCopySharingGivesAwayOnlyCopy, noMatchingInventoryItems, noViewportFrameCaptured, noiseSuppression, notConnectedRetryWillFailImmediately, nothingToShareHereYet, notices, offerTeleportTo, offline, onYourSitAnimationPlaysWhen, online, openAppleLiveCaptionsSettings, openFolder, openInBrowser, openProfile, openProfileFor, openRoutinesAndAutoRulesStudio, opensFolder, opensLiveKeyboardAndGameController, opensModeratorVoiceControlsForAnd, opensPaymentSheetFor, opensSystemAccessibilityLiveCaptions, opensTheAppStorePageTo, opensTheGamepadDiagramTapA, parentFolder, pausedByDataSaverNote, payLToObject, people, peopleSection, performanceMonitorHud, permanentlyBlacklist, persistPermanently, pickTheNextStandAnimationAt, picks, playGesture, playTrack, playbackState, playhead, presenceAutoResponse, presenceSavedAccounts, presenceStatusTapToChange, presetName, previousCrashDetected, pushToTalk, rebind, rebind2, rebindKey, recenterGyro, refreshCameraPresetsAndTheCamera, refreshGestures, refreshLindenDollarBalance, refreshNearbyObjectsLandmarksGesturesAnd, region, regionCrossingInterpolationTimeDisabled, regionCrossingInterpolationTimeSeconds, reloadsTheCurrentInventoryFolder, remapKeysAndButtons, remapKeysButtons, removeFriend, removeFrom, removeFromFriends, removesTheBindingFrom, reopenPane, replace, replaceTheBuiltInLocomotionAnimations, replaceUnbind, replaceUnbindTheOtherAction, requestBriefBackgroundGraceTime, requestTeleport, requestTeleportFrom, resetCameraPresetsToDefaults, resetChatChannelTo0, resetCounter, resetLODFactorTo, resetSessionMeteredDataCounter, resetsAvatarHoverHeightTo0, residentDetails, residentId, resolution, restoresTheSlStandardPresetA, restoresTheViewerDefaultsKeyboardAnd, resumeAudio, resumeFromHold, retake, retakeSnapshot, retryTeleportTo, revert, routinesAndRules, saveAndApplyEditedPreset, saveCustomPreset, saveEditedPreset, saveGraphicsPreset, saveLogsAsTextFile, savePreset, saveToDiskEllipsis, saveToInventory, saveToPhotos, saveTrack, screenSpaceReflectionsSsr, searchLoadedInventory, searchTranscripts, seeOnMap, seeOnlineStatus, segmentDuration, selectObjectForMoving, selectsThis, sendBugReportToGithub, sendBugReportToGithub2, sendChatMessage, sendQueuedReportsToCollectorNow, sendsYourTypedReplyToThe, sessionBudgetWarning, sessionDataBudgetWarningThreshold, sessionMeteredData, shareChatLogs, shareInventory, shareInventoryWith, shareItemWith, shareReport, shareWith, showInSearch, sit, sitOn, slStandardIsTwinStickMovement, snapshot, snapshotDescription, snapshotName, snapshotPreview, socialActionsFor, speechRange, stand, start, startAnimation, status, step, stopAnimation, stopPlayback, streamVolume, tapAnyPresetGroupBelowTo, teleportPhase, teleportProgress, teleportToLandmark, temporarilyDerender, textureCapPreset, textureMode, theAoSetToPlaySets, theLocomotionSlotTheseAnimationsOverride, timeOfDayScrub, totalDuration, touch, track, turnSteersLeftAndRightStrafe, turnTheAoOffAndRestore, type, typeAMessageMeWhisperShout, unbindsEveryControllerButton, unmute, unmute2, unmuteEntry, unmuteResident, unreadMessages, unsavedChanges, upOneFolder, upToCharacters, updateAvailable, updateFailed, upload, visibility, visualControllerMappingGamepad, volume, waypoint, x, y, z, zoomX]
     }
 
     public static var allKeys: [L10nKey] { [Accessibility.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }

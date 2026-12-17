@@ -149,6 +149,7 @@ struct ResidentProfileTarget: Identifiable, Equatable {
     let imageId: UUID?
     let firstLifeImageId: UUID?
     let picks: [ResidentProfilePick]
+    let classifieds: [ResidentProfileClassified]
     let groups: [ResidentProfileGroup]
     let fetchedGroups: [String]
     let allowPublish: Bool
@@ -173,6 +174,7 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         imageId: UUID? = nil,
         firstLifeImageId: UUID? = nil,
         picks: [ResidentProfilePick] = [],
+        classifieds: [ResidentProfileClassified] = [],
         groups: [ResidentProfileGroup] = [],
         fetchedGroups: [String] = [],
         allowPublish: Bool = false,
@@ -193,6 +195,7 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         self.imageId = imageId
         self.firstLifeImageId = firstLifeImageId
         self.picks = picks
+        self.classifieds = classifieds
         self.groups = groups
         self.fetchedGroups = fetchedGroups
         self.allowPublish = allowPublish

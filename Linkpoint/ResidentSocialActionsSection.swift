@@ -10,7 +10,6 @@ import SwiftUI
 struct ResidentSocialActionsSection: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(\.linkpointTheme) private var theme
 
     let residentId: UUID
     let residentName: String
