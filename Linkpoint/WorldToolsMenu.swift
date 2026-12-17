@@ -101,6 +101,14 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         }
     }
 
+    /// Optional explanatory subtitle rendered under the chip label.
+    var subtitle: String? {
+        switch self {
+        case .poser: return "Local preview"
+        default: return nil
+        }
+    }
+
     var systemImage: String {
         switch self {
         case .photo: return "camera.fill"
@@ -242,6 +250,7 @@ struct WorldToolsMenu: View {
         default:
             ThemedHudChip(
                 label: item.label,
+                subtitle: item.subtitle,
                 systemImage: item.systemImage,
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(item) }

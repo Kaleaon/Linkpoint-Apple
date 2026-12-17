@@ -528,6 +528,21 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     view.native->setBloomOptions(opts);
 }
 
+- (void)setDepthOfFieldEnabled:(BOOL)enabled cocScale:(float)cocScale focusDistance:(float)focusDistance onView:(LPFilamentView *)view camera:(LPFilamentCamera *)camera {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    if (camera && camera.native) {
+        camera.native->setFocusDistance(fmaxf(focusDistance, 0.5f));
+    }
+    DepthOfFieldOptions opts;
+    opts.enabled = (enabled == YES);
+    opts.cocScale = fmaxf(0.18f, fminf(cocScale, 2.2f));
+    opts.filter = DepthOfFieldOptions::Filter::MEDIAN;
+    opts.nativeResolution = false;
+    view.native->setDepthOfFieldOptions(opts);
+}
+
 - (void)setFogEnabled:(BOOL)enabled distance:(float)distance density:(float)density color:(simd_float3)color iblColor:(BOOL)iblColor onView:(LPFilamentView *)view {
     if (!_engine || _destroyed || !view.native) {
         return;

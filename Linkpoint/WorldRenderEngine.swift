@@ -547,6 +547,10 @@ protocol WorldRenderEngine: AnyObject {
     func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
     /// Update draft 249-byte `visualParams` for live self-avatar shape preview (`nil` restores worn shape).
     func updateSelfShapePreview(visualParams: [UInt8]?)
+    /// Update live Depth of Field / cinematic look state (gated by `ThermalHeadroomPolicy.depthOfFieldAllowed`).
+    func updateCinematicLook(_ look: ResolvedCinematicLook)
+    /// Update client-only Phototools studio light state (merged into local punctual lights without region edits).
+    func updateStudioLight(_ state: StudioLightState)
     /// Ray-pick at a viewport point (top-left origin, points).
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult?
 }
@@ -2235,6 +2239,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
+    private(set) var cinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
+    private(set) var effectiveDepthOfFieldEnabled: Bool = false
+    private(set) var isDepthOfFieldThermalCapped: Bool = false
+    private(set) var studioLightState = StudioLightState()
+    var thermalTierOverride: ThermalHeadroomTier?
+    var batterySaverOverride: Bool?
 
     /// Precomputed prim `simd_float4x4` model matrices keyed by `localId` (updated on scene sync).
     private(set) var cachedPrimModelMatrices: [Int64: simd_float4x4] = [:]
@@ -2551,6 +2561,56 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     /// Overridable hook notified whenever local self-avatar shape preview or poser overrides change.
     func onSelfAvatarRigDidChange() {}
 
+    func updateCinematicLook(_ look: ResolvedCinematicLook) {
+        cinematicLook = look
+        recomputeEffectiveDepthOfField()
+        onCinematicLookDidChange()
+    }
+
+    func updateStudioLight(_ state: StudioLightState) {
+        guard studioLightState != state else { return }
+        studioLightState = state
+        onStudioLightDidChange()
+    }
+
+    /// Re-evaluates `effectiveDepthOfFieldEnabled` against `ThermalPostFxPlan.depthOfFieldAllowed`.
+    func recomputeEffectiveDepthOfField() {
+        let tier = thermalTierOverride ?? ThermalHeadroomPolicy.tier(
+            thermalState: ProcessInfo.processInfo.thermalState
+        )
+        let batterySaver = batterySaverOverride ?? ProcessInfo.processInfo.isLowPowerModeEnabled
+        let resolved = cinematicLook.applyingThermalPolicy(
+            tier: tier,
+            batterySaverEnabled: batterySaver
+        )
+        effectiveDepthOfFieldEnabled = resolved.effectiveDepthOfFieldEnabled
+        isDepthOfFieldThermalCapped = resolved.depthOfFieldThermalCapped
+    }
+
+    /// Merges the active client-only studio light into `worldLights` while honoring
+    /// `localLightCountDefault` / `maxSyncedLights` (256) without starving world lights.
+    func effectivePunctualLights(
+        worldLights: [FilamentLightSpec],
+        maxCount: Int = maxSyncedLights
+    ) -> [FilamentLightSpec] {
+        let studioSpec = studioLightState.resolveLightSpec(
+            avatarPosition: avatarPosition,
+            avatarYaw: avatarYaw,
+            cameraPose: cameraPose
+        )
+        return StudioLightState.mergePunctualLights(
+            worldLights: worldLights,
+            studioLight: studioSpec,
+            maxCount: maxCount
+        )
+    }
+
+    /// Overridable hook notified whenever cinematic look or thermal DoF gating changes.
+    func onCinematicLookDidChange() {}
+
+    /// Overridable hook notified whenever local studio light state changes.
+    func onStudioLightDidChange() {}
+
     func pauseForBackground() {
         isRunning = false
         cameraState.clearSitCameraForSceneReconnect()
@@ -2782,6 +2842,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {
         appliedGraphicsSettings = snapshot.clamped()
         avatarPoseCoordinator.maxAvatarComplexity = appliedGraphicsSettings.maxAvatarComplexity
+        recomputeEffectiveDepthOfField()
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {
