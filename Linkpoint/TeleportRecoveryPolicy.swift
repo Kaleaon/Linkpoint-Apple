@@ -165,6 +165,30 @@ enum TeleportRecoveryPolicy {
             return .proceedUnknownHealth
         }
     }
+
+    /// Recovery-sheet code for a genuine TeleportFailed,
+    /// from the classified reason code (mirror cycle 612).
+    /// Only failures the sheet can honestly retry map:
+    /// no-response is the transfer timeout, no-host means
+    /// the destination is unreachable, region-full retries
+    /// once space frees. Access/maturity/payment/cancelled
+    /// and unclassified failures keep the progress-sheet
+    /// failure only — retrying them from this sheet would
+    /// promise a recovery that does not exist.
+    static func recoveryCode(
+        forClassifiedReasonCode reasonCode: String?
+    ) -> TeleportRecoveryCode? {
+        switch reasonCode {
+        case TeleportFailurePolicy.codeNoResponse:
+            return .transferTimeout
+        case TeleportFailurePolicy.codeNoHost:
+            return .regionUnreachable
+        case TeleportFailurePolicy.codeRegionFull:
+            return .regionFull
+        default:
+            return nil
+        }
+    }
 }
 
 /// One raised recovery sheet. Coordinates are shown exactly

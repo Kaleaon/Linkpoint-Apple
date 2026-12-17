@@ -122,4 +122,77 @@ final class TeleportRecoveryHostTests: XCTestCase {
         let garbage = TeleportStore.parseRecoveryCoords("nowhere")
         XCTAssertEqual(garbage.x, 128)
     }
+
+    func testGenuineFailureRecoveryCodeMapping() {
+        XCTAssertEqual(
+            TeleportRecoveryPolicy.recoveryCode(
+                forClassifiedReasonCode: TeleportFailurePolicy.codeNoResponse
+            ),
+            .transferTimeout
+        )
+        XCTAssertEqual(
+            TeleportRecoveryPolicy.recoveryCode(
+                forClassifiedReasonCode: TeleportFailurePolicy.codeNoHost
+            ),
+            .regionUnreachable
+        )
+        XCTAssertEqual(
+            TeleportRecoveryPolicy.recoveryCode(
+                forClassifiedReasonCode: TeleportFailurePolicy.codeRegionFull
+            ),
+            .regionFull
+        )
+        XCTAssertNil(
+            TeleportRecoveryPolicy.recoveryCode(
+                forClassifiedReasonCode: TeleportFailurePolicy.codeAccessDenied
+            )
+        )
+        XCTAssertNil(
+            TeleportRecoveryPolicy.recoveryCode(
+                forClassifiedReasonCode: nil
+            )
+        )
+    }
+
+    @MainActor
+    func testCoreTeleportFailedRaisesRecoverySheetOnce() {
+        let store = TeleportStore()
+        let failed = TeleportSessionState(
+            destination: "Ahern (64, 32, 30)",
+            target: .namedRegion(
+                regionName: "Ahern",
+                x: 64,
+                y: 32,
+                z: 30
+            ),
+            phase: .failed,
+            error: "no_response"
+        )
+        store.applyCoreTeleportSession(failed)
+        XCTAssertEqual(store.teleportRecovery.sheet?.code, .transferTimeout)
+        XCTAssertEqual(store.teleportRecovery.sheet?.region, "Ahern")
+        XCTAssertEqual(store.teleportRecovery.sheet?.coordsText, "(64, 32, 30)")
+        XCTAssertEqual(store.teleportRecovery.sheet?.attempt, 1)
+        store.dismissTeleportRecovery()
+        store.applyCoreTeleportSession(failed)
+        XCTAssertNil(store.teleportRecovery.sheet)
+    }
+
+    @MainActor
+    func testCoreAccessDeniedFailureRaisesNoSheet() {
+        let store = TeleportStore()
+        store.applyCoreTeleportSession(TeleportSessionState(
+            destination: "Ahern (64, 32, 30)",
+            target: .namedRegion(
+                regionName: "Ahern",
+                x: 64,
+                y: 32,
+                z: 30
+            ),
+            phase: .failed,
+            error: "access_denied"
+        ))
+        XCTAssertNil(store.teleportRecovery.sheet)
+        XCTAssertEqual(store.teleportSession?.phase, .failed)
+    }
 }

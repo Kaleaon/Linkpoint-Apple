@@ -47,6 +47,11 @@ final class TeleportStore {
     /// health proceeds to the real transfer.
     private(set) var teleportRecovery = TeleportRecoveryController()
 
+    /// Sheet attempt of the in-flight named-region dispatch,
+    /// so a genuine TeleportFailed raises the sheet on the
+    /// same attempt the pre-check would have used.
+    private var teleportRecoveryAttempt = 1
+
     /// Pending in-session SLurl teleport confirmation prompt.
     private(set) var pendingTeleportPrompt: SlurlDestination?
 
@@ -310,6 +315,13 @@ final class TeleportStore {
         if enriched.phase == .completed && previousPhase != .completed {
             onTeleportCompleted?()
         }
+        if enriched.phase == .failed && previousPhase != .failed {
+            raiseRecoveryForGenuineFailure(
+                reasonCode: teleportSession?.reasonCode,
+                message: teleportSession?.error,
+                target: teleportSession?.target
+            )
+        }
     }
 
     /// Stamps a new shell-initiated teleport attempt with a fresh monotonic epoch.
@@ -438,6 +450,34 @@ final class TeleportStore {
     /// landmark, history, or base state.
     func dismissTeleportRecovery() {
         teleportRecovery.dismiss()
+    }
+
+    /// Raise the recovery sheet for a genuine TeleportFailed
+    /// (not a pre-check block). Only classified failures the
+    /// sheet can honestly retry map to a code, and only a
+    /// named-region target is raised: its retry re-dispatches
+    /// by region name with the retained coordinates, while
+    /// home/landmark/handle targets keep the progress-sheet
+    /// failure until their retry verbs exist. The classified
+    /// message is shown, never a raw simulator token.
+    func raiseRecoveryForGenuineFailure(
+        reasonCode: String?,
+        message: String?,
+        target: TeleportTarget?
+    ) {
+        guard let code = TeleportRecoveryPolicy.recoveryCode(
+            forClassifiedReasonCode: reasonCode
+        ) else { return }
+        guard case .namedRegion(let regionName, let x, let y, let z, _) = target else {
+            return
+        }
+        teleportRecovery.raise(TeleportRecoverySheet(
+            code: code,
+            region: regionName,
+            coordsText: "(\(Int(x)), \(Int(y)), \(Int(z)))",
+            attempt: teleportRecoveryAttempt,
+            simulatorReason: message
+        ))
     }
 
     /// Coordinates retained on a recovery sheet, parsed back
@@ -678,6 +718,7 @@ final class TeleportStore {
         let label = "\(trimmed) (\(Int(clampedX)), \(Int(clampedY)), \(Int(clampedZ)))"
         let target = TeleportTarget.namedRegion(regionName: trimmed, x: clampedX, y: clampedY, z: clampedZ, gridHost: nil)
         lastTeleportTarget = target
+        teleportRecoveryAttempt = attempt
 
         let precheck = TeleportRecoveryPolicy.precheck(
             clientOnline: hasActiveSession,
@@ -728,6 +769,14 @@ final class TeleportStore {
                             attemptId: attemptId
                         )
                         self.teleportSession = self.teleportSessionStore.session
+                        let classified = TeleportFailurePolicy.classifyFailure(
+                            error.localizedDescription
+                        )
+                        self.raiseRecoveryForGenuineFailure(
+                            reasonCode: classified.reasonCode,
+                            message: classified.message,
+                            target: target
+                        )
                     }
                 }
             }
