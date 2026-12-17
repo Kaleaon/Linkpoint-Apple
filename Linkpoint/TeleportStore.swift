@@ -36,6 +36,28 @@ struct MinimapNearbyAvatarInput: Equatable, Sendable {
 @MainActor
 @Observable
 final class TeleportStore {
+    /// Session 1458: rounded coordinate as Int without
+    /// trapping. Swift `Int(Double)` traps on NaN,
+    /// infinity, and out-of-range values, and every
+    /// input here can carry one: SLurl coordinates
+    /// saturate at `Int.max` in the parser (so
+    /// `Float(dest.x)` is 2^63, past `Int.max`, on
+    /// the retry fallback), waypoint coordinates
+    /// arrive unclamped from chat links/persistence,
+    /// and radar destinations derive from server
+    /// positions. Saturates like the parser (D74.3);
+    /// NaN reads as 0, matching the named-region
+    /// clamp. In-range rounding is unchanged.
+    static func saturatingRoundedInt(_ value: Double) -> Int {
+        guard value.isFinite else {
+            if value.isNaN { return 0 }
+            return value > 0 ? Int.max : Int.min
+        }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value.rounded())
+    }
+
     /// Live teleport session mirror, updated reactively from
     /// `session.teleportSession` and stamped locally via `TeleportSessionStore`.
     private(set) var teleportSession: TeleportSessionState?
@@ -232,8 +254,10 @@ final class TeleportStore {
     /// re-execute Home, direct-handle, named-region, or SLurl teleports.
     @ObservationIgnored private var lastTeleportTarget: TeleportTarget?
 
-    /// Account binding for waypoint persistence.
+    /// Account binding for waypoint and login destination persistence.
     @ObservationIgnored private var minimapAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var lastRecordedLoginRegion: (name: String, handle: Int64)?
+    @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
     @ObservationIgnored private var waypoint: MinimapWaypoint?
 
     // Reactive minimap source caches (fed by FlowBridge, never polled via `.value_`)
@@ -268,6 +292,7 @@ final class TeleportStore {
     ) {
         hasActiveSession = true
         minimapAccount = (gridKey: gridKey, name: name)
+        lastRecordedLoginRegion = nil
         waypoint = WaypointStore.load(gridKey: gridKey, name: name)
         mapTileSessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
         worldMapTileStore.setGridContext(
@@ -391,9 +416,9 @@ final class TeleportStore {
                 } else {
                     self.onTeleportToSlurlRequested?(SlurlDestination(
                         region: regionName,
-                        x: Int(x.rounded()),
-                        y: Int(y.rounded()),
-                        z: Int(z.rounded())
+                        x: TeleportStore.saturatingRoundedInt(Double(x)),
+                        y: TeleportStore.saturatingRoundedInt(Double(y)),
+                        z: TeleportStore.saturatingRoundedInt(Double(z))
                     ))
                 }
             case .regionHandle(let handle, let x, let y, let z, _):
@@ -892,7 +917,9 @@ final class TeleportStore {
         guard let waypoint else { return }
         let handle = UInt64(bitPattern: waypoint.regionHandle)
         let regionName = waypoint.regionName ?? minimapSnapshot?.regionName ?? "Waypoint"
-        let label = "\(regionName) (\(Int(waypoint.x.rounded())), \(Int(waypoint.y.rounded())), \(Int(waypoint.z.rounded())))"
+        let label = "\(regionName) (\(TeleportStore.saturatingRoundedInt(waypoint.x)), "
+            + "\(TeleportStore.saturatingRoundedInt(waypoint.y)), "
+            + "\(TeleportStore.saturatingRoundedInt(waypoint.z)))"
         teleportToRegionHandle(
             handle,
             x: Float(waypoint.x),
@@ -2012,7 +2039,9 @@ final class TeleportStore {
         } else {
             prefix = "Resident"
         }
-        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        let destination = "\(prefix) (\(TeleportStore.saturatingRoundedInt(Double(dest.x))), "
+            + "\(TeleportStore.saturatingRoundedInt(Double(dest.y))), "
+            + "\(TeleportStore.saturatingRoundedInt(Double(dest.z))))"
         _ = startTeleportSession(destination: destination)
         return .startedTeleport(
             destination: destination,
@@ -2047,7 +2076,48 @@ final class TeleportStore {
     func applyRegionInfo(_ region: MinimapRegionInput?) {
         latestRegion = region
         onRegionNameChanged?(region?.regionName)
+        recordRegionForLoginHistoryIfChanged(region)
         rebuildMinimapSnapshot()
+    }
+
+    /// Persists the current visited region into per-account login history
+    /// (isolated from the in-session `TeleportHistoryStore` back/forward stack).
+    func recordCurrentRegionForLoginHistory() {
+        recordRegionForLoginHistory(latestRegion, force: true)
+    }
+
+    private func recordRegionForLoginHistoryIfChanged(_ region: MinimapRegionInput?) {
+        recordRegionForLoginHistory(region, force: false)
+    }
+
+    private func recordRegionForLoginHistory(_ region: MinimapRegionInput?, force: Bool) {
+        guard let account = minimapAccount,
+              let region,
+              let rawName = region.regionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawName.isEmpty else {
+            return
+        }
+        if !force, let previous = lastRecordedLoginRegion {
+            let sameRegion: Bool
+            if region.regionHandle != 0 && previous.handle != 0 {
+                sameRegion = region.regionHandle == previous.handle
+            } else {
+                sameRegion = previous.name.caseInsensitiveCompare(rawName) == .orderedSame
+            }
+            if sameRegion { return }
+        }
+        lastRecordedLoginRegion = (name: rawName, handle: region.regionHandle)
+        let pos = region.selfPosition
+        LoginDestinationStore.recordRecentRegion(
+            gridKey: account.gridKey,
+            name: account.name,
+            regionName: rawName,
+            regionHandle: region.regionHandle,
+            x: Float(pos?.x ?? Double(SlurlParser.defaultX)),
+            y: Float(pos?.y ?? Double(SlurlParser.defaultY)),
+            z: Float(pos?.z ?? Double(SlurlParser.defaultZ)),
+            defaults: loginDestinationDefaults
+        )
     }
 
     func applyNearbyAvatars(_ avatars: [MinimapNearbyAvatarInput]) {
@@ -2881,6 +2951,7 @@ final class TeleportStore {
         onResetForLogout?()
         mapServerURL = nil
         minimapAccount = nil
+        lastRecordedLoginRegion = nil
         waypoint = nil
         latestRegion = nil
         latestNearby = []

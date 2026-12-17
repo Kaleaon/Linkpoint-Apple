@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 53,
+  "max_unwired_policies": 51,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -145,18 +145,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "base session MapBlockReply dispatch consumes search/teleport arbitration, search snapshot merge/sort and waiter resolution (cycle 563)"
-    },
-    "Linkpoint/McpAppShellPolicy.swift": {
-      "owner_wave": "wave-3-automation",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Optional MCP automation bridge runtime (disabled on iOS sandbox)"
-    },
-    "Linkpoint/McpBridgeLifecyclePolicy.swift": {
-      "owner_wave": "wave-3-automation",
-      "disposition": "deferred-ui-wiring",
-      "kind": "zero-caller",
-      "reason": "Optional MCP automation bridge lifecycle host"
     },
     "Linkpoint/NarrowRowMigrationPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
