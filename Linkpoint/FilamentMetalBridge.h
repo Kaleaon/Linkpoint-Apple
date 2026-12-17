@@ -163,6 +163,7 @@ typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
 - (void)setShadowingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)configureLinearColorGradingOnView:(LPFilamentView *)view;
 - (void)setBloomEnabled:(BOOL)enabled strength:(float)strength levels:(uint8_t)levels highlight:(float)highlight onView:(LPFilamentView *)view;
+- (void)setDepthOfFieldEnabled:(BOOL)enabled cocScale:(float)cocScale focusDistance:(float)focusDistance onView:(LPFilamentView *)view camera:(LPFilamentCamera *)camera;
 - (void)setFogEnabled:(BOOL)enabled distance:(float)distance density:(float)density color:(simd_float3)color iblColor:(BOOL)iblColor onView:(LPFilamentView *)view;
 - (void)setDynamicResolutionEnabled:(BOOL)enabled minScale:(float)minScale maxScale:(float)maxScale onView:(LPFilamentView *)view;
 /// Configure SSAO quality (0=off, 1=low, 2=medium, 3=high), anti-aliasing mode

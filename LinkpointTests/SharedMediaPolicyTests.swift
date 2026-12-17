@@ -142,7 +142,7 @@ final class SharedMediaPolicyTests: XCTestCase {
 
     func testObjectMediaLlsdCodecEncodesRequestAndParsesFaceMetadata() throws {
         let objectId = UUID()
-        let requestXml = ObjectMediaLlsdCodec.encodeGetRequest(objectId: objectId)
+        let requestXml = String(decoding: ObjectMediaLlsdCodec.encodeGetRequest(objectId: objectId), as: UTF8.self)
         XCTAssertTrue(requestXml.contains("<key>verb</key><string>GET</string>"))
         XCTAssertTrue(requestXml.contains("<key>object_id</key><uuid>\(objectId.uuidString.lowercased())</uuid>"))
 

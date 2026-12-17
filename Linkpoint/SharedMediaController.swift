@@ -304,7 +304,7 @@ final class SharedMediaController {
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.setValue("application/llsd+xml", forHTTPHeaderField: "Content-Type")
-        request.httpBody = ObjectMediaLlsdCodec.encodeGetRequest(objectId: objectId).data(using: .utf8)
+        request.httpBody = ObjectMediaLlsdCodec.encodeGetRequest(objectId: objectId)
 
         do {
             let (data, response) = try await URLSession.shared.boundedData(

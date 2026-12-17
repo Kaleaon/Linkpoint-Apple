@@ -419,13 +419,23 @@ struct InWorldSoundDecoder {
         }
 
         let ratio = sourceSampleRate / targetRate
-        let rawOutFrames = Int((Double(sourceFrames) / ratio).rounded(.down))
-        let outFrames = min(max(1, rawOutFrames), InWorldSoundDecodedPCM.maxFrames)
+        // Session 1457: saturate at the 35 s cap in Double
+        // before any conversion — Int(Double) trapped on an
+        // extreme source rate (tiny rate -> huge scaled
+        // count) before the cap could apply, the s1456
+        // resample trap class in this second resampler.
+        let scaled = Double(sourceFrames) / ratio
+        let outFrames: Int
+        if scaled.isFinite, scaled < Double(InWorldSoundDecodedPCM.maxFrames) {
+            outFrames = min(max(1, Int(scaled.rounded(.down))), InWorldSoundDecodedPCM.maxFrames)
+        } else {
+            outFrames = InWorldSoundDecodedPCM.maxFrames
+        }
         var resampled = [Float](repeating: 0, count: outFrames)
         let maxIdx = sourceFrames - 1
         for i in 0 ..< outFrames {
-            let srcPos = Double(i) * ratio
-            let idx0 = min(Int(srcPos), maxIdx)
+            let srcPos = min(Double(maxIdx), Double(i) * ratio)
+            let idx0 = Int(srcPos)
             let idx1 = min(idx0 + 1, maxIdx)
             let frac = Float(srcPos - Double(idx0))
             resampled[i] = mono[idx0] * (1 - frac) + mono[idx1] * frac

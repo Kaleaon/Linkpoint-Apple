@@ -28,6 +28,20 @@ final class WorldViewportHostController {
     var cockpit = WorldCockpitState()
     var bottomEnd = WorldBottomEndState()
     var eepSession = EepEditorSessionState()
+    var hudOverlayState = HudOverlayState()
+    var sharedMediaTarget: ObjectMediaSnapshot? {
+        didSet {
+            let present = sharedMediaTarget != nil
+            hudOverlayState = hudOverlayState.setSharedMediaTarget(present: present)
+            let blocking = isBlockingOverlayOpen
+            focusController?.overlayOpen = blocking
+            if !present && !blocking {
+                focusController?.noteOverlayClosed()
+            }
+        }
+    }
+
+    var sharedMediaInitialFaceIndex: Int?
     var selectedPick: WorldPickResult? {
         didSet {
             cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
@@ -59,20 +73,36 @@ final class WorldViewportHostController {
     private(set) var isSharedMediaPresented: Bool = false
     private(set) var isAvatarHealthPresented: Bool = false
 
-    var isBlockingOverlayOpen: Bool {
-        let activeModalTool: DockedWorldTool? = isAvatarHealthPresented ? .avatarHealth : nil
-        let surfaces = SharedMediaOverlayCoordinator.modalSurfaces(
+    var modalOverlaySurfaces: ModalOverlaySurfaces {
+        SharedMediaOverlayCoordinator.modalSurfaces(
             hasSelectedPick: selectedPick != nil,
-            hasSharedMediaTarget: isSharedMediaPresented,
+            hasSharedMediaTarget: hudOverlayState.hasSharedMediaTarget || isSharedMediaPresented,
             snapshotPreviewShown: isSnapshotPreviewPresented
         )
+    }
+
+    var isBlockingOverlayOpen: Bool {
+        let activeModalTool: DockedWorldTool? = isAvatarHealthPresented ? .avatarHealth : nil
         let modalOverlayOpen = DockedViewportPolicy.overlayOpen(
             activeTool: activeModalTool,
             cameraControlsExpanded: false,
-            surfaces: surfaces
+            surfaces: modalOverlaySurfaces
         )
         return (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor && cockpit.activeTool != .places)
             || modalOverlayOpen
+    }
+
+    var showMinimapOverlay: Bool {
+        let expanded = WorldHudSlotArchitecture.anySheetOrPickExpanded(
+            camControlsExpanded: cockpit.activeTool == .camera,
+            activeToolPresent: cockpit.activeTool != .none,
+            pickPresent: selectedPick != nil,
+            sharedMediaPresent: hudOverlayState.hasSharedMediaTarget || isSharedMediaPresented
+        )
+        return WorldHudSlotArchitecture.showMinimap(
+            zenMode: cockpit.zenMode,
+            anySheetOrPickExpanded: expanded
+        )
     }
 
     var currentHudOverlayState: HudOverlayState {
@@ -80,8 +110,18 @@ final class WorldViewportHostController {
         return SharedMediaOverlayCoordinator.overlayState(
             activeTool: mappedTool,
             hasSelectedPick: selectedPick != nil,
-            hasSharedMediaTarget: isSharedMediaPresented
+            hasSharedMediaTarget: hudOverlayState.hasSharedMediaTarget || isSharedMediaPresented
         )
+    }
+
+    func openSharedMedia(_ snapshot: ObjectMediaSnapshot, faceIndex: Int? = nil) {
+        sharedMediaInitialFaceIndex = faceIndex
+        sharedMediaTarget = snapshot
+    }
+
+    func dismissSharedMedia() {
+        sharedMediaInitialFaceIndex = nil
+        sharedMediaTarget = nil
     }
 
     func setSharedMediaPresented(_ presented: Bool) {
@@ -94,6 +134,24 @@ final class WorldViewportHostController {
         }
     }
 
+    @discardableResult
+    func dismissTopHudOverlay() -> Bool {
+        guard let top = hudOverlayState.topOverlay else { return false }
+        hudOverlayState = hudOverlayState.dismissTopOverlay()
+        switch top {
+        case .sharedMedia:
+            dismissSharedMedia()
+            setSharedMediaPresented(false)
+        case .selectedPick:
+            dismissPick()
+        case .activeTool, .cameraControls:
+            cockpit.closeTool()
+        case .diagnosticPick, .hudEditLayout, .hoverPopover, .hudMenu:
+            break
+        }
+        return true
+    }
+
     /// Dismisses the highest-priority transient HUD overlay using
     /// `HudOverlayState.dismissalOrder` (`.sharedMedia` before `.selectedPick`
     /// and `.activeTool`). Returns `true` if an overlay was dismissed.
@@ -101,24 +159,35 @@ final class WorldViewportHostController {
     func dismissTopOverlay(onDismissSharedMedia: () -> Void) -> Bool {
         let state = currentHudOverlayState
         guard let top = state.topOverlay else { return false }
-        _ = state.dismissTopOverlay()
+        hudOverlayState = state.dismissTopOverlay()
         switch top {
         case .sharedMedia:
+            dismissSharedMedia()
             onDismissSharedMedia()
             setSharedMediaPresented(false)
         case .selectedPick:
             dismissPick()
-        case .activeTool:
+        case .activeTool, .cameraControls:
             cockpit.closeTool()
-        case .diagnosticPick, .hudEditLayout, .hoverPopover, .hudMenu, .cameraControls:
+        case .diagnosticPick, .hudEditLayout, .hoverPopover, .hudMenu:
             cockpit.closeTool()
         }
         return true
     }
 
+    func resetOverlaysForZenMode() {
+        hudOverlayState = hudOverlayState.resetForZenMode()
+        dismissSharedMedia()
+        setSharedMediaPresented(false)
+        cockpit.closeTool()
+        dismissPick()
+        focusController?.textInputFocused = false
+    }
+
     /// Enters Zen mode by resetting all transient overlays per `HudOverlayState.resetForZenMode()`.
     func resetForZenMode(onDismissSharedMedia: () -> Void) {
-        _ = currentHudOverlayState.resetForZenMode()
+        hudOverlayState = currentHudOverlayState.resetForZenMode()
+        dismissSharedMedia()
         cockpit.closeTool()
         dismissPick()
         onDismissSharedMedia()
@@ -404,7 +473,7 @@ final class WorldViewportHostController {
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
-        cockpit.poserAvailable = false
+        cockpit.poserAvailable = true
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
@@ -506,8 +575,21 @@ final class WorldViewportHostController {
 
     func handlePick(_ pick: WorldPickResult?) {
         selectedPick = pick
-        if pick != nil {
+        if let pick {
+            hudOverlayState = hudOverlayState.openPick()
             cockpit.closeTool()
+            if let fullId = pick.fullId,
+               let commerceStore = boundCommerceStore {
+                Task { @MainActor in
+                    _ = await commerceStore.fetchObjectMedia(
+                        objectId: fullId,
+                        localId: pick.localId,
+                        objectName: pick.label
+                    )
+                }
+            }
+        } else {
+            hudOverlayState = hudOverlayState.dismissPick()
         }
         focusController?.overlayOpen = isBlockingOverlayOpen
         if let renderingStore = boundRenderingStore, let engine {
@@ -524,6 +606,7 @@ final class WorldViewportHostController {
 
     func dismissPick() {
         selectedPick = nil
+        hudOverlayState = hudOverlayState.dismissPick()
         let blocking = isBlockingOverlayOpen
         focusController?.overlayOpen = blocking
         if !blocking {
@@ -826,6 +909,12 @@ struct WorldViewportHostView: View {
         .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
             controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
         }
+        .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
+            controller.engine?.updateCinematicLook(nextLook)
+        }
+        .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
+            controller.engine?.updateStudioLight(nextLight)
+        }
         .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
             controller.engine?.forceSelfSkeletonReskin()
         }
@@ -842,10 +931,14 @@ struct WorldViewportHostView: View {
                 controller.focusController?.noteOverlayClosed()
             }
         }
+        .onKeyPress(.escape) {
+            controller.dismissTopHudOverlay() ? .handled : .ignored
+        }
     }
 
     private var hostSheets: some View {
-        hostLifecycle
+        @Bindable var bindableController = controller
+        return hostLifecycle
             .sheet(isPresented: $showingGesturesSheet) {
                 GesturesView()
             }
@@ -859,7 +952,21 @@ struct WorldViewportHostView: View {
                 DiagnosticsSummaryView(regionName: activeRegionName)
             }
             .sheet(item: $inspectedObject) { object in
-                ObjectInteractionSheetView(object: object)
+                ObjectInteractionSheetView(
+                    object: object,
+                    onOpenSharedMedia: { media in
+                        controller.openSharedMedia(media)
+                    }
+                )
+            }
+            .sheet(item: $bindableController.sharedMediaTarget) { media in
+                SharedMediaSheetView(
+                    snapshot: media,
+                    initialFaceIndex: controller.sharedMediaInitialFaceIndex,
+                    onDismiss: {
+                        controller.dismissSharedMedia()
+                    }
+                )
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
@@ -1048,6 +1155,12 @@ struct WorldViewportHostView: View {
         )
         controller.engine?.updateSelfPoserOverrides(
             cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
+        )
+        controller.engine?.updateCinematicLook(
+            cameraDirectorStore.resolvedCinematicLook
+        )
+        controller.engine?.updateStudioLight(
+            cameraDirectorStore.studioLightState
         )
         controller.engine?.updateSelfShapePreview(
             visualParams: commerceInventoryStore.liveShapePreviewVisualParams
@@ -2207,6 +2320,20 @@ struct WorldViewportHostView: View {
                 .buttonStyle(.bordered)
                 .accessibilityLabel(L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": "\(pick.label)"]))
                 .accessibilityIdentifier("world_pick_inspect_button")
+
+                if let fullId = pick.fullId,
+                   let media = commerceInventoryStore.objectMedia(for: fullId),
+                   media.hasMedia {
+                    Button {
+                        controller.openSharedMedia(media, faceIndex: pick.face)
+                    } label: {
+                        Label(L10n.Settings.sharedMedia.key, systemImage: "globe")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel(L10n.Settings.sharedMedia.key)
+                    .accessibilityIdentifier("world_pick_shared_media_button")
+                }
 
                 if resolved.showBuild {
                     Button {

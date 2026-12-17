@@ -13,6 +13,8 @@ import SwiftUI
 struct SoundSettingsView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.dismiss) private var dismiss
@@ -20,8 +22,9 @@ struct SoundSettingsView: View {
     @State private var showingVoiceMixer = false
     @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
     @State private var spatialAnnouncementText: String?
-    @State private var newAllowedHostInput = ""
-    @State private var newBlockedHostInput = ""
+    @State private var newAllowedDomainInput = ""
+    @State private var newBlockedDomainInput = ""
+    @State private var sharedMediaStatusMessage: String?
 
     var body: some View {
         if embeddedInNavigationStack {
@@ -336,106 +339,8 @@ struct SoundSettingsView: View {
                 )
             }
 
-            // Shared Media, autoplay, and per-host URL allowlist / blocklist
-            Section(L10n.Settings.sharedMedia.localized(in: locale)) {
-                AccessibleSwitchRow(
-                    title: L10n.Settings.sharedMedia.localized(in: locale),
-                    isOn: Binding(
-                        get: { voiceStore.soundAudioSettings.sharedMediaEnabled },
-                        set: { voiceStore.setSharedMediaEnabled($0) }
-                    ),
-                    accessibilityIdentifier: "sound_settings_shared_media_toggle"
-                )
-
-                AccessibleSwitchRow(
-                    title: L10n.Settings.autoplayMedia.localized(in: locale),
-                    isOn: Binding(
-                        get: { voiceStore.soundAudioSettings.autoplayMedia },
-                        set: { voiceStore.setAutoplayMedia($0) }
-                    ),
-                    enabled: voiceStore.soundAudioSettings.sharedMediaEnabled,
-                    accessibilityIdentifier: "sound_settings_autoplay_media_toggle"
-                )
-
-                AccessibleSwitchRow(
-                    title: "Require Trusted Media Domains",
-                    isOn: Binding(
-                        get: { voiceStore.soundAudioSettings.mediaFilterEnabled },
-                        set: { voiceStore.setMediaFilterEnabled($0) }
-                    ),
-                    accessibilityIdentifier: "sound_settings_media_filter_toggle"
-                )
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Allowed Media Domains")
-                        .linkpointFont(.subheadline, weight: .semibold)
-                    HStack(spacing: 8) {
-                        TextField("example.com or *.example.com", text: $newAllowedHostInput)
-                        #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                        #endif
-                            .autocorrectionDisabled(true)
-                            .accessibilityIdentifier("sound_settings_media_allow_input")
-                        Button("Add") {
-                            voiceStore.addMediaAllowedHost(newAllowedHostInput)
-                            newAllowedHostInput = ""
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(
-                            SharedMediaHostMatcher.normalizePattern(newAllowedHostInput) == nil
-                        )
-                        .accessibilityIdentifier("sound_settings_media_allow_add_button")
-                    }
-                    ForEach(voiceStore.soundAudioSettings.mediaAllowedHosts, id: \.self) { host in
-                        HStack {
-                            Text(host)
-                                .linkpointFont(.footnote)
-                            Spacer()
-                            Button(L10n.Shell.Common.remove.key, role: .destructive) {
-                                voiceStore.removeMediaAllowedHost(host)
-                            }
-                            .buttonStyle(.borderless)
-                            .linkpointFont(.footnote)
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Blocked Media Domains")
-                        .linkpointFont(.subheadline, weight: .semibold)
-                    HStack(spacing: 8) {
-                        TextField("untrusted.example or *.ads.example", text: $newBlockedHostInput)
-                        #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                        #endif
-                            .autocorrectionDisabled(true)
-                            .accessibilityIdentifier("sound_settings_media_block_input")
-                        Button("Add") {
-                            voiceStore.addMediaBlockedHost(newBlockedHostInput)
-                            newBlockedHostInput = ""
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(
-                            SharedMediaHostMatcher.normalizePattern(newBlockedHostInput) == nil
-                        )
-                        .accessibilityIdentifier("sound_settings_media_block_add_button")
-                    }
-                    ForEach(voiceStore.soundAudioSettings.mediaBlockedHosts, id: \.self) { host in
-                        HStack {
-                            Text(host)
-                                .linkpointFont(.footnote)
-                            Spacer()
-                            Button(L10n.Shell.Common.remove.key, role: .destructive) {
-                                voiceStore.removeMediaBlockedHost(host)
-                            }
-                            .buttonStyle(.borderless)
-                            .linkpointFont(.footnote)
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-            }
+            // Shared Media (Media on a Prim) preferences & domain filtering
+            sharedMediaSection
 
             // Voice processing settings (persisted per account + mid-session track swap)
             VoiceProcessingSectionView(
@@ -466,6 +371,134 @@ struct SoundSettingsView: View {
         .sheet(isPresented: $showingVoiceMixer) {
             VoiceMixerView()
                 .linkpointScreenSurface()
+        }
+    }
+
+    private var sharedMediaSection: some View {
+        Section(L10n.Settings.sharedMedia.key) {
+            AccessibleSwitchRow(
+                title: L10n.Settings.sharedMedia.localized(in: locale),
+                isOn: Binding(
+                    get: { sharedMediaStore.preferences.enabled && voiceStore.soundAudioSettings.sharedMediaEnabled },
+                    set: { enabled in
+                        sharedMediaStore.setEnabled(enabled)
+                        voiceStore.setSharedMediaEnabled(enabled)
+                    }
+                )
+            )
+            .accessibilityIdentifier("sound_settings_shared_media_toggle")
+
+            AccessibleSwitchRow(
+                title: L10n.Settings.autoplayMedia.localized(in: locale),
+                isOn: Binding(
+                    get: { sharedMediaStore.preferences.autoplayEnabled || voiceStore.soundAudioSettings.autoplayMedia },
+                    set: { autoplay in
+                        sharedMediaStore.setAutoplayEnabled(autoplay)
+                        voiceStore.setAutoplayMedia(autoplay)
+                    }
+                ),
+                enabled: sharedMediaStore.preferences.enabled && voiceStore.soundAudioSettings.sharedMediaEnabled
+            )
+            .accessibilityIdentifier("sound_settings_shared_media_autoplay_toggle")
+
+            AccessibleSwitchRow(
+                title: "Require Trusted Media Domains",
+                isOn: Binding(
+                    get: { voiceStore.soundAudioSettings.mediaFilterEnabled },
+                    set: { voiceStore.setMediaFilterEnabled($0) }
+                ),
+                accessibilityIdentifier: "sound_settings_media_filter_toggle"
+            )
+
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    "Allowed domain pattern",
+                    text: $newAllowedDomainInput,
+                    prompt: "e.g. *.example.com",
+                    accessibilityIdentifier: "sound_settings_shared_media_allow_input"
+                )
+                Button(L10n.Shell.SharedMedia.addAllowedDomain.key) {
+                    let candidate = newAllowedDomainInput
+                    if sharedMediaStore.addAllowedDomain(candidate) {
+                        voiceStore.addMediaAllowedHost(candidate)
+                        newAllowedDomainInput = ""
+                        sharedMediaStatusMessage = "Added allowed Shared Media domain."
+                    } else {
+                        sharedMediaStatusMessage = "Enter a valid, unique domain pattern."
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("sound_settings_shared_media_add_allowed")
+
+                ForEach(sharedMediaStore.preferences.allowedDomains, id: \.self) { pattern in
+                    HStack {
+                        Text(pattern)
+                            .linkpointFont(.footnote)
+                        Spacer()
+                        Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                            sharedMediaStore.removeAllowedDomain(pattern)
+                            voiceStore.removeMediaAllowedHost(pattern)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    "Blocked domain pattern",
+                    text: $newBlockedDomainInput,
+                    prompt: "e.g. tracker.example",
+                    accessibilityIdentifier: "sound_settings_shared_media_block_input"
+                )
+                Button(L10n.Shell.SharedMedia.addBlockedDomain.key) {
+                    let candidate = newBlockedDomainInput
+                    if sharedMediaStore.addBlockedDomain(candidate) {
+                        voiceStore.addMediaBlockedHost(candidate)
+                        newBlockedDomainInput = ""
+                        sharedMediaStatusMessage = "Added blocked Shared Media domain."
+                    } else {
+                        sharedMediaStatusMessage = "Enter a valid, unique domain pattern."
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("sound_settings_shared_media_add_blocked")
+
+                ForEach(sharedMediaStore.preferences.blockedDomains, id: \.self) { pattern in
+                    HStack {
+                        Text(pattern)
+                            .linkpointFont(.footnote)
+                        Spacer()
+                        Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                            sharedMediaStore.removeBlockedDomain(pattern)
+                            voiceStore.removeMediaBlockedHost(pattern)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            Button(L10n.Shell.SharedMedia.clearGridWebData.key, role: .destructive) {
+                let gridKey = lifecycleStore.lastGridKey ?? GridWebDataStorePolicy.defaultKey
+                let actions = sharedMediaStore.clearGrid(gridKey)
+                GridWebStoreWebKitExecutor.execute(actions)
+                sharedMediaStatusMessage = "Cleared isolated web data for \(GridWebDataStorePolicy.sanitize(gridKey))."
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("sound_settings_shared_media_clear_grid_data")
+
+            if let sharedMediaStatusMessage {
+                Text(sharedMediaStatusMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .linkpointPoliteStatus(sharedMediaStatusMessage)
+            }
         }
     }
 
