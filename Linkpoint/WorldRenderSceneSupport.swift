@@ -168,12 +168,14 @@ struct WorldPrimSubmeshCache<Submesh> {
     /// - Parameters:
     ///   - prim: Scene prim whose geometry is requested.
     ///   - meshSupply: Optional mesh/sculpt supply for revision lookup and tessellation.
+    ///   - timeSeconds: Optional elapsed time in seconds for flexible prim animation.
     ///   - makeSubmesh: Uploads a single non-empty `WorldBuiltSubmesh` into backend GPU buffers.
     ///   - makeFallback: Produces a fallback submesh (e.g. unit cube) when no built submesh uploads.
     ///   - onEvict: Optional per-submesh destroy callback invoked when entries are evicted at cap.
     mutating func retainOrBuild(
         for prim: WorldRenderPrim,
         meshSupply: PrimMeshSupply?,
+        timeSeconds: Float = 0,
         makeSubmesh: (WorldBuiltSubmesh) -> Submesh?,
         makeFallback: () -> Submesh?,
         onEvict: ((Submesh) -> Void)? = nil
@@ -188,7 +190,11 @@ struct WorldPrimSubmeshCache<Submesh> {
             return (key, cached.submeshes)
         }
 
-        let built = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: meshSupply)
+        let built = WorldPrimGeometryBuilder.buildSubmeshes(
+            for: prim,
+            meshSupply: meshSupply,
+            timeSeconds: timeSeconds
+        )
         var gpuSubmeshes: [Submesh] = []
         gpuSubmeshes.reserveCapacity(built.count)
         for sub in built {

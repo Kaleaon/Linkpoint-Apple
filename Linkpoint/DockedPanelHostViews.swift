@@ -280,6 +280,7 @@ struct DockedTeleportPanelHost: View {
 /// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
@@ -290,6 +291,8 @@ struct ObjectInteractionSheetView: View {
     @State private var taskItems: [ShoppingTaskItem]?
     @State private var copyBusy = false
     @State private var showingBuySheet = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
     @State private var paymentTarget: PaymentTarget?
     @State private var saleMetadata: ObjectSaleMetadata?
     @State private var loadingMetadata = false
@@ -297,6 +300,7 @@ struct ObjectInteractionSheetView: View {
     @State private var actionFeedback: String?
     @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
+    @State private var muteBusy = false
 
     private var effectiveMetadata: WorldObjectMetadata {
         metadata
@@ -591,6 +595,43 @@ struct ObjectInteractionSheetView: View {
                             .foregroundStyle(.secondary)
                     }
 
+                    let muteType: MuteEntryType = object.isAvatar ? .resident : .object
+                    let existingMuteEntry = objectUUID.flatMap {
+                        socialChatStore.muteEntry(id: $0, type: muteType)
+                    }
+                    Button {
+                        guard let uuid = objectUUID else { return }
+                        muteBusy = true
+                        Task {
+                            if let existingMuteEntry {
+                                let removed = await socialChatStore.removeMuteEntry(existingMuteEntry)
+                                actionFeedback = removed
+                                    ? "Unmuted \(objectTitle)."
+                                    : (socialChatStore.muteListStatusMessage ?? "Could not unmute \(objectTitle).")
+                            } else {
+                                let added = await socialChatStore.addMuteEntry(
+                                    id: uuid,
+                                    name: objectTitle,
+                                    type: muteType,
+                                    flags: MuteFlags.all.rawValue
+                                )
+                                actionFeedback = added
+                                    ? "Muted \(objectTitle)."
+                                    : (socialChatStore.muteListStatusMessage ?? "Could not mute \(objectTitle).")
+                            }
+                            muteBusy = false
+                        }
+                    } label: {
+                        Label(
+                            existingMuteEntry == nil ? L10n.Shell.Radar.mute.key : L10n.Shell.Ui.unmute.key,
+                            systemImage: existingMuteEntry == nil ? "speaker.slash" : "speaker.wave.2"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(muteBusy || objectUUID == nil || !socialChatStore.muteCapabilities.muteListSync)
+                    .accessibilityIdentifier("object_interaction_mute_button")
+
                     if !object.isAvatar && capabilities.deleteObject {
                         Button(role: .destructive) {
                             showingDeleteConfirm = true
@@ -755,7 +796,14 @@ struct ObjectInteractionSheetView: View {
                         ? taskItems
                         : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
                     buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+                    objectId: objectUUID,
+                    spendGuardrailConfig: spendGuardrailConfig,
+                    spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,
+                    onOpenSpendGuardrails: {
+                        showingSpendGuardrails = true
+                    },
                     onAppearRequest: {
+                        reloadSpendGuardrailConfig()
                         commerceInventoryStore.refreshLindenBalance()
                         if canMutateContents {
                             commerceInventoryStore.requestTaskInventory(localId: object.localId)
@@ -795,11 +843,26 @@ struct ObjectInteractionSheetView: View {
                         showingBuySheet = false
                     }
                 )
+                .sheet(
+                    isPresented: $showingSpendGuardrails,
+                    onDismiss: { reloadSpendGuardrailConfig() },
+                    content: {
+                        LindenSpendGuardrailsSettingsView()
+                    }
+                )
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
         }
+    }
+
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey
+                ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
     }
 
     @MainActor

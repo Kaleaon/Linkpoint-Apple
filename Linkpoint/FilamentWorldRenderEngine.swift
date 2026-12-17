@@ -330,16 +330,19 @@
 
         // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
         private let textureUploadDriver = WorldTextureUploadDriver<LPFilamentTexture>()
+        private let iosTextureFetchSource = IosTextureFetchSource(maxDimension: 1024)
 
         // Active dynamic entities
         private var primEntities: [Int64: FilamentPrimEntityRecord] = [:]
         private var punctualLightEntities: [Int64: LPFilamentEntity] = [:]
         private var activeIndirectLight: LPFilamentIndirectLight?
 
-        // Frame pipeline coordinator (9 rendering modules + BackgroundFramePrepWorker)
+        // Frame pipeline coordinator (9 rendering modules + BackgroundFramePrepWorker + FilamentWorldPipeline)
         private let pipeline: FilamentFramePipelineCoordinator
+        private let worldPipeline: FilamentWorldPipeline
         private lazy var reflectionsEngine = makeReflectionsEngine()
         private lazy var refractionPassEngine = makeRefractionPassEngine()
+        private var flexibleElapsedSeconds: Float = 0
 
         // SwapChain lifecycle & display link
         private weak var metalLayerView: FilamentMetalLayerView?
@@ -585,7 +588,14 @@
             if let initialFlatSkybox {
                 createdBridge.setSkybox(initialFlatSkybox, on: createdScene)
             }
-            self.pipeline = FilamentFramePipelineCoordinator(initialSkybox: initialFlatSkybox)
+            let framePipeline = FilamentFramePipelineCoordinator(initialSkybox: initialFlatSkybox)
+            self.pipeline = framePipeline
+            self.worldPipeline = FilamentWorldPipeline(
+                sceneStore: framePipeline.cullIndex,
+                backend: .metal,
+                framePrepWorker: framePipeline.prepWorker,
+                resourcePool: textureUploadDriver.resourcePool
+            )
 
             super.init(backend: .metal)
 
@@ -651,7 +661,33 @@
             let h = max(Int((boundsSize.height * scale).rounded()), 1)
             viewportDrawableSize = CGSize(width: w, height: h)
             bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: mainView)
-            pipeline.resizeRefractionPass(viewportWidth: w, viewportHeight: h)
+            pipeline.resizeRefractionPass(viewportWidth: w, viewportHeight: h) { [weak self] textureObj in
+                self?.bindWaterRefractionMap(textureObj)
+            }
+        }
+
+        private func bindWaterRefractionMap(_ textureObj: AnyObject?) {
+            guard !isDestroyed, let waterMi = sharedInstances["water"] else { return }
+            let samplerMode: LPFilamentSamplerMode = RefractionMapSampler.wrapMode == .clampToEdge
+                ? .clampLinear
+                : .repeatLinear
+            if let tex = textureObj as? LPFilamentTexture {
+                bridge.setTexture(
+                    tex,
+                    samplerMode: samplerMode,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
+                bridge.setFloat(1.0, forParameter: "uUseRefraction", on: waterMi)
+            } else {
+                bridge.setTexture(
+                    whiteTexture2D,
+                    samplerMode: samplerMode,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
+                bridge.setFloat(0.0, forParameter: "uUseRefraction", on: waterMi)
+            }
         }
 
         // MARK: - WorldRenderEngine Lifecycle
@@ -660,7 +696,9 @@
             guard !isDestroyed else { return }
             super.start()
             textureUploadDriver.isSceneActive = isForegroundActive
+            iosTextureFetchSource.setPaused(!isForegroundActive)
             if isForegroundActive {
+                worldPipeline.resumeFromBackground()
                 if let layerView = metalLayerView, swapChainPolicy.windowSwapChain == nil {
                     _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
                         bridge.createSwapChain(with: metalLayer)
@@ -674,6 +712,8 @@
         override func pauseForBackground() {
             isForegroundActive = false
             textureUploadDriver.isSceneActive = false
+            worldPipeline.pauseForBackground()
+            iosTextureFetchSource.setPaused(true)
             super.pauseForBackground()
             stopDisplayLink()
             // Retire window swapchain within 1.2 s budget before iOS suspends.
@@ -684,6 +724,8 @@
             guard !isDestroyed else { return }
             isForegroundActive = true
             textureUploadDriver.isSceneActive = true
+            worldPipeline.resumeFromBackground()
+            iosTextureFetchSource.setPaused(false)
             super.resumeFromBackground()
             if let layerView = metalLayerView {
                 _ = swapChainPolicy.onSurfaceCreated { [bridge, metalLayer = layerView.metalLayer] in
@@ -700,6 +742,9 @@
             isForegroundActive = false
             optionalStagingQueue.cancel()
             textureUploadDriver.isSceneActive = false
+            iosTextureFetchSource.setPaused(true)
+            iosTextureFetchSource.clearAll()
+            worldPipeline.shutdown()
             super.tearDown()
 
             stopDisplayLink()
@@ -711,7 +756,7 @@
             if let waterMi = sharedInstances["water"] {
                 bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
                 bridge.setFloat(0, forParameter: "uUseEnvironmentMap", on: waterMi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: RefractionMapSampler.uniformName, on: waterMi)
                 bridge.setFloat(0, forParameter: "uUseRefraction", on: waterMi)
             }
 
@@ -904,25 +949,85 @@
             displayLink = nil
         }
 
+        private func currentPbrThermalState() -> PbrMaterialUnifyPolicy.ThermalState {
+            switch ProcessInfo.processInfo.thermalState {
+            case .nominal: return .nominal
+            case .fair: return .fair
+            case .serious: return .serious
+            case .critical: return .critical
+            @unknown default: return .nominal
+            }
+        }
+
+        private func currentPbrScenePhase() -> PbrMaterialUnifyPolicy.ScenePhase {
+            isForegroundActive ? .active : .background
+        }
+
+        private func isConserveThermalOrPowerActive() -> Bool {
+            !PbrMaterialUnifyPolicy.allowLitBlend(
+                lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                thermalState: currentPbrThermalState()
+            )
+        }
+
+        private func resolveCanonicalPrimMaterial(
+            appearance: WorldPrimFaceAppearance
+        ) -> (material: LPFilamentMaterial, isUnlit: Bool)? {
+            let allowLitBlend = !isConserveThermalOrPowerActive()
+            let alpha = Double(appearance.color.w)
+            let alphaMode: PbrAlphaMode = alpha < 0.99 ? .blend : .opaque
+            let routingInput = PbrMaterialUnifyPolicy.FaceRoutingInput(
+                fullbright: appearance.fullbright,
+                alphaMode: alphaMode,
+                blendedPool: alpha < 0.99,
+                faceAlpha: alpha,
+                glow: 0.0
+            )
+            let core: PbrCoreMaterial
+            switch PbrMaterialUnifyPolicy.litVariant(routingInput, allowLitBlend: allowLitBlend) {
+            case .success(let variant):
+                core = variant.coreMaterial
+            case .failure:
+                core = appearance.fullbright ? .prim : .primLit
+            }
+            if let mat = loadedMaterials[core.rawValue] {
+                return (mat, !core.isLit)
+            }
+            if core == .primLitBlend, let blendFallback = loadedMaterials[PbrCoreMaterial.primBlend.rawValue] {
+                return (blendFallback, true)
+            }
+            if let fallback = loadedMaterials[PbrCoreMaterial.primLit.rawValue] ?? loadedMaterials[PbrCoreMaterial.prim.rawValue] {
+                return (fallback, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil)
+            }
+            return nil
+        }
+
         /// Deferred optional-material staging (cycle 644): after
         /// the first rendered frame, each display-link tick
         /// stages at most `FrameCompileBudget.defaultFrameBudget`
         /// (2) optionals in catalog order, between frames on the
         /// main thread — the only thread that touches the
-        /// Filament bridge. Backgrounding stops the display link
-        /// and teardown cancels the queue, so staging halts with
-        /// the lifecycle; failures record and never retry.
-        /// Attach upgrades: weather_precip installs its shared
-        /// instance/renderable, a skinned variant rebuilds prim
-        /// entities so avatars leave the prim_lit fallback.
+        /// Filament bridge. Enforces `PbrMaterialUnifyPolicy`:
+        /// pauses warmup when `scenePhase` leaves `.active` and
+        /// skips retired `*_skinned` bundles so static and
+        /// GPU-skinned faces share the canonical core materials.
         private func pumpOptionalMaterialStaging() {
-            guard !optionalStagingQueue.isComplete,
+            let lifecyclePlan = PbrMaterialUnifyPolicy.lifecyclePlan(
+                phase: currentPbrScenePhase(),
+                memoryWarning: false
+            )
+            guard lifecyclePlan.mayWarmUp,
+                  !optionalStagingQueue.isComplete,
                   OptionalMaterialStagingQueue.shouldStage(
                       hasRenderedFirstFrame: hasRenderedFirstFrame,
                       isForegroundActive: isForegroundActive,
                       isDestroyed: isDestroyed
                   ) else { return }
-            let batch = optionalStagingQueue.nextBatch()
+            let rawBatch = optionalStagingQueue.nextBatch()
+            let batch = rawBatch.filter { name in
+                !PbrMaterialUnifyPolicy.retiredMaterialNames.contains(name)
+            }
+            guard !batch.isEmpty else { return }
             let bundle = materialBundle
             let summary = StagedOptionalMaterialRunner.runSynchronously(
                 names: batch,
@@ -944,11 +1049,6 @@
             )
             if summary.attached.contains("weather_precip") {
                 installWeatherMaterialIfNeeded()
-            }
-            if summary.attached.contains(where: {
-                StagedMaterialCatalog.skinnedNames.contains($0)
-            }) {
-                rebuildPrimEntities(from: scenePrims)
             }
         }
 
@@ -1023,6 +1123,7 @@
             let nowNs = Int64(link.timestamp * 1_000_000_000.0)
             let dt = SwapChainFrameGate.windowFrameDt(lastFrameNs: lastFrameTimestampNs, frameNs: nowNs)
             lastFrameTimestampNs = nowNs
+            flexibleElapsedSeconds += max(dt, 0)
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
@@ -1169,7 +1270,12 @@
                 bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap", on: waterMi)
                 bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap2", on: waterMi)
                 bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                bridge.setTexture(
+                    whiteTexture2D,
+                    samplerMode: .clampLinear,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
                 bridge.setFloat3(SIMD3<Float>(0, 0, 1), forParameter: "uLightDir", on: underwaterMi)
                 bridge.setFloat(0.0, forParameter: "uVolumetric", on: underwaterMi)
 
@@ -1254,9 +1360,54 @@
             bridge.setFloat3(skyConfig.sunColor, forParameter: "uLightColor", on: terrainMi)
             bridge.setFloat3(SIMD3<Float>(0.35, 0.38, 0.44), forParameter: "uAmbientColor", on: terrainMi)
             bridge.setFloat(16.0, forParameter: "uTileScale", on: terrainMi)
-            bridge.setFloat(1.0, forParameter: "uProjShadow", on: terrainMi)
-            bridge.setFloat(0.0, forParameter: "uUseProjShadowMap", on: terrainMi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uProjShadowMap", on: terrainMi)
+            applyTerrainProjectorShadowPlan(on: terrainMi, isRegistration: true)
+        }
+
+        private func applyTerrainProjectorShadowPlan(
+            on terrainMi: LPFilamentMaterialInstance,
+            isRegistration: Bool,
+            shadowTexture: LPFilamentTexture? = nil,
+            lightSpaceMatrix: [Float]? = nil
+        ) {
+            guard let terrainMat = loadedMaterials["terrain"] else { return }
+            let declared = Set(
+                TerrainProjectorShadowPolicy.allParameters.filter { terrainMat.hasParameter($0) }
+            )
+            let plan: TerrainProjectorShadowPolicy.Plan
+            if isRegistration {
+                plan = TerrainProjectorShadowPolicy.registrationPlan(declaredParameters: declared)
+            } else {
+                let thermalState = currentPbrThermalState()
+                let thermalSeriousOrWorse = (thermalState == .serious || thermalState == .critical)
+                plan = TerrainProjectorShadowPolicy.plan(
+                    TerrainProjectorShadowPolicy.Inputs(
+                        declaredParameters: declared,
+                        shadowTextureAvailable: shadowTexture != nil,
+                        lightSpaceMatrix: lightSpaceMatrix,
+                        sceneActive: isForegroundActive,
+                        lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                        thermalSeriousOrWorse: thermalSeriousOrWorse
+                    )
+                )
+            }
+            for binding in plan.bindings {
+                switch binding {
+                case .float(let name, let value):
+                    bridge.setFloat(value, forParameter: name, on: terrainMi)
+                case .matrix(let name, let values):
+                    guard values.count == 16 else { continue }
+                    let mat = simd_float4x4(
+                        SIMD4<Float>(values[0], values[1], values[2], values[3]),
+                        SIMD4<Float>(values[4], values[5], values[6], values[7]),
+                        SIMD4<Float>(values[8], values[9], values[10], values[11]),
+                        SIMD4<Float>(values[12], values[13], values[14], values[15])
+                    )
+                    bridge.setMat4(mat, forParameter: name, on: terrainMi)
+                case .texture(let name, let role):
+                    let tex = (role == .shadowMap ? shadowTexture : nil) ?? whiteTexture2D
+                    bridge.setTexture(tex, samplerMode: .clampLinear, forParameter: name, on: terrainMi)
+                }
+            }
         }
 
         private func updateWaterHeight(_ waterHeight: Float) {
@@ -1310,6 +1461,7 @@
             primMeshCache.retainOrBuild(
                 for: prim,
                 meshSupply: meshSupply,
+                timeSeconds: flexibleElapsedSeconds,
                 makeSubmesh: { sub in
                     guard let vb = Self.uploadRigidVertices(sub.vertices, bridge: bridge),
                           let ib = Self.uploadIndices(sub.indices, bridge: bridge) else {
@@ -1610,14 +1762,13 @@
                                 continue
                             }
                             let appearance = prim.appearance(forFace: sub.faceIndex)
-                            let useUnlit = appearance.fullbright
-                            let matKey = useUnlit ? "prim" : "prim_lit"
-                            guard let mat = loadedMaterials[matKey] ?? loadedMaterials["prim"],
-                                  let mi = bridge.createMaterialInstance(from: mat, name: "skinned_\(prim.localId)_f\(sub.faceIndex)") else {
+                            guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance),
+                                  let mi = bridge.createMaterialInstance(from: resolved.material, name: "skinned_\(prim.localId)_f\(sub.faceIndex)") else {
                                 bridge.destroy(vb)
                                 bridge.destroy(ib)
                                 continue
                             }
+                            let useUnlit = resolved.isUnlit
                             let tex = resolveGpuTexture(
                                 id: appearance.textureId,
                                 priorityTier: priorityTier,
@@ -1757,10 +1908,18 @@
                         destroyPrimEntityRecord(old)
                     }
 
-                    let isSkinnedMat = (loadedMaterials["prim_lit_skinned"] != nil)
-                    guard let mat = loadedMaterials["prim_lit_skinned"] ?? loadedMaterials["prim_lit"] ?? loadedMaterials["prim"] else {
+                    // PbrMaterialUnifyPolicy: static and GPU-skinned faces share the
+                    // canonical core materials (`prim_lit` / `prim`) without loading
+                    // retired `*_skinned` bundles.
+                    let canonicalAvatarMat = loadedMaterials[PbrCoreMaterial.primLit.rawValue]
+                        ?? loadedMaterials[PbrCoreMaterial.prim.rawValue]
+                    guard let mat = canonicalAvatarMat else {
                         continue
                     }
+                    let isSkinnedMat = false
+                    let avatarSkinMetallic = Float(
+                        PbrMaterialUnifyPolicy.avatarSkinMetallic(hasPbrMaterial: false, resolvedMetallic: 0)
+                    )
 
                     var subRecords: [FilamentPrimSubmeshRecord] = []
                     subRecords.reserveCapacity(visibleChannels.count)
@@ -1799,7 +1958,8 @@
                                 on: mi,
                                 appearance: tintedAppearance,
                                 texture: tex,
-                                isUnlit: loadedMaterials["prim_lit"] == nil
+                                isUnlit: loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil,
+                                metallic: avatarSkinMetallic
                             )
                         }
 
@@ -1910,12 +2070,11 @@
 
                 for sub in submeshes {
                     let appearance = prim.appearance(forFace: sub.faceIndex)
-                    let useUnlit = appearance.fullbright
-                    let matKey = useUnlit ? "prim" : "prim_lit"
-                    guard let mat = loadedMaterials[matKey] ?? loadedMaterials["prim"],
-                          let mi = bridge.createMaterialInstance(from: mat, name: "prim_\(prim.localId)_f\(sub.faceIndex)") else {
+                    guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance),
+                          let mi = bridge.createMaterialInstance(from: resolved.material, name: "prim_\(prim.localId)_f\(sub.faceIndex)") else {
                         continue
                     }
+                    let useUnlit = resolved.isUnlit
                     let tex = resolveGpuTexture(
                         id: appearance.textureId,
                         priorityTier: priorityTier,
@@ -1974,7 +2133,8 @@
             on mi: LPFilamentMaterialInstance,
             appearance: WorldPrimFaceAppearance,
             texture: LPFilamentTexture?,
-            isUnlit: Bool
+            isUnlit: Bool,
+            metallic: Float = 0.0
         ) {
             bridge.setFloat4(appearance.color, forParameter: "uColor", on: mi)
             bridge.setFloat4(
@@ -1994,7 +2154,7 @@
                 bridge.setFloat(appearance.fullbright ? 1.0 : 0.0, forParameter: "uFullbright", on: mi)
             } else {
                 bridge.setFloat(0.85, forParameter: "uRoughness", on: mi)
-                bridge.setFloat(0.0, forParameter: "uMetallic", on: mi)
+                bridge.setFloat(metallic, forParameter: "uMetallic", on: mi)
                 bridge.setFloat3(SIMD3<Float>(0, 0, 0), forParameter: "uEmissive", on: mi)
                 bridge.setFloat4(SIMD4<Float>(1, 1, 0, 0), forParameter: "uKhrXform", on: mi)
                 bridge.setFloat(0.0, forParameter: "uKhrRotation", on: mi)
@@ -2032,6 +2192,10 @@
 
         // MARK: - Streamed 2D Texture Uploads (`WorldTextureUploadDriver`)
 
+        private var effectiveTextureFetchSource: TextureFetchSource {
+            textureFetchSource ?? iosTextureFetchSource
+        }
+
         private func resolveGpuTexture(
             id: UUID?,
             priorityTier: Int,
@@ -2039,7 +2203,7 @@
         ) -> LPFilamentTexture? {
             textureUploadDriver.resolveTexture(
                 id: id,
-                fetcher: textureFetchSource,
+                fetcher: effectiveTextureFetchSource,
                 priorityTier: priorityTier,
                 distanceSq: distanceSq,
                 targetMaxDimension: 1024
@@ -2048,7 +2212,7 @@
 
         private func pumpAndUploadTextures() {
             textureUploadDriver.pumpAndUpload(
-                fetcher: textureFetchSource,
+                fetcher: effectiveTextureFetchSource,
                 canContinue: { [weak self] in
                     guard let self else { return false }
                     return self.isRunning && self.isForegroundActive && !self.isDestroyed
@@ -2153,12 +2317,22 @@
                 break
             case .bindTexture(let flag):
                 if let refrTex = pipeline.refractionPass?.texture as? LPFilamentTexture {
-                    // WaterMaterialDriverPolicy: refraction ALWAYS clampLinearSampler.
-                    bridge.setTexture(refrTex, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                    // RefractionMapSampler + WaterMaterialDriverPolicy: LINEAR min/mag, CLAMP_TO_EDGE.
+                    bridge.setTexture(
+                        refrTex,
+                        samplerMode: .clampLinear,
+                        forParameter: RefractionMapSampler.uniformName,
+                        on: waterMi
+                    )
                     bridge.setFloat(flag, forParameter: "uUseRefraction", on: waterMi)
                 }
             case .bindWhitePlaceholder(let flag):
-                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uRefractionMap", on: waterMi)
+                bridge.setTexture(
+                    whiteTexture2D,
+                    samplerMode: .clampLinear,
+                    forParameter: RefractionMapSampler.uniformName,
+                    on: waterMi
+                )
                 bridge.setFloat(flag, forParameter: "uUseRefraction", on: waterMi)
             }
 
@@ -2188,6 +2362,7 @@
             if let terrainMi = sharedInstances["terrain"] {
                 bridge.setFloat3(skyConfig.sunDirection * 500.0 + SIMD3<Float>(128, 128, 128), forParameter: "uLightPos", on: terrainMi)
                 bridge.setFloat3(skyConfig.sunColor, forParameter: "uLightColor", on: terrainMi)
+                applyTerrainProjectorShadowPlan(on: terrainMi, isRegistration: false)
             }
 
             let activeIds = Set(punctualLights.map(\.localId))
