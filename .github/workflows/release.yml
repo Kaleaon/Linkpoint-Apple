@@ -35,14 +35,18 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.version || github.ref }}
+  cancel-in-progress: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   release:
-    name: Archive, sign, upload to TestFlight, and publish GitHub Release (iOS)
+    name: Archive, sign, and upload to TestFlight (iOS)
     runs-on: macos-15
     timeout-minutes: 60
     outputs:
@@ -55,6 +59,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: Linkpoint-Apple
+          persist-credentials: false
 
       - name: Read and validate linkpoint-base pin
         id: base-pin
@@ -69,6 +74,7 @@ jobs:
           repository: Kaleaon/linkpoint-base
           ref: ${{ steps.base-pin.outputs.sha }}
           path: linkpoint-base
+          persist-credentials: false
 
       - name: Resolve release version and build number
         id: version
@@ -332,27 +338,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release
-        working-directory: Linkpoint-Apple
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          BASE_PIN_SHA: ${{ steps.base-pin.outputs.sha }}
-        run: |
-          set -euo pipefail
-          ASSETS=("$IPA_PATH" "build-release/Linkpoint.ipa.sha256")
-          if [ -f "build-release/Linkpoint-dSYMs.zip" ]; then
-            ASSETS+=("build-release/Linkpoint-dSYMs.zip")
-          fi
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
-          else
-            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
-              --title "Linkpoint iOS $RELEASE_TAG" \
-              --generate-notes \
-              --notes "Built with pinned \`Kaleaon/linkpoint-base\` commit \`${BASE_PIN_SHA}\`."
-          fi
-
       - name: Clean up temporary keychain and signing credentials
         if: always()
         run: |
@@ -375,6 +360,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: Linkpoint-Apple
+          persist-credentials: false
 
       - name: Read and validate linkpoint-base pin
         id: base-pin
@@ -389,6 +375,7 @@ jobs:
           repository: Kaleaon/linkpoint-base
           ref: ${{ steps.base-pin.outputs.sha }}
           path: linkpoint-base
+          persist-credentials: false
 
       - name: Resolve release version and build number
         id: version
@@ -621,28 +608,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach macOS assets to GitHub Release
-        working-directory: Linkpoint-Apple
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          BASE_PIN_SHA: ${{ steps.base-pin.outputs.sha }}
-        run: |
-          set -euo pipefail
-          ASSETS=("$MACOS_ASSET_PATH" "${MACOS_ASSET_PATH}.sha256")
-          if [ -f "build-release-macos/Linkpoint-macOS-dSYMs.zip" ]; then
-            ASSETS+=("build-release-macos/Linkpoint-macOS-dSYMs.zip")
-          fi
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
-          else
-            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
-              --title "Linkpoint $RELEASE_TAG" \
-              --generate-notes \
-              --notes "Built with pinned \`Kaleaon/linkpoint-base\` commit \`${BASE_PIN_SHA}\`." \
-              || gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
-          fi
-
       - name: Clean up temporary macOS keychain and signing credentials
         if: always()
         run: |
@@ -664,6 +629,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: Linkpoint-Apple
+          persist-credentials: false
 
       - name: Read and validate linkpoint-base pin
         id: base-pin
@@ -678,6 +644,7 @@ jobs:
           repository: Kaleaon/linkpoint-base
           ref: ${{ steps.base-pin.outputs.sha }}
           path: linkpoint-base
+          persist-credentials: false
 
       - name: Resolve release version and build number
         id: version
@@ -942,31 +909,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach visionOS assets to GitHub Release
-        working-directory: Linkpoint-Apple
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          BASE_PIN_SHA: ${{ steps.base-pin.outputs.sha }}
-        run: |
-          set -euo pipefail
-          ASSETS=(
-            "build-release-visionos/Linkpoint-visionOS.ipa"
-            "build-release-visionos/Linkpoint-visionOS.ipa.sha256"
-          )
-          if [ -f "build-release-visionos/Linkpoint-visionOS-dSYMs.zip" ]; then
-            ASSETS+=("build-release-visionos/Linkpoint-visionOS-dSYMs.zip")
-          fi
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
-          else
-            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
-              --title "Linkpoint $RELEASE_TAG" \
-              --generate-notes \
-              --notes "Built with pinned \`Kaleaon/linkpoint-base\` commit \`${BASE_PIN_SHA}\`." \
-              || gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
-          fi
-
       - name: Clean up temporary visionOS keychain and signing credentials
         if: always()
         run: |
@@ -979,3 +921,114 @@ jobs:
                 "${INSTALLED_PROFILE_PATH:-}" \
                 "${ASC_KEY_FILE:-}" \
                 Linkpoint-Apple/build-release-visionos/ExportOptions.plist || true
+
+  publish-release:
+    name: Verify checksums and publish GitHub Release
+    needs:
+      - release
+      - release-macos
+      - release-visionos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download iOS release artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linkpoint-ios-release-${{ needs.release.outputs.tag }}
+          path: build-release
+
+      - name: Download macOS release artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linkpoint-macos-release-${{ needs.release.outputs.tag }}
+          path: build-release-macos
+
+      - name: Download visionOS release artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linkpoint-visionos-release-${{ needs.release.outputs.tag }}
+          path: build-release-visionos
+
+      - name: Verify SHA-256 checksums
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          CHECKSUMS=(
+            build-release/*.sha256
+            build-release-macos/*.sha256
+            build-release-visionos/*.sha256
+          )
+          if [ "${#CHECKSUMS[@]}" -ne 3 ]; then
+            echo "::error::Expected 3 platform .sha256 checksum files, found ${#CHECKSUMS[@]}"
+            exit 1
+          fi
+          for checksum_file in "${CHECKSUMS[@]}"; do
+            echo "Verifying ${checksum_file}..."
+            sha256sum -c "$checksum_file"
+          done
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          BASE_PIN_SHA: ${{ needs.release.outputs.base_pin_sha }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          IOS_IPAS=(build-release/export/*.ipa)
+          if [ "${#IOS_IPAS[@]}" -ne 1 ]; then
+            echo "::error::Expected 1 iOS .ipa under build-release/export, found ${#IOS_IPAS[@]}"
+            exit 1
+          fi
+
+          ASSETS=(
+            "${IOS_IPAS[0]}"
+            "build-release/Linkpoint.ipa.sha256"
+          )
+          if [ -f "build-release/Linkpoint-dSYMs.zip" ]; then
+            ASSETS+=("build-release/Linkpoint-dSYMs.zip")
+          fi
+
+          if [ -f "build-release-macos/Linkpoint-macOS.pkg" ] && [ -f "build-release-macos/Linkpoint-macOS.pkg.sha256" ]; then
+            ASSETS+=(
+              "build-release-macos/Linkpoint-macOS.pkg"
+              "build-release-macos/Linkpoint-macOS.pkg.sha256"
+            )
+          elif [ -f "build-release-macos/Linkpoint-macOS.zip" ] && [ -f "build-release-macos/Linkpoint-macOS.zip.sha256" ]; then
+            ASSETS+=(
+              "build-release-macos/Linkpoint-macOS.zip"
+              "build-release-macos/Linkpoint-macOS.zip.sha256"
+            )
+          else
+            echo "::error::Missing macOS release package and checksum under build-release-macos"
+            exit 1
+          fi
+          if [ -f "build-release-macos/Linkpoint-macOS-dSYMs.zip" ]; then
+            ASSETS+=("build-release-macos/Linkpoint-macOS-dSYMs.zip")
+          fi
+
+          if [ ! -f "build-release-visionos/Linkpoint-visionOS.ipa" ] || [ ! -f "build-release-visionos/Linkpoint-visionOS.ipa.sha256" ]; then
+            echo "::error::Missing visionOS release IPA or checksum under build-release-visionos"
+            exit 1
+          fi
+          ASSETS+=(
+            "build-release-visionos/Linkpoint-visionOS.ipa"
+            "build-release-visionos/Linkpoint-visionOS.ipa.sha256"
+          )
+          if [ -f "build-release-visionos/Linkpoint-visionOS-dSYMs.zip" ]; then
+            ASSETS+=("build-release-visionos/Linkpoint-visionOS-dSYMs.zip")
+          fi
+
+          if gh release view "$RELEASE_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --repo "$GH_REPO" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --repo "$GH_REPO" \
+              --title "Linkpoint $RELEASE_TAG" \
+              --generate-notes \
+              --notes "Built with pinned \`Kaleaon/linkpoint-base\` commit \`${BASE_PIN_SHA}\`."
+          fi
