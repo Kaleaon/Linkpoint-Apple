@@ -85,7 +85,37 @@ enum BoundedFlowOverflowKind: Equatable, Sendable {
     case groupThreads
     case imThreads
 
-    /// "More groups (2)" etc; nil when nothing is folded.
+    /// Catalog key for the localized overflow label
+    /// (session 1435, G-698-1): the host resolves it in
+    /// the environment locale with a {count} placeholder,
+    /// so non-English strips no longer show English.
+    var localizationKey: L10nKey {
+        switch self {
+        case .groups:
+            return L10n.Shell.More.moreGroupsCount
+        case .conversations:
+            return L10n.Shell.More.moreConversationsCount
+        case .logChannels:
+            return L10n.Shell.More.moreLogChannelsCount
+        case .groupThreads:
+            return L10n.Shell.More.moreGroupThreadsCount
+        case .imThreads:
+            return L10n.Shell.More.moreImThreadsCount
+        }
+    }
+
+    /// Localized "More groups (2)" etc; nil when nothing
+    /// is folded.
+    func label(overflowCount: Int, locale: Locale) -> String? {
+        guard overflowCount > 0 else { return nil }
+        return localizationKey.formatted(
+            in: locale, ["count": "\(overflowCount)"]
+        )
+    }
+
+    /// English string-table label (Android #1563 verbatim,
+    /// policy-test fallback); nil when nothing is folded.
+    /// The host view uses the localized label above.
     func label(overflowCount: Int) -> String? {
         guard overflowCount > 0 else { return nil }
         switch self {
@@ -196,6 +226,7 @@ struct BoundedFlowActionRow: View {
     var maxInline: Int = BoundedFlowActionRowPolicy.maxInlineDefault
     let onSelect: (BoundedFlowActionItem) -> Void
 
+    @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .body) private var scaledHeight: Double = 44
 
     private var partition: BoundedFlowPartition {
@@ -210,7 +241,8 @@ struct BoundedFlowActionRow: View {
                     chip(items[index])
                 }
                 if let label = overflowKind.label(
-                    overflowCount: split.overflow.count
+                    overflowCount: split.overflow.count,
+                    locale: locale
                 ) {
                     Menu {
                         ForEach(split.overflow, id: \.self) { index in

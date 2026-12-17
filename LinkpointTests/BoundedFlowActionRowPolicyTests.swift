@@ -108,6 +108,37 @@ final class BoundedFlowActionRowPolicyTests: XCTestCase {
         XCTAssertNil(BoundedFlowOverflowKind.groups.label(overflowCount: 0))
     }
 
+    func testOverflowLocalizationKeys() {
+        // Session 1435 (G-698-1): every overflow kind maps
+        // to its catalog key; zero overflow stays nil in
+        // the localized label too.
+        XCTAssertEqual(
+            BoundedFlowOverflowKind.groups.localizationKey.rawValue,
+            "shell.more.groups_count"
+        )
+        XCTAssertEqual(
+            BoundedFlowOverflowKind.conversations.localizationKey.rawValue,
+            "shell.more.conversations_count"
+        )
+        XCTAssertEqual(
+            BoundedFlowOverflowKind.logChannels.localizationKey.rawValue,
+            "shell.more.log_channels_count"
+        )
+        XCTAssertEqual(
+            BoundedFlowOverflowKind.groupThreads.localizationKey.rawValue,
+            "shell.more.group_threads_count"
+        )
+        XCTAssertEqual(
+            BoundedFlowOverflowKind.imThreads.localizationKey.rawValue,
+            "shell.more.im_threads_count"
+        )
+        XCTAssertNil(
+            BoundedFlowOverflowKind.groups.label(
+                overflowCount: 0, locale: Locale(identifier: "en")
+            )
+        )
+    }
+
     func testAccessibilityLabelPreservedAndTrimmed() {
         let item = BoundedFlowActionItem(
             id: "a", title: "Very Long Group Name",

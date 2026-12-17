@@ -1982,8 +1982,13 @@ extension LocalizedStrings.Shell {
     }
 
     public enum More {
+        public static let moreConversationsCount = L10nKey(rawValue: "shell.more.conversations_count")
+        public static let moreGroupThreadsCount = L10nKey(rawValue: "shell.more.group_threads_count")
+        public static let moreGroupsCount = L10nKey(rawValue: "shell.more.groups_count")
+        public static let moreImThreadsCount = L10nKey(rawValue: "shell.more.im_threads_count")
+        public static let moreLogChannelsCount = L10nKey(rawValue: "shell.more.log_channels_count")
         public static let myProfileBioPicksClassifieds = L10nKey(rawValue: "shell.more.my_profile_bio_picks_classifieds")
-        public static let allKeys: [L10nKey] = [myProfileBioPicksClassifieds]
+        public static let allKeys: [L10nKey] = [moreConversationsCount, moreGroupThreadsCount, moreGroupsCount, moreImThreadsCount, moreLogChannelsCount, myProfileBioPicksClassifieds]
     }
 
     public enum Motion {
