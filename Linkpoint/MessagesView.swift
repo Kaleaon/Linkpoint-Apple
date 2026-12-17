@@ -114,6 +114,17 @@ struct MessagesView: View {
                 },
                 onOpenProfile: { id, name in
                     socialChatStore.openProfile(id: id, name: name)
+                },
+                switcherThreads: threads,
+                onSwitchThread: { thread in
+                    if socialChatStore.detachedImPartners.contains(thread.id) {
+                        detachedSheetTarget = ResidentProfileTarget(
+                            id: thread.id, name: thread.partnerName
+                        )
+                    } else {
+                        openPartnerId = thread.id
+                        openPartnerName = thread.partnerName
+                    }
                 }
             )
         } else {
@@ -273,6 +284,10 @@ private struct ImThreadDetailView: View {
     let onBack: () -> Void
     let onDetach: () -> Void
     let onOpenProfile: (UUID, String) -> Void
+    /// All open IM threads for the bounded switcher strip
+    /// (G-698-1); the strip hides itself for a lone thread.
+    var switcherThreads: [ImConversationSummary] = []
+    var onSwitchThread: (ImConversationSummary) -> Void = { _ in }
 
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
@@ -332,6 +347,30 @@ private struct ImThreadDetailView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
+
+            if switcherThreads.count > 1 {
+                Divider()
+
+                BoundedFlowActionRow(
+                    items: switcherThreads.map { thread in
+                        BoundedFlowActionItem(
+                            id: thread.id.uuidString,
+                            title: thread.partnerName,
+                            isSelected: thread.id == partnerId,
+                            accessibilityIdentifier:
+                                "im_thread_switcher_\(thread.id.uuidString)"
+                        )
+                    },
+                    overflowKind: .imThreads
+                ) { item in
+                    if let thread = switcherThreads.first(
+                        where: { $0.id.uuidString == item.id }
+                    ) {
+                        onSwitchThread(thread)
+                    }
+                }
+                .accessibilityIdentifier("im_thread_switcher")
+            }
 
             Divider()
 

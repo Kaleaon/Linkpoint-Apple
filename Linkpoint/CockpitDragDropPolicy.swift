@@ -1,6 +1,7 @@
 import Foundation
 
 // MARK: - Cockpit drag-and-drop + Pencil hover, iOS
+
 // (mirror cycle 702)
 //
 // Android PR #1252 (merge a4fee3c8) added cross-pane
@@ -111,9 +112,9 @@ enum CockpitDragDropPolicy {
             else { return .rejected }
             return .applyTexture
         case .wearable:
-            guard !restrictions.addOutfitBlocked,
-                !restrictions.addAttachBlocked
-            else { return .rejected }
+            if restrictions.addOutfitBlocked || restrictions.addAttachBlocked {
+                return .rejected
+            }
             return .wear
         case .landmark, .other:
             return .rejected
@@ -144,9 +145,9 @@ enum CockpitDragDropPolicy {
         if payload.assetKind == .landmark {
             return .insertLandmarkLink
         }
-        guard canTransfer, isCopyable,
-            !restrictions.shareBlocked
-        else { return .rejected }
+        guard canTransfer, isCopyable, !restrictions.shareBlocked else {
+            return .rejected
+        }
         return .confirmShare
     }
 
