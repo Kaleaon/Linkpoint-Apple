@@ -1461,4 +1461,53 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertEqual(takenIds, [localId])
         XCTAssertEqual(copiedIds, [localId])
     }
+
+    func testLinkpointBaseCapabilitiesProbeLiveNotificationProtocols() {
+        // Older linkpoint_base binary without new selectors falls back cleanly.
+        let legacyCaps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertFalse(legacyCaps.liveLoadUrl)
+        XCTAssertFalse(legacyCaps.liveScriptQuestion)
+        XCTAssertFalse(legacyCaps.revokeScriptPermissions)
+        XCTAssertFalse(legacyCaps.forceScriptControlRelease)
+        XCTAssertFalse(legacyCaps.supportsLiveNotificationProtocols)
+
+        // LoadURL alone is insufficient for full live notification protocols.
+        let loadUrlOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "loadUrlEvents" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(loadUrlOnly.liveLoadUrl)
+        XCTAssertFalse(loadUrlOnly.liveScriptQuestion)
+        XCTAssertFalse(loadUrlOnly.supportsLiveNotificationProtocols)
+
+        // Inbound ScriptQuestion without outbound ScriptAnswerYes stays disabled.
+        let inboundQuestionOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "loadUrlEvents" || $0 == "scriptQuestions" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(inboundQuestionOnly.liveLoadUrl)
+        XCTAssertFalse(inboundQuestionOnly.liveScriptQuestion)
+        XCTAssertFalse(inboundQuestionOnly.supportsLiveNotificationProtocols)
+
+        // Both LoadURL and full ScriptQuestion + ScriptAnswerYes enable live protocols.
+        let fullLiveSelectors: Set<String> = [
+            "loadUrlEvents",
+            "scriptQuestions",
+            "answerScriptQuestionTaskId:itemId:questions:",
+            "revokeScriptPermissionsTaskId:permissions:",
+            "forceScriptControlRelease",
+        ]
+        let fullCaps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { fullLiveSelectors.contains($0) },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(fullCaps.liveLoadUrl)
+        XCTAssertTrue(fullCaps.liveScriptQuestion)
+        XCTAssertTrue(fullCaps.revokeScriptPermissions)
+        XCTAssertTrue(fullCaps.forceScriptControlRelease)
+        XCTAssertTrue(fullCaps.supportsLiveNotificationProtocols)
+    }
 }
