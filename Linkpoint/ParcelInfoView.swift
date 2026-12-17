@@ -24,6 +24,7 @@ struct ParcelInfoView: View {
     @State private var draftMusicUrl = ""
     @State private var draftMediaUrl = ""
     @State private var draftFlags = 0
+    @State private var editDraft: ParcelEditDraftPolicy?
     @State private var loadedParcelLocalId: Int?
     @State private var saving = false
     @State private var statusMessage: String?
@@ -146,6 +147,47 @@ struct ParcelInfoView: View {
                         .padding(.vertical, 4)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier(ParcelAdminGatingPolicy.readOnlyBannerAccessibilityId)
+                    }
+                }
+
+                if let editDraft, editDraft.serverChangedWhileDirty {
+                    Section {
+                        Text("Parcel changed on the server while you were editing.")
+                            .linkpointFont(.footnote)
+                        Button("Keep My Edits") {
+                            var draft = editDraft
+                            draft.keepLocalEdits()
+                            self.editDraft = draft
+                        }
+                        .frame(minHeight: 44)
+                        Button("Reload Server Values") {
+                            var draft = editDraft
+                            draft.reloadServerValues()
+                            self.editDraft = draft
+                            applyEditDraftToFields()
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+
+                if let editDraft, editDraft.pendingParcelSwitch != nil {
+                    Section {
+                        Text("You have unsaved parcel edits.")
+                            .linkpointFont(.footnote)
+                        Button("Discard and Load New Parcel", role: .destructive) {
+                            var draft = editDraft
+                            draft.discardAndLoadPendingParcel()
+                            self.editDraft = draft
+                            loadedParcelLocalId = draft.localId
+                            applyEditDraftToFields()
+                        }
+                        .frame(minHeight: 44)
+                        Button("Keep Editing") {
+                            var draft = editDraft
+                            draft.keepEditingAfterParcelSwitch()
+                            self.editDraft = draft
+                        }
+                        .frame(minHeight: 44)
                     }
                 }
 
@@ -378,6 +420,24 @@ struct ParcelInfoView: View {
             .onChange(of: parcel?.localId) { _, _ in
                 syncDraftFromParcel(force: true)
             }
+            .onChange(of: draftName) { _, value in
+                editDraft?.setName(value)
+            }
+            .onChange(of: draftDescription) { _, value in
+                editDraft?.setDescription(value)
+            }
+            .onChange(of: draftMusicUrl) { _, value in
+                editDraft?.setMusicUrl(value)
+            }
+            .onChange(of: draftMediaUrl) { _, value in
+                editDraft?.setMediaUrl(value)
+            }
+            .onChange(of: draftFlags) { _, value in
+                editDraft?.setFlags(Int64(value))
+            }
+            .interactiveDismissDisabled(
+                editDraft?.interactiveDismissDisabled ?? false
+            )
             .sheet(isPresented: $showingAccessSheet) {
                 ParcelAccessListSheetView(
                     canManageAllowed: capabilities.updateParcelAccessList && canPerform(.manageAllowed),
@@ -661,15 +721,51 @@ struct ParcelInfoView: View {
         )
     }
 
+    private func draftSnapshot(
+        for parcel: ParcelSnapshot
+    ) -> ParcelDraftSnapshot {
+        ParcelDraftSnapshot(
+            localId: parcel.localId,
+            name: parcel.name,
+            description: parcel.descriptionText,
+            musicUrl: parcel.musicUrl ?? "",
+            mediaUrl: parcel.mediaUrl ?? "",
+            parcelFlags: Int64(parcel.flags ?? 0),
+            landingTypeCode: 0,
+            userLocation: ParcelDraftVec(x: 0, y: 0, z: 0),
+            userLookAt: ParcelDraftVec(x: 0, y: 0, z: 0),
+            otherCleanTime: 0,
+            passPrice: 0,
+            passHours: 0
+        )
+    }
+
+    private func applyEditDraftToFields() {
+        guard let editDraft else { return }
+        draftName = editDraft.name
+        draftDescription = editDraft.description
+        draftMusicUrl = editDraft.musicUrl
+        draftMediaUrl = editDraft.mediaUrl
+        draftFlags = Int(editDraft.flags)
+    }
+
     private func syncDraftFromParcel(force: Bool) {
         guard let parcel else { return }
         if !force && loadedParcelLocalId == parcel.localId { return }
+        let snapshot = draftSnapshot(for: parcel)
+        if var draft = editDraft {
+            draft.reconcile(snapshot)
+            editDraft = draft
+            if draft.pendingParcelSwitch != nil {
+                return
+            }
+            loadedParcelLocalId = draft.localId
+            applyEditDraftToFields()
+            return
+        }
         loadedParcelLocalId = parcel.localId
-        draftName = parcel.name
-        draftDescription = parcel.descriptionText
-        draftMusicUrl = parcel.musicUrl ?? ""
-        draftMediaUrl = parcel.mediaUrl ?? ""
-        draftFlags = parcel.flags ?? 0
+        editDraft = ParcelEditDraftPolicy(parcel: snapshot)
+        applyEditDraftToFields()
     }
 
     private func saveParcelSettings() {
