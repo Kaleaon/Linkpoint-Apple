@@ -48,6 +48,7 @@ final class SessionBridge {
     let renderingSettingsStore: RenderingSettingsStore
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
+    let mcpBridgeCoordinator = McpBridgeCoordinator()
 
     /// App Store update controller (mirror cycle 76).
     var updates: AppUpdateController { lifecycleStore.updates }
@@ -841,6 +842,7 @@ final class SessionBridge {
             ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
 
         wireStoreCallbacks()
+        wireMcpBridgeHostActions()
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in
@@ -5464,6 +5466,59 @@ final class SessionBridge {
 
     // MARK: - ScenePhase Foreground Resync & Background Grace Recovery
 
+    private func wireMcpBridgeHostActions() {
+        mcpBridgeCoordinator.updateHostActions(
+            McpHostActions(
+                snapshotProvider: { [weak self] in
+                    guard let self else { return McpHostSnapshot() }
+                    let isConnected: Bool
+                    let regionName: String
+                    let avatarName: String
+                    if case .connected(let connectedSession) = self.lifecycleStore.state {
+                        isConnected = true
+                        regionName = connectedSession.regionName ?? "—"
+                        avatarName = connectedSession.displayName
+                    } else {
+                        isConnected = false
+                        regionName = "—"
+                        avatarName = self.lifecycleStore.signedInDisplayName ?? "—"
+                    }
+                    let rlva = self.commerceInventoryStore.rlvaRestrictions
+                    return McpHostSnapshot(
+                        sessionInitialised: true,
+                        isConnected: isConnected,
+                        regionName: regionName,
+                        avatarName: avatarName,
+                        renderBackend: self.renderingSettingsStore.renderBackend.rawValue,
+                        recentTeleportCount: self.teleportStore.teleportSession == nil ? 0 : 1,
+                        networkOnline: self.lifecycleStore.networkInterfaceTracker.monitor.isOnline,
+                        rlvaCanFly: !rlva.enabled || !rlva.isRestricted("fly"),
+                        rlvaCanTeleportLocation: !rlva.enabled || !rlva.isRestricted("tploc"),
+                        rlvaCanTeleportLandmark: !rlva.enabled || !rlva.isRestricted("tplm"),
+                        rlvaCanSendIm: !rlva.enabled || rlva.canSendIm(),
+                        worldBuildFfiAvailable: false
+                    )
+                },
+                onStopMovement: { [weak self] in
+                    self?.renderingSettingsStore.worldInputController.clearHeld()
+                    self?.renderingSettingsStore.worldInputController.setTouchJoystick(.neutral)
+                },
+                onNavigate: { [weak self] decision in
+                    if decision.zenMode != nil {
+                        self?.renderingSettingsStore.worldInputController.onAction?(.toggleHud)
+                    }
+                },
+                onTeleportHome: { [weak self] in
+                    guard let self else { return false }
+                    return self.teleportStore.teleportHome()
+                },
+                onLogout: { [weak self] in
+                    self?.logout()
+                }
+            )
+        )
+    }
+
     private func handleScenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
@@ -5519,7 +5574,9 @@ final class SessionBridge {
                 .background,
                 allowBackgroundGraceTask: !hasActiveVoiceCall
             )
+            mcpBridgeCoordinator.handleScenePhaseChanged(.background)
         case .active:
+            mcpBridgeCoordinator.handleScenePhaseChanged(.active)
             isSceneInBackground = false
             currentScenePhase = .active
             localRegionRuntime.handleScenePhaseChanged(

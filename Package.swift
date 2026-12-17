@@ -137,6 +137,7 @@ let package = Package(
                 "MacroConsoleView.swift",
                 "MacroPreferences.swift",
                 "MapRadarLogoAccessibility.swift",
+                "McpControlCenterView.swift",
                 "MessagesView.swift",
                 "MetalWorldRenderer.swift",
                 "MinimapView.swift",

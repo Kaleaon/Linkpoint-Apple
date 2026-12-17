@@ -438,6 +438,7 @@ final class WorldViewportHostController {
         cockpit.poserAvailable = true
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
+        cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
@@ -689,6 +690,7 @@ struct WorldViewportHostView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -715,6 +717,7 @@ struct WorldViewportHostView: View {
     @State private var showingPoserSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
+    @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     @State private var worldControlsOverlayDismissed = false
@@ -1023,6 +1026,15 @@ struct WorldViewportHostView: View {
             .sheet(isPresented: $showingPoserSheet) {
                 DockedPoserPanelHost(onClose: { showingPoserSheet = false })
                     .linkpointScreenSurface()
+            }
+            .sheet(isPresented: $showingMcpControlCenterSheet) {
+                McpControlCenterView()
+            }
+            .onChange(of: mcpCoordinator?.isRunningOrStarting ?? false) { _, running in
+                controller.cockpit.mcpRunning = running
+            }
+            .onChange(of: mcpCoordinator?.killSwitchEngaged ?? false) { _, engaged in
+                controller.cockpit.mcpKillSwitchEngaged = engaged
             }
             .sheet(isPresented: $showingOutfitLookbookSheet) {
                 #if canImport(UIKit)
@@ -1977,6 +1989,14 @@ struct WorldViewportHostView: View {
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
             showingAvatarHealthSheet = true
+        case .presentMcpControlCenter:
+            showingMcpControlCenterSheet = true
+        case .triggerMcpKillSwitch:
+            if mcpCoordinator?.killSwitchEngaged == true {
+                showingMcpControlCenterSheet = true
+            } else {
+                mcpCoordinator?.engageKillSwitch()
+            }
         case .suspended, .unavailable:
             break
         }
