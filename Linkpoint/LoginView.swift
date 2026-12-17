@@ -504,6 +504,11 @@ struct LoginView: View {
             .onChange(of: lifecycleStore.pendingLoginDestination, initial: true) { _, dest in
                 if let dest { applyPendingLoginDestination(dest) }
             }
+            .onChange(of: lifecycleStore.pendingAccountCreationRequest, initial: true) { _, requested in
+                if requested, lifecycleStore.consumeAccountCreationRequest() {
+                    joinSheetOpen = true
+                }
+            }
             // TPV compliance (mirror cycle 110): switching grids
             // reloads THAT grid's stored ToS acceptance — accepting
             // on one grid never accepts on another. Keyed on
