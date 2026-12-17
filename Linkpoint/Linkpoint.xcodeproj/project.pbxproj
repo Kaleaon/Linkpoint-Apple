@@ -906,6 +906,8 @@
 		A1B2C3D4E5F6F926 /* BiometricUnlockFeedbackPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */; };
 		D35000000000000000000001 /* DesktopShellControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000002 /* DesktopShellControls.swift */; };
 		D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000004 /* DesktopShellControlsTests.swift */; };
+		A1B2C3D4E5F6FA10 /* LoginDestinationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA11 /* LoginDestinationStore.swift */; };
+		A1B2C3D4E5F6FA12 /* LoginDestinationStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA13 /* LoginDestinationStoreTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1839,6 +1841,8 @@
 		A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricUnlockFeedbackPolicyTests.swift; sourceTree = "<group>"; };
 		D35000000000000000000002 /* DesktopShellControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopShellControls.swift; sourceTree = "<group>"; };
 		D35000000000000000000004 /* DesktopShellControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopShellControlsTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FA11 /* LoginDestinationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStore.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FA13 /* LoginDestinationStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStoreTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2433,6 +2437,7 @@
 				A1B2C3D4E5F6F915 /* RoutinesAndRulesView.swift */,
 				A1B2C3D4E5F6F925 /* BiometricUnlockFeedbackPolicy.swift */,
 				D35000000000000000000002 /* DesktopShellControls.swift */,
+				A1B2C3D4E5F6FA11 /* LoginDestinationStore.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -2788,6 +2793,7 @@
 				C603603603603461 /* SourceScrapingRatchetPolicy.swift */,
 				A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */,
 				D35000000000000000000004 /* DesktopShellControlsTests.swift */,
+				A1B2C3D4E5F6FA13 /* LoginDestinationStoreTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3445,6 +3451,7 @@
 				A1B2C3D4E5F6F914 /* RoutinesAndRulesView.swift in Sources */,
 				A1B2C3D4E5F6F924 /* BiometricUnlockFeedbackPolicy.swift in Sources */,
 				D35000000000000000000001 /* DesktopShellControls.swift in Sources */,
+				A1B2C3D4E5F6FA10 /* LoginDestinationStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3791,6 +3798,7 @@
 				C603603603603460 /* SourceScrapingRatchetPolicy.swift in Sources */,
 				A1B2C3D4E5F6F926 /* BiometricUnlockFeedbackPolicyTests.swift in Sources */,
 				D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */,
+				A1B2C3D4E5F6FA12 /* LoginDestinationStoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

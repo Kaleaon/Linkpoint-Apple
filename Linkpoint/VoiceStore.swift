@@ -94,6 +94,10 @@ final class VoiceStore {
     private(set) var recordingConsent: Bool = RecordingConsent.defaultConsent
     private(set) var nearbyRecordingConsent: [NearbyAvatarConsent] = []
     private(set) var recordingConsentPush: RecordingConsentPushResult = .noSession
+    private(set) var showLoginDestinationsAtLogin: Bool = LoginDestinationPrivacyPreferences.default.showDestinationsAtLogin
+    private(set) var hasLoginDestinationHistory: Bool = false
+    private(set) var loginDestinationsClearedNotice: String?
+    @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
 
     /// Single polarity mapping for the Privacy sheet toggle: ON <=> consent false.
     var recordingConsentOptOut: Bool {
@@ -157,6 +161,7 @@ final class VoiceStore {
         loadVoiceProcessingSettings()
         recordingConsentAccount = (gridKey: gridKey, name: name)
         loadRecordingConsent()
+        loadLoginDestinationPrivacy()
     }
 
     // MARK: - Reactive Flow Intake (StateFlow + replay=0 SharedFlow)
@@ -684,6 +689,46 @@ final class VoiceStore {
         nearbyRecordingConsent = recordingConsentGateway.nearbyRecordingConsent(hasSession: hasActiveSession)
     }
 
+    // MARK: - Login Destination Privacy
+
+    func loadLoginDestinationPrivacy() {
+        guard let account = recordingConsentAccount else {
+            showLoginDestinationsAtLogin = LoginDestinationPrivacyPreferences.default.showDestinationsAtLogin
+            hasLoginDestinationHistory = false
+            return
+        }
+        let snapshot = LoginDestinationStore.menuSnapshot(
+            gridKey: account.gridKey,
+            name: account.name,
+            defaults: loginDestinationDefaults
+        )
+        showLoginDestinationsAtLogin = snapshot.showPersonalDestinations
+        hasLoginDestinationHistory = snapshot.hasStoredPersonalHistory
+    }
+
+    func setShowLoginDestinationsAtLogin(_ enabled: Bool) {
+        showLoginDestinationsAtLogin = enabled
+        if let account = recordingConsentAccount {
+            LoginDestinationStore.setShowDestinationsAtLogin(
+                enabled,
+                gridKey: account.gridKey,
+                name: account.name,
+                defaults: loginDestinationDefaults
+            )
+        }
+    }
+
+    func clearLoginDestinationHistory() {
+        guard let account = recordingConsentAccount else { return }
+        LoginDestinationStore.clear(
+            gridKey: account.gridKey,
+            name: account.name,
+            defaults: loginDestinationDefaults
+        )
+        hasLoginDestinationHistory = false
+        loginDestinationsClearedNotice = "Cleared saved favorites and recent regions for this account."
+    }
+
     // MARK: - Incoming Voice Call Lifecycle (Wave 2)
 
     func applySupportsIncomingVoiceCallSignaling(_ supported: Bool) {
@@ -841,6 +886,9 @@ final class VoiceStore {
         recordingConsent = RecordingConsent.defaultConsent
         nearbyRecordingConsent = []
         recordingConsentPush = .noSession
+        showLoginDestinationsAtLogin = LoginDestinationPrivacyPreferences.default.showDestinationsAtLogin
+        hasLoginDestinationHistory = false
+        loginDestinationsClearedNotice = nil
         parcelAudioState = .idle
     }
 }
