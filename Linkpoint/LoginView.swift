@@ -515,11 +515,25 @@ struct LoginView: View {
         }
     }
 
-    private func deleteSelectedCustomGrid() {
+    private func requestDeleteSelectedCustomGrid() {
         let deletedKey = grid.key
+        let gridName = grid.label
+        guard CustomGridRecord.isCustomGridKey(deletedKey) else { return }
+        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+            .deleteCustomGrid,
+            name: gridName,
+            cancelLabel: L10n.Common.cancel.localized(in: locale)
+        ) {
+            deleteCustomGrid(key: deletedKey)
+        }
+    }
+
+    private func deleteCustomGrid(key deletedKey: String) {
         guard CustomGridRecord.isCustomGridKey(deletedKey) else { return }
         customGrids = CustomGridStore.remove(key: deletedKey)
-        selectGrid(SessionBridge.builtInGrids[0])
+        if grid.key == deletedKey {
+            selectGrid(SessionBridge.builtInGrids[0])
+        }
     }
 
     private func confirmInsecureHTTPLogin() {
@@ -921,7 +935,7 @@ struct LoginView: View {
                         Spacer()
 
                         Button(role: .destructive) {
-                            deleteSelectedCustomGrid()
+                            requestDeleteSelectedCustomGrid()
                         } label: {
                             Text(L10n.Login.deleteCustomGrid.key)
                                 .linkpointFont(13)
@@ -1600,7 +1614,7 @@ struct LoginView: View {
                     }
 
                     Button(role: .destructive) {
-                        clearSavedPasswordForCurrentAccount()
+                        requestClearSavedPasswordForCurrentAccount()
                     } label: {
                         Text(L10n.Shell.Login.clearSavedPassword.key)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
@@ -1996,8 +2010,22 @@ struct LoginView: View {
         )
     }
 
-    private func clearSavedPasswordForCurrentAccount() {
-        _ = lifecycleStore.clearSavedPassword(gridKey: grid.key, avatarName: name)
+    private func requestClearSavedPasswordForCurrentAccount() {
+        let targetGridKey = grid.key
+        let targetGridLabel = grid.label
+        let targetName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+            .clearSavedPasswords,
+            name: targetName,
+            secondary: targetGridLabel,
+            cancelLabel: L10n.Common.cancel.localized(in: locale)
+        ) {
+            clearSavedPassword(gridKey: targetGridKey, avatarName: targetName)
+        }
+    }
+
+    private func clearSavedPassword(gridKey: String, avatarName: String) {
+        _ = lifecycleStore.clearSavedPassword(gridKey: gridKey, avatarName: avatarName)
         hasSavedPassword = false
         savePassword = false
         unlockedAccountKey = nil

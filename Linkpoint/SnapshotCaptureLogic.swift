@@ -6,9 +6,6 @@
 // directly via `swift test` and `xcodebuild test`.
 
 import Foundation
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 // MARK: - Upload Quote & Status Models
 
@@ -295,8 +292,15 @@ enum SnapshotCaptureLogic {
 /// Pure-Swift LLSD XML serializer & parser for Second Life's two-step
 /// `NewFileAgentInventory` snapshot upload protocol.
 enum SnapshotLlsdCodec {
-    static let llsdXmlContentType = "application/llsd+xml"
-    static let octetStreamContentType = "application/octet-stream"
+    static let llsdXmlContentType = LlsdXmlCodec.llsdXmlContentType
+    static let octetStreamContentType = LlsdXmlCodec.octetStreamContentType
+
+    private static let mapParseOptions = LlsdXmlCodec.MapParseOptions(
+        trimValues: false,
+        storeEmptyStringForUndef: true,
+        preserveNonEmptyOnDuplicateKey: false,
+        includeBinaryScalarTag: false
+    )
 
     static func encodeQuoteRequest(
         folderId: UUID,
@@ -325,32 +329,24 @@ enum SnapshotLlsdCodec {
         everyoneMask: Int = 0,
         groupMask: Int = 0
     ) -> Data {
-        let escapedName = xmlEscape(name)
-        let escapedDescription = xmlEscape(description)
-        let escapedAssetType = xmlEscape(assetType)
-        let escapedInventoryType = xmlEscape(inventoryType)
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <llsd><map>\
-        <key>asset_type</key><string>\(escapedAssetType)</string>\
-        <key>description</key><string>\(escapedDescription)</string>\
-        <key>everyone_mask</key><integer>\(everyoneMask)</integer>\
-        <key>expected_upload_cost</key><integer>\(expectedUploadCost)</integer>\
-        <key>folder_id</key><uuid>\(folderId.uuidString.lowercased())</uuid>\
-        <key>group_mask</key><integer>\(groupMask)</integer>\
-        <key>inventory_type</key><string>\(escapedInventoryType)</string>\
-        <key>name</key><string>\(escapedName)</string>\
-        <key>next_owner_mask</key><integer>\(nextOwnerMask)</integer>\
-        </map></llsd>
-        """
-        return Data(xml.utf8)
+        LlsdXmlCodec.encodeNewFileAgentInventoryQuote(
+            folderId: folderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: nextOwnerMask,
+            everyoneMask: everyoneMask,
+            groupMask: groupMask
+        )
     }
 
     static func parseQuoteResponse(
         _ data: Data,
         allowInsecureLocalHttp: Bool = false
     ) -> Result<SnapshotQuoteServerResponse, SnapshotUploadError> {
-        guard let map = parseTopLevelLlsdMap(data) else {
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
             return .failure(.malformedResponse("Unable to parse LLSD quote map."))
         }
         let state = (map["state"] ?? "").lowercased()
@@ -367,14 +363,14 @@ enum SnapshotLlsdCodec {
               isAllowedUploadURL(uploaderURL, allowInsecureLocalHttp: allowInsecureLocalHttp) else {
             return .failure(.invalidUploaderURL)
         }
-        let price = parseIntValue(map["upload_price"]) ?? 0
+        let price = LlsdXmlCodec.parseIntValue(map["upload_price"]) ?? 0
         return .success(SnapshotQuoteServerResponse(uploaderURL: uploaderURL, uploadPrice: max(price, 0)))
     }
 
     static func parseConfirmResponse(
         _ data: Data
     ) -> Result<SnapshotConfirmServerResponse, SnapshotUploadError> {
-        guard let map = parseTopLevelLlsdMap(data) else {
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
             return .failure(.malformedResponse("Unable to parse LLSD upload confirmation map."))
         }
         let state = (map["state"] ?? "").lowercased()
@@ -394,19 +390,7 @@ enum SnapshotLlsdCodec {
     }
 
     static func xmlEscape(_ text: String) -> String {
-        var out = ""
-        out.reserveCapacity(text.count)
-        for ch in text {
-            switch ch {
-            case "&": out.append("&amp;")
-            case "<": out.append("&lt;")
-            case ">": out.append("&gt;")
-            case "\"": out.append("&quot;")
-            case "'": out.append("&apos;")
-            default: out.append(ch)
-            }
-        }
-        return out
+        LlsdXmlCodec.xmlEscape(text)
     }
 
     static func isAllowedUploadURL(_ url: URL, allowInsecureLocalHttp: Bool) -> Bool {
@@ -416,101 +400,6 @@ enum SnapshotLlsdCodec {
         if scheme == "https" { return true }
         if scheme == "http" && allowInsecureLocalHttp { return true }
         return false
-    }
-
-    private static func parseIntValue(_ raw: String?) -> Int? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
-        if let i = Int(raw) { return i }
-        if let d = Double(raw), d.isFinite { return Int(d.rounded()) }
-        return nil
-    }
-
-    /// Parses the top-level `<llsd><map>...</map></llsd>` into a flat `[key: value]`
-    /// dictionary without relying on external XML libraries.
-    private static func parseTopLevelLlsdMap(_ data: Data) -> [String: String]? {
-        let delegate = LlsdMapParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        return delegate.entries
-    }
-
-    private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
-        private static let scalarTags: Set<String> = [
-            "string", "integer", "real", "uuid", "uri", "boolean", "date",
-        ]
-
-        var foundRootMap = false
-        var entries: [String: String] = [:]
-
-        private var mapDepth = 0
-        private var currentKey: String?
-        private var capturingKey = false
-        private var capturingValue = false
-        private var buffer = ""
-
-        func parser(
-            _ parser: XMLParser,
-            didStartElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?,
-            attributes attributeDict: [String: String] = [:]
-        ) {
-            let tag = elementName.lowercased()
-            if tag == "map" {
-                mapDepth += 1
-                if mapDepth == 1 {
-                    foundRootMap = true
-                }
-                return
-            }
-            guard mapDepth == 1 else { return }
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), currentKey != nil {
-                capturingValue = true
-                buffer = ""
-            } else if tag == "undef", let key = currentKey {
-                entries[key] = ""
-                currentKey = nil
-            }
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            if capturingKey || capturingValue {
-                buffer.append(string)
-            }
-        }
-
-        func parser(
-            _ parser: XMLParser,
-            didEndElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?
-        ) {
-            let tag = elementName.lowercased()
-            if tag == "map" {
-                mapDepth = max(0, mapDepth - 1)
-                return
-            }
-            guard mapDepth == 1 else { return }
-            if tag == "key", capturingKey {
-                currentKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), capturingValue {
-                if let key = currentKey {
-                    entries[key] = buffer
-                    currentKey = nil
-                }
-                capturingValue = false
-                buffer = ""
-            }
-        }
     }
 }
 

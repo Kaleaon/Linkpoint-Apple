@@ -437,4 +437,76 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertNil(store.notificationPresentation.activeModalAlert)
         XCTAssertTrue(store.notifications.isEmpty)
     }
+
+    func testSocialChatStoreRecordWebLinkRoutesThroughCoordinatorAndDrawerOpenBypassesDnd() {
+        let socialChatStore = SocialChatStore()
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { socialChatStore.notificationDoNotDisturb }
+        )
+        socialChatStore.onLiveWebLinkNotification = { record in
+            coordinator.onLiveNotification(record)
+        }
+
+        // Live web link with DND off presents via NotificationPresentationCoordinator.
+        socialChatStore.recordWebLink(
+            objectName: "Info Kiosk",
+            objectId: UUID().uuidString,
+            message: "Read the guide",
+            url: "https://secondlife.com/guide"
+        )
+        let firstRecord = socialChatStore.notifications.first
+        XCTAssertNotNil(firstRecord)
+        XCTAssertEqual(coordinator.pendingWebLinkModal?.id, firstRecord?.id)
+        coordinator.dismissWebLinkCaution(markRead: true)
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+
+        // Live web link with DND on is recorded in drawer history without popping up.
+        socialChatStore.setNotificationDoNotDisturb(true)
+        socialChatStore.recordWebLink(
+            objectName: "Quiet Kiosk",
+            objectId: UUID().uuidString,
+            message: "Check later",
+            url: "https://wiki.secondlife.com"
+        )
+        let dndRecord = socialChatStore.notifications.first
+        XCTAssertNotNil(dndRecord)
+        XCTAssertNil(coordinator.pendingWebLinkModal)
+
+        // Explicit drawer Open Link tap opens LoadUrlCautionModalView even during DND.
+        if let dndRecord {
+            coordinator.openWebLinkCaution(dndRecord)
+        }
+        XCTAssertEqual(coordinator.pendingWebLinkModal?.id, dndRecord?.id)
+    }
+
+    func testDrawerDialogAndUnifiedLoadUrlCautionStructuralGuardrails() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let notifViews = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/NotificationCenterViews.swift"),
+            encoding: .utf8
+        )
+        let appSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LinkpointApp.swift"),
+            encoding: .utf8
+        )
+        let storeSource = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/SocialChatStore.swift"),
+            encoding: .utf8
+        )
+        let dialogView = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/ScriptDialogView.swift"),
+            encoding: .utf8
+        )
+
+        XCTAssertFalse(notifViews.contains("struct LoadUrlModalView"))
+        XCTAssertFalse(appSource.contains("LoadUrlModalView"))
+        XCTAssertFalse(storeSource.contains("pendingWebLinkModal"))
+        XCTAssertFalse(appSource.contains("pendingWebLinkModal"))
+        XCTAssertTrue(notifViews.contains("lifecycleStore.notificationPresentation.openWebLinkCaution(item)"))
+        XCTAssertTrue(notifViews.contains("modalCoordinator.transition(to: .scriptDialog(id: dialog.id))"))
+        XCTAssertTrue(dialogView.contains("var targetDialogId: String?"))
+        XCTAssertTrue(appSource.contains("ScriptDialogView(targetDialogId: dialogId)"))
+    }
 }
