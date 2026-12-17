@@ -4,6 +4,7 @@
 # `python3 scripts/check-pbxproj-manifest.py`, `swift build`, and `swift test`)
 # matching .github/workflows/appetize.yml.
 set -eu
+# shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail
 fi

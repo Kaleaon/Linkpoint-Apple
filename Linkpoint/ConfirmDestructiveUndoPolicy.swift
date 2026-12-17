@@ -94,6 +94,8 @@ enum ConfirmDestructiveAction: String, CaseIterable, Equatable {
     case deleteWorldObject
     case returnParcelOthers
     case returnParcelGroup
+    case deedParcelToGroup
+    case abandonParcel
     case switchCacheRootWipe
     case clearCurrentGridCache
     case clearAllGridCaches
@@ -181,6 +183,21 @@ enum ConfirmDestructiveUndoPolicy {
                 message: "Returns all group-owned or group-set objects on this parcel back to their owners' inventories. This cannot be undone.",
                 confirmLabel: "Return",
                 confirmAccessibilityId: "parcel_confirm_return_group"
+            )
+        case .deedParcelToGroup:
+            let groupSuffix = secondary.isEmpty ? "the selected group" : "\"\(secondary)\""
+            return ConfirmDestructiveSpec(
+                title: "Deed Land to Group?",
+                message: "Transfers ownership of \"\(name)\" to \(groupSuffix). This action is irreversible and runs on the simulator.",
+                confirmLabel: "Deed to Group",
+                confirmAccessibilityId: "parcel_confirm_deed_group"
+            )
+        case .abandonParcel:
+            return ConfirmDestructiveSpec(
+                title: "Abandon Land?",
+                message: "Releases ownership of \"\(name)\" back to the estate owner or Governor Linden without refund. This cannot be undone.",
+                confirmLabel: "Abandon Land",
+                confirmAccessibilityId: "parcel_confirm_abandon"
             )
         case .switchCacheRootWipe:
             return ConfirmDestructiveSpec(

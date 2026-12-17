@@ -13,7 +13,7 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
     typealias P = ConfirmDestructiveUndoPolicy
 
     func testCatalogCoversAllAndroidConfirmActions() {
-        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 19)
+        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 21)
         XCTAssertEqual(UndoableResetAction.allCases.count, 6)
         for action in ConfirmDestructiveAction.allCases {
             let spec = P.spec(for: action, name: "X", secondary: "grid", count: 2)
@@ -62,6 +62,18 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
             P.spec(for: .rotateMcpToken).confirmAccessibilityId,
             "mcp_rotate_token_confirm"
         )
+        let deed = P.spec(
+            for: .deedParcelToGroup, name: "Sunset Meadow", secondary: "Builders Guild"
+        )
+        XCTAssertEqual(deed.title, "Deed Land to Group?")
+        XCTAssertTrue(deed.message.contains("Sunset Meadow"))
+        XCTAssertTrue(deed.message.contains("Builders Guild"))
+        XCTAssertEqual(deed.confirmAccessibilityId, "parcel_confirm_deed_group")
+        let abandon = P.spec(for: .abandonParcel, name: "Sunset Meadow")
+        XCTAssertEqual(abandon.title, "Abandon Land?")
+        XCTAssertTrue(abandon.message.contains("Sunset Meadow"))
+        XCTAssertEqual(abandon.confirmAccessibilityId, "parcel_confirm_abandon")
+
         let customGrid = P.spec(for: .deleteCustomGrid, name: "OSGrid")
         XCTAssertEqual(customGrid.title, "Delete Custom Grid?")
         XCTAssertTrue(customGrid.message.contains("\"OSGrid\""))

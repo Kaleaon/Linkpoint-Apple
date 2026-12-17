@@ -37,28 +37,6 @@ enum LinkpointXrSpace {
     static let immersiveSpaceId = "LinkpointImmersiveWorld"
 }
 
-/// Routes macOS menu bar commands to the active session shell
-/// (`SessionShellHost` or `DockedSessionHost`).
-@MainActor
-@Observable
-final class ShellCommandRouter {
-    enum Command: Equatable {
-        case openSettings
-        case openLocalChat
-        case openInventory
-        case openWorldMap
-        case toggleHud
-    }
-
-    private(set) var lastCommand: Command?
-    private(set) var sequence: Int = 0
-
-    func send(_ command: Command) {
-        lastCommand = command
-        sequence &+= 1
-    }
-}
-
 /// Bridges Apple system visual accessibility environment settings
 /// (`colorSchemeContrast`, `accessibilityDifferentiateWithoutColor`,
 /// `accessibilityReduceTransparency`) with per-account
@@ -129,29 +107,76 @@ struct LinkpointApp: App {
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    @ViewBuilder
+    private func sharedSceneContent<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        LinkpointAccessibilityEnvironmentBridge(
+            renderingSettingsStore: bridge.renderingSettingsStore
+        ) {
+            content()
+                .environment(bridge.lifecycleStore)
+                .environment(bridge.teleportStore)
+                .environment(bridge.voiceStore)
+                .environment(bridge.socialChatStore)
+                .environment(bridge.cameraDirectorStore)
+                .environment(bridge.commerceInventoryStore)
+                .environment(bridge.renderingSettingsStore)
+                .environment(bridge.eventReminderStore)
+                .environment(bridge.eventReminderNotificationCoordinator)
+                .environment(navigationCoordinator)
+                .environment(shellCommandRouter)
+                .environment(bridge.parcelAudioPlayer)
+                .environment(bridge.networkDataSaverMonitor)
+                .environment(bridge.launchModals)
+                .environment(clientAoStore)
+                .environment(clientAoAdapter)
+                .environment(automationCoordinator)
+                // U-63 live switch (D-LANG-4): the root injects
+                // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
+                // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
+                // so SwiftUI controls using `LocalizedStringKey`
+                // (`L10n.*.key`), computed strings using
+                // `LocalizedStrings.resolve(_:locale:)`, and RTL
+                // locales (Arabic) re-render live with no app restart.
+                // Bare `String(localized:)` does NOT follow
+                // `.environment(\.locale)`.
+                .environment(\.locale, bridge.renderingSettingsStore.appLocale)
+                .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
+                // CRT host pref (mirror cycle 353, Root.kt:76,81):
+                // the shared pref feeds the environment value.
+                .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
+                // Accessibility text scale (U-74, mirror cycle
+                // 43): the saved shell multiplier, published
+                // for scaled surfaces to read. System (1.0)
+                // leaves Dynamic Type alone; Large / Extra
+                // Large scale on top of it. `.linkpointFont(.body)`
+                // sits inside the environment provider so it
+                // reads the live multiplier and cascades scaled
+                // body text to unstyled Text, Toggle, Picker,
+                // Button, and LabeledContent controls.
+                .linkpointFont(.body)
+                .environment(\.linkpointTextScale, bridge.renderingSettingsStore.accessibilitySettings.textScale.multiplier)
+                .tint(bridge.renderingSettingsStore.appearanceTheme.scheme.primary.color)
+                // System chrome polarity (status bar, sheets, alerts,
+                // navigation toolbars): follows resolved `effectiveLight`
+                // so void-background layout packs override light palettes
+                // to dark chrome.
+                .preferredColorScheme(bridge.renderingSettingsStore.appearanceTheme.extra.isLight ? .light : .dark)
+                // Accessibility reduce motion (U-74): the saved
+                // in-app reduce-motion toggle, published for UI
+                // transition gates to combine with the iOS
+                // system setting.
+                .environment(\.linkpointReduceMotion, bridge.renderingSettingsStore.accessibilitySettings.reduceMotion)
+                // Preference-gated haptics: flows the persisted
+                // Graphics & Quality haptic toggle to all SwiftUI
+                // controls and presented sheets.
+                .environment(\.hapticsEnabled, bridge.renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled)
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
-            LinkpointAccessibilityEnvironmentBridge(
-                renderingSettingsStore: bridge.renderingSettingsStore
-            ) {
+            sharedSceneContent {
                 ContentView()
-                    .environment(bridge.lifecycleStore)
-                    .environment(bridge.teleportStore)
-                    .environment(bridge.voiceStore)
-                    .environment(bridge.socialChatStore)
-                    .environment(bridge.cameraDirectorStore)
-                    .environment(bridge.commerceInventoryStore)
-                    .environment(bridge.renderingSettingsStore)
-                    .environment(bridge.eventReminderStore)
-                    .environment(bridge.eventReminderNotificationCoordinator)
-                    .environment(navigationCoordinator)
-                    .environment(shellCommandRouter)
-                    .environment(bridge.parcelAudioPlayer)
-                    .environment(bridge.networkDataSaverMonitor)
-                    .environment(bridge.launchModals)
-                    .environment(clientAoStore)
-                    .environment(clientAoAdapter)
-                    .environment(automationCoordinator)
                     .overlay(alignment: .bottom) {
                         if let banner = automationCoordinator.bannerState {
                             AutomationStatusBannerView(
@@ -165,6 +190,9 @@ struct LinkpointApp: App {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
+                #if os(macOS)
+                    .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))
+                #endif
                     .onAppear {
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
@@ -182,6 +210,9 @@ struct LinkpointApp: App {
                             guard let navigationCoordinator else { return false }
                             navigationCoordinator.teleportHome()
                             return true
+                        }
+                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator] line, range in
+                            navigationCoordinator?.handleChatLine(line, range: range)
                         }
                         configureAutomationWiring()
                         automationCoordinator.updateAppForeground(scenePhase != .background)
@@ -230,6 +261,7 @@ struct LinkpointApp: App {
                                 parcelLocalId: nil,
                                 parcelName: nil
                             )
+                            shellCommandRouter.selectBuildStudioTarget(nil)
                             navigationCoordinator.resetForDisconnect()
                         }
                     }
@@ -245,104 +277,17 @@ struct LinkpointApp: App {
                     .onChange(of: bridge.teleportStore.currentParcel?.name) { _, _ in
                         syncAutomationLocation()
                     }
-                    // U-63 live switch (D-LANG-4): the root injects
-                    // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
-                    // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
-                    // so SwiftUI controls using `LocalizedStringKey`
-                    // (`L10n.*.key`), computed strings using
-                    // `LocalizedStrings.resolve(_:locale:)`, and RTL
-                    // locales (Arabic) re-render live with no app restart.
-                    // Bare `String(localized:)` does NOT follow
-                    // `.environment(\.locale)`.
-                    .environment(\.locale, bridge.renderingSettingsStore.appLocale)
-                    .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
-                    // CRT host pref (mirror cycle 353, Root.kt:76,81):
-                    // the shared pref feeds the environment value.
-                    .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
-                    // Accessibility text scale (U-74, mirror cycle
-                    // 43): the saved shell multiplier, published
-                    // for scaled surfaces to read. System (1.0)
-                    // leaves Dynamic Type alone; Large / Extra
-                    // Large scale on top of it. `.linkpointFont(.body)`
-                    // sits inside the environment provider so it
-                    // reads the live multiplier and cascades scaled
-                    // body text to unstyled Text, Toggle, Picker,
-                    // Button, and LabeledContent controls.
-                    .linkpointFont(.body)
-                    .environment(\.linkpointTextScale, bridge.renderingSettingsStore.accessibilitySettings.textScale.multiplier)
-                    .tint(bridge.renderingSettingsStore.appearanceTheme.scheme.primary.color)
-                    // System chrome polarity (status bar, sheets, alerts,
-                    // navigation toolbars): follows resolved `effectiveLight`
-                    // so void-background layout packs override light palettes
-                    // to dark chrome.
-                    .preferredColorScheme(bridge.renderingSettingsStore.appearanceTheme.extra.isLight ? .light : .dark)
-                    // Accessibility reduce motion (U-74): the saved
-                    // in-app reduce-motion toggle, published for UI
-                    // transition gates to combine with the iOS
-                    // system setting.
-                    .environment(\.linkpointReduceMotion, bridge.renderingSettingsStore.accessibilitySettings.reduceMotion)
-                    // Preference-gated haptics: flows the persisted
-                    // Graphics & Quality haptic toggle to all SwiftUI
-                    // controls and presented sheets.
-                    .environment(\.hapticsEnabled, bridge.renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled)
             }
         }
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         .commands {
-            let hasSession = bridge.lifecycleStore.activeShellSession != nil
-
-            CommandGroup(replacing: .appSettings) {
-                Button(L10n.Screen.settings.key) {
-                    shellCommandRouter.send(.openSettings)
-                }
-                .keyboardShortcut(",", modifiers: [.command])
-                .disabled(!hasSession)
-            }
-
-            CommandGroup(after: .toolbar) {
-                Divider()
-                Button(L10n.Shell.AppShell.menuLocalChat.key) {
-                    shellCommandRouter.send(.openLocalChat)
-                }
-                .keyboardShortcut("1", modifiers: [.command])
-                .disabled(!hasSession)
-
-                Button(L10n.Screen.inventory.key) {
-                    shellCommandRouter.send(.openInventory)
-                }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
-                .disabled(!hasSession)
-
-                Button(L10n.Shell.WorldMap.modeWorldMap.key) {
-                    shellCommandRouter.send(.openWorldMap)
-                }
-                .keyboardShortcut("m", modifiers: [.command, .shift])
-                .disabled(!hasSession)
-
-                Divider()
-                Button(L10n.Shell.AppShell.menuHideShowHud.key) {
-                    shellCommandRouter.send(.toggleHud)
-                }
-                .keyboardShortcut("u", modifiers: [.command, .shift])
-                .disabled(!hasSession)
-            }
-
-            CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
-                Button(L10n.Shell.AppShell.menuToggleVoiceMute.key) {
-                    bridge.voiceStore.toggleVoiceMicrophoneMute()
-                }
-                .keyboardShortcut("m", modifiers: [.command, .option])
-                .disabled(!hasSession)
-
-                Divider()
-
-                Button(L10n.Shell.AppShell.teleportHome.key) {
-                    bridge.teleportStore.teleportHome()
-                }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
-                .disabled(!hasSession)
-            }
+            LinkpointDesktopCommands(
+                hasSession: bridge.lifecycleStore.activeShellSession != nil,
+                shellCommandRouter: shellCommandRouter,
+                voiceStore: bridge.voiceStore,
+                teleportStore: bridge.teleportStore
+            )
         }
         #endif
         .onChange(of: scenePhase) { _, phase in
@@ -358,6 +303,66 @@ struct LinkpointApp: App {
                 }
             }
         }
+
+        #if os(macOS)
+            Settings {
+                sharedSceneContent {
+                    DesktopSettingsSceneView()
+                }
+            }
+
+            Window("Local Chat", id: LinkpointDesktopWindow.localChat.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Local Chat",
+                        systemImage: "bubble.left.and.bubble.right.fill"
+                    ) { _ in
+                        ChatScreenView()
+                            .linkpointScreenSurface()
+                    }
+                }
+            }
+            .defaultSize(width: 520, height: 640)
+
+            Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Inventory",
+                        systemImage: "shippingbox.fill"
+                    ) { _ in
+                        InventoryView()
+                            .linkpointScreenSurface()
+                    }
+                }
+            }
+            .defaultSize(width: 560, height: 680)
+
+            Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "World Map",
+                        systemImage: "map.fill"
+                    ) { _ in
+                        MapTabView()
+                            .linkpointScreenSurface()
+                    }
+                }
+            }
+            .defaultSize(width: 820, height: 640)
+
+            Window("Build Studio", id: LinkpointDesktopWindow.buildStudio.id) {
+                sharedSceneContent {
+                    DesktopSessionWindowGate(
+                        title: "Build Studio",
+                        systemImage: "hammer.fill"
+                    ) { _ in
+                        DesktopBuildStudioWindowView()
+                            .linkpointScreenSurface()
+                    }
+                }
+            }
+            .defaultSize(width: 560, height: 700)
+        #endif
 
         #if os(visionOS)
             ImmersiveSpace(id: LinkpointXrSpace.immersiveSpaceId) {
@@ -1264,6 +1269,10 @@ struct ContentView: View {
         // automatic post-crash prompts present across both login and
         // connected sessions without colliding with update alerts or sheets.
         .crashPromptGate(coordinator: lifecycleStore.launchModals)
+        // Root first-run welcome gate: lowest-priority launch modal shown on
+        // clean installs with zero saved profiles without blocking SLurls or
+        // auto-reconnect.
+        .firstRunWelcomeGate(coordinator: lifecycleStore.launchModals)
         // Non-conflicting root teleport overlay: surfaces teleport
         // progress across connected screens without fighting sheets.
         .teleportProgressOverlay()
@@ -1686,6 +1695,7 @@ private struct ReconnectingView: View {
 struct SessionShellContainer<Content: View>: View {
     let session: ConnectedSession
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
@@ -1730,10 +1740,16 @@ struct SessionShellContainer<Content: View>: View {
         return socialChatStore.scriptDialogs.first?.id
     }
 
+    private var isSceneActive: Bool {
+        scenePhase == .active
+    }
+
     private var activeCautionPermissionPrompt: ScriptPermissionPrompt? {
-        GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
-            hasCautionPrompt: socialChatStore.firstCautionPermissionPrompt != nil
-        ) ? socialChatStore.firstCautionPermissionPrompt : nil
+        socialChatStore.activeCautionPermissionPrompt(sceneActive: isSceneActive)
+    }
+
+    private var activeStandardPermissionPrompt: ScriptPermissionPrompt? {
+        socialChatStore.activeStandardPermissionPrompt(sceneActive: isSceneActive)
     }
 
     var body: some View {
@@ -1783,6 +1799,32 @@ struct SessionShellContainer<Content: View>: View {
                     }
                     modalCoordinator.dismissIfActive {
                         if case .scriptDebitCaution = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: activeStandardPermissionPrompt, initial: true) { _, prompt in
+                if let prompt {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .scriptPermission(let active) = modal {
+                            return active.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .scriptPermission(let queued) = modal {
+                            return queued.id != prompt.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.scriptPermission(prompt))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .scriptPermission = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .scriptPermission = $0 { return true }
                         return false
                     }
                 }
@@ -1948,8 +1990,14 @@ struct SessionShellContainer<Content: View>: View {
                 socialChatStore.dismissProfile()
             }
         case .scriptDebitCaution(let prompt):
-            if socialChatStore.firstCautionPermissionPrompt?.id == prompt.id {
-                socialChatStore.answerScriptPermission(prompt, grant: false)
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
+            }
+        case .scriptPermission(let prompt):
+            if isSceneActive,
+               socialChatStore.pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
+                socialChatStore.answerScriptPermission(prompt, grant: false, sceneActive: isSceneActive)
             }
         case .lindenPayment(let target):
             if commerceInventoryStore.paymentTarget == target {
@@ -2037,15 +2085,13 @@ struct SessionShellContainer<Content: View>: View {
             OutfitsView()
                 .linkpointScreenSurface()
         case .voiceControls(let plan):
+            VoiceMixerView()
+                .padding(.horizontal, CGFloat(plan.sheetHorizontalPadding))
+                .padding(.bottom, CGFloat(plan.sheetBottomPadding))
+                .linkpointScreenSurface()
+                .accessibilityIdentifier(plan.sheetIdentifier)
             #if canImport(UIKit)
-                VoiceMixerView()
-                    .padding(.horizontal, CGFloat(plan.sheetHorizontalPadding))
-                    .padding(.bottom, CGFloat(plan.sheetBottomPadding))
-                    .linkpointScreenSurface()
-                    .accessibilityIdentifier(plan.sheetIdentifier)
-                    .presentationDetents(plan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
-            #else
-                EmptyView()
+                .presentationDetents(plan.sheetLargeDetentOnly ? [.large] : [.medium, .large])
             #endif
         case .tool(let tool):
             SessionToolSheetDestinationView(tool: tool, session: session)
@@ -2060,6 +2106,8 @@ struct SessionShellContainer<Content: View>: View {
             UnavailableFeatureSheetView(notice: notice)
         case .scriptDebitCaution(let prompt):
             ScriptDebitCautionModalView(prompt: prompt)
+        case .scriptPermission(let prompt):
+            ScriptPermissionModalView(prompt: prompt)
         case .lindenPayment(let target):
             LindenPaymentView(
                 target: target,
@@ -2171,6 +2219,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case voiceModeration
     case privacy
     case paymentSecurity
+    case spendGuardrails
     case messageRules
     case savedAccounts
     case presence
@@ -2193,6 +2242,7 @@ struct UnifiedSettingsHubView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointSheetPresentationContext) private var sheetPresentationContext
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
@@ -2383,6 +2433,14 @@ struct UnifiedSettingsHubView: View {
                         destination: .paymentSecurity
                     ),
                     SettingsRowDescriptor(
+                        title: "Spend guardrails",
+                        subtitle: "Daily L$ cap, single-payment limit & alerts",
+                        systemImage: "shield.lefthalf.filled",
+                        role: .controls,
+                        destination: .spendGuardrails,
+                        accessibilityId: "settings_destination_spendGuardrails"
+                    ),
+                    SettingsRowDescriptor(
                         title: "Message rules",
                         subtitle: "Omnifilter chat & alert rules",
                         systemImage: "line.3.horizontal.decrease.circle",
@@ -2544,9 +2602,14 @@ struct UnifiedSettingsHubView: View {
             .navigationTitle(L10n.Screen.settings.key)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Common.done.key) { dismiss() }
-                        .accessibilityIdentifier("settings_hub_done_button")
+                if SheetChromeModifier.shouldShowDismissButton(
+                    override: nil,
+                    environment: sheetPresentationContext
+                ) {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Shell.Common.done.key) { dismiss() }
+                            .accessibilityIdentifier("settings_hub_done_button")
+                    }
                 }
             }
             .navigationDestination(for: SettingsDestination.self) { destination in
@@ -2643,6 +2706,8 @@ struct UnifiedSettingsHubView: View {
             RecordingConsentView(embeddedInNavigationStack: true)
         case .paymentSecurity:
             BiometricPaymentSettingsView(embeddedInNavigationStack: true)
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: true)
         case .messageRules:
             OmnifilterSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
@@ -2698,7 +2763,7 @@ struct DockedSessionHost: View {
         let window = DockedSessionWindow(
             initialState: DockedSessionWindow.loadLayoutState(
                 packKey: layoutPackKey,
-                viewport: LpViewport(widthPx: 390, heightPx: 844)
+                viewport: DockedViewportDefaults.initialViewport
             ),
             panelBuilders: Self.panelBuilders(
                 session: session,
@@ -2780,14 +2845,49 @@ struct DockedSessionHost: View {
             case .openSettings:
                 window.raisePanel("settings")
             case .openLocalChat:
-                window.chatMode = .local
-                window.raisePanel("chat")
+                #if !os(macOS)
+                    window.chatMode = .local
+                    window.raisePanel("chat")
+                #endif
             case .openInventory:
-                window.raisePanel("inventory")
+                #if !os(macOS)
+                    window.raisePanel("inventory")
+                #endif
             case .openWorldMap:
-                window.raisePanel("map")
+                #if !os(macOS)
+                    window.raisePanel("map")
+                #endif
+            case .openBuildStudio:
+                #if !os(macOS)
+                    window.raisePanel("material_editor")
+                #endif
             case .toggleHud:
                 window.toggleZen()
+            case .openDiagnostics:
+                window.raisePanel("diagnostics")
+            case .openParcelInfo:
+                window.raisePanel("parcel")
+            case .openNearbyObjects:
+                window.raisePanel("objects")
+            case .openPeople:
+                window.raisePanel("people")
+            case .openGroups:
+                window.raiseGroups()
+            case .openRadar:
+                window.raisePanel("radar")
+            case .openOutfits:
+                window.raisePanel("outfits")
+            case .openAppearance:
+                window.raisePanel("settings")
+            case .openAnimationOverrider:
+                window.raisePanel("animation_override")
+            case .captureSnapshot,
+                 .standUp,
+                 .cycleCameraMode,
+                 .setCameraMode,
+                 .snapCamera,
+                 .resetCamera:
+                break
             }
         }
     }
@@ -3038,6 +3138,8 @@ private struct SessionToolSheetDestinationView: View {
             UpdateSettingsView(controller: lifecycleStore.updates)
         case .balance:
             BalanceAndPaymentsView()
+        case .spendGuardrails:
+            LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: embeddedInNavigationStack)
         case .groups:
             GroupChatView()
         case .savedAccounts:
@@ -3050,6 +3152,8 @@ private struct SessionToolSheetDestinationView: View {
             InventoryView()
         case .outfits:
             OutfitsView()
+        case .avatarHealth:
+            AvatarHealthSheetView()
         case .assetUpload:
             AssetUploadView()
         case .presenceSettings:
@@ -3253,14 +3357,49 @@ struct SessionShellHost: View {
             case .openSettings:
                 modalCoordinator.present(.hub(.settings))
             case .openLocalChat:
-                selectedTab = .chat
+                #if !os(macOS)
+                    selectedTab = .chat
+                #endif
             case .openInventory:
-                modalCoordinator.present(.tool(.inventory))
+                #if !os(macOS)
+                    modalCoordinator.present(.tool(.inventory))
+                #endif
             case .openWorldMap:
-                selectedTab = .map
+                #if !os(macOS)
+                    selectedTab = .map
+                #endif
+            case .openBuildStudio:
+                #if !os(macOS)
+                    modalCoordinator.present(.tool(.objects))
+                #endif
             case .toggleHud:
                 isWorldZenMode.toggle()
                 renderingSettingsStore.worldInputController.onAction?(.toggleHud)
+            case .openDiagnostics:
+                modalCoordinator.present(.hub(.diagnostics))
+            case .openParcelInfo:
+                modalCoordinator.present(.tool(.parcelInfo))
+            case .openNearbyObjects:
+                modalCoordinator.present(.tool(.objects))
+            case .openPeople:
+                selectedTab = .people
+            case .openGroups:
+                modalCoordinator.present(.tool(.groups))
+            case .openRadar:
+                selectedTab = .radar
+            case .openOutfits:
+                modalCoordinator.present(.outfits)
+            case .openAppearance:
+                modalCoordinator.present(.tool(.appearance))
+            case .openAnimationOverrider:
+                modalCoordinator.present(.tool(.clientAo))
+            case .captureSnapshot,
+                 .standUp,
+                 .cycleCameraMode,
+                 .setCameraMode,
+                 .snapCamera,
+                 .resetCamera:
+                break
             }
         }
         .onDisappear {
@@ -3798,3 +3937,348 @@ struct AssetBlacklistManagerView: View {
         .frame(minHeight: 44)
     }
 }
+
+#if os(macOS)
+    /// Bridges `ShellCommandRouter` detachable-window commands to SwiftUI's
+    /// macOS `@Environment(\.openWindow)` action.
+    private struct DesktopOpenWindowRouterModifier: ViewModifier {
+        let shellCommandRouter: ShellCommandRouter
+        @Environment(\.openWindow) private var openWindow
+
+        func body(content: Content) -> some View {
+            content
+                .onAppear {
+                    shellCommandRouter.openWindowHandler = { window in
+                        openWindow(id: window.id)
+                    }
+                }
+                .onDisappear {
+                    shellCommandRouter.openWindowHandler = nil
+                }
+        }
+    }
+
+    /// Expanded macOS desktop menu bar commands exposing View, World, Camera,
+    /// Build, People, and Appearance menus with keyboard shortcuts and live
+    /// session gating. Native macOS `Settings` owns `Cmd+,` before and during login.
+    private struct LinkpointDesktopCommands: Commands {
+        let hasSession: Bool
+        let shellCommandRouter: ShellCommandRouter
+        let voiceStore: VoiceStore
+        let teleportStore: TeleportStore
+
+        @Environment(\.openWindow) private var openWindow
+
+        var body: some Commands {
+            CommandGroup(after: .toolbar) {
+                Divider()
+                Button(L10n.Shell.AppShell.menuLocalChat.key) {
+                    openWindow(id: LinkpointDesktopWindow.localChat.id)
+                    shellCommandRouter.send(.openLocalChat)
+                }
+                .keyboardShortcut("1", modifiers: [.command])
+                .disabled(!hasSession)
+
+                Button(L10n.Screen.inventory.key) {
+                    openWindow(id: LinkpointDesktopWindow.inventory.id)
+                    shellCommandRouter.send(.openInventory)
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button(L10n.Shell.WorldMap.modeWorldMap.key) {
+                    openWindow(id: LinkpointDesktopWindow.worldMap.id)
+                    shellCommandRouter.send(.openWorldMap)
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Divider()
+
+                Button(L10n.Shell.AppShell.menuHideShowHud.key) {
+                    shellCommandRouter.send(.toggleHud)
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button("Diagnostics") {
+                    shellCommandRouter.send(.openDiagnostics)
+                }
+                .keyboardShortcut("d", modifiers: [.command, .option])
+                .disabled(!hasSession)
+            }
+
+            CommandMenu(L10n.Shell.AppShell.menuWorld.key) {
+                Button(L10n.Shell.AppShell.teleportHome.key) {
+                    teleportStore.teleportHome()
+                }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button("Parcel Info") {
+                    shellCommandRouter.send(.openParcelInfo)
+                }
+                .keyboardShortcut("p", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Divider()
+
+                Button("Take Snapshot") {
+                    shellCommandRouter.send(.captureSnapshot)
+                }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button("Stand Up") {
+                    shellCommandRouter.send(.standUp)
+                }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Divider()
+
+                Button(L10n.Shell.AppShell.menuToggleVoiceMute.key) {
+                    voiceStore.toggleVoiceMicrophoneMute()
+                }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(!hasSession)
+            }
+
+            CommandMenu("Camera") {
+                Button("Cycle Camera Mode") {
+                    shellCommandRouter.send(.cycleCameraMode)
+                }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Divider()
+
+                Button("Follow Mode") {
+                    shellCommandRouter.send(.setCameraMode(.follow))
+                }
+                .keyboardShortcut("1", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Button("Free Orbit") {
+                    shellCommandRouter.send(.setCameraMode(.freeOrbit))
+                }
+                .keyboardShortcut("2", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Button("Camera Pan") {
+                    shellCommandRouter.send(.setCameraMode(.cameraPan))
+                }
+                .keyboardShortcut("3", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Button("Mouselook") {
+                    shellCommandRouter.send(.setCameraMode(.mouselook))
+                }
+                .keyboardShortcut("4", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Divider()
+
+                Menu("Snap Camera") {
+                    ForEach(CameraSnapPreset.allCases, id: \.self) { preset in
+                        Button(preset.label) {
+                            shellCommandRouter.send(.snapCamera(preset))
+                        }
+                    }
+                }
+                .disabled(!hasSession)
+
+                Button("Reset Camera") {
+                    shellCommandRouter.send(.resetCamera)
+                }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(!hasSession)
+            }
+
+            CommandMenu("Build") {
+                Button("Build Studio") {
+                    openWindow(id: LinkpointDesktopWindow.buildStudio.id)
+                    shellCommandRouter.send(.openBuildStudio)
+                }
+                .keyboardShortcut("b", modifiers: [.command])
+                .disabled(!hasSession)
+
+                Button("Nearby Objects") {
+                    shellCommandRouter.send(.openNearbyObjects)
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+            }
+
+            CommandMenu("People") {
+                Button("Friends & People") {
+                    shellCommandRouter.send(.openPeople)
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button("Groups") {
+                    shellCommandRouter.send(.openGroups)
+                }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button("Radar") {
+                    shellCommandRouter.send(.openRadar)
+                }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+            }
+
+            CommandMenu("Appearance") {
+                Button("Outfits") {
+                    shellCommandRouter.send(.openOutfits)
+                }
+                .keyboardShortcut("a", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button("Theme & Layout") {
+                    shellCommandRouter.send(.openAppearance)
+                }
+                .keyboardShortcut("t", modifiers: [.command, .option])
+                .disabled(!hasSession)
+
+                Button("Animation Overrider") {
+                    shellCommandRouter.send(.openAnimationOverrider)
+                }
+                .keyboardShortcut("a", modifiers: [.command, .option])
+                .disabled(!hasSession)
+            }
+        }
+    }
+
+    /// Native macOS `Settings` scene host accessible before and during a session.
+    private struct DesktopSettingsSceneView: View {
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+        var body: some View {
+            Group {
+                if let session = lifecycleStore.activeShellSession {
+                    UnifiedSettingsHubView(session: session)
+                } else {
+                    DesktopPreSessionSettingsView()
+                }
+            }
+            .frame(minWidth: 620, minHeight: 520)
+            .linkpointScreenSurface()
+        }
+    }
+
+    /// Pre-login macOS settings tabs allowing graphics, accessibility, appearance,
+    /// and language configuration before connecting to a grid.
+    private struct DesktopPreSessionSettingsView: View {
+        var body: some View {
+            TabView {
+                NavigationStack {
+                    GraphicsSettingsView(embeddedInNavigationStack: true)
+                }
+                .tabItem {
+                    Label("Graphics", systemImage: "sparkles.tv")
+                }
+
+                NavigationStack {
+                    AccessibilitySettingsView(embeddedInNavigationStack: true)
+                }
+                .tabItem {
+                    Label("Accessibility", systemImage: "accessibility")
+                }
+
+                NavigationStack {
+                    AppearanceView(embeddedInNavigationStack: true)
+                }
+                .tabItem {
+                    Label("Appearance", systemImage: "paintpalette")
+                }
+
+                NavigationStack {
+                    LanguageSettingsView(embeddedInNavigationStack: true)
+                }
+                .tabItem {
+                    Label("Language", systemImage: "globe")
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    /// Guards detachable secondary macOS tool windows so disconnected sessions
+    /// render a clear signed-out empty state instead of stale controls.
+    private struct DesktopSessionWindowGate<Content: View>: View {
+        let title: String
+        let systemImage: String
+        @ViewBuilder let content: (ConnectedSession) -> Content
+
+        @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+        var body: some View {
+            if let session = lifecycleStore.activeShellSession {
+                content(session)
+            } else {
+                VStack(spacing: 14) {
+                    Image(systemName: systemImage)
+                        .linkpointFont(.largeTitle)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+
+                    Text(title)
+                        .linkpointFont(.title3, weight: .semibold)
+                        .foregroundStyle(.primary)
+
+                    Text("Sign in to a grid in the main Linkpoint window to use \(title).")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 340)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(24)
+                .linkpointScreenSurface()
+            }
+        }
+    }
+
+    /// Detachable macOS Build Studio window hosting `BuildStudioSheetView` for
+    /// the active right-clicked/selected object, or `DockedMaterialEditorPanelHost`
+    /// when choosing a nearby object.
+    private struct DesktopBuildStudioWindowView: View {
+        @Environment(ShellCommandRouter.self) private var shellCommandRouter
+
+        var body: some View {
+            if let selection = shellCommandRouter.activeBuildStudioSelection {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(selection.label)
+                            .linkpointFont(.headline)
+                            .lineLimit(1)
+                        Spacer()
+                        Button("Choose Object") {
+                            shellCommandRouter.selectBuildStudioTarget(nil)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+
+                    Divider()
+
+                    BuildStudioSheetView(
+                        target: BuildStudioTarget(
+                            localId: selection.localId,
+                            objectId: selection.objectId,
+                            label: selection.label,
+                            initialFaceIndex: selection.initialFaceIndex
+                        )
+                    )
+                    .id(selection)
+                }
+            } else {
+                DockedMaterialEditorPanelHost()
+            }
+        }
+    }
+#endif

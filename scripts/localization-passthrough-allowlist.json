@@ -36,6 +36,7 @@
     "shell.ui.label_4",
     "shell.ui.label_5",
     "shell.ui.label_6",
+    "shell.ui.lsl_mono",
     "shell.ui.x",
     "shell.ui.y",
     "shell.ui.z"
@@ -49,6 +50,7 @@
       "shell.docked.poser_joint_pelvis",
       "shell.graphics.general",
       "shell.ui.error",
+      "shell.ui.lsl_byte_count_utf8",
       "shell.ui.zoom_x",
       "tab_chat",
       "tab_radar"
@@ -233,6 +235,7 @@
       "shell.inventory_ext.item_section",
       "shell.outfits.item_count_one",
       "shell.ui.ao_status",
+      "shell.ui.lsl_byte_count_utf8",
       "shell.ui.offline",
       "shell.ui.online",
       "shell.ui.status",
