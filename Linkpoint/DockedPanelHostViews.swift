@@ -280,6 +280,7 @@ struct DockedTeleportPanelHost: View {
 /// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
@@ -290,6 +291,8 @@ struct ObjectInteractionSheetView: View {
     @State private var taskItems: [ShoppingTaskItem]?
     @State private var copyBusy = false
     @State private var showingBuySheet = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
     @State private var paymentTarget: PaymentTarget?
     @State private var saleMetadata: ObjectSaleMetadata?
     @State private var loadingMetadata = false
@@ -793,7 +796,14 @@ struct ObjectInteractionSheetView: View {
                         ? taskItems
                         : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
                     buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+                    objectId: objectUUID,
+                    spendGuardrailConfig: spendGuardrailConfig,
+                    spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,
+                    onOpenSpendGuardrails: {
+                        showingSpendGuardrails = true
+                    },
                     onAppearRequest: {
+                        reloadSpendGuardrailConfig()
                         commerceInventoryStore.refreshLindenBalance()
                         if canMutateContents {
                             commerceInventoryStore.requestTaskInventory(localId: object.localId)
@@ -833,11 +843,26 @@ struct ObjectInteractionSheetView: View {
                         showingBuySheet = false
                     }
                 )
+                .sheet(
+                    isPresented: $showingSpendGuardrails,
+                    onDismiss: { reloadSpendGuardrailConfig() },
+                    content: {
+                        LindenSpendGuardrailsSettingsView()
+                    }
+                )
             }
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
         }
+    }
+
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey
+                ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
     }
 
     @MainActor

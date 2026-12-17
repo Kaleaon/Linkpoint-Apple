@@ -35,6 +35,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     // Directory & Inspector Teleports
     public var directoryParcelTeleport: Bool
 
+    // Live Notification & Script Permission Protocols
+    public var liveLoadUrl: Bool
+    public var liveScriptQuestion: Bool
+    public var revokeScriptPermissions: Bool
+    public var forceScriptControlRelease: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
@@ -55,7 +61,11 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         eepAssetUpload: Bool = false,
         objectImageWrite: Bool = false,
         modifyMaterialParams: Bool = false,
-        directoryParcelTeleport: Bool = false
+        directoryParcelTeleport: Bool = false,
+        liveLoadUrl: Bool = false,
+        liveScriptQuestion: Bool = false,
+        revokeScriptPermissions: Bool = false,
+        forceScriptControlRelease: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -74,6 +84,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.objectImageWrite = objectImageWrite
         self.modifyMaterialParams = modifyMaterialParams
         self.directoryParcelTeleport = directoryParcelTeleport
+        self.liveLoadUrl = liveLoadUrl
+        self.liveScriptQuestion = liveScriptQuestion
+        self.revokeScriptPermissions = revokeScriptPermissions
+        self.forceScriptControlRelease = forceScriptControlRelease
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -95,8 +109,44 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         eepAssetUpload: true,
         objectImageWrite: true,
         modifyMaterialParams: true,
-        directoryParcelTeleport: true
+        directoryParcelTeleport: true,
+        liveLoadUrl: true,
+        liveScriptQuestion: true,
+        revokeScriptPermissions: true,
+        forceScriptControlRelease: true
     )
+
+    public static let loadUrlEventSelectors: [String] = [
+        "loadUrlEvents",
+        "loadURLs",
+        "webLinkRequests",
+        "gotoUrlEvents",
+    ]
+
+    public static let scriptQuestionEventSelectors: [String] = [
+        "scriptQuestions",
+        "scriptPermissionRequests",
+        "scriptQuestionEvents",
+    ]
+
+    public static let scriptAnswerYesSelectors: [String] = [
+        "answerScriptQuestionTaskId:itemId:questions:",
+        "sendScriptAnswerYesTaskId:itemId:questions:",
+        "respondToScriptQuestionTaskId:itemId:questions:",
+        "answerScriptPermissionTaskId:itemId:questions:",
+    ]
+
+    public static let revokeScriptPermissionsSelectors: [String] = [
+        "revokeScriptPermissionsTaskId:permissions:",
+        "revokePermissionsTaskId:permissions:",
+        "sendRevokePermissionsTaskId:permissions:",
+    ]
+
+    public static let forceScriptControlReleaseSelectors: [String] = [
+        "forceScriptControlRelease",
+        "sendForceScriptControlRelease",
+        "releaseScriptControls",
+    ]
 
     public var supportsSlice1Unpack: Bool {
         taskInventory && deleteObject
@@ -108,6 +158,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
 
     public var supportsCreatorMaterialCommits: Bool {
         objectImageWrite || modifyMaterialParams
+    }
+
+    public var supportsLiveNotificationProtocols: Bool {
+        liveLoadUrl && liveScriptQuestion
     }
 
     /// Probes runtime selectors against a `ViewerSession` / `GroupInfo` pair.
@@ -181,7 +235,11 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             directoryParcelTeleport: hasAny([
                 "requestParcelInfoParcelId:completionHandler:",
                 "requestEventInfoEventId:completionHandler:",
-            ])
+            ]),
+            liveLoadUrl: hasAny(loadUrlEventSelectors),
+            liveScriptQuestion: hasAny(scriptQuestionEventSelectors) && hasAny(scriptAnswerYesSelectors),
+            revokeScriptPermissions: hasAny(revokeScriptPermissionsSelectors),
+            forceScriptControlRelease: hasAny(forceScriptControlReleaseSelectors)
         )
     }
 }

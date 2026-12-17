@@ -67,7 +67,29 @@ final class CommerceInventoryStore {
 
     private(set) var lindenBalance: Int?
     private(set) var paymentNotices: [PaymentNotice] = []
+    /// Per-account persisted outgoing L$ spend ledger hydrated on
+    /// `bindSession` and preserved across `clearPaymentState()`.
+    private(set) var persistedSpendLedger: [LindenSpendLedgerEntry] = []
     private(set) var paymentTarget: PaymentTarget?
+
+    /// Outgoing L$ ledger projected into `PaymentNotice` records for
+    /// `LindenSpendGuardrailEvaluator` across payment and object-buy sheets.
+    var spendGuardrailLedger: [PaymentNotice] {
+        persistedSpendLedger.map { $0.toPaymentNotice() }
+    }
+
+    /// Cumulative outgoing non-failed L$ spend for today in `timeZone`.
+    func todaySpendOutflowLinden(
+        nowMs: Int64? = nil,
+        timeZone: TimeZone = .current
+    ) -> Int {
+        LindenSpendGuardrailEvaluator.computeTodayOutflow(
+            notices: spendGuardrailLedger,
+            nowMs: nowMs ?? spendLedgerClockMs(),
+            timeZone: timeZone
+        )
+    }
+
     private(set) var selfId: UUID?
     private(set) var activeGridKey: String?
     /// Validated HTTPS currency purchase URL for the active grid
@@ -447,6 +469,12 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var spendLedgerAccount: (gridKey: String, name: String)?
+    @ObservationIgnored var spendLedgerDefaults: UserDefaults = .standard
+    @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
+        Int64(Date().timeIntervalSince1970 * 1_000)
+    }
+
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
     @ObservationIgnored private var groupNames: [UUID: String] = [:]
@@ -561,6 +589,13 @@ final class CommerceInventoryStore {
         textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        spendLedgerAccount = (gridKey: gridKey, name: name)
+        persistedSpendLedger = LindenSpendLedgerStore.load(
+            gridKey: gridKey,
+            name: name,
+            nowMs: spendLedgerClockMs(),
+            defaults: spendLedgerDefaults
+        )
         outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
         landmarkFavoritesStore.bindGrid(gridKey)
         pendingInventoryReveal = nil
@@ -752,6 +787,62 @@ final class CommerceInventoryStore {
             objectNames: objectNames
         )
         applyPaymentNotices(mapped)
+        reconcilePersistedSpendLedger(from: mapped)
+    }
+
+    private func allocateLocalPaymentNoticeId() -> Int64 {
+        let noticeId = nextLocalPaymentNoticeId
+        nextLocalPaymentNoticeId -= 1
+        return noticeId
+    }
+
+    private func recordOutgoingSpend(
+        id: Int64,
+        amount: Int,
+        targetId: UUID?,
+        targetName: String,
+        isResident: Bool,
+        timestampMs: Int64
+    ) {
+        guard amount > 0 else { return }
+        let entry = LindenSpendLedgerEntry(
+            id: id,
+            timestampMs: timestampMs,
+            amount: amount,
+            targetId: targetId,
+            targetName: targetName,
+            isResident: isResident
+        )
+        let nowMs = max(spendLedgerClockMs(), timestampMs)
+        persistedSpendLedger = LindenSpendLedgerStore.record(
+            entry,
+            into: persistedSpendLedger,
+            nowMs: nowMs
+        )
+        persistSpendLedger(nowMs: nowMs)
+    }
+
+    private func reconcilePersistedSpendLedger(from notices: [PaymentNotice]) {
+        let outgoingEntries = notices.compactMap(LindenSpendLedgerEntry.init(notice:))
+        guard !outgoingEntries.isEmpty else { return }
+        let nowMs = spendLedgerClockMs()
+        persistedSpendLedger = LindenSpendLedgerStore.reconcile(
+            existing: persistedSpendLedger,
+            incoming: outgoingEntries,
+            nowMs: nowMs
+        )
+        persistSpendLedger(nowMs: nowMs)
+    }
+
+    private func persistSpendLedger(nowMs: Int64) {
+        guard let account = spendLedgerAccount else { return }
+        LindenSpendLedgerStore.save(
+            persistedSpendLedger,
+            gridKey: account.gridKey,
+            name: account.name,
+            nowMs: nowMs,
+            defaults: spendLedgerDefaults
+        )
     }
 
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
@@ -964,6 +1055,16 @@ final class CommerceInventoryStore {
         }
         if case .sent = result {
             refreshLindenBalance()
+            if clampedPrice > 0 {
+                recordOutgoingSpend(
+                    id: allocateLocalPaymentNoticeId(),
+                    amount: clampedPrice,
+                    targetId: objectId,
+                    targetName: objectName,
+                    isResident: false,
+                    timestampMs: spendLedgerClockMs()
+                )
+            }
         }
         return result
     }
@@ -1070,8 +1171,8 @@ final class CommerceInventoryStore {
         }
         refreshLindenBalance()
 
-        let noticeId = nextLocalPaymentNoticeId
-        nextLocalPaymentNoticeId -= 1
+        let noticeId = allocateLocalPaymentNoticeId()
+        let timestampMs = spendLedgerClockMs()
         let notice = PaymentNotice(
             id: noticeId,
             direction: .outgoing,
@@ -1084,12 +1185,20 @@ final class CommerceInventoryStore {
             description: cleanDescription,
             simulatorMessage: "",
             balanceAfter: lindenBalance.map { $0 - validatedAmount },
-            timestampMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            timestampMs: timestampMs
         )
         paymentNotices.insert(notice, at: 0)
         if paymentNotices.count > 100 {
             paymentNotices = Array(paymentNotices.prefix(100))
         }
+        recordOutgoingSpend(
+            id: noticeId,
+            amount: validatedAmount,
+            targetId: target.targetId,
+            targetName: target.initialName,
+            isResident: isResident,
+            timestampMs: timestampMs
+        )
         return .sent(notice: notice)
     }
 
@@ -1551,6 +1660,19 @@ final class CommerceInventoryStore {
         }
         if case .sent = result {
             refreshLindenBalance()
+            if clamped > 0 {
+                let metadata = objectPropertiesByLocalId[localId]
+                let fallbackName = objectProperties(localId: localId)?.name ?? ""
+                let resolvedName = (metadata?.name.isEmpty == false ? metadata?.name : nil) ?? fallbackName
+                recordOutgoingSpend(
+                    id: allocateLocalPaymentNoticeId(),
+                    amount: clamped,
+                    targetId: metadata?.fullId,
+                    targetName: resolvedName,
+                    isResident: false,
+                    timestampMs: spendLedgerClockMs()
+                )
+            }
         }
         return result
     }
@@ -3415,6 +3537,8 @@ final class CommerceInventoryStore {
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
+        spendLedgerAccount = nil
+        persistedSpendLedger = []
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
         pendingInventoryReveal = nil

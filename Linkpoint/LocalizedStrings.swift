@@ -975,9 +975,13 @@ extension LocalizedStrings.Shell {
         public static let remindMe = L10nKey(rawValue: "shell.calendar.remind_me")
         public static let remindMeA11y = L10nKey(rawValue: "shell.calendar.remind_me_a11y")
         public static let reminder = L10nKey(rawValue: "shell.calendar.reminder")
+        public static let reminderCancelledUndoNotice = L10nKey(rawValue: "shell.calendar.reminder_cancelled_undo_notice")
         public static let reminderMinutesBefore = L10nKey(rawValue: "shell.calendar.reminder_minutes_before")
         public static let reminderNone = L10nKey(rawValue: "shell.calendar.reminder_none")
+        public static let reminderNotificationFailed = L10nKey(rawValue: "shell.calendar.reminder_notification_failed")
+        public static let reminderSavedNotificationsOff = L10nKey(rawValue: "shell.calendar.reminder_saved_notifications_off")
         public static let reminderScheduled = L10nKey(rawValue: "shell.calendar.reminder_scheduled")
+        public static let reminderSelectLeadTimeHint = L10nKey(rawValue: "shell.calendar.reminder_select_lead_time_hint")
         public static let reminderSet = L10nKey(rawValue: "shell.calendar.reminder_set")
         public static let reminderSetA11y = L10nKey(rawValue: "shell.calendar.reminder_set_a11y")
         public static let saveToCalendar = L10nKey(rawValue: "shell.calendar.save_to_calendar")
@@ -987,11 +991,13 @@ extension LocalizedStrings.Shell {
         public static let sltTimeZoneName = L10nKey(rawValue: "shell.calendar.slt_time_zone_name")
         public static let snooze10Min = L10nKey(rawValue: "shell.calendar.snooze_10_min")
         public static let starts = L10nKey(rawValue: "shell.calendar.starts")
+        public static let teleportFailed = L10nKey(rawValue: "shell.calendar.teleport_failed")
         public static let teleportNow = L10nKey(rawValue: "shell.calendar.teleport_now")
         public static let teleportNowA11y = L10nKey(rawValue: "shell.calendar.teleport_now_a11y")
+        public static let undoCancelReminder = L10nKey(rawValue: "shell.calendar.undo_cancel_reminder")
         public static let useCurrentRegionSlurl = L10nKey(rawValue: "shell.calendar.use_current_region_slurl")
         public static let useSltTimeZone = L10nKey(rawValue: "shell.calendar.use_slt_time_zone")
-        public static let allKeys: [L10nKey] = [calendarSaveFallbackHint, calendarSaved, cancelReminder, cancelShort, chooseLeadTime, countdownEnded, countdownInProgress, countdownStartingNow, descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, leadTime15Min, leadTime1Hour, leadTime30Min, localTimeLabel, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, noUpcomingEvents, notificationsDeniedNotice, oneHour, remindMe, remindMeA11y, reminder, reminderMinutesBefore, reminderNone, reminderScheduled, reminderSet, reminderSetA11y, saveToCalendar, saveToCalendarA11y, savedUpcomingEvents, sltTimeLabel, sltTimeZoneName, snooze10Min, starts, teleportNow, teleportNowA11y, useCurrentRegionSlurl, useSltTimeZone]
+        public static let allKeys: [L10nKey] = [calendarSaveFallbackHint, calendarSaved, cancelReminder, cancelShort, chooseLeadTime, countdownEnded, countdownInProgress, countdownStartingNow, descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, leadTime15Min, leadTime1Hour, leadTime30Min, localTimeLabel, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, noUpcomingEvents, notificationsDeniedNotice, oneHour, remindMe, remindMeA11y, reminder, reminderCancelledUndoNotice, reminderMinutesBefore, reminderNone, reminderNotificationFailed, reminderSavedNotificationsOff, reminderScheduled, reminderSelectLeadTimeHint, reminderSet, reminderSetA11y, saveToCalendar, saveToCalendarA11y, savedUpcomingEvents, sltTimeLabel, sltTimeZoneName, snooze10Min, starts, teleportFailed, teleportNow, teleportNowA11y, undoCancelReminder, useCurrentRegionSlurl, useSltTimeZone]
     }
 
     public enum Camera {
