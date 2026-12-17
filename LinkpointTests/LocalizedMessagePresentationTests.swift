@@ -127,6 +127,40 @@ final class LocalizedMessagePresentationTests: XCTestCase {
         XCTAssertEqual(LocalizedMessage.sessionDisconnectedNoResponse.presentation?.action, .acknowledgeToLogin)
     }
 
+    // Mirror cycle 711 (G-689-1): transcript host adoption.
+    func testInlineTranscriptRouting() {
+        let banner = ViewerNoticeItem(key: "session.circuit.no_answer", message: "b")
+        let closed = ViewerNoticeItem(key: "chat.session.closed_reason", message: "c")
+        let invite = ViewerNoticeItem(key: "chat.invite.failed", message: "i")
+        let raw = ViewerNoticeItem(message: "raw")
+        let items = [banner, closed, raw, invite]
+        XCTAssertEqual(
+            LocalizedMessageBannerRouting.visibleBannerItems(items),
+            [banner, raw]
+        )
+        XCTAssertEqual(
+            LocalizedMessageTranscriptRouting.inlineTranscriptItems(items),
+            [closed, invite]
+        )
+        XCTAssertEqual(
+            LocalizedMessageTranscriptRouting.inlineTranscriptItems([]),
+            []
+        )
+        let alert = ViewerNoticeItem(
+            key: "session.disconnected.no_response",
+            message: "a", isDisconnect: true
+        )
+        XCTAssertEqual(
+            LocalizedMessageBannerRouting.visibleBannerItems(items + [alert]),
+            [alert]
+        )
+        XCTAssertEqual(
+            LocalizedMessageTranscriptRouting
+                .inlineTranscriptItems(items + [alert]),
+            [closed, invite]
+        )
+    }
+
     func testTranscriptAndUnmappedStayDismissOnly() {
         for key in ["chat.session.closed_reason", "chat.invite.failed", "unknown.key"] {
             XCTAssertEqual(ViewerNoticeItem(key: key, message: "t").bannerControls, .dismissOnly, key)

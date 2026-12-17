@@ -386,6 +386,14 @@ private struct LocalChatTranscriptView: View {
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
 
+    /// Chat-failure notices routed inline (G-689-1): rendered
+    /// after the live lines, persisted until dismissed.
+    private var inlineNotices: [ViewerNoticeItem] {
+        LocalizedMessageTranscriptRouting.inlineTranscriptItems(
+            lifecycleStore.viewerNotices
+        )
+    }
+
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
     @State private var announcerLifecycle = ConversationAnnouncerLifecycle()
@@ -394,20 +402,30 @@ private struct LocalChatTranscriptView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
-                    if lines.isEmpty {
+                    if lines.isEmpty && inlineNotices.isEmpty {
                         Text(L10n.Shell.Chat.nearbyEmptyState.key)
                             .foregroundStyle(.secondary)
                             .padding(14)
-                    } else {
-                        ForEach(lines) { line in
-                            LocalChatRowView(
-                                line: line,
-                                links: socialChatStore.parseInlineChatLinks(in: line.text),
-                                onTapLink: { span in handleInlineLink(span, for: line) }
-                            )
-                            .id(line.id)
-                            .padding(.horizontal, 12)
-                        }
+                    }
+                    ForEach(lines) { line in
+                        LocalChatRowView(
+                            line: line,
+                            links: socialChatStore.parseInlineChatLinks(in: line.text),
+                            onTapLink: { span in handleInlineLink(span, for: line) }
+                        )
+                        .id(line.id)
+                        .padding(.horizontal, 12)
+                    }
+                    ForEach(inlineNotices) { notice in
+                        InlineTranscriptNoticeRow(
+                            notice: notice,
+                            onDismiss: {
+                                lifecycleStore.dismissViewerNotice(
+                                    id: notice.id
+                                )
+                            }
+                        )
+                        .padding(.horizontal, 12)
                     }
                 }
                 .padding(.vertical, 8)
@@ -494,6 +512,42 @@ private struct LocalChatTranscriptView: View {
                 LinkpointAccessibilityAnnouncer.announcePolite(text)
             }
         }
+    }
+}
+
+/// One inline-transcript notice row (mirror cycle 711,
+/// G-689-1): a chat session/invite failure persisted in the
+/// transcript instead of a banner. Read-only text with a
+/// 44 pt dismiss; no composer, no retry — reconnecting or
+/// re-inviting happens through the normal chat controls.
+private struct InlineTranscriptNoticeRow: View {
+    let notice: ViewerNoticeItem
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.bubble")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(notice.message)
+                .linkpointFont(14)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(LocalizedStringKey("common.dismiss")) {
+                onDismiss()
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+            .accessibilityIdentifier(
+                "inline_transcript_dismiss_\(notice.id.uuidString)"
+            )
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(
+            "inline_transcript_notice_\(notice.id.uuidString)"
+        )
     }
 }
 

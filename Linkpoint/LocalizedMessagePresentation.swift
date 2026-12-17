@@ -156,13 +156,30 @@ extension ViewerNoticeItem {
 
 /// Banner routing for the mounted notice stack: a session-ended
 /// blocking alert preempts every banner, so while one is queued
-/// only the alert notices render. Without an alert every notice
-/// keeps its existing banner route — inline-transcript keys stay
-/// visible here until a transcript host adopts them, never lost.
+/// only the alert notices render. Inline-transcript notices
+/// (chat session/invite failures) no longer render here — the
+/// chat transcript host adopted them in mirror cycle 711
+/// (G-689-1), where they persist inline until dismissed, per
+/// their `persistsInTranscript` dismissal. Unmapped notices keep
+/// the banner route, never lost.
 enum LocalizedMessageBannerRouting {
     static func visibleBannerItems(_ items: [ViewerNoticeItem]) -> [ViewerNoticeItem] {
         let alerts = items.filter { $0.localizedPresentation?.surface == .blockingAlert }
-        return alerts.isEmpty ? items : alerts
+        if !alerts.isEmpty { return alerts }
+        return items.filter { $0.localizedPresentation?.surface != .inlineTranscript }
+    }
+}
+
+/// Inline-transcript routing (mirror cycle 711, G-689-1): the
+/// notices the chat transcript renders inline, in queue order.
+/// They survive banner dismissal and segment switches because
+/// they live in the same notice queue; only an explicit
+/// transcript-row dismiss (or queue clear) removes them.
+enum LocalizedMessageTranscriptRouting {
+    static func inlineTranscriptItems(
+        _ items: [ViewerNoticeItem]
+    ) -> [ViewerNoticeItem] {
+        items.filter { $0.localizedPresentation?.surface == .inlineTranscript }
     }
 }
 
