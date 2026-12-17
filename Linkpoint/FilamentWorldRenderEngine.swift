@@ -378,8 +378,7 @@
         private var primMeshCache: [FilamentPrimGeometryCacheKey: FilamentCachedMeshEntry] = [:]
         private static let maxCachedPrimMeshes = 256
 
-        // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
-        private let resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: 48 * 1024 * 1024)
+        // Texture streaming & GPU upload cache (`BaseWorldRenderEngine.resourcePool` + `TextureUploadFrameCoordinator`)
         private let textureUploadCoordinator = TextureUploadFrameCoordinator()
         private var gpuTextures: [UUID: LPFilamentTexture] = [:]
         private static let maxResidentGpuTextures = 192

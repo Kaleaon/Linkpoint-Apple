@@ -62,14 +62,6 @@
         var uvFlags: SIMD4<Float>
     }
 
-    private struct MetalHudUniforms {
-        var rectNdc: SIMD4<Float> // (minX, minY, maxX, maxY) in NDC [-1, 1]
-        var fillColor: SIMD4<Float>
-        var borderColor: SIMD4<Float>
-        /// (hasTexture, 0, 0, 0)
-        var flags: SIMD4<Float>
-    }
-
     // MARK: - Inline Metal Shading Language Source
 
     private let kMetalWorldShaderSource = """
@@ -95,13 +87,6 @@
         float4 tintColor;
         float4 uvRepeatOffset;
         float4 uvFlags;
-    };
-
-    struct HudUniforms {
-        float4 rectNdc;
-        float4 fillColor;
-        float4 borderColor;
-        float4 flags;
     };
 
     struct LitVertexIn {
@@ -290,46 +275,6 @@
         float alpha = clamp(mix(0.68, 0.94, fresnel) * in.color.a, 0.35, 0.96);
         return float4(finalCol, alpha);
     }
-
-    // --- 4. Worn HUD Overlay Pass (2D orthographic textured card + border) ---
-
-    struct HudVertexOut {
-        float4 position [[position]];
-        float2 uv;
-    };
-
-    vertex HudVertexOut hudOverlayVertexShader(
-        uint vid [[vertex_id]],
-        constant HudUniforms& hud [[buffer(0)]]
-    ) {
-        float2 uvs[6] = {
-            float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 1.0),
-            float2(0.0, 0.0), float2(1.0, 1.0), float2(0.0, 1.0)
-        };
-        float2 uv = uvs[vid];
-        float x = mix(hud.rectNdc.x, hud.rectNdc.z, uv.x);
-        float y = mix(hud.rectNdc.y, hud.rectNdc.w, uv.y);
-        HudVertexOut out;
-        out.position = float4(x, y, 0.0, 1.0);
-        out.uv = uv;
-        return out;
-    }
-
-    fragment float4 hudOverlayFragmentShader(
-        HudVertexOut in [[stage_in]],
-        constant HudUniforms& hud [[buffer(0)]],
-        texture2d<float> hudTex [[texture(0)]],
-        sampler hudSampler [[sampler(0)]]
-    ) {
-        float edge = min(min(in.uv.x, 1.0 - in.uv.x), min(in.uv.y, 1.0 - in.uv.y));
-        float borderMask = 1.0 - smoothstep(0.015, 0.032, edge);
-        float4 fillCol = hud.fillColor;
-        if (hud.flags.x > 0.5) {
-            float2 sampleUv = float2(in.uv.x, 1.0 - in.uv.y);
-            fillCol = hudTex.sample(hudSampler, sampleUv);
-        }
-        return mix(fillCol, hud.borderColor, borderMask);
-    }
     """
 
     // MARK: - Native MetalKit World Render Engine
@@ -483,13 +428,10 @@
         private let skyPipeline: MTLRenderPipelineState
         private let worldLitPipeline: MTLRenderPipelineState
         private let waterPipeline: MTLRenderPipelineState
-        private let hudPipeline: MTLRenderPipelineState
         private let skyDepthState: MTLDepthStencilState
         private let worldDepthState: MTLDepthStencilState
         private let waterDepthState: MTLDepthStencilState
-        private let hudDepthState: MTLDepthStencilState
         private let linearSampler: MTLSamplerState
-        private let hudSampler: MTLSamplerState
         private let whiteTexture: MTLTexture
 
         // Dynamic terrain heightfield buffers (rebuilt when `currentRegionTerrainHeights` updates)
@@ -536,14 +478,19 @@
         private var batchResources: [MetalBatchKey: MetalBatchResources] = [:]
         private var frameInstanceStaging: [MetalModelUniforms] = []
 
-        // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `SharedTextureStreamer`)
-        private let resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: 48 * 1024 * 1024)
+        // Texture streaming & GPU upload cache (`BaseWorldRenderEngine.resourcePool` + `SharedTextureStreamer`)
         // Cycle-525 budget + single monotonic nanoClock (G-525-1):
         // gates pumpAndUploadTextures by count/bytes/time/scene.
         private let textureUploadCoordinator = TextureUploadFrameCoordinator()
         private var gpuTextures: [UUID: MTLTexture] = [:]
         private static let maxResidentGpuTextures = 192
         private static let maxGpuTextureUploadsPerFrame = 4
+
+        var sharedMetalDevice: MTLDevice { device }
+
+        func sharedGpuTexture(for id: UUID) -> MTLTexture? {
+            gpuTextures[id]
+        }
 
         private weak var mtkView: MTKView?
         #if canImport(UIKit)
@@ -676,25 +623,6 @@
                 throw InitError.pipelineCreationFailed("water: \(error.localizedDescription)")
             }
 
-            // 4. Worn HUD overlay pipeline (alpha-blended, textured)
-            let hudDesc = MTLRenderPipelineDescriptor()
-            hudDesc.vertexFunction = library.makeFunction(name: "hudOverlayVertexShader")
-            hudDesc.fragmentFunction = library.makeFunction(name: "hudOverlayFragmentShader")
-            hudDesc.colorAttachments[0].pixelFormat = colorFormat
-            hudDesc.colorAttachments[0].isBlendingEnabled = true
-            hudDesc.colorAttachments[0].rgbBlendOperation = .add
-            hudDesc.colorAttachments[0].alphaBlendOperation = .add
-            hudDesc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
-            hudDesc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-            hudDesc.colorAttachments[0].sourceAlphaBlendFactor = .one
-            hudDesc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            hudDesc.depthAttachmentPixelFormat = depthFormat
-            do {
-                self.hudPipeline = try device.makeRenderPipelineState(descriptor: hudDesc)
-            } catch {
-                throw InitError.pipelineCreationFailed("hud: \(error.localizedDescription)")
-            }
-
             // Samplers & 1x1 white fallback texture
             let linearSampDesc = MTLSamplerDescriptor()
             linearSampDesc.minFilter = .linear
@@ -705,16 +633,6 @@
                 throw InitError.pipelineCreationFailed("linearSampler")
             }
             self.linearSampler = linearSamp
-
-            let hudSampDesc = MTLSamplerDescriptor()
-            hudSampDesc.minFilter = .linear
-            hudSampDesc.magFilter = .linear
-            hudSampDesc.sAddressMode = .clampToEdge
-            hudSampDesc.tAddressMode = .clampToEdge
-            guard let hudSamp = device.makeSamplerState(descriptor: hudSampDesc) else {
-                throw InitError.pipelineCreationFailed("hudSampler")
-            }
-            self.hudSampler = hudSamp
 
             let whiteTexDesc = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba8Unorm,
@@ -759,14 +677,6 @@
                 throw InitError.pipelineCreationFailed("waterDepth")
             }
             self.waterDepthState = waterDepth
-
-            let hudDepthDesc = MTLDepthStencilDescriptor()
-            hudDepthDesc.depthCompareFunction = .always
-            hudDepthDesc.isDepthWriteEnabled = false
-            guard let hudDepth = device.makeDepthStencilState(descriptor: hudDepthDesc) else {
-                throw InitError.pipelineCreationFailed("hudDepth")
-            }
-            self.hudDepthState = hudDepth
 
             // Initial terrain GPU buffers (dynamically replaced on live `currentRegionTerrainHeights`)
             let terrain = WorldProceduralGeometry.buildTerrainMesh()
@@ -1998,37 +1908,6 @@
                 )
             }
 
-            // 5. Worn HUD overlay pass (2D orthographic textured HUD face when a HUD is selected)
-            if let hud = hudLayout.displayedHud {
-                let vpW = Float(max(view.bounds.width, 1.0))
-                let vpH = Float(max(view.bounds.height, 1.0))
-                let topLeft = hudLayout.projectHudPoint(SIMD3<Float>(-0.5, 0.5, 0), viewportWidth: vpW, viewportHeight: vpH)
-                let bottomRight = hudLayout.projectHudPoint(SIMD3<Float>(0.5, -0.5, 0), viewportWidth: vpW, viewportHeight: vpH)
-                let ndcMinX = (topLeft.x / vpW) * 2.0 - 1.0
-                let ndcMaxX = (bottomRight.x / vpW) * 2.0 - 1.0
-                let ndcMaxY = 1.0 - (topLeft.y / vpH) * 2.0
-                let ndcMinY = 1.0 - (bottomRight.y / vpH) * 2.0
-
-                let hudTex = resolveGpuTexture(
-                    id: hudTextureIds[hud.localId],
-                    priorityTier: TexturePriorityTier.otherAvatarOrHud,
-                    distanceSq: 0
-                )
-                var hudUniforms = MetalHudUniforms(
-                    rectNdc: SIMD4<Float>(ndcMinX, ndcMinY, ndcMaxX, ndcMaxY),
-                    fillColor: SIMD4<Float>(0.10, 0.14, 0.22, 0.78),
-                    borderColor: SIMD4<Float>(0.42, 0.74, 0.98, 0.95),
-                    flags: SIMD4<Float>(hudTex != nil ? 1.0 : 0.0, 0, 0, 0)
-                )
-                encoder.setRenderPipelineState(hudPipeline)
-                encoder.setDepthStencilState(hudDepthState)
-                encoder.setVertexBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
-                encoder.setFragmentBytes(&hudUniforms, length: MemoryLayout<MetalHudUniforms>.stride, index: 0)
-                encoder.setFragmentTexture(hudTex ?? whiteTexture, index: 0)
-                encoder.setFragmentSamplerState(hudSampler, index: 0)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
-            }
-
             encoder.endEncoding()
             commandBuffer.present(drawable)
             inFlightGroup.enter()
@@ -2122,34 +2001,43 @@
         func buildVirtualNodes(for viewSize: CGSize) -> [WorldVirtualNode] {
             var nodes: [WorldVirtualNode] = []
 
-            // 1. Worn HUD nodes first (hit priority beats scene objects)
-            if let hud = hudLayout.displayedHud {
-                let layoutSnapshot = hudLayout
-                let placement = WorldHudA11yPlacement(
-                    localId: hud.localId,
-                    position: SIMD3<Float>(0, 0, 0),
-                    rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
-                    scale: SIMD3<Float>(0.5, 0.5, 0.05),
-                    knownName: hud.label,
-                    hoverText: nil
-                )
+            // 1. Worn HUD nodes first (hit priority beats scene objects), projected via UnifiedHudPresentationPolicy.fitMatrix
+            let vpSize = SIMD2<Float>(Float(max(viewSize.width, 1)), Float(max(viewSize.height, 1)))
+            let aspect = max(Double(vpSize.x / vpSize.y), 0.1)
+            let hudPlans = visibleHudRenderPlans(viewportSize: vpSize, elapsedSeconds: 0)
+            for plan in hudPlans.reversed() {
+                let placements = plan.linkset.prims.map { prim in
+                    WorldHudA11yPlacement(
+                        localId: prim.localId,
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: prim.scale,
+                        knownName: prim.name,
+                        hoverText: prim.hoverText
+                    )
+                }
                 let hudNodes = WorldHudNodeBuilder.hudNodes(
-                    placements: [placement],
+                    placements: placements,
                     project: { hudPt in
-                        let p = layoutSnapshot.projectHudPoint(
-                            hudPt,
-                            viewportWidth: Float(viewSize.width),
-                            viewportHeight: Float(viewSize.height)
+                        let v = UnifiedHudPresentationPolicy.project(
+                            UnifiedHudPresentationPolicy.Vec3(
+                                x: Double(hudPt.x),
+                                y: Double(hudPt.y),
+                                z: Double(hudPt.z)
+                            ),
+                            matrix: plan.fitMatrix
                         )
-                        return CGPoint(x: CGFloat(p.x), y: CGFloat(p.y))
+                        let px = ((v.x / aspect) + 1.0) * 0.5 * Double(vpSize.x)
+                        let py = (1.0 - v.y) * 0.5 * Double(vpSize.y)
+                        return CGPoint(x: CGFloat(px), y: CGFloat(py))
                     },
                     viewSize: viewSize,
-                    rootLabel: hud.label
+                    rootLabel: plan.linkset.label
                 )
                 nodes.append(contentsOf: hudNodes)
             }
 
-            // 2. Nearby interactive scene nodes (sorted by squared distance ascending)
+            // 2. Nearby interactive scene nodes (sorted by squared distance ascending, excluding HUD prims)
             let pose = cameraPose
             let a11yPose = WorldCameraPose(
                 eye: pose.eye,
@@ -2157,7 +2045,9 @@
                 up: pose.up,
                 fovDegrees: pose.fovDegrees
             )
+            let hudMemberIds = Set(hudLinksets.flatMap { $0.prims.map(\.localId) })
             let candidates: [WorldSceneA11yCandidate] = scenePrims
+                .filter { !hudMemberIds.contains($0.localId) && ($0.isAvatar || !isHudAttachmentPoint($0.attachmentPoint)) }
                 .map { prim in
                     let d = prim.position - pose.eye
                     let distSq = simd_dot(d, d)
@@ -2193,14 +2083,17 @@
 
     #if canImport(UIKit)
         /// Composite `UIView` hosting either a `FilamentMetalLayerView` (for
-        /// `FilamentWorldRenderEngine` on iOS) or an `MTKView` (for `MetalWorldRenderEngine`)
-        /// underneath the accessible `WorldSurfaceView` for touch drags, pinches, and VoiceOver.
+        /// `FilamentWorldRenderEngine` on iOS) or an `MTKView` (for `MetalWorldRenderEngine`),
+        /// a shared transparent `hudOverlayView` (`MTKView`) above both world backends, and
+        /// the accessible `WorldSurfaceView` on top for touch drags, pinches, and VoiceOver.
         final class MetalWorldViewportContainerView: UIView {
             let mtkView = MTKView()
             #if os(iOS)
                 let filamentLayerView = FilamentMetalLayerView()
             #endif
+            let hudOverlayView = MTKView()
             let surfaceView = WorldSurfaceView()
+            private(set) var hudOverlayRenderer: MetalHudOverlayRenderer?
 
             override init(frame: CGRect) {
                 super.init(frame: frame)
@@ -2220,6 +2113,16 @@
                 mtkView.isHidden = true
                 addSubview(mtkView)
 
+                hudOverlayView.frame = bounds
+                hudOverlayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                hudOverlayView.isOpaque = false
+                hudOverlayView.backgroundColor = .clear
+                hudOverlayView.layer.isOpaque = false
+                hudOverlayView.isUserInteractionEnabled = false
+                hudOverlayView.isHidden = true
+                hudOverlayView.isPaused = true
+                addSubview(hudOverlayView)
+
                 surfaceView.frame = bounds
                 surfaceView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 surfaceView.backgroundColor = .clear
@@ -2233,19 +2136,47 @@
             }
 
             func attachEngine(_ engine: any WorldRenderEngine) {
+                let overlayDevice: MTLDevice?
                 #if os(iOS)
                     if let filamentEngine = engine as? FilamentWorldRenderEngine {
                         mtkView.isHidden = true
                         filamentLayerView.isHidden = false
                         filamentEngine.attach(to: filamentLayerView)
-                        return
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    } else {
+                        filamentLayerView.isHidden = true
+                        if let metalEngine = engine as? MetalWorldRenderEngine {
+                            mtkView.isHidden = false
+                            metalEngine.attach(to: mtkView)
+                            overlayDevice = metalEngine.sharedMetalDevice
+                        } else {
+                            overlayDevice = MTLCreateSystemDefaultDevice()
+                        }
                     }
-                    filamentLayerView.isHidden = true
+                #else
+                    if let metalEngine = engine as? MetalWorldRenderEngine {
+                        mtkView.isHidden = false
+                        metalEngine.attach(to: mtkView)
+                        overlayDevice = metalEngine.sharedMetalDevice
+                    } else {
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    }
                 #endif
-                if let metalEngine = engine as? MetalWorldRenderEngine {
-                    mtkView.isHidden = false
-                    metalEngine.attach(to: mtkView)
+
+                if let device = overlayDevice {
+                    let renderer = hudOverlayRenderer ?? MetalHudOverlayRenderer(device: device)
+                    hudOverlayRenderer = renderer
+                    renderer?.attach(to: hudOverlayView, engine: engine)
                 }
+            }
+
+            func setHudSuppressedForSnapshot(_ suppressed: Bool) {
+                hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
+            }
+
+            func tearDownHudOverlay() {
+                hudOverlayRenderer?.tearDown()
+                hudOverlayRenderer = nil
             }
         }
 
@@ -2253,12 +2184,14 @@
         struct MetalWorldViewportRepresentable: UIViewRepresentable {
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
+            var suppressHudForSnapshot: Bool = false
             var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (Int64) -> Void
+            var onActivateHudPrim: (WorldPickResult) -> Void
 
             func makeUIView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView()
                 container.attachEngine(engine)
+                container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
 
                 let surface = container.surfaceView
                 if let baseEngine = engine as? BaseWorldRenderEngine {
@@ -2295,7 +2228,7 @@
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
                     let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
                     if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit.localId)
+                        onActivateHudPrim(hit)
                         return true
                     }
                     onPickResult(hit)
@@ -2306,13 +2239,28 @@
                 }
                 surface.virtualNodeClickHandler = { [weak engine] node, size in
                     guard let engine else { return false }
+                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
+                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
                     if node.isHudPrim {
-                        onActivateHudPrim(node.localId)
+                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
+                            onActivateHudPrim(hit)
+                            return true
+                        }
+                        let synthHud = WorldPickResult(
+                            localId: node.localId,
+                            label: node.label,
+                            isHudPrim: true,
+                            isAvatar: false,
+                            face: 0,
+                            uv: SIMD2<Float>(0.5, 0.5),
+                            st: SIMD2<Float>(0.5, 0.5),
+                            worldPosition: engine.avatarPosition,
+                            distanceMeters: 0
+                        )
+                        onActivateHudPrim(synthHud)
                         return true
                     }
                     // Scene object activation (spec S6): try ray-pick at centre, else synthesise pick.
-                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
-                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
                     if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
                         onPickResult(hit)
                         return true
@@ -2341,11 +2289,11 @@
             }
 
             func updateUIView(_ uiView: MetalWorldViewportContainerView, context: Context) {
-                // Keep surface callbacks and layout synced; engine owns rendering state.
-                _ = uiView
+                uiView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
             }
 
             static func dismantleUIView(_ uiView: MetalWorldViewportContainerView, coordinator: ()) {
+                uiView.tearDownHudOverlay()
                 uiView.surfaceView.onWorldDragDelta = nil
                 uiView.surfaceView.onPinchScale = nil
                 uiView.surfaceView.onSurfaceTap = nil
@@ -2355,14 +2303,17 @@
         }
     #elseif canImport(AppKit)
         /// Composite `NSView` hosting either a `FilamentMetalLayerView` (for
-        /// `FilamentWorldRenderEngine` on macOS) or an `MTKView` (for `MetalWorldRenderEngine`)
-        /// underneath the accessible `WorldSurfaceView` for mouse drags, scroll/pinch zoom, and VoiceOver.
+        /// `FilamentWorldRenderEngine` on macOS) or an `MTKView` (for `MetalWorldRenderEngine`),
+        /// a shared transparent `hudOverlayView` (`MTKView`) above both world backends, and
+        /// the accessible `WorldSurfaceView` on top for mouse drags, scroll/pinch zoom, and VoiceOver.
         final class MetalWorldViewportContainerView: NSView {
             let mtkView = MTKView()
             #if os(macOS)
                 let filamentLayerView = FilamentMetalLayerView()
             #endif
+            let hudOverlayView = MTKView()
             let surfaceView = WorldSurfaceView()
+            private(set) var hudOverlayRenderer: MetalHudOverlayRenderer?
 
             override init(frame frameRect: NSRect) {
                 super.init(frame: frameRect)
@@ -2381,6 +2332,15 @@
                 mtkView.isHidden = true
                 addSubview(mtkView)
 
+                hudOverlayView.frame = bounds
+                hudOverlayView.autoresizingMask = [.width, .height]
+                hudOverlayView.wantsLayer = true
+                hudOverlayView.layer?.isOpaque = false
+                hudOverlayView.layer?.backgroundColor = NSColor.clear.cgColor
+                hudOverlayView.isHidden = true
+                hudOverlayView.isPaused = true
+                addSubview(hudOverlayView)
+
                 surfaceView.frame = bounds
                 surfaceView.autoresizingMask = [.width, .height]
                 addSubview(surfaceView)
@@ -2392,19 +2352,47 @@
             }
 
             func attachEngine(_ engine: any WorldRenderEngine) {
+                let overlayDevice: MTLDevice?
                 #if os(macOS)
                     if let filamentEngine = engine as? FilamentWorldRenderEngine {
                         mtkView.isHidden = true
                         filamentLayerView.isHidden = false
                         filamentEngine.attach(to: filamentLayerView)
-                        return
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    } else {
+                        filamentLayerView.isHidden = true
+                        if let metalEngine = engine as? MetalWorldRenderEngine {
+                            mtkView.isHidden = false
+                            metalEngine.attach(to: mtkView)
+                            overlayDevice = metalEngine.sharedMetalDevice
+                        } else {
+                            overlayDevice = MTLCreateSystemDefaultDevice()
+                        }
                     }
-                    filamentLayerView.isHidden = true
+                #else
+                    if let metalEngine = engine as? MetalWorldRenderEngine {
+                        mtkView.isHidden = false
+                        metalEngine.attach(to: mtkView)
+                        overlayDevice = metalEngine.sharedMetalDevice
+                    } else {
+                        overlayDevice = MTLCreateSystemDefaultDevice()
+                    }
                 #endif
-                if let metalEngine = engine as? MetalWorldRenderEngine {
-                    mtkView.isHidden = false
-                    metalEngine.attach(to: mtkView)
+
+                if let device = overlayDevice {
+                    let renderer = hudOverlayRenderer ?? MetalHudOverlayRenderer(device: device)
+                    hudOverlayRenderer = renderer
+                    renderer?.attach(to: hudOverlayView, engine: engine)
                 }
+            }
+
+            func setHudSuppressedForSnapshot(_ suppressed: Bool) {
+                hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
+            }
+
+            func tearDownHudOverlay() {
+                hudOverlayRenderer?.tearDown()
+                hudOverlayRenderer = nil
             }
         }
 
@@ -2412,12 +2400,14 @@
         struct MetalWorldViewportRepresentable: NSViewRepresentable {
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
+            var suppressHudForSnapshot: Bool = false
             var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (Int64) -> Void
+            var onActivateHudPrim: (WorldPickResult) -> Void
 
             func makeNSView(context: Context) -> MetalWorldViewportContainerView {
                 let container = MetalWorldViewportContainerView(frame: .zero)
                 container.attachEngine(engine)
+                container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
 
                 let surface = container.surfaceView
                 if let baseEngine = engine as? BaseWorldRenderEngine {
@@ -2454,7 +2444,7 @@
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
                     let hit = engine.pickObject(at: SIMD2<Float>(Float(point.x), Float(point.y)), viewportSize: size)
                     if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit.localId)
+                        onActivateHudPrim(hit)
                         return true
                     }
                     onPickResult(hit)
@@ -2465,12 +2455,27 @@
                 }
                 surface.virtualNodeClickHandler = { [weak engine] node, size in
                     guard let engine else { return false }
-                    if node.isHudPrim {
-                        onActivateHudPrim(node.localId)
-                        return true
-                    }
                     let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
                     let vp = SIMD2<Float>(Float(size.width), Float(size.height))
+                    if node.isHudPrim {
+                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
+                            onActivateHudPrim(hit)
+                            return true
+                        }
+                        let synthHud = WorldPickResult(
+                            localId: node.localId,
+                            label: node.label,
+                            isHudPrim: true,
+                            isAvatar: false,
+                            face: 0,
+                            uv: SIMD2<Float>(0.5, 0.5),
+                            st: SIMD2<Float>(0.5, 0.5),
+                            worldPosition: engine.avatarPosition,
+                            distanceMeters: 0
+                        )
+                        onActivateHudPrim(synthHud)
+                        return true
+                    }
                     if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
                         onPickResult(hit)
                         return true
@@ -2499,10 +2504,11 @@
             }
 
             func updateNSView(_ nsView: MetalWorldViewportContainerView, context: Context) {
-                _ = nsView
+                nsView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
             }
 
             static func dismantleNSView(_ nsView: MetalWorldViewportContainerView, coordinator: ()) {
+                nsView.tearDownHudOverlay()
                 nsView.surfaceView.onWorldDragDelta = nil
                 nsView.surfaceView.onPinchScale = nil
                 nsView.surfaceView.onSurfaceTap = nil

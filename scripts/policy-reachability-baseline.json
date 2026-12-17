@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 63,
+  "max_unwired_policies": 62,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -331,12 +331,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "ThemedTextField inline errorMessage semantics adoption"
-    },
-    "Linkpoint/UnifiedHudPresentationPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Metal/Filament HUD pass native SL projection, SwiftUI hovertext overlay, snapshot capture suppression and stereo touch guard consume unified HUD presentation policy (cycle 595)"
     },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",

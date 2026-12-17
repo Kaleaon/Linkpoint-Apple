@@ -137,6 +137,7 @@ let package = Package(
                 "MacroPreferences.swift",
                 "MapRadarLogoAccessibility.swift",
                 "MessagesView.swift",
+                "MetalHudOverlayRenderer.swift",
                 "MetalWorldRenderer.swift",
                 "MinimapView.swift",
                 "MuteAndBlacklistView.swift",
