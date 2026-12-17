@@ -351,6 +351,10 @@ final class SessionBridge {
     /// `renderingSettingsStore.sceneStore` so updates and kills stay reconciled.
     private var lastIngestedSceneVersion: Int64 = -1
     private var lastIngestedSceneLocalIds: Set<Int64> = []
+    /// Tracks `ChatEntry.id` values already evaluated for RLVa owner-say
+    /// commands and those suppressed from the local chat log.
+    private var processedRlvaChatEntryIds: Set<Int64> = []
+    private var suppressedRlvaChatEntryIds: Set<Int64> = []
 
     // MARK: - Static Grid & Preference Helpers (preserved for LoginView & baseline tests)
 
@@ -1975,6 +1979,14 @@ final class SessionBridge {
             }
             return Int(session.wearOutfitFolder(folderId: id, replace: replace))
         }
+        commerceInventoryStore.onSendRlvaChatReply = { [weak self] channel, text in
+            guard let session = self?.session, channel > 0 else { return }
+            session.sendChatLine(
+                text: text,
+                chatType: Int32(LocalChatSpeechRange.say.rawValue),
+                channel: Int32(channel)
+            ) { _, _ in }
+        }
         commerceInventoryStore.onSendAgentIsNowWearing = { [weak self] wearables in
             guard let session = self?.session else { return false }
             let entries: [linkpoint_base.WearableEntry] = wearables.compactMap { worn in
@@ -3548,6 +3560,8 @@ final class SessionBridge {
         latestCoreInvitesById = [:]
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
+        processedRlvaChatEntryIds.removeAll()
+        suppressedRlvaChatEntryIds.removeAll()
     }
 
     // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
@@ -6447,8 +6461,32 @@ final class SessionBridge {
             in: flowSubscriptions
         ) { [weak self, weak socialChatStore] entries in
             let list = entries ?? []
+            if let self {
+                for entry in list {
+                    guard self.processedRlvaChatEntryIds.insert(entry.id).inserted else {
+                        continue
+                    }
+                    guard !entry.outgoing, !entry.history,
+                          entry.kind == linkpoint_base.ChatKind.local
+                          || entry.kind == linkpoint_base.ChatKind.objectIm,
+                          let rawFromId = entry.fromId,
+                          let objectId = UUID(uuidString: "\(rawFromId)") else {
+                        continue
+                    }
+                    if self.commerceInventoryStore.handleIncomingRlvaOwnerSay(
+                        objectId: objectId,
+                        text: entry.text
+                    ) {
+                        self.suppressedRlvaChatEntryIds.insert(entry.id)
+                    }
+                }
+            }
+            let suppressedIds = self?.suppressedRlvaChatEntryIds ?? []
             let mentionName = self?.lifecycleStore.signedInDisplayName
             let localEntries = list.compactMap { entry -> LocalChatEntry? in
+                if suppressedIds.contains(entry.id) {
+                    return nil
+                }
                 let localKind: LocalChatKind
                 if entry.kind == linkpoint_base.ChatKind.local {
                     localKind = .local
@@ -6535,7 +6573,10 @@ final class SessionBridge {
                     } ?? false
                 )
             }
-            let logRecords = list.map { entry -> ChatLogRecord in
+            let logRecords = list.compactMap { entry -> ChatLogRecord? in
+                if suppressedIds.contains(entry.id) {
+                    return nil
+                }
                 let sessionUuid = entry.sessionId.flatMap { UUID(uuidString: "\($0)") }
                 let channelKey: String
                 let channelLabel: String
