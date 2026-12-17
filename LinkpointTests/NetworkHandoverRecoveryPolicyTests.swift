@@ -121,6 +121,47 @@ final class NetworkHandoverRecoveryPolicyTests: XCTestCase {
                                       password: "x", tosAccepted: false))
     }
 
+    func testKickedDisconnectBannerIsAcknowledgeOnly() {
+        let kicked = P.disconnectBannerActions(
+            kicked: true, hasRetainedChat: true
+        )
+        XCTAssertFalse(kicked.showReconnect)
+        XCTAssertFalse(kicked.showDismiss)
+        XCTAssertTrue(kicked.showAcknowledge)
+        XCTAssertFalse(kicked.showViewChat)
+
+        let dropped = P.disconnectBannerActions(
+            kicked: false, hasRetainedChat: true
+        )
+        XCTAssertTrue(dropped.showReconnect)
+        XCTAssertTrue(dropped.showDismiss)
+        XCTAssertFalse(dropped.showAcknowledge)
+        XCTAssertTrue(dropped.showViewChat)
+        XCTAssertFalse(
+            P.disconnectBannerActions(
+                kicked: false, hasRetainedChat: false
+            ).showViewChat
+        )
+
+        let plain = P.DisconnectNotice(
+            reason: "Connection lost", regionName: nil, timestampMs: 0
+        )
+        XCTAssertFalse(plain.kicked)
+        XCTAssertEqual(plain.bannerMessage, "Connection lost.")
+        XCTAssertEqual(plain.primaryBannerLabel, "Reconnect")
+
+        let kickedNotice = P.DisconnectNotice(
+            reason: "Kicked from region", regionName: "Ahern",
+            timestampMs: 0, kicked: true
+        )
+        XCTAssertTrue(kickedNotice.kicked)
+        XCTAssertEqual(
+            kickedNotice.bannerMessage,
+            "You were disconnected. Kicked from region in Ahern."
+        )
+        XCTAssertEqual(kickedNotice.primaryBannerLabel, "Acknowledge")
+    }
+
     func testRedaction() {
         for key in ["seedCapability", "sessionId", "circuit_code",
                     "capabilityUrl", "password"] {

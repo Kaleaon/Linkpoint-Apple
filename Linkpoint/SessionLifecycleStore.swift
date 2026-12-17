@@ -633,6 +633,7 @@ final class SessionLifecycleStore {
         reason: String,
         regionName: String? = nil,
         timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000),
+        kicked: Bool = false,
         userInitiatedLogout: Bool = false
     ) {
         guard NetworkHandoverRecoveryPolicy.shouldRecordDisconnectNotice(
@@ -644,7 +645,8 @@ final class SessionLifecycleStore {
             NetworkHandoverRecoveryPolicy.DisconnectNotice(
                 reason: reason,
                 regionName: regionName,
-                timestampMs: timestampMs
+                timestampMs: timestampMs,
+                kicked: kicked
             ),
             userInitiatedLogout: false
         )
@@ -1332,7 +1334,10 @@ final class SessionLifecycleStore {
         guard let decision = kickGate.handleKick(generation: generation) else { return nil }
         let sequence = DisconnectOrderingPolicy.kickEventSequence(reason: reason)
         for case .kickNotice(let resolvedReason, _) in sequence {
-            recordUnexpectedDisconnectNotice(reason: resolvedReason)
+            recordUnexpectedDisconnectNotice(
+                reason: resolvedReason,
+                kicked: true
+            )
         }
         if decision.cancelAutoReconnect {
             applyReloginState(

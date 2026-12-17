@@ -1429,13 +1429,25 @@ struct LoginView: View {
     @ViewBuilder
     private var loginStatusActionsSection: some View {
         if let disconnectNotice = lifecycleStore.sessionDisconnectNotice {
+            let bannerActions = NetworkHandoverRecoveryPolicy
+                .disconnectBannerActions(
+                    kicked: disconnectNotice.kicked,
+                    hasRetainedChat: false
+                )
             ActionErrorBanner(
-                message: disconnectNotice.formattedDetail(),
-                retryLabel: disconnectNotice.reconnectLabel,
-                onRetry: canSubmitLogin ? { attemptLogin() } : nil,
-                onDismiss: { lifecycleStore.dismissSessionDisconnectNotice() },
+                message: disconnectNotice.bannerMessage,
+                retryLabel: disconnectNotice.primaryBannerLabel,
+                onRetry: bannerActions.showAcknowledge
+                    ? { lifecycleStore.dismissSessionDisconnectNotice() }
+                    : (bannerActions.showReconnect && canSubmitLogin
+                        ? { attemptLogin() } : nil),
+                onDismiss: bannerActions.showDismiss
+                    ? { lifecycleStore.dismissSessionDisconnectNotice() }
+                    : nil,
                 messageAccessibilityIdentifier: "login_disconnect_notice",
-                retryAccessibilityIdentifier: "login_disconnect_reconnect",
+                retryAccessibilityIdentifier: bannerActions.showAcknowledge
+                    ? "login_disconnect_acknowledge"
+                    : "login_disconnect_reconnect",
                 dismissAccessibilityIdentifier: "login_disconnect_dismiss"
             )
         }

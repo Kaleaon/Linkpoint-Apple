@@ -343,6 +343,11 @@ enum NetworkHandoverRecoveryPolicy {
         var reason: String
         var regionName: String?
         var timestampMs: Int64
+        /// Mirror cycle 710 (Android 9235d34d): a simulator kick
+        /// is not an ordinary drop. Auto-reconnect is already
+        /// cancelled for a kick, so the login banner must not
+        /// offer to resume the session from it.
+        var kicked: Bool = false
 
         /// Exact Android formatting: blank reason defaults,
         /// trailing period stripped then re-added once, region
@@ -367,6 +372,60 @@ enum NetworkHandoverRecoveryPolicy {
             }
             return "Reconnect"
         }
+
+        /// Kicked notices carry the kicked title ahead of the
+        /// detail; ordinary drops keep the detail alone, as
+        /// before.
+        var bannerMessage: String {
+            if kicked {
+                let title = NetworkHandoverRecoveryPolicy
+                    .disconnectKickedTitle
+                return "\(title). \(formattedDetail())"
+            }
+            return formattedDetail()
+        }
+
+        /// The banner's one prominent control: Acknowledge for
+        /// a kick, Reconnect for an ordinary drop.
+        var primaryBannerLabel: String {
+            if kicked {
+                return NetworkHandoverRecoveryPolicy
+                    .disconnectAcknowledgeLabel
+            }
+            return reconnectLabel
+        }
+    }
+
+    /// Controls the login disconnect banner may offer
+    /// (Android 9235d34d, exact): kicked is acknowledge-only
+    /// -- no Reconnect, no dismiss, no retained chat; an
+    /// ordinary drop keeps reconnect, dismiss, and retained
+    /// chat when there is any.
+    struct DisconnectBannerActions: Equatable {
+        var showReconnect: Bool
+        var showDismiss: Bool
+        var showAcknowledge: Bool
+        var showViewChat: Bool
+    }
+
+    static func disconnectBannerActions(
+        kicked: Bool,
+        hasRetainedChat: Bool
+    ) -> DisconnectBannerActions {
+        if kicked {
+            return DisconnectBannerActions(
+                showReconnect: false,
+                showDismiss: false,
+                showAcknowledge: true,
+                showViewChat: false
+            )
+        }
+        return DisconnectBannerActions(
+            showReconnect: true,
+            showDismiss: true,
+            showAcknowledge: false,
+            showViewChat: hasRetainedChat
+        )
     }
 
     /// Notice is recorded only for unexpected drops, never for
@@ -385,6 +444,8 @@ enum NetworkHandoverRecoveryPolicy {
     }
 
     static let disconnectTitle = "Session disconnected"
+    static let disconnectKickedTitle = "You were disconnected"
+    static let disconnectAcknowledgeLabel = "Acknowledge"
     static let disconnectDismissLabel = "Dismiss alert"
     static let cancelLabel = "Cancel"
 
