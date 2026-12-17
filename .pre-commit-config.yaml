@@ -1,6 +1,7 @@
-# Pre-commit hooks for Linkpoint-Apple
-# Install locally with: pre-commit install
-# Run across all files: pre-commit run --all-files
+# Pre-commit configuration for Linkpoint-Apple
+# Versioned Git hooks (.githooks/pre-commit, enabled via `sh scripts/install-hooks.sh`)
+# enforce SwiftFormat and SwiftLint automatically; do not run `pre-commit install`.
+# Optional manual run across all files: pre-commit run --all-files
 
 repos:
   - repo: local

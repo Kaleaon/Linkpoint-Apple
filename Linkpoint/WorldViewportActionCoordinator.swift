@@ -17,6 +17,9 @@ enum WorldViewportToolAction: Equatable {
     case presentBuildStudio(localId: Int64, objectId: UUID?, label: String, initialFaceIndex: Int)
     case presentPoserSheet
     case presentOutfitLookbookSheet
+    case presentAvatarHealthSheet
+    case presentMcpControlCenter
+    case triggerMcpKillSwitch
     case suspended(WorldToolSuspension)
     case unavailable
 }
@@ -64,7 +67,9 @@ enum WorldViewportActionCoordinator {
             return .buildStudio
         case .poser:
             return .poser
-        case .gestures, .search, .camera, .quickTouch, .inspect3D, .outfits:
+        case .avatarHealth:
+            return .avatarHealth
+        case .gestures, .search, .camera, .quickTouch, .inspect3D, .outfits, .mcpAgent, .mcpKillSwitch:
             return .none
         }
     }
@@ -125,6 +130,12 @@ enum WorldViewportActionCoordinator {
             action = .presentPoserSheet
         case .outfits:
             action = .presentOutfitLookbookSheet
+        case .avatarHealth:
+            action = .presentAvatarHealthSheet
+        case .mcpAgent:
+            action = .presentMcpControlCenter
+        case .mcpKillSwitch:
+            action = .triggerMcpKillSwitch
         }
 
         return WorldViewportToolResolution(

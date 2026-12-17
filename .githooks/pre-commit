@@ -2,9 +2,11 @@
 # Pre-commit hook: validate staged shell scripts, whitespace/conflict markers,
 # run the SwiftUI theme/typography guardrail when Linkpoint Swift files or the
 # guardrail script are staged, run the Swift source-scraping test ratchet when
-# Swift files or tools/ci/* files are staged, and run `swift build` when Swift
-# sources or Package.swift are staged.
+# Swift files or tools/ci/* files are staged, run SwiftFormat and strict
+# SwiftLint on staged Swift files, and run `swift build` when Swift sources or
+# Package.swift are staged.
 set -eu
+# shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
   set -o pipefail
 fi
@@ -25,6 +27,7 @@ SCRAPING_RATCHET_NEEDED=0
 SHELL_CHECKED=0
 BASH_CHECKED=0
 SH_CHECKED=0
+set --
 
 while IFS= read -r file; do
   [ -n "$file" ] || continue
@@ -65,6 +68,20 @@ while IFS= read -r file; do
   esac
 
   case "$file" in
+    .build/*|.swiftpm/*|DerivedData/*|build-appetize/*|build-test/*|Linkpoint/Frameworks/*|Linkpoint/Linkpoint.xcodeproj/*)
+      ;;
+    *.swift)
+      if [ -f "$file" ]; then
+        if [ "$#" -eq 0 ]; then
+          set -- "$file"
+        else
+          set -- "$@" "$file"
+        fi
+      fi
+      ;;
+  esac
+
+  case "$file" in
     *.swift|Package.swift)
       SWIFT_CHANGED=1
       ;;
@@ -97,6 +114,33 @@ if [ "$SCRAPING_RATCHET_NEEDED" -eq 1 ]; then
     exit 1
   fi
   python3 tools/ci/check_source_scraping_tests.py
+fi
+
+if [ "$#" -gt 0 ]; then
+  MISSING_SWIFT_LINTERS=0
+  if ! command -v swiftformat >/dev/null 2>&1; then
+    echo "FAIL: 'swiftformat' command not found in PATH (CI pins SwiftFormat 0.64.8)." >&2
+    echo "Install SwiftFormat 0.64.8 before committing Swift changes:" >&2
+    echo "  - macOS: download https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.8/swiftformat.zip (or 'brew install swiftformat')" >&2
+    echo "  - Linux: download https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.8/swiftformat_linux.zip" >&2
+    MISSING_SWIFT_LINTERS=1
+  fi
+  if ! command -v swiftlint >/dev/null 2>&1; then
+    echo "FAIL: 'swiftlint' command not found in PATH (CI pins SwiftLint 0.65.1)." >&2
+    echo "Install SwiftLint 0.65.1 before committing Swift changes:" >&2
+    echo "  - macOS: download https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip (or 'brew install swiftlint')" >&2
+    echo "  - Linux: download https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip" >&2
+    MISSING_SWIFT_LINTERS=1
+  fi
+  if [ "$MISSING_SWIFT_LINTERS" -ne 0 ]; then
+    exit 1
+  fi
+
+  echo "== [pre-commit] Checking Swift formatting (swiftformat --lint) on $# staged file(s)"
+  swiftformat --lint "$@"
+
+  echo "== [pre-commit] Linting Swift sources (swiftlint lint --strict) on $# staged file(s)"
+  swiftlint lint --strict -- "$@"
 fi
 
 if [ "$SWIFT_CHANGED" -eq 1 ]; then

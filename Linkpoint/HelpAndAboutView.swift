@@ -16,13 +16,16 @@ struct HelpAndAboutView: View {
 
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
 
     @State private var showingDiagnosticsSheet = false
     @State private var showingBugReportsSheet = false
+    @State private var showingReportAbuseSheet = false
     @State private var showingShareSheet = false
     @State private var copyConfirmation: String?
+    @State private var replayControlsConfirmation: String?
 
     init(regionName: String = "", embeddedInNavigationStack: Bool = false) {
         self.regionName = regionName
@@ -102,6 +105,54 @@ struct HelpAndAboutView: View {
             }
 
             Section {
+                controlsGuideRow(
+                    icon: "rotate.3d",
+                    title: L10n.Shell.Onboarding.controlsOrbitTitle.key,
+                    detail: L10n.Shell.Onboarding.controlsOrbitDetail.key,
+                    identifier: "help_controls_guide_orbit"
+                )
+                controlsGuideRow(
+                    icon: "arrow.up.left.and.arrow.down.right",
+                    title: L10n.Shell.Onboarding.controlsZoomTitle.key,
+                    detail: L10n.Shell.Onboarding.controlsZoomDetail.key,
+                    identifier: "help_controls_guide_zoom"
+                )
+                controlsGuideRow(
+                    icon: "hand.tap",
+                    title: L10n.Shell.Onboarding.controlsInteractTitle.key,
+                    detail: L10n.Shell.Onboarding.controlsInteractDetail.key,
+                    identifier: "help_controls_guide_interact"
+                )
+                controlsGuideRow(
+                    icon: "gamecontroller",
+                    title: L10n.Shell.Onboarding.controlsMoveTitle.key,
+                    detail: L10n.Shell.Onboarding.controlsMoveDetail.key,
+                    identifier: "help_controls_guide_move"
+                )
+
+                Button {
+                    lifecycleStore.replayWorldControlsOverlay()
+                    replayControlsConfirmation = L10n.Shell.Help.replayWorldControlsConfirmation.localized(in: locale)
+                } label: {
+                    Label(L10n.Shell.Help.replayWorldControls.key, systemImage: "arrow.counterclockwise")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(L10n.Shell.Help.replayWorldControls.key)
+                .accessibilityIdentifier("help_replay_world_controls_button")
+
+                if let replayControlsConfirmation {
+                    Text(replayControlsConfirmation)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("help_replay_world_controls_confirmation")
+                }
+            } header: {
+                Text(L10n.Shell.Help.controlsGuideSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
                 Button {
                     showingDiagnosticsSheet = true
                 } label: {
@@ -140,6 +191,23 @@ struct HelpAndAboutView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.Shell.Help.openBugReports.key)
                 .accessibilityIdentifier("help_open_bug_reports_button")
+
+                Button {
+                    showingReportAbuseSheet = true
+                } label: {
+                    HStack {
+                        Label("Report Abuse", systemImage: "exclamationmark.shield")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Report Abuse")
+                .accessibilityIdentifier("help_report_abuse_button")
             } header: {
                 Text(L10n.Shell.Help.diagnosticsAndReportsSection.key)
                     .accessibilityAddTraits(.isHeader)
@@ -210,6 +278,20 @@ struct HelpAndAboutView: View {
             BugReportsView()
                 .linkpointScreenSurface()
         }
+        .sheet(isPresented: $showingReportAbuseSheet) {
+            let snapshot = teleportStore.minimapSnapshot
+            let resolvedRegion = regionName.isEmpty ? (snapshot?.regionName ?? "") : regionName
+            let coordinates = snapshot?.selfPosition.map {
+                AbuseReportCoordinates(x: $0.x, y: $0.y, z: $0.z)
+            }
+            AbuseReportSheetView(
+                prefill: AbuseReportPrefill(
+                    source: .help,
+                    regionName: resolvedRegion,
+                    coordinates: coordinates
+                )
+            )
+        }
         .sheet(isPresented: $showingShareSheet) {
             CrashReportShareSheet(text: sanitizedSystemInfoText)
         }
@@ -229,5 +311,32 @@ struct HelpAndAboutView: View {
                 .linkpointFont(.body)
         }
         .padding(.vertical, 2)
+    }
+
+    private func controlsGuideRow(
+        icon: String,
+        title: LocalizedStringKey,
+        detail: LocalizedStringKey,
+        identifier: String
+    ) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .linkpointFont(.body, weight: .semibold)
+                .foregroundStyle(.tint)
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .linkpointFont(.body, weight: .semibold)
+                Text(detail)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
     }
 }
