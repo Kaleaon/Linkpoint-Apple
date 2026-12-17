@@ -357,8 +357,7 @@ private struct ImThreadDetailView: View {
                             id: thread.id.uuidString,
                             title: thread.partnerName,
                             isSelected: thread.id == partnerId,
-                            accessibilityIdentifier:
-                                "im_thread_switcher_\(thread.id.uuidString)"
+                            accessibilityIdentifier: "im_thread_switcher_\(thread.id.uuidString)"
                         )
                     },
                     overflowKind: .imThreads

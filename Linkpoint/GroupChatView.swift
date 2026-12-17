@@ -73,8 +73,13 @@ struct GroupChatView: View {
                 GroupSessionView(
                     groupId: groupId,
                     groupName: openGroupName,
-                    onBack: { openGroupId = nil }
+                    onBack: { openGroupId = nil },
+                    onSwitchGroup: { id, name in
+                        openGroupId = id
+                        openGroupName = name
+                    }
                 )
+                .id(groupId)
             } else {
                 GroupConversationListView(
                     onOpen: { id, name in
@@ -304,6 +309,9 @@ private struct GroupSessionView: View {
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
+    /// Switch the open session to another group (G-698-1
+    /// switcher strip); defaults to staying put.
+    var onSwitchGroup: (UUID, String) -> Void = { _, _ in }
 
     @State private var showNotices = false
     @State private var text = ""
@@ -320,6 +328,17 @@ private struct GroupSessionView: View {
 
     private var lines: [GroupChatEntry] {
         socialChatStore.groupChatEntries.filter { $0.groupId == groupId }
+    }
+
+    /// Merged group set for the bounded switcher strip
+    /// (G-698-1), identical merge to the list view.
+    private var switcherGroups: [GroupConversationRow] {
+        mergeGroupConversations(
+            memberships: socialChatStore.groupMemberships,
+            activeSessionIds: socialChatStore.groupChatSessions.map(\.id),
+            chatSessionIds: socialChatStore.groupChatEntries.map(\.groupId),
+            notices: socialChatStore.groupNotices
+        )
     }
 
     private var sessionNotices: [GroupNoticeRow] {
@@ -413,6 +432,29 @@ private struct GroupSessionView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
+
+            if switcherGroups.count > 1 {
+                Divider()
+
+                BoundedFlowActionRow(
+                    items: switcherGroups.map { group in
+                        BoundedFlowActionItem(
+                            id: group.id.uuidString,
+                            title: group.name,
+                            isSelected: group.id == groupId,
+                            accessibilityIdentifier: "group_thread_switcher_\(group.id.uuidString)"
+                        )
+                    },
+                    overflowKind: .groupThreads
+                ) { item in
+                    if let group = switcherGroups.first(
+                        where: { $0.id.uuidString == item.id }
+                    ) {
+                        onSwitchGroup(group.id, group.name)
+                    }
+                }
+                .accessibilityIdentifier("group_thread_switcher")
+            }
 
             if showNotices {
                 GroupSessionNoticeListView(notices: sessionNotices, groupName: resolvedName)
