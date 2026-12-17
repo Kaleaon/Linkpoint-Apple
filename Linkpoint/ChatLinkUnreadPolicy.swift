@@ -81,6 +81,11 @@ enum InlineChatLinkParser {
     /// host pads line height / hit area to at least this.
     static let minimumTapTargetPoints: Double = 44
 
+    /// Deterministic internal URL scheme used for inline
+    /// `AttributedString` link runs so tapped runs map back to
+    /// their exact `InlineChatLinkSpan` and never leak to Safari.
+    static let internalLinkScheme = "linkpoint-chat-link"
+
     private static let schemePrefixes = [
         "secondlife://", "sl://", "hop://", "https://", "http://",
     ]
@@ -193,6 +198,65 @@ enum InlineChatLinkParser {
 
     private static func count(_ chars: [Character], _ target: Character) -> Int {
         chars.filter { $0 == target }.count
+    }
+
+    // MARK: Inline AttributedString rendering
+
+    static func internalLinkURL(forSpanIndex index: Int) -> URL? {
+        URL(string: "\(internalLinkScheme)://span/\(index)")
+    }
+
+    static func spanIndex(forInternalLinkURL url: URL) -> Int? {
+        guard url.scheme?.lowercased() == internalLinkScheme,
+              url.host?.lowercased() == "span"
+        else {
+            return nil
+        }
+        let trimmed = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return Int(trimmed)
+    }
+
+    /// Builds an `AttributedString` replacing each detected span's UTF-16 range
+    /// with its resolved inline display label and attaching an internal link URL
+    /// for safe in-app tap routing.
+    static func attributedText(
+        for text: String,
+        spans: [InlineChatLinkSpan]? = nil,
+        resolveDisplayLabel: (InlineChatLinkSpan) -> String = { $0.rawText }
+    ) -> AttributedString {
+        let resolvedSpans = spans ?? parse(text)
+        guard !resolvedSpans.isEmpty else {
+            return AttributedString(text)
+        }
+        let utf16 = text.utf16
+        let totalUtf16 = utf16.count
+        var result = AttributedString()
+        var cursor = 0
+
+        for (index, span) in resolvedSpans.enumerated() {
+            let start = max(cursor, min(span.utf16Start, totalUtf16))
+            let end = max(start, min(span.utf16EndExclusive, totalUtf16))
+            if start > cursor {
+                let plainStart = utf16.index(utf16.startIndex, offsetBy: cursor)
+                let plainEnd = utf16.index(utf16.startIndex, offsetBy: start)
+                if let plain = String(utf16[plainStart ..< plainEnd]) {
+                    result.append(AttributedString(plain))
+                }
+            }
+            let label = resolveDisplayLabel(span)
+            var linkRun = AttributedString(label.isEmpty ? span.rawText : label)
+            linkRun.link = internalLinkURL(forSpanIndex: index)
+            result.append(linkRun)
+            cursor = end
+        }
+
+        if cursor < totalUtf16 {
+            let tailStart = utf16.index(utf16.startIndex, offsetBy: cursor)
+            if let tail = String(utf16[tailStart ..< utf16.endIndex]) {
+                result.append(AttributedString(tail))
+            }
+        }
+        return result
     }
 
     // MARK: Tap routing

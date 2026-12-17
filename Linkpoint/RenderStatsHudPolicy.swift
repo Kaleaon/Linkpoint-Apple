@@ -72,8 +72,31 @@ enum RenderStatsHudPolicy {
 
     static func developerSettingsSummary(perfMonitorEnabled: Bool) -> String {
         perfMonitorEnabled
-            ? "Enabled — overlays real-time FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, and mipmap preloading on World view."
-            : "Disabled — compact stats remain hidden unless turned on via World Tools → Stats."
+            ? "Enabled — overlays real-time Metal FPS, frame time (ms), drawn/culled object counts, VRAM budget usage, GPU skinning, mipmap preloading, and live SimStats (Sim FPS, Time Dilation, Ping RTT, Packet Loss) on World view."
+            : "Disabled — compact render and simulator stats remain hidden unless turned on via World Tools → Stats."
+    }
+
+    /// Compact single-line simulator & network telemetry summary appended next to
+    /// local Metal metrics in the World stats HUD. Marks aged samples explicitly
+    /// as `Stale` so stale readings are never presented as live.
+    static func compactTelemetrySummary(
+        snapshot: SharedStateSimStatsPolicy.SimTelemetrySnapshot?,
+        nowMs: Int64
+    ) -> String {
+        guard let snapshot, snapshot.updatedAtMs > 0 else {
+            return "Sim — · TD — · Ping — · Loss —"
+        }
+        let simFps = snapshot.simFps.map { String(format: "%.1f", $0) } ?? "—"
+        let dilation = snapshot.timeDilation.map { String(format: "%.2f", $0) } ?? "—"
+        let ping = snapshot.pingRttMs.map { "\($0)ms" } ?? "—"
+        let loss = snapshot.packetLossRatio.map {
+            String(format: "%.1f%%", min(100.0, max(0.0, $0 * 100.0)))
+        } ?? "—"
+        var summary = "Sim \(simFps) · TD \(dilation) · Ping \(ping) · Loss \(loss)"
+        if !snapshot.isLive(nowMs: nowMs) {
+            summary += " · Stale"
+        }
+        return summary
     }
 
     /// Breadcrumb the host records on every setShowRenderStats,

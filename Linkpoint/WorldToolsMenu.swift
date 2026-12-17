@@ -196,6 +196,11 @@ struct WorldToolsMenu: View {
     /// `host.setQuickTouchEnabled(!quickTouch)`). Host
     /// callback — no verb on iOS yet.
     var onToggleQuickTouch: () -> Void = {}
+    /// Whether the World render/SimStats HUD is currently visible
+    /// (`show_render_stats || performance_monitor_enabled`).
+    var renderStatsVisible: Bool = false
+    /// Optional Stats chip callback (`RenderStatsHudPolicy.toggleChipIdentifier`).
+    var onToggleRenderStats: (() -> Void)?
     /// Close the menu (Android: `activeTool = NONE`).
     var onClose: () -> Void = {}
 
@@ -231,7 +236,13 @@ struct WorldToolsMenu: View {
         // it). The panel supplies the content padding
         // (14/14/10 per branch), so the old uniform
         // `.padding()` goes with the old header.
-        ThemedToolPanel(title: "World Tools", subtitle: "Photo, Gestures, Search, Camera & Tap Mode", onClose: onClose) {
+        ThemedToolPanel(
+            title: "World Tools",
+            subtitle: onToggleRenderStats != nil
+                ? RenderStatsHudPolicy.worldToolsSubtitle
+                : "Photo, Gestures, Search, Camera & Tap Mode",
+            onClose: onClose
+        ) {
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
                 alignment: .leading,
@@ -239,6 +250,23 @@ struct WorldToolsMenu: View {
             ) {
                 ForEach(visibleItems, id: \.self) { item in
                     menuChip(for: item)
+                    if item == .photo, let onToggleRenderStats {
+                        ThemedHudChip(
+                            label: RenderStatsHudPolicy.chipLabel(
+                                statsVisible: renderStatsVisible
+                            ),
+                            systemImage: "gauge.with.dots.needle.33percent",
+                            active: renderStatsVisible,
+                            accessibilityId: RenderStatsHudPolicy.toggleChipIdentifier,
+                            onTap: onToggleRenderStats
+                        )
+                        .frame(minHeight: max(48, RenderStatsHudPolicy.chipMinTouchHeightPt))
+                        .accessibilityLabel(
+                            RenderStatsHudPolicy.chipAccessibilityLabel(
+                                statsVisible: renderStatsVisible
+                            )
+                        )
+                    }
                 }
             }
         }

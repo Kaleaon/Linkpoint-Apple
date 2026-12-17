@@ -6,15 +6,17 @@
 
 import SwiftUI
 
-/// Reusable modal sheet for picking a Texture or PBR Material from session inventory.
+/// Reusable modal sheet for picking a Texture, PBR Material, or copy+transfer
+/// group notice attachment from session inventory.
 struct InventoryAssetPickerSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
-    let assetType: Int
+    let filterMode: InventoryAssetPickerLogic.FilterMode
     let title: String
-    let onSelect: (_ assetId: UUID, _ itemName: String) -> Void
+    private let onSelectAsset: ((_ assetId: UUID, _ itemName: String) -> Void)?
+    private let onSelectItem: ((_ item: InventoryItemInfo) -> Void)?
     var onDismiss: (() -> Void)?
 
     @State private var currentFolderId: UUID?
@@ -22,12 +24,40 @@ struct InventoryAssetPickerSheetView: View {
     @State private var loadingFolder = false
     @State private var refreshNonce = 0
 
+    /// Build Studio initializer for single-asset-type selection (Texture `0` / PBR Material `57`).
+    init(
+        assetType: Int,
+        title: String,
+        onSelect: @escaping (_ assetId: UUID, _ itemName: String) -> Void,
+        onDismiss: (() -> Void)? = nil
+    ) {
+        self.filterMode = .assetType(assetType)
+        self.title = title
+        self.onSelectAsset = onSelect
+        self.onSelectItem = nil
+        self.onDismiss = onDismiss
+    }
+
+    /// Generalized initializer returning the resolved `InventoryItemInfo` (e.g. for group notice attachments).
+    init(
+        filterMode: InventoryAssetPickerLogic.FilterMode,
+        title: String,
+        onSelectItem: @escaping (_ item: InventoryItemInfo) -> Void,
+        onDismiss: (() -> Void)? = nil
+    ) {
+        self.filterMode = filterMode
+        self.title = title
+        self.onSelectAsset = nil
+        self.onSelectItem = onSelectItem
+        self.onDismiss = onDismiss
+    }
+
     private var snapshot: InventorySnapshot {
         commerceInventoryStore.inventorySnapshot
     }
 
     private var activeFolderId: UUID? {
-        currentFolderId ?? InventoryAssetPickerLogic.defaultFolderId(in: snapshot, assetType: assetType)
+        currentFolderId ?? InventoryAssetPickerLogic.defaultFolderId(in: snapshot, filterMode: filterMode)
     }
 
     private var visible: InventoryVisibleEntries {
@@ -37,7 +67,7 @@ struct InventoryAssetPickerSheetView: View {
         return InventoryAssetPickerLogic.filterEntries(
             in: snapshot,
             currentFolderId: activeFolderId,
-            assetType: assetType,
+            filterMode: filterMode,
             query: searchQuery
         )
     }
@@ -53,17 +83,39 @@ struct InventoryAssetPickerSheetView: View {
     }
 
     private var assetTypeLabel: String {
-        InventoryAssetPickerLogic.assetTypeLabel(for: assetType)
+        switch filterMode {
+        case .assetType(let assetType):
+            return InventoryAssetPickerLogic.assetTypeLabel(for: assetType)
+        case .noticeAttachment:
+            return "Item"
+        }
     }
 
     private var minTouchTarget: CGFloat {
-        CGFloat(BuildStudioAssetPickerPolicy.minTouchTarget)
+        max(CGFloat(BuildStudioAssetPickerPolicy.minTouchTarget), 48)
     }
 
-    private var assetSystemImage: String {
-        assetType == InventoryAssetPickerLogic.assetMaterial
-            ? "square.3.layers.3d"
-            : "photo"
+    private func systemImage(for itemAssetType: Int) -> String {
+        switch itemAssetType {
+        case InventoryAssetPickerLogic.assetTexture:
+            return "photo"
+        case InventoryAssetPickerLogic.assetMaterial:
+            return "square.3.layers.3d"
+        case 3:
+            return "mappin.and.ellipse"
+        case 7:
+            return "doc.text"
+        case 6, 49:
+            return "shippingbox"
+        case 1:
+            return "speaker.wave.2"
+        case 10:
+            return "chevron.left.forwardslash.chevron.right"
+        case 5, 13:
+            return "tshirt"
+        default:
+            return "paperclip"
+        }
     }
 
     var body: some View {
@@ -105,7 +157,7 @@ struct InventoryAssetPickerSheetView: View {
             if currentFolderId == nil {
                 currentFolderId = InventoryAssetPickerLogic.defaultFolderId(
                     in: snapshot,
-                    assetType: assetType
+                    filterMode: filterMode
                 )
             }
         }
@@ -135,7 +187,7 @@ struct InventoryAssetPickerSheetView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.Inventory.clearSearch.key)
@@ -222,13 +274,24 @@ struct InventoryAssetPickerSheetView: View {
 
     private var emptyStateCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(
-                visible.isGlobalSearch
-                    ? "No matching loaded \(assetTypeLabel.lowercased())s found."
-                    : "No matching \(assetTypeLabel.lowercased())s in this folder."
-            )
-            .linkpointFont(.subheadline)
-            .foregroundStyle(.secondary)
+            switch filterMode {
+            case .assetType:
+                Text(
+                    visible.isGlobalSearch
+                        ? "No matching loaded \(assetTypeLabel.lowercased())s found."
+                        : "No matching \(assetTypeLabel.lowercased())s in this folder."
+                )
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+            case .noticeAttachment:
+                Text(
+                    visible.isGlobalSearch
+                        ? L10n.Shell.Groups.noticeAttachmentPickerEmptySearch.key
+                        : L10n.Shell.Groups.noticeAttachmentPickerEmptyFolder.key
+                )
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -273,53 +336,109 @@ struct InventoryAssetPickerSheetView: View {
                 }
 
                 ForEach(visible.items) { item in
-                    if let resolvedAssetId = InventoryAssetPickerLogic.resolveAssetId(
-                        in: snapshot,
-                        item: item
-                    ) {
-                        Button {
-                            onSelect(resolvedAssetId, item.name)
-                            if let onDismiss {
-                                onDismiss()
-                            } else {
-                                dismiss()
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: assetSystemImage)
-                                    .foregroundStyle(Color.accentColor)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name)
-                                        .linkpointFont(.body)
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text(resolvedAssetId.uuidString.lowercased())
-                                        .linkpointFont(.caption2, design: .monospaced)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .frame(
-                                maxWidth: .infinity,
-                                minHeight: minTouchTarget,
-                                alignment: .leading
-                            )
-                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(item.name), \(assetTypeLabel)")
-                        .accessibilityHint(L10n.Shell.Ui.selectsThis.formatted(in: locale, ["v1": "\(assetTypeLabel.lowercased())"]))
-                        .accessibilityIdentifier("inventory_picker_item_\(item.id.uuidString)")
-                    }
+                    pickerItemRow(for: item)
                 }
             }
             .padding(.bottom, 12)
         }
         .accessibilityIdentifier("inventory_picker_list")
+    }
+
+    @ViewBuilder
+    private func pickerItemRow(for item: InventoryItemInfo) -> some View {
+        switch filterMode {
+        case .assetType(let targetAssetType):
+            if let resolvedAssetId = InventoryAssetPickerLogic.resolveAssetId(
+                in: snapshot,
+                item: item
+            ) {
+                Button {
+                    onSelectAsset?(resolvedAssetId, item.name)
+                    onSelectItem?(snapshot.resolveLinkedItem(item))
+                    finishSelection()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: systemImage(for: targetAssetType))
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(resolvedAssetId.uuidString.lowercased())
+                                .linkpointFont(.caption2, design: .monospaced)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: minTouchTarget,
+                        alignment: .leading
+                    )
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(item.name), \(assetTypeLabel)")
+                .accessibilityHint(L10n.Shell.Ui.selectsThis.formatted(in: locale, ["v1": "\(assetTypeLabel.lowercased())"]))
+                .accessibilityIdentifier("inventory_picker_item_\(item.id.uuidString)")
+            }
+        case .noticeAttachment:
+            if let resolvedItem = InventoryAssetPickerLogic.resolveNoticeAttachmentItem(
+                in: snapshot,
+                item: item
+            ) {
+                let typeWord = GroupNoticeAttachmentEligibility.typeLabel(for: resolvedItem.assetType)
+                Button {
+                    onSelectItem?(resolvedItem)
+                    if let assetId = resolvedItem.assetId {
+                        onSelectAsset?(assetId, resolvedItem.name)
+                    }
+                    finishSelection()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: systemImage(for: resolvedItem.assetType))
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(resolvedItem.name)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text(typeWord)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: minTouchTarget,
+                        alignment: .leading
+                    )
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(resolvedItem.name), \(typeWord)")
+                .accessibilityHint(L10n.Shell.Ui.selectsThis.formatted(in: locale, ["v1": "\(typeWord.lowercased())"]))
+                .accessibilityIdentifier("inventory_picker_item_\(item.id.uuidString)")
+            }
+        }
+    }
+
+    private func finishSelection() {
+        if let onDismiss {
+            onDismiss()
+        } else {
+            dismiss()
+        }
     }
 
     private func fetchFolderIfNeeded() async {
@@ -464,7 +583,7 @@ struct GroupNoticeAttachmentPickerSheetView: View {
                 Button {
                     currentFolderId = parentFolderId
                 } label: {
-                    DirectionalIcon(.back)
+                    DirectionalIcon(.chevronBackward)
                         .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                 }
                 .buttonStyle(.bordered)
@@ -485,7 +604,7 @@ struct GroupNoticeAttachmentPickerSheetView: View {
                     } else {
                         ForEach(Array(breadcrumbs.enumerated()), id: \.element.id) { index, folder in
                             if index > 0 {
-                                DirectionalIcon(.disclosure)
+                                DirectionalIcon(.chevronForward)
                                     .linkpointFont(.caption2)
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
@@ -544,7 +663,7 @@ struct GroupNoticeAttachmentPickerSheetView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
-                            DirectionalIcon(.disclosure)
+                            DirectionalIcon(.chevronForward)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.tertiary)
                                 .accessibilityHidden(true)

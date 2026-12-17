@@ -198,7 +198,7 @@ struct HelpAndAboutView: View {
                     HStack {
                         Label("Report Abuse", systemImage: "exclamationmark.shield")
                         Spacer()
-                        DirectionalIcon(.disclosure)
+                        DirectionalIcon(.chevronForward)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
