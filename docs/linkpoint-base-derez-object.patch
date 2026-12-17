@@ -1,8 +1,8 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 402a83d..a5eb72c 100644
+index bcc5d9f..e21a53b 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -5497,6 +5497,43 @@ class ViewerSession(
+@@ -5575,6 +5575,31 @@ class ViewerSession(
          return true
      }
  
@@ -12,16 +12,10 @@ index 402a83d..a5eb72c 100644
 +     */
 +    fun takeObject(localId: Long): Boolean {
 +        if (_state.value != ConnectionState.CONNECTED) return false
-+        val c = circuit ?: return false
-+        c.send(
-+            Messages.deRezObject(
-+                agentId = agentId,
-+                sessionId = sessionId,
-+                localIds = listOf(localId),
-+                destination = Messages.DE_REZ_TAKE_INTO_AGENT_INVENTORY,
-+            )
++        return deRezObjects(
++            localIds = listOf(localId),
++            destination = Messages.DE_REZ_TAKE_INTO_AGENT_INVENTORY,
 +        )
-+        return true
 +    }
 +
 +    /**
@@ -31,27 +25,21 @@ index 402a83d..a5eb72c 100644
 +     */
 +    fun takeObjectCopy(localId: Long): Boolean {
 +        if (_state.value != ConnectionState.CONNECTED) return false
-+        val c = circuit ?: return false
-+        c.send(
-+            Messages.deRezObject(
-+                agentId = agentId,
-+                sessionId = sessionId,
-+                localIds = listOf(localId),
-+                destination = Messages.DE_REZ_ACQUIRE_TO_AGENT_INVENTORY,
-+            )
++        return deRezObjects(
++            localIds = listOf(localId),
++            destination = Messages.DE_REZ_ACQUIRE_TO_AGENT_INVENTORY,
 +        )
-+        return true
 +    }
 +
      /**
       * Upload updated plain-text body for an existing notecard via the
       * `UpdateNotecardAgentInventory` two-step LLSD capability using the
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index ad76793..1da59ca 100644
+index f8280a5..cc0c421 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-@@ -841,6 +841,40 @@ object Messages {
-         return Outgoing(Msg.ObjectDelete, w.toByteArray(), true)
+@@ -983,6 +983,12 @@ object Messages {
+         return Outgoing(Msg.ObjectDuplicate, w.toByteArray(), true)
      }
  
 +    /** DeRezObject Destination U8: acquire a copy into agent inventory (Take Copy). */
@@ -60,34 +48,6 @@ index ad76793..1da59ca 100644
 +    /** DeRezObject Destination U8: remove from region and move into agent inventory (Take). */
 +    const val DE_REZ_TAKE_INTO_AGENT_INVENTORY = 4
 +
-+    /**
-+     * De-rez in-world objects by local id (`DeRezObject`, Low 291):
-+     * AgentData (AgentID, SessionID), AgentBlock (GroupID, Destination,
-+     * DestinationID, TransactionID, PacketCount, PacketNumber), then
-+     * variable ObjectData (ObjectLocalID per object).
-+     */
-+    fun deRezObject(
-+        agentId: Uuid,
-+        sessionId: Uuid,
-+        localIds: List<Long>,
-+        destination: Int,
-+        groupId: Uuid = Uuid.ZERO,
-+        destinationId: Uuid = Uuid.ZERO,
-+        transactionId: Uuid = Uuid.random(),
-+    ): Outgoing {
-+        require(localIds.isNotEmpty()) { "at least one object to derez" }
-+        val w = agentData(agentId, sessionId)
-+            .uuid(groupId)
-+            .u8(destination)
-+            .uuid(destinationId)
-+            .uuid(transactionId)
-+            .u8(1)
-+            .u8(0)
-+            .u8(localIds.size)
-+        localIds.forEach { w.u32(it) }
-+        return Outgoing(Msg.DeRezObject, w.toByteArray(), true)
-+    }
-+
      /**
-      * Attach in-world objects to our avatar (ObjectAttach, Low 112):
-      * AgentData carrying the attachment point, then one ObjectData block
+      * Take or Take Copy objects to inventory (DeRezObject, Low 291).
+      * Destination: 4 = Take (to Objects folder), 1 = Take Copy.

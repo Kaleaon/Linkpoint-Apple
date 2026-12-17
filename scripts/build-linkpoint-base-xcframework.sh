@@ -399,6 +399,19 @@ if [ -f "$CONFERENCE_GESTURE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged Build Studio prim creation & mutation verbs patch (createPrim,
+# updateObjectTransform, updateObjectShape, updateObjectFlags, linkObjects,
+# delinkObjects, duplicateObjects, deRezObjects, resetObjectScript) if upstream
+# linkpoint-base has not landed them yet (idempotent).
+BUILD_PRIM_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-build-prim-verbs.patch"
+if [ -f "$BUILD_PRIM_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun createPrim(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged build prim verbs patch to $BASE"
+    git -C "$BASE" apply --check "$BUILD_PRIM_VERBS_PATCH"
+    git -C "$BASE" apply "$BUILD_PRIM_VERBS_PATCH"
+  fi
+fi
+
 # Apply staged DeRezObject patch (takeObject, takeObjectCopy via DeRezObject
 # Low 291) if upstream linkpoint-base has not landed it yet (idempotent).
 DEREZ_OBJECT_PATCH="$REPO_ROOT/docs/linkpoint-base-derez-object.patch"

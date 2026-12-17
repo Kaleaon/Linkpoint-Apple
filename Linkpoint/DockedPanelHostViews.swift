@@ -92,7 +92,8 @@ struct DockedResidentProfilePanelHost: View {
 
 // MARK: - Notices (`notices`)
 
-/// Docked host for `ViewerNoticeBannerView` and live group notices.
+/// Docked host for `ViewerNoticeBannerView`, historical group notice summaries,
+/// full notice cards, and a permission-gated notice composer.
 struct DockedNoticesPanelHost: View {
     /// Inventory route for the offer view action, supplied by
     /// the panel builders (G-689-1); nil hides the control.
@@ -100,6 +101,20 @@ struct DockedNoticesPanelHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
+
+    @State private var showNoticeComposer = false
+
+    private var mergedNotices: [GroupNoticeListItem] {
+        socialChatStore.mergedNotices(for: nil)
+    }
+
+    private var isLoadingNotices: Bool {
+        !socialChatStore.loadingNoticeListGroupIds.isEmpty
+    }
+
+    private var canComposeAnyNotice: Bool {
+        !socialChatStore.authorizedNoticeGroups.isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -122,43 +137,89 @@ struct DockedNoticesPanelHost: View {
                 }
 
                 Section {
-                    if socialChatStore.groupNotices.isEmpty {
+                    HStack(spacing: 8) {
+                        Button {
+                            socialChatStore.refreshGroupChat()
+                        } label: {
+                            Label(L10n.Shell.Groups.refreshNotices.key, systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .disabled(isLoadingNotices || !lifecycleStore.hasLiveSession)
+                        .accessibilityIdentifier("docked_notices_refresh_button")
+
+                        if canComposeAnyNotice {
+                            Button {
+                                showNoticeComposer = true
+                            } label: {
+                                Label(L10n.Shell.Groups.newNotice.key, systemImage: "square.and.pencil")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .frame(minHeight: 44)
+                            .disabled(!lifecycleStore.hasLiveSession)
+                            .accessibilityIdentifier("docked_notices_new_notice_button")
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 2)
+
+                    if !lifecycleStore.hasLiveSession {
+                        AccessibleStatusBanner(
+                            L10n.Shell.Docked.disconnected.localized(in: locale),
+                            role: .warning
+                        )
+                        .accessibilityIdentifier("docked_notices_offline_banner")
+                    } else if let status = socialChatStore.globalNoticeStatus {
+                        AccessibleStatusBanner(
+                            status.message,
+                            role: status.isError ? .error : .status
+                        )
+                        .accessibilityIdentifier("docked_notices_status_banner")
+                    }
+
+                    if isLoadingNotices {
+                        AccessibleLoadingRow(
+                            L10n.Shell.Groups.loadingNotices.localized(in: locale),
+                            font: .footnote
+                        )
+                        .accessibilityIdentifier("docked_notices_loading")
+                    }
+
+                    if !canComposeAnyNotice && !socialChatStore.groupMemberships.isEmpty {
+                        Text(L10n.Shell.Groups.noticesReadOnlyHint.key)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("docked_notices_readonly_hint")
+                    }
+
+                    if mergedNotices.isEmpty && !isLoadingNotices {
                         Text(L10n.Shell.Docked.noGroupNoticesYet.key)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("docked_notices_empty")
                     } else {
-                        ForEach(socialChatStore.groupNotices) { notice in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(
-                                    notice.subject.isEmpty
-                                        ? L10n.Shell.Docked.groupNotice.localized(in: locale)
-                                        : notice.subject
-                                )
-                                .linkpointFont(.subheadline)
-                                .fontWeight(.semibold)
-                                Text("\(notice.groupName) · \(notice.fromName)")
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                if !notice.body.isEmpty {
-                                    Text(notice.body)
-                                        .linkpointFont(.body)
+                        ForEach(mergedNotices) { item in
+                            switch item {
+                            case .full(let notice):
+                                GroupNoticeCardView(notice: notice, showGroupName: true)
+                                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                                    .listRowBackground(Color.clear)
+                            case .summary(let summary):
+                                GroupNoticeSummaryRowView(
+                                    summary: summary,
+                                    showGroupName: true,
+                                    minTouchHeight: 44,
+                                    isLoading: socialChatStore.loadingNoticeDetailIds.contains(summary.id)
+                                ) {
+                                    socialChatStore.requestGroupNoticeDetail(
+                                        noticeId: summary.id,
+                                        groupId: summary.groupId
+                                    )
                                 }
-                                if notice.hasAttachment {
-                                    HStack(spacing: 8) {
-                                        Button(L10n.Shell.Docked.acceptAttachment.key) {
-                                            socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
-                                        }
-                                        .buttonStyle(.borderedProminent)
-                                        .frame(minHeight: 44)
-                                        Button(L10n.Shell.Docked.decline.key) {
-                                            socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .frame(minHeight: 44)
-                                    }
-                                }
+                                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                                .listRowBackground(Color.clear)
                             }
-                            .padding(.vertical, 4)
                         }
                     }
                 } header: {
@@ -170,6 +231,19 @@ struct DockedNoticesPanelHost: View {
             .linkpointFont(.body)
             .navigationTitle(L10n.Shell.Docked.noticesTitle.key)
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if lifecycleStore.hasLiveSession && socialChatStore.groupNoticeSummariesByGroup.isEmpty {
+                    socialChatStore.refreshGroupChat()
+                }
+            }
+            .sheet(isPresented: $showNoticeComposer) {
+                GroupNoticeComposerSheetView(
+                    initialGroupId: socialChatStore.authorizedNoticeGroups.first?.id,
+                    lockedGroupName: socialChatStore.authorizedNoticeGroups.count == 1
+                        ? socialChatStore.authorizedNoticeGroups.first?.name
+                        : nil
+                )
+            }
         }
     }
 }
@@ -617,6 +691,64 @@ struct ObjectInteractionSheetView: View {
                             }
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                let accepted = commerceInventoryStore.deRezObjects(
+                                    localIds: [object.localId],
+                                    action: .take
+                                )
+                                actionFeedback = accepted
+                                    ? "Took \(objectTitle) into inventory."
+                                    : "Could not take \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.take.key, systemImage: "tray.and.arrow.down")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_take_button")
+
+                            Button {
+                                let accepted = commerceInventoryStore.deRezObjects(
+                                    localIds: [object.localId],
+                                    action: .takeCopy
+                                )
+                                actionFeedback = accepted
+                                    ? "Took a copy of \(objectTitle) into inventory."
+                                    : "Could not take a copy of \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.takeCopy.key, systemImage: "doc.on.doc")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_take_copy_button")
+                        }
+
+                        HStack(spacing: 10) {
+                            Button {
+                                let accepted = commerceInventoryStore.duplicateObjects(localIds: [object.localId])
+                                actionFeedback = accepted
+                                    ? "Duplicated \(objectTitle)."
+                                    : "Could not duplicate \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.duplicate.key, systemImage: "plus.square.on.square")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_duplicate_button")
+
+                            Button {
+                                let accepted = commerceInventoryStore.delinkObjects(localIds: [object.localId])
+                                actionFeedback = accepted
+                                    ? "Unlinked \(objectTitle)."
+                                    : "Could not unlink \(objectTitle)."
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityIdentifier("object_interaction_unlink_button")
                         }
 
                         Button(resolvedIsForSale
@@ -2792,6 +2924,26 @@ struct DockedMaterialEditorPanelHost: View {
                     LabeledContent(L10n.Shell.Docked.compiledMetalMaterials.key, value: "\(MaterialBundlePolicy.catalog.count)")
                 } header: {
                     Text(L10n.Shell.Docked.materialPipeline.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    Button {
+                        selectedBuildTarget = BuildStudioTarget(
+                            localId: 0,
+                            objectId: nil,
+                            label: "New Prim",
+                            initialFaceIndex: -1,
+                            initialTab: .create
+                        )
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.createNewPrim.key, systemImage: "plus.cube.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("material_editor_create_prim_button")
+                } header: {
+                    Text(L10n.Shell.Common.create.key)
                         .accessibilityAddTraits(.isHeader)
                 }
 

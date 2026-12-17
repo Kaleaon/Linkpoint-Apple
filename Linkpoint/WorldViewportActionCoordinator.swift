@@ -18,6 +18,8 @@ enum WorldViewportToolAction: Equatable {
     case presentPoserSheet
     case presentOutfitLookbookSheet
     case presentAvatarHealthSheet
+    case presentMcpControlCenter
+    case triggerMcpKillSwitch
     case suspended(WorldToolSuspension)
     case unavailable
 }
@@ -67,7 +69,7 @@ enum WorldViewportActionCoordinator {
             return .poser
         case .avatarHealth:
             return .avatarHealth
-        case .gestures, .search, .camera, .quickTouch, .inspect3D, .outfits:
+        case .gestures, .search, .camera, .quickTouch, .inspect3D, .outfits, .mcpAgent, .mcpKillSwitch:
             return .none
         }
     }
@@ -130,6 +132,10 @@ enum WorldViewportActionCoordinator {
             action = .presentOutfitLookbookSheet
         case .avatarHealth:
             action = .presentAvatarHealthSheet
+        case .mcpAgent:
+            action = .presentMcpControlCenter
+        case .mcpKillSwitch:
+            action = .triggerMcpKillSwitch
         }
 
         return WorldViewportToolResolution(
