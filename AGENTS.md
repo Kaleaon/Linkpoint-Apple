@@ -69,6 +69,9 @@ shellcheck -S warning scripts/*.sh
 
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
 actionlint -shellcheck shellcheck
+
+# 4. SwiftUI focus-ring static audit (WCAG F78)
+sh scripts/check-focus-rings.sh
 ```
 
 ### Cross-platform SwiftPM & guardrail checks (Linux & macOS)
@@ -102,14 +105,14 @@ swift test
 
 ### Full macOS Xcode Simulator & Appetize checks (macOS + Xcode 16+ + JDK 17)
 
-Mirrors `.github/workflows/appetize.yml` (`Build linkpoint_base XCFramework`, `Build and zip for Appetize`, `Verify the zip`, and `Run Xcode simulator unit tests (LinkpointTests)`). The XCFramework build uses the commit pinned in `linkpoint-base.rev` (see Section 7):
+Mirrors `.github/workflows/appetize.yml` (`Build linkpoint_base XCFramework`, `Build and zip for Appetize`, `Verify the zip`, and `Run Xcode simulator unit tests (LinkpointTests)`). The XCFramework build uses the commit pinned in `linkpoint-base.rev` and applies the staged Kotlin patches in `docs/linkpoint-base-*.patch` before compiling `linkpoint_base.xcframework` (see Section 7). Verify any changes to `docs/linkpoint-base-*.patch` locally with `sh scripts/build-linkpoint-base-xcframework.sh`:
 
 ```sh
 # Run SwiftPM checks + XCFramework build (if needed) + Xcode simulator unit tests:
 sh scripts/local-ci-check.sh --simulator ../linkpoint-base
 
 # Or run each CI packaging / simulator step directly:
-# Fetch the pinned linkpoint-base.rev commit into build-appetize/linkpoint-base and build the XCFramework:
+# Fetch the pinned linkpoint-base.rev commit into build-appetize/linkpoint-base, apply docs/linkpoint-base-*.patch, and build the XCFramework:
 sh scripts/build-linkpoint-base-xcframework.sh
 # Or build from a sibling checkout (HEAD must match linkpoint-base.rev):
 sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
@@ -204,6 +207,7 @@ gh attestation verify Linkpoint.appetize.zip --repo Kaleaon/Linkpoint-Apple
 
 - **Never** put a branch name, tag, short SHA, or blank content in `linkpoint-base.rev`. Both CI (`.github/workflows/appetize.yml`) and `scripts/build-linkpoint-base-xcframework.sh` reject anything other than a 40-character lowercase hex SHA.
 - When bumping `linkpoint-base.rev`, update any affected Swift callers in the same pull request. `.github/workflows/appetize.yml` triggers automatically on `linkpoint-base.rev` changes and uploads `linkpoint_base.h` as the `linkpoint-base-header` artifact for interop verification.
+- Staged Kotlin patches in `docs/linkpoint-base-*.patch` are build inputs applied by `scripts/build-linkpoint-base-xcframework.sh` before compiling `linkpoint_base.xcframework`. `.github/workflows/appetize.yml` tracks `docs/linkpoint-base-*.patch` in `on.push.paths`, `detect-changes`, and the `Cache Xcode DerivedData` key/restore-keys so additions, edits, and deletions are validated by CI with a fresh cache (while non-patch `docs/*.md` edits still skip macOS builds). Verify patch changes locally with `sh scripts/build-linkpoint-base-xcframework.sh` (or `sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base`).
 - Never commit generated XCFramework binaries or Appetize build outputs (`Linkpoint/Frameworks/*.xcframework/`, `build-appetize/`, `build-test/`, `*.appetize.zip`, `*.appetize.zip.sha256`).
 
 ### Overriding the Pin for Local Cross-Repo Development
