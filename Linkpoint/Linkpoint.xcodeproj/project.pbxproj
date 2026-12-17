@@ -279,9 +279,12 @@
 		A1B2C3D4E5F60290 /* InventoryConsistencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60291 /* InventoryConsistencyTests.swift */; };
 		D113100000000010 /* InventoryActionsAndBulkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000011 /* InventoryActionsAndBulkTests.swift */; };
 		A1B2C3D4E5F60293 /* LocalRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60292 /* LocalRegion.swift */; };
+		E180B2000000000000000002 /* LocalRegionProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E180B2000000000000000001 /* LocalRegionProtocol.swift */; };
+		E180B2000000000000000004 /* LocalRegionServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E180B2000000000000000003 /* LocalRegionServer.swift */; };
 		D113100000000019 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001D /* KeychainStore.swift */; };
 		A1B2C3D4E5F60295 /* LocalRegionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60294 /* LocalRegionView.swift */; };
 		A1B2C3D4E5F60297 /* LocalRegionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60296 /* LocalRegionTests.swift */; };
+		E180B2000000000000000006 /* LocalRegionEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E180B2000000000000000005 /* LocalRegionEngineTests.swift */; };
 		A1B2C3D4E5F603F6 /* KeychainStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F603F7 /* KeychainStoreTests.swift */; };
 		A1B2C3D4E5F60299 /* AuroraAtmosphere.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60298 /* AuroraAtmosphere.swift */; };
 		A1B2C3D4E5F6029B /* AuroraAtmosphereTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6029A /* AuroraAtmosphereTests.swift */; };
@@ -1169,9 +1172,12 @@
 		A1B2C3D4E5F60291 /* InventoryConsistencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryConsistencyTests.swift; sourceTree = "<group>"; };
 		D113100000000011 /* InventoryActionsAndBulkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryActionsAndBulkTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60292 /* LocalRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegion.swift; sourceTree = "<group>"; };
+		E180B2000000000000000001 /* LocalRegionProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegionProtocol.swift; sourceTree = "<group>"; };
+		E180B2000000000000000003 /* LocalRegionServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegionServer.swift; sourceTree = "<group>"; };
 		D11310000000001D /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60294 /* LocalRegionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegionView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60296 /* LocalRegionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegionTests.swift; sourceTree = "<group>"; };
+		E180B2000000000000000005 /* LocalRegionEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRegionEngineTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F603F7 /* KeychainStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60298 /* AuroraAtmosphere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuroraAtmosphere.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6029A /* AuroraAtmosphereTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuroraAtmosphereTests.swift; sourceTree = "<group>"; };
@@ -2221,6 +2227,8 @@
 				A1B2C3D4E5F60279 /* GeometryNormals.swift */,
 				A1B2C3D4E5F60281 /* MeshSkinner.swift */,
 				A1B2C3D4E5F60292 /* LocalRegion.swift */,
+				E180B2000000000000000001 /* LocalRegionProtocol.swift */,
+				E180B2000000000000000003 /* LocalRegionServer.swift */,
 				D11310000000001D /* KeychainStore.swift */,
 				A1B2C3D4E5F60294 /* LocalRegionView.swift */,
 				A1B2C3D4E5F60298 /* AuroraAtmosphere.swift */,
@@ -2366,6 +2374,7 @@
 				A1B2C3D4E5F60291 /* InventoryConsistencyTests.swift */,
 				D113100000000011 /* InventoryActionsAndBulkTests.swift */,
 				A1B2C3D4E5F60296 /* LocalRegionTests.swift */,
+				E180B2000000000000000005 /* LocalRegionEngineTests.swift */,
 				A1B2C3D4E5F603F7 /* KeychainStoreTests.swift */,
 				A1B2C3D4E5F6029A /* AuroraAtmosphereTests.swift */,
 				A1B2C3D4E5F6029E /* SignerGateTests.swift */,
@@ -3210,6 +3219,8 @@
 				A1B2C3D4E5F60280 /* GeometryNormals.swift in Sources */,
 				A1B2C3D4E5F60282 /* MeshSkinner.swift in Sources */,
 				A1B2C3D4E5F60293 /* LocalRegion.swift in Sources */,
+				E180B2000000000000000002 /* LocalRegionProtocol.swift in Sources */,
+				E180B2000000000000000004 /* LocalRegionServer.swift in Sources */,
 				D113100000000019 /* KeychainStore.swift in Sources */,
 				A1B2C3D4E5F60295 /* LocalRegionView.swift in Sources */,
 				A1B2C3D4E5F60299 /* AuroraAtmosphere.swift in Sources */,
@@ -3331,6 +3342,7 @@
 				A1B2C3D4E5F60290 /* InventoryConsistencyTests.swift in Sources */,
 				D113100000000010 /* InventoryActionsAndBulkTests.swift in Sources */,
 				A1B2C3D4E5F60297 /* LocalRegionTests.swift in Sources */,
+				E180B2000000000000000006 /* LocalRegionEngineTests.swift in Sources */,
 				A1B2C3D4E5F603F6 /* KeychainStoreTests.swift in Sources */,
 				A1B2C3D4E5F6029B /* AuroraAtmosphereTests.swift in Sources */,
 				A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */,

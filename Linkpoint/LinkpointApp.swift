@@ -148,6 +148,7 @@ struct LinkpointApp: App {
                     .environment(shellCommandRouter)
                     .environment(bridge.parcelAudioPlayer)
                     .environment(bridge.networkDataSaverMonitor)
+                    .environment(bridge.localRegionRuntime)
                     .environment(bridge.launchModals)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
@@ -369,6 +370,7 @@ struct LinkpointApp: App {
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
+                    .environment(bridge.localRegionRuntime)
             }
         #endif
     }
