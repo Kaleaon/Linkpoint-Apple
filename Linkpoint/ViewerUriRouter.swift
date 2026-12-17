@@ -176,23 +176,7 @@ final class ViewerUriRouter {
         for id: UUID,
         socialChatStore: SocialChatStore
     ) -> String? {
-        if let friend = socialChatStore.friendsList.first(where: { $0.id == id }),
-           let name = nonEmpty(friend.name) {
-            return name
-        }
-        if let nearby = socialChatStore.nearbyResidents.first(where: { $0.id == id }),
-           let name = nonEmpty(nearby.name) {
-            return name
-        }
-        if let entry = socialChatStore.localChatEntries.last(where: { $0.fromId == id && nonEmpty($0.fromName) != nil }),
-           let name = nonEmpty(entry.fromName) {
-            return name
-        }
-        if let entry = socialChatStore.groupChatEntries.last(where: { $0.fromId == id && nonEmpty($0.fromName) != nil }),
-           let name = nonEmpty(entry.fromName) {
-            return name
-        }
-        return nil
+        nonEmpty(socialChatStore.resolveViewerUriAgentName(for: id))
     }
 
     static func cachedGroupName(

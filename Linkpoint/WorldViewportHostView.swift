@@ -12,6 +12,9 @@
 // Multiplatform host view (`iOS`, `macOS`, `visionOS`); UIKit and AppKit
 // snapshot capture helpers are guarded with `#if canImport(UIKit)` / `#if canImport(AppKit)`.
 
+#if canImport(AVKit)
+    import AVKit
+#endif
 import Observation
 import SwiftUI
 #if canImport(UIKit)
@@ -71,9 +74,6 @@ final class WorldViewportHostController {
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
-    #if os(iOS) || os(macOS)
-        @ObservationIgnored private var fallbackTextureFetchSource: IosTextureFetchSource?
-    #endif
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
     @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
@@ -89,6 +89,33 @@ final class WorldViewportHostController {
     /// dismiss only); writes are equality-suppressed.
     private(set) var isSnapshotPreviewPresented: Bool = false
     private(set) var isAvatarHealthPresented: Bool = false
+    var hudHoverLabels: [UnifiedHudPresentationPolicy.HoverLabel] = []
+    private var lastViewportSize = SIMD2<Float>(0, 0)
+
+    func updateViewportGeometry(size: CGSize, safeArea: EdgeInsets) {
+        let nextSize = SIMD2<Float>(Float(max(size.width, 0)), Float(max(size.height, 0)))
+        lastViewportSize = nextSize
+        engine?.hudSafeAreaInsets = WorldHudSafeAreaInsets(
+            top: Double(safeArea.top),
+            bottom: Double(safeArea.bottom),
+            leading: Double(safeArea.leading),
+            trailing: Double(safeArea.trailing)
+        )
+        refreshHudHoverLabels()
+    }
+
+    func refreshHudHoverLabels() {
+        guard let engine, lastViewportSize.x > 0, lastViewportSize.y > 0 else {
+            if !hudHoverLabels.isEmpty {
+                hudHoverLabels = []
+            }
+            return
+        }
+        let next = engine.projectedHudHoverLabels(viewportSize: lastViewportSize)
+        if hudHoverLabels != next {
+            hudHoverLabels = next
+        }
+    }
 
     var modalOverlaySurfaces: ModalOverlaySurfaces {
         var surfaces = ModalOverlaySurfaces()
@@ -212,9 +239,15 @@ final class WorldViewportHostController {
         self.focusController = focus
 
         let capability = RenderBackendProbe.detectMetalCapability()
+        let filamentAvailable = WorldRenderBackendResolver.supportsFilamentOnCurrentPlatform
+        let filamentUnavailableReason: String? = filamentAvailable
+            ? nil
+            : "Filament.xcframework does not bundle visionOS slices; windowed mode is running on native Reduced Metal."
         let selection = WorldRenderBackendResolver.resolve(
             requested: renderingStore.renderBackend,
-            capability: capability
+            capability: capability,
+            filamentAvailable: filamentAvailable,
+            unavailableReason: filamentUnavailableReason
         )
 
         let createdEngine: any WorldRenderEngine
@@ -272,7 +305,7 @@ final class WorldViewportHostController {
             }
         #else
             do {
-                createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
+                createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
                 resolvedStatus = selection.status.withActiveEngine(.metalReduced)
             } catch {
                 let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -292,16 +325,7 @@ final class WorldViewportHostController {
         createdEngine.avatarYaw = renderingStore.movementBodyYaw
         createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
-        #if os(iOS) || os(macOS)
-            let localTextureSource = IosTextureFetchSource(
-                maxDimension: renderingStore.effectiveMaxTextureDimension
-            )
-            localTextureSource.setPaused(false)
-            fallbackTextureFetchSource = localTextureSource
-            createdEngine.textureFetchSource = commerceStore.textureFetchSource
-        #else
-            createdEngine.textureFetchSource = commerceStore.textureFetchSource
-        #endif
+        createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
@@ -372,12 +396,6 @@ final class WorldViewportHostController {
         boundLifecycleStore = nil
         boundCommerceStore = nil
 
-        #if os(iOS) || os(macOS)
-            fallbackTextureFetchSource?.setPaused(true)
-            fallbackTextureFetchSource?.clearAll()
-            fallbackTextureFetchSource = nil
-        #endif
-
         engine?.tearDown()
         engine = nil
         initErrorMessage = nil
@@ -387,22 +405,13 @@ final class WorldViewportHostController {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(false)
-            #endif
             engine?.resumeFromBackground()
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(true)
-            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
-            #if os(iOS) || os(macOS)
-                fallbackTextureFetchSource?.setPaused(true)
-            #endif
             engine?.pauseForBackground()
         }
     }
@@ -438,6 +447,7 @@ final class WorldViewportHostController {
         cockpit.poserAvailable = true
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
+        cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
@@ -487,21 +497,23 @@ final class WorldViewportHostController {
                     terrainHeights: heights,
                     waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
                 )
+            renderingStore.publishLiveSceneSnapshot(snapshot)
             engine.syncLiveScene(snapshot)
         } else if engine.hasLiveSceneSnapshot {
-            engine.syncLiveScene(
-                WorldLiveSceneSnapshot(
-                    isConnected: false,
-                    prims: [],
-                    wornHuds: [],
-                    terrainHeights: heights,
-                    waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
-                )
+            let disconnectedSnapshot = WorldLiveSceneSnapshot(
+                isConnected: false,
+                prims: [],
+                wornHuds: [],
+                terrainHeights: heights,
+                waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
             )
+            renderingStore.publishLiveSceneSnapshot(disconnectedSnapshot)
+            engine.syncLiveScene(disconnectedSnapshot)
         }
         bottomEnd.wornHuds = engine.hudLayout.wornHuds
         bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
         bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+        refreshHudHoverLabels()
         renderingStore.noteViewportTelemetry(
             cameraEye: engine.cameraPose.eye,
             diagnostics: engine.diagnosticsSnapshot,
@@ -689,6 +701,7 @@ struct WorldViewportHostView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -715,11 +728,28 @@ struct WorldViewportHostView: View {
     @State private var showingPoserSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
+    @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     @State private var worldControlsOverlayDismissed = false
     @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
+    @AppStorage(HudOverlayLayoutPolicy.scaleKey) private var hudGlobalScale: Double = HudOverlayLayoutSettings.defaultGlobalScale
+    @AppStorage(HudOverlayLayoutPolicy.horizontalPaddingKey) private var hudPaddingHorizontal: Double = HudOverlayLayoutSettings.defaultPadding
+    @AppStorage(HudOverlayLayoutPolicy.topPaddingKey) private var hudPaddingTop: Double = HudOverlayLayoutSettings.defaultPadding
+    @AppStorage(HudOverlayLayoutPolicy.bottomPaddingKey) private var hudPaddingBottom: Double = HudOverlayLayoutSettings.defaultPadding
+    @AppStorage(GyroCameraPreferences.enabledKey) private var handheldGyroEnabled: Bool = false
+    @AppStorage(GyroCameraPreferences.sensitivityKey) private var handheldGyroSensitivity: Double = GyroCameraPolicy.defaultSensitivity
+    @AppStorage(PictureInPicturePolicy.settingKey) private var pipEnabled: Bool = PictureInPicturePolicy.settingDefaultEnabled
+    @State private var pipSession = PictureInPicturePolicy.Session()
+    @State private var pipForegroundTracker = PictureInPicturePolicy.ForegroundTracker(initialVisibleCount: 1)
+    #if os(iOS)
+        @State private var gyroController = GyroCameraController()
+    #endif
+    @AppStorage(RenderStatsHudPolicy.defaultsKey)
+    private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
+    @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
+    private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -772,18 +802,124 @@ struct WorldViewportHostView: View {
             : WorldDrawerGeometry.bottomClearanceWithoutChatBar
     }
 
+    private var hudOverlayLayoutSettings: HudOverlayLayoutSettings {
+        HudOverlayLayoutSettings(
+            globalScale: hudGlobalScale,
+            horizontalPadding: hudPaddingHorizontal,
+            topPadding: hudPaddingTop,
+            bottomPadding: hudPaddingBottom
+        ).normalized
+    }
+
+    private var hudExtraInsets: HudCockpitInsets {
+        HudOverlayLayoutPolicy.cockpitInsets(
+            settings: hudOverlayLayoutSettings,
+            safeAreaLeading: 0,
+            safeAreaTrailing: 0,
+            safeAreaTop: 0,
+            safeAreaBottom: 0
+        )
+    }
+
+    private var pipDeviceSupported: Bool {
+        #if canImport(AVKit)
+            AVPictureInPictureController.isPictureInPictureSupported()
+        #else
+            false
+        #endif
+    }
+
+    private var isPipEligible: Bool {
+        let connectionState: PictureInPicturePolicy.ConnectionState = lifecycleStore.hasLiveSession
+            ? .connected
+            : .disconnected
+        return PictureInPicturePolicy.isEligible(
+            connectionState: connectionState,
+            activeTab: .world,
+            settingEnabled: pipEnabled,
+            deviceSupported: pipDeviceSupported,
+            hasSampleBufferSource: false
+        )
+    }
+
+    private var pipChromePlan: PictureInPicturePolicy.ChromePlan {
+        PictureInPicturePolicy.chromePlan(isInPictureInPicture: pipSession.isInPictureInPicture)
+    }
+
+    private var shouldShowGyroRecenterChip: Bool {
+        #if os(iOS)
+            GyroCameraPolicy.shouldShowRecenter(
+                enabled: handheldGyroEnabled,
+                stereoEnabled: false,
+                hasSensor: gyroController.hasSensor,
+                phototoolsGyroActive: false
+            )
+        #else
+            false
+        #endif
+    }
+
+    private func syncGyroTracking(sceneActive: Bool) {
+        #if os(iOS)
+            gyroController.setSensitivity(GyroCameraPolicy.validatedSensitivity(handheldGyroSensitivity))
+            gyroController.onGyroDelta = { deltaYaw, deltaPitch in
+                controller.engine?.handleWorldDrag(
+                    deltaX: Float(deltaYaw * 160),
+                    deltaY: Float(deltaPitch * 160)
+                )
+            }
+            gyroController.syncTracking(
+                isActive: controller.lifecycleState.isResolved,
+                enabled: handheldGyroEnabled,
+                stereoEnabled: false,
+                sceneActive: sceneActive
+            )
+        #else
+            _ = sceneActive
+        #endif
+    }
+
+    private func syncPictureInPictureEligibility() {
+        if pipSession.eligibilityChanged(eligible: isPipEligible) == .stopPictureInPicture {
+            _ = pipSession.didStop()
+            _ = pipForegroundTracker.setPictureInPicture(false)
+        }
+    }
+
     var body: some View {
         hostSheets
     }
 
     private var hostLifecycle: some View {
         ZStack {
-            // 1. Live MetalKit 3D viewport + accessible WorldSurfaceView
+            // 1. Live MetalKit 3D viewport + shared transparent HUD overlay + accessible WorldSurfaceView
             viewportLayer
 
-            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active)
-            if !suppressHudForSnapshotCapture {
+            // 1b. Projected HUD llSetText hover labels inside safe-area bounds
+            if !suppressHudForSnapshotCapture && !controller.hudHoverLabels.isEmpty {
+                hudHoverLabelsLayer
+            }
+
+            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active or in PiP)
+            if !suppressHudForSnapshotCapture && pipChromePlan.showHudOverlays {
                 hudOverlayLayer
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        controller.updateViewportGeometry(
+                            size: proxy.size,
+                            safeArea: proxy.safeAreaInsets
+                        )
+                    }
+                    .onChange(of: proxy.size) { _, newSize in
+                        controller.updateViewportGeometry(
+                            size: newSize,
+                            safeArea: proxy.safeAreaInsets
+                        )
+                    }
             }
         }
         .accessibilityIdentifier("world_viewport_host")
@@ -821,6 +957,8 @@ struct WorldViewportHostView: View {
             )
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
+            syncGyroTracking(sceneActive: scenePhase == .active)
+            syncPictureInPictureEligibility()
             worldControlsOverlayCompleted = lifecycleStore.hasCompletedWorldControlsOverlay()
             if !worldControlsOverlayCompleted {
                 worldControlsOverlayDismissed = false
@@ -831,6 +969,10 @@ struct WorldViewportHostView: View {
             worldControlsOverlayDismissed = false
         }
         .onDisappear {
+            #if os(iOS)
+                gyroController.stopTracking()
+            #endif
+            _ = pipForegroundTracker.sceneBecameHidden()
             renderingSettingsStore.clearViewportPhotoToolActions()
             onZenModeChanged?(false)
             onWorldZenModeChanged?(false)
@@ -893,6 +1035,22 @@ struct WorldViewportHostView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             controller.handleScenePhase(phase)
+            syncGyroTracking(sceneActive: phase == .active)
+            if phase == .active {
+                _ = pipForegroundTracker.sceneBecameVisible()
+            } else {
+                _ = pipForegroundTracker.sceneBecameHidden()
+            }
+            syncPictureInPictureEligibility()
+        }
+        .onChange(of: handheldGyroEnabled) { _, _ in
+            syncGyroTracking(sceneActive: scenePhase == .active)
+        }
+        .onChange(of: handheldGyroSensitivity) { _, _ in
+            syncGyroTracking(sceneActive: scenePhase == .active)
+        }
+        .onChange(of: pipEnabled) { _, _ in
+            syncPictureInPictureEligibility()
         }
         .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
             syncHostFromStores()
@@ -1023,6 +1181,15 @@ struct WorldViewportHostView: View {
             .sheet(isPresented: $showingPoserSheet) {
                 DockedPoserPanelHost(onClose: { showingPoserSheet = false })
                     .linkpointScreenSurface()
+            }
+            .sheet(isPresented: $showingMcpControlCenterSheet) {
+                McpControlCenterView()
+            }
+            .onChange(of: mcpCoordinator?.isRunningOrStarting ?? false) { _, running in
+                controller.cockpit.mcpRunning = running
+            }
+            .onChange(of: mcpCoordinator?.killSwitchEngaged ?? false) { _, engaged in
+                controller.cockpit.mcpKillSwitchEngaged = engaged
             }
             .sheet(isPresented: $showingOutfitLookbookSheet) {
                 #if canImport(UIKit)
@@ -1185,6 +1352,7 @@ struct WorldViewportHostView: View {
                     MetalWorldViewportRepresentable(
                         engine: engine,
                         focusController: focus,
+                        suppressHudForSnapshot: suppressHudForSnapshotCapture,
                         onPickResult: { pick in
                             if let preset = controller.pendingRezPreset, let pick {
                                 rezPendingPreset(preset, at: pick.worldPosition)
@@ -1239,6 +1407,7 @@ struct WorldViewportHostView: View {
                     MetalWorldViewportRepresentable(
                         engine: engine,
                         focusController: focus,
+                        suppressHudForSnapshot: suppressHudForSnapshotCapture,
                         onPickResult: { pick in
                             if let preset = controller.pendingRezPreset, let pick {
                                 rezPendingPreset(preset, at: pick.worldPosition)
@@ -1367,6 +1536,28 @@ struct WorldViewportHostView: View {
     }
 
     @ViewBuilder
+    private var hudHoverLabelsLayer: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(controller.hudHoverLabels, id: \.localId) { label in
+                Text(label.text)
+                    .linkpointFont(.caption2)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.black.opacity(0.68))
+                    )
+                    .position(x: CGFloat(label.screenX), y: CGFloat(label.screenY))
+                    .accessibilityHidden(true)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityIdentifier("world_hud_hover_labels_layer")
+    }
+
+    @ViewBuilder
     private var hudOverlayLayer: some View {
         @Bindable var controller = controller
         ZStack {
@@ -1406,6 +1597,12 @@ struct WorldViewportHostView: View {
                         visionOsImmersiveToggleButton
                     #endif
 
+                    GyroRecenterChipView(isVisible: !controller.cockpit.zenMode && shouldShowGyroRecenterChip) {
+                        #if os(iOS)
+                            gyroController.recenter()
+                        #endif
+                    }
+
                     WorldZenToggle(
                         zenMode: $controller.cockpit.zenMode,
                         onToggleZen: {
@@ -1439,6 +1636,15 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                 }
 
+                let statsHudSurface = RenderStatsHudSurface.resolve(
+                    perfMonitorEnabled: performanceMonitorEnabled,
+                    showRenderStats: showRenderStats
+                )
+                if !controller.cockpit.zenMode && statsHudSurface != .hidden {
+                    worldRenderStatsHudOverlay(surface: statsHudSurface)
+                        .padding(.horizontal, 10)
+                }
+
                 if !controller.cockpit.zenMode, let preset = controller.pendingRezPreset {
                     tapToRezBanner(for: preset)
                         .padding(.horizontal, 10)
@@ -1454,7 +1660,6 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
                 }
-
                 Spacer(minLength: 0)
             }
 
@@ -1479,6 +1684,17 @@ struct WorldViewportHostView: View {
                             },
                             onToggleQuickTouch: {
                                 controller.cockpit.quickTouchEnabled.toggle()
+                            },
+                            renderStatsVisible: showRenderStats || performanceMonitorEnabled,
+                            onToggleRenderStats: {
+                                var state = RenderStatsHudState(
+                                    showRenderStats: showRenderStats,
+                                    performanceMonitorEnabled: performanceMonitorEnabled
+                                )
+                                _ = state.tapStatsChip()
+                                showRenderStats = state.showRenderStats
+                                performanceMonitorEnabled = state.performanceMonitorEnabled
+                                _ = renderingSettingsStore.setShowRenderStats(state.showRenderStats)
                             }
                         )
                         Spacer(minLength: 0)
@@ -1688,6 +1904,10 @@ struct WorldViewportHostView: View {
                 }
             }
         }
+        .padding(.top, hudExtraInsets.top)
+        .padding(.bottom, hudExtraInsets.bottom)
+        .padding(.leading, hudExtraInsets.leading)
+        .padding(.trailing, hudExtraInsets.trailing)
     }
 
     /// Pencil squeeze primary action (session 1443,
@@ -1711,6 +1931,85 @@ struct WorldViewportHostView: View {
                 pick: pick,
                 nearbyObjects: commerceInventoryStore.nearbyObjects()
             ).object
+        }
+    }
+
+    @ViewBuilder
+    private func worldRenderStatsHudOverlay(surface: RenderStatsHudSurface) -> some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000.0)
+            let sceneSnap = renderingSettingsStore.sceneDiagnostics
+            let simSnap = renderingSettingsStore.simTelemetrySnapshot
+            let lastUpdateText = simSnap.flatMap {
+                formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+            }
+            let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+                snapshot: simSnap,
+                nowMs: nowMs,
+                lastUpdateText: lastUpdateText
+            )
+            let isLive = plan.colourRole == .ok
+            let statusColor = isLive ? theme.extra.ok.color : theme.extra.mutedOnSurface.color
+            let valueColor = isLive ? theme.scheme.onSurface.color : theme.extra.mutedOnSurface.color
+            let localStrip = sceneSnap?.statsStrip
+                ?? "[\(renderingSettingsStore.renderBackend.shortLabel)] —"
+            let simCompact = RenderStatsHudPolicy.compactTelemetrySummary(
+                snapshot: simSnap,
+                nowMs: nowMs
+            )
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                    Text(localStrip)
+                        .linkpointMonospacedFont(.caption2, weight: .semibold)
+                        .foregroundStyle(theme.scheme.onSurface.color)
+                        .lineLimit(1)
+                }
+
+                Text(simCompact)
+                    .linkpointMonospacedFont(.caption2)
+                    .foregroundStyle(valueColor)
+                    .lineLimit(1)
+
+                if surface == .performanceMonitorOverlay {
+                    if let sceneSnap {
+                        Text(
+                            "Drawn \(sceneSnap.drawn)/\(sceneSnap.objectsInRegion)"
+                                + " · Culled \(sceneSnap.culled)"
+                                + " · Avatars \(sceneSnap.avatars)"
+                                + " · VRAM \(sceneSnap.vramUsedMb)MB"
+                        )
+                        .linkpointMonospacedFont(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
+                    Text(plan.statusLine)
+                        .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
+                        .foregroundStyle(statusColor)
+                        .lineLimit(2)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(
+                        reduceTransparency
+                            ? theme.scheme.surfaceContainerHigh.color
+                            : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(localStrip). \(simCompact). \(plan.statusLine)")
+            .accessibilityIdentifier(RenderStatsHudPolicy.overlayIdentifier)
         }
     }
 
@@ -1977,6 +2276,14 @@ struct WorldViewportHostView: View {
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
             showingAvatarHealthSheet = true
+        case .presentMcpControlCenter:
+            showingMcpControlCenterSheet = true
+        case .triggerMcpKillSwitch:
+            if mcpCoordinator?.killSwitchEngaged == true {
+                showingMcpControlCenterSheet = true
+            } else {
+                mcpCoordinator?.engageKillSwitch()
+            }
         case .suspended, .unavailable:
             break
         }
@@ -1985,15 +2292,21 @@ struct WorldViewportHostView: View {
     #if canImport(UIKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+            var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
+                suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    if let suppressionToken {
+                        _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
+                    }
                     controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
+                    controller.refreshHudHoverLabels()
                 }
             }
             return viewportCaptureAnchor.captureImage()
@@ -2001,15 +2314,21 @@ struct WorldViewportHostView: View {
     #elseif canImport(AppKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
+            var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
+                suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
                 if hideHud {
+                    if let suppressionToken {
+                        _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
+                    }
                     controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
+                    controller.refreshHudHoverLabels()
                 }
             }
             return viewportCaptureAnchor.captureImage()

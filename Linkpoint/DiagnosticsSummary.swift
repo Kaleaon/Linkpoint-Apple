@@ -37,53 +37,25 @@ import SwiftUI
     import UIKit
 #endif
 
-/// The Diagnostics surface's lines (modernization 2026-12-04,
-/// closes bridge gap G-D1 at the surface level): everything
-/// shown is a real value read from the running app. Pure, so
-/// the vectors pin the wording without a session.
-func diagnosticsSummaryLines(
-    version: String,
-    gridKey: String,
-    regionName: String,
-    pendingReports: Int,
-    pendingCrashes: Int,
-    cacheLimitMb: Int,
-    logLineCount: Int,
-    logCapacity: Int
-) -> [String] {
-    [
-        "Linkpoint iOS v\(version) — Diagnostics",
-        "Grid: \(gridKey)",
-        "Region: \(regionName.isEmpty ? "not connected" : regionName)",
-        "Queued bug reports: \(pendingReports) (crash reports: \(pendingCrashes))",
-        "Asset cache limit: \(cacheLimitMb) MB",
-        "Log: in-memory buffer (\(logLineCount) / \(logCapacity) lines)",
-        "Simulator statistics (ping / packet loss / frame time): Not available in this build.",
-        "3D renderer: Filament on Metal.",
-    ]
-}
-
-/// Joins diagnostics summary lines and scrubs any sensitive tokens
-/// via `ReportRedactor` before clipboard copy or share-sheet export.
-func diagnosticsSummaryExportText(lines: [String]) -> String {
-    ReportRedactor.redact(lines.joined(separator: "\n"))
-}
-
-/// The Diagnostics sheet: the summary lines for the live
-/// session, refreshed on every open. The region name comes
-/// from the presenting ConnectedView (the session's region);
-/// every other value is read from the bridge at open time.
+/// The Diagnostics sheet: live `SimStats (Low 140)` telemetry tiles,
+/// C.17 freshness status line, session summary lines, and redacted
+/// clipboard / share-sheet export actions.
 struct DiagnosticsSummaryView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     let regionName: String
     var embeddedInNavigationStack: Bool = false
     @State private var showingShareSheet = false
     @State private var copyConfirmation: String?
 
-    private var lines: [String] {
-        diagnosticsSummaryLines(
+    private func summaryLines(nowMs: Int64) -> [String] {
+        let snapshot = renderingSettingsStore.simTelemetrySnapshot
+        let lastUpdateText = snapshot.flatMap {
+            formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+        }
+        return diagnosticsSummaryLines(
             version: installedAppVersion(),
             gridKey: lifecycleStore.lastGridKey,
             regionName: regionName,
@@ -91,7 +63,10 @@ struct DiagnosticsSummaryView: View {
             pendingCrashes: lifecycleStore.diagnosticsCrashCount,
             cacheLimitMb: renderingSettingsStore.cachePreferences.totalLimitMb,
             logLineCount: DiagnosticsLog.buffer.size,
-            logCapacity: DiagnosticsLogBuffer.capacity
+            logCapacity: DiagnosticsLogBuffer.capacity,
+            simTelemetry: snapshot,
+            simTelemetryNowMs: nowMs,
+            simTelemetryLastUpdateText: lastUpdateText
         )
             // Mirror cycle 177 (trunk `24c0ee3d`): the active render
             // backend + detected GPU, from the live probe status —
@@ -105,68 +80,228 @@ struct DiagnosticsSummaryView: View {
             } ?? [])
     }
 
-    private var exportText: String {
-        diagnosticsSummaryExportText(lines: lines)
+    private func freshnessPlan(nowMs: Int64) -> SharedStateSimStatsPolicy.SimStatsFreshnessPlan {
+        let snapshot = renderingSettingsStore.simTelemetrySnapshot
+        let lastUpdateText = snapshot.flatMap {
+            formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+        }
+        return SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: snapshot,
+            nowMs: nowMs,
+            lastUpdateText: lastUpdateText
+        )
+    }
+
+    private func telemetrySnapshotText(nowMs: Int64) -> String {
+        let snapshot = renderingSettingsStore.simTelemetrySnapshot
+        let lastUpdateText = snapshot.flatMap {
+            formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+        }
+        return diagnosticsTelemetrySnapshotExportText(
+            snapshot: snapshot,
+            regionName: regionName,
+            nowMs: nowMs,
+            lastUpdateText: lastUpdateText
+        )
     }
 
     var body: some View {
-        List {
-            Section {
-                ForEach(lines, id: \.self) { line in
-                    Text(line)
-                        .linkpointFont(.body)
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000.0)
+            let snapshot = renderingSettingsStore.simTelemetrySnapshot
+            let plan = freshnessPlan(nowMs: nowMs)
+            let lines = summaryLines(nowMs: nowMs)
+            let exportText = diagnosticsSummaryExportText(lines: lines)
+            let telemetryText = telemetrySnapshotText(nowMs: nowMs)
+
+            List {
+                telemetrySection(snapshot: snapshot, plan: plan)
+
+                Section {
+                    ForEach(lines, id: \.self) { line in
+                        Text(line)
+                            .linkpointFont(.body)
+                    }
+                } header: {
+                    Text(L10n.Shell.Diagnostics.sessionDiagnostics.key)
+                        .accessibilityAddTraits(.isHeader)
                 }
-            } header: {
-                Text(L10n.Shell.Diagnostics.sessionDiagnostics.key)
-                    .accessibilityAddTraits(.isHeader)
+
+                Section {
+                    Button {
+                        #if canImport(UIKit)
+                            UIPasteboard.general.string = telemetryText
+                        #endif
+                        copyConfirmation = L10n.Shell.Diagnostics.summaryCopied.localized(in: locale)
+                    } label: {
+                        Label(
+                            SharedStateSimStatsPolicy.copyTelemetrySnapshotTitle,
+                            systemImage: "waveform.path.ecg"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel(SharedStateSimStatsPolicy.copyTelemetrySnapshotTitle)
+                    .accessibilityIdentifier("diagnostics_copy_telemetry_snapshot_button")
+
+                    Button {
+                        #if canImport(UIKit)
+                            UIPasteboard.general.string = exportText
+                        #endif
+                        copyConfirmation = L10n.Shell.Diagnostics.summaryCopied.localized(in: locale)
+                    } label: {
+                        Label(L10n.Shell.Diagnostics.copySummary.key, systemImage: "doc.on.doc")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Diagnostics.copySummary.key)
+                    .accessibilityIdentifier("diagnostics_copy_summary_button")
+
+                    Button {
+                        showingShareSheet = true
+                    } label: {
+                        Label(L10n.Shell.Diagnostics.shareSummary.key, systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Diagnostics.shareSummary.key)
+                    .accessibilityIdentifier("diagnostics_share_summary_button")
+
+                    if let copyConfirmation {
+                        Text(copyConfirmation)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("diagnostics_copy_confirmation")
+                    }
+                } header: {
+                    Text(L10n.Shell.Diagnostics.exportActions.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
             }
-            Section {
-                Button {
-                    #if canImport(UIKit)
-                        UIPasteboard.general.string = exportText
-                    #endif
-                    copyConfirmation = L10n.Shell.Diagnostics.summaryCopied.localized(in: locale)
-                } label: {
-                    Label(L10n.Shell.Diagnostics.copySummary.key, systemImage: "doc.on.doc")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityLabel(L10n.Shell.Diagnostics.copySummary.key)
-                .accessibilityIdentifier("diagnostics_copy_summary_button")
-
-                Button {
-                    showingShareSheet = true
-                } label: {
-                    Label(L10n.Shell.Diagnostics.shareSummary.key, systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(L10n.Shell.Diagnostics.shareSummary.key)
-                .accessibilityIdentifier("diagnostics_share_summary_button")
-
-                if let copyConfirmation {
-                    Text(copyConfirmation)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("diagnostics_copy_confirmation")
-                }
-            } header: {
-                Text(L10n.Shell.Diagnostics.exportActions.key)
-                    .accessibilityAddTraits(.isHeader)
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
+            .sheet(isPresented: $showingShareSheet) {
+                CrashReportShareSheet(text: exportText)
             }
         }
-        .linkpointFormSurface()
-        .linkpointFont(.body)
-        .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
-        }
-        .sheet(isPresented: $showingShareSheet) {
-            CrashReportShareSheet(text: exportText)
+            _ = renderingSettingsStore.refreshSimStatsFreshness()
         }
         .linkpointSheetChrome(
             title: L10n.Screen.diagnostics,
             embeddedInNavigationStack: embeddedInNavigationStack
         )
+    }
+
+    @ViewBuilder
+    private func telemetrySection(
+        snapshot: SharedStateSimStatsPolicy.SimTelemetrySnapshot?,
+        plan: SharedStateSimStatsPolicy.SimStatsFreshnessPlan
+    ) -> some View {
+        let isLive = plan.colourRole == .ok
+        let statusColor = isLive ? theme.extra.ok.color : theme.extra.mutedOnSurface.color
+        let valueColor = isLive ? theme.scheme.onSurface.color : theme.extra.mutedOnSurface.color
+
+        let simFpsText = snapshot?.simFps.map { String(format: "%.1f", $0) } ?? "—"
+        let dilationText = snapshot?.timeDilation.map { String(format: "%.2f", $0) } ?? "—"
+        let pingText = snapshot?.pingRttMs.map { "\($0) ms" } ?? "—"
+        let lossText = snapshot?.packetLossRatio.map {
+            String(format: "%.1f%%", min(100.0, max(0.0, $0 * 100.0)))
+        } ?? "—"
+
+        Section {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 10),
+                    GridItem(.flexible(), spacing: 10),
+                ],
+                spacing: 10
+            ) {
+                telemetryTile(
+                    titleKey: L10n.Diagnostics.simulatorFps,
+                    value: simFpsText,
+                    valueColor: valueColor,
+                    isHistory: plan.figuresAreHistory,
+                    identifier: "diagnostics_tile_sim_fps"
+                )
+                telemetryTile(
+                    titleKey: L10n.Diagnostics.timeDilation,
+                    value: dilationText,
+                    valueColor: valueColor,
+                    isHistory: plan.figuresAreHistory,
+                    identifier: "diagnostics_tile_time_dilation"
+                )
+                telemetryTile(
+                    titleKey: L10n.Diagnostics.pingRtt,
+                    value: pingText,
+                    valueColor: valueColor,
+                    isHistory: plan.figuresAreHistory,
+                    identifier: "diagnostics_tile_ping_rtt"
+                )
+                telemetryTile(
+                    titleKey: L10n.Diagnostics.packetLoss,
+                    value: lossText,
+                    valueColor: valueColor,
+                    isHistory: plan.figuresAreHistory,
+                    identifier: "diagnostics_tile_packet_loss"
+                )
+            }
+            .padding(.vertical, 4)
+
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Text(plan.statusLine)
+                    .linkpointFont(.footnote, weight: isLive ? .semibold : .regular)
+                    .foregroundStyle(statusColor)
+            }
+            .frame(minHeight: 32, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(plan.statusLine)
+            .accessibilityIdentifier(plan.accessibilityIdentifier)
+        } header: {
+            Text(SharedStateSimStatsPolicy.simStatsSourceLabel)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func telemetryTile(
+        titleKey: L10nKey,
+        value: String,
+        valueColor: Color,
+        isHistory: Bool,
+        identifier: String
+    ) -> some View {
+        let localizedTitle = titleKey.localized(in: locale)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(titleKey.key)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .linkpointMonospacedFont(.headline, weight: .semibold)
+                .foregroundStyle(valueColor)
+            if isHistory {
+                Text("Stale")
+                    .linkpointFont(.caption2)
+                    .foregroundStyle(theme.extra.mutedOnSurface.color)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(theme.scheme.surfaceContainerLow.color)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            isHistory
+                ? "\(localizedTitle): \(value), Stale"
+                : "\(localizedTitle): \(value)"
+        )
+        .accessibilityIdentifier(identifier)
     }
 }

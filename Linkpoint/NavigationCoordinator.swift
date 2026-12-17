@@ -77,11 +77,16 @@ protocol NavigationSessionDriver: AnyObject {
     func dispatchLookAt(yaw: Float)
     func dispatchJoinGroup(groupId: UUID, name: String) -> Bool
     func notifyTeleportCompleted()
+    func notifyTeleportCompleted(target: TeleportTarget?)
 }
 
 extension NavigationSessionDriver {
     var endpointSecurityPolicy: EndpointSecurityPolicy { .publicOnly }
     func notifyTeleportCompleted() {}
+    func notifyTeleportCompleted(target: TeleportTarget?) {
+        _ = target
+        notifyTeleportCompleted()
+    }
 }
 
 struct NavigationTeleportError: Error, Equatable {
@@ -407,7 +412,7 @@ final class NavigationCoordinator {
                     teleportHistory.commit(transition)
                     pendingHistoryTransition = nil
                 }
-                driver?.notifyTeleportCompleted()
+                driver?.notifyTeleportCompleted(target: current.target)
                 stopTeleportObservation()
             } else if current.phase == .failed || current.phase == .cancelled {
                 pendingHistoryTransition = nil
@@ -1112,6 +1117,29 @@ final class NavigationCoordinator {
 
         func notifyTeleportCompleted() {
             bridge?.cameraDirectorStore.directorEndForTeleport()
+            bridge?.teleportStore.recordCurrentRegionForLoginHistory()
+        }
+
+        func notifyTeleportCompleted(target: TeleportTarget?) {
+            notifyTeleportCompleted()
+            guard case .landmark(let id, let name) = target,
+                  let itemId = UUID(uuidString: id),
+                  let regionName = currentRegionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !regionName.isEmpty else {
+                return
+            }
+            let pos = currentPosition
+            let destination = SlurlDestination(
+                region: regionName,
+                x: min(SlurlParser.maxXY, max(SlurlParser.minXY, Int((pos?.x ?? Float(SlurlParser.defaultX)).rounded()))),
+                y: min(SlurlParser.maxXY, max(SlurlParser.minXY, Int((pos?.y ?? Float(SlurlParser.defaultY)).rounded()))),
+                z: min(SlurlParser.maxZ, max(SlurlParser.minZ, Int((pos?.z ?? Float(SlurlParser.defaultZ)).rounded())))
+            )
+            bridge?.commerceInventoryStore.recordResolvedLandmarkDestination(
+                itemId: itemId,
+                label: name,
+                destination: destination
+            )
         }
 
         func dispatchSetHome(

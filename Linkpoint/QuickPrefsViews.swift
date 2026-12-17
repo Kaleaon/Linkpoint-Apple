@@ -319,17 +319,48 @@ enum QuickPrefsMath {
         @Environment(AutomationCoordinator.self) private var automationCoordinator
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         // Movement chips read the 338-staged store directly (the store
         // is the source of truth; the bridge does not mirror it).
         @State private var movementStyle: MovementControlStyle = MovementPreferences.controlStyle()
         @State private var joystickAxis: JoystickHorizontalMode = MovementPreferences.horizontalMode()
+        @State private var gyroPrefs: GyroCameraPreferences = GyroCameraPreferences.load()
+        @State private var hudLayout: HudOverlayLayoutSettings = Self.loadHudOverlayLayout()
         // Slider drafts (the LodSettingsView pattern): the slider binds
         // to the draft and commits on edit end.
         @State private var hoverDraft: Float = 0
         @State private var drawDistanceDraft: Float = QuickPrefsMath.drawDistanceDefault
         @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
         @State private var showAutomationStudio: Bool = false
+
+        private static func loadHudOverlayLayout() -> HudOverlayLayoutSettings {
+            let defaults = UserDefaults.standard
+            let scale = defaults.object(forKey: HudOverlayLayoutPolicy.scaleKey) != nil
+                ? defaults.double(forKey: HudOverlayLayoutPolicy.scaleKey)
+                : HudOverlayLayoutSettings.defaultGlobalScale
+            return HudOverlayLayoutSettings(
+                globalScale: scale,
+                horizontalPadding: defaults.double(forKey: HudOverlayLayoutPolicy.horizontalPaddingKey),
+                topPadding: defaults.double(forKey: HudOverlayLayoutPolicy.topPaddingKey),
+                bottomPadding: defaults.double(forKey: HudOverlayLayoutPolicy.bottomPaddingKey)
+            ).normalized
+        }
+
+        private func saveHudOverlayLayout(_ next: HudOverlayLayoutSettings) {
+            let plan = HudOverlayLayoutPolicy.updatePlan(
+                current: hudLayout,
+                next: next,
+                sceneActive: true
+            )
+            hudLayout = plan.settings
+            guard plan.persist else { return }
+            let defaults = UserDefaults.standard
+            defaults.set(plan.settings.globalScale, forKey: HudOverlayLayoutPolicy.scaleKey)
+            defaults.set(plan.settings.horizontalPadding, forKey: HudOverlayLayoutPolicy.horizontalPaddingKey)
+            defaults.set(plan.settings.topPadding, forKey: HudOverlayLayoutPolicy.topPaddingKey)
+            defaults.set(plan.settings.bottomPadding, forKey: HudOverlayLayoutPolicy.bottomPaddingKey)
+        }
 
         var body: some View {
             Group {
@@ -366,6 +397,8 @@ enum QuickPrefsMath {
             .onAppear {
                 movementStyle = MovementPreferences.controlStyle()
                 joystickAxis = MovementPreferences.horizontalMode()
+                gyroPrefs = GyroCameraPreferences.load()
+                hudLayout = Self.loadHudOverlayLayout()
                 hoverDraft = renderingSettingsStore.quickPrefsHoverHeight
                 drawDistanceDraft = Float(renderingSettingsStore.drawDistance)
                 complexityDraft = Float(renderingSettingsStore.quickPrefsMaxAvatarComplexity)
@@ -382,6 +415,8 @@ enum QuickPrefsMath {
                     movementSection
                     Divider()
                     cameraSection
+                    Divider()
+                    hudLayoutSection
                     Divider()
                     skySection
                     Divider()
@@ -621,6 +656,131 @@ enum QuickPrefsMath {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
+
+                AccessibleSwitchRow(
+                    title: "Handheld Gyro Look",
+                    isOn: Binding(
+                        get: { gyroPrefs.enabled },
+                        set: { enabled in
+                            gyroPrefs.enabled = enabled
+                            gyroPrefs.save()
+                        }
+                    ),
+                    accessibilityIdentifier: "quick_prefs_gyro_toggle"
+                )
+
+                if gyroPrefs.enabled {
+                    AccessibleLabeledSlider(
+                        label: "Gyro Sensitivity",
+                        value: Binding(
+                            get: { Float(gyroPrefs.sensitivity) },
+                            set: { raw in
+                                gyroPrefs.sensitivity = GyroCameraPolicy.validatedSensitivity(Double(raw))
+                            }
+                        ),
+                        range: Float(GyroCameraPolicy.minSensitivity) ... Float(GyroCameraPolicy.maxSensitivity),
+                        accessibilityIdentifier: "quick_prefs_gyro_sensitivity",
+                        onEditingChanged: { editing in
+                            if !editing {
+                                gyroPrefs.save()
+                            }
+                        },
+                        formatValue: { String(format: "%.2fx", $0) }
+                    )
+                }
+            }
+        }
+
+        // MARK: HUD Overlay Layout (cycle 583)
+
+        private var hudLayoutSection: some View {
+            let plan = HudOverlayLayoutPolicy.controlsPlan(
+                settings: hudLayout,
+                reduceMotion: reduceMotion
+            )
+            return VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    AccessibleSectionHeader("HUD Overlay Layout")
+                    if plan.showsCustomBadge {
+                        Text("Custom")
+                            .linkpointFont(.caption2, weight: .semibold)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.secondary.opacity(0.2), in: Capsule())
+                            .accessibilityIdentifier("quick_prefs_hud_custom_badge")
+                    }
+                    Spacer()
+                    Button(L10n.Shell.Common.reset.key) {
+                        saveHudOverlayLayout(.default)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .linkpointTouchTarget(
+                        minWidth: CGFloat(plan.minimumTargetPoints),
+                        minHeight: CGFloat(plan.minimumTargetPoints)
+                    )
+                    .disabled(!plan.resetEnabled)
+                    .accessibilityIdentifier("quick_prefs_hud_reset")
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(HudOverlayPaddingPreset.allCases, id: \.self) { preset in
+                            let selected = plan.activePreset == preset
+                            Button(hudPresetLabel(preset)) {
+                                saveHudOverlayLayout(hudLayout.withPreset(preset))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .linkpointTouchTarget(
+                                minWidth: CGFloat(plan.minimumTargetPoints),
+                                minHeight: CGFloat(plan.minimumTargetPoints)
+                            )
+                            .tint(selected ? .accentColor : nil)
+                            .themedButtonStateSemantics(.make(selected: selected, role: .radioButton))
+                            .accessibilityIdentifier("quick_prefs_hud_preset_\(preset.rawValue)")
+                        }
+                    }
+                }
+
+                AccessibleLabeledSlider(
+                    label: "HUD Scale",
+                    value: Binding(
+                        get: { Float(hudLayout.globalScale) },
+                        set: { raw in
+                            var next = hudLayout
+                            next.globalScale = HudOverlayLayoutSettings.snappedScale(Double(raw))
+                            saveHudOverlayLayout(next)
+                        }
+                    ),
+                    range: Float(plan.scaleRange.lowerBound) ... Float(plan.scaleRange.upperBound),
+                    accessibilityIdentifier: "quick_prefs_hud_scale_slider",
+                    formatValue: { "\(Int((Double($0) * 100).rounded()))%" }
+                )
+
+                AccessibleLabeledSlider(
+                    label: "HUD Edge Padding",
+                    value: Binding(
+                        get: { Float(hudLayout.horizontalPadding) },
+                        set: { raw in
+                            var next = hudLayout
+                            next.horizontalPadding = HudOverlayLayoutSettings.snappedPadding(Double(raw))
+                            saveHudOverlayLayout(next)
+                        }
+                    ),
+                    range: Float(plan.paddingRange.lowerBound) ... Float(plan.paddingRange.upperBound),
+                    accessibilityIdentifier: "quick_prefs_hud_horizontal_padding_slider",
+                    formatValue: { "\(Int((Double($0) * 100).rounded()))%" }
+                )
+            }
+        }
+
+        private func hudPresetLabel(_ preset: HudOverlayPaddingPreset) -> String {
+            switch preset {
+            case .none: return "None"
+            case .compact: return "Compact"
+            case .comfortable: return "Comfortable"
+            case .safeInset: return "Safe Inset"
             }
         }
 

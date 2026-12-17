@@ -825,4 +825,227 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.simStatsAgeText(ageMs: 3_660_000),
                        "updated 1h ago")
     }
+
+    // MARK: - Live SimStats Coordinator, Store Wiring & Diagnostics Formatting (G-567-1)
+
+    func testSimStatsCoordinatorIngestsWindowedLossAndRejectsRegionAndBackground() {
+        var coordinator = SimStatsTelemetryCoordinator()
+        // Region handle encoding (regionX = 256, regionY = 512)
+        let handle = Int64(bitPattern: (UInt64(256) << 32) | UInt64(512))
+        XCTAssertTrue(coordinator.setCurrentRegion(handle: handle))
+        XCTAssertEqual(coordinator.currentRegionX, 256)
+        XCTAssertEqual(coordinator.currentRegionY, 512)
+
+        // Wrong region rejected
+        let wrongRegion = coordinator.ingestPacket(
+            regionWords: [999, 512, 0, 15_000],
+            statBlocks: [(id: 1, value: 44.0), (id: 0, value: 0.99)],
+            declaredStatCount: 2,
+            pingRttMs: 42,
+            circuitCounters: Policy.CircuitCounters(sent: 100, resent: 1, lost: 0),
+            nowMs: 10_000,
+            sceneActive: true
+        )
+        XCTAssertEqual(wrongRegion, .failure(.wrongRegion))
+        XCTAssertNil(coordinator.latestSnapshot)
+
+        // Backgrounded (sceneActive == false) rejected
+        let background = coordinator.ingestPacket(
+            regionWords: [256, 512, 0, 15_000],
+            statBlocks: [(id: 1, value: 44.0), (id: 0, value: 0.99)],
+            declaredStatCount: 2,
+            pingRttMs: 42,
+            circuitCounters: Policy.CircuitCounters(sent: 100, resent: 1, lost: 0),
+            nowMs: 10_000,
+            sceneActive: false
+        )
+        XCTAssertEqual(background, .failure(.sceneNotActive))
+        XCTAssertNil(coordinator.latestSnapshot)
+
+        // First live packet establishes counter baseline (packetLossRatio nil on baseline)
+        let first = coordinator.ingestPacket(
+            regionWords: [256, 512, 0, 15_000],
+            statBlocks: [(id: 1, value: 45.0), (id: 0, value: 1.0)],
+            declaredStatCount: 2,
+            pingRttMs: 48,
+            circuitCounters: Policy.CircuitCounters(sent: 10_000, resent: 500, lost: 0),
+            nowMs: 10_000,
+            sceneActive: true
+        )
+        guard case .success(let snap1) = first else {
+            return XCTFail("Expected first SimStats packet to succeed")
+        }
+        XCTAssertEqual(snap1.simFps, 45.0)
+        XCTAssertEqual(snap1.timeDilation, 1.0)
+        XCTAssertEqual(snap1.pingRttMs, 48)
+        XCTAssertNil(snap1.packetLossRatio)
+
+        // Throttled within 1 Hz window (< 1_000 ms)
+        let throttled = coordinator.ingestPacket(
+            regionWords: [256, 512, 0, 15_000],
+            statBlocks: [(id: 1, value: 44.0)],
+            declaredStatCount: 1,
+            pingRttMs: 50,
+            circuitCounters: Policy.CircuitCounters(sent: 10_050, resent: 501, lost: 0),
+            nowMs: 10_500,
+            sceneActive: true
+        )
+        XCTAssertEqual(throttled, .failure(.throttled))
+
+        // Second packet >= 1_000 ms later computes windowed packet loss (2/100 = 2.0%), not lifetime (~5%)
+        let second = coordinator.ingestPacket(
+            regionWords: [256, 512, 0, 15_000],
+            statBlocks: [(id: 1, value: 22.0), (id: 0, value: 0.50)],
+            declaredStatCount: 2,
+            pingRttMs: 320,
+            circuitCounters: Policy.CircuitCounters(sent: 10_100, resent: 501, lost: 1),
+            nowMs: 11_000,
+            sceneActive: true
+        )
+        guard case .success(let snap2) = second else {
+            return XCTFail("Expected second SimStats packet to succeed")
+        }
+        XCTAssertEqual(snap2.simFps, 22.0)
+        XCTAssertEqual(snap2.timeDilation, 0.50)
+        XCTAssertEqual(snap2.pingRttMs, 320)
+        XCTAssertEqual(snap2.packetLossRatio ?? -1, 0.02, accuracy: 0.0001)
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreSimTelemetryFreshnessRegionChangeAndLogout() {
+        let store = RenderingSettingsStore()
+        XCTAssertNil(store.simTelemetrySnapshot)
+        XCTAssertEqual(store.simStatsFreshnessPlan.freshness, .neverReceived)
+        XCTAssertEqual(store.simStatsFreshnessPlan.colourRole, .muted)
+
+        store.setSimTelemetryRegion(regionX: 256, regionY: 512)
+        let result = store.ingestSimStats(
+            regionWords: [256, 512, 0, 15_000],
+            statBlocks: [(id: 1, value: 44.8), (id: 0, value: 0.99)],
+            declaredStatCount: 2,
+            pingRttMs: 55,
+            circuitCounters: Policy.CircuitCounters(sent: 100, resent: 0, lost: 0),
+            nowMs: 20_000,
+            sceneActive: true
+        )
+        guard case .success = result else {
+            return XCTFail("Expected store ingestion to succeed")
+        }
+        XCTAssertNotNil(store.simTelemetrySnapshot)
+        XCTAssertEqual(store.simStatsFreshnessPlan.freshness, .live)
+        XCTAssertEqual(store.simStatsFreshnessPlan.colourRole, .ok)
+
+        // Freshness transitions to stale after telemetryFreshnessWindowMs (5_000 ms)
+        let stalePlan = store.refreshSimStatsFreshness(
+            nowMs: 20_000 + Policy.telemetryFreshnessWindowMs + 1,
+            lastUpdateText: "10:00:20 AM"
+        )
+        XCTAssertEqual(stalePlan.freshness, .stale)
+        XCTAssertEqual(stalePlan.colourRole, .muted)
+        XCTAssertTrue(stalePlan.figuresAreHistory)
+        XCTAssertTrue(stalePlan.statusLine.contains("Stale"))
+        XCTAssertTrue(stalePlan.statusLine.contains("10:00:20 AM"))
+
+        // Region change clears stale simulator telemetry immediately
+        store.setSimTelemetryRegion(regionX: 768, regionY: 1_024)
+        XCTAssertNil(store.simTelemetrySnapshot)
+        XCTAssertEqual(store.simStatsFreshnessPlan.freshness, .neverReceived)
+        XCTAssertEqual(store.simStatsFreshnessPlan.colourRole, .muted)
+
+        // Ingest in new region, then logout clears immediately
+        _ = store.ingestSimStats(
+            regionWords: [768, 1_024, 0, 15_000],
+            statBlocks: [(id: 1, value: 45.0), (id: 0, value: 1.0)],
+            declaredStatCount: 2,
+            pingRttMs: 40,
+            nowMs: 30_000,
+            sceneActive: true
+        )
+        XCTAssertNotNil(store.simTelemetrySnapshot)
+        store.resetForLogout()
+        XCTAssertNil(store.simTelemetrySnapshot)
+        XCTAssertEqual(store.simStatsFreshnessPlan.freshness, .neverReceived)
+    }
+
+    func testDiagnosticsSummaryLinesLiveStaleAndRedactedExport() {
+        let liveSnap = Policy.SimTelemetrySnapshot(
+            simFps: 44.5,
+            timeDilation: 0.98,
+            physicsFps: 44.0,
+            pingRttMs: 64,
+            packetLossRatio: 0.015,
+            activeAgents: 12,
+            activeScripts: 240,
+            updatedAtMs: 100_000
+        )
+
+        let liveLines = diagnosticsSummaryLines(
+            version: "2.0.0",
+            gridKey: "agni",
+            regionName: "Ahern",
+            pendingReports: 0,
+            pendingCrashes: 0,
+            cacheLimitMb: 512,
+            logLineCount: 10,
+            logCapacity: 300,
+            simTelemetry: liveSnap,
+            simTelemetryNowMs: 102_000
+        )
+        let liveSimLine = liveLines[6]
+        XCTAssertFalse(liveSimLine.contains("Not available in this build."))
+        XCTAssertTrue(liveSimLine.contains("Sim FPS: 44.5"))
+        XCTAssertTrue(liveSimLine.contains("Time Dilation: 0.98"))
+        XCTAssertTrue(liveSimLine.contains("Ping RTT: 64 ms"))
+        XCTAssertTrue(liveSimLine.contains("Packet Loss: 1.5%"))
+        XCTAssertTrue(liveSimLine.contains("Live \u{00B7} updated 2s ago \u{00B7} SimStats (Low 140)"))
+
+        let staleLines = diagnosticsSummaryLines(
+            version: "2.0.0",
+            gridKey: "agni",
+            regionName: "Ahern",
+            pendingReports: 0,
+            pendingCrashes: 0,
+            cacheLimitMb: 512,
+            logLineCount: 10,
+            logCapacity: 300,
+            simTelemetry: liveSnap,
+            simTelemetryNowMs: 110_000,
+            simTelemetryLastUpdateText: "10:01:40 AM"
+        )
+        let staleSimLine = staleLines[6]
+        XCTAssertTrue(staleSimLine.contains("Stale"))
+        XCTAssertTrue(staleSimLine.contains("10:01:40 AM"))
+        XCTAssertTrue(staleSimLine.contains("figures are history"))
+        XCTAssertFalse(staleSimLine.contains("Live \u{00B7}"))
+
+        let emptyLines = diagnosticsSummaryLines(
+            version: "2.0.0",
+            gridKey: "agni",
+            regionName: "",
+            pendingReports: 0,
+            pendingCrashes: 0,
+            cacheLimitMb: 512,
+            logLineCount: 0,
+            logCapacity: 300
+        )
+        XCTAssertFalse(emptyLines[6].contains("Not available in this build."))
+        XCTAssertTrue(emptyLines[6].contains("No SimStats received yet"))
+
+        let snapshotExport = diagnosticsTelemetrySnapshotExportText(
+            snapshot: liveSnap,
+            regionName: "Ahern",
+            nowMs: 102_000
+        )
+        XCTAssertEqual(
+            snapshotExport,
+            ReportRedactor.redact(
+                Policy.formatSnapshotWithFreshness(
+                    snapshot: liveSnap,
+                    regionName: "Ahern",
+                    nowMs: 102_000,
+                    lastUpdateText: nil
+                )
+            )
+        )
+    }
 }
