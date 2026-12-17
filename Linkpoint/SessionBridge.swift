@@ -183,8 +183,6 @@ final class SessionBridge {
     private var reconnectToken655 = ReconnectAttemptToken655()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
-    /// Native `AVPlayer` parcel audio stream coordinator.
-    private let parcelAudioCoordinator = ParcelAudioStreamCoordinator()
     /// Native `AVAudioEngine` + `AVAudioEnvironmentNode` in-world 3D sound coordinator.
     private let inWorldSoundCoordinator = InWorldSoundCoordinator()
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
@@ -689,7 +687,7 @@ final class SessionBridge {
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
-        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
+        taskInventoryGateway: (any TaskInventoryGateway)? = nil
     ) {
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
@@ -729,12 +727,107 @@ final class SessionBridge {
                 }
             )
 
+        let resolvedTaskInventory: any TaskInventoryGateway = taskInventoryGateway
+            ?? LiveTaskInventoryGateway(
+                hasSessionProvider: { anchor.bridge?.session != nil },
+                supportsReadProvider: {
+                    guard let caps = anchor.bridge?.commerceInventoryStore.baseCapabilities else { return false }
+                    return caps.taskInventoryRead || caps.taskInventory
+                },
+                supportsCopyProvider: {
+                    guard let caps = anchor.bridge?.commerceInventoryStore.baseCapabilities else { return false }
+                    return caps.taskInventoryCopy || caps.taskInventory
+                },
+                supportsRemoveProvider: {
+                    guard let caps = anchor.bridge?.commerceInventoryStore.baseCapabilities else { return false }
+                    return caps.taskInventoryRemove || caps.taskInventory
+                },
+                cachedContentsProvider: { localId in
+                    guard let bridge = anchor.bridge else { return nil }
+                    if let cached = bridge.commerceInventoryStore.taskInventoryByLocalId[localId], !cached.isEmpty {
+                        return cached
+                    }
+                    guard let entries = bridge.commerceInventoryStore.onTaskInventoryItems?(localId) else {
+                        return bridge.commerceInventoryStore.taskInventoryByLocalId[localId]
+                    }
+                    return entries.map { entry in
+                        ShoppingTaskItem(
+                            itemId: entry.id,
+                            name: entry.name,
+                            assetType: entry.assetType,
+                            typeLabel: entry.isScript ? "Script" : InventoryActionLogic.assetTypeLabel(entry.assetType),
+                            nextOwnerMask: entry.canCopy ? 0x0000_8000 : 0,
+                            assetId: entry.assetId,
+                            ownerMask: entry.ownerMask
+                        )
+                    }
+                },
+                requestContentsHandler: { localId in
+                    anchor.bridge?.commerceInventoryStore.onRequestTaskInventory?(localId) ?? false
+                },
+                copyToInventoryHandler: { localId in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    guard let rootId = bridge.commerceInventoryStore.inventorySnapshot.rootId else {
+                        return .failed("Inventory root folder is not loaded yet.")
+                    }
+                    let items = bridge.commerceInventoryStore.taskInventoryContents(localId: localId) ?? []
+                    guard !items.isEmpty else {
+                        return .failed("No task inventory items to copy.")
+                    }
+                    var copiedCount = 0
+                    for item in items where bridge.commerceInventoryStore.onCopyTaskInventoryToFolder?(localId, item.itemId, rootId) == true {
+                        copiedCount += 1
+                    }
+                    return copiedCount > 0
+                        ? .succeeded("Copied \(copiedCount) \(copiedCount == 1 ? "item" : "items") to Inventory.")
+                        : .failed("Could not copy object contents to Inventory.")
+                },
+                copyAndWearHandler: { localId in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    let items = bridge.commerceInventoryStore.taskInventoryContents(localId: localId) ?? []
+                    guard !items.isEmpty else {
+                        return .failed("No task inventory items to copy and wear.")
+                    }
+                    let objectName = bridge.commerceInventoryStore.objectProperties(localId: localId)?.name
+                        ?? "Object \(localId)"
+                    let ids = items.map(\.itemId)
+                    Task { @MainActor in
+                        _ = await bridge.commerceInventoryStore.copyAndWearTaskInventory(
+                            localId: localId,
+                            objectName: objectName,
+                            itemIds: ids
+                        )
+                    }
+                    return .succeeded(ContentsActionsPolicy.copyingAndWearStatus)
+                },
+                copyItemHandler: { localId, item in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    guard let rootId = bridge.commerceInventoryStore.inventorySnapshot.rootId else {
+                        return .failed("Inventory root folder is not loaded yet.")
+                    }
+                    let ok = bridge.commerceInventoryStore.onCopyTaskInventoryToFolder?(localId, item.itemId, rootId) ?? false
+                    return ok
+                        ? .succeeded(ContentsActionsPolicy.copiedItemStatus(name: item.name))
+                        : .failed("Could not copy \"\(item.name)\" to Inventory.")
+                },
+                removeItemHandler: { localId, item in
+                    guard let bridge = anchor.bridge else { return .noSession }
+                    Task { @MainActor in
+                        _ = await bridge.commerceInventoryStore.removeTaskInventoryItem(
+                            localId: localId,
+                            itemId: item.itemId
+                        )
+                    }
+                    return .succeeded(ContentsActionsPolicy.removedStatus(name: item.name))
+                }
+            )
+
         let lifecycle = SessionLifecycleStore()
         let teleport = TeleportStore()
         let commerce = CommerceInventoryStore(
             objectPropertiesGateway: resolvedObjectProperties,
             objectCommerceGateway: resolvedObjectCommerce,
-            taskInventoryGateway: taskInventoryGateway
+            taskInventoryGateway: resolvedTaskInventory
         )
         let social = SocialChatStore()
         let camera = CameraDirectorStore()
@@ -804,7 +897,6 @@ final class SessionBridge {
         }
         self.worldSoundEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.voiceStore.applySpatialAudioStatus(self.worldSoundEngine.sceneController.spatialStatus)
-        self.parcelAudioCoordinator.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.inWorldSoundCoordinator.rawAssetProvider = { [weak self] soundId in
             guard let self else { return nil }
             let (capUrl, policy, fetchDisabled) = await MainActor.run {
@@ -856,9 +948,6 @@ final class SessionBridge {
                 self?.inWorldSoundCoordinator.handleAudioRouteChanged()
             }
         )
-        self.parcelAudioCoordinator.onStateChanged = { [weak self] state, enabled in
-            self?.voiceStore.applyParcelAudioState(state, enabled: enabled)
-        }
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in
@@ -899,7 +988,6 @@ final class SessionBridge {
             self.inWorldAudioEngine.handleAudioInterruption(interrupted)
             self.spatialAudioEngine.setAudioInterrupted(interrupted)
             if interrupted {
-                self.parcelAudioCoordinator.setAudioInterrupted(true)
                 _ = self.voiceCoordinator.onAudioInterruption(true)
                 self.voiceStore.applyPushToTalkActive(false)
                 self.reconcileVoiceMicrophoneForAudioFocus(suspended: true)
@@ -917,14 +1005,11 @@ final class SessionBridge {
         }
         #if os(iOS) || os(visionOS)
             // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
-            self.audioSessionCoordinator.onAudioSessionActivationChanged = { [weak self] active, audioSession in
+            self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
                 if active {
                     IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
                 } else {
                     IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
-                }
-                Task { @MainActor [weak self] in
-                    self?.parcelAudioCoordinator.setVoiceActive(active)
                 }
             }
         #endif
@@ -952,16 +1037,6 @@ final class SessionBridge {
                 for: snoozed,
                 locale: locale
             )
-        }
-        self.eventReminderStore.onReminderScheduled = { [weak self] reminder in
-            guard let self else { return }
-            let locale = self.renderingSettingsStore.appLocale
-            Task { @MainActor [weak self] in
-                _ = await self?.eventReminderNotificationCoordinator.scheduleNotification(
-                    for: reminder,
-                    locale: locale
-                )
-            }
         }
         self.eventReminderStore.onReminderCancelled = { [weak self] reminderId in
             self?.eventReminderNotificationCoordinator.cancelNotification(for: reminderId)
@@ -1254,6 +1329,9 @@ final class SessionBridge {
                 Task { @MainActor in
                     switch outcome {
                     case .live(let activated):
+                        if activated {
+                            self.socialChatStore.noteActiveGroupTag(groupId)
+                        }
                         completion(.success(activated))
                     case .unsupported:
                         completion(.failure(DirectoryBridgeError(
@@ -1341,6 +1419,37 @@ final class SessionBridge {
         teleportStore.returnParcelObjectsHandler = { [weak self] request, authority in
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.returnParcelObjects(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.requestEstateCovenantHandler = { [weak self] parcelLocalId in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.parcelAdminGateway.requestEstateCovenant(
+                parcelLocalId: parcelLocalId,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.buyParcelHandler = { [weak self] request, groups in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.buyParcel(
+                request,
+                groups: groups,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.deedParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.deedParcel(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.abandonParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.abandonParcel(
                 request,
                 authority: authority,
                 hasSession: self.session != nil
@@ -1586,16 +1695,12 @@ final class SessionBridge {
         }
         voiceStore.onApplySoundAudioSettings = { [weak self] settings in
             self?.voiceEngine?.applySoundAudioSettings(settings)
-            self?.parcelAudioCoordinator.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
             self?.inWorldAudioEngine.applySoundAudioSettings(settings)
             self?.updateInWorldAudioListenerPose()
             self?.worldSoundEngine.applySoundAudioSettings(settings)
             self?.inWorldSoundCoordinator.applySoundAudioSettings(settings)
             self?.spatialAudioEngine.applySoundAudioSettings(settings)
-        }
-        voiceStore.onSetParcelAudioEnabled = { [weak self] enabled in
-            self?.parcelAudioCoordinator.setPlaybackEnabled(enabled)
         }
         voiceStore.onPlayParcelAudio = { [weak self] in
             self?.parcelAudioPlayer.play()
@@ -2107,6 +2212,37 @@ final class SessionBridge {
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
         }
+        commerceInventoryStore.onDispatchScriptWireMessage = { [weak self] message in
+            guard let self, let session = self.session,
+                  self.commerceInventoryStore.isConnected,
+                  message.viewerOutbound else {
+                return false
+            }
+            let sessionObj = session as NSObject
+            let candidateSelectors: [String]
+            switch message.lowNumber {
+            case ScriptWireIdPolicy.revokePermissions.lowNumber:
+                candidateSelectors = [
+                    "revokePermissions",
+                    "revokeAllScriptPermissions",
+                ]
+            case ScriptWireIdPolicy.forceScriptControlRelease.lowNumber:
+                candidateSelectors = [
+                    "forceScriptControlRelease",
+                    "releaseScriptControls",
+                ]
+            default:
+                candidateSelectors = []
+            }
+            for selectorName in candidateSelectors {
+                let selector = NSSelectorFromString(selectorName)
+                if sessionObj.responds(to: selector) {
+                    _ = sessionObj.perform(selector)
+                    return true
+                }
+            }
+            return false
+        }
         commerceInventoryStore.onCreateLandmark = { [weak self] name, description in
             guard let self, let session = self.session else { return false }
             let created = session.createLandmark(name: name, description: description)
@@ -2270,12 +2406,27 @@ final class SessionBridge {
             }
             return items.compactMap { entry in
                 guard let id = UUID(uuidString: "\(entry.itemId)") else { return nil }
+                let entryObj = entry as NSObject
+                let parsedAssetId: UUID? = {
+                    let selector = NSSelectorFromString("assetId")
+                    guard entryObj.responds(to: selector),
+                          let rawAsset = entryObj.value(forKey: "assetId") else {
+                        return nil
+                    }
+                    return UUID(uuidString: String(describing: rawAsset))
+                }()
+                let parsedOwnerMask: Int64 = Self.dynamicUInt64Property(
+                    entryObj,
+                    keys: ["ownerMask", "ownerPerms"]
+                ).map { Int64(bitPattern: $0) } ?? 0x7FFF_FFFF
                 return TaskInventoryEntry(
                     id: id,
                     name: entry.name,
                     assetType: Int(entry.assetType),
                     canCopy: entry.canCopy,
-                    isScript: entry.isScript
+                    isScript: entry.isScript,
+                    assetId: parsedAssetId,
+                    ownerMask: parsedOwnerMask
                 )
             }
         }
@@ -2287,6 +2438,94 @@ final class SessionBridge {
                 return false
             }
             return session.moveTaskInventoryToFolder(localId: localId, itemId: itemUuid, folderId: folderUuid)
+        }
+        commerceInventoryStore.onRemoveTaskInventoryItem = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return await Self.invokeRemoveTaskInventoryItem(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
+        }
+        commerceInventoryStore.onInsertTaskInventoryItem = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return Self.invokeInsertTaskInventoryItem(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
+        }
+        commerceInventoryStore.onCreateTaskScript = { [weak self] localId, name, source, running, mono in
+            guard let session = self?.session else { return false }
+            return await Self.invokeCreateTaskScript(
+                on: session,
+                localId: localId,
+                name: name,
+                source: source,
+                running: running,
+                mono: mono
+            )
+        }
+        commerceInventoryStore.onFetchScriptSource = { [weak self] target in
+            guard let self else { throw InventoryBridgeError.noSession }
+            return try await self.fetchScriptSourceFromBridge(target: target)
+        }
+        commerceInventoryStore.onSaveCompileScript = { [weak self] target, source, running, mono in
+            guard let session = self?.session else {
+                return .failed("Not connected to simulator.")
+            }
+            return await Self.invokeSaveCompileScript(
+                on: session,
+                target: target,
+                source: source,
+                running: running,
+                mono: mono
+            )
+        }
+        commerceInventoryStore.onSetScriptRunning = { [weak self] localId, itemId, running in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return Self.invokeSetScriptRunning(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid,
+                running: running
+            )
+        }
+        commerceInventoryStore.onResetScript = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return false
+            }
+            return Self.invokeResetScript(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
+        }
+        commerceInventoryStore.onRequestScriptRunning = { [weak self] localId, itemId in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                return nil
+            }
+            return Self.invokeRequestScriptRunning(
+                on: session,
+                localId: localId,
+                itemUuid: itemUuid
+            )
         }
         commerceInventoryStore.onDeleteObject = { [weak self] localId, force in
             guard let session = self?.session else { return false }
@@ -2360,11 +2599,21 @@ final class SessionBridge {
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
-        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, _, _, _ in
-            // Base touchObject takes an optional GrabSurfaceInfo; building one
-            // from face/uv/st is owed (KotlinFloatArray bridging) — nil surface
-            // is the no-pick click until then.
-            self?.session?.touchObject(localId: Int64(localId), surface: nil)
+        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
+            guard let session = self?.session else { return }
+            let safeUv0 = uv.0.isFinite ? uv.0 : 0.5
+            let safeUv1 = uv.1.isFinite ? uv.1 : 0.5
+            let safeSt0 = st.0.isFinite ? st.0 : 0.5
+            let safeSt1 = st.1.isFinite ? st.1 : 0.5
+            let surface = linkpoint_base.Messages.GrabSurfaceInfo(
+                uvCoord: Self.kotlinFloatArray(from: [safeUv0, safeUv1, 0]),
+                stCoord: Self.kotlinFloatArray(from: [safeSt0, safeSt1, 0]),
+                faceIndex: Int32(face),
+                position: Self.kotlinFloatArray(from: [0, 0, 0]),
+                normal: Self.kotlinFloatArray(from: [0, 0, 0]),
+                binormal: Self.kotlinFloatArray(from: [0, 0, 0])
+            )
+            session.touchObject(localId: Int64(localId), surface: surface)
         }
         commerceInventoryStore.onGrabObject = { [weak self] localId in
             self?.session?.grabObject(localId: Int64(localId), grabOffset: nil, surface: nil)
@@ -2432,6 +2681,11 @@ final class SessionBridge {
                   self.currentSitPauseConnectionState() == .connected else { return }
             session.standUp()
             self.sitPauseHandoverExecutor.standUp()
+            if self.renderingSettingsStore.autoResetSkeletonAfterStandUp {
+                let trackedIds = self.renderingSettingsStore.avatarPoseCoordinator.trackedAvatarIds
+                self.cameraDirectorStore.resetAllSelfPoserOverrides(trackedAvatarIds: trackedIds)
+                self.renderingSettingsStore.resetSelfSkeleton()
+            }
         }
         commerceInventoryStore.onQueueTeleportPrompt = { [weak self] dest in
             self?.teleportStore.queueTeleportPrompt(dest)
@@ -2459,6 +2713,77 @@ final class SessionBridge {
         socialChatStore.onLeaveGroupChat = { [weak self] groupId in
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
             session.leaveGroupChat(groupId: id)
+        }
+        socialChatStore.onActivateGroupTag = { [weak self] groupId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.activateGroupTag(groupId: groupId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let activated):
+                        completion(.success(activated))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group tag activation is not yet supported on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        socialChatStore.onLeaveGroup = { [weak self] groupId, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("leaveGroupGroupId:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Leaving a group is not supported on this grid or base build."
+                )))
+                return
+            }
+            session.leaveGroup(groupId: coreGroupId)
+            completion(.success(()))
+        }
+        socialChatStore.onSendGroupNotice = { [weak self] groupId, subject, body, attachmentItemId, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let coreAttachmentId: Uuid?
+            if let attachmentItemId {
+                guard let parsed = Uuid.companion.parse(text: attachmentItemId.uuidString) else {
+                    completion(.failure(DirectoryBridgeError(message: "Invalid attachment identifier.")))
+                    return
+                }
+                coreAttachmentId = parsed
+            } else {
+                coreAttachmentId = nil
+            }
+            let selector = NSSelectorFromString("sendGroupNoticeGroupId:subject:body:attachmentItemId:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Sending group notices is not supported on this grid or base build."
+                )))
+                return
+            }
+            session.sendGroupNotice(
+                groupId: coreGroupId,
+                subject: subject,
+                body: body,
+                attachmentItemId: coreAttachmentId
+            )
+            completion(.success(()))
         }
         socialChatStore.onAnswerGroupNoticeAttachment = { [weak self] notice, accept in
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
@@ -2667,6 +2992,20 @@ final class SessionBridge {
             guard let self, let session = self.session,
                   let offer = self.latestCoreScriptDialogsById[dialog.id] else { return }
             session.declineOffer(offer: offer)
+        }
+        socialChatStore.onAnswerScriptPermission = { [weak self] prompt, answerBits, wireId in
+            guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+                return .failed("Refused invalid ScriptAnswerYes wire ID (expected Low 132).")
+            }
+            guard let self, let session = self.session else {
+                return .failed("Not connected to simulator.")
+            }
+            return Self.sendScriptAnswerYes(
+                on: session,
+                prompt: prompt,
+                answerBits: answerBits,
+                wireId: wireId
+            )
         }
 
         // Camera & Director remembered account wiring
@@ -3456,7 +3795,6 @@ final class SessionBridge {
         clearReconnectContextAndBackgroundTask()
         // Deterministically cancel every Kotlin flow collector task immediately.
         flowSubscriptions.cancelAll()
-        parcelAudioCoordinator.stopAndRelease()
         inWorldAudioEngine.stopAllAndReset()
         clearCoreCaches()
 
@@ -3483,7 +3821,6 @@ final class SessionBridge {
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
         flowSubscriptions.cancelAll()
-        parcelAudioCoordinator.stopAndRelease()
         inWorldAudioEngine.stopAllAndReset()
         inWorldSoundCoordinator.stopAll()
         stopVoiceSpatialTick()
@@ -3532,7 +3869,6 @@ final class SessionBridge {
             pausedByDataSaver: caps.pauseMeteredParcelAudio,
             reason: caps.pauseMeteredParcelAudio ? caps.triggerReason.shortTriggerLabel : nil
         )
-        parcelAudioCoordinator.setPausedByDataSaver(caps.pauseMeteredParcelAudio)
     }
 
     private func resetAllStoresForLogout() {
@@ -4774,7 +5110,6 @@ final class SessionBridge {
                 hasAudioBackgroundMode: hasActiveVoiceCall
             )
             parcelAudioPlayer.suspendForBackground()
-            parcelAudioCoordinator.setAudioInterrupted(true, shouldResume: true)
             if !hasActiveVoiceCall {
                 audioSessionCoordinator.endVoiceAudioSession()
             }
@@ -4790,7 +5125,6 @@ final class SessionBridge {
             inWorldAudioEngine.handleScenePhaseChanged(isForeground: true)
             audioSessionCoordinator.handleSceneDidBecomeActive()
             parcelAudioPlayer.resumeFromBackground()
-            parcelAudioCoordinator.setAudioInterrupted(false, shouldResume: true)
             spatialAudioEngine.resumeFromForeground()
             renderingSettingsStore.backgroundCacheEngine?.resume()
             let snapshot = backgroundController.consumeForegroundTransitionSnapshot()
@@ -5451,6 +5785,22 @@ final class SessionBridge {
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
 
+    /// Persists `reminder` in `eventReminderStore` and awaits local
+    /// notification scheduling through `eventReminderNotificationCoordinator`.
+    @discardableResult
+    func scheduleEventReminder(
+        _ reminder: ScheduledEventReminder,
+        now: Date = Date(),
+        locale: Locale? = nil
+    ) async -> EventReminderScheduleResult {
+        await eventReminderNotificationCoordinator.scheduleReminder(
+            reminder,
+            in: eventReminderStore,
+            now: now,
+            locale: locale ?? renderingSettingsStore.appLocale
+        )
+    }
+
     private func registerAllNotificationCategories() {
         #if canImport(UserNotifications)
             var categories: [UNNotificationCategory] = []
@@ -5813,7 +6163,7 @@ final class SessionBridge {
         commerceInventoryStore.cancelAppearanceSyncForLifecycleBoundary()
         commerceInventoryStore.cancelInFlightInventoryOperationsForLifecycleBoundary()
         renderingSettingsStore.handleHoverSyncDisconnectOrBackground()
-        parcelAudioCoordinator.stopAndRelease()
+        parcelAudioPlayer.stopAndResetForLogout()
         clearTemporaryBlacklist()
         renderingSettingsStore.handleMovementDisconnect()
         flowSubscriptions.cancelAll()
@@ -5994,6 +6344,7 @@ final class SessionBridge {
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
         startWorldSoundCollectors(for: session)
+        startLiveNotificationProtocolCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
@@ -6010,7 +6361,7 @@ final class SessionBridge {
                 self.sitPauseHandoverExecutor.handleReconnectedToConnected()
             }
             if connectionState == linkpoint_base.ConnectionState.disconnected {
-                self.parcelAudioCoordinator.stopAndRelease()
+                self.parcelAudioPlayer.stopAndResetForLogout()
                 self.inWorldAudioEngine.stopAllAndReset()
                 self.worldSoundEngine.stopAllForDisconnect()
                 self.lifecycleStore.resetNotificationPresentation()
@@ -6245,12 +6596,10 @@ final class SessionBridge {
             guard let self, self.session === session else { return }
             guard let parcel else {
                 teleportStore?.applyParcelInfo(nil)
-                self.parcelAudioCoordinator.updateParcelMusicUrl(nil)
                 return
             }
             let snapshot = Self.mapParcelSnapshot(parcel)
             teleportStore?.applyParcelInfo(snapshot)
-            self.parcelAudioCoordinator.updateParcelMusicUrl(snapshot.musicUrl)
             let localId = Int(parcel.localId)
             guard VoiceParityPolicy.parcelPropertiesTriggersVoiceRefresh(localId: localId) else {
                 return
@@ -7040,6 +7389,7 @@ final class SessionBridge {
             return nil
         }
 
+        let parcelFlags = intProperty(["flags", "parcelFlags"])
         return ParcelSnapshot(
             localId: Int(parcel.localId),
             name: stringProperty(["name"]) ?? "",
@@ -7048,14 +7398,20 @@ final class SessionBridge {
             groupId: uuidProperty(["groupId", "groupID"]),
             isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
             area: intProperty(["areaSqm", "area"]),
-            flags: intProperty(["flags", "parcelFlags"]),
+            flags: parcelFlags,
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
             revision: Int64(intProperty(["revision", "parcelPropertiesRevision"]) ?? 0),
-            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"])
+            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"]),
+            covenantId: uuidProperty(["covenantId", "covenantID", "estateCovenantId"]),
+            covenantText: stringProperty(["covenantText", "estateCovenantText", "covenant"]),
+            estateName: stringProperty(["estateName", "estate"]),
+            authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
+            saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
+                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
         )
     }
 
@@ -7388,6 +7744,707 @@ final class SessionBridge {
         }
 
         return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
+    }
+
+    // MARK: - Dynamic Task Inventory & LSL Script Bridge Dispatch
+
+    private static func invokeRemoveTaskInventoryItem(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) async -> Bool {
+        let obj = session as NSObject
+        let asyncSelector = NSSelectorFromString("removeTaskInventoryItemAsyncLocalId:itemId:completionHandler:")
+        if obj.responds(to: asyncSelector) {
+            let imp = obj.method(for: asyncSelector)
+            typealias RemoveAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int64,
+                AnyObject,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: RemoveAsyncIMP.self)
+            return await withCheckedContinuation { continuation in
+                let lock = NSLock()
+                var resumed = false
+                let finish: (Bool) -> Void = { ok in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !resumed else { return }
+                    resumed = true
+                    continuation.resume(returning: ok)
+                }
+                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                    if error != nil {
+                        finish(false)
+                        return
+                    }
+                    if let boolNumber = rawResult as? NSNumber {
+                        finish(boolNumber.boolValue)
+                        return
+                    }
+                    finish(true)
+                }
+                function(obj, asyncSelector, localId, itemUuid, completion)
+            }
+        }
+
+        for selectorName in [
+            "removeTaskInventoryItemLocalId:itemId:",
+            "removeTaskInventoryLocalId:itemId:",
+        ] {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias RemoveSyncBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+                let function = unsafeBitCast(imp, to: RemoveSyncBoolIMP.self)
+                return function(obj, selector, localId, itemUuid).boolValue
+            } else {
+                typealias RemoveSyncVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> Void
+                let function = unsafeBitCast(imp, to: RemoveSyncVoidIMP.self)
+                function(obj, selector, localId, itemUuid)
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func invokeInsertTaskInventoryItem(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) -> Bool {
+        let obj = session as NSObject
+        for selectorName in [
+            "insertTaskInventoryItemLocalId:itemId:",
+            "copyInventoryToTaskLocalId:itemId:",
+            "updateTaskInventoryLocalId:itemId:",
+        ] {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias InsertBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+                let function = unsafeBitCast(imp, to: InsertBoolIMP.self)
+                return function(obj, selector, localId, itemUuid).boolValue
+            } else {
+                typealias InsertVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> Void
+                let function = unsafeBitCast(imp, to: InsertVoidIMP.self)
+                function(obj, selector, localId, itemUuid)
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func invokeCreateTaskScript(
+        on session: ViewerSession,
+        localId: Int64,
+        name: String,
+        source: String,
+        running: Bool,
+        mono: Bool
+    ) async -> Bool {
+        let obj = session as NSObject
+        let asyncSelector = NSSelectorFromString("rezScriptAsyncLocalId:name:source:running:mono:completionHandler:")
+        if obj.responds(to: asyncSelector) {
+            let imp = obj.method(for: asyncSelector)
+            typealias RezScriptAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int64,
+                NSString,
+                NSString,
+                ObjCBool,
+                ObjCBool,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: RezScriptAsyncIMP.self)
+            return await withCheckedContinuation { continuation in
+                let lock = NSLock()
+                var resumed = false
+                let finish: (Bool) -> Void = { ok in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !resumed else { return }
+                    resumed = true
+                    continuation.resume(returning: ok)
+                }
+                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                    if error != nil {
+                        finish(false)
+                        return
+                    }
+                    if let boolNumber = rawResult as? NSNumber {
+                        finish(boolNumber.boolValue)
+                        return
+                    }
+                    finish(true)
+                }
+                function(
+                    obj,
+                    asyncSelector,
+                    localId,
+                    name as NSString,
+                    source as NSString,
+                    ObjCBool(running),
+                    ObjCBool(mono),
+                    completion
+                )
+            }
+        }
+
+        let syncSelector = NSSelectorFromString("rezScriptLocalId:name:source:running:mono:")
+        if obj.responds(to: syncSelector) {
+            let imp = obj.method(for: syncSelector)
+            typealias RezScriptSyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                Int64,
+                NSString,
+                NSString,
+                ObjCBool,
+                ObjCBool
+            ) -> ObjCBool
+            let function = unsafeBitCast(imp, to: RezScriptSyncIMP.self)
+            return function(
+                obj,
+                syncSelector,
+                localId,
+                name as NSString,
+                source as NSString,
+                ObjCBool(running),
+                ObjCBool(mono)
+            ).boolValue
+        }
+        return false
+    }
+
+    private func fetchScriptSourceFromBridge(target: LSLEditorTarget) async throws -> String {
+        guard session != nil else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let assetId = target.assetId else {
+            return LSLEditorRules.defaultNewScriptSource
+        }
+        guard let capUrl = commerceInventoryStore.viewerAssetCapUrl else {
+            throw InventoryBridgeError.noViewerAssetCap
+        }
+        let policy = lifecycleStore.endpointSecurityPolicy
+        guard (try? policy.validateUrl(capUrl)) != nil,
+              var components = URLComponents(string: capUrl) else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        var items = components.queryItems ?? []
+        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
+        components.queryItems = items
+        guard let url = components.url,
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        let request = NotecardFetchSession.makeRequest(url: url)
+        let urlSession = URLSession(configuration: commerceInventoryStore.notecardSessionConfiguration)
+        defer { urlSession.finishTasksAndInvalidate() }
+        let (data, response) = try await urlSession.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ..< 300).contains(status) else {
+            throw InventoryBridgeError.notecardFetchFailed(status)
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func invokeSaveCompileScript(
+        on session: ViewerSession,
+        target: LSLEditorTarget,
+        source: String,
+        running: Bool,
+        mono: Bool
+    ) async -> LSLCompileResult {
+        guard let itemUuid = Uuid.companion.parse(text: target.itemId.uuidString) else {
+            return .failed("Invalid script identifier.")
+        }
+        let obj = session as NSObject
+        switch target {
+        case .objectScript(let localId, _, _):
+            for selectorName in [
+                "updateScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+                "saveScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            ] {
+                let selector = NSSelectorFromString(selectorName)
+                guard obj.responds(to: selector) else { continue }
+                let imp = obj.method(for: selector)
+                typealias SaveTaskScriptIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    Int64,
+                    AnyObject,
+                    NSString,
+                    ObjCBool,
+                    ObjCBool,
+                    @escaping @convention(block) (AnyObject?, Error?) -> Void
+                ) -> Void
+                let function = unsafeBitCast(imp, to: SaveTaskScriptIMP.self)
+                return await withCheckedContinuation { continuation in
+                    let lock = NSLock()
+                    var resumed = false
+                    let finish: (LSLCompileResult) -> Void = { result in
+                        lock.lock()
+                        defer { lock.unlock() }
+                        guard !resumed else { return }
+                        resumed = true
+                        continuation.resume(returning: result)
+                    }
+                    let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                        finish(Self.decodeCompileResult(rawResult: rawResult, error: error, running: running, mono: mono))
+                    }
+                    function(obj, selector, localId, itemUuid, source as NSString, ObjCBool(running), ObjCBool(mono), completion)
+                }
+            }
+        case .inventoryScript:
+            for selectorName in [
+                "updateScriptAgentItemId:source:mono:completionHandler:",
+                "saveScriptAgentItemId:source:mono:completionHandler:",
+            ] {
+                let selector = NSSelectorFromString(selectorName)
+                guard obj.responds(to: selector) else { continue }
+                let imp = obj.method(for: selector)
+                typealias SaveAgentScriptIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    NSString,
+                    ObjCBool,
+                    @escaping @convention(block) (AnyObject?, Error?) -> Void
+                ) -> Void
+                let function = unsafeBitCast(imp, to: SaveAgentScriptIMP.self)
+                return await withCheckedContinuation { continuation in
+                    let lock = NSLock()
+                    var resumed = false
+                    let finish: (LSLCompileResult) -> Void = { result in
+                        lock.lock()
+                        defer { lock.unlock() }
+                        guard !resumed else { return }
+                        resumed = true
+                        continuation.resume(returning: result)
+                    }
+                    let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                        finish(Self.decodeCompileResult(rawResult: rawResult, error: error, running: running, mono: mono))
+                    }
+                    function(obj, selector, itemUuid, source as NSString, ObjCBool(mono), completion)
+                }
+            }
+        }
+        return .unavailable("Save & Compile is not available in this build yet.")
+    }
+
+    private static func decodeCompileResult(
+        rawResult: AnyObject?,
+        error: Error?,
+        running: Bool,
+        mono: Bool
+    ) -> LSLCompileResult {
+        if let error {
+            return .failed(error.localizedDescription)
+        }
+        if let resultObj = rawResult as? NSObject {
+            let compiled = Self.dynamicBoolProperty(resultObj, keys: ["compiled", "success", "ok"]) ?? true
+            var lines: [String] = []
+            for key in ["errors", "compileErrors", "messages"] {
+                if resultObj.responds(to: NSSelectorFromString(key)),
+                   let array = resultObj.value(forKey: key) as? [Any] {
+                    lines.append(contentsOf: array.map { String(describing: $0) })
+                }
+            }
+            if lines.isEmpty, let msg = Self.dynamicStringProperty(resultObj, keys: ["message", "error", "reason"]) {
+                lines.append(msg)
+            }
+            if !compiled {
+                return .compileErrors(logLines: lines.isEmpty ? ["Script compilation failed."] : lines)
+            }
+            let effectiveRunning = Self.dynamicBoolProperty(resultObj, keys: ["running"]) ?? running
+            let effectiveMono = Self.dynamicBoolProperty(resultObj, keys: ["mono"]) ?? mono
+            return .succeeded(
+                logLines: lines.isEmpty ? ["Compile successful."] : lines,
+                running: effectiveRunning,
+                mono: effectiveMono
+            )
+        }
+        if let boolNum = rawResult as? NSNumber, !boolNum.boolValue {
+            return .compileErrors(logLines: ["Script compilation failed."])
+        }
+        return .succeeded(logLines: ["Compile successful."], running: running, mono: mono)
+    }
+
+    private static func invokeSetScriptRunning(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject,
+        running: Bool
+    ) -> Bool {
+        let obj = session as NSObject
+        let selector = NSSelectorFromString("setScriptRunningLocalId:itemId:running:")
+        guard obj.responds(to: selector) else { return false }
+        let imp = obj.method(for: selector)
+        var returnsBool = false
+        if let method = class_getInstanceMethod(type(of: obj), selector) {
+            var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+            method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+            let encoding = String(cString: returnTypeBuffer)
+            returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+        }
+        if returnsBool {
+            typealias SetRunningBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject, ObjCBool) -> ObjCBool
+            let function = unsafeBitCast(imp, to: SetRunningBoolIMP.self)
+            return function(obj, selector, localId, itemUuid, ObjCBool(running)).boolValue
+        } else {
+            typealias SetRunningVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject, ObjCBool) -> Void
+            let function = unsafeBitCast(imp, to: SetRunningVoidIMP.self)
+            function(obj, selector, localId, itemUuid, ObjCBool(running))
+            return true
+        }
+    }
+
+    private static func invokeResetScript(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) -> Bool {
+        let obj = session as NSObject
+        let selector = NSSelectorFromString("resetScriptLocalId:itemId:")
+        guard obj.responds(to: selector) else { return false }
+        let imp = obj.method(for: selector)
+        var returnsBool = false
+        if let method = class_getInstanceMethod(type(of: obj), selector) {
+            var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+            method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+            let encoding = String(cString: returnTypeBuffer)
+            returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+        }
+        if returnsBool {
+            typealias ResetBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+            let function = unsafeBitCast(imp, to: ResetBoolIMP.self)
+            return function(obj, selector, localId, itemUuid).boolValue
+        } else {
+            typealias ResetVoidIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> Void
+            let function = unsafeBitCast(imp, to: ResetVoidIMP.self)
+            function(obj, selector, localId, itemUuid)
+            return true
+        }
+    }
+
+    private static func invokeRequestScriptRunning(
+        on session: ViewerSession,
+        localId: Int64,
+        itemUuid: AnyObject
+    ) -> Bool? {
+        let obj = session as NSObject
+        let selector = NSSelectorFromString("requestScriptRunningLocalId:itemId:")
+        guard obj.responds(to: selector) else { return nil }
+        let imp = obj.method(for: selector)
+        var returnsBool = false
+        if let method = class_getInstanceMethod(type(of: obj), selector) {
+            var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+            method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+            let encoding = String(cString: returnTypeBuffer)
+            returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+        }
+        if returnsBool {
+            typealias QueryBoolIMP = @convention(c) (AnyObject, Selector, Int64, AnyObject) -> ObjCBool
+            let function = unsafeBitCast(imp, to: QueryBoolIMP.self)
+            return function(obj, selector, localId, itemUuid).boolValue
+        }
+        return nil
+    }
+
+    // MARK: - Live LoadURL (Low 194), IM_GOTO_URL (28), ScriptQuestion (Low 188) & ScriptAnswerYes (Low 132)
+
+    /// Dynamically subscribes to inbound `LoadURL` (`Low 194`), `IM_GOTO_URL` (`28`),
+    /// and `ScriptQuestion` (`Low 188`) flows when exposed by the active `linkpoint_base`
+    /// XCFramework. Older builds without these selectors fall back cleanly.
+    private func startLiveNotificationProtocolCollectors(for session: ViewerSession) {
+        let obj = session as NSObject
+
+        // 1. Inbound LoadURL (Low 194) and dedicated IM_GOTO_URL (28) flows
+        for selectorName in LinkpointBaseCapabilities.loadUrlEventSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let rawFlow = obj.value(forKey: selectorName)
+            else {
+                continue
+            }
+            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.ingestLoadUrlPayload(payload)
+                }
+            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.ingestLoadUrlPayload(payload)
+                }
+            }
+        }
+
+        // 2. Inbound IM_GOTO_URL (28) delivered over generic IM event streams
+        for selectorName in ["imEvents", "instantMessageEvents"] {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let sharedFlow = obj.value(forKey: selectorName) as? Kotlinx_coroutines_coreSharedFlow
+            else {
+                continue
+            }
+            FlowBridge.collectSharedFlow(
+                sharedFlow,
+                as: NSObject.self,
+                in: flowSubscriptions
+            ) { [weak self] payload in
+                guard let self, self.session === session else { return }
+                let dialog = Self.dynamicIntProperty(payload, keys: ["dialog", "imDialog"])
+                guard dialog == NotificationCenterPolicy.imGotoURL else { return }
+                self.routeInboundLoadUrlObject(payload, forceGotoUrl: true)
+            }
+        }
+
+        // 3. Inbound ScriptQuestion (Low 188) flows
+        for selectorName in LinkpointBaseCapabilities.scriptQuestionEventSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let rawFlow = obj.value(forKey: selectorName)
+            else {
+                continue
+            }
+            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.ingestScriptQuestionPayload(payload)
+                }
+            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.ingestScriptQuestionPayload(payload)
+                }
+            }
+        }
+    }
+
+    private func ingestLoadUrlPayload(_ payload: AnyObject) {
+        if let list = payload as? [NSObject] {
+            for item in list {
+                routeInboundLoadUrlObject(item, forceGotoUrl: false)
+            }
+        } else if let item = payload as? NSObject {
+            routeInboundLoadUrlObject(item, forceGotoUrl: false)
+        }
+    }
+
+    private func routeInboundLoadUrlObject(_ item: NSObject, forceGotoUrl: Bool) {
+        let objectName = Self.dynamicStringProperty(
+            item,
+            keys: ["objectName", "fromName", "senderName"]
+        ) ?? ""
+        let objectId = Self.dynamicUuidStringProperty(
+            item,
+            keys: ["objectId", "taskId", "fromId", "senderId"]
+        ) ?? NotificationCenterPolicy.nullUUIDString
+        let message = Self.dynamicStringProperty(
+            item,
+            keys: ["message", "prompt", "text"]
+        ) ?? ""
+        let dialog = Self.dynamicIntProperty(item, keys: ["dialog", "imDialog"])
+        let binaryBucket = Self.dynamicByteArrayProperty(
+            item,
+            keys: ["binaryBucket", "bucket", "payloadBytes"]
+        )
+        let directUrl = Self.dynamicStringProperty(item, keys: ["url", "targetUrl"]) ?? ""
+
+        if forceGotoUrl
+            || dialog == NotificationCenterPolicy.imGotoURL
+            || !binaryBucket.isEmpty
+            || directUrl.isEmpty {
+            socialChatStore.recordGotoUrlInstantMessage(
+                objectName: objectName,
+                objectId: objectId,
+                message: message,
+                binaryBucket: binaryBucket
+            )
+        } else {
+            socialChatStore.recordWebLink(
+                objectName: objectName,
+                objectId: objectId,
+                message: message,
+                url: directUrl
+            )
+        }
+    }
+
+    private func ingestScriptQuestionPayload(_ payload: AnyObject) {
+        if let list = payload as? [NSObject] {
+            for item in list {
+                routeInboundScriptQuestionObject(item)
+            }
+        } else if let item = payload as? NSObject {
+            routeInboundScriptQuestionObject(item)
+        }
+    }
+
+    private func routeInboundScriptQuestionObject(_ item: NSObject) {
+        guard let taskId = Self.dynamicUuidStringProperty(item, keys: ["taskId", "objectId"]),
+              let itemId = Self.dynamicUuidStringProperty(item, keys: ["itemId", "scriptId"]),
+              let questions = Self.dynamicIntProperty(
+                  item,
+                  keys: ["questions", "permissions", "permissionMask"]
+              )
+        else {
+            return
+        }
+        let objectName = Self.dynamicStringProperty(item, keys: ["objectName", "name"]) ?? ""
+        let objectOwner = Self.dynamicStringProperty(item, keys: ["objectOwner", "ownerName"]) ?? ""
+        let receivedAtMs = Self.dynamicInt64Property(
+            item,
+            keys: ["receivedAtMs", "timestampMs", "receivedAt"]
+        ) ?? Int64(Date().timeIntervalSince1970 * 1000)
+
+        socialChatStore.recordScriptPermission(
+            taskId: taskId,
+            itemId: itemId,
+            objectName: objectName,
+            objectOwner: objectOwner,
+            questions: questions,
+            receivedAtMs: receivedAtMs
+        )
+    }
+
+    /// Dispatches `ScriptAnswerYes` (`Low 132`, `0xFFFF0084`, 68-byte layout)
+    /// through `linkpoint_base` using runtime selector probing so older builds
+    /// fail honestly without crashing or silently granting locally.
+    private static func sendScriptAnswerYes(
+        on session: ViewerSession,
+        prompt: ScriptPermissionPrompt,
+        answerBits: Int,
+        wireId: UInt32
+    ) -> ScriptPermissionSendOutcome {
+        guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+            return .failed("Invalid ScriptAnswerYes wire ID (expected Low 132).")
+        }
+        guard let coreTaskId = Uuid.companion.parse(text: prompt.taskId),
+              let coreItemId = Uuid.companion.parse(text: prompt.itemId)
+        else {
+            return .failed("Invalid task or item UUID for ScriptAnswerYes.")
+        }
+
+        let obj = session as NSObject
+        for selectorName in LinkpointBaseCapabilities.scriptAnswerYesSelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias AnswerScriptBoolIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    AnyObject,
+                    Int32
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: AnswerScriptBoolIMP.self)
+                let sent = function(obj, selector, coreTaskId, coreItemId, Int32(answerBits)).boolValue
+                guard sent else {
+                    return .failed("Simulator rejected or failed to transmit ScriptAnswerYes.")
+                }
+            } else {
+                typealias AnswerScriptVoidIMP = @convention(c) (
+                    AnyObject,
+                    Selector,
+                    AnyObject,
+                    AnyObject,
+                    Int32
+                ) -> Void
+                let function = unsafeBitCast(imp, to: AnswerScriptVoidIMP.self)
+                function(obj, selector, coreTaskId, coreItemId, Int32(answerBits))
+            }
+            return .sent(wireId: wireId, answerBits: answerBits)
+        }
+
+        return .failed("Live script permission replies are not available in this linkpoint-base build yet.")
+    }
+
+    private static func dynamicUuidStringProperty(_ obj: NSObject, keys: [String]) -> String? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let uuid = raw as? UUID {
+                return uuid.uuidString
+            }
+            if let str = raw as? String {
+                let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+            let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    private static func dynamicInt64Property(_ obj: NSObject, keys: [String]) -> Int64? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.int64Value
+            }
+        }
+        return nil
+    }
+
+    private static func dynamicByteArrayProperty(_ obj: NSObject, keys: [String]) -> [UInt8] {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let data = raw as? Data {
+                return Array(data)
+            }
+            if let kotlinBytes = raw as? KotlinByteArray {
+                return Array(Self.data(from: kotlinBytes))
+            }
+            if let numbers = raw as? [NSNumber] {
+                return numbers.map { $0.uint8Value }
+            }
+        }
+        return []
     }
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
@@ -7776,7 +8833,13 @@ final class SessionBridge {
             incomingSceneLocalIds.reserveCapacity(rawObjects.count)
         }
         var wornHuds: [WorldHudRef] = []
+        var hudPrims: [WorldRenderPrim] = []
         var hudTextureIds: [Int64: UUID] = [:]
+        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
+        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
+        for obj in rawObjects {
+            rawObjectsByLocalId[Int64(obj.localId)] = obj
+        }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
         let waterPrimIdsByFullId: [UUID: WaterPrimDrawCommand] = Dictionary(
             uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.drawCommands().map { ($0.objectId, $0) }
@@ -7836,7 +8899,13 @@ final class SessionBridge {
                 worldRot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
             }
             let scale = SIMD3<Float>(obj.scale.x, obj.scale.y, obj.scale.z)
-            let isHud = !obj.isAvatar && isHudAttachmentPoint(attachmentPoint)
+            let hudRootChain = resolveHudRootChain(
+                for: obj,
+                objectsByLocalId: rawObjectsByLocalId,
+                session: session
+            )
+            let isHud = hudRootChain != nil
+            let effectiveAttachmentPoint = hudRootChain.map { Int($0.root.state) } ?? attachmentPoint
             if shouldIngestScene {
                 let cullSculptKind: SceneSculptKind
                 if let sculpt = obj.sculpt {
@@ -7850,7 +8919,7 @@ final class SessionBridge {
                     fullId: fullId ?? UUID(),
                     isAvatar: obj.isAvatar,
                     parentId: parentId > 0 ? parentId : nil,
-                    attachmentPoint: attachmentPoint > 0 ? attachmentPoint : nil,
+                    attachmentPoint: effectiveAttachmentPoint > 0 ? effectiveAttachmentPoint : nil,
                     isHud: isHud,
                     position: worldPos,
                     rotation: worldRot,
@@ -7862,23 +8931,66 @@ final class SessionBridge {
             // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
             let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
 
-            // Worn HUD attachments on self avatar go into `wornHuds` + `hudTextureIds`.
-            if isHud && isAttachedToSelf(obj: obj, selfLocalId: selfAvatarLocalId, session: session) {
-                let hudLabel: String
-                if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    hudLabel = text
-                } else {
-                    hudLabel = "HUD \(localId)"
-                }
-                wornHuds.append(WorldHudRef(localId: localId, label: hudLabel))
-                if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
-                    hudTextureIds[localId] = face0Tex
-                }
-                continue
-            }
+            // Collect worn self-HUD root prims and all descendant child prims into `hudPrims`
+            // (and root refs into `wornHuds` + `hudTextureIds`). Non-self HUD linksets are
+            // excluded from both the 3D world pass and the HUD overlay pass.
+            if let hudRootChain {
+                if isAttachedToSelf(obj: hudRootChain.root, selfLocalId: selfAvatarLocalId, session: session) {
+                    let hudAttachmentPoint = Int(hudRootChain.root.state)
+                    let hudLabel: String
+                    if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        hudLabel = text
+                    } else {
+                        hudLabel = "HUD \(localId)"
+                    }
+                    if Int64(hudRootChain.root.localId) == localId {
+                        wornHuds.append(WorldHudRef(
+                            localId: localId,
+                            label: hudLabel,
+                            attachmentPoint: hudAttachmentPoint
+                        ))
+                        if let face0Tex = faceAppearances[0]?.textureId ?? defaultTextureId {
+                            hudTextureIds[localId] = face0Tex
+                        }
+                    }
 
-            // Skip non-self HUD attachments from world scene.
-            if !obj.isAvatar && isHudAttachmentPoint(attachmentPoint) {
+                    let (hudLocalPos, hudLocalRot) = composeHudLocalTransform(chain: hudRootChain.chain)
+                    let hudSculptAssetId = obj.sculpt.flatMap { UUID(uuidString: "\($0.assetId)") }
+                    let hudSculptKind: PoseRiggedUnifyPolicy.SculptKind
+                    if let sculpt = obj.sculpt {
+                        hudSculptKind = sculpt.kind == .mesh ? .mesh : .other
+                    } else {
+                        hudSculptKind = .none
+                    }
+                    let hudBaseColor = (defaultTextureId != nil || !faceAppearances.isEmpty)
+                        ? SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
+                        : SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
+                    hudPrims.append(WorldRenderPrim(
+                        localId: localId,
+                        name: hudLabel,
+                        hoverText: hoverText,
+                        position: hudLocalPos,
+                        rotation: hudLocalRot,
+                        scale: scale,
+                        color: hudBaseColor,
+                        isAvatar: false,
+                        isScripted: false,
+                        fullId: fullId,
+                        parentId: parentId,
+                        primParams: resolvePrimParams(for: obj),
+                        sculptAssetId: hudSculptAssetId,
+                        sculptKind: hudSculptKind,
+                        defaultTextureId: defaultTextureId,
+                        faceAppearances: faceAppearances,
+                        isAnimesh: false,
+                        isSelfAvatar: false,
+                        isWaterPrim: false,
+                        attachmentPoint: hudAttachmentPoint,
+                        hasSkin: false,
+                        isFlying: false,
+                        velocity: .zero
+                    ))
+                }
                 continue
             }
 
@@ -8048,6 +9160,7 @@ final class SessionBridge {
             isConnected: true,
             prims: prims,
             wornHuds: wornHuds,
+            hudPrims: hudPrims,
             hudTextureIds: hudTextureIds,
             terrainHeights: terrainHeights,
             waterState: waterState,
@@ -8056,6 +9169,87 @@ final class SessionBridge {
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
         )
+    }
+
+    /// Walk `parentId` chains to detect whether `obj` is a HUD root (attachment point 31...38)
+    /// or a descendant child prim of a HUD root. Returns `(root, chainFromRootToObj)`.
+    private func resolveHudRootChain(
+        for obj: linkpoint_base.SimObject,
+        objectsByLocalId: [Int64: linkpoint_base.SimObject],
+        session: ViewerSession
+    ) -> (root: linkpoint_base.SimObject, chain: [linkpoint_base.SimObject])? {
+        guard !obj.isAvatar else { return nil }
+        if isHudAttachmentPoint(Int(obj.state)) {
+            return (obj, [obj])
+        }
+        var reverseChain: [linkpoint_base.SimObject] = [obj]
+        var visited: Set<Int64> = [Int64(obj.localId)]
+        var currentParentId = Int64(obj.parentId)
+        var hops = 0
+        while currentParentId > 0 && hops < 16 {
+            guard !visited.contains(currentParentId) else { return nil }
+            visited.insert(currentParentId)
+            guard let parent = objectsByLocalId[currentParentId]
+                ?? session.scene.get(localId: currentParentId) else {
+                return nil
+            }
+            if parent.isAvatar {
+                return nil
+            }
+            reverseChain.append(parent)
+            if isHudAttachmentPoint(Int(parent.state)) {
+                return (parent, reverseChain.reversed())
+            }
+            currentParentId = Int64(parent.parentId)
+            hops += 1
+        }
+        return nil
+    }
+
+    /// Compose HUD-local position and rotation from the HUD root down through child prims.
+    private func composeHudLocalTransform(
+        chain: [linkpoint_base.SimObject]
+    ) -> (SIMD3<Float>, simd_quatf) {
+        var pos = SIMD3<Float>(0, 0, 0)
+        var rot = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        for (idx, node) in chain.enumerated() {
+            let localPos = SIMD3<Float>(node.position.x, node.position.y, node.position.z)
+            let localRot = simd_quatf(
+                ix: node.rotation.x,
+                iy: node.rotation.y,
+                iz: node.rotation.z,
+                r: node.rotation.w
+            )
+            if idx == 0 {
+                pos = localPos
+                rot = localRot
+            } else {
+                pos += rot.act(localPos)
+                rot *= localRot
+            }
+        }
+        return (pos, rot)
+    }
+
+    private func resolvePrimParams(for obj: linkpoint_base.SimObject) -> PrimParams {
+        var params = PrimParams()
+        if obj.responds(to: NSSelectorFromString("pathCurve")),
+           let v = obj.value(forKey: "pathCurve") as? NSNumber {
+            params.pathCurve = v.intValue
+        }
+        if obj.responds(to: NSSelectorFromString("profileCurve")),
+           let v = obj.value(forKey: "profileCurve") as? NSNumber {
+            params.profileCurve = v.intValue
+        }
+        return params
+    }
+
+    private static func kotlinFloatArray(from values: [Float]) -> KotlinFloatArray {
+        let array = KotlinFloatArray(size: Int32(values.count))
+        for (index, value) in values.enumerated() {
+            array.set(index: Int32(index), value: value)
+        }
+        return array
     }
 
     private func isAttachedToSelf(

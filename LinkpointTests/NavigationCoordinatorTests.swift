@@ -30,6 +30,7 @@ private final class MockNavigationDriver: NavigationSessionDriver {
     var completedNotifications = 0
     var movements: [AutoPilotMovement] = []
     var lookAtYaws: [Float] = []
+    var setHomeCalls: [String] = []
     var createdLandmarks: [(String, String)] = []
     var joinedGroups: [(UUID, String)] = []
 
@@ -77,7 +78,8 @@ private final class MockNavigationDriver: NavigationSessionDriver {
         position: (x: Float, y: Float, z: Float),
         lookAt: (x: Float, y: Float, z: Float)
     ) -> Bool {
-        true
+        setHomeCalls.append(simName)
+        return true
     }
 
     func dispatchCreateLandmark(name: String, description: String) -> Bool {
@@ -361,6 +363,163 @@ final class NavigationCoordinatorTests: XCTestCase {
         // /stop cancels autopilot.
         _ = coordinator.handleChatLine("/stop")
         XCTAssertEqual(coordinator.autoPilotState, .idle)
+    }
+
+    func testSocialChatStoreCentralizesChannelZeroNavigationSlashRouting() {
+        let driver = MockNavigationDriver()
+        let alice = RadarNearbyAvatar(id: UUID(), name: "Alice Resident", x: 140, y: 130, z: 25)
+        driver.nearbyAvatars = [alice]
+        let coordinator = NavigationCoordinator(driver: driver)
+        let store = SocialChatStore(chatLogStore: nil)
+        store.onHandleNavigationChatLine = { [weak coordinator] line, range in
+            coordinator?.handleChatLine(line, range: range)
+        }
+
+        var forwardedLines: [(line: String, range: LocalChatSpeechRange, channel: Int)] = []
+        store.onSendChatLine = { line, range, channel, completion in
+            forwardedLines.append((line: line, range: range, channel: channel))
+            let route = LocalChatPipeline.classify(
+                line: line,
+                luaPrefix: "/lua",
+                speechRange: range,
+                channel: channel,
+                cmdLineEnabled: true,
+                lookupCommand: { $0.lowercased() == "/standup" ? "STAND_UP" : nil }
+            )
+            switch route {
+            case .empty:
+                completion(.empty)
+            case .macro:
+                completion(.macro)
+            case .cmdLineCandidate:
+                completion(.consumed)
+            case .chat:
+                completion(.sent)
+            }
+        }
+
+        func send(
+            _ line: String,
+            range: LocalChatSpeechRange = .say,
+            channel: Int = 0
+        ) -> ChatComposerOutcome? {
+            var captured: ChatComposerOutcome?
+            store.sendChatLine(line, speechRange: range, channel: channel) { outcome in
+                captured = outcome
+            }
+            return captured
+        }
+
+        // 1. Channel-0 navigation slash commands execute locally and never broadcast chat.
+        XCTAssertEqual(
+            send("/tp 128 128 30"),
+            .navigationHandled(notice: "Teleporting to Ahern (128, 128, 30).")
+        )
+        XCTAssertEqual(driver.namedRegionCalls.count, 1)
+        XCTAssertEqual(driver.namedRegionCalls.last?.0, "Ahern")
+
+        XCTAssertEqual(
+            send("/teleport SandBox/64/96/40"),
+            .navigationHandled(notice: "Teleporting to SandBox (64, 96, 40).")
+        )
+        XCTAssertEqual(driver.namedRegionCalls.count, 2)
+        XCTAssertEqual(driver.namedRegionCalls.last?.0, "SandBox")
+
+        XCTAssertEqual(send("/home"), .navigationHandled(notice: "Teleporting home."))
+        XCTAssertEqual(send("/gth"), .navigationHandled(notice: "Teleporting home."))
+        XCTAssertEqual(driver.homeCalls, 2)
+
+        XCTAssertEqual(send("/sethome"), .navigationHandled(notice: "Home location updated."))
+        XCTAssertEqual(driver.setHomeCalls, ["Ahern"])
+
+        if case .navigationHandled(let notice)? = send("/landmark") {
+            XCTAssertTrue(notice?.contains("Created landmark") == true)
+        } else {
+            XCTFail("Expected .navigationHandled for /landmark")
+        }
+        XCTAssertEqual(
+            send("/lm Cafe"),
+            .navigationHandled(notice: "Created landmark “Cafe”.")
+        )
+        XCTAssertEqual(driver.createdLandmarks.count, 2)
+
+        XCTAssertEqual(
+            send("/follow Alice"),
+            .navigationHandled(notice: "Following Alice Resident.")
+        )
+        XCTAssertNotEqual(coordinator.autoPilotState, .idle)
+
+        XCTAssertEqual(
+            send("/lookat Alice"),
+            .navigationHandled(notice: "Looking at Alice Resident.")
+        )
+        XCTAssertEqual(driver.lookAtYaws.count, 1)
+
+        XCTAssertEqual(send("/stop"), .navigationHandled(notice: "Auto-pilot stopped."))
+        XCTAssertEqual(coordinator.autoPilotState, .idle)
+
+        // 2. Missing nearby resident returns .navigationNotice without broadcasting chat.
+        XCTAssertEqual(
+            send("/follow MissingName"),
+            .navigationNotice(RadarResidentMatcher.notNearbyNotice)
+        )
+        XCTAssertEqual(
+            send("/lookat MissingName"),
+            .navigationNotice(RadarResidentMatcher.notNearbyNotice)
+        )
+
+        // 3. Incomplete slash commands return .empty (keeping draft) and never broadcast.
+        XCTAssertEqual(send("/tp"), .empty)
+        XCTAssertEqual(send("/teleport"), .empty)
+        XCTAssertEqual(send("/follow"), .empty)
+        XCTAssertEqual(send("/lookat"), .empty)
+
+        // 4. LocalChatMode overload also routes channel-0 navigation commands.
+        var modeOutcome: ChatComposerOutcome?
+        store.sendChatLine("/home", mode: .shout, channel: 0) { outcome in
+            modeOutcome = outcome
+        }
+        XCTAssertEqual(modeOutcome, .navigationHandled(notice: "Teleporting home."))
+        XCTAssertEqual(driver.homeCalls, 3)
+
+        // Zero packets forwarded for all handled, failed, or incomplete navigation commands above.
+        XCTAssertTrue(forwardedLines.isEmpty)
+
+        // 5. /lua precedence always wins even if a navigation command name follows.
+        XCTAssertEqual(send("/lua /home"), .macro)
+        XCTAssertEqual(send("  /lua print(1)"), .macro)
+        XCTAssertEqual(driver.homeCalls, 3)
+
+        // 6. Chat triggers (/me, /say, /whisper, /shout, /<channel>) and CmdLine words forward intact.
+        XCTAssertEqual(send("/me waves"), .sent)
+        XCTAssertEqual(send("/say Hello", range: .whisper), .sent)
+        XCTAssertEqual(send("/whisper Quiet", range: .shout), .sent)
+        XCTAssertEqual(send("/shout Hey", range: .whisper), .sent)
+        XCTAssertEqual(send("/1 open"), .sent)
+        XCTAssertEqual(send("/standup"), .consumed)
+        XCTAssertEqual(forwardedLines.map(\.line), [
+            "/lua /home",
+            "  /lua print(1)",
+            "/me waves",
+            "/say Hello",
+            "/whisper Quiet",
+            "/shout Hey",
+            "/1 open",
+            "/standup",
+        ])
+
+        // 7. Non-zero channels bypass NavigationCoordinator completely.
+        forwardedLines.removeAll()
+        XCTAssertEqual(send("/home", range: .say, channel: 1), .sent)
+        XCTAssertEqual(send("/tp 128 128 30", range: .shout, channel: 7), .sent)
+        XCTAssertEqual(driver.homeCalls, 3)
+        XCTAssertEqual(driver.namedRegionCalls.count, 2)
+        XCTAssertEqual(forwardedLines.count, 2)
+        XCTAssertEqual(forwardedLines[0].line, "/home")
+        XCTAssertEqual(forwardedLines[0].channel, 1)
+        XCTAssertEqual(forwardedLines[1].line, "/tp 128 128 30")
+        XCTAssertEqual(forwardedLines[1].range, .shout)
+        XCTAssertEqual(forwardedLines[1].channel, 7)
     }
 
     // MARK: - MapTileLoader: Sanitization, No SL Fallback, LRU, Pause/Cancel
