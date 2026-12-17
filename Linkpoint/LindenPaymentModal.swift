@@ -1383,12 +1383,11 @@ private extension Array {
                     .frame(minHeight: 44)
                     .disabled(
                         authenticatingBiometric
-                            || !LindenPaymentModalDefaults
-                                .canTransmitMoneyTransfer(
-                                    step: step,
-                                    validation: evaluation.validation,
-                                    guardrail: spendGuardrailGate
-                                )
+                            || !LindenPaymentModalDefaults.canTransmitMoneyTransfer(
+                                step: step,
+                                validation: evaluation.validation,
+                                guardrail: spendGuardrailGate
+                            )
                     )
                     .accessibilityIdentifier("payment_confirm_send_button")
                 }

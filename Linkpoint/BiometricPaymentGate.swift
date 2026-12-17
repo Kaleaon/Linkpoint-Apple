@@ -4,6 +4,7 @@ import Foundation
 #endif
 
 // MARK: - Biometric payment gate, iOS (mirror cycle 709, G-708-1)
+
 //
 // Android 10b9dccd gated Linden payment dismissal during
 // biometric authentication: canDismiss=!authenticating, blocked
@@ -139,6 +140,19 @@ struct BiometricPaymentGatePreference: Equatable {
                 defaults.object(forKey: thresholdKey) as? Int
                     ?? BiometricPaymentGatePolicy.defaultThresholdLinden
             )
+        )
+    }
+
+    /// Session 1448: the writer half of the seam, for the
+    /// settings toggle + threshold picker. The threshold is
+    /// clamped on write as well as on read, so a picker can
+    /// never persist an out-of-range value the gate would
+    /// silently reinterpret.
+    func save(defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: Self.enabledKey)
+        defaults.set(
+            BiometricPaymentGatePolicy.clampThreshold(thresholdLinden),
+            forKey: Self.thresholdKey
         )
     }
 }

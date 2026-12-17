@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 /// Mirror cycle 709 (G-708-1): Android BiometricGatePolicy +
 /// BiometricPaymentAttemptGuard vectors in iOS parameters.
@@ -101,5 +105,34 @@ final class BiometricPaymentGateTests: XCTestCase {
         guardState.invalidate()
         XCTAssertFalse(guardState.isCurrent(second))
         XCTAssertFalse(guardState.isCurrent(guardState.begin()))
+    }
+
+    func testPreferenceSaveLoadRoundtripClampsThreshold() {
+        let suite = "BiometricPaymentGateTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // Unwritten keys keep the opt-in-off defaults.
+        let initial = BiometricPaymentGatePreference.load(defaults: defaults)
+        XCTAssertFalse(initial.enabled)
+        XCTAssertEqual(
+            initial.thresholdLinden,
+            BiometricPaymentGatePolicy.defaultThresholdLinden
+        )
+
+        BiometricPaymentGatePreference(enabled: true, thresholdLinden: 250)
+            .save(defaults: defaults)
+        let saved = BiometricPaymentGatePreference.load(defaults: defaults)
+        XCTAssertTrue(saved.enabled)
+        XCTAssertEqual(saved.thresholdLinden, 250)
+
+        // Out-of-range writes clamp instead of persisting raw.
+        BiometricPaymentGatePreference(enabled: true, thresholdLinden: 999_999)
+            .save(defaults: defaults)
+        XCTAssertEqual(
+            BiometricPaymentGatePreference.load(defaults: defaults)
+                .thresholdLinden,
+            BiometricPaymentGatePolicy.maxThresholdLinden
+        )
     }
 }
