@@ -480,6 +480,9 @@ struct WorldViewportHostView: View {
     @State private var showingOutfitLookbookSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
+    #if os(iOS)
+        @State private var worldDropTargeted = false
+    #endif
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -538,6 +541,14 @@ struct WorldViewportHostView: View {
             }
         }
         .accessibilityIdentifier("world_viewport_host")
+        #if os(iOS)
+            .cockpitInventoryDropDestination(
+                isTargeted: $worldDropTargeted
+            ) { payloads in
+                handleWorldDrop(payloads)
+            }
+            .cockpitDropZoneOverlay(isTargeted: worldDropTargeted)
+        #endif
         .onAppear {
             controller.attachIfNeeded(
                 renderingStore: renderingSettingsStore,
@@ -759,6 +770,53 @@ struct WorldViewportHostView: View {
         }
         return ""
     }
+
+    #if os(iOS)
+        /// World drop verb host (mirror cycle 705,
+        /// G-702-1): route through the cycle-702 policy
+        /// against live RLVa state, then run the existing
+        /// verbs only. Objects rez 2 m in front via
+        /// `rezInventoryItemInWorld`; wearables wear via
+        /// `wearItem`, whose own guards re-check at send.
+        /// Textures stay rejected: no picked-face modify
+        /// seam exists yet, so `targetCanModify` is never
+        /// guessed true. Landmarks/other reject in policy.
+        private func handleWorldDrop(
+            _ payloads: [CockpitDragDropPolicy.Payload]
+        ) -> Bool {
+            guard let payload = payloads.first,
+                  let item = commerceInventoryStore
+                      .inventorySnapshot.items.values
+                      .flatMap({ $0 })
+                      .first(where: {
+                          $0.id.uuidString == payload.itemId
+                      })
+            else { return false }
+            let action = CockpitDragDropPolicy.worldDropAction(
+                payload: payload,
+                restrictions: CockpitDragDropPolicy.restrictions(
+                    fromRlvaStore: commerceInventoryStore
+                        .rlvaRestrictions
+                ),
+                targetCanModify: false
+            )
+            switch action {
+            case .rez:
+                commerceInventoryStore.rezInventoryItemInWorld(
+                    item: item
+                )
+                return true
+            case .wear:
+                Task {
+                    _ = await commerceInventoryStore
+                        .wearablesController.wearItem(item)
+                }
+                return true
+            case .applyTexture, .rejected:
+                return false
+            }
+        }
+    #endif
 
     private func syncHostFromStores() {
         controller.syncFromStore(

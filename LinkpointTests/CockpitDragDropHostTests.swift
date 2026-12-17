@@ -183,4 +183,88 @@ final class CockpitDragDropHostTests: XCTestCase {
             CockpitDragDropPolicy.Restrictions()
         )
     }
+
+    func testWorldDropRlvaStoreGatesRezAndWear() throws {
+        let collarId = try XCTUnwrap(
+            UUID(uuidString: "12345678-1234-1234-1234-1234567890ab")
+        )
+        var store = RlvaRestrictionStore(enabled: true)
+        _ = store.handle(
+            object: collarId,
+            behaviour: "rez",
+            option: "",
+            param: "n"
+        )
+        _ = store.handle(
+            object: collarId,
+            behaviour: "addoutfit",
+            option: "",
+            param: "n"
+        )
+        let blocked = CockpitDragDropPolicy.restrictions(
+            fromRlvaStore: store
+        )
+        let object = CockpitDragDropPolicy.Payload(
+            itemId: "item-5",
+            assetKind: .object,
+            name: "Chair"
+        )
+        let wearable = CockpitDragDropPolicy.Payload(
+            itemId: "item-6",
+            assetKind: .wearable,
+            name: "Shirt"
+        )
+        let texture = CockpitDragDropPolicy.Payload(
+            itemId: "item-7",
+            assetKind: .texture,
+            name: "Wood"
+        )
+        XCTAssertEqual(
+            CockpitDragDropPolicy.worldDropAction(
+                payload: object,
+                restrictions: blocked,
+                targetCanModify: false
+            ),
+            .rejected
+        )
+        XCTAssertEqual(
+            CockpitDragDropPolicy.worldDropAction(
+                payload: wearable,
+                restrictions: blocked,
+                targetCanModify: false
+            ),
+            .rejected
+        )
+        // No picked-face modify seam: texture rejects
+        // even with no restrictions (cycle 705 host).
+        XCTAssertEqual(
+            CockpitDragDropPolicy.worldDropAction(
+                payload: texture,
+                restrictions: CockpitDragDropPolicy.Restrictions(),
+                targetCanModify: false
+            ),
+            .rejected
+        )
+        var disabled = store
+        disabled.enabled = false
+        let open = CockpitDragDropPolicy.restrictions(
+            fromRlvaStore: disabled
+        )
+        XCTAssertEqual(
+            CockpitDragDropPolicy.worldDropAction(
+                payload: object,
+                restrictions: open,
+                targetCanModify: false
+            ),
+            .rez
+        )
+        XCTAssertEqual(
+            CockpitDragDropPolicy.worldDropAction(
+                payload: wearable,
+                restrictions: open,
+                targetCanModify: false
+            ),
+            .wear
+        )
+    }
 }
