@@ -34,6 +34,7 @@ on:
       - "LinkpointTests/**"
       - "Package.swift"
       - "linkpoint-base.rev"
+      - "docs/linkpoint-base-*.patch"
       - "scripts/**"
       - "materials/**"
       - ".github/workflows/appetize.yml"
@@ -92,7 +93,7 @@ jobs:
           if [ -n "${CHANGED_FILES}" ]; then
             while IFS= read -r file; do
               case "${file}" in
-                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|scripts/*|materials/*|.github/workflows/appetize.yml)
+                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|docs/linkpoint-base-*.patch|scripts/*|materials/*|.github/workflows/appetize.yml)
                   should_build="true"
                   break
                   ;;
@@ -324,9 +325,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-appetize/DerivedData
-          key: ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-
+            ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build and zip for Appetize
         working-directory: Linkpoint-Apple
