@@ -35,6 +35,12 @@ final class LlsdXmlCodecTests: XCTestCase {
         XCTAssertNil(LlsdXmlCodec.parseIntValue("nan"))
         XCTAssertNil(LlsdXmlCodec.parseIntValue("inf"))
         XCTAssertNil(LlsdXmlCodec.parseIntValue("not-a-number"))
+        // Session 1455: finite but out of Int range must be
+        // nil, never a trap (server-supplied LLSD scalars).
+        XCTAssertNil(LlsdXmlCodec.parseIntValue("1e30"))
+        XCTAssertNil(LlsdXmlCodec.parseIntValue("-1e30"))
+        XCTAssertNil(LlsdXmlCodec.parseIntValue("9223372036854775808"))
+        XCTAssertNil(LlsdXmlCodec.parseIntValue("99999999999999999999999999"))
     }
 
     func testEncodeNewFileAgentInventoryQuoteEscapesAndFormatsFields() {
