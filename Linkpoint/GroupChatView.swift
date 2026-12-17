@@ -407,6 +407,8 @@ struct GroupSessionView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -733,6 +735,23 @@ struct GroupSessionView: View {
                     let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
                     socialChatStore.openProfile(id: targetId, name: displayName)
                 },
+                linkLabelProvider: { span in
+                    viewerUriRouter.cachedEntityLabel(
+                        for: span,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore
+                    )
+                },
+                onTapLink: { span, line in
+                    viewerUriRouter.openInlineLink(
+                        span,
+                        senderName: line.fromName.isEmpty ? nil : line.fromName,
+                        body: line.text,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore,
+                        lifecycleStore: lifecycleStore
+                    )
+                },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .group, conversationId: groupId
                 )
@@ -1004,6 +1023,10 @@ struct GroupNoticeCardView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(EventReminderStore.self) private var eventReminderStore
     @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
 
     let notice: GroupNoticeRow
     var showGroupName: Bool = true
@@ -1051,6 +1074,29 @@ struct GroupNoticeCardView: View {
             if !notice.body.isEmpty {
                 Text(notice.body)
                     .linkpointFont(.body)
+                let noticeLinks = InlineChatLinkParser.parse(notice.body)
+                if !noticeLinks.isEmpty {
+                    SharedLinkListView(
+                        links: noticeLinks,
+                        labelProvider: { span in
+                            viewerUriRouter.cachedEntityLabel(
+                                for: span,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore
+                            )
+                        },
+                        onTapLink: { span in
+                            viewerUriRouter.openInlineLink(
+                                span,
+                                senderName: notice.fromName.isEmpty ? nil : notice.fromName,
+                                body: notice.body,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore,
+                                lifecycleStore: lifecycleStore
+                            )
+                        }
+                    )
+                }
             }
             if notice.hasAttachment {
                 GroupNoticeAttachmentView(notice: notice)

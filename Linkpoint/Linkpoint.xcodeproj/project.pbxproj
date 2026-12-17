@@ -809,6 +809,9 @@
 		5E55104A0000000000000001 /* SessionModalCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104A0000000000000002 /* SessionModalCoordinator.swift */; };
 		A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */; };
 		5E55104A0000000000000003 /* SessionModalCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104A0000000000000004 /* SessionModalCoordinatorTests.swift */; };
+		5E55104B0000000000000001 /* ViewerUriRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000002 /* ViewerUriRouter.swift */; };
+		5E55104B0000000000000003 /* ViewerUriSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000004 /* ViewerUriSheets.swift */; };
+		5E55104B0000000000000005 /* ViewerUriRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104B0000000000000006 /* ViewerUriRouterTests.swift */; };
 		D11310000000002B /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002D /* AccountFileStore.swift */; };
 		D11310000000002E /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002F /* AccountFileStoreTests.swift */; };
 		D113100000000038 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000039 /* LoginValidation.swift */; };
@@ -1729,6 +1732,9 @@
 		5E55104A0000000000000002 /* SessionModalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionModalCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPromptAndGraphicsReconciliationTests.swift; sourceTree = "<group>"; };
 		5E55104A0000000000000004 /* SessionModalCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionModalCoordinatorTests.swift; sourceTree = "<group>"; };
+		5E55104B0000000000000002 /* ViewerUriRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriRouter.swift; sourceTree = "<group>"; };
+		5E55104B0000000000000004 /* ViewerUriSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriSheets.swift; sourceTree = "<group>"; };
+		5E55104B0000000000000006 /* ViewerUriRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerUriRouterTests.swift; sourceTree = "<group>"; };
 		D11310000000002D /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		D11310000000002F /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
 		D113100000000039 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
@@ -2322,6 +2328,8 @@
 				A1B2C3D4E5F602D7 /* InventoryShoppingTools.swift */,
 				A1B2C3D4E5F602D3 /* SavedAccountsSheet.swift */,
 				5E55104A0000000000000002 /* SessionModalCoordinator.swift */,
+				5E55104B0000000000000002 /* ViewerUriRouter.swift */,
+				5E55104B0000000000000004 /* ViewerUriSheets.swift */,
 				A1B2C3D4E5F602CF /* ChatLogHistoryView.swift */,
 				A1B2C3D4E5F602CD /* ChatLogStore.swift */,
 				A1B2C3D4E5F602C9 /* ClientAoSettings.swift */,
@@ -2719,6 +2727,7 @@
 				A1B2C3D4E5F6F225 /* EepDraftStateTests.swift */,
 				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				5E55104A0000000000000004 /* SessionModalCoordinatorTests.swift */,
+				5E55104B0000000000000006 /* ViewerUriRouterTests.swift */,
 				A1B2C3D4E5F602E9 /* MovementDispatchTests.swift */,
 				A1B2C3D4E5F602E3 /* QuickPrefsTests.swift */,
 				A1B2C3D4E5F602DF /* PresenceTests.swift */,
@@ -3339,6 +3348,8 @@
 				A1B2C3D4E5F602D6 /* InventoryShoppingTools.swift in Sources */,
 				A1B2C3D4E5F602D2 /* SavedAccountsSheet.swift in Sources */,
 				5E55104A0000000000000001 /* SessionModalCoordinator.swift in Sources */,
+				5E55104B0000000000000001 /* ViewerUriRouter.swift in Sources */,
+				5E55104B0000000000000003 /* ViewerUriSheets.swift in Sources */,
 				A1B2C3D4E5F602CE /* ChatLogHistoryView.swift in Sources */,
 				A1B2C3D4E5F602CC /* ChatLogStore.swift in Sources */,
 				A1B2C3D4E5F602C8 /* ClientAoSettings.swift in Sources */,
@@ -3711,6 +3722,7 @@
 				A1B2C3D4E5F6F224 /* EepDraftStateTests.swift in Sources */,
 				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				5E55104A0000000000000003 /* SessionModalCoordinatorTests.swift in Sources */,
+				5E55104B0000000000000005 /* ViewerUriRouterTests.swift in Sources */,
 				A1B2C3D4E5F602E8 /* MovementDispatchTests.swift in Sources */,
 				A1B2C3D4E5F602E2 /* QuickPrefsTests.swift in Sources */,
 				A1B2C3D4E5F602DE /* PresenceTests.swift in Sources */,

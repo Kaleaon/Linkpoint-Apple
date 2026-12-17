@@ -171,6 +171,7 @@ let package = Package(
                 "TextModeView.swift",
                 "UiInteractionCuePlayer.swift",
                 "ViewerNoticeBannerView.swift",
+                "ViewerUriSheets.swift",
                 "VoiceCallKitCoordinator.swift",
                 "VoiceControlsView.swift",
                 "VoiceMixerView.swift",
