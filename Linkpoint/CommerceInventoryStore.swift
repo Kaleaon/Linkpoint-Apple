@@ -494,6 +494,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onStartAnimation: ((String) -> Void)?
     @ObservationIgnored var onStopAnimation: ((String) -> Void)?
     @ObservationIgnored var onStopAllAnimations: (() -> Void)?
+    @ObservationIgnored var onDispatchScriptWireMessage: ((ScriptWireIdPolicy.Message) -> Bool)?
     @ObservationIgnored var onCreateLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onNearbyObjects: (() -> [TextModeObject])?
     @ObservationIgnored var onTouchObject: ((Int64) -> Void)?
@@ -1146,6 +1147,38 @@ final class CommerceInventoryStore {
 
     func stopAllAnimations() {
         onStopAllAnimations?()
+    }
+
+    /// Outcome of Avatar Health's Stop Animations & Revoke Permissions action.
+    enum AvatarHealthRevokeResult: Equatable {
+        case sent(wireIds: [UInt32])
+        case offline
+        case transportUnavailable(stoppedAnimations: Bool)
+    }
+
+    /// Stops all active animations and dispatches `RevokePermissions` (Low 193)
+    /// followed by `ForceScriptControlRelease` (Low 192) when connected.
+    @discardableResult
+    func stopAnimationsAndRevokePermissions() -> AvatarHealthRevokeResult {
+        guard isConnected else {
+            return .offline
+        }
+        stopAllAnimations()
+        guard let dispatcher = onDispatchScriptWireMessage else {
+            return .transportUnavailable(stoppedAnimations: true)
+        }
+        let messages: [ScriptWireIdPolicy.Message] = [
+            ScriptWireIdPolicy.revokePermissions,
+            ScriptWireIdPolicy.forceScriptControlRelease,
+        ]
+        var dispatchedWireIds: [UInt32] = []
+        for message in messages where dispatcher(message) {
+            dispatchedWireIds.append(message.wireId)
+        }
+        guard !dispatchedWireIds.isEmpty else {
+            return .transportUnavailable(stoppedAnimations: true)
+        }
+        return .sent(wireIds: dispatchedWireIds)
     }
 
     @discardableResult

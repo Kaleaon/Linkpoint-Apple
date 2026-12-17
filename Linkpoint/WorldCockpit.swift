@@ -167,6 +167,10 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var outfitsAvailable: Bool = false
+    /// Avatar Health modal sheet availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var avatarHealthAvailable: Bool = false
 
     /// The AO chip label, verbatim from Android: `AO ·
     /// <slot shortLabel>` while enabled, else `AO`.

@@ -35,6 +35,7 @@ private struct OutfitsContentView: View {
     @State private var deletingOutfitFolder: InventoryFolderInfo?
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
+    @State private var showingAvatarHealthSheet = false
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
 
@@ -412,6 +413,15 @@ private struct OutfitsContentView: View {
                     .accessibilityIdentifier("outfits_rebake_button")
 
                     Button {
+                        showingAvatarHealthSheet = true
+                    } label: {
+                        Image(systemName: "heart.text.square.fill")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel("Avatar Health")
+                    .accessibilityIdentifier("outfits_avatar_health_button")
+
+                    Button {
                         Task { await controller.refreshOutfitsInventory() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
@@ -435,6 +445,9 @@ private struct OutfitsContentView: View {
                 _ = commerceInventoryStore.planOutfitScreenFolderIds()
                 _ = await controller.requestWearablesIfNeeded()
                 await controller.refreshOutfitsInventory()
+            }
+            .sheet(isPresented: $showingAvatarHealthSheet) {
+                AvatarHealthSheetView()
             }
             .sheet(item: $selectedOutfitFolder) { folder in
                 let replaceOutcome = commerceInventoryStore.evaluateFolderWearAction(

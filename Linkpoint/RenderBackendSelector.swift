@@ -535,6 +535,29 @@ final class AvatarPoseCoordinator {
         states[localId] = state
     }
 
+    /// Resets self poser overrides and joint position overrides, marking the
+    /// target avatar (or all tracked avatars when `localId` is nil) dirty so
+    /// the next pose step forces a local skeleton re-skin.
+    @discardableResult
+    func resetSkeleton(for localId: Int64? = nil) -> [Int64] {
+        _ = poserOverrides.set([:], trackedAvatarIds: [])
+        let targetIds: [Int64]
+        if let localId {
+            _ = state(for: localId)
+            targetIds = [localId]
+        } else {
+            targetIds = Array(states.keys)
+        }
+        for avatarId in targetIds {
+            guard var existing = states[avatarId] else { continue }
+            existing.jointPosOverrides = [:]
+            existing.phaseSeconds = 0
+            existing.overridesDirty = true
+            states[avatarId] = existing
+        }
+        return targetIds
+    }
+
     /// Whether a pose state has been initialized for `localId`.
     func hasState(for localId: Int64) -> Bool {
         states[localId] != nil

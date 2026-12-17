@@ -39,6 +39,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     static let experimentalFilamentEngineDefaultsKey = "linkpoint.experimentalFilamentEngine"
     /// Leftover full-Metal start marker (mirror cycle 640, Android #856).
     static let renderAttemptMarkerDefaultsKey = "linkpoint.renderAttemptMarker"
+    /// Optional Avatar Health preference to reset the local skeleton automatically after standing up.
+    static let autoResetSkeletonAfterStandUpDefaultsKey = "linkpoint.avatarHealth.autoResetSkeletonAfterStandUp"
     /// The interrupted-start check runs once per process: a later
     /// bindSession must not mistake this process's live attempt
     /// marker for a previous process's interrupted one.
@@ -53,6 +55,17 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func setExperimentalFilamentEngineEnabled(_ enabled: Bool) {
         experimentalFilamentEngineEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: Self.experimentalFilamentEngineDefaultsKey)
+    }
+
+    /// Optional Avatar Health preference: when enabled, `SessionBridge` runs a local
+    /// skeleton reset automatically after `session.standUp()`.
+    private(set) var autoResetSkeletonAfterStandUp: Bool = UserDefaults.standard.bool(
+        forKey: RenderingSettingsStore.autoResetSkeletonAfterStandUpDefaultsKey
+    )
+
+    func setAutoResetSkeletonAfterStandUp(_ enabled: Bool) {
+        autoResetSkeletonAfterStandUp = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.autoResetSkeletonAfterStandUpDefaultsKey)
     }
 
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
@@ -309,6 +322,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Shared backend-agnostic avatar pose coordinator (`G-454-2`) and live local poser state.
     @ObservationIgnored let avatarPoseCoordinator = AvatarPoseCoordinator()
     private(set) var avatarPoserState = AvatarPoserState()
+    private(set) var selfSkeletonResetToken: Int = 0
     @ObservationIgnored var onSelfPoserOverridesChanged: (([String: PoserQuat]) -> Void)?
     private(set) var eepLocalPreview: EepLocalPreviewPayload?
     private(set) var eepPresets: [EepPresetRecord] = []
@@ -1823,6 +1837,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         avatarPoseCoordinator.selfPoserOverrides = overrides
         onSelfPoserOverridesChanged?(overrides)
         return true
+    }
+
+    /// Resets local self-avatar poser overrides and `AvatarPoseCoordinator` joint
+    /// overrides, marking the skeleton dirty and bumping `selfSkeletonResetToken`
+    /// so active 3D viewports force a local skeleton re-skin.
+    @discardableResult
+    func resetSelfSkeleton(localId: Int64? = nil) -> [Int64] {
+        avatarPoserState = AvatarPoserState()
+        let dirtied = avatarPoseCoordinator.resetSkeleton(for: localId)
+        onSelfPoserOverridesChanged?([:])
+        selfSkeletonResetToken &+= 1
+        return dirtied
     }
 
     func applyEepLocalPreview(_ payload: EepLocalPreviewPayload) {

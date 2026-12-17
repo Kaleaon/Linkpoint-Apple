@@ -53,11 +53,20 @@ final class WorldViewportHostController {
     /// masked it). Low-frequency (sheet present/
     /// dismiss only); writes are equality-suppressed.
     private(set) var isSnapshotPreviewPresented: Bool = false
+    private(set) var isAvatarHealthPresented: Bool = false
 
     var isBlockingOverlayOpen: Bool {
-        (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
-            || selectedPick != nil
-            || isSnapshotPreviewPresented
+        let activeModalTool: DockedWorldTool? = isAvatarHealthPresented ? .avatarHealth : nil
+        let modalOverlayOpen = DockedViewportPolicy.overlayOpen(
+            activeTool: activeModalTool,
+            cameraControlsExpanded: false,
+            surfaces: ModalOverlaySurfaces(
+                selectedPick: selectedPick != nil,
+                snapshotPreviewShown: isSnapshotPreviewPresented
+            )
+        )
+        return (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor)
+            || modalOverlayOpen
     }
 
     func retryAttachment(
@@ -315,6 +324,7 @@ final class WorldViewportHostController {
         cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
         cockpit.poserAvailable = false
         cockpit.outfitsAvailable = true
+        cockpit.avatarHealthAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
@@ -334,6 +344,17 @@ final class WorldViewportHostController {
             if !blocking {
                 focusController?.noteOverlayClosed()
             }
+        }
+    }
+
+    func setAvatarHealthPresented(_ presented: Bool) {
+        if isAvatarHealthPresented != presented {
+            isAvatarHealthPresented = presented
+        }
+        let blocking = isBlockingOverlayOpen
+        focusController?.overlayOpen = blocking
+        if !presented && !blocking {
+            focusController?.noteOverlayClosed()
         }
     }
 
@@ -478,6 +499,7 @@ struct WorldViewportHostView: View {
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
     @State private var showingOutfitLookbookSheet = false
+    @State private var showingAvatarHealthSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
     @State private var worldDropTargeted = false
@@ -662,6 +684,9 @@ struct WorldViewportHostView: View {
         .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
             controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
         }
+        .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
+            controller.engine?.forceSelfSkeletonReskin()
+        }
         .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
             controller.engine?.updateSelfShapePreview(visualParams: nextParams)
         }
@@ -669,9 +694,7 @@ struct WorldViewportHostView: View {
             if nextTool != .none {
                 controller.selectedPick = nil
             }
-            let blocking = (nextTool != .none && nextTool != .eepEditor)
-                || controller.selectedPick != nil
-                || controller.isSnapshotPreviewPresented
+            let blocking = controller.isBlockingOverlayOpen
             controller.focusController?.overlayOpen = blocking
             if !blocking {
                 controller.focusController?.noteOverlayClosed()
@@ -720,6 +743,12 @@ struct WorldViewportHostView: View {
                 #else
                     OutfitLookbookSheetView()
                 #endif
+            }
+            .onChange(of: showingAvatarHealthSheet) { _, isPresented in
+                controller.setAvatarHealthPresented(isPresented)
+            }
+            .sheet(isPresented: $showingAvatarHealthSheet) {
+                AvatarHealthSheetView()
             }
         #if canImport(UIKit)
             .onAppear {
@@ -1503,6 +1532,8 @@ struct WorldViewportHostView: View {
             showingPoserSheet = true
         case .presentOutfitLookbookSheet:
             showingOutfitLookbookSheet = true
+        case .presentAvatarHealthSheet:
+            showingAvatarHealthSheet = true
         case .suspended, .unavailable:
             break
         }

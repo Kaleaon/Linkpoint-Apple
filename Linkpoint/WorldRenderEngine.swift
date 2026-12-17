@@ -505,6 +505,8 @@ protocol WorldRenderEngine: AnyObject {
     func start()
     /// Pause rendering and retire the window swapchain before iOS suspends.
     func pauseForBackground()
+    /// Force a local self-avatar skeleton reset and re-skin pass.
+    func forceSelfSkeletonReskin()
     /// Recreate the window swapchain and resume rendering on foreground return.
     func resumeFromBackground()
     /// Bounded final teardown (must complete within the 1.2 s flush budget).
@@ -2516,6 +2518,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
         let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
         _ = selfPoserOverrides.set(overrides, trackedAvatarIds: trackedIds)
+        selfAvatarRigRevision &+= 1
+        onSelfAvatarRigDidChange()
+    }
+
+    func forceSelfSkeletonReskin() {
+        let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
+        _ = selfPoserOverrides.set([:], trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.resetSkeleton(for: selfAvatarLocalId)
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
     }

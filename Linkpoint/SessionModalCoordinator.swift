@@ -49,6 +49,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case notifications
     case inventory
     case outfits
+    case avatarHealth
     case assetUpload
     case presenceSettings
     case backgroundSession
