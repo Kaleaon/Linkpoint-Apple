@@ -226,6 +226,7 @@
                 }
             }
         }
+
         /// Apple Pencil squeeze primary action
         /// (session 1443, G-702-1). Squeeze is the
         /// primary-button analogue: it opens the
@@ -273,6 +274,7 @@
                 }
             }
         }
+
         /// Apple Pencil double-tap primary action
         /// (cycle 707, G-702-1), the Pencil 2 / Pro
         /// analogue of the squeeze host above for
@@ -330,8 +332,7 @@
             }
 
             final class Coordinator: NSObject,
-                UIPencilInteractionDelegate
-            {
+                UIPencilInteractionDelegate {
                 var onPrimaryAction: () -> Void
 
                 init(onPrimaryAction: @escaping () -> Void) {
