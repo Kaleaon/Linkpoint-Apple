@@ -11,20 +11,31 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     // Slice 1: Objects, Area Search, and Inventory Commerce
     public var objectProperties: Bool
     public var taskInventory: Bool
+    public var taskInventoryRead: Bool
+    public var taskInventoryCopy: Bool
+    public var taskInventoryRemove: Bool
+    public var taskInventoryInsert: Bool
+    public var scriptControl: Bool
+    public var scriptCompile: Bool
     public var buyObject: Bool
     public var deleteObject: Bool
     public var notecardWrite: Bool
 
-    // Slice 2: Parcel Administration
+    // Slice 2: Parcel Administration & Land Commerce
     public var groupPowers: Bool
     public var parcelAdminMeta: Bool
     public var updateParcelProperties: Bool
     public var updateParcelAccessList: Bool
     public var returnParcelObjects: Bool
+    public var fetchEstateCovenant: Bool
+    public var buyParcel: Bool
+    public var deedParcel: Bool
+    public var abandonParcel: Bool
 
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
     public var localAssetDerender: Bool
+    public var userReport: Bool
 
     // Slice 4: Creator Tools (EEP & Materials)
     public var eepGridApply: Bool
@@ -44,6 +55,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
+        taskInventoryRead: Bool = false,
+        taskInventoryCopy: Bool = false,
+        taskInventoryRemove: Bool = false,
+        taskInventoryInsert: Bool = false,
+        scriptControl: Bool = false,
+        scriptCompile: Bool = false,
         buyObject: Bool = false,
         deleteObject: Bool = false,
         notecardWrite: Bool = false,
@@ -52,11 +69,16 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: Bool = false,
         updateParcelAccessList: Bool = false,
         returnParcelObjects: Bool = false,
+        fetchEstateCovenant: Bool = false,
+        buyParcel: Bool = false,
+        deedParcel: Bool = false,
+        abandonParcel: Bool = false,
         muteListSync: Bool = false,
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
         // so `.none` really means no capabilities.
         localAssetDerender: Bool = false,
+        userReport: Bool = false,
         eepGridApply: Bool = false,
         eepAssetUpload: Bool = false,
         objectImageWrite: Bool = false,
@@ -69,6 +91,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
+        self.taskInventoryRead = taskInventoryRead
+        self.taskInventoryCopy = taskInventoryCopy
+        self.taskInventoryRemove = taskInventoryRemove
+        self.taskInventoryInsert = taskInventoryInsert
+        self.scriptControl = scriptControl
+        self.scriptCompile = scriptCompile
         self.buyObject = buyObject
         self.deleteObject = deleteObject
         self.notecardWrite = notecardWrite
@@ -77,8 +105,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.updateParcelProperties = updateParcelProperties
         self.updateParcelAccessList = updateParcelAccessList
         self.returnParcelObjects = returnParcelObjects
+        self.fetchEstateCovenant = fetchEstateCovenant
+        self.buyParcel = buyParcel
+        self.deedParcel = deedParcel
+        self.abandonParcel = abandonParcel
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
+        self.userReport = userReport
         self.eepGridApply = eepGridApply
         self.eepAssetUpload = eepAssetUpload
         self.objectImageWrite = objectImageWrite
@@ -95,6 +128,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public static let allLive = LinkpointBaseCapabilities(
         objectProperties: true,
         taskInventory: true,
+        taskInventoryRead: true,
+        taskInventoryCopy: true,
+        taskInventoryRemove: true,
+        taskInventoryInsert: true,
+        scriptControl: true,
+        scriptCompile: true,
         buyObject: true,
         deleteObject: true,
         notecardWrite: true,
@@ -103,8 +142,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: true,
         updateParcelAccessList: true,
         returnParcelObjects: true,
+        fetchEstateCovenant: true,
+        buyParcel: true,
+        deedParcel: true,
+        abandonParcel: true,
         muteListSync: true,
         localAssetDerender: true,
+        userReport: true,
         eepGridApply: true,
         eepAssetUpload: true,
         objectImageWrite: true,
@@ -152,8 +196,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         taskInventory && deleteObject
     }
 
+    public var supportsAnyLandTransfer: Bool {
+        buyParcel || deedParcel || abandonParcel
+    }
+
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
+            || buyParcel || deedParcel || abandonParcel
     }
 
     public var supportsCreatorMaterialCommits: Bool {
@@ -163,6 +212,15 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var supportsLiveNotificationProtocols: Bool {
         liveLoadUrl && liveScriptQuestion
     }
+
+    /// Objective-C selectors probed on `ViewerSession` for Second Life `UserReport` submission.
+    public static let userReportSelectors: [String] = [
+        "sendUserReportCategory:abuserId:objectId:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:",
+        "sendUserReportCategory:abuserId:objectId:regionName:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:",
+        "submitUserReportCategory:abuserId:objectId:summary:details:screenshotId:completionHandler:",
+        "sendUserReportCategory:abuserId:objectId:summary:details:screenshotId:",
+        "userReportCategory:abuserId:objectId:summary:details:screenshotId:",
+    ]
 
     /// Probes runtime selectors against a `ViewerSession` / `GroupInfo` pair.
     /// Extracted as a pure-Swift helper so both `SessionBridge` and unit tests
@@ -175,14 +233,49 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         func hasAny(_ selectors: [String]) -> Bool {
             selectors.contains(where: sessionRespondsTo)
         }
+        let taskInventoryRead = hasAny([
+            "requestTaskInventoryLocalId:",
+            "taskInventoryForTaskId:",
+            "taskInventories",
+        ])
+        let taskInventoryCopy = hasAny([
+            "moveTaskInventoryToFolderLocalId:itemId:folderId:",
+            "copyTaskInventoryLocalId:itemId:folderId:",
+        ])
+        let taskInventoryRemove = hasAny([
+            "removeTaskInventoryItemLocalId:itemId:",
+            "removeTaskInventoryLocalId:itemId:",
+            "removeTaskInventoryItemAsyncLocalId:itemId:completionHandler:",
+        ])
+        let taskInventoryInsert = hasAny([
+            "updateTaskInventoryLocalId:itemId:",
+            "insertTaskInventoryItemLocalId:itemId:",
+            "copyInventoryToTaskLocalId:itemId:",
+            "rezScriptLocalId:name:source:running:mono:",
+            "rezScriptAsyncLocalId:name:source:running:mono:completionHandler:",
+        ])
+        let scriptControl = hasAny([
+            "setScriptRunningLocalId:itemId:running:",
+            "setScriptRunningTaskId:itemId:running:",
+            "resetScriptLocalId:itemId:",
+            "resetScriptTaskId:itemId:",
+            "requestScriptRunningLocalId:itemId:",
+        ])
+        let scriptCompile = hasAny([
+            "updateScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            "updateScriptAgentItemId:source:mono:completionHandler:",
+            "saveScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
+            "saveScriptAgentItemId:source:mono:completionHandler:",
+        ])
         return LinkpointBaseCapabilities(
             objectProperties: LinkpointBaseCapabilityProbe.supportsObjectProperties(respondsToSelector: sessionRespondsTo),
-            taskInventory: hasAny([
-                "requestTaskInventoryLocalId:",
-                "moveTaskInventoryToFolderLocalId:itemId:folderId:",
-                "taskInventoryForTaskId:",
-                "taskInventories",
-            ]),
+            taskInventory: taskInventoryRead || taskInventoryCopy || taskInventoryRemove || taskInventoryInsert,
+            taskInventoryRead: taskInventoryRead,
+            taskInventoryCopy: taskInventoryCopy,
+            taskInventoryRemove: taskInventoryRemove,
+            taskInventoryInsert: taskInventoryInsert,
+            scriptControl: scriptControl,
+            scriptCompile: scriptCompile,
             buyObject: hasAny([
                 "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:",
                 "buyObjectLocalId:saleType:salePrice:",
@@ -211,12 +304,33 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "returnParcelObjectsLocalId:returnType:",
                 "returnParcelObjectsParcelId:returnType:",
             ]),
+            fetchEstateCovenant: hasAny([
+                "requestEstateCovenant",
+                "requestEstateCovenantWithCompletionHandler:",
+                "requestEstateCovenantTimeoutMs:completionHandler:",
+            ]),
+            buyParcel: hasAny([
+                "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:",
+                "buyParcelLocalId:groupId:forGroup:parcelArea:parcelPrice:",
+                "buyParcelLocalId:forGroup:groupId:parcelArea:parcelPrice:completionHandler:",
+            ]),
+            deedParcel: hasAny([
+                "deedParcelToGroupLocalId:groupId:contributeWithDeed:",
+                "deedParcelLocalId:groupId:contributeWithDeed:",
+                "deedParcelToGroupLocalId:groupId:",
+            ]),
+            abandonParcel: hasAny([
+                "abandonParcelLocalId:",
+                "releaseParcelLocalId:",
+                "abandonLandLocalId:",
+            ]),
             muteListSync: hasAny([
                 "requestMuteList",
                 "addMuteEntryId:name:type:",
                 "muteList",
             ]),
             localAssetDerender: localAssetDerender,
+            userReport: hasAny(Self.userReportSelectors),
             eepGridApply: hasAny([
                 "applyEnvironmentToGridParcelLocalId:envLlsdXml:completionHandler:",
             ]),

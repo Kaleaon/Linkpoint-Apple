@@ -97,6 +97,7 @@ struct LinkpointApp: App {
     @State private var xrSessionController = XrSessionController(probe: XrRuntimeProbeFactory.makeDefault())
     @State private var navigationCoordinator = NavigationCoordinator()
     @State private var shellCommandRouter = ShellCommandRouter()
+    @State private var viewerUriRouter = ViewerUriRouter()
     /// D261 client-side AO (mirror cycle 339, fork (b)): the
     /// per-account profile store + the live session adapter.
     /// App-level so the sheet, the world view, and the login
@@ -104,6 +105,7 @@ struct LinkpointApp: App {
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
     @State private var automationCoordinator = AutomationCoordinator()
+    @State private var sharedMediaStore = SharedMediaStore()
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -124,12 +126,15 @@ struct LinkpointApp: App {
                 .environment(bridge.eventReminderNotificationCoordinator)
                 .environment(navigationCoordinator)
                 .environment(shellCommandRouter)
+                .environment(viewerUriRouter)
                 .environment(bridge.parcelAudioPlayer)
                 .environment(bridge.networkDataSaverMonitor)
+                .environment(bridge.localRegionRuntime)
                 .environment(bridge.launchModals)
                 .environment(clientAoStore)
                 .environment(clientAoAdapter)
                 .environment(automationCoordinator)
+                .environment(sharedMediaStore)
                 // U-63 live switch (D-LANG-4): the root injects
                 // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
                 // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
@@ -211,6 +216,9 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
+                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator] line, range in
+                            navigationCoordinator?.handleChatLine(line, range: range)
+                        }
                         configureAutomationWiring()
                         automationCoordinator.updateAppForeground(scenePhase != .background)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
@@ -227,7 +235,17 @@ struct LinkpointApp: App {
                     // (CFBundleURLTypes in Info.plist). A non-SLurl
                     // returns false from the store and is ignored.
                     .onOpenURL { url in
-                        _ = bridge.lifecycleStore.handleExternalSlurl(url.absoluteString)
+                        let raw = url.absoluteString
+                        if !bridge.lifecycleStore.handleExternalSlurl(raw),
+                           let viewerUri = SlurlParser.parseViewerUri(raw) {
+                            _ = viewerUriRouter.open(
+                                viewerUri,
+                                rawUrl: raw,
+                                socialChatStore: bridge.socialChatStore,
+                                teleportStore: bridge.teleportStore,
+                                lifecycleStore: bridge.lifecycleStore
+                            )
+                        }
                     }
                     // D261 login follow: point the AO store at the
                     // signed-in account and attach the adapter on
@@ -260,8 +278,24 @@ struct LinkpointApp: App {
                             )
                             shellCommandRouter.selectBuildStudioTarget(nil)
                             navigationCoordinator.resetForDisconnect()
+                            viewerUriRouter.reset()
                         }
                     }
+                    .onChange(of: bridge.lifecycleStore.lastGridKey) { _, nextGridKey in
+                        let key = nextGridKey ?? GridWebDataStorePolicy.defaultKey
+                        let actions = sharedMediaStore.gridSwitched(to: key)
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #if canImport(UIKit)
+                    .onReceive(
+                        NotificationCenter.default.publisher(
+                            for: UIApplication.didReceiveMemoryWarningNotification
+                        )
+                    ) { _ in
+                        let actions = sharedMediaStore.handleMemoryWarning()
+                        GridWebStoreWebKitExecutor.execute(actions)
+                    }
+                #endif
                     .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
                         syncAutomationLocation()
                     }
@@ -292,6 +326,8 @@ struct LinkpointApp: App {
             navigationCoordinator.setForegroundActive(phase == .active)
             if phase == .background {
                 automationCoordinator.updateAppForeground(false)
+                let webActions = sharedMediaStore.handleSceneDidEnterBackground()
+                GridWebStoreWebKitExecutor.execute(webActions)
             } else if phase == .active {
                 automationCoordinator.updateAppForeground(true)
                 _ = bridge.eventReminderStore.pruneExpired()
@@ -371,6 +407,7 @@ struct LinkpointApp: App {
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
+                    .environment(bridge.localRegionRuntime)
             }
         #endif
     }
@@ -1359,6 +1396,9 @@ private struct ReconnectRecoveryBannerView: View {
     @State private var mfaCode = ""
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
+    @State private var biometricUnlockFeedback: BiometricUnlockFeedback?
+    @FocusState private var isPasswordFieldFocused: Bool
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var reconnectGridKey: String {
         lifecycleStore.lastGridKey
@@ -1486,9 +1526,22 @@ private struct ReconnectRecoveryBannerView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(disconnected.isReconnecting || isUnlockingSavedPassword)
+                        .disabled(
+                            disconnected.isReconnecting
+                                || isUnlockingSavedPassword
+                                || biometricUnlockFeedback?.canRetry == false
+                        )
                         .accessibilityIdentifier("reconnect_biometric_unlock_button")
                         .accessibilityLabel(L10n.Shell.Login.unlockSavedPassword.localized(in: locale))
+                    }
+
+                    if let feedback = biometricUnlockFeedback {
+                        AccessibleStatusBanner(
+                            feedback.messageKey.localized(in: locale),
+                            role: feedback.bannerRole,
+                            font: .footnote
+                        )
+                        .accessibilityIdentifier("reconnect_biometric_unlock_feedback")
                     }
 
                     AccessibleLabeledSecureField(
@@ -1497,9 +1550,16 @@ private struct ReconnectRecoveryBannerView: View {
                         accessibilityIdentifier: "reconnect_password_field",
                         minHeight: minTouchTarget
                     )
+                    .focused($isPasswordFieldFocused)
                     .textContentType(.password)
                     .textFieldStyle(.roundedBorder)
                     .disabled(disconnected.isReconnecting)
+                    .onChange(of: password) { _, _ in
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .manualPasswordEdit
+                        )
+                    }
                 }
 
                 if disconnected.needsMfa {
@@ -1525,6 +1585,10 @@ private struct ReconnectRecoveryBannerView: View {
 
                 HStack(spacing: 12) {
                     Button {
+                        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                            current: biometricUnlockFeedback,
+                            event: .loginOrReconnectSubmitted
+                        )
                         let enteredPassword = password.isEmpty ? nil : password
                         let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                         lifecycleStore.reconnectSession(password: enteredPassword, mfaToken: enteredMfa)
@@ -1542,9 +1606,14 @@ private struct ReconnectRecoveryBannerView: View {
                     ))
 
                     Button(role: .destructive) {
-                        password = ""
-                        mfaCode = ""
-                        lifecycleStore.logout()
+                        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                            .logout,
+                            cancelLabel: L10n.Common.cancel.localized(in: locale)
+                        ) {
+                            password = ""
+                            mfaCode = ""
+                            lifecycleStore.logout()
+                        }
                     } label: {
                         Text(LocalizedStringKey("shell.connected.log_out"))
                             .frame(minHeight: minTouchTarget)
@@ -1559,6 +1628,7 @@ private struct ReconnectRecoveryBannerView: View {
                 }
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
         .padding()
         .background(theme.scheme.surface.color)
         .overlay(alignment: .bottom) {
@@ -1569,6 +1639,10 @@ private struct ReconnectRecoveryBannerView: View {
             refreshSavedPasswordAvailability()
         }
         .onChange(of: disconnected.needsPassword) { _, needsPassword in
+            biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+                current: biometricUnlockFeedback,
+                event: .accountOrGridChanged
+            )
             if needsPassword {
                 password = ""
                 refreshSavedPasswordAvailability()
@@ -1577,6 +1651,7 @@ private struct ReconnectRecoveryBannerView: View {
         .onDisappear {
             password = ""
             mfaCode = ""
+            biometricUnlockFeedback = nil
         }
     }
 
@@ -1589,6 +1664,10 @@ private struct ReconnectRecoveryBannerView: View {
 
     private func unlockSavedPasswordAndReconnect() {
         guard !isUnlockingSavedPassword else { return }
+        biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.reduce(
+            current: biometricUnlockFeedback,
+            event: .unlockStarted
+        )
         isUnlockingSavedPassword = true
         let targetGridKey = reconnectGridKey
         let targetName = reconnectAccountName
@@ -1603,14 +1682,25 @@ private struct ReconnectRecoveryBannerView: View {
                 avatarName: targetName,
                 reason: reason
             )
+            guard reconnectGridKey == targetGridKey,
+                  reconnectAccountName.lowercased() == targetName.lowercased() else {
+                return
+            }
             switch outcome {
             case .unlocked(let unlockedPassword):
+                biometricUnlockFeedback = nil
                 let enteredMfa = MfaHardeningPolicy.sanitizeMfaToken(mfaCode)
                 lifecycleStore.reconnectSession(password: unlockedPassword, mfaToken: enteredMfa)
-            case .notFound:
-                hasSavedPassword = false
-            case .cancelled, .unavailable, .failed:
-                break
+            case .notFound, .cancelled, .unavailable, .failed:
+                if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
+                    biometricUnlockFeedback = feedback
+                    if feedback.shouldClearSavedPasswordAvailability {
+                        hasSavedPassword = false
+                    }
+                    if feedback.shouldFocusPasswordField {
+                        isPasswordFieldFocused = true
+                    }
+                }
             }
         }
     }
@@ -1695,8 +1785,10 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.linkpointTheme) private var theme
     @State private var modalCoordinator = SessionModalCoordinator()
+    @State private var pendingAccountHubLogout: PendingDestructiveAction?
     let onOpenGroupTarget: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -1844,32 +1936,6 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
-            .onChange(of: socialChatStore.pendingWebLinkModal, initial: true) { _, record in
-                if let record {
-                    modalCoordinator.dismissIfActive { modal in
-                        if case .webLink(let active) = modal {
-                            return active.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.removeQueuedPrompts { modal in
-                        if case .webLink(let queued) = modal {
-                            return queued.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.enqueuePrompt(.webLink(record))
-                } else {
-                    modalCoordinator.removeQueuedPrompts {
-                        if case .webLink = $0 { return true }
-                        return false
-                    }
-                    modalCoordinator.dismissIfActive {
-                        if case .webLink = $0 { return true }
-                        return false
-                    }
-                }
-            }
             .onChange(of: activeScriptDialogId, initial: true) { _, dialogId in
                 if let dialogId {
                     modalCoordinator.dismissIfActive { modal in
@@ -1896,6 +1962,21 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
+            .onChange(of: socialChatStore.scriptDialogs.map(\.id)) { _, liveIds in
+                let liveSet = Set(liveIds)
+                modalCoordinator.removeQueuedPrompts { modal in
+                    if case .scriptDialog(let queuedId) = modal {
+                        return !liveSet.contains(queuedId)
+                    }
+                    return false
+                }
+                modalCoordinator.dismissIfActive { modal in
+                    if case .scriptDialog(let activeId) = modal {
+                        return !liveSet.contains(activeId)
+                    }
+                    return false
+                }
+            }
             .onChange(of: socialChatStore.showingNotificationDrawer, initial: true) { _, showing in
                 if showing {
                     modalCoordinator.enqueuePrompt(.notificationDrawer)
@@ -1910,6 +1991,26 @@ struct SessionShellContainer<Content: View>: View {
                 } else {
                     modalCoordinator.dismissIfActive {
                         if case .residentProfile = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: viewerUriRouter.presentedGroupProfile, initial: true) { _, presentation in
+                if let presentation {
+                    modalCoordinator.transition(to: .viewerUriGroupProfile(presentation))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .viewerUriGroupProfile = $0 { return true }
+                        return false
+                    }
+                }
+            }
+            .onChange(of: viewerUriRouter.presentedDetail, initial: true) { _, detail in
+                if let detail {
+                    modalCoordinator.transition(to: .viewerUriDetail(detail))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .viewerUriDetail = $0 { return true }
                         return false
                     }
                 }
@@ -1934,6 +2035,7 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(renderingSettingsStore)
                     .environment(modalCoordinator)
                     .environment(navigationCoordinator)
+                    .environment(viewerUriRouter)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
             }
@@ -1969,6 +2071,27 @@ struct SessionShellContainer<Content: View>: View {
             } message: { dest in
                 Text(externalTeleportMessage(for: dest))
             }
+            .alert(
+                L10n.Common.send.key,
+                isPresented: Binding(
+                    get: { viewerUriRouter.pendingChatCommand != nil },
+                    set: { showing in
+                        if !showing { viewerUriRouter.dismissPendingChatCommand() }
+                    }
+                ),
+                presenting: viewerUriRouter.pendingChatCommand
+            ) { _ in
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    viewerUriRouter.dismissPendingChatCommand()
+                }
+                .accessibilityIdentifier("viewer_uri_chat_cancel")
+                Button(L10n.Common.send.key) {
+                    viewerUriRouter.confirmPendingChatCommand(using: socialChatStore)
+                }
+                .accessibilityIdentifier("viewer_uri_chat_confirm")
+            } message: { command in
+                Text(command.confirmationMessage)
+            }
     }
 
     private func handleModalDismiss() {
@@ -1977,6 +2100,14 @@ struct SessionShellContainer<Content: View>: View {
         case .residentProfile(let target):
             if socialChatStore.profileTarget == target {
                 socialChatStore.dismissProfile()
+            }
+        case .viewerUriGroupProfile(let presentation):
+            if viewerUriRouter.presentedGroupProfile?.id == presentation.id {
+                viewerUriRouter.dismissPresentedGroupProfile()
+            }
+        case .viewerUriDetail(let detail):
+            if viewerUriRouter.presentedDetail?.id == detail.id {
+                viewerUriRouter.dismissPresentedDetail()
             }
         case .scriptDebitCaution(let prompt):
             if isSceneActive,
@@ -1992,19 +2123,21 @@ struct SessionShellContainer<Content: View>: View {
             if commerceInventoryStore.paymentTarget == target {
                 commerceInventoryStore.dismissPaymentModal()
             }
-        case .webLink(let record):
-            if socialChatStore.pendingWebLinkModal?.id == record.id {
-                socialChatStore.pendingWebLinkModal = nil
-            }
         case .scriptDialog(let dialogId):
-            if let dialog = socialChatStore.scriptDialogs.first, dialog.id == dialogId {
+            if let dialog = NotificationCenterPolicy.dialogToDismiss(
+                in: socialChatStore.scriptDialogs,
+                dismissedId: dialogId,
+                id: \.id
+            ) {
                 socialChatStore.dismissScriptDialog(dialog)
             }
         case .notificationDrawer:
             if socialChatStore.showingNotificationDrawer {
                 socialChatStore.showingNotificationDrawer = false
             }
-        case .accountHub, .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
+        case .accountHub:
+            pendingAccountHubLogout = nil
+        case .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
             break
         }
     }
@@ -2029,8 +2162,13 @@ struct SessionShellContainer<Content: View>: View {
                     )
                 },
                 onLogout: {
-                    modalCoordinator.dismiss()
-                    lifecycleStore.logout()
+                    pendingAccountHubLogout = PendingDestructiveAction.fromPolicy(
+                        .logout,
+                        cancelLabel: L10n.Common.cancel.localized(in: locale)
+                    ) {
+                        modalCoordinator.dismiss()
+                        lifecycleStore.logout()
+                    }
                 },
                 onSelectPresence: { status in
                     socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -2050,8 +2188,15 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.transition(to: .tool(.presenceSettings))
                 }
             )
+            .destructiveConfirmation($pendingAccountHubLogout)
         case .residentProfile(let target):
             ResidentProfileSheet(target: target)
+                .linkpointScreenSurface()
+        case .viewerUriGroupProfile(let presentation):
+            ViewerUriGroupProfileSheet(initialPresentation: presentation)
+                .linkpointScreenSurface()
+        case .viewerUriDetail(let detail):
+            ViewerUriDetailSheet(initialDetail: detail)
                 .linkpointScreenSurface()
         case .messages:
             MessagesView()
@@ -2097,11 +2242,13 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.dismiss()
                 }
             )
-        case .webLink(let record):
-            LoadUrlModalView(record: record)
-        case .scriptDialog:
-            if socialChatStore.scriptDialogs.first != nil {
-                ScriptDialogView()
+        case .scriptDialog(let dialogId):
+            if NotificationCenterPolicy.resolveTargetDialog(
+                in: socialChatStore.scriptDialogs,
+                targetId: dialogId,
+                id: \.id
+            ) != nil {
+                ScriptDialogView(targetDialogId: dialogId)
             }
         case .notificationDrawer:
             NotificationCenterDrawerView(
@@ -3133,6 +3280,8 @@ private struct SessionToolSheetDestinationView: View {
             InventoryView()
         case .outfits:
             OutfitsView()
+        case .avatarHealth:
+            AvatarHealthSheetView()
         case .assetUpload:
             AssetUploadView()
         case .presenceSettings:
@@ -3203,9 +3352,11 @@ struct SessionShellHost: View {
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(\.locale) private var locale
 
     @State private var selectedTab: DesignPackTab = .chat
     @State private var isKeyboardVisible = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var gridLabel: String {
         SessionBridge.grids.first { $0.key == lifecycleStore.lastGridKey }?.label ?? lifecycleStore.lastGridKey
@@ -3253,7 +3404,12 @@ struct SessionShellHost: View {
                 modalCoordinator.present(.tool(.appearance))
             },
             onLogout: {
-                lifecycleStore.logout()
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .logout,
+                    cancelLabel: L10n.Common.cancel.localized(in: locale)
+                ) {
+                    lifecycleStore.logout()
+                }
             },
             onSelectPresence: { status in
                 socialChatStore.setPresenceStatus(bridgePresenceStatus(from: status))
@@ -3381,6 +3537,7 @@ struct SessionShellHost: View {
             )
         }
         .modifier(KeyboardVisibilityObserverModifier(isKeyboardVisible: $isKeyboardVisible))
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     /// World tab content: full-bleed 3D MetalKit viewport keyed by

@@ -42,6 +42,9 @@ struct InventoryView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(NavigationCoordinator.self) private var navigation
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
@@ -115,6 +118,7 @@ struct InventoryView: View {
     // texture item) and the create/edit notecard editor.
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
+    @State private var editingScriptTarget: LSLEditorTarget?
     @State private var attachmentPickerItem: InventoryItemInfo?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
 
@@ -322,6 +326,12 @@ struct InventoryView: View {
                 onEditNotecard: { item in
                     activeSheetTarget = nil
                     openNotecardEditor(for: item)
+                },
+                onOpenScript: { item in
+                    activeSheetTarget = nil
+                    deferModalPresentation {
+                        editingScriptTarget = .inventoryScript(item: item)
+                    }
                 },
                 onUnpackBox: { item in
                     activeSheetTarget = nil
@@ -635,6 +645,29 @@ struct InventoryView: View {
                         commerceInventoryStore.queueTeleportPrompt(dest)
                     }
                 },
+                linkLabelProvider: { span in
+                    viewerUriRouter.cachedEntityLabel(
+                        for: span,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore
+                    )
+                },
+                onTapLink: { span in
+                    let currentBody = notecardBody ?? ""
+                    let senderTitle = notecard.name
+                    readingNotecard = nil
+                    notecardEditContext = nil
+                    deferModalPresentation {
+                        viewerUriRouter.openInlineLink(
+                            span,
+                            senderName: senderTitle,
+                            body: currentBody,
+                            socialChatStore: socialChatStore,
+                            teleportStore: teleportStore,
+                            lifecycleStore: lifecycleStore
+                        )
+                    }
+                },
                 onClose: {
                     readingNotecard = nil
                     notecardEditContext = nil
@@ -664,6 +697,11 @@ struct InventoryView: View {
                 onSaved: { _ in notecardEditorMode = nil },
                 onDismiss: { notecardEditorMode = nil }
             )
+        }
+        .sheet(item: $editingScriptTarget) { target in
+            LSLEditorSheetView(target: target) {
+                editingScriptTarget = nil
+            }
         }
     }
 
@@ -2148,6 +2186,7 @@ private struct InventoryActionSheetView: View {
     /// Notecard" sheet row) and unpack a boxed object (Android's
     /// "Unpack Box (Rez & Copy Contents)" row, assetType 6 only).
     let onEditNotecard: (InventoryItemInfo) -> Void
+    let onOpenScript: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
     let onPlayGesture: (InventoryItemInfo) -> Void
     let onWear: (InventoryItemInfo) -> Void
@@ -2326,6 +2365,17 @@ private struct InventoryActionSheetView: View {
                                 }
                                 .accessibilityIdentifier("inventory_sheet_edit_notecard")
                             }
+                        case InventoryActionLogic.assetScript:
+                            Button {
+                                onOpenScript(item)
+                            } label: {
+                                let canModify = (Int64(item.ownerMask) & LSLEditorRules.permModifyMask) != 0
+                                Label(
+                                    canModify ? "Edit Script" : "View Script",
+                                    systemImage: "chevron.left.forwardslash.chevron.right"
+                                )
+                            }
+                            .accessibilityIdentifier("inventory_sheet_edit_script")
                         case InventoryActionLogic.assetGesture:
                             Button {
                                 onPlayGesture(item)
@@ -2657,10 +2707,12 @@ private struct InventoryNotecardReaderView: View {
     let onRetry: () -> Void
     let onEdit: () -> Void
     let onOpenSlurl: (SlurlDestination) -> Void
+    var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
+    var onTapLink: ((InlineChatLinkSpan) -> Void)?
     let onClose: () -> Void
 
-    private var slurls: [SlurlDestination] {
-        NotecardParser.extractSlurls(bodyText ?? "")
+    private var extractedLinks: [InlineChatLinkSpan] {
+        NotecardParser.extractLinks(bodyText ?? "")
     }
 
     var body: some View {
@@ -2684,24 +2736,20 @@ private struct InventoryNotecardReaderView: View {
                         .linkpointFont(.body)
                         .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
                         .textSelection(.enabled)
-                        if !slurls.isEmpty {
+                        if !extractedLinks.isEmpty {
                             Divider()
                             AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
-                            ForEach(slurls, id: \.self) { dest in
-                                Button {
-                                    onOpenSlurl(dest)
-                                } label: {
-                                    Label(
-                                        L10n.Shell.InventoryExt.teleportDestinationLabel.formatted(
-                                            in: locale,
-                                            ["destination": dest.toDisplayLabel()]
-                                        ),
-                                        systemImage: "mappin.and.ellipse"
-                                    )
+                            SharedLinkListView(
+                                links: extractedLinks,
+                                labelProvider: linkLabelProvider,
+                                onTapLink: { span in
+                                    if let onTapLink {
+                                        onTapLink(span)
+                                    } else if let dest = span.slurl {
+                                        onOpenSlurl(dest)
+                                    }
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.large)
-                            }
+                            )
                         }
                     }
                 }

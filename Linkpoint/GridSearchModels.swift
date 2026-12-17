@@ -660,14 +660,52 @@ public enum DirectoryWireCodec {
 
 // MARK: - Grid-Aware Destination Guide Catalog
 
-/// A curated destination entry surfaced in `MapTabView`'s Destination Guide.
-public struct DestinationGuideItem: Equatable, Identifiable {
+/// Normalized maturity level for Destination Guide filtering and display.
+public enum DestinationGuideMaturity: String, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case general = "General"
+    case moderate = "Moderate"
+    case adult = "Adult"
+
+    public var id: String { rawValue }
+
+    /// Normalizes raw feed or grid-directory maturity values (`PG`, `G`, `General`,
+    /// `M`, `Mature`, `Moderate`, `A`, `Adult`) into one of the three canonical labels.
+    public static func normalize(_ raw: String?) -> DestinationGuideMaturity {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !trimmed.isEmpty else {
+            return .general
+        }
+        switch trimmed {
+        case "a", "adult", "r", "restricted":
+            return .adult
+        case "m", "moderate", "mature":
+            return .moderate
+        case "g", "pg", "general":
+            return .general
+        default:
+            if trimmed.contains("adult") {
+                return .adult
+            }
+            if trimmed.contains("moderate") || trimmed.contains("mature") {
+                return .moderate
+            }
+            return .general
+        }
+    }
+}
+
+/// A destination entry surfaced in `MapTabView`'s Destination Guide.
+public struct DestinationGuideItem: Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var category: String
     public var summary: String
     public var slurl: String
     public var maturity: String
+    public var thumbnailURL: String?
+    public var visitorCount: Int?
+    public var regionName: String?
+    public var gridKey: String?
 
     public init(
         id: String,
@@ -675,18 +713,48 @@ public struct DestinationGuideItem: Equatable, Identifiable {
         category: String,
         summary: String,
         slurl: String,
-        maturity: String = "General"
+        maturity: String = DestinationGuideMaturity.general.rawValue,
+        thumbnailURL: String? = nil,
+        visitorCount: Int? = nil,
+        regionName: String? = nil,
+        gridKey: String? = nil
     ) {
         self.id = id
         self.name = name
         self.category = category
         self.summary = summary
         self.slurl = slurl
-        self.maturity = maturity
+        self.maturity = DestinationGuideMaturity.normalize(maturity).rawValue
+
+        let trimmedThumb = thumbnailURL?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.thumbnailURL = (trimmedThumb?.isEmpty == false) ? trimmedThumb : nil
+
+        if let visitorCount, visitorCount >= 0 {
+            self.visitorCount = visitorCount
+        } else {
+            self.visitorCount = nil
+        }
+
+        let trimmedRegion = regionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.regionName = (trimmedRegion?.isEmpty == false) ? trimmedRegion : nil
+
+        let trimmedGrid = gridKey?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self.gridKey = (trimmedGrid?.isEmpty == false) ? trimmedGrid : nil
+    }
+
+    public var maturityLevel: DestinationGuideMaturity {
+        DestinationGuideMaturity.normalize(maturity)
     }
 
     var parsedDestination: SlurlDestination? {
         SlurlParser.parse(slurl)
+    }
+
+    public var resolvedRegionName: String? {
+        if let regionName, !regionName.isEmpty {
+            return regionName
+        }
+        return parsedDestination?.region
     }
 }
 
@@ -694,7 +762,18 @@ public struct DestinationGuideItem: Equatable, Identifiable {
 /// to Second Life grids (`agni` / `aditi`) and are never shown on OpenSim,
 /// Local Region, or custom grids without an explicitly configured catalog.
 public enum DestinationGuideCatalog {
+    public static let allCategoriesKey = "All"
     public static let secondLifeGridKeys: Set<String> = ["agni", "aditi"]
+
+    public static func normalizedGridKey(_ gridKey: String?) -> String {
+        gridKey?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+    }
+
+    public static func isSecondLifeGrid(_ gridKey: String?) -> Bool {
+        let normalized = normalizedGridKey(gridKey)
+        guard !normalized.isEmpty else { return false }
+        return secondLifeGridKeys.contains(normalized)
+    }
 
     public static func isSupported(
         gridKey: String?,
@@ -703,11 +782,7 @@ public enum DestinationGuideCatalog {
         if !customCatalog.isEmpty {
             return true
         }
-        guard let normalized = gridKey?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !normalized.isEmpty else {
-            return false
-        }
-        return secondLifeGridKeys.contains(normalized)
+        return isSecondLifeGrid(gridKey)
     }
 
     public static func destinations(
@@ -717,23 +792,66 @@ public enum DestinationGuideCatalog {
         if !customCatalog.isEmpty {
             return customCatalog
         }
-        guard isSupported(gridKey: gridKey) else {
+        return curatedFallbackDestinations(forGridKey: gridKey)
+    }
+
+    /// Returns the 6 curated Second Life fallback destinations strictly when `gridKey`
+    /// is `agni` or `aditi`; returns an empty array for all other grids.
+    public static func curatedFallbackDestinations(forGridKey gridKey: String?) -> [DestinationGuideItem] {
+        let normalized = normalizedGridKey(gridKey)
+        guard secondLifeGridKeys.contains(normalized) else {
             return []
         }
-        return secondLifeCuratedDestinations
+        return secondLifeCuratedDestinations.map { item in
+            var tagged = item
+            tagged.gridKey = normalized
+            return tagged
+        }
     }
 
     public static func categories(
         forGridKey gridKey: String?,
         customCatalog: [DestinationGuideItem] = []
     ) -> [String] {
+        categories(for: destinations(forGridKey: gridKey, customCatalog: customCatalog))
+    }
+
+    public static func categories(for items: [DestinationGuideItem]) -> [String] {
         var seen: Set<String> = []
         var ordered: [String] = []
-        for item in destinations(forGridKey: gridKey, customCatalog: customCatalog)
-            where seen.insert(item.category).inserted {
+        for item in items where !item.category.isEmpty && seen.insert(item.category).inserted {
             ordered.append(item.category)
         }
         return ordered
+    }
+
+    /// Filters destinations locally by category, allowed maturity set, and search query
+    /// without issuing any network requests.
+    public static func filter(
+        items: [DestinationGuideItem],
+        category: String = allCategoriesKey,
+        allowedMaturities: Set<DestinationGuideMaturity> = Set(DestinationGuideMaturity.allCases),
+        searchQuery: String = ""
+    ) -> [DestinationGuideItem] {
+        let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return items.filter { item in
+            if category != allCategoriesKey && item.category != category {
+                return false
+            }
+            if !allowedMaturities.isEmpty && !allowedMaturities.contains(item.maturityLevel) {
+                return false
+            }
+            if !trimmedQuery.isEmpty {
+                let matchesName = item.name.lowercased().contains(trimmedQuery)
+                let matchesSummary = item.summary.lowercased().contains(trimmedQuery)
+                let matchesCategory = item.category.lowercased().contains(trimmedQuery)
+                let matchesRegion = (item.resolvedRegionName ?? "").lowercased().contains(trimmedQuery)
+                if !(matchesName || matchesSummary || matchesCategory || matchesRegion) {
+                    return false
+                }
+            }
+            return true
+        }
     }
 
     private static let secondLifeCuratedDestinations: [DestinationGuideItem] = [
@@ -743,7 +861,9 @@ public enum DestinationGuideCatalog {
             category: "Newcomer Friendly",
             summary: "Official arrival plaza with avatar help, orientation, and community portals.",
             slurl: "secondlife://Welcome%20Hub/128/128/25",
-            maturity: "General"
+            maturity: "General",
+            regionName: "Welcome Hub",
+            gridKey: "agni"
         ),
         DestinationGuideItem(
             id: "sl-ahern",
@@ -751,7 +871,9 @@ public enum DestinationGuideCatalog {
             category: "Newcomer Friendly",
             summary: "Historic mainland hub connecting roads, sandboxes, and public meeting spaces.",
             slurl: "secondlife://Ahern/128/128/25",
-            maturity: "General"
+            maturity: "General",
+            regionName: "Ahern",
+            gridKey: "agni"
         ),
         DestinationGuideItem(
             id: "sl-help-island",
@@ -759,7 +881,9 @@ public enum DestinationGuideCatalog {
             category: "Newcomer Friendly",
             summary: "Volunteer-staffed orientation region for movement, inventory, and building tips.",
             slurl: "secondlife://Help%20Island%20Public/128/128/25",
-            maturity: "General"
+            maturity: "General",
+            regionName: "Help Island Public",
+            gridKey: "agni"
         ),
         DestinationGuideItem(
             id: "sl-builders-brewery",
@@ -767,7 +891,9 @@ public enum DestinationGuideCatalog {
             category: "Learning & Sandboxes",
             summary: "Public building classes, scripting workshops, and open sandbox space.",
             slurl: "secondlife://Builders%20Brewery/128/128/25",
-            maturity: "Moderate"
+            maturity: "Moderate",
+            regionName: "Builders Brewery",
+            gridKey: "agni"
         ),
         DestinationGuideItem(
             id: "sl-morris",
@@ -775,7 +901,9 @@ public enum DestinationGuideCatalog {
             category: "Learning & Sandboxes",
             summary: "Classic mainland region adjacent to Ahern with open exploration.",
             slurl: "secondlife://Morris/128/128/25",
-            maturity: "General"
+            maturity: "General",
+            regionName: "Morris",
+            gridKey: "agni"
         ),
         DestinationGuideItem(
             id: "sl-london-city",
@@ -783,7 +911,9 @@ public enum DestinationGuideCatalog {
             category: "Social & Music",
             summary: "Live DJs, social venues, shops, and sightseeing landmarks.",
             slurl: "secondlife://London%20City/128/128/25",
-            maturity: "Moderate"
+            maturity: "Moderate",
+            regionName: "London City",
+            gridKey: "agni"
         ),
     ]
 }

@@ -728,6 +728,7 @@ enum InventoryActionLogic {
     static let assetClothing = 5
     static let assetObject = 6
     static let assetNotecard = 7
+    static let assetScript = 10
     static let assetBodyPart = 13
     static let assetAnimation = 20
     static let assetGesture = 21
@@ -1522,6 +1523,51 @@ enum NotecardParser {
             let tailTrimmed = trimSlurlTail(String(text[matchRange]))
             guard let dest = SlurlParser.parseUrl(tailTrimmed), !out.contains(dest) else { continue }
             out.append(dest)
+        }
+        return out
+    }
+
+    /// Extracts distinct inline links (teleport SLURLs, web links, and
+    /// Viewer URIs) embedded inside notecard body text in first-seen order,
+    /// using the shared `InlineChatLinkParser`.
+    static func extractLinks(_ text: String) -> [InlineChatLinkSpan] {
+        var out: [InlineChatLinkSpan] = []
+        var seenDestinations: Set<SlurlDestination> = []
+        var seenViewerUris: Set<ViewerUri> = []
+        var seenWebUrls: Set<String> = []
+
+        for span in InlineChatLinkParser.parse(text) {
+            switch span.kind {
+            case .slurl:
+                if let dest = span.slurl {
+                    if seenDestinations.insert(dest).inserted {
+                        out.append(span)
+                    }
+                } else if seenWebUrls.insert(span.url).inserted {
+                    out.append(span)
+                }
+            case .viewerUri(let uri):
+                if seenViewerUris.insert(uri).inserted {
+                    out.append(span)
+                }
+            case .web:
+                if seenWebUrls.insert(span.url).inserted {
+                    out.append(span)
+                }
+            }
+        }
+        return out
+    }
+
+    /// Extracts distinct Viewer URIs (`secondlife:///app/...` and
+    /// `sl:///app/...`) embedded inside notecard body text in first-seen order.
+    static func extractViewerUris(_ text: String) -> [ViewerUri] {
+        var out: [ViewerUri] = []
+        var seen: Set<ViewerUri> = []
+        for span in InlineChatLinkParser.parse(text) {
+            if let uri = SlurlParser.parseViewerUri(span.url), seen.insert(uri).inserted {
+                out.append(uri)
+            }
         }
         return out
     }

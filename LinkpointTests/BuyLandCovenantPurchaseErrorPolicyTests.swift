@@ -119,4 +119,28 @@ final class BuyLandCovenantPurchaseErrorPolicyTests: XCTestCase {
         XCTAssertTrue(P.bannerInsideBottomSafeArea)
         XCTAssertTrue(P.bannerIconPlusText)
     }
+
+    func testBuyLandShortfallOfferIntegratesWithPolicy() {
+        let offer = BuyLindenShortfallPolicy.buyLandOffer(
+            price: 2500,
+            balance: 1000,
+            rawBuyCurrencyURL: "https://secondlife.com/my/lindex/buy.php"
+        )
+        XCTAssertNotNil(offer)
+        XCTAssertEqual(offer?.placement, .buyLandShortfall)
+        XCTAssertEqual(offer?.accessibilityIdentifier, "buy_land_buy_l_button")
+        XCTAssertEqual(BuyLindenShortfallPolicy.shortfall(price: 2500, balance: 1000), 1500)
+
+        // Covered balance or missing/invalid URL produces no offer.
+        XCTAssertNil(BuyLindenShortfallPolicy.buyLandOffer(
+            price: 2500,
+            balance: 2500,
+            rawBuyCurrencyURL: "https://secondlife.com/my/lindex/buy.php"
+        ))
+        XCTAssertNil(BuyLindenShortfallPolicy.buyLandOffer(
+            price: 2500,
+            balance: 1000,
+            rawBuyCurrencyURL: "http://insecure.example.com"
+        ))
+    }
 }
