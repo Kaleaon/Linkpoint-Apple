@@ -337,7 +337,12 @@ struct NotecardEditorView: View {
     }
 
     private var canSave: Bool {
-        NotecardEditorRules.canSave(isCreate: mode.isCreate, title: title, saving: saving)
+        NotecardEditorRules.canSave(
+            isCreate: mode.isCreate, title: title, saving: saving, body: bodyText)
+    }
+
+    private var isOverLimit: Bool {
+        NotecardEditorRules.isOverLimit(bodyText)
     }
 
     private var embeddedItemsNotice: String? {
@@ -426,15 +431,36 @@ struct NotecardEditorView: View {
                 .disabled(saving)
                 .accessibilityIdentifier("notecard_editor_body_input")
             HStack {
-                Text(AppLocalization.string("notecard.bytes_utf8", locale: locale, placeholders: ["count": "\(NotecardEditorRules.byteCount(bodyText))"]))
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    AppLocalization.string(
+                        "notecard.bytes_utf8", locale: locale,
+                        placeholders: [
+                            "count": "\(NotecardEditorRules.byteCount(bodyText))"
+                        ])
+                        + " / \(NotecardEditorRules.maxBodyBytes)"
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(isOverLimit ? .red : .secondary)
+                .accessibilityIdentifier("notecard_editor_size_counter")
                 Spacer()
                 if isDirty {
                     Text(mode.isCreate ? "Ready to create" : "Unsaved changes")
                         .linkpointFont(.caption)
                         .foregroundStyle(Color.accentColor)
                 }
+            }
+            if isOverLimit {
+                Text(
+                    "Notecard body exceeds the "
+                        + "\(NotecardEditorRules.maxBodyBytes)-byte Second Life "
+                        + "limit by \(NotecardEditorRules.overLimitBy(bodyText)) "
+                        + "bytes. Shorten it before saving."
+                )
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLiveRegion(.polite)
+                .accessibilityIdentifier("notecard_editor_too_large")
             }
             if let error {
                 Text(error)

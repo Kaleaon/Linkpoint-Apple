@@ -205,18 +205,43 @@ enum NotecardEditMode: Identifiable {
 
 /// The editor's pure rules, verbatim from Android:
 /// byte count is UTF-8; dirty is "create, or body changed";
-/// save needs a non-blank title when creating and no save in flight.
+/// save needs a non-blank title when creating, no save in flight,
+/// and a body within Second Life's notecard size limit.
 enum NotecardEditorRules {
+    /// Second Life maximum UTF-8 byte length for a notecard body
+    /// (`MAX_NOTECARD_TEXT_LENGTH` = 65,536; Android
+    /// `NotecardParser.MAX_NOTECARD_BODY_BYTES`, mirror cycle 724).
+    static let maxBodyBytes = 65_536
+
     static func byteCount(_ body: String) -> Int {
         body.utf8.count
+    }
+
+    /// True when the body exceeds `maxBodyBytes` UTF-8 bytes —
+    /// Android's `isOverLimit`, which blocks the save and turns
+    /// the size counter into an error.
+    static func isOverLimit(_ body: String) -> Bool {
+        byteCount(body) > maxBodyBytes
+    }
+
+    /// How many UTF-8 bytes the body is past `maxBodyBytes`
+    /// (0 when within the limit) — the overage Android names in
+    /// its too-large notice.
+    static func overLimitBy(_ body: String) -> Int {
+        max(0, byteCount(body) - maxBodyBytes)
     }
 
     static func isDirty(isCreate: Bool, body: String, initialBody: String) -> Bool {
         isCreate || body != initialBody
     }
 
-    static func canSave(isCreate: Bool, title: String, saving: Bool) -> Bool {
-        !saving && (!isCreate || !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    static func canSave(
+        isCreate: Bool, title: String, saving: Bool, body: String
+    ) -> Bool {
+        !saving
+            && (!isCreate
+                || !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            && !isOverLimit(body)
     }
 
     /// `ViewerSession.createNotecardAsync` title cleaning: trim,

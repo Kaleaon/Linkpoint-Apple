@@ -214,10 +214,39 @@ final class InventoryShoppingToolsTests: XCTestCase {
         XCTAssertTrue(NotecardEditorRules.isDirty(isCreate: true, body: "", initialBody: ""))
         XCTAssertFalse(NotecardEditorRules.isDirty(isCreate: false, body: "abc", initialBody: "abc"))
         XCTAssertTrue(NotecardEditorRules.isDirty(isCreate: false, body: "abd", initialBody: "abc"))
-        XCTAssertFalse(NotecardEditorRules.canSave(isCreate: true, title: "   ", saving: false))
-        XCTAssertTrue(NotecardEditorRules.canSave(isCreate: true, title: "New Notecard", saving: false))
-        XCTAssertFalse(NotecardEditorRules.canSave(isCreate: false, title: "", saving: true))
-        XCTAssertTrue(NotecardEditorRules.canSave(isCreate: false, title: "", saving: false))
+        XCTAssertFalse(NotecardEditorRules.canSave(
+            isCreate: true, title: "   ", saving: false, body: ""))
+        XCTAssertTrue(NotecardEditorRules.canSave(
+            isCreate: true, title: "New Notecard", saving: false, body: ""))
+        XCTAssertFalse(NotecardEditorRules.canSave(
+            isCreate: false, title: "", saving: true, body: ""))
+        XCTAssertTrue(NotecardEditorRules.canSave(
+            isCreate: false, title: "", saving: false, body: ""))
+    }
+
+    func testNotecardBodyByteLimit() {
+        // Mirror cycle 724: Android #1738 / NotecardParser
+        // MAX_NOTECARD_BODY_BYTES = 65,536 UTF-8 bytes.
+        XCTAssertEqual(NotecardEditorRules.maxBodyBytes, 65_536)
+        let atLimit = String(repeating: "x", count: 65_536)
+        XCTAssertFalse(NotecardEditorRules.isOverLimit(atLimit))
+        XCTAssertEqual(NotecardEditorRules.overLimitBy(atLimit), 0)
+        XCTAssertTrue(NotecardEditorRules.canSave(
+            isCreate: false, title: "", saving: false, body: atLimit))
+        let overLimit = atLimit + "x"
+        XCTAssertTrue(NotecardEditorRules.isOverLimit(overLimit))
+        XCTAssertEqual(NotecardEditorRules.overLimitBy(overLimit), 1)
+        XCTAssertFalse(NotecardEditorRules.canSave(
+            isCreate: false, title: "", saving: false, body: overLimit))
+        XCTAssertFalse(NotecardEditorRules.canSave(
+            isCreate: true, title: "New Notecard", saving: false, body: overLimit))
+        // The limit counts UTF-8 bytes, not characters: U+00E9 is
+        // two bytes, so 32,768 of them sit exactly at the limit.
+        let multibyteAtLimit = String(repeating: "\u{00E9}", count: 32_768)
+        XCTAssertEqual(NotecardEditorRules.byteCount(multibyteAtLimit), 65_536)
+        XCTAssertFalse(NotecardEditorRules.isOverLimit(multibyteAtLimit))
+        XCTAssertTrue(NotecardEditorRules.isOverLimit(multibyteAtLimit + "x"))
+        XCTAssertEqual(NotecardEditorRules.overLimitBy("short"), 0)
     }
 
     func testCleanedNewTitle() {
