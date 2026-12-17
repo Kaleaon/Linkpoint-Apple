@@ -36,24 +36,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         requested: .default,
         capability: RenderBackendProbe.detectMetalCapability()
     )
-    static let experimentalFilamentEngineDefaultsKey = "linkpoint.experimentalFilamentEngine"
     /// Leftover full-Metal start marker (mirror cycle 640, Android #856).
     static let renderAttemptMarkerDefaultsKey = "linkpoint.renderAttemptMarker"
     /// The interrupted-start check runs once per process: a later
     /// bindSession must not mistake this process's live attempt
     /// marker for a previous process's interrupted one.
     @ObservationIgnored private var renderAttemptRecoveryChecked = false
-
-    /// Explicit opt-in flag keeping `FilamentWorldRenderEngine` selectable during
-    /// Phase 2 parity work while Phase 1 defaults to `MetalWorldRenderEngine`.
-    private(set) var experimentalFilamentEngineEnabled: Bool = UserDefaults.standard.bool(
-        forKey: RenderingSettingsStore.experimentalFilamentEngineDefaultsKey
-    )
-
-    func setExperimentalFilamentEngineEnabled(_ enabled: Bool) {
-        experimentalFilamentEngineEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: Self.experimentalFilamentEngineDefaultsKey)
-    }
 
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by `SharedSceneCuller` and LOD debug.
