@@ -470,7 +470,9 @@ enum QuickPrefsMath {
                         .controlSize(.small)
                         .linkpointTouchTarget()
                         .tint(socialChatStore.presenceConfig.status == status ? .accentColor : nil)
-                        .accessibilityAddTraits(socialChatStore.presenceConfig.status == status ? .isSelected : [])
+                        .themedButtonStateSemantics(
+                            .make(selected: socialChatStore.presenceConfig.status == status, role: .radioButton)
+                        )
                         .accessibilityIdentifier("quick_prefs_presence_\(status.rawValue.lowercased())")
                     }
                 }
@@ -497,7 +499,9 @@ enum QuickPrefsMath {
                         .controlSize(.small)
                         .linkpointTouchTarget()
                         .tint(movementStyle == style ? .accentColor : nil)
-                        .accessibilityAddTraits(movementStyle == style ? .isSelected : [])
+                        .themedButtonStateSemantics(
+                            .make(selected: movementStyle == style, role: .radioButton)
+                        )
                         .accessibilityIdentifier(style == .dpad ? "quick_prefs_move_dpad" : "quick_prefs_move_joystick")
                     }
                 }
@@ -513,7 +517,9 @@ enum QuickPrefsMath {
                             .controlSize(.small)
                             .linkpointTouchTarget()
                             .tint(joystickAxis == mode ? .accentColor : nil)
-                            .accessibilityAddTraits(joystickAxis == mode ? .isSelected : [])
+                            .themedButtonStateSemantics(
+                                .make(selected: joystickAxis == mode, role: .radioButton)
+                            )
                             .accessibilityIdentifier(mode == .turn ? "quick_prefs_stick_turn" : "quick_prefs_stick_strafe")
                         }
                     }
@@ -601,7 +607,9 @@ enum QuickPrefsMath {
                             .controlSize(.small)
                             .linkpointTouchTarget()
                             .tint(renderingSettingsStore.quickPrefsCameraPreset == preset ? .accentColor : nil)
-                            .accessibilityAddTraits(renderingSettingsStore.quickPrefsCameraPreset == preset ? .isSelected : [])
+                            .themedButtonStateSemantics(
+                                .make(selected: renderingSettingsStore.quickPrefsCameraPreset == preset, role: .radioButton)
+                            )
                             .accessibilityIdentifier(preset.testTag)
                         }
                     }
@@ -631,7 +639,9 @@ enum QuickPrefsMath {
                             .controlSize(.small)
                             .linkpointTouchTarget()
                             .tint(renderingSettingsStore.quickPrefsSkyPreset == preset ? .accentColor : nil)
-                            .accessibilityAddTraits(renderingSettingsStore.quickPrefsSkyPreset == preset ? .isSelected : [])
+                            .themedButtonStateSemantics(
+                                .make(selected: renderingSettingsStore.quickPrefsSkyPreset == preset, role: .radioButton)
+                            )
                             .accessibilityIdentifier(preset.testTag)
                         }
                     }

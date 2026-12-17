@@ -75,6 +75,19 @@ final class ThemedButtonStateSemanticsPolicyTests: XCTestCase {
         )
     }
 
+    func testRadioGroupAdoptionSemantics() {
+        // G-690-1: QuickPrefs presence/movement/axis/camera/sky
+        // groups adopt .make(selected:role:.radioButton).
+        let chosen = ThemedButtonStateSemantics.make(selected: true, role: .radioButton)
+        XCTAssertEqual(chosen?.addsSelectedTrait, true)
+        XCTAssertEqual(chosen?.isToggle, false)
+        XCTAssertNil(chosen?.accessibilityValue)
+        let unchosen = ThemedButtonStateSemantics.make(selected: false, role: .radioButton)
+        XCTAssertEqual(unchosen?.addsSelectedTrait, false)
+        XCTAssertEqual(unchosen?.isToggle, false)
+        XCTAssertNil(unchosen?.accessibilityValue)
+    }
+
     func testIconActiveContainerBorderAndTarget() {
         XCTAssertEqual(ThemedIconButtonActiveContainer.make(checked: true).borderOpacity, 1.0)
         XCTAssertEqual(
