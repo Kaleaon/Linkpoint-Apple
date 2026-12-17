@@ -354,14 +354,14 @@ public enum ObjectMediaLlsdCodec {
         }
     }
 
-    private final class ObjectMediaXmlParserDelegate: NSObject, XMLParserDelegate {
-        private enum Container {
-            case map([String: XmlLlsdNode], pendingKey: String?)
-            case array([XmlLlsdNode])
-        }
+    private enum XmlLlsdParserContainer {
+        case map([String: XmlLlsdNode], pendingKey: String?)
+        case array([XmlLlsdNode])
+    }
 
+    private final class ObjectMediaXmlParserDelegate: NSObject, XMLParserDelegate {
         var rootValue: XmlLlsdNode?
-        private var stack: [Container] = []
+        private var stack: [XmlLlsdParserContainer] = []
         private var currentText = ""
 
         func parser(

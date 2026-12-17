@@ -626,43 +626,43 @@ struct ParcelVideoPlayerSheetView: View {
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Shell.Common.done.key) {
-                        onClose()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.Shell.Common.done.key) {
+                            onClose()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("parcel_video_close_button")
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("parcel_video_close_button")
                 }
-            }
-            .onAppear {
-                #if canImport(AVFoundation)
-                    let newPlayer = AVPlayer(url: target.url)
-                    newPlayer.volume = effectiveVolume
-                    newPlayer.isMuted = isMuted || effectiveVolume <= 0.0
-                    player = newPlayer
-                    newPlayer.play()
-                #endif
-            }
-            .onChange(of: effectiveVolume) { _, nextVolume in
-                #if canImport(AVFoundation)
-                    player?.volume = nextVolume
-                    player?.isMuted = isMuted || nextVolume <= 0.0
-                #endif
-            }
-            .onChange(of: isMuted) { _, muted in
-                #if canImport(AVFoundation)
-                    player?.isMuted = muted || effectiveVolume <= 0.0
-                #endif
-            }
-            .onDisappear {
-                #if canImport(AVFoundation)
-                    player?.pause()
-                    player?.replaceCurrentItem(with: nil)
-                    player = nil
-                #endif
-                onClose()
-            }
+                .onAppear {
+                    #if canImport(AVFoundation)
+                        let newPlayer = AVPlayer(url: target.url)
+                        newPlayer.volume = effectiveVolume
+                        newPlayer.isMuted = isMuted || effectiveVolume <= 0.0
+                        player = newPlayer
+                        newPlayer.play()
+                    #endif
+                }
+                .onChange(of: effectiveVolume) { _, nextVolume in
+                    #if canImport(AVFoundation)
+                        player?.volume = nextVolume
+                        player?.isMuted = isMuted || nextVolume <= 0.0
+                    #endif
+                }
+                .onChange(of: isMuted) { _, muted in
+                    #if canImport(AVFoundation)
+                        player?.isMuted = muted || effectiveVolume <= 0.0
+                    #endif
+                }
+                .onDisappear {
+                    #if canImport(AVFoundation)
+                        player?.pause()
+                        player?.replaceCurrentItem(with: nil)
+                        player = nil
+                    #endif
+                    onClose()
+                }
         }
         .accessibilityIdentifier("parcel_video_sheet")
     }
@@ -761,14 +761,14 @@ struct SharedMediaApprovalSheetView: View {
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Common.cancel.key) {
-                        onCancel()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Common.cancel.key) {
+                            onCancel()
+                        }
+                        .frame(minHeight: 44)
                     }
-                    .frame(minHeight: 44)
                 }
-            }
         }
         .accessibilityIdentifier("shared_media_approval_sheet")
     }

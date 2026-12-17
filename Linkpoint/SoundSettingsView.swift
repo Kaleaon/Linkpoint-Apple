@@ -373,9 +373,9 @@ struct SoundSettingsView: View {
                         .linkpointFont(.subheadline, weight: .semibold)
                     HStack(spacing: 8) {
                         TextField("example.com or *.example.com", text: $newAllowedHostInput)
-                            #if os(iOS)
-                                .textInputAutocapitalization(.never)
-                            #endif
+                        #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                        #endif
                             .autocorrectionDisabled(true)
                             .accessibilityIdentifier("sound_settings_media_allow_input")
                         Button("Add") {
@@ -408,9 +408,9 @@ struct SoundSettingsView: View {
                         .linkpointFont(.subheadline, weight: .semibold)
                     HStack(spacing: 8) {
                         TextField("untrusted.example or *.ads.example", text: $newBlockedHostInput)
-                            #if os(iOS)
-                                .textInputAutocapitalization(.never)
-                            #endif
+                        #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                        #endif
                             .autocorrectionDisabled(true)
                             .accessibilityIdentifier("sound_settings_media_block_input")
                         Button("Add") {
