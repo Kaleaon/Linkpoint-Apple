@@ -13,7 +13,7 @@ import Observation
 /// excludes that app-only file from LinkpointCore while this
 /// file is included, and the ungated sendChatLine (s1338)
 /// references this type in the SwiftPM/macOS build.
-enum ChatComposerOutcome {
+enum ChatComposerOutcome: Equatable {
     /// The line went on the wire as chat — clear the field.
     case sent
     /// A CmdLine word consumed the line; the report is a local
@@ -21,6 +21,13 @@ enum ChatComposerOutcome {
     case consumed
     /// A `/lua` macro line ran — clear the field.
     case macro
+    /// A navigation or radar slash command ran locally in
+    /// `NavigationCoordinator` — clear the field and surface the notice.
+    case navigationHandled(notice: String?)
+    /// A navigation or radar slash command could not execute (for example,
+    /// target resident not nearby or no active region) — clear the field
+    /// and surface the notice without sending public chat.
+    case navigationNotice(String)
     /// No live session (or a transport error) — the text stays for
     /// retry.
     case notConnected
@@ -208,6 +215,9 @@ final class SocialChatStore {
     // s1338: ungated from canImport(UIKit) — no UIKit API; macOS
     // WorldChatBar calls sendChatLine (Appetize 49656100983).
     @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
+    /// Channel-0 navigation and radar slash-command hook (wired by `LinkpointApp`
+    /// to `NavigationCoordinator.handleChatLine(_:range:)`).
+    @ObservationIgnored var onHandleNavigationChatLine: ((String, RadarChatRange) -> NavigationSlashOutcome?)?
     #if !SWIFT_PACKAGE
         @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
         @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
@@ -1079,6 +1089,22 @@ final class SocialChatStore {
         channel: Int = 0,
         completion: @escaping (ChatComposerOutcome) -> Void
     ) {
+        if channel == 0, let navigationHandler = onHandleNavigationChatLine {
+            let radarRange = RadarChatRange(rawValue: speechRange.rawValue) ?? .say
+            switch navigationHandler(line, radarRange) {
+            case .empty:
+                completion(.empty)
+                return
+            case .handled(let notice):
+                completion(.navigationHandled(notice: notice))
+                return
+            case .notice(let message):
+                completion(.navigationNotice(message))
+                return
+            case .forwardToMacro, .sendChat, .none:
+                break
+            }
+        }
         guard let handler = onSendChatLine else {
             completion(.notConnected)
             return

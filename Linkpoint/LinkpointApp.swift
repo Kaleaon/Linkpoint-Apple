@@ -183,6 +183,9 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
+                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator] line, range in
+                            navigationCoordinator?.handleChatLine(line, range: range)
+                        }
                         configureAutomationWiring()
                         automationCoordinator.updateAppForeground(scenePhase != .background)
                         navigationCoordinator.setForegroundActive(scenePhase == .active)
