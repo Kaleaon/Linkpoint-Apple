@@ -79,7 +79,7 @@ struct LindenSpendGuardrailsSettingsView: View {
                         }
                     }
                     .linkpointSheetChrome(
-                        title: "Spend Guardrails",
+                        verbatimTitle: "Spend Guardrails",
                         showsDismissButton: false
                     )
             }

@@ -787,6 +787,24 @@ struct EepDraftState: Equatable, Sendable {
 
 // MARK: - Session & Drawer Gating State
 
+/// Typed localization payload for EEP session status messages.
+struct EepLocalizedStatus: Equatable, Sendable {
+    let key: L10nKey
+    let values: [String: String]
+
+    init(_ key: L10nKey, values: [String: String] = [:]) {
+        self.key = key
+        self.values = values
+    }
+
+    func localized(in locale: Locale) -> String {
+        if values.isEmpty {
+            return key.localized(in: locale)
+        }
+        return key.formatted(in: locale, values)
+    }
+}
+
 /// Testable state container for the EEP Environment Studio drawer lifecycle:
 /// peek/collapse, active tab, local preview dispatch, Revert, guarded
 /// Parcel/Region apply confirmation, RLVa/connection gating, and disconnect reset.
@@ -795,6 +813,7 @@ struct EepEditorSessionState: Equatable, Sendable {
     var isCollapsed: Bool = false
     var isWorking: Bool = false
     var statusMessage: String?
+    var statusLocalization: EepLocalizedStatus?
     var errorMessage: String?
     var pendingGridApply: EepGridApplyScope?
     var draft: EepDraftState
@@ -956,6 +975,12 @@ struct EepEditorSessionState: Equatable, Sendable {
         return draft.buildPreviewPayload()
     }
 
+    /// Resolves the active status message in the given locale, falling back to
+    /// any verbatim `statusMessage` when no typed localization key is set.
+    func localizedStatusMessage(in locale: Locale) -> String? {
+        statusLocalization?.localized(in: locale) ?? statusMessage
+    }
+
     /// Reverts the local preview and cleanly rebuilds the draft from the given
     /// region environment snapshot.
     mutating func revert(to regionEnvironment: EepEnvironmentSnapshot) {
@@ -963,6 +988,7 @@ struct EepEditorSessionState: Equatable, Sendable {
         draft.revertToRegion(regionEnvironment)
         errorMessage = nil
         statusMessage = "Reverted to region/parcel sky"
+        statusLocalization = EepLocalizedStatus(L10n.Shell.Typed.Status.eepRevertedSky)
     }
 
     /// Applies a saved local preset to the active draft and produces the
@@ -974,6 +1000,13 @@ struct EepEditorSessionState: Equatable, Sendable {
         hasLocalOverride = true
         errorMessage = nil
         statusMessage = "Applied \(clamped.target.label) preset \"\(clamped.name)\""
+        statusLocalization = EepLocalizedStatus(
+            L10n.Shell.Typed.Status.eepAppliedPreset,
+            values: [
+                "target": clamped.target.label,
+                "name": clamped.name,
+            ]
+        )
         return draft.buildPreviewPayload()
     }
 
@@ -1020,6 +1053,11 @@ struct EepEditorSessionState: Equatable, Sendable {
         statusMessage = (scope == .parcel)
             ? "Applying EEP to parcel..."
             : "Applying EEP to region..."
+        statusLocalization = EepLocalizedStatus(
+            scope == .parcel
+                ? L10n.Shell.Typed.Status.eepApplyingParcel
+                : L10n.Shell.Typed.Status.eepApplyingRegion
+        )
     }
 
     /// Records a successful grid write, clearing the local override and
@@ -1038,6 +1076,11 @@ struct EepEditorSessionState: Equatable, Sendable {
         )
         errorMessage = nil
         statusMessage = (scope == .parcel) ? "Applied EEP to parcel" : "Applied EEP to region"
+        statusLocalization = EepLocalizedStatus(
+            scope == .parcel
+                ? L10n.Shell.Typed.Status.eepAppliedParcel
+                : L10n.Shell.Typed.Status.eepAppliedRegion
+        )
     }
 
     /// Records a failed grid write while preserving the user's draft edits.
@@ -1045,6 +1088,7 @@ struct EepEditorSessionState: Equatable, Sendable {
         isWorking = false
         pendingGridApply = nil
         statusMessage = nil
+        statusLocalization = nil
         let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let trimmed, !trimmed.isEmpty {
             errorMessage = trimmed
@@ -1066,6 +1110,7 @@ struct EepEditorSessionState: Equatable, Sendable {
         hasLocalOverride = false
         pendingGridApply = nil
         statusMessage = nil
+        statusLocalization = nil
         errorMessage = nil
         parcelLocalId = nil
         parcelName = nil

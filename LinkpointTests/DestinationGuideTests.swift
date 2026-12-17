@@ -535,4 +535,36 @@ final class DestinationGuideTests: XCTestCase {
         XCTAssertEqual(mapped.count, 1)
         XCTAssertEqual(mapped[0].visitorCount, Int.max)
     }
+
+    func testBooleanFeedValuesAreAbsentNotOne() throws {
+        // JSON booleans bridge to NSNumber/Int: `true` read as a
+        // visitor count / coordinate / id of 1. They are absent,
+        // so later valid keys win and defaults hold; genuine
+        // 0/1 numbers still count.
+        let json = """
+        {"destinations": [{
+          "id": "bool-1",
+          "name": "Boolean Venue",
+          "region": "Boolean",
+          "x": true,
+          "local_x": 64,
+          "y": false,
+          "z": 1,
+          "visitor_count": true,
+          "visitors": 7
+        }, {
+          "id": true,
+          "name": "Boolean Id Venue",
+          "region": "BoolId",
+          "visitor_count": false
+        }]}
+        """
+        let parsed = try DestinationGuideFeedParser.parseFeedJSON(
+            Data(json.utf8), gridKey: "agni")
+        XCTAssertEqual(parsed.items.count, 2)
+        XCTAssertEqual(parsed.items[0].slurl, "secondlife://Boolean/64/128/1")
+        XCTAssertEqual(parsed.items[0].visitorCount, 7)
+        XCTAssertNotEqual(parsed.items[1].id, "1")
+        XCTAssertNil(parsed.items[1].visitorCount)
+    }
 }

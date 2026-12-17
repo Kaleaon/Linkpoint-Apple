@@ -127,7 +127,7 @@ struct ContactsView: View {
             }
         }
         .linkpointSheetChrome(
-            title: MoreScreen.contacts.label,
+            verbatimTitle: MoreScreen.contacts.label,
             showsDismissButton: false
         )
         .accessibilityIdentifier("contacts_view")

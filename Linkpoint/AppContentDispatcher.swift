@@ -665,15 +665,15 @@ struct RadarScreenView: View {
 
         private var polarRingLegend: some View {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(RadarDistanceBand.whisper.ringLabel)
+                Text(RadarDistanceBand.whisper.ringLabelKey.key)
                     .linkpointFont(.caption2)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.secondary.color)
-                Text(RadarDistanceBand.chat.ringLabel)
+                Text(RadarDistanceBand.chat.ringLabelKey.key)
                     .linkpointFont(.caption2)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.primary.color)
-                Text(RadarDistanceBand.shout.ringLabel)
+                Text(RadarDistanceBand.shout.ringLabelKey.key)
                     .linkpointFont(.caption2)
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.tertiary.color)
@@ -681,7 +681,7 @@ struct RadarScreenView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
-            .accessibilityLabel(RadarPolarScopeCopy.ringLegendAccessibility)
+            .accessibilityLabel(RadarPolarScopeCopy.ringLegendAccessibility.key)
             .accessibilityIdentifier("radar_polar_ring_legend")
         }
 
@@ -820,7 +820,7 @@ struct RadarScreenView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 if let band {
-                                    Text(band.shortLabel)
+                                    Text(band.shortLabelKey.key)
                                         .linkpointFont(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -929,7 +929,7 @@ struct RadarScreenView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "shield.lefthalf.filled")
                             .accessibilityHidden(true)
-                        Text(showingModeration ? RadarPolarScopeCopy.moderationBarHide : RadarPolarScopeCopy.moderationBarShow)
+                        Text((showingModeration ? RadarPolarScopeCopy.moderationBarHide : RadarPolarScopeCopy.moderationBarShow).key)
                             .linkpointFont(.caption)
                             .fontWeight(.semibold)
                     }
@@ -970,12 +970,12 @@ struct RadarScreenView: View {
         private func nearbyObjectsList(snapshot: MinimapSnapshot?, polarObjects: [RadarPolarObject]) -> some View {
             let selfZ = snapshot?.selfPosition?.z
             return VStack(alignment: .leading, spacing: 10) {
-                Text("\(RadarPolarScopeCopy.nearbyObjectsHeading) (\(polarObjects.count))")
+                Text("\(RadarPolarScopeCopy.nearbyObjectsHeading.localized(in: locale)) (\(polarObjects.count))")
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
                 if polarObjects.isEmpty {
-                    Text(RadarPolarScopeCopy.noNearbyObjectsHint)
+                    Text(RadarPolarScopeCopy.noNearbyObjectsHint.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -1143,7 +1143,7 @@ struct RadarScreenView: View {
                 activeModal = .actions(resident)
             case .track:
                 _ = teleportStore.setWaypointFromMapTap(x: resident.x, y: resident.y, z: resident.z)
-                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix) \(resident.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: resident.x, y: resident.y, z: resident.z))"
+                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix.localized(in: locale)) \(resident.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: resident.x, y: resident.y, z: resident.z))"
             case .teleportTo:
                 _ = performAvatarTeleport(for: resident)
             case .offerTeleport:
@@ -1204,7 +1204,7 @@ struct RadarScreenView: View {
                     timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
                 )
                 _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
-                statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix) \(resident.displayName)"
+                statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(resident.displayName)"
             case .freeze, .eject, .ban, .returnObjects:
                 statusBanner = "\(action.title()) \(resident.displayName)"
             case .report:
@@ -1254,7 +1254,7 @@ struct RadarScreenView: View {
                 }
             case .touch:
                 commerceInventoryStore.touchObject(localId: object.localId)
-                statusBanner = "\(RadarPolarScopeCopy.touchedPrefix) \(object.displayName)"
+                statusBanner = "\(RadarPolarScopeCopy.touchedPrefix.localized(in: locale)) \(object.displayName)"
             case .mute:
                 guard let uuid = object.uuid else {
                     statusBanner = L10n.Shell.Radar.muteUnavailableId.localized(in: locale)
@@ -1272,7 +1272,7 @@ struct RadarScreenView: View {
                         flags: MuteFlags.all.rawValue
                     )
                     statusBanner = ok
-                        ? "\(RadarPolarScopeCopy.mutedPrefix) \(object.displayName)"
+                        ? "\(RadarPolarScopeCopy.mutedPrefix.localized(in: locale)) \(object.displayName)"
                         : (socialChatStore.muteListStatusMessage ?? "Could not mute \(object.displayName).")
                 }
             case .derender:
@@ -1285,11 +1285,11 @@ struct RadarScreenView: View {
                         timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
                     )
                     _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
-                    statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix) \(object.displayName)"
+                    statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(object.displayName)"
                 }
             case .track:
                 _ = teleportStore.setWaypointFromMapTap(x: object.x, y: object.y, z: object.z)
-                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix) \(object.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: object.x, y: object.y, z: object.z))"
+                statusBanner = "\(RadarPolarScopeCopy.trackWaypointSetPrefix.localized(in: locale)) \(object.displayName) \(AreaSearchRangeModel.formatAreaSearchCoordinates(x: object.x, y: object.y, z: object.z))"
             case .focus:
                 navigation.lookAtAvatar(RadarNearbyAvatar(
                     id: object.uuid ?? UUID(),
@@ -1298,7 +1298,7 @@ struct RadarScreenView: View {
                     y: Int(object.y.rounded()),
                     z: Int(object.z.rounded())
                 ))
-                statusBanner = "\(RadarPolarScopeCopy.focusPrefix) \(object.displayName)"
+                statusBanner = "\(RadarPolarScopeCopy.focusPrefix.localized(in: locale)) \(object.displayName)"
             }
         }
 

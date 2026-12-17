@@ -70,6 +70,14 @@ struct LindenSpendGuardrailConfig: Equatable {
         return text
     }
 
+    private static func isBooleanNSNumber(_ number: NSNumber) -> Bool {
+        #if canImport(ObjectiveC)
+            return CFGetTypeID(number) == CFBooleanGetTypeID()
+        #else
+            return type(of: number) == type(of: NSNumber(value: true))
+        #endif
+    }
+
     static func fromJson(_ raw: String?) -> LindenSpendGuardrailConfig {
         guard let raw, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let data = raw.data(using: .utf8),
@@ -77,7 +85,22 @@ struct LindenSpendGuardrailConfig: Equatable {
             return LindenSpendGuardrailConfig()
         }
         func intValue(_ key: String, fallback: Int) -> Int {
-            (object[key] as? NSNumber)?.intValue ?? fallback
+            // A JSON boolean bridges to NSNumber (true reads as 1),
+            // which would invent a 1 L$ cap / 1 s window; treat it
+            // as absent. Out-of-range magnitudes saturate instead
+            // of truncating through NSNumber.intValue, which could
+            // wrap a huge persisted cap negative and clamp it to
+            // 0 — silently disabling the guardrail. Saturation
+            // keeps clamped() capping at the documented maxima.
+            guard let number = object[key] as? NSNumber,
+                  !Self.isBooleanNSNumber(number) else {
+                return fallback
+            }
+            let value = number.doubleValue
+            if value.isNaN { return fallback }
+            if value >= Double(Int.max) { return Int.max }
+            if value <= Double(Int.min) { return Int.min }
+            return Int(value)
         }
         return LindenSpendGuardrailConfig(
             dailyCapLinden: intValue("daily_cap_linden", fallback: 0),

@@ -209,7 +209,7 @@ struct ChatLogHistoryView: View {
                     allRecords = []
                     recomputeChannels()
                     recomputeFiltered()
-                    statusMessage = "Cleared saved logs."
+                    statusMessage = L10n.Shell.Typed.Status.chatLogsCleared.localized(in: locale)
                     clearing = false
                 }
             }
@@ -226,9 +226,9 @@ struct ChatLogHistoryView: View {
             pendingExportDocument = nil
             switch result {
             case .success:
-                statusMessage = "Saved \(cachedFilteredChronological.count) log lines."
+                statusMessage = L10n.Shell.Typed.Status.chatLogsSavedCount.formatted(in: locale, ["count": "\(cachedFilteredChronological.count)"])
             case .failure(let error):
-                statusMessage = "Export failed: \(error.localizedDescription)"
+                statusMessage = L10n.Shell.Typed.Status.chatLogsExportFailed.formatted(in: locale, ["error": error.localizedDescription])
             }
         }
         .onChange(of: showingSaveExporter) { _, isPresented in

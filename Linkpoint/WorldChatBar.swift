@@ -246,12 +246,12 @@
                     onMessageSent()
                 case .consumed:
                     draftText = ""
-                    statusMessage = "Command ran — the result is in chat."
+                    statusMessage = L10n.Shell.Typed.Status.chatCommandRan.localized(in: locale)
                     isInputFocused = false
                     onMessageSent()
                 case .macro:
                     draftText = ""
-                    statusMessage = "Macro ran — see the Automation console for the result."
+                    statusMessage = L10n.Shell.Typed.Status.chatMacroRan.localized(in: locale)
                     isInputFocused = false
                     onMessageSent()
                 case .navigationHandled(let notice):
@@ -265,7 +265,7 @@
                     isInputFocused = false
                     onMessageSent()
                 case .notConnected:
-                    statusMessage = "Not connected to Second Life."
+                    statusMessage = L10n.Shell.Typed.Status.chatNotConnected.localized(in: locale)
                 case .empty:
                     break
                 }

@@ -1,7 +1,7 @@
 // Linkpoint for iOS — Custom Theme Studio pure-Swift engine.
 //
 // Pure-Swift implementation of the upstream `linkpoint-design` v1 custom theme
-// schema (`themeValidator.js`, `customTheme.js`), 18-pair WCAG AA (4.5:1)
+// schema (`themeValidator.js`, `customTheme.js`), 27-pair WCAG AA (4.5:1)
 // contrast auditor, unpadded base64url share-link encoder/decoder, and
 // `PaletteDef` override merger. Included in `LinkpointCore` so `swift test`
 // verifies every rule cross-platform without UIKit or a simulator.
@@ -269,6 +269,15 @@ enum CustomThemeCodec {
         ThemeContrastPair(label: "Secondary on surface", foregroundKey: "sec", backgroundKey: "surf"),
         ThemeContrastPair(label: "Accent on background", foregroundKey: "sec2", backgroundKey: "bg"),
         ThemeContrastPair(label: "Accent on surface", foregroundKey: "sec2", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Success on background", foregroundKey: "ok", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Success on surface", foregroundKey: "ok", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Success on raised surface", foregroundKey: "ok", backgroundKey: "surf2"),
+        ThemeContrastPair(label: "Warning on background", foregroundKey: "warn", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Warning on surface", foregroundKey: "warn", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Warning on raised surface", foregroundKey: "warn", backgroundKey: "surf2"),
+        ThemeContrastPair(label: "Danger on background", foregroundKey: "err", backgroundKey: "bg"),
+        ThemeContrastPair(label: "Danger on surface", foregroundKey: "err", backgroundKey: "surf"),
+        ThemeContrastPair(label: "Danger on raised surface", foregroundKey: "err", backgroundKey: "surf2"),
         ThemeContrastPair(label: "Success text on success", foregroundKey: "onok", backgroundKey: "ok"),
         ThemeContrastPair(label: "Warning text on warning", foregroundKey: "onwarn", backgroundKey: "warn"),
         ThemeContrastPair(label: "Danger text on danger", foregroundKey: "onerr", backgroundKey: "err"),
@@ -664,7 +673,7 @@ enum CustomThemeCodec {
         )
     }
 
-    /// Audits raw token values across all 18 upstream WCAG AA contrast pairs
+    /// Audits raw token values across all 27 WCAG AA contrast pairs
     /// using `ColorContrast.contrastRatio`. Returns warnings for every pair below `minRatio`.
     static func auditCustomThemeContrast(
         colors: [String: String]?,
@@ -696,8 +705,35 @@ enum CustomThemeCodec {
         return warnings
     }
 
+    /// Infers light polarity by comparing foreground `ink` luminance against
+    /// `surf` and `bg` luminance, falling back to `fallbackLight` when
+    /// ink/surface polarity is ambiguous or `ink` is unavailable
+    /// (mirror of Android `inferLightPolarity`, 376c1e5f). A mid-tone
+    /// background with dark text is a light theme even when the background
+    /// luminance alone sits below the old fixed threshold.
+    static func inferLightPolarity(
+        bg: LinkpointRGB,
+        surf: LinkpointRGB,
+        ink: LinkpointRGB?,
+        fallbackLight: Bool? = nil
+    ) -> Bool {
+        let bgLum = ColorContrast.relativeLuminance(bg)
+        let surfLum = ColorContrast.relativeLuminance(surf)
+        if let ink {
+            let inkLum = ColorContrast.relativeLuminance(ink)
+            if inkLum < surfLum && inkLum < bgLum { return true }
+            if inkLum > surfLum && inkLum > bgLum { return false }
+            if let fallbackLight { return fallbackLight }
+            let surfaceMidLum = (bgLum + surfLum) / 2.0
+            if inkLum != surfaceMidLum { return inkLum < surfaceMidLum }
+        }
+        return fallbackLight ?? (surfLum >= 0.5)
+    }
+
     /// Merges active `customTheme` token overrides onto `base`.
-    /// Updates light/dark polarity when `bg` is customized (`relativeLuminance > 0.45`).
+    /// Light/dark polarity is inferred from the merged ink against the
+    /// merged surfaces (`inferLightPolarity`), with `base.light` as the
+    /// fallback for ambiguous or missing ink.
     static func mergeWithPalette(
         base: PaletteDef,
         customTheme: CustomTheme?
@@ -712,12 +748,16 @@ enum CustomThemeCodec {
             mergedTokens[key] = argb
         }
 
-        let effectiveLight: Bool
-        if let customBgHex = customTheme.colors["bg"], let customBg = parseHexToRGB(customBgHex) {
-            effectiveLight = ColorContrast.relativeLuminance(customBg) > 0.45
-        } else {
-            effectiveLight = base.light
-        }
+        let mergedBg = mergedTokens["bg"].map(LinkpointRGB.init(hex:))
+            ?? LinkpointRGB(hex: base.tokens["bg"] ?? 0xFF000000)
+        let mergedSurf = mergedTokens["surf"].map(LinkpointRGB.init(hex:)) ?? mergedBg
+        let mergedInk = mergedTokens["ink"].map(LinkpointRGB.init(hex:))
+        let effectiveLight = inferLightPolarity(
+            bg: mergedBg,
+            surf: mergedSurf,
+            ink: mergedInk,
+            fallbackLight: base.light
+        )
 
         return PaletteDef(
             key: base.key,

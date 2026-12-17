@@ -361,6 +361,16 @@ public enum DestinationGuideFeedParser {
         return Int(exactly: value.rounded()) ?? Int.max
     }
 
+    /// JSON booleans bridge to NSNumber/Int/Double (`true`
+    /// reads as 1); they carry no count or position, so feed
+    /// extraction treats them as absent and a later valid key
+    /// can still win. CF type identity distinguishes booleans
+    /// from genuine 0/1 numbers (session 1463, service side).
+    private static func isBooleanValue(_ raw: Any?) -> Bool {
+        guard let number = raw as? NSNumber else { return false }
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
+    }
+
     private static func extractCoordinate(
         in dict: [String: Any],
         keys: [String],
@@ -368,6 +378,7 @@ public enum DestinationGuideFeedParser {
         upper: Double
     ) -> Int {
         for key in keys {
+            if isBooleanValue(dict[key]) { continue }
             if let value = dict[key] as? Int {
                 return min(max(value, 0), Int(upper))
             }
@@ -385,6 +396,7 @@ public enum DestinationGuideFeedParser {
 
     private static func extractVisitorCount(from dict: [String: Any]) -> Int? {
         for key in ["visitor_count", "visitorCount", "visitors", "agents", "agent_count", "traffic", "dwell"] {
+            if isBooleanValue(dict[key]) { continue }
             if let value = dict[key] as? Int {
                 return value >= 0 ? value : nil
             }
@@ -421,6 +433,7 @@ public enum DestinationGuideFeedParser {
 
     private static func intString(in dict: [String: Any], keys: [String]) -> String? {
         for key in keys {
+            if isBooleanValue(dict[key]) { continue }
             if let value = dict[key] as? Int {
                 return String(value)
             }

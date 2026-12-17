@@ -200,7 +200,7 @@ struct InventoryView: View {
     var body: some View {
         inventoryBody
             .linkpointSheetChrome(
-                title: navigationTitleText(visible: visible),
+                verbatimTitle: navigationTitleText(visible: visible),
                 embeddedInNavigationStack: embeddedInNavigationStack,
                 showsDismissButton: false
             )
@@ -3187,7 +3187,7 @@ private struct InventoryBulkSharePickerSheet: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Image(systemName: "chevron.right")
+                                DirectionalIcon(.chevronForward)
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)
                             }

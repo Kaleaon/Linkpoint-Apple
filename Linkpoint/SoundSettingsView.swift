@@ -30,7 +30,7 @@ struct SoundSettingsView: View {
     var body: some View {
         settingsList
             .linkpointSheetChrome(
-                title: MoreScreen.sound.label,
+                verbatimTitle: MoreScreen.sound.label,
                 embeddedInNavigationStack: embeddedInNavigationStack
             )
     }

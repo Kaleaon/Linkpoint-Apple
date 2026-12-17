@@ -85,3 +85,9 @@ jobs:
 
       - name: Audit SwiftUI focus rings (WCAG F78)
         run: sh scripts/check-focus-rings.sh
+
+      - name: Verify typed localization, RTL icons, and xcstrings parity
+        run: python3 tools/ci/check_l10n_and_rtl_guardrails.py
+
+      - name: Run localization and RTL guardrail unit tests
+        run: python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py

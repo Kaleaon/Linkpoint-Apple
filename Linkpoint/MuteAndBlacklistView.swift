@@ -8,6 +8,13 @@ import SwiftUI
 enum MuteAndBlacklistTab: String, CaseIterable {
     case muted = "Muted (Server)"
     case blacklist = "Asset Blacklist"
+
+    var labelKey: L10nKey {
+        switch self {
+        case .muted: return L10n.Shell.Typed.EnumLabel.muteTabMuted
+        case .blacklist: return L10n.Shell.Typed.EnumLabel.muteTabBlacklist
+        }
+    }
 }
 
 struct MuteAndBlacklistView: View {
@@ -51,7 +58,7 @@ struct MuteAndBlacklistView: View {
             Section {
                 Picker(L10n.Shell.Ui.moderationSection.key, selection: $selectedTab) {
                     ForEach(MuteAndBlacklistTab.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(tab.labelKey.key).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -156,7 +163,7 @@ struct MuteAndBlacklistView: View {
             Text(L10n.Shell.AssetBlacklist.restoreSessionTemporaryConfirm.key)
         }
         .linkpointSheetChrome(
-            title: selectedTab == .muted ? "Blocked & Muted" : "Asset Blacklist",
+            verbatimTitle: selectedTab == .muted ? "Blocked & Muted" : "Asset Blacklist",
             showsDismissButton: false
         )
         .accessibilityIdentifier("mute_and_blacklist_view")

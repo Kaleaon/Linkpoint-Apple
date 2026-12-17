@@ -55,6 +55,14 @@ enum BugReportKind: String, Codable, Sendable {
     case crash = "CRASH"
     case error = "ERROR"
     case manual = "MANUAL"
+
+    var labelKey: L10nKey {
+        switch self {
+        case .crash: return L10n.Shell.Typed.EnumLabel.bugReportCrash
+        case .error: return L10n.Shell.Typed.EnumLabel.bugReportError
+        case .manual: return L10n.Shell.Typed.EnumLabel.bugReportManual
+        }
+    }
 }
 
 /// One bug report, schema v1 — field-for-field with the core

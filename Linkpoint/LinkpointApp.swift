@@ -4093,8 +4093,8 @@ private struct SessionToolHubSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     private struct ToolRow: Identifiable {
-        let title: String
-        let subtitle: String
+        let title: L10nKey
+        let subtitle: L10nKey
         let systemImage: String
         let tool: SessionToolSheet
         var accessibilityId: String?
@@ -4103,17 +4103,17 @@ private struct SessionToolHubSheetView: View {
     }
 
     private struct ToolSection: Identifiable {
-        let title: String
+        let title: L10nKey
         let rows: [ToolRow]
 
-        var id: String { title }
+        var id: String { title.rawValue }
     }
 
-    private var navigationTitle: String {
+    private var navigationTitle: L10nKey {
         switch hub {
-        case .settings: return "Settings"
-        case .controls: return "Controls & Camera"
-        case .diagnostics: return "Diagnostics & Tools"
+        case .settings: return L10n.Shell.Typed.ToolHub.settings
+        case .controls: return L10n.Shell.Typed.ToolHub.controlsAndCamera
+        case .diagnostics: return L10n.Shell.Typed.ToolHub.diagnosticsAndTools
         }
     }
 
@@ -4124,18 +4124,18 @@ private struct SessionToolHubSheetView: View {
             return []
         case .controls:
             return [
-                ToolSection(title: "Controls & Camera", rows: [
-                    ToolRow(title: "Camera", subtitle: "Camera presets, zoom & FoV", systemImage: "camera.fill", tool: .camera),
-                    ToolRow(title: "Director", subtitle: "Camera tracks & cinematic playback", systemImage: "film", tool: .director),
-                    ToolRow(title: "Animation overrider", subtitle: "Client-side AO profiles & states", systemImage: "figure.walk", tool: .clientAo),
+                ToolSection(title: L10n.Shell.Typed.ToolHub.controlsAndCamera, rows: [
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.cameraTitle, subtitle: L10n.Shell.Typed.ToolHub.cameraSubtitle, systemImage: "camera.fill", tool: .camera),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.directorTitle, subtitle: L10n.Shell.Typed.ToolHub.directorSubtitle, systemImage: "film", tool: .director),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.aoTitle, subtitle: L10n.Shell.Typed.ToolHub.aoSubtitle, systemImage: "figure.walk", tool: .clientAo),
                 ]),
             ]
         case .diagnostics:
             return [
-                ToolSection(title: "Logs & Automation", rows: [
-                    ToolRow(title: "Chat logs", subtitle: "Searchable transcript history", systemImage: "text.bubble", tool: .chatLogs),
-                    ToolRow(title: "Automation (/lua)", subtitle: "Run & manage macro scripts", systemImage: "terminal.fill", tool: .macroConsole),
-                    ToolRow(title: "MCP Agent", subtitle: "Local loopback & WSS relay bridge", systemImage: "cpu", tool: .mcpAgent, accessibilityId: "more_item_mcp_agent"),
+                ToolSection(title: L10n.Shell.Typed.ToolHub.logsAndAutomation, rows: [
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.chatLogsTitle, subtitle: L10n.Shell.Typed.ToolHub.chatLogsSubtitle, systemImage: "text.bubble", tool: .chatLogs),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.automationTitle, subtitle: L10n.Shell.Typed.ToolHub.automationSubtitle, systemImage: "terminal.fill", tool: .macroConsole),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.mcpAgentTitle, subtitle: L10n.Shell.Typed.ToolHub.mcpAgentSubtitle, systemImage: "cpu", tool: .mcpAgent, accessibilityId: "more_item_mcp_agent"),
                 ]),
             ]
         }
@@ -4144,7 +4144,7 @@ private struct SessionToolHubSheetView: View {
     var body: some View {
         List {
             ForEach(sections) { section in
-                Section(section.title) {
+                Section(section.title.key) {
                     ForEach(section.rows) { row in
                         NavigationLink(value: row.tool) {
                             HStack(spacing: 12) {
@@ -4152,9 +4152,9 @@ private struct SessionToolHubSheetView: View {
                                     .frame(width: 24)
                                     .foregroundStyle(.tint)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.title)
+                                    Text(row.title.key)
                                         .foregroundStyle(.primary)
-                                    Text(row.subtitle)
+                                    Text(row.subtitle.key)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -4177,7 +4177,7 @@ private struct SessionToolHubSheetView: View {
                         Text(L10n.Login.openSettings.key)
                             .foregroundStyle(.primary)
                         Spacer()
-                        Image(systemName: "chevron.right")
+                        DirectionalIcon(.chevronForward)
                             .linkpointFont(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -4217,7 +4217,7 @@ private struct NotificationCenterSheetView: View {
                 locale: locale
             ),
             locale: locale,
-            selectedTab.rawValue
+            selectedTab.labelKey.localized(in: locale)
         )
     }
 
@@ -4236,13 +4236,13 @@ private struct NotificationCenterSheetView: View {
 
             Section {
                 Picker(L10n.Shell.AppShell.notificationsFilter.key, selection: $selectedTab) {
-                    Text(NotificationCenterPolicy.FilterTab.all.rawValue)
+                    Text(NotificationCenterPolicy.FilterTab.all.labelKey.key)
                         .tag(NotificationCenterPolicy.FilterTab.all)
-                    Text(NotificationCenterPolicy.FilterTab.actionable.rawValue)
+                    Text(NotificationCenterPolicy.FilterTab.actionable.labelKey.key)
                         .tag(NotificationCenterPolicy.FilterTab.actionable)
-                    Text(NotificationCenterPolicy.FilterTab.links.rawValue)
+                    Text(NotificationCenterPolicy.FilterTab.links.labelKey.key)
                         .tag(NotificationCenterPolicy.FilterTab.links)
-                    Text(NotificationCenterPolicy.FilterTab.alerts.rawValue)
+                    Text(NotificationCenterPolicy.FilterTab.alerts.labelKey.key)
                         .tag(NotificationCenterPolicy.FilterTab.alerts)
                 }
                 .pickerStyle(.segmented)
@@ -4268,7 +4268,7 @@ private struct NotificationCenterSheetView: View {
                                 Text(item.title)
                                     .linkpointFont(.headline)
                                 Spacer()
-                                Text(item.status.rawValue.capitalized)
+                                Text(item.status.labelKey.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }

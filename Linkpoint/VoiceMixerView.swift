@@ -67,8 +67,8 @@ struct VoiceMixerView: View {
             voiceStore.refreshModerationContext()
         }
         .linkpointSheetChrome(
-            title: AppLocalization.string(.voiceMixerTitle, locale: locale),
-            dismissLabel: AppLocalization.string(.commonDone, locale: locale),
+            verbatimTitle: AppLocalization.string(.voiceMixerTitle, locale: locale),
+            dismissLabel: L10n.Shell.Common.done,
             showsDismissButton: SheetChromeModifier.shouldShowDismissButton(
                 override: nil,
                 environment: sheetPresentationContext
@@ -82,7 +82,7 @@ struct VoiceMixerView: View {
             Section(AppLocalization.string(.voiceSectionIncomingCall, locale: locale)) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
-                        Image(systemName: "phone.arrow.down.left.fill")
+                        DirectionalIcon(.incomingCall)
                             .foregroundStyle(.green)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {

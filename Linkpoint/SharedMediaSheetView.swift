@@ -592,7 +592,7 @@ struct SharedMediaSheetView: View {
             }
         }
         .linkpointSheetChrome(
-            title: displayTitle,
+            verbatimTitle: displayTitle,
             showsDismissButton: false
         )
         .onChange(of: selectedFaceIndex) { _, _ in

@@ -83,6 +83,16 @@ enum DirectorPlaybackStateValue: String, Equatable {
     case stopHold
     /// The last view, held 1 s after the track ends.
     case endHold
+
+    var labelKey: L10nKey {
+        switch self {
+        case .idle: return L10n.Shell.Typed.EnumLabel.directorStateIdle
+        case .delay: return L10n.Shell.Typed.EnumLabel.directorStateDelay
+        case .playing: return L10n.Shell.Typed.EnumLabel.directorStatePlaying
+        case .stopHold: return L10n.Shell.Typed.EnumLabel.directorStateStopHold
+        case .endHold: return L10n.Shell.Typed.EnumLabel.directorStateEndHold
+        }
+    }
 }
 
 // MARK: - Recorder frame clock

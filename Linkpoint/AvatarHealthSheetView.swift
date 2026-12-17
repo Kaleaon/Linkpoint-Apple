@@ -207,7 +207,7 @@ struct AvatarHealthSheetView: View {
             }
         }
         .linkpointSheetChrome(
-            title: "Avatar Health",
+            verbatimTitle: "Avatar Health",
             showsDismissButton: false
         )
         .accessibilityIdentifier("avatar_health_sheet")

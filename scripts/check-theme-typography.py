@@ -7,8 +7,16 @@ Fails if any SwiftUI view file under Linkpoint/ contains an un-exempted:
   3. Hardcoded system background color: `Color(.systemBackground)`,
      `Color(.secondarySystemBackground)`, `Color(.tertiarySystemBackground)`,
      or `UIColor.*Background`.
+  4. Raw UI `Color.*` literals (`Color.red`, `Color.green`, `Color.orange`,
+     `Color.black`, `Color.white`) outside exempt theme definition files.
+  5. Unthemed `Form`/`List` views missing `.linkpointFormSurface()` or
+     `.scrollContentBackground(.hidden)`.
+  6. Ad-hoc `NavigationStack` sheets outside `SheetChromeModifier.swift`.
+  7. `SheetChromeModifier.swift` missing `@Environment(\\.linkpointTheme)` or
+     `linkpointScreenSurface()`.
 
-Add `// linkpoint-theme-opt-out: <reason>` on the same line to explicitly exempt
+Add `// linkpoint-theme-opt-out: <reason>` on the same line (or immediately
+preceding line for raw color / NavigationStack checks) to explicitly exempt
 a deliberate exception.
 """
 
@@ -29,6 +37,17 @@ SYSTEM_BG_RE = re.compile(
     r"Color\s*\(\s*\.(?:systemBackground|secondarySystemBackground|tertiarySystemBackground)\s*\)"
     r"|UIColor\.(?:systemBackground|secondarySystemBackground|tertiarySystemBackground)\b"
 )
+RAW_COLOR_RE = re.compile(r"\bColor\.(?:red|green|orange|black|white)\b")
+RAW_COLOR_EXEMPT_FILES = frozenset(
+    {
+        "Theme.swift",
+        "Palettes.swift",
+        "AppearanceViews.swift",
+        "CustomThemeStudioView.swift",
+    }
+)
+FORM_OR_LIST_RE = re.compile(r"\b(?:Form|List)\s*[\(\{]")
+NAV_STACK_RE = re.compile(r"\bNavigationStack\s*[\(\{]")
 VIEW_CONFORMANCE_RE = re.compile(r":\s*(?:any\s+)?View\b")
 THEME_ADOPTION_MARKERS = (
     "linkpointTheme",
@@ -38,6 +57,14 @@ THEME_ADOPTION_MARKERS = (
     "ThemedToolPanel",
     "ThemedHudChip",
 )
+
+
+def is_opted_out(lines: list[str], index: int) -> bool:
+    if OPT_OUT_MARKER in lines[index]:
+        return True
+    if index > 0 and OPT_OUT_MARKER in lines[index - 1]:
+        return True
+    return False
 
 
 def main() -> int:
@@ -50,32 +77,77 @@ def main() -> int:
 
     for path in swift_files:
         base = os.path.basename(path)
-        if base == "UiFontScale.swift":
-            continue
 
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
+        lines = text.splitlines()
 
-        if VIEW_CONFORMANCE_RE.search(text):
-            view_file_count += 1
-            if any(marker in text for marker in THEME_ADOPTION_MARKERS):
-                themed_view_count += 1
+        if base != "UiFontScale.swift":
+            if VIEW_CONFORMANCE_RE.search(text):
+                view_file_count += 1
+                if any(marker in text for marker in THEME_ADOPTION_MARKERS):
+                    themed_view_count += 1
 
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            stripped = line.strip()
-            if stripped.startswith("//") or OPT_OUT_MARKER in line:
-                continue
-            if FIXED_FONT_RE.search(line):
+            for lineno, line in enumerate(lines, start=1):
+                stripped = line.strip()
+                if stripped.startswith("//") or OPT_OUT_MARKER in line:
+                    continue
+                if FIXED_FONT_RE.search(line):
+                    violations.append(
+                        f"Linkpoint/{base}:{lineno}: fixed-point font `{stripped}` — use `.linkpointFont(_:)` or `.linkpointMonospacedFont(_:)`"
+                    )
+                elif RAW_SEMANTIC_FONT_RE.search(line):
+                    violations.append(
+                        f"Linkpoint/{base}:{lineno}: raw SwiftUI font `{stripped}` — use `.linkpointFont(_:)` or `.linkpointMonospacedFont(_:)`"
+                    )
+                if SYSTEM_BG_RE.search(line):
+                    violations.append(
+                        f"Linkpoint/{base}:{lineno}: un-themed system background `{stripped}` — use `linkpointScreenSurface()`, `linkpointFormSurface()`, `linkpointCardSurface()`, or `theme.scheme.*`"
+                    )
+
+        if base not in RAW_COLOR_EXEMPT_FILES:
+            for idx, line in enumerate(lines):
+                stripped = line.strip()
+                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx):
+                    continue
+                if RAW_COLOR_RE.search(line):
+                    violations.append(
+                        f"Linkpoint/{base}:{idx + 1}: raw UI Color literal `{stripped}` — use `theme.scheme.*` semantic tokens"
+                    )
+
+        contains_form_or_list = any(
+            not (line.strip().startswith("//") or line.strip().startswith("*"))
+            and FORM_OR_LIST_RE.search(line)
+            for line in lines
+        )
+        if contains_form_or_list:
+            is_themed = (
+                "linkpointFormSurface(" in text
+                or "scrollContentBackground(.hidden)" in text
+                or OPT_OUT_MARKER in text
+            )
+            if not is_themed:
                 violations.append(
-                    f"Linkpoint/{base}:{lineno}: fixed-point font `{stripped}` — use `.linkpointFont(_:)` or `.linkpointMonospacedFont(_:)`"
+                    f"Linkpoint/{base}: Form/List missing `.linkpointFormSurface()`"
                 )
-            elif RAW_SEMANTIC_FONT_RE.search(line):
+
+        if base != "SheetChromeModifier.swift":
+            for idx, line in enumerate(lines):
+                stripped = line.strip()
+                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx):
+                    continue
+                if NAV_STACK_RE.search(line):
+                    violations.append(
+                        f"Linkpoint/{base}:{idx + 1}: ad-hoc NavigationStack `{stripped}` — use `linkpointSheetChrome(...)`"
+                    )
+        else:
+            if "@Environment(\\.linkpointTheme)" not in text:
                 violations.append(
-                    f"Linkpoint/{base}:{lineno}: raw SwiftUI font `{stripped}` — use `.linkpointFont(_:)` or `.linkpointMonospacedFont(_:)`"
+                    "Linkpoint/SheetChromeModifier.swift: must read `@Environment(\\.linkpointTheme)`"
                 )
-            if SYSTEM_BG_RE.search(line):
+            if "linkpointScreenSurface()" not in text:
                 violations.append(
-                    f"Linkpoint/{base}:{lineno}: un-themed system background `{stripped}` — use `linkpointScreenSurface()`, `linkpointFormSurface()`, `linkpointCardSurface()`, or `theme.scheme.*`"
+                    "Linkpoint/SheetChromeModifier.swift: must apply `linkpointScreenSurface()`"
                 )
 
     print(
@@ -88,7 +160,10 @@ def main() -> int:
             print(f"  {v}", file=sys.stderr)
         return 1
 
-    print("PASS: zero un-exempted fixed-point fonts, raw SwiftUI fonts, or system backgrounds.")
+    print(
+        "PASS: zero un-exempted fixed-point fonts, raw SwiftUI fonts, system backgrounds, "
+        "raw UI colors, unthemed Form/List views, or ad-hoc NavigationStack sheets."
+    )
     return 0
 
 

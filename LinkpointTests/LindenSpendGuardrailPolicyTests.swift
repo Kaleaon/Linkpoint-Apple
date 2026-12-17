@@ -45,6 +45,50 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
         XCTAssertEqual(SpendGuardrailMode.fromWireName("bogus"), .softWarning)
     }
 
+    func testConfigFromJsonRejectsBooleansAndSaturatesHugeValues() {
+        // JSON booleans bridge to NSNumber: true must not invent a
+        // 1 L$ cap or a 1 s duplicate window; absent keys keep the
+        // documented fallbacks (0 = disabled, 60 s window).
+        let booleans = LindenSpendGuardrailConfig.fromJson(
+            "{\"daily_cap_linden\":true,"
+                + "\"single_payment_threshold_linden\":false,"
+                + "\"duplicate_window_seconds\":true}"
+        )
+        XCTAssertEqual(booleans.dailyCapLinden, 0)
+        XCTAssertEqual(booleans.singlePaymentThresholdLinden, 0)
+        XCTAssertEqual(
+            booleans.duplicateWindowSeconds,
+            LindenSpendGuardrailConfig.defaultDuplicateWindowSeconds
+        )
+        // A huge persisted cap saturates and clamps to the maximum
+        // instead of truncating negative and disabling the guard.
+        let huge = LindenSpendGuardrailConfig.fromJson(
+            "{\"daily_cap_linden\":1e30,"
+                + "\"single_payment_threshold_linden\":1e30,"
+                + "\"duplicate_window_seconds\":1e30}"
+        )
+        XCTAssertEqual(
+            huge.dailyCapLinden, LindenSpendGuardrailConfig.maxLindenLimit
+        )
+        XCTAssertEqual(
+            huge.singlePaymentThresholdLinden,
+            LindenSpendGuardrailConfig.maxLindenLimit
+        )
+        XCTAssertEqual(
+            huge.duplicateWindowSeconds,
+            LindenSpendGuardrailConfig.maxDuplicateWindowSeconds
+        )
+        // Genuine 0/1 numbers and fractional truncation are unchanged.
+        let genuine = LindenSpendGuardrailConfig.fromJson(
+            "{\"daily_cap_linden\":1,"
+                + "\"single_payment_threshold_linden\":0,"
+                + "\"duplicate_window_seconds\":42.9}"
+        )
+        XCTAssertEqual(genuine.dailyCapLinden, 1)
+        XCTAssertEqual(genuine.singlePaymentThresholdLinden, 0)
+        XCTAssertEqual(genuine.duplicateWindowSeconds, 42)
+    }
+
     func testTodayOutflowExcludesFailedIncomingAndOtherDays() {
         let dayMs: Int64 = 86_400_000
         let notices = [

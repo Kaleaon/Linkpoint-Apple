@@ -61,6 +61,11 @@ public actor DestinationGuideService {
     public static let defaultCacheTTL: TimeInterval = 300
     public static let maxResponseBytes: Int = 2 * 1024 * 1024
 
+    /// Upper bound on parsed feed entries. The byte cap alone
+    /// still admits tens of thousands of minimal entries from a
+    /// hostile or broken feed; the guide UI never needs more.
+    public static let maxFeedItems: Int = 1000
+
     private struct CacheEntry {
         let result: DestinationGuideFetchResult
         let fetchedAt: Date
@@ -265,6 +270,7 @@ public actor DestinationGuideService {
         seenIDs: inout Set<String>
     ) {
         for dict in entries {
+            guard collected.count < maxFeedItems else { return }
             guard let item = decodeJSONEntry(dict, defaultCategory: defaultCategory) else {
                 continue
             }
@@ -324,17 +330,35 @@ public actor DestinationGuideService {
         return nil
     }
 
+    /// Same saturating semantics as the store's feed parser
+    /// (session 1462): negative or NaN counts are absent,
+    /// out-of-range counts saturate instead of truncating
+    /// through `NSNumber.intValue`.
+    private static func saturatingRoundedCount(_ value: Double) -> Int? {
+        guard value >= 0 else { return nil }
+        guard value.isFinite else { return Int.max }
+        return Int(exactly: value.rounded()) ?? Int.max
+    }
+
     private static func extractTrafficCount(in dict: [String: Any]) -> Int? {
         let keys = ["traffic_count", "trafficCount", "traffic", "avatars", "agent_count", "agentCount"]
         for key in keys {
-            if let intValue = dict[key] as? Int {
+            guard let raw = dict[key] else { continue }
+            // JSON booleans bridge to NSNumber/Int (true reads as
+            // a traffic count of 1); treat them as absent so a
+            // later valid key can still win. CF type identity
+            // distinguishes booleans from 0/1 numbers.
+            if let number = raw as? NSNumber,
+               CFGetTypeID(number) == CFBooleanGetTypeID() {
+                continue
+            }
+            if let intValue = raw as? Int {
                 return intValue >= 0 ? intValue : nil
             }
-            if let number = dict[key] as? NSNumber {
-                let intValue = number.intValue
-                return intValue >= 0 ? intValue : nil
+            if let number = raw as? NSNumber {
+                return saturatingRoundedCount(number.doubleValue)
             }
-            if let str = dict[key] as? String,
+            if let str = raw as? String,
                let parsed = Int(str.trimmingCharacters(in: .whitespacesAndNewlines)),
                parsed >= 0 {
                 return parsed
@@ -362,6 +386,7 @@ public actor DestinationGuideService {
         var items: [DestinationGuideItem] = []
         var seenSlurls: Set<String> = []
         for match in matches {
+            guard items.count < maxFeedItems else { break }
             guard match.numberOfRanges >= 3,
                   let hrefRange = Range(match.range(at: 1), in: html),
                   let labelRange = Range(match.range(at: 2), in: html) else {

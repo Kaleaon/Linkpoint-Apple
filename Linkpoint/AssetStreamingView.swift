@@ -268,7 +268,7 @@ struct AssetStreamingView: View {
         .linkpointFormSurface()
         .linkpointFont(.body)
         .linkpointSheetChrome(
-            title: "Asset Streaming",
+            title: L10n.Shell.Connected.assetStreaming,
             embeddedInNavigationStack: embeddedInNavigationStack
         )
     }

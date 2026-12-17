@@ -47,7 +47,7 @@ struct MessagesView: View {
         Group {
             messagesContent
                 .linkpointSheetChrome(
-                    title: AppLocalization.string(.chatMessagesTitle, locale: locale),
+                    verbatimTitle: AppLocalization.string(.chatMessagesTitle, locale: locale),
                     embeddedInNavigationStack: embeddedInNavigationStack,
                     showsDismissButton: false
                 )
@@ -508,10 +508,11 @@ private struct ImThreadDetailView: View {
                 Spacer()
 
                 Button(action: onDetach) {
-                    Label(
-                        AppLocalization.string(.chatMessagesDetach, locale: locale),
-                        systemImage: "rectangle.portrait.and.arrow.right"
-                    )
+                    Label {
+                        Text(AppLocalization.string(.chatMessagesDetach, locale: locale))
+                    } icon: {
+                        DirectionalIcon(.signOut)
+                    }
                     .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.bordered)
@@ -859,7 +860,7 @@ private struct NewConferenceSheet: View {
             }
         }
         .linkpointSheetChrome(
-            title: sheetTitle,
+            verbatimTitle: sheetTitle,
             showsDismissButton: false
         )
     }

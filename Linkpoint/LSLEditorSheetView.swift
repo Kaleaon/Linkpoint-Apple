@@ -190,7 +190,7 @@ struct LSLEditorSheetView: View {
             }
         }
         .linkpointSheetChrome(
-            title: target.scriptName,
+            verbatimTitle: target.scriptName,
             showsDismissButton: false
         )
         .accessibilityIdentifier("lsl_editor_sheet")

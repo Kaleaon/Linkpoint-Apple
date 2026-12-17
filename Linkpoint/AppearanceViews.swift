@@ -129,7 +129,7 @@ struct AppearanceView: View {
         }
         .background(theme.scheme.background.color)
         .linkpointSheetChrome(
-            title: theme.header(L10n.Shell.Appearance.themeStudioTitle.localized(in: locale)),
+            verbatimTitle: theme.header(L10n.Shell.Appearance.themeStudioTitle.localized(in: locale)),
             embeddedInNavigationStack: embeddedInNavigationStack,
             onDismiss: handleDismissRequest
         )

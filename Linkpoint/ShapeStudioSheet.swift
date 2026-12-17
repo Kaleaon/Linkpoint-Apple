@@ -13,6 +13,9 @@ import SwiftUI
 
 struct SsaAppearanceSyncBannerView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var indicatorSettled: Bool = false
+
     let state: SsaAppearanceSyncState
     let onRetry: () -> Void
     let onSaveAsNew: () -> Void
@@ -40,14 +43,36 @@ struct SsaAppearanceSyncBannerView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ssa_sync_status_banner")
         .linkpointPoliteStatus(statusMessage)
+        .task(id: state.isActive) {
+            indicatorSettled = false
+            guard state.isActive, !reduceMotion else { return }
+            try? await Task.sleep(
+                for: .seconds(
+                    BodyShapeEditorPolicy.boundedSyncIndicatorSeconds))
+            if !Task.isCancelled {
+                indicatorSettled = true
+            }
+        }
     }
 
     @ViewBuilder
     private var statusIcon: some View {
         switch state {
         case .uploading, .baking:
-            ProgressView()
-                .accessibilityHidden(true)
+            // Bounded beside the interactive slider list: spin
+            // for one short cycle, then settle static (at once
+            // under Reduce Motion); text carries the status.
+            if BodyShapeEditorPolicy.syncIndicatorPhase(
+                syncActive: state.isActive,
+                elapsedSeconds: indicatorSettled ? .infinity : 0,
+                reduceMotion: reduceMotion
+            ) == .settled {
+                Image(systemName: "hourglass")
+                    .accessibilityHidden(true)
+            } else {
+                ProgressView()
+                    .accessibilityHidden(true)
+            }
         case .succeeded:
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(theme.extra.ok.color)
@@ -305,10 +330,13 @@ struct ShapeStudioSheet: View {
         .sheet(isPresented: $showingSaveAsAlert) {
             saveShapeAsSheet
         }
-        .interactiveDismissDisabled(hasUnsavedChanges)
+        .interactiveDismissDisabled(
+                BodyShapeEditorPolicy.interactiveDismissDisabled(
+                    syncActive: syncState.isActive,
+                    hasUnsavedChanges: hasUnsavedChanges))
         .accessibilityIdentifier("shape_studio_sheet")
         .linkpointSheetChrome(
-            title: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),
+            verbatimTitle: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),
             showsDismissButton: false
         )
     }
@@ -548,15 +576,19 @@ struct ShapeStudioSheet: View {
     }
 
     private func requestClose() {
-        if BodyShapeEditorPolicy.shouldPromptOnTabSwitch(
-            currentTab: 1,
-            targetTab: 0,
-            bodyShapeTabIndex: 1,
+        // Live state at tap time (syncState/hasUnsavedChanges
+        // are computed from current store/@State), and no
+        // close at all while an upload/bake is in flight.
+        switch BodyShapeEditorPolicy.closeDecision(
+            syncActive: syncState.isActive,
             hasUnsavedChanges: hasUnsavedChanges
         ) {
+        case .blockedBySync:
+            break
+        case .promptDiscard:
             pendingLeaveAction = .switchTab(targetTab: 0)
             showingUnsavedPrompt = true
-        } else {
+        case .close:
             dismiss()
         }
     }

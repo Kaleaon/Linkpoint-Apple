@@ -97,7 +97,7 @@ struct GridSearchGroupModalView: View {
             }
         }
         .linkpointSheetChrome(
-            title: SearchActionsPolicy.groupTitle(profile),
+            verbatimTitle: SearchActionsPolicy.groupTitle(profile),
             showsDismissButton: false
         )
         .accessibilityIdentifier(SearchActionsPolicy.groupDialogTag)
