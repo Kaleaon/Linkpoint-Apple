@@ -131,4 +131,56 @@ final class CockpitDragDropHostTests: XCTestCase {
             .rejected
         )
     }
+
+    func testRlvaStoreMapsToDropRestrictions() throws {
+        let collarId = try XCTUnwrap(
+            UUID(uuidString: "12345678-1234-1234-1234-1234567890ab")
+        )
+        var store = RlvaRestrictionStore(enabled: true)
+        for behaviour in ["share", "rez", "edit", "addattach"] {
+            _ = store.handle(
+                object: collarId,
+                behaviour: behaviour,
+                option: "",
+                param: "n"
+            )
+        }
+        _ = store.handle(
+            object: collarId,
+            behaviour: "addoutfit",
+            option: "",
+            param: "n"
+        )
+        let blocked = CockpitDragDropPolicy.restrictions(
+            fromRlvaStore: store
+        )
+        XCTAssertTrue(blocked.shareBlocked)
+        XCTAssertTrue(blocked.rezBlocked)
+        XCTAssertTrue(blocked.editBlocked)
+        XCTAssertTrue(blocked.addAttachBlocked)
+        XCTAssertTrue(blocked.addOutfitBlocked)
+        let payload = CockpitDragDropPolicy.Payload(
+            itemId: "item-4",
+            assetKind: .object,
+            name: "Chair",
+            canTransfer: true,
+            isCopyable: true
+        )
+        XCTAssertEqual(
+            CockpitDragDropPolicy.chatDropAction(
+                payload: payload,
+                restrictions: blocked,
+                hasActiveThread: true
+            ),
+            .rejected
+        )
+        var disabled = store
+        disabled.enabled = false
+        XCTAssertEqual(
+            CockpitDragDropPolicy.restrictions(
+                fromRlvaStore: disabled
+            ),
+            CockpitDragDropPolicy.Restrictions()
+        )
+    }
 }

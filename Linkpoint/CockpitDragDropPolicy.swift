@@ -113,6 +113,22 @@ enum CockpitDragDropPolicy {
         var shareBlocked = false
     }
 
+    /// Live RLVa state as drop restrictions (session
+    /// 1439). A disabled store is allow-all: every store
+    /// query already guards on `enabled`, so hosts pass
+    /// the store unconditionally and never branch on it.
+    static func restrictions(
+        fromRlvaStore store: RlvaRestrictionStore
+    ) -> Restrictions {
+        Restrictions(
+            rezBlocked: store.isRestricted("rez"),
+            editBlocked: store.isRestricted("edit"),
+            addOutfitBlocked: !store.canAddOutfit(),
+            addAttachBlocked: store.isRestricted("addattach"),
+            shareBlocked: store.isRestricted("share")
+        )
+    }
+
     enum WorldDropAction: Equatable {
         case rez
         case applyTexture

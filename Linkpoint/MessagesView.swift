@@ -513,7 +513,9 @@ private struct ImThreadDetailView: View {
         else { return false }
         let action = CockpitDragDropPolicy.chatDropAction(
             payload: payload,
-            restrictions: CockpitDragDropPolicy.Restrictions(),
+            restrictions: CockpitDragDropPolicy.restrictions(
+                fromRlvaStore: commerceInventoryStore.rlvaRestrictions
+            ),
             hasActiveThread: true
         )
         guard action == .confirmShare else { return false }
@@ -541,6 +543,16 @@ private struct ImThreadDetailView: View {
             return
         }
         pendingShare = nil
+        // RLVa can restrict sharing between drop and
+        // confirm; the confirm re-checks live state and
+        // never sends under a restriction that arrived
+        // while the alert was up.
+        let liveRestrictions = CockpitDragDropPolicy
+            .restrictions(
+                fromRlvaStore: commerceInventoryStore
+                    .rlvaRestrictions
+            )
+        guard !liveRestrictions.shareBlocked else { return }
         isSharing = true
         Task {
             do {
