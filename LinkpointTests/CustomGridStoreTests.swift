@@ -580,5 +580,69 @@ final class CustomGridStoreTests: XCTestCase {
         let decoded = try JSONDecoder().decode([CustomGridRecord].self, from: legacyJson)
         XCTAssertEqual(decoded.count, 1)
         XCTAssertNil(decoded[0].buyCurrencyUrl)
+        XCTAssertNil(decoded[0].gridNick)
+        XCTAssertNil(decoded[0].welcomeUrl)
+        XCTAssertNil(decoded[0].registerUrl)
+        XCTAssertNil(decoded[0].passwordUrl)
+        XCTAssertNil(decoded[0].helpUrl)
+        XCTAssertNil(decoded[0].economyUrl)
+    }
+
+    // MARK: - OpenSim Gridinfo Metadata & In-Place Editing
+
+    func testInPlaceEditByKeyPreservesKeyTosAcceptanceAndMetadata() {
+        let defaults = makeTestDefaults()
+        let created = CustomGridStore.upsert(
+            label: "Original Grid",
+            loginUrl: "https://original.opensim.example:8002/",
+            allowInsecureHTTP: false,
+            gridNick: "origgrid",
+            welcomeUrl: "https://original.opensim.example/welcome",
+            registerUrl: "https://original.opensim.example/register",
+            passwordUrl: "https://original.opensim.example/password",
+            helpUrl: "https://original.opensim.example/help",
+            economyUrl: "https://original.opensim.example/economy",
+            in: defaults
+        )!
+        TosAcceptance.setAccepted(true, gridKey: created.key, defaults: defaults)
+
+        // Edit label and loginUrl in place by explicit key without re-specifying metadata.
+        let edited = CustomGridStore.upsert(
+            label: "Renamed Grid",
+            loginUrl: "https://renamed.opensim.example:9000/",
+            allowInsecureHTTP: true,
+            key: created.key,
+            in: defaults
+        )!
+        XCTAssertEqual(edited.key, created.key)
+        XCTAssertEqual(edited.label, "Renamed Grid")
+        XCTAssertEqual(edited.loginUrl, "https://renamed.opensim.example:9000/")
+        XCTAssertTrue(edited.allowInsecureHTTP)
+        XCTAssertEqual(edited.gridNick, "origgrid")
+        XCTAssertEqual(edited.welcomeUrl, "https://original.opensim.example/welcome")
+        XCTAssertEqual(edited.registerUrl, "https://original.opensim.example/register")
+        XCTAssertEqual(edited.passwordUrl, "https://original.opensim.example/password")
+        XCTAssertEqual(edited.helpUrl, "https://original.opensim.example/help")
+        XCTAssertEqual(edited.economyUrl, "https://original.opensim.example/economy")
+        XCTAssertEqual(CustomGridStore.load(from: defaults).count, 1)
+        XCTAssertTrue(TosAcceptance.isAccepted(gridKey: edited.key, defaults: defaults))
+
+        // Refresh metadata with preserveExistingMetadata: false replaces fields in place.
+        let refreshed = CustomGridStore.upsert(
+            label: "Refreshed Grid",
+            loginUrl: "https://renamed.opensim.example:9000/",
+            allowInsecureHTTP: true,
+            gridNick: "refreshed",
+            registerUrl: "https://renamed.opensim.example/signup",
+            preserveExistingMetadata: false,
+            key: created.key,
+            in: defaults
+        )!
+        XCTAssertEqual(refreshed.key, created.key)
+        XCTAssertEqual(refreshed.gridNick, "refreshed")
+        XCTAssertEqual(refreshed.registerUrl, "https://renamed.opensim.example/signup")
+        XCTAssertNil(refreshed.passwordUrl)
+        XCTAssertNil(refreshed.welcomeUrl)
+        XCTAssertTrue(TosAcceptance.isAccepted(gridKey: refreshed.key, defaults: defaults))
     }
 }

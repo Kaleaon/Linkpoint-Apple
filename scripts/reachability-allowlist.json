@@ -306,11 +306,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base/session wearable save dispatch, SwiftUI save sheet, sandbox cache and COF sync consume wearable UDP persistence policy (cycle 566)"
-    },
-    "Linkpoint/XmlSupportPolicy.swift": {
-      "owner_wave": "wave-3-networking",
-      "reason_category": "ffi_blocked",
-      "dependency": "linkpoint-base LLSD/XML serializer integration"
     }
   }
 }
