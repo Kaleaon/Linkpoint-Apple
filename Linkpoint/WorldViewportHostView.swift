@@ -350,7 +350,7 @@ final class WorldViewportHostController {
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = (selectedPick?.localId ?? 0) > 0
-        cockpit.poserAvailable = false
+        cockpit.poserAvailable = true
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
@@ -766,6 +766,12 @@ struct WorldViewportHostView: View {
         .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
             controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
         }
+        .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
+            controller.engine?.updateCinematicLook(nextLook)
+        }
+        .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
+            controller.engine?.updateStudioLight(nextLight)
+        }
         .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
             controller.engine?.forceSelfSkeletonReskin()
         }
@@ -937,6 +943,12 @@ struct WorldViewportHostView: View {
         )
         controller.engine?.updateSelfPoserOverrides(
             cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
+        )
+        controller.engine?.updateCinematicLook(
+            cameraDirectorStore.resolvedCinematicLook
+        )
+        controller.engine?.updateStudioLight(
+            cameraDirectorStore.studioLightState
         )
         controller.engine?.updateSelfShapePreview(
             visualParams: commerceInventoryStore.liveShapePreviewVisualParams

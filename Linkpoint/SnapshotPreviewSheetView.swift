@@ -248,6 +248,7 @@
         @Environment(\.locale) private var locale
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+        @Environment(CameraDirectorStore.self) private var cameraDirectorStore
         @Environment(\.scenePhase) private var scenePhase
         @Environment(\.dismiss) private var dismiss
         @Environment(\.linkpointTheme) private var theme
@@ -267,6 +268,7 @@
         @State private var quoteTask: Task<Void, Never>?
         @State private var shareFileURL: URL?
         @State private var showingShareSheet = false
+        @State private var quickLookExpanded = false
         @FocusState private var focusedField: FocusField?
 
         private enum FocusField: Hashable {
@@ -312,6 +314,7 @@
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     previewCard
+                    quickLookSection
                     resolutionSection
                     formatSection
                     metadataSection
@@ -611,6 +614,188 @@
                     .accessibilityIdentifier("snapshot_description_field")
                 }
             }
+        }
+
+        // MARK: - Quick Look (Depth of Field & Local Studio Light)
+
+        private var quickLookThermalResolution: CinematicLookThermalResolution {
+            cameraDirectorStore.resolvedCinematicLook.applyingThermalPolicy(
+                tier: ThermalHeadroomPolicy.tier(thermalState: ProcessInfo.processInfo.thermalState),
+                batterySaverEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+            )
+        }
+
+        private var quickLookSection: some View {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        quickLookExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "camera.aperture")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Shell.Docked.snapshotQuickLookTitle.key)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                            Text(L10n.Shell.Docked.snapshotQuickLookSubtitle.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: quickLookExpanded ? "chevron.up" : "chevron.down")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("snapshot_quick_look_toggle")
+
+                if quickLookExpanded {
+                    let lookState = cameraDirectorStore.cinematicLookState
+                    let thermal = quickLookThermalResolution
+                    let studioLight = cameraDirectorStore.studioLightState
+
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Docked.photoToolsDofTitle.localized(in: locale),
+                        isOn: Binding(
+                            get: { lookState.depthOfFieldEnabled },
+                            set: { next in
+                                var updated = cameraDirectorStore.cinematicLookState
+                                updated.depthOfFieldEnabled = next
+                                cameraDirectorStore.updateCinematicLook(updated)
+                            }
+                        ),
+                        accessibilityIdentifier: "snapshot_dof_toggle"
+                    )
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+
+                    if thermal.depthOfFieldThermalCapped {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .accessibilityHidden(true)
+                            Text(L10n.Shell.Docked.photoToolsDofThermalNotice.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityIdentifier("snapshot_dof_thermal_notice")
+                    }
+
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Docked.photoToolsDofFocusDistance.localized(in: locale),
+                        value: Binding(
+                            get: { cameraDirectorStore.cinematicLookState.focusDistanceMeters },
+                            set: { next in
+                                var updated = cameraDirectorStore.cinematicLookState
+                                updated.focusDistanceMeters = next
+                                cameraDirectorStore.updateCinematicLook(updated)
+                            }
+                        ),
+                        range: 0.5 ... 120.0,
+                        unit: .meters,
+                        enabled: lookState.depthOfFieldEnabled,
+                        accessibilityIdentifier: "snapshot_dof_focus_slider"
+                    )
+
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Docked.photoToolsDofAperture.localized(in: locale),
+                        value: Binding(
+                            get: { cameraDirectorStore.cinematicLookState.fStop },
+                            set: { next in
+                                var updated = cameraDirectorStore.cinematicLookState
+                                updated.fStop = next
+                                cameraDirectorStore.updateCinematicLook(updated)
+                            }
+                        ),
+                        range: 1.4 ... 16.0,
+                        enabled: lookState.depthOfFieldEnabled,
+                        accessibilityIdentifier: "snapshot_dof_fstop_slider",
+                        valueFormatter: { value in
+                            String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
+                        }
+                    )
+
+                    Divider()
+
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Docked.photoToolsStudioLightLocal.localized(in: locale),
+                        isOn: Binding(
+                            get: { studioLight.enabled },
+                            set: { next in
+                                var updated = cameraDirectorStore.studioLightState
+                                updated.enabled = next
+                                cameraDirectorStore.updateStudioLight(updated)
+                            }
+                        ),
+                        summary: L10n.Shell.Docked.photoToolsStudioLightSummary.localized(in: locale),
+                        accessibilityIdentifier: "snapshot_studio_light_toggle"
+                    )
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Docked.photoToolsStudioLightIntensity.localized(in: locale),
+                        value: Binding(
+                            get: { cameraDirectorStore.studioLightState.intensity },
+                            set: { next in
+                                var updated = cameraDirectorStore.studioLightState
+                                updated.intensity = next
+                                cameraDirectorStore.updateStudioLight(updated)
+                            }
+                        ),
+                        range: StudioLightState.minIntensity ... StudioLightState.maxIntensity,
+                        unit: .multiplier,
+                        enabled: studioLight.enabled,
+                        accessibilityIdentifier: "snapshot_studio_light_intensity_slider"
+                    )
+
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Docked.photoToolsStudioLightColorTemp.localized(in: locale),
+                        value: Binding(
+                            get: { cameraDirectorStore.studioLightState.colorTemperatureKelvin },
+                            set: { next in
+                                var updated = cameraDirectorStore.studioLightState
+                                updated.colorTemperatureKelvin = next
+                                cameraDirectorStore.updateStudioLight(updated)
+                            }
+                        ),
+                        range: StudioLightState.minTemperatureKelvin ... StudioLightState.maxTemperatureKelvin,
+                        enabled: studioLight.enabled,
+                        accessibilityIdentifier: "snapshot_studio_light_temperature_slider",
+                        valueFormatter: { value in
+                            "\(Int(value.rounded())) K"
+                        }
+                    )
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(StudioLightPlacementPreset.allCases) { preset in
+                                let isSelected = studioLight.placement == preset
+                                Button {
+                                    var updated = cameraDirectorStore.studioLightState
+                                    updated.placement = preset
+                                    cameraDirectorStore.updateStudioLight(updated)
+                                } label: {
+                                    Text(preset.label)
+                                        .linkpointFont(.subheadline)
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(isSelected ? .accentColor : .secondary)
+                                .disabled(!studioLight.enabled)
+                                .accessibilityIdentifier("snapshot_studio_light_preset_\(preset.rawValue)")
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+            .padding(12)
+            .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
 
         // MARK: - Capture Options
@@ -1106,11 +1291,14 @@
         var onTextInputFocusChanged: (Bool) -> Void = { _ in }
 
         @Environment(\.dismiss) private var dismiss
+        @Environment(\.locale) private var locale
+        @Environment(CameraDirectorStore.self) private var cameraDirectorStore
         @State private var resolution: SnapshotPreviewPolicy.Resolution = .screen
         @State private var framingMode: SnapshotPreviewPolicy.FramingMode = .crop
         @State private var localFormat: SnapshotPreviewPolicy.LocalFormat = .png
         @State private var statusMessage: String?
         @State private var isWorking = false
+        @State private var quickLookExpanded = false
 
         var body: some View {
             VStack(spacing: 16) {
@@ -1144,6 +1332,72 @@
                     isOn: $hideHudBeforeCapture,
                     accessibilityIdentifier: "snapshot_hide_hud_toggle"
                 )
+
+                DisclosureGroup(L10n.Shell.Docked.snapshotQuickLookTitle.key, isExpanded: $quickLookExpanded) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        let lookState = cameraDirectorStore.cinematicLookState
+                        let studioLight = cameraDirectorStore.studioLightState
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Docked.photoToolsDofTitle.localized(in: locale),
+                            isOn: Binding(
+                                get: { lookState.depthOfFieldEnabled },
+                                set: { next in
+                                    var updated = cameraDirectorStore.cinematicLookState
+                                    updated.depthOfFieldEnabled = next
+                                    cameraDirectorStore.updateCinematicLook(updated)
+                                }
+                            ),
+                            accessibilityIdentifier: "snapshot_dof_toggle"
+                        )
+                        AccessibleLabeledSlider(
+                            label: L10n.Shell.Docked.photoToolsDofFocusDistance.localized(in: locale),
+                            value: Binding(
+                                get: { cameraDirectorStore.cinematicLookState.focusDistanceMeters },
+                                set: { next in
+                                    var updated = cameraDirectorStore.cinematicLookState
+                                    updated.focusDistanceMeters = next
+                                    cameraDirectorStore.updateCinematicLook(updated)
+                                }
+                            ),
+                            range: 0.5 ... 120.0,
+                            unit: .meters,
+                            enabled: lookState.depthOfFieldEnabled,
+                            accessibilityIdentifier: "snapshot_dof_focus_slider"
+                        )
+                        AccessibleLabeledSlider(
+                            label: L10n.Shell.Docked.photoToolsDofAperture.localized(in: locale),
+                            value: Binding(
+                                get: { cameraDirectorStore.cinematicLookState.fStop },
+                                set: { next in
+                                    var updated = cameraDirectorStore.cinematicLookState
+                                    updated.fStop = next
+                                    cameraDirectorStore.updateCinematicLook(updated)
+                                }
+                            ),
+                            range: 1.4 ... 16.0,
+                            enabled: lookState.depthOfFieldEnabled,
+                            accessibilityIdentifier: "snapshot_dof_fstop_slider",
+                            valueFormatter: { value in
+                                String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
+                            }
+                        )
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Docked.photoToolsStudioLightLocal.localized(in: locale),
+                            isOn: Binding(
+                                get: { studioLight.enabled },
+                                set: { next in
+                                    var updated = cameraDirectorStore.studioLightState
+                                    updated.enabled = next
+                                    cameraDirectorStore.updateStudioLight(updated)
+                                }
+                            ),
+                            accessibilityIdentifier: "snapshot_studio_light_toggle"
+                        )
+                    }
+                    .padding(.top, 8)
+                }
+                .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                .accessibilityIdentifier("snapshot_quick_look_toggle")
 
                 HStack(spacing: 12) {
                     Picker(L10n.Shell.Ui.resolution.key, selection: $resolution) {

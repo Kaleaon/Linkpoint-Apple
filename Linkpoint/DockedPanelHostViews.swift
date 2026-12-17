@@ -1969,6 +1969,7 @@ struct DockedPhotoToolsPanelHost: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var showingCameraSheet = false
     @State private var showingDirectorSheet = false
@@ -2213,6 +2214,10 @@ struct DockedPhotoToolsPanelHost: View {
                 Text(L10n.Shell.Docked.captureLightingContext.key)
                     .accessibilityAddTraits(.isHeader)
             }
+
+            depthOfFieldSection
+            studioLightSection
+
             Section {
                 Button {
                     showingCameraSheet = true
@@ -2382,6 +2387,169 @@ struct DockedPhotoToolsPanelHost: View {
             title: L10n.Shell.Docked.photoToolsTitle,
             presentationContext: .dockedPanel
         )
+    }
+
+    private var photoToolsThermalResolution: CinematicLookThermalResolution {
+        cameraDirectorStore.resolvedCinematicLook.applyingThermalPolicy(
+            tier: ThermalHeadroomPolicy.tier(thermalState: ProcessInfo.processInfo.thermalState),
+            batterySaverEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+    }
+
+    private var depthOfFieldSection: some View {
+        let lookState = cameraDirectorStore.cinematicLookState
+        let thermal = photoToolsThermalResolution
+        return Section {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Docked.photoToolsDofTitle.localized(in: locale),
+                isOn: Binding(
+                    get: { lookState.depthOfFieldEnabled },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.depthOfFieldEnabled = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                accessibilityIdentifier: "photo_tools_dof_toggle"
+            )
+            .frame(minHeight: 44)
+
+            if thermal.depthOfFieldThermalCapped {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(L10n.Shell.Docked.photoToolsDofThermalNotice.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier("photo_tools_dof_thermal_notice")
+            }
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsDofFocusDistance.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.cinematicLookState.focusDistanceMeters },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.focusDistanceMeters = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                range: 0.5 ... 120.0,
+                unit: .meters,
+                enabled: lookState.depthOfFieldEnabled,
+                accessibilityIdentifier: "photo_tools_dof_focus_slider"
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsDofAperture.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.cinematicLookState.fStop },
+                    set: { next in
+                        var updated = cameraDirectorStore.cinematicLookState
+                        updated.fStop = next
+                        cameraDirectorStore.updateCinematicLook(updated)
+                    }
+                ),
+                range: 1.4 ... 16.0,
+                enabled: lookState.depthOfFieldEnabled,
+                accessibilityIdentifier: "photo_tools_dof_fstop_slider",
+                valueFormatter: { value in
+                    String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
+                }
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsDofTitle.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsDofFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var studioLightSection: some View {
+        let studioLight = cameraDirectorStore.studioLightState
+        return Section {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Docked.photoToolsStudioLightEnable.localized(in: locale),
+                isOn: Binding(
+                    get: { studioLight.enabled },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.enabled = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                summary: L10n.Shell.Docked.photoToolsStudioLightSummary.localized(in: locale),
+                accessibilityIdentifier: "photo_tools_studio_light_toggle"
+            )
+            .frame(minHeight: 44)
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsStudioLightIntensity.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.studioLightState.intensity },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.intensity = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                range: StudioLightState.minIntensity ... StudioLightState.maxIntensity,
+                unit: .multiplier,
+                enabled: studioLight.enabled,
+                accessibilityIdentifier: "photo_tools_studio_light_intensity_slider"
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Docked.photoToolsStudioLightColorTemp.localized(in: locale),
+                value: Binding(
+                    get: { cameraDirectorStore.studioLightState.colorTemperatureKelvin },
+                    set: { next in
+                        var updated = cameraDirectorStore.studioLightState
+                        updated.colorTemperatureKelvin = next
+                        cameraDirectorStore.updateStudioLight(updated)
+                    }
+                ),
+                range: StudioLightState.minTemperatureKelvin ... StudioLightState.maxTemperatureKelvin,
+                enabled: studioLight.enabled,
+                accessibilityIdentifier: "photo_tools_studio_light_temperature_slider",
+                valueFormatter: { value in
+                    "\(Int(value.rounded())) K"
+                }
+            )
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(StudioLightPlacementPreset.allCases) { preset in
+                        let isSelected = studioLight.placement == preset
+                        Button {
+                            var updated = cameraDirectorStore.studioLightState
+                            updated.placement = preset
+                            cameraDirectorStore.updateStudioLight(updated)
+                        } label: {
+                            Text(preset.label)
+                                .linkpointFont(.subheadline)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(isSelected ? .accentColor : .secondary)
+                        .disabled(!studioLight.enabled)
+                        .accessibilityIdentifier("photo_tools_studio_light_preset_\(preset.rawValue)")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsStudioLightSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsStudioLightFooter.key)
+                .linkpointFont(.footnote)
+        }
     }
 
     private func makeEepSessionState() -> EepEditorSessionState {
