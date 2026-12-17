@@ -124,11 +124,17 @@ private struct GroupConversationListView: View {
     @State private var feedbackBanner: (message: String, isError: Bool)?
 
     private var conversations: [GroupConversationRow] {
-        mergeGroupConversations(
+        let sessionNames = Dictionary(
+            uniqueKeysWithValues: socialChatStore.groupChatSessions.compactMap { row in
+                row.name.map { (row.id, $0) }
+            }
+        )
+        return mergeGroupConversations(
             memberships: socialChatStore.groupMemberships,
             activeSessionIds: socialChatStore.groupChatSessions.map(\.id),
             chatSessionIds: socialChatStore.groupChatEntries.map(\.groupId),
-            notices: socialChatStore.groupNotices
+            notices: socialChatStore.groupNotices,
+            sessionNames: sessionNames
         )
     }
 
@@ -393,11 +399,11 @@ private struct GroupChatInviteRowView: View {
     }
 }
 
-/// One open group session: header (back / name / status /
+/// One open group or ad-hoc conference session: header (back / name / status /
 /// Notices toggle / Leave), the notices panel, the transcript,
-/// and the composer. Opening the view starts the session lazily
+/// and the composer. Opening a group session starts it lazily
 /// (the trunk's LaunchedEffect(gid)); leaving closes the view.
-private struct GroupSessionView: View {
+struct GroupSessionView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -407,6 +413,8 @@ private struct GroupSessionView: View {
     /// Switch the open session to another group (G-698-1
     /// switcher strip); defaults to staying put.
     var onSwitchGroup: (UUID, String) -> Void = { _, _ in }
+    /// True when rendering an ad-hoc ChatterBox conference IM session.
+    var isConference: Bool = false
 
     @State private var showNotices = false
     @State private var showNoticeComposer = false
@@ -435,8 +443,24 @@ private struct GroupSessionView: View {
     }
 
     private var resolvedName: String {
-        socialChatStore.groupMemberships.first { $0.id == groupId }?.name
-            ?? (groupName.isEmpty ? "—" : groupName)
+        if let memberName = socialChatStore.groupMemberships.first(where: { $0.id == groupId })?.name {
+            return memberName
+        }
+        if let sessionName = socialChatStore.groupChatSessions.first(where: { $0.id == groupId })?.name,
+           !sessionName.isEmpty {
+            return sessionName
+        }
+        if !groupName.isEmpty {
+            return groupName
+        }
+        return isConference ? "Conference" : "—"
+    }
+
+    private var sessionStatusText: String {
+        if isConference {
+            return isActive ? "Conference session active" : "Starting conference session…"
+        }
+        return groupSessionStatus(isActive: isActive)
     }
 
     private var lines: [GroupChatEntry] {
@@ -478,7 +502,7 @@ private struct GroupSessionView: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                                 .linkpointHeading(.h1)
-                            if isActiveTag {
+                            if !isConference && isActiveTag {
                                 Text(L10n.Shell.Groups.activeBadge.key)
                                     .linkpointFont(.caption2)
                                     .fontWeight(.bold)
@@ -490,22 +514,24 @@ private struct GroupSessionView: View {
                                     .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
                             }
                         }
-                        Text(groupSessionStatus(isActive: isActive))
+                        Text(sessionStatusText)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
                 WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                    Button(action: { showNotices.toggle() }, label: {
-                        Label(L10n.Shell.Ui.notices.formatted(in: locale, ["v1": "\(sessionNotices.count)"]), systemImage: "megaphone")
-                            .labelStyle(.titleAndIcon)
-                    })
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("group_session_notices_toggle")
-                    if isMember {
+                    if !isConference {
+                        Button(action: { showNotices.toggle() }, label: {
+                            Label(L10n.Shell.Ui.notices.formatted(in: locale, ["v1": "\(sessionNotices.count)"]), systemImage: "megaphone")
+                                .labelStyle(.titleAndIcon)
+                        })
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("group_session_notices_toggle")
+                    }
+                    if !isConference && isMember {
                         Button {
                             socialChatStore.activateGroupTag(groupId: groupId, name: resolvedName) { ok, message in
                                 actionFeedback = (message, !ok)
@@ -560,12 +586,25 @@ private struct GroupSessionView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_session_snooze_button")
                     if isActive {
-                        Button(L10n.Shell.Groups.closeChat.key, role: .destructive) {
+                        Button(
+                            isConference ? L10n.Shell.Groups.leave.key : L10n.Shell.Groups.closeChat.key,
+                            role: .destructive
+                        ) {
+                            let title = isConference
+                                ? "Leave \(resolvedName)?"
+                                : "Close \(resolvedName) chat?"
+                            let message = isConference
+                                ? "Leaving exits this conference IM session and returns to Messages."
+                                : "Closing chat exits only this current chat session and keeps your membership in \(resolvedName)."
+                            let confirmLabel = isConference ? "Leave" : "Close Chat"
+                            let confirmA11y = isConference
+                                ? "Leave chat \(resolvedName)"
+                                : "Close group chat session for \(resolvedName)"
                             pendingDestructiveAction = PendingDestructiveAction(
-                                title: "Close \(resolvedName) chat?",
-                                message: "Closing chat exits only this current chat session and keeps your membership in \(resolvedName).",
-                                confirmLabel: "Close Chat",
-                                confirmAccessibilityLabel: "Close group chat session for \(resolvedName)",
+                                title: title,
+                                message: message,
+                                confirmLabel: confirmLabel,
+                                confirmAccessibilityLabel: confirmA11y,
                                 onConfirm: {
                                     socialChatStore.leaveGroupChat(groupId: groupId)
                                     onBack()
@@ -575,7 +614,11 @@ private struct GroupSessionView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .frame(minHeight: 48)
-                        .accessibilityLabel(L10n.Shell.Groups.closeChatA11y.formatted(in: locale, values: ["name": resolvedName]))
+                        .accessibilityLabel(
+                            isConference
+                                ? "Leave chat \(resolvedName)"
+                                : L10n.Shell.Groups.closeChatA11y.formatted(in: locale, values: ["name": resolvedName])
+                        )
                         .accessibilityIdentifier("group_session_close_chat_button")
                     }
                     if isMember {
@@ -639,7 +682,7 @@ private struct GroupSessionView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
 
-            if switcherGroups.count > 1 {
+            if !isConference && switcherGroups.count > 1 {
                 Divider()
 
                 BoundedFlowActionRow(
@@ -712,7 +755,9 @@ private struct GroupSessionView: View {
         .accessibilityIdentifier("group_session_view")
         .onAppear {
             socialChatStore.markGroupRead(groupId: groupId)
-            socialChatStore.openGroupChat(groupId: groupId)
+            if !isConference {
+                socialChatStore.openGroupChat(groupId: groupId)
+            }
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }

@@ -2665,6 +2665,15 @@ final class SessionBridge {
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return }
             session.openGroupChat(groupId: id)
         }
+        socialChatStore.onStartConferenceIm = { [weak self] participantIds, title in
+            guard let session = self?.session else { return nil }
+            let baseIds = participantIds.compactMap { Uuid.companion.parse(text: $0.uuidString) }
+            guard baseIds.count >= ConferenceImBounds.minParticipants,
+                  let conferenceId = session.startConferenceIm(participantIds: baseIds, title: title) else {
+                return nil
+            }
+            return UUID(uuidString: "\(conferenceId)")
+        }
         socialChatStore.onSendGroupChat = { [weak self] groupId, text in
             guard let session = self?.session, let id = Uuid.companion.parse(text: groupId.uuidString) else { return false }
             session.sendGroupChat(groupId: id, text: text)
@@ -2836,7 +2845,8 @@ final class SessionBridge {
                 luaPrefix: self.socialChatStore.macroPreferences.commandPrefix,
                 cmdLine: self.socialChatStore.cmdLinePreferences,
                 speechRange: speechRange,
-                channel: channel
+                channel: channel,
+                gestureTriggers: self.socialChatStore.gestureTriggers
             ) {
             case .empty:
                 completion(.empty)
@@ -2849,8 +2859,11 @@ final class SessionBridge {
                         completion(.macro)
                     }
                 }
-            case .cmdLineCandidate(_, let text, let chatType, let resolvedChannel),
-                 .chat(let text, let chatType, let resolvedChannel):
+            case .cmdLineCandidate(_, let text, let chatType, let resolvedChannel, let matchedGestureItemId),
+                 .chat(let text, let chatType, let resolvedChannel, let matchedGestureItemId):
+                if let matchedGestureItemId, !self.socialChatStore.textModePreferences.noAssetFetch {
+                    _ = self.commerceInventoryStore.playGesture(itemId: matchedGestureItemId.uuidString)
+                }
                 session.sendChatLine(
                     text: text,
                     chatType: Int32(chatType),
@@ -7085,9 +7098,12 @@ final class SessionBridge {
             session.inventory,
             as: linkpoint_base.InventoryState.self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore] inv in
+        ) { [weak commerceInventoryStore, weak socialChatStore, weak session] inv in
             if let inv {
                 commerceInventoryStore?.applyInventorySnapshot(InventorySnapshot(inv))
+                if socialChatStore?.textModePreferences.noAssetFetch == false {
+                    session?.refreshActiveGestureTriggers()
+                }
             }
         }
 
@@ -7118,9 +7134,30 @@ final class SessionBridge {
             )
         }
 
-        // Base ViewerSession exposes no activeGestureIds flow
-        // (GesturePlayer is private) — active-gesture state is
-        // owed a base surface (U-67); do not invent one here.
+        FlowBridge.collectStateFlow(
+            session.activeGestureIds,
+            as: Set<linkpoint_base.Uuid>.self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore] rawIds in
+            let ids = Set((rawIds ?? []).compactMap { UUID(uuidString: "\($0)") })
+            commerceInventoryStore?.applyActiveGestureIds(ids)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.activeGestureTriggers,
+            as: [linkpoint_base.ActiveGestureTrigger].self,
+            in: flowSubscriptions
+        ) { [weak socialChatStore] rawTriggers in
+            let mapped = (rawTriggers ?? []).compactMap { entry -> LocalChatGestureTrigger? in
+                guard let itemId = UUID(uuidString: "\(entry.itemId)") else { return nil }
+                return LocalChatGestureTrigger(
+                    itemId: itemId,
+                    trigger: entry.trigger,
+                    replaceWith: entry.replaceWith
+                )
+            }
+            socialChatStore?.applyGestureTriggers(mapped)
+        }
 
         FlowBridge.collectStateFlow(
             session.capabilities,

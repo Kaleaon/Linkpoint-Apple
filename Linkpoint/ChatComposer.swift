@@ -64,9 +64,20 @@ enum ChatComposerRoute: Equatable {
     /// A CmdLine candidate on channel 0 — the first word is a configured
     /// command word; the core decides consumption (the shell never consumes
     /// a line on its own word-table read).
-    case cmdLineCandidate(command: CmdLineCommandValue, text: String, chatType: Int, channel: Int)
+    case cmdLineCandidate(
+        command: CmdLineCommandValue,
+        text: String,
+        chatType: Int,
+        channel: Int,
+        matchedGestureItemId: UUID? = nil
+    )
     /// Ordinary or triggered chat — sent with resolved text, chatType, and channel.
-    case chat(text: String, chatType: Int, channel: Int)
+    case chat(
+        text: String,
+        chatType: Int,
+        channel: Int,
+        matchedGestureItemId: UUID? = nil
+    )
 }
 
 enum ChatComposer {
@@ -74,15 +85,16 @@ enum ChatComposer {
     /// 1. Trim
     /// 2. `/lua` prefix (always first, independent of channel/range)
     /// 3. Chat-type & channel triggers (`/me`, `/whisper`, `/say`, `/shout`, `/<channel>`)
-    /// 4. Gesture expansion (reserved)
-    /// 5. CmdLine word match (ONLY on channel 0 when no trigger matched)
-    /// 6. Ordinary chat with resolved text, `chatType`, and `channel`
+    /// 4. Gesture expansion (active gesture triggers expand before CmdLine)
+    /// 5. CmdLine word match (ONLY on channel 0 when no step-3 trigger matched)
+    /// 6. Ordinary chat with resolved text, `chatType`, `channel`, and optional gesture ID
     static func classify(
         line: String,
         luaPrefix: String,
         cmdLine: CmdLinePreferences,
         speechRange: LocalChatSpeechRange = .say,
-        channel: Int = 0
+        channel: Int = 0,
+        gestureTriggers: [LocalChatGestureTrigger] = []
     ) -> ChatComposerRoute {
         switch LocalChatPipeline.classify(
             line: line,
@@ -90,21 +102,28 @@ enum ChatComposer {
             speechRange: speechRange,
             channel: channel,
             cmdLineEnabled: cmdLine.enabled,
+            gestureTriggers: gestureTriggers,
             lookupCommand: { cmdLine.commandForWord($0) }
         ) {
         case .empty:
             return .empty
         case .macro:
             return .macro
-        case .cmdLineCandidate(let command, let text, let chatType, let resolvedChannel):
+        case .cmdLineCandidate(let command, let text, let chatType, let resolvedChannel, let matchedGestureItemId):
             return .cmdLineCandidate(
                 command: command,
                 text: text,
                 chatType: chatType,
-                channel: resolvedChannel
+                channel: resolvedChannel,
+                matchedGestureItemId: matchedGestureItemId
             )
-        case .chat(let text, let chatType, let resolvedChannel):
-            return .chat(text: text, chatType: chatType, channel: resolvedChannel)
+        case .chat(let text, let chatType, let resolvedChannel, let matchedGestureItemId):
+            return .chat(
+                text: text,
+                chatType: chatType,
+                channel: resolvedChannel,
+                matchedGestureItemId: matchedGestureItemId
+            )
         }
     }
 }

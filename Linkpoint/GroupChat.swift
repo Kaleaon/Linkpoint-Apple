@@ -103,6 +103,55 @@ enum GroupChatBounds {
     static let maxGroupChatPerSession = 500
 }
 
+/// Bounds and pure participant-validation helpers for ad-hoc ChatterBox
+/// conference IMs (Firestorm / Second Life cap: 2 to 20 invited residents).
+enum ConferenceImBounds {
+    static let minParticipants = 2
+    static let maxParticipants = 20
+}
+
+enum ConferenceImSelectionPolicy {
+    /// Deduplicates participant IDs in selection order, excludes `selfId`, and
+    /// clamps to `ConferenceImBounds.maxParticipants` (20).
+    static func normalizedParticipants(
+        _ participantIds: [UUID],
+        excluding selfId: UUID? = nil
+    ) -> [UUID] {
+        var seen: Set<UUID> = []
+        var result: [UUID] = []
+        for id in participantIds {
+            if let selfId, id == selfId { continue }
+            guard seen.insert(id).inserted else { continue }
+            result.append(id)
+            if result.count >= ConferenceImBounds.maxParticipants {
+                break
+            }
+        }
+        return result
+    }
+
+    static func canStart(
+        participantIds: [UUID],
+        excluding selfId: UUID? = nil
+    ) -> Bool {
+        let count = normalizedParticipants(participantIds, excluding: selfId).count
+        return count >= ConferenceImBounds.minParticipants
+            && count <= ConferenceImBounds.maxParticipants
+    }
+
+    static func defaultTitle(forNames names: [String]) -> String {
+        let cleaned = names
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !cleaned.isEmpty else { return "Conference" }
+        if cleaned.count <= 2 {
+            return cleaned.joined(separator: ", ")
+        }
+        let head = cleaned.prefix(2).joined(separator: ", ")
+        return "\(head) +\(cleaned.count - 2)"
+    }
+}
+
 // MARK: - Shell models (mirrors of the base rows)
 
 /// One line of a group chat session, built from a base `ChatEntry`
@@ -288,7 +337,8 @@ func mergeGroupConversations(
     memberships: [GroupMembership],
     activeSessionIds: [UUID],
     chatSessionIds: [UUID],
-    notices: [GroupNoticeRow]
+    notices: [GroupNoticeRow],
+    sessionNames: [UUID: String] = [:]
 ) -> [GroupConversationRow] {
     var rows: [GroupConversationRow] = []
     var seen: Set<UUID> = []
@@ -299,7 +349,10 @@ func mergeGroupConversations(
     for extraId in activeSessionIds + chatSessionIds + notices.map(\.groupId) {
         guard !seen.contains(extraId) else { continue }
         seen.insert(extraId)
-        let fallbackName = notices.first(where: { $0.groupId == extraId })?.groupName ?? "—"
+        let sessionName = sessionNames[extraId]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackName = (sessionName?.isEmpty == false ? sessionName : nil)
+            ?? notices.first(where: { $0.groupId == extraId })?.groupName
+            ?? "—"
         rows.append(GroupConversationRow(id: extraId, name: fallbackName, isMember: false))
     }
     return rows
