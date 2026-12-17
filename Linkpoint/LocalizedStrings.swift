@@ -2343,13 +2343,18 @@ extension LocalizedStrings.Shell {
         public static let auditTitle = L10nKey(rawValue: "shell.rlva.audit_title")
         public static let capabilityGates = L10nKey(rawValue: "shell.rlva.capability_gates")
         public static let closeAuditA11y = L10nKey(rawValue: "shell.rlva.close_audit_a11y")
+        public static let controls = L10nKey(rawValue: "shell.rlva.controls")
+        public static let disableAndClear = L10nKey(rawValue: "shell.rlva.disable_and_clear")
+        public static let emergencyClearAll = L10nKey(rawValue: "shell.rlva.emergency_clear_all")
+        public static let enableRlva = L10nKey(rawValue: "shell.rlva.enable_rlva")
+        public static let enableRlvaDescription = L10nKey(rawValue: "shell.rlva.enable_rlva_description")
         public static let issuingObjects = L10nKey(rawValue: "shell.rlva.issuing_objects")
         public static let noActiveRestrictions = L10nKey(rawValue: "shell.rlva.no_active_restrictions")
         public static let overview = L10nKey(rawValue: "shell.rlva.overview")
         public static let restricted = L10nKey(rawValue: "shell.rlva.restricted")
         public static let rlvaStatus = L10nKey(rawValue: "shell.rlva.rlva_status")
         public static let visionSphere = L10nKey(rawValue: "shell.rlva.vision_sphere")
-        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
+        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
     }
 
     public enum SavedAccounts {

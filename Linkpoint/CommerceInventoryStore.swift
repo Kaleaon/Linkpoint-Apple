@@ -534,6 +534,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateNotecard: ((UUID, String, String) async throws -> InventoryItemInfo?)?
     @ObservationIgnored var onSaveNotecardText: ((UUID, String, [UInt8]?) async throws -> UUID?)?
     @ObservationIgnored var onGiveInventoryItem: ((UUID, UUID) async throws -> Bool)?
+    @ObservationIgnored var onSendRlvaChatReply: ((Int, String) -> Void)?
     @ObservationIgnored var unpackTiming = UnpackTimingConfig()
     @ObservationIgnored private var activeUnpackTask: Task<Void, Never>?
 
@@ -575,6 +576,74 @@ final class CommerceInventoryStore {
     func updateRlvaRestrictions(_ mutate: (inout RlvaRestrictionStore) -> Void) {
         mutate(&rlvaRestrictions)
         rlvaOutfitGateBox.update(rlvaRestrictions)
+    }
+
+    /// Toggles opt-in RLVa enforcement. Disabling clears all active
+    /// restrictions and vision-sphere state immediately and syncs
+    /// `rlvaOutfitGateBox`.
+    func setRlvaEnabled(_ enabled: Bool) {
+        updateRlvaRestrictions { store in
+            store.enabled = enabled
+            if !enabled {
+                store.clearAll()
+            }
+        }
+    }
+
+    /// Emergency clear: drops all per-object restrictions and vision-sphere
+    /// state while syncing `rlvaOutfitGateBox`.
+    func clearAllRlvaRestrictions() {
+        updateRlvaRestrictions { store in
+            store.clearAll()
+        }
+    }
+
+    /// Intercepts an incoming owner-say line when RLVa is enabled, routes
+    /// comma-separated `@behaviour[:option]=param` directives through
+    /// `RlvaRestrictionStore.handle`, syncs `rlvaOutfitGateBox`, and
+    /// dispatches `#RLV` query replies and outfit attach/detach actions.
+    ///
+    /// Returns `true` when the line parsed as a valid RLVa command and
+    /// should be suppressed from the local chat log.
+    @discardableResult
+    func handleIncomingRlvaOwnerSay(objectId: UUID, text: String) -> Bool {
+        guard rlvaRestrictions.enabled else { return false }
+        let commands = RlvaCommandParser.parseOwnerSay(text)
+        guard !commands.isEmpty else { return false }
+
+        var effects: [RlvaSharedEffect] = []
+        updateRlvaRestrictions { store in
+            for command in commands {
+                effects += store.handle(
+                    object: objectId,
+                    behaviour: command.behaviour,
+                    option: command.option,
+                    param: command.param
+                )
+            }
+        }
+
+        let actions = RlvaSharedEffectPlanner.plan(
+            effects: effects,
+            store: rlvaRestrictions,
+            inventory: inventorySnapshot,
+            worn: wearablesController.wornSorted
+        )
+        for action in actions {
+            switch action {
+            case .sendChatReply(let channel, let reply):
+                onSendRlvaChatReply?(channel, reply)
+            case .wearInventoryItem(let itemId):
+                _ = onWearInventoryItem?(itemId)
+            case .attachInventoryItem(let itemId, let attachmentPoint):
+                _ = onAttachInventoryItemLive?(itemId, attachmentPoint)
+            case .takeOffWearable(let slotCode):
+                _ = onTakeOffWearable?(slotCode)
+            case .detachInventoryItem(let itemId):
+                _ = onDetachInventoryItem?(itemId)
+            }
+        }
+        return true
     }
 
     /// Streams `ViewerSession.wornWearables` emissions into `WearablesController`.
@@ -3339,6 +3408,7 @@ final class CommerceInventoryStore {
         currentInventoryFolderId = nil
         activeGestureIds = []
         rlvaRestrictions.clearAll()
+        rlvaRestrictions.enabled = false
         rlvaOutfitGateBox.update(rlvaRestrictions)
         wearablesController.resetForDisconnect()
         clearLiveShapePreview()
