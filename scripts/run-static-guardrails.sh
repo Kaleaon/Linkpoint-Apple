@@ -8,9 +8,10 @@
 #   3. Material bundle freshness (python3 scripts/check-material-freshness.py)
 #   4. Swift file reachability from LinkpointApp (python3 scripts/check-reachability.py)
 #   5. Policy file reachability (python3 scripts/check-policy-reachability.py)
-#   6. Xcode project manifest parity (python3 scripts/check-pbxproj-manifest.py)
-#   7. SwiftUI theme & typography guardrail (python3 scripts/check-theme-typography.py)
-#   8. Focus ring usage audit (sh scripts/check-focus-rings.sh)
+#   6. Swift source-scraping test ratchet (python3 tools/ci/check_source_scraping_tests.py)
+#   7. Xcode project manifest parity (python3 scripts/check-pbxproj-manifest.py)
+#   8. SwiftUI theme & typography guardrail (python3 scripts/check-theme-typography.py)
+#   9. Focus ring usage audit (sh scripts/check-focus-rings.sh)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -64,6 +65,9 @@ run_guardrail "Verify Swift file reachability from LinkpointApp" \
 run_guardrail "Verify policy file reachability" \
   python3 scripts/check-policy-reachability.py
 
+run_guardrail "Enforce Swift source-scraping test ratchet" \
+  python3 tools/ci/check_source_scraping_tests.py
+
 run_guardrail "Verify Xcode project manifest parity" \
   python3 scripts/check-pbxproj-manifest.py
 
@@ -73,4 +77,4 @@ run_guardrail "Verify SwiftUI theme and typography guardrail" \
 run_guardrail "Audit focus ring usage" \
   sh scripts/check-focus-rings.sh "$REPO_ROOT"
 
-echo "OK: all 8 static guardrails passed."
+echo "OK: all 9 static guardrails passed."

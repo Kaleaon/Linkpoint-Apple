@@ -36,6 +36,7 @@ on:
       - "linkpoint-base.rev"
       - "docs/linkpoint-base-*.patch"
       - "scripts/**"
+      - "tools/**"
       - "materials/**"
       - ".github/workflows/appetize.yml"
   pull_request:
@@ -93,7 +94,7 @@ jobs:
           if [ -n "${CHANGED_FILES}" ]; then
             while IFS= read -r file; do
               case "${file}" in
-                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|docs/linkpoint-base-*.patch|scripts/*|materials/*|.github/workflows/appetize.yml)
+                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|docs/linkpoint-base-*.patch|scripts/*|tools/*|materials/*|.github/workflows/appetize.yml)
                   should_build="true"
                   break
                   ;;

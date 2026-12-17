@@ -19,3 +19,10 @@ repos:
         language: system
         types: [swift]
         exclude: ^(\.build/|\.swiftpm/|DerivedData/|build-appetize/|build-test/|Linkpoint/Frameworks/|Linkpoint/Linkpoint\.xcodeproj/)
+
+      - id: check-source-scraping-tests
+        name: Source-scraping test ratchet
+        entry: python3 tools/ci/check_source_scraping_tests.py
+        language: system
+        pass_filenames: false
+        files: (\.swift$|^tools/ci/)
