@@ -232,6 +232,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var hasSkin: Bool
     var isFlying: Bool
     var velocity: SIMD3<Float>
+    var flexibleParams: FlexibleParams?
 
     var id: Int64 { localId }
 
@@ -258,7 +259,8 @@ struct WorldRenderPrim: Equatable, Identifiable {
         attachmentPoint: Int = 0,
         hasSkin: Bool = false,
         isFlying: Bool = false,
-        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0)
+        velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
+        flexibleParams: FlexibleParams? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -283,6 +285,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.hasSkin = hasSkin
         self.isFlying = isFlying
         self.velocity = velocity
+        self.flexibleParams = flexibleParams
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -505,6 +508,8 @@ protocol WorldRenderEngine: AnyObject {
     func start()
     /// Pause rendering and retire the window swapchain before iOS suspends.
     func pauseForBackground()
+    /// Force a local self-avatar skeleton reset and re-skin pass.
+    func forceSelfSkeletonReskin()
     /// Recreate the window swapchain and resume rendering on foreground return.
     func resumeFromBackground()
     /// Bounded final teardown (must complete within the 1.2 s flush budget).
@@ -512,6 +517,10 @@ protocol WorldRenderEngine: AnyObject {
 
     /// Single-finger drag in viewport points: pans HUD when shown, else orbits/pans camera.
     func handleWorldDrag(deltaX: Float, deltaY: Float)
+    /// Desktop pointer orbit drag (Option-drag or right-drag): orbits camera directly without turning avatar.
+    func handleDesktopOrbit(deltaX: Float, deltaY: Float)
+    /// Desktop pointer pan drag (middle-drag or Command-Option-drag): pans camera directly.
+    func handleDesktopPan(deltaX: Float, deltaY: Float)
     /// Two-finger pinch scale ratio: scales HUD when shown, else adjusts camera distance.
     func handlePinchScale(_ scaleFactor: Float)
     /// Zoom camera by metres (positive = zoom out, negative = zoom in).
@@ -1083,19 +1092,30 @@ enum WorldPrimGeometryBuilder {
     /// Build per-face submeshes for `prim`: prefers cached decoded mesh/sculpt
     /// geometry from `meshSupply` when `prim.sculptAssetId` is supplied, and
     /// falls back to parametric `PrimVolume.build(prim.primParams)`.
+    /// When `prim.flexibleParams` is present, bends each face's vertices and
+    /// recomputes area-weighted normals via `FlexibleParams.deformFace`.
     static func buildSubmeshes(
         for prim: WorldRenderPrim,
-        meshSupply: WaterPrimMeshSupply? = nil
+        meshSupply: WaterPrimMeshSupply? = nil,
+        timeSeconds: Float = 0
     ) -> [WorldBuiltSubmesh] {
+        func applyFlexIfNeeded(_ mesh: PrimMesh) -> PrimMesh {
+            guard let flex = prim.flexibleParams else { return mesh }
+            let deformedFaces = mesh.faces.map { face in
+                flex.deformFace(face, timeSeconds: timeSeconds)
+            }
+            return PrimMesh(faces: deformedFaces)
+        }
+
         if let assetId = prim.sculptAssetId,
            let cachedMesh = meshSupply?.peek(assetId: assetId) {
-            let built = submeshes(from: cachedMesh)
+            let built = submeshes(from: applyFlexIfNeeded(cachedMesh))
             if !built.isEmpty {
                 return built
             }
         }
         let parametric = PrimVolume.build(params: prim.primParams)
-        let built = submeshes(from: parametric)
+        let built = submeshes(from: applyFlexIfNeeded(parametric))
         if !built.isEmpty {
             return built
         }
@@ -2520,6 +2540,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         onSelfAvatarRigDidChange()
     }
 
+    func forceSelfSkeletonReskin() {
+        let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
+        _ = selfPoserOverrides.set([:], trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.resetSkeleton(for: selfAvatarLocalId)
+        selfAvatarRigRevision &+= 1
+        onSelfAvatarRigDidChange()
+    }
+
     func updateSelfShapePreview(visualParams: [UInt8]?) {
         let normalized = visualParams.map { WearableCodecPolicy.ensureStandardParamArray($0) }
         guard selfShapePreviewVisualParams != normalized else { return }
@@ -2589,6 +2617,30 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 avatarYaw = nextYaw
                 onCoupledAvatarYawChanged?(nextYaw)
             }
+        }
+    }
+
+    func handleDesktopOrbit(deltaX: Float, deltaY: Float) {
+        guard deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        if cameraState.mode == .follow {
+            cameraState.enterCameraOnlyOrbit()
+        }
+        cameraState.orbit(deltaYaw: -deltaX * 0.006, deltaPitch: -deltaY * 0.004)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
+    func handleDesktopPan(deltaX: Float, deltaY: Float) {
+        guard deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        let panScale = min(max(cameraState.distance * 0.0022, 0.006), 0.09)
+        let deltaRight = -deltaX * panScale
+        let deltaUp = deltaY * panScale
+        cameraState.pan(deltaRight: deltaRight, deltaUp: deltaUp)
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
         }
     }
 
