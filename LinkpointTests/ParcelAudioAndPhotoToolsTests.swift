@@ -224,7 +224,15 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertTrue(parcelInfo.contains("parcel_audio_play_pause_button"))
         XCTAssertTrue(parcelInfo.contains("parcel_audio_mute_button"))
         XCTAssertTrue(parcelInfo.contains("parcel_audio_status_label"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_stream_volume"))
+        XCTAssertFalse(parcelInfo.contains("parcel_audio_play_button"))
+        XCTAssertFalse(parcelInfo.contains("parcel_audio_stop_button"))
+        XCTAssertFalse(parcelInfo.contains("parcel_audio_stream_status"))
         XCTAssertFalse(parcelInfo.contains("parcelStreamCoordinatorControlsSection"))
+
+        let sessionBridge = try readRepoFile("Linkpoint/SessionBridge.swift")
+        XCTAssertFalse(sessionBridge.contains("ParcelAudioStreamCoordinator"))
+        XCTAssertFalse(sessionBridge.contains("parcelAudioCoordinator"))
 
         let dockedPanels = try readRepoFile("Linkpoint/DockedPanelHostViews.swift")
         XCTAssertTrue(dockedPanels.contains("photo_tools_open_eep_studio_button"))
@@ -264,7 +272,7 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         let pbxproj = try readRepoFile("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
         XCTAssertTrue(pbxproj.contains("ParcelAudioStreamPolicy.swift in Sources"))
         XCTAssertTrue(pbxproj.contains("ParcelAudioPlayerController.swift in Sources"))
-        XCTAssertFalse(pbxproj.contains("ParcelAudioStreamCoordinator.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("ParcelAudioStreamCoordinator.swift"))
         XCTAssertTrue(pbxproj.contains("ParcelAudioAndPhotoToolsTests.swift in Sources"))
     }
 }

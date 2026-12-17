@@ -22,22 +22,10 @@ final class ParcelAudioPlayerController {
     /// Validated stream `URL` currently loaded or ready to play.
     private(set) var validatedStreamUrl: URL?
     /// Current user-visible playback state.
-    private(set) var playbackState: ParcelAudioPlaybackState = .idle {
-        didSet {
-            if oldValue != playbackState {
-                publishStreamState()
-            }
-        }
-    }
+    private(set) var playbackState: ParcelAudioPlaybackState = .idle
     /// User preference for parcel stream playback (enabled by default; toggling
     /// pause/play updates this flag).
-    private(set) var isStreamEnabled = true {
-        didSet {
-            if oldValue != isStreamEnabled {
-                publishStreamState()
-            }
-        }
-    }
+    private(set) var isStreamEnabled = true
     /// Per-parcel mute toggle independent of master mute.
     private(set) var isParcelMuted = false
     /// Latest audio-focus media state from `AvAudioSessionCoordinator`.
@@ -51,10 +39,6 @@ final class ParcelAudioPlayerController {
     private(set) var isPausedByDataSaver = false
     /// Human-readable reason shown in UI while paused by Data Saver.
     private(set) var dataSaverPauseReason: String?
-
-    /// Dispatched on `@MainActor` whenever mapped stream playback state or
-    /// user enable state changes so `VoiceStore.applyParcelAudioState` stays in sync.
-    @ObservationIgnored var onStreamStateChanged: (@MainActor (ParcelAudioStreamPlaybackState, Bool) -> Void)?
 
     @ObservationIgnored private let audioSessionCoordinator: AvAudioSessionCoordinator
     @ObservationIgnored private var soundSettings: SoundAudioSettings = .default
@@ -104,7 +88,6 @@ final class ParcelAudioPlayerController {
         }
 
         handleParcelChanged(teleportStore.currentParcel)
-        publishStreamState()
     }
 
     /// Updates `AVPlayer.volume` immediately when `SoundAudioSettings` changes
@@ -168,8 +151,9 @@ final class ParcelAudioPlayerController {
 
     /// Handles `TeleportStore.currentParcel` updates across parcel crossings.
     func handleParcelChanged(_ parcel: ParcelSnapshot?) {
-        let rawUrl = parcel?.musicUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedRaw = (rawUrl?.isEmpty == false) ? rawUrl : nil
+        let normalizedRaw = ParcelAudioStreamURLValidator.hasNonEmptyRawURL(parcel?.musicUrl)
+            ? parcel?.musicUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
+            : nil
         currentParcelUrl = normalizedRaw
 
         let validation = ParcelStreamUrlValidation.validate(
@@ -447,34 +431,5 @@ final class ParcelAudioPlayerController {
         #if canImport(AVFoundation)
             player?.volume = computed
         #endif
-    }
-
-    /// Maps `ParcelAudioPlaybackState` onto `ParcelAudioStreamPlaybackState`
-    /// for `VoiceStore` and `SoundSettingsView` status indicators.
-    func mappedStreamPlaybackState() -> ParcelAudioStreamPlaybackState {
-        let urlString = validatedStreamUrl?.absoluteString ?? currentParcelUrl ?? ""
-        switch playbackState {
-        case .idle, .stopped:
-            return .stopped
-        case .loading:
-            return .buffering(url: urlString)
-        case .playing, .ducked:
-            return .playing(url: urlString)
-        case .pausedByFocus(let reason):
-            switch reason {
-            case .interruption, .interruptionNeedsRecovery, .routeDeviceLost, .backgrounded:
-                return .pausedForInterruption(url: urlString)
-            case .activationDenied, .none:
-                return .pausedForVoice(url: urlString)
-            }
-        case .blocked(let reason):
-            return .error(reason)
-        case .failed(let message):
-            return .error(message)
-        }
-    }
-
-    private func publishStreamState() {
-        onStreamStateChanged?(mappedStreamPlaybackState(), isStreamEnabled)
     }
 }
