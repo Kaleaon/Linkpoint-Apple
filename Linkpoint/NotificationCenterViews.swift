@@ -130,6 +130,27 @@ struct NotificationCenterDrawerView: View {
 
                 Divider()
 
+                if let error = socialChatStore.scriptPermissionErrorMessage, !error.isEmpty {
+                    let errorFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(errorFg)
+                            .accessibilityHidden(true)
+                        Text(error)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(errorFg)
+                        Spacer()
+                        Button(L10n.Common.dismiss.key) {
+                            socialChatStore.clearScriptPermissionError()
+                        }
+                        .linkpointFont(.footnote)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(theme.scheme.error.color.opacity(0.12))
+                    .accessibilityIdentifier("script_permission_error_banner")
+                }
+
                 if filteredItems.isEmpty {
                     VStack(spacing: 8) {
                         Spacer()
@@ -587,12 +608,28 @@ struct ScriptDebitCautionModalView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
+                if let error = socialChatStore.scriptPermissionErrorMessage, !error.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.octagon.fill")
+                            .foregroundStyle(cautionBoxFg)
+                            .accessibilityHidden(true)
+                        Text(error)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(cautionBoxFg)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("script_caution_error_banner")
+                }
+
                 Spacer()
 
                 VStack(spacing: 10) {
                     Button(role: .destructive) {
-                        socialChatStore.answerScriptPermission(prompt, grant: false)
-                        dismiss()
+                        if case .sent = socialChatStore.answerScriptPermission(prompt, grant: false) {
+                            dismiss()
+                        }
                     } label: {
                         Text(L10n.Shell.Notifications.denyPermission.key)
                             .fontWeight(.bold)
@@ -603,8 +640,9 @@ struct ScriptDebitCautionModalView: View {
                     .accessibilityIdentifier("script_caution_deny_button")
 
                     Button {
-                        socialChatStore.answerScriptPermission(prompt, grant: true)
-                        dismiss()
+                        if case .sent = socialChatStore.answerScriptPermission(prompt, grant: true) {
+                            dismiss()
+                        }
                     } label: {
                         Text(L10n.Shell.Notifications.grant.key)
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -620,5 +658,106 @@ struct ScriptDebitCautionModalView: View {
         }
         .presentationDetents([.medium])
         .accessibilityIdentifier("script_debit_caution_modal")
+    }
+}
+
+// MARK: - Standard (non-caution) script permission modal
+
+struct ScriptPermissionModalView: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.dismiss) private var dismiss
+
+    let prompt: ScriptPermissionPrompt
+
+    var body: some View {
+        let errorFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
+        return NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Image(systemName: "lock.shield")
+                        .linkpointFont(.title2)
+                        .foregroundStyle(theme.scheme.primary.color)
+                        .accessibilityHidden(true)
+                    Text("Script Permission Request")
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.Shell.Notifications.objectField.formatted(in: locale, values: [
+                        "name": prompt.objectName.isEmpty
+                            ? L10n.Shell.Notifications.scriptedObject.localized(in: locale)
+                            : prompt.objectName,
+                    ]))
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    Text(L10n.Shell.Notifications.ownerField.formatted(in: locale, values: [
+                        "name": prompt.objectOwner.isEmpty
+                            ? L10n.Shell.Notifications.unknownOwner.localized(in: locale)
+                            : prompt.objectOwner,
+                    ]))
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    Text(L10n.Shell.Notifications.requestedField.formatted(in: locale, values: [
+                        "permissions": prompt.permissionLabels.joined(separator: ", "),
+                    ]))
+                    .linkpointFont(.footnote)
+                    .fontWeight(.semibold)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
+
+                if let error = socialChatStore.scriptPermissionErrorMessage, !error.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.octagon.fill")
+                            .foregroundStyle(errorFg)
+                            .accessibilityHidden(true)
+                        Text(error)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(errorFg)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("script_permission_error_banner")
+                }
+
+                Spacer()
+
+                HStack(spacing: 12) {
+                    Button {
+                        if case .sent = socialChatStore.answerScriptPermission(prompt, grant: false) {
+                            dismiss()
+                        }
+                    } label: {
+                        Text(L10n.Shell.Notifications.deny.key)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("script_permission_deny_button")
+
+                    Button {
+                        if case .sent = socialChatStore.answerScriptPermission(prompt, grant: true) {
+                            dismiss()
+                        }
+                    } label: {
+                        Text(L10n.Shell.Notifications.grant.key)
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("script_permission_grant_button")
+                }
+            }
+            .padding(16)
+            .linkpointScreenSurface()
+            .navigationTitle("Script Permissions")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium])
+        .accessibilityIdentifier("script_permission_modal")
     }
 }
