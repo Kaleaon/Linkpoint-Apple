@@ -64,7 +64,10 @@ final class FilamentRenderPolicyTests: XCTestCase {
         XCTAssertEqual(FilamentRenderPolicy.cameraFarMeters, 1100, accuracy: 0.001)
     }
 
-    func testViewFogDisabledByDefaultForZUpWorldsAndAlwaysDisabledUnderwater() {
+    func testViewFogEnabledByDefaultZUpSafeAndAlwaysDisabledUnderwater() {
+        // Mirror cycle 715 (Android 743ed983): flat distance fog
+        // is on by default above water; the Z-up guards below are
+        // what make the Y-up Filament option safe to enable.
         let frame = sampleAuroraFrame(fogDensity: 0.04, underwater: false)
         let defaultPlan = FilamentRenderPolicy.resolveViewFog(
             auroraFrame: frame,
@@ -72,18 +75,27 @@ final class FilamentRenderPolicyTests: XCTestCase {
             cameraFar: 1100,
             filter: RenderDebugFilter()
         )
-        XCTAssertFalse(defaultPlan.enabled, "Y-up Filament View.FogOptions must be disabled by default")
+        XCTAssertTrue(defaultPlan.enabled, "Z-up-safe view fog must be enabled by default")
+        XCTAssertEqual(defaultPlan.height, 0, accuracy: 0.0001)
         XCTAssertEqual(defaultPlan.heightFalloff, 0, accuracy: 0.0001)
         XCTAssertFalse(defaultPlan.fogColorFromIbl, "IBL fog color injection must be off")
         XCTAssertTrue(defaultPlan.inScatteringSize < 0, "Radial in-scattering must be disabled")
 
-        let underwaterOptIn = FilamentRenderPolicy.resolveViewFog(
+        let optedOut = FilamentRenderPolicy.resolveViewFog(
+            auroraFrame: frame,
+            drawDistanceMeters: 128,
+            cameraFar: 1100,
+            filter: RenderDebugFilter(showFilamentViewFog: false)
+        )
+        XCTAssertFalse(optedOut.enabled, "Diagnostics opt-out must disable view fog")
+
+        let underwater = FilamentRenderPolicy.resolveViewFog(
             auroraFrame: sampleAuroraFrame(fogDensity: 0.08, underwater: true),
             drawDistanceMeters: 128,
             cameraFar: 1100,
-            filter: RenderDebugFilter(showFilamentViewFog: true)
+            filter: RenderDebugFilter()
         )
-        XCTAssertFalse(underwaterOptIn.enabled, "Filament View.FogOptions must stay disabled underwater")
+        XCTAssertFalse(underwater.enabled, "Filament View.FogOptions must stay disabled underwater")
     }
 
     func testDiagnosticViewFogOptInEnforcesZUpSafeFlatDistanceFog() {
@@ -217,7 +229,7 @@ final class FilamentRenderPolicyTests: XCTestCase {
         XCTAssertTrue(RenderDebugFilter(showSkyAurora: false).hasActiveOverrides)
         XCTAssertTrue(RenderDebugFilter(showGodRays: false).hasActiveOverrides)
         XCTAssertTrue(RenderDebugFilter(showFilamentBloom: false).hasActiveOverrides)
-        XCTAssertTrue(RenderDebugFilter(showFilamentViewFog: true).hasActiveOverrides)
+        XCTAssertTrue(RenderDebugFilter(showFilamentViewFog: false).hasActiveOverrides)
         XCTAssertTrue(RenderDebugFilter(enableDynamicResolution: false).hasActiveOverrides)
         XCTAssertTrue(RenderDebugFilter(isolatedLocalId: 42).hasActiveOverrides)
     }

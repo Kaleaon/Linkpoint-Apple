@@ -22,6 +22,21 @@ final class InWorldSoundEngineTests: XCTestCase {
         )
     }
 
+    func testNormalizeExtremeSourceRatesSaturateInsteadOfTrapping() {
+        // Session 1457: Int(Double) trapped before the 35 s
+        // cap on an extreme source rate; counts saturate.
+        let tinyRate = InWorldSoundDecoder.normalizeToTargetMono(
+            interleaved: [0.25, -0.25], sourceSampleRate: 1e-9, channels: 1)
+        XCTAssertEqual(tinyRate?.samples.count, InWorldSoundDecodedPCM.maxFrames)
+        XCTAssertEqual(tinyRate?.samples.first, 0.25)
+        let hugeRate = InWorldSoundDecoder.normalizeToTargetMono(
+            interleaved: [0.25, -0.25], sourceSampleRate: 1e300, channels: 1)
+        XCTAssertEqual(hugeRate?.samples, [0.25])
+        let halved = InWorldSoundDecoder.normalizeToTargetMono(
+            interleaved: [0.25, -0.25], sourceSampleRate: 22_050, channels: 1)
+        XCTAssertEqual(halved?.samples.count, 4)
+    }
+
     // MARK: - PCM Cache Bounds (48 entries, 24 MB cap, 35 s duration cap)
 
     func testPcmDurationCapClampsAt35Seconds() {
@@ -264,7 +279,7 @@ final class InWorldSoundEngineTests: XCTestCase {
 
     // MARK: - Manifest & Architecture Guardrails
 
-    func testInWorldSoundCoordinatorRegisteredAndVoiceNotRerouted() throws {
+    func testInWorldAudioEngineRegisteredAndVoiceNotRerouted() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -273,7 +288,8 @@ final class InWorldSoundEngineTests: XCTestCase {
             contentsOf: root.appendingPathComponent("Package.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(packageManifest.contains("\"InWorldSoundCoordinator.swift\""))
+        XCTAssertTrue(packageManifest.contains("\"InWorldAudioEngine.swift\""))
+        XCTAssertFalse(packageManifest.contains("\"InWorldSoundCoordinator.swift\""))
         XCTAssertFalse(packageManifest.contains("\"InWorldSoundEngine.swift\""))
 
         let pbxproj = try String(
@@ -281,19 +297,20 @@ final class InWorldSoundEngineTests: XCTestCase {
             encoding: .utf8
         )
         XCTAssertTrue(pbxproj.contains("InWorldSoundEngine.swift in Sources"))
-        XCTAssertTrue(pbxproj.contains("InWorldSoundCoordinator.swift in Sources"))
+        XCTAssertTrue(pbxproj.contains("InWorldAudioEngine.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("InWorldSoundCoordinator.swift in Sources"))
         XCTAssertTrue(pbxproj.contains("InWorldSoundEngineTests.swift in Sources"))
 
-        let coordinator = try String(
-            contentsOf: root.appendingPathComponent("Linkpoint/InWorldSoundCoordinator.swift"),
+        let engine = try String(
+            contentsOf: root.appendingPathComponent("Linkpoint/InWorldAudioEngine.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(coordinator.contains("AVAudioEngine"))
-        XCTAssertTrue(coordinator.contains("AVAudioEnvironmentNode"))
-        XCTAssertTrue(coordinator.contains("CMHeadphoneMotionManager"))
-        XCTAssertTrue(coordinator.contains(".HRTFHQ"))
-        XCTAssertFalse(coordinator.contains("RTCAudioSession"))
-        XCTAssertFalse(coordinator.contains("IosWebRtcVoiceEngine"))
+        XCTAssertTrue(engine.contains("AVAudioEngine"))
+        XCTAssertTrue(engine.contains("AVAudioEnvironmentNode"))
+        XCTAssertTrue(engine.contains("CMHeadphoneMotionManager"))
+        XCTAssertTrue(engine.contains(".HRTFHQ"))
+        XCTAssertFalse(engine.contains("RTCAudioSession"))
+        XCTAssertFalse(engine.contains("IosWebRtcVoiceEngine"))
 
         let soundSettings = try String(
             contentsOf: root.appendingPathComponent("Linkpoint/SoundSettingsView.swift"),

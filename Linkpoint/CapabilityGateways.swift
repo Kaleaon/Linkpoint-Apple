@@ -13,9 +13,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// Honest availability status reported by a protocol-typed capability
 /// gateway.
@@ -563,6 +560,103 @@ struct PendingBaseTaskInventoryGateway: TaskInventoryGateway {
         return .pendingBase(
             "Removing \(item.name) from object contents is not available in this build yet."
         )
+    }
+}
+
+/// Live task-inventory gateway backed by `linkpoint_base` session verbs when
+/// the linked binary exposes them, falling back cleanly per capability when
+/// individual verbs are absent.
+struct LiveTaskInventoryGateway: TaskInventoryGateway {
+    private let hasSessionProvider: () -> Bool
+    private let supportsReadProvider: () -> Bool
+    private let supportsCopyProvider: () -> Bool
+    private let supportsRemoveProvider: () -> Bool
+    private let cachedContentsProvider: (Int64) -> [ShoppingTaskItem]?
+    private let requestContentsHandler: (Int64) -> Bool
+    private let copyToInventoryHandler: (Int64) -> TaskInventoryActionResult
+    private let copyAndWearHandler: (Int64) -> TaskInventoryActionResult
+    private let copyItemHandler: (Int64, ShoppingTaskItem) -> TaskInventoryActionResult
+    private let removeItemHandler: (Int64, ShoppingTaskItem) -> TaskInventoryActionResult
+
+    init(
+        hasSessionProvider: @escaping () -> Bool,
+        supportsReadProvider: @escaping () -> Bool = { true },
+        supportsCopyProvider: @escaping () -> Bool = { true },
+        supportsRemoveProvider: @escaping () -> Bool = { true },
+        cachedContentsProvider: @escaping (Int64) -> [ShoppingTaskItem]?,
+        requestContentsHandler: @escaping (Int64) -> Bool,
+        copyToInventoryHandler: @escaping (Int64) -> TaskInventoryActionResult,
+        copyAndWearHandler: @escaping (Int64) -> TaskInventoryActionResult,
+        copyItemHandler: @escaping (Int64, ShoppingTaskItem) -> TaskInventoryActionResult,
+        removeItemHandler: @escaping (Int64, ShoppingTaskItem) -> TaskInventoryActionResult
+    ) {
+        self.hasSessionProvider = hasSessionProvider
+        self.supportsReadProvider = supportsReadProvider
+        self.supportsCopyProvider = supportsCopyProvider
+        self.supportsRemoveProvider = supportsRemoveProvider
+        self.cachedContentsProvider = cachedContentsProvider
+        self.requestContentsHandler = requestContentsHandler
+        self.copyToInventoryHandler = copyToInventoryHandler
+        self.copyAndWearHandler = copyAndWearHandler
+        self.copyItemHandler = copyItemHandler
+        self.removeItemHandler = removeItemHandler
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider() else { return .unavailable }
+        return supportsReadProvider() ? .available : .pendingBase
+    }
+
+    func cachedContents(localId: Int64, hasSession: Bool) -> [ShoppingTaskItem]? {
+        guard hasSession, hasSessionProvider() else { return nil }
+        guard supportsReadProvider() else { return [] }
+        return cachedContentsProvider(localId)
+    }
+
+    func requestContents(localId: Int64, hasSession: Bool) -> CapabilityAvailability {
+        guard hasSession, hasSessionProvider() else { return .unavailable }
+        guard supportsReadProvider() else { return .pendingBase }
+        return requestContentsHandler(localId) ? .available : .unavailable
+    }
+
+    func copyToInventory(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsCopyProvider() else {
+            return .pendingBase(
+                "Copying object contents to Inventory is not available in this build yet."
+            )
+        }
+        return copyToInventoryHandler(localId)
+    }
+
+    func copyAndWear(localId: Int64, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsCopyProvider() else {
+            return .pendingBase(
+                "Copy & Wear is not available in this build yet."
+            )
+        }
+        return copyAndWearHandler(localId)
+    }
+
+    func copyItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsCopyProvider() else {
+            return .pendingBase(
+                "Copying \(item.name) to Inventory is not available in this build yet."
+            )
+        }
+        return copyItemHandler(localId, item)
+    }
+
+    func removeItem(localId: Int64, item: ShoppingTaskItem, hasSession: Bool) -> TaskInventoryActionResult {
+        guard hasSession, hasSessionProvider() else { return .noSession }
+        guard supportsRemoveProvider() else {
+            return .pendingBase(
+                "Removing \(item.name) from object contents is not available in this build yet."
+            )
+        }
+        return removeItemHandler(localId, item)
     }
 }
 
@@ -1201,7 +1295,7 @@ extension ResidentProfileGateway {
 
 /// Pure-Swift LLSD XML parser for the Second Life `AgentProfile` capability.
 enum AgentProfileLlsdCodec {
-    static let acceptHeader = "application/llsd+xml"
+    static let acceptHeader = LlsdXmlCodec.llsdXmlContentType
 
     static func buildProfileURL(capabilityUrl: String, avatarId: UUID) -> URL? {
         let trimmed = capabilityUrl.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1211,33 +1305,38 @@ enum AgentProfileLlsdCodec {
     }
 
     static func parse(data: Data, expectedId: UUID) -> ResidentProfilePayload? {
-        let delegate = AgentProfileLlsdParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        guard let rawId = delegate.topLevel["id"],
+        guard let parsed = LlsdXmlCodec.parseTopLevelMapWithArrayOfMaps(
+            data,
+            arrayKey: "groups"
+        ) else {
+            return nil
+        }
+        guard let rawId = parsed.entries["id"],
               let parsedId = UUID(uuidString: rawId),
               parsedId == expectedId else {
             return nil
         }
 
-        let bio = delegate.topLevel["sl_about_text"].flatMap { value in
+        let bio = parsed.entries["sl_about_text"].flatMap { value in
             value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
         }
-        let firstLifeBio = delegate.topLevel["fl_about_text"].flatMap { value in
+        let firstLifeBio = parsed.entries["fl_about_text"].flatMap { value in
             value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
         }
-        let bornOn: String? = delegate.topLevel["member_since"].flatMap { raw in
+        let bornOn: String? = parsed.entries["member_since"].flatMap { raw in
             let datePart = raw.components(separatedBy: "T").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return datePart.isEmpty ? nil : datePart
         }
-        let isOnline: Bool? = delegate.topLevel["online"].flatMap { raw in
+        let isOnline: Bool? = parsed.entries["online"].flatMap { raw in
             switch raw.lowercased() {
             case "true", "1": return true
             case "false", "0": return false
             default: return nil
             }
+        }
+        let groupNames = parsed.arrayMaps.compactMap { entry -> String? in
+            guard let name = entry["name"], !name.isEmpty else { return nil }
+            return name
         }
         return ResidentProfilePayload(
             id: parsedId,
@@ -1245,126 +1344,8 @@ enum AgentProfileLlsdCodec {
             firstLifeBio: firstLifeBio,
             bornOn: bornOn,
             isOnline: isOnline,
-            groups: delegate.groupNames
+            groups: groupNames
         )
-    }
-}
-
-private final class AgentProfileLlsdParserDelegate: NSObject, XMLParserDelegate {
-    private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date",
-    ]
-
-    var foundRootMap = false
-    var topLevel: [String: String] = [:]
-    var groupNames: [String] = []
-
-    private var mapDepth = 0
-    private var inGroupsArray = false
-    private var currentTopKey: String?
-    private var currentGroupKey: String?
-    private var capturingKey = false
-    private var capturingValue = false
-    private var buffer = ""
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            }
-            return
-        }
-        if tag == "array", mapDepth == 1, currentTopKey == "groups" {
-            inGroupsArray = true
-            currentTopKey = nil
-            return
-        }
-        if mapDepth == 1 {
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), currentTopKey != nil {
-                capturingValue = true
-                buffer = ""
-            } else if tag == "undef", let key = currentTopKey {
-                topLevel[key] = ""
-                currentTopKey = nil
-            }
-        } else if mapDepth == 2, inGroupsArray {
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), currentGroupKey != nil {
-                capturingValue = true
-                buffer = ""
-            } else if tag == "undef" {
-                currentGroupKey = nil
-            }
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingValue {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            if mapDepth == 2, inGroupsArray {
-                currentGroupKey = nil
-            }
-            mapDepth = max(0, mapDepth - 1)
-            return
-        }
-        if tag == "array", inGroupsArray, mapDepth == 1 {
-            inGroupsArray = false
-            return
-        }
-        if mapDepth == 1 {
-            if tag == "key", capturingKey {
-                currentTopKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), capturingValue {
-                if let key = currentTopKey {
-                    topLevel[key] = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                capturingValue = false
-                currentTopKey = nil
-                buffer = ""
-            }
-        } else if mapDepth == 2, inGroupsArray {
-            if tag == "key", capturingKey {
-                currentGroupKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), capturingValue {
-                if currentGroupKey == "name" {
-                    let name = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !name.isEmpty {
-                        groupNames.append(name)
-                    }
-                }
-                capturingValue = false
-                currentGroupKey = nil
-                buffer = ""
-            }
-        }
     }
 }
 
@@ -1604,6 +1585,90 @@ struct ParcelReturnObjectsRequest: Equatable, Sendable {
     }
 }
 
+/// Estate covenant payload returned by `ParcelAdminGateway.requestEstateCovenant`.
+struct ParcelCovenantReply: Equatable, Sendable {
+    let covenantId: UUID?
+    let covenantText: String
+    let estateName: String
+    let estateOwnerName: String?
+    let updatedTimestamp: Int64?
+
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
+
+    init(
+        covenantId: UUID? = nil,
+        covenantText: String = "",
+        estateName: String = "",
+        estateOwnerName: String? = nil,
+        updatedTimestamp: Int64? = nil
+    ) {
+        self.covenantId = covenantId
+        self.covenantText = covenantText
+        self.estateName = estateName
+        self.estateOwnerName = estateOwnerName
+        self.updatedTimestamp = updatedTimestamp
+    }
+
+    var requiresAcceptance: Bool {
+        covenantId.map { $0.uuidString != Self.zeroUUIDString } ?? false
+    }
+}
+
+/// Outcome returned by `ParcelAdminGateway.requestEstateCovenant`.
+enum ParcelCovenantGatewayOutcome: Equatable, Sendable {
+    case loaded(ParcelCovenantReply)
+    case unsupported(String)
+    case failed(String)
+}
+
+/// Request payload for buying a parcel personally or for an active group.
+struct ParcelBuyRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let forGroup: Bool
+    let groupId: UUID?
+    let removeContribution: Bool
+    let parcelArea: Int
+    let parcelPrice: Int
+
+    init(
+        parcelLocalId: Int,
+        forGroup: Bool = false,
+        groupId: UUID? = nil,
+        removeContribution: Bool = false,
+        parcelArea: Int = 0,
+        parcelPrice: Int = 0
+    ) {
+        self.parcelLocalId = parcelLocalId
+        self.forGroup = forGroup
+        self.groupId = groupId
+        self.removeContribution = removeContribution
+        self.parcelArea = parcelArea
+        self.parcelPrice = parcelPrice
+    }
+}
+
+/// Request payload for deeding an owned parcel to a group.
+struct ParcelDeedRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let groupId: UUID
+    let contributeWithDeed: Bool
+
+    init(
+        parcelLocalId: Int,
+        groupId: UUID,
+        contributeWithDeed: Bool = false
+    ) {
+        self.parcelLocalId = parcelLocalId
+        self.groupId = groupId
+        self.contributeWithDeed = contributeWithDeed
+    }
+}
+
+/// Request payload for abandoning an owned parcel.
+struct ParcelAbandonRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+}
+
 /// Outcome returned by `ParcelAdminGateway` mutations.
 enum ParcelAdminGatewayOutcome: Equatable, Sendable {
     case sent
@@ -1612,8 +1677,9 @@ enum ParcelAdminGatewayOutcome: Equatable, Sendable {
     case failed(String)
 }
 
-/// Protocol-typed gateway for live parcel administration mutations
-/// (`updateParcelProperties`, `updateParcelAccessList`, `returnParcelObjects`).
+/// Protocol-typed gateway for live parcel administration and land-transfer mutations
+/// (`updateParcelProperties`, `updateParcelAccessList`, `returnParcelObjects`,
+/// `requestEstateCovenant`, `buyParcel`, `deedParcel`, `abandonParcel`).
 protocol ParcelAdminGateway {
     var capabilityStatus: CapabilityAvailability { get }
 
@@ -1640,6 +1706,29 @@ protocol ParcelAdminGateway {
         isBanList: Bool,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
+
+    func requestEstateCovenant(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelCovenantGatewayOutcome
+
+    func buyParcel(
+        _ request: ParcelBuyRequest,
+        groups: [ParcelAdminGroup],
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func deedParcel(
+        _ request: ParcelDeedRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func abandonParcel(
+        _ request: ParcelAbandonRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
 }
 
 extension ParcelAdminGateway {
@@ -1653,6 +1742,62 @@ extension ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel access-list requests are pending linkpoint-base support.")
+    }
+
+    func requestEstateCovenant(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelCovenantGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Estate covenant requests are pending linkpoint-base support.")
+    }
+
+    func buyParcel(
+        _ request: ParcelBuyRequest,
+        groups: [ParcelAdminGroup],
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        if request.forGroup,
+           !ParcelAdminGatingPolicy.canBuyForGroup(groupId: request.groupId, groups: groups) {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel purchase verbs are pending linkpoint-base support.")
+    }
+
+    func deedParcel(
+        _ request: ParcelDeedRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.deedToGroup) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel deeding verbs are pending linkpoint-base support.")
+    }
+
+    func abandonParcel(
+        _ request: ParcelAbandonRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.abandonLand) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
     }
 }
 
@@ -1702,5 +1847,61 @@ struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel object returns are pending linkpoint-base support.")
+    }
+
+    func requestEstateCovenant(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelCovenantGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Estate covenant requests are pending linkpoint-base support.")
+    }
+
+    func buyParcel(
+        _ request: ParcelBuyRequest,
+        groups: [ParcelAdminGroup],
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        if request.forGroup,
+           !ParcelAdminGatingPolicy.canBuyForGroup(groupId: request.groupId, groups: groups) {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel purchase verbs are pending linkpoint-base support.")
+    }
+
+    func deedParcel(
+        _ request: ParcelDeedRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.deedToGroup) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel deeding verbs are pending linkpoint-base support.")
+    }
+
+    func abandonParcel(
+        _ request: ParcelAbandonRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.abandonLand) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
     }
 }

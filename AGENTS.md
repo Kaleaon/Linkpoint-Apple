@@ -53,11 +53,12 @@ swiftlint lint --strict
 
 ### Shell & Workflow Lint Checks (Linux & macOS)
 
-Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh` or `.github/workflows/*.yml`:
+Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh`, `.githooks/*`, or `.github/workflows/*.yml`:
 
 ```sh
 # 1. Shell syntax check (respecting each script's shebang)
-for script in scripts/*.sh; do
+for script in scripts/*.sh .githooks/*; do
+  [ -f "$script" ] || continue
   case "$(head -n 1 "$script")" in
     *bash*) bash -n "$script" ;;
     *) sh -n "$script" ;;
@@ -65,7 +66,7 @@ for script in scripts/*.sh; do
 done
 
 # 2. ShellCheck (strict warning threshold, respecting each script's shebang)
-shellcheck -S warning scripts/*.sh
+shellcheck -S warning scripts/*.sh .githooks/*
 
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
 actionlint -shellcheck shellcheck
@@ -142,6 +143,42 @@ xcodebuild test \
 - Computes and prints the SHA-256 digest (`shasum -a 256` on macOS, `sha256sum` on Linux).
 - Verifies the companion `<zip>.sha256` file when present beside the zip and exits with status `1` on mismatch or corruption.
 - Validates archive path containment (rejecting escaping symlinks and traversal in `CFBundleExecutable`), the single top-level `.app` bundle, `Info.plist` keys, executable presence, and (on macOS via `otool`) Mach-O `LC_BUILD_VERSION` platform `7` (iOS Simulator).
+
+### Release Artifact Verification (`scripts/verify-device-app.sh`)
+
+`scripts/verify-device-app.sh` validates iOS (`.app`, `.xcarchive`, `.ipa`), macOS (`.app`, `.xcarchive`, `.pkg`), and visionOS (`.app`, `.xcarchive`, `.ipa`) build artifacts. By default it performs unsigned metadata, symlink containment, and Mach-O platform/architecture checks so local unsigned device builds continue to work out of the box; pass strict flags to mirror `.github/workflows/release.yml` locally:
+
+```sh
+# Unsigned local iOS device check (default behavior)
+sh scripts/verify-device-app.sh build-device/DerivedData/Build/Products/Release-iphoneos/Linkpoint.app app.linkpoint.viewer
+
+# Strict signed iOS IPA check (signature + non-expired embedded.mobileprovision)
+sh scripts/verify-device-app.sh \
+  --platform ios \
+  --require-signature \
+  --require-profile \
+  --expected-profile-uuid "<PROFILE_UUID>" \
+  --expected-team-id "<APPLE_TEAM_ID>" \
+  build-release/export/Linkpoint.ipa app.linkpoint.viewer
+
+# Strict signed macOS .pkg (or .app) check (pkgutil --check-signature + inner .app codesign + Contents/embedded.provisionprofile)
+sh scripts/verify-device-app.sh \
+  --platform macos \
+  --require-signature \
+  --require-profile \
+  --expected-profile-uuid "<MACOS_PROFILE_UUID>" \
+  --expected-team-id "<APPLE_TEAM_ID>" \
+  build-release-macos/Linkpoint-macOS.pkg app.linkpoint.viewer
+
+# Strict signed visionOS IPA check (codesign + vtool platform XROS/11 + embedded.mobileprovision)
+sh scripts/verify-device-app.sh \
+  --platform visionos \
+  --require-signature \
+  --require-profile \
+  --expected-profile-uuid "<VISIONOS_PROFILE_UUID>" \
+  --expected-team-id "<APPLE_TEAM_ID>" \
+  build-release-visionos/Linkpoint-visionOS.ipa app.linkpoint.viewer
+```
 
 ### Standalone Checksum & Provenance Verification
 
