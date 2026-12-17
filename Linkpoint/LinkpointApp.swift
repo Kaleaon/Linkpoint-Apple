@@ -1805,32 +1805,6 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
-            .onChange(of: socialChatStore.pendingWebLinkModal, initial: true) { _, record in
-                if let record {
-                    modalCoordinator.dismissIfActive { modal in
-                        if case .webLink(let active) = modal {
-                            return active.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.removeQueuedPrompts { modal in
-                        if case .webLink(let queued) = modal {
-                            return queued.id != record.id
-                        }
-                        return false
-                    }
-                    modalCoordinator.enqueuePrompt(.webLink(record))
-                } else {
-                    modalCoordinator.removeQueuedPrompts {
-                        if case .webLink = $0 { return true }
-                        return false
-                    }
-                    modalCoordinator.dismissIfActive {
-                        if case .webLink = $0 { return true }
-                        return false
-                    }
-                }
-            }
             .onChange(of: activeScriptDialogId, initial: true) { _, dialogId in
                 if let dialogId {
                     modalCoordinator.dismissIfActive { modal in
@@ -1855,6 +1829,21 @@ struct SessionShellContainer<Content: View>: View {
                         if case .scriptDialog = $0 { return true }
                         return false
                     }
+                }
+            }
+            .onChange(of: socialChatStore.scriptDialogs.map(\.id)) { _, liveIds in
+                let liveSet = Set(liveIds)
+                modalCoordinator.removeQueuedPrompts { modal in
+                    if case .scriptDialog(let queuedId) = modal {
+                        return !liveSet.contains(queuedId)
+                    }
+                    return false
+                }
+                modalCoordinator.dismissIfActive { modal in
+                    if case .scriptDialog(let activeId) = modal {
+                        return !liveSet.contains(activeId)
+                    }
+                    return false
                 }
             }
             .onChange(of: socialChatStore.showingNotificationDrawer, initial: true) { _, showing in
@@ -1947,12 +1936,12 @@ struct SessionShellContainer<Content: View>: View {
             if commerceInventoryStore.paymentTarget == target {
                 commerceInventoryStore.dismissPaymentModal()
             }
-        case .webLink(let record):
-            if socialChatStore.pendingWebLinkModal?.id == record.id {
-                socialChatStore.pendingWebLinkModal = nil
-            }
         case .scriptDialog(let dialogId):
-            if let dialog = socialChatStore.scriptDialogs.first, dialog.id == dialogId {
+            if let dialog = NotificationCenterPolicy.dialogToDismiss(
+                in: socialChatStore.scriptDialogs,
+                dismissedId: dialogId,
+                id: \.id
+            ) {
                 socialChatStore.dismissScriptDialog(dialog)
             }
         case .notificationDrawer:
@@ -2052,11 +2041,13 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.dismiss()
                 }
             )
-        case .webLink(let record):
-            LoadUrlModalView(record: record)
-        case .scriptDialog:
-            if socialChatStore.scriptDialogs.first != nil {
-                ScriptDialogView()
+        case .scriptDialog(let dialogId):
+            if NotificationCenterPolicy.resolveTargetDialog(
+                in: socialChatStore.scriptDialogs,
+                targetId: dialogId,
+                id: \.id
+            ) != nil {
+                ScriptDialogView(targetDialogId: dialogId)
             }
         case .notificationDrawer:
             NotificationCenterDrawerView(

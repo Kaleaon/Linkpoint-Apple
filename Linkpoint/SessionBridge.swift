@@ -1137,10 +1137,15 @@ final class SessionBridge {
             self?.playAlertFeedback()
         }
         lifecycleStore.onSyncNotificationRead = { [weak self] notificationId in
+            self?.socialChatStore.markNotificationRead(id: notificationId)
             self?.syncNotificationReadWithSession(id: notificationId)
         }
         lifecycleStore.onSyncWebLinkOpened = { [weak self] notificationId in
+            self?.socialChatStore.markWebLinkOpened(id: notificationId)
             self?.syncWebLinkOpenedWithSession(id: notificationId)
+        }
+        socialChatStore.onLiveWebLinkNotification = { [weak self] record in
+            self?.lifecycleStore.notificationPresentation.onLiveNotification(record)
         }
 
         // Minimap / Grid Search / Heading providers (teleport state & completion
