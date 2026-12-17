@@ -544,6 +544,7 @@ struct WorldViewportHostView: View {
         ) { payloads in
             handleWorldDrop(payloads)
         }
+        .cockpitPencilHoverHost()
         .onAppear {
             controller.attachIfNeeded(
                 renderingStore: renderingSettingsStore,

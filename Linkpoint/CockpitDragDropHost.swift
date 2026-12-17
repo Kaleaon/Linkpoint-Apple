@@ -101,10 +101,110 @@
                     isTargeted.wrappedValue = targeted
                 }
             }
+
+        /// Pencil hover reticle host (session 1441,
+            /// G-702-1): iOS-only modifier behind the
+            /// unconditional `cockpitPencilHoverHost()`.
+            func cockpitPencilHoverReticleHost() -> some View {
+                modifier(CockpitPencilHoverReticle())
+            }
+        }
+
+        /// Apple Pencil hover reticle over the world
+        /// viewport (G-702-1). `onContinuousHover`
+        /// (iOS 16+) reports Pencil/trackpad hover
+        /// location without intercepting touch; the
+        /// cycle-702 policy throttles re-targeting to
+        /// <= 30 Hz past 3 pt of movement, and
+        /// VoiceOver exploration suppresses the
+        /// reticle entirely. Squeeze / double-tap
+        /// primary action stays queued: it needs the
+        /// context-menu host, not invented here.
+        struct CockpitPencilHoverReticle: ViewModifier {
+            @Environment(\.accessibilityVoiceOverEnabled)
+            private var voiceOverEnabled
+            @State private var hoverPoint: CGPoint?
+            @State private var lastRetargetAt: Date?
+
+            func body(content: Content) -> some View {
+                content
+                    .overlay {
+                        if let hoverPoint {
+                            reticle.position(hoverPoint)
+                        }
+                    }
+                    .onContinuousHover { phase in
+                        handle(phase)
+                    }
+            }
+
+            private var reticle: some View {
+                ZStack {
+                    Circle()
+                        .strokeBorder(
+                            Color.accentColor,
+                            lineWidth: 2
+                        )
+                        .frame(width: 28, height: 28)
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 4, height: 4)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+
+            private func handle(_ phase: HoverPhase) {
+                switch phase {
+                case .active(let location):
+                    let now = Date()
+                    let elapsedMs = lastRetargetAt.map {
+                        now.timeIntervalSince($0) * 1000
+                    } ?? .infinity
+                    let delta = hoverPoint.map {
+                        hypot(
+                            location.x - $0.x,
+                            location.y - $0.y
+                        )
+                    } ?? 0
+                    let retarget =
+                        CockpitDragDropPolicy.shouldRetargetHover(
+                            voiceOverExploring: voiceOverEnabled,
+                            elapsedMs: elapsedMs,
+                            deltaPoints: delta,
+                            hasTarget: hoverPoint != nil
+                        )
+                    guard retarget else {
+                        if voiceOverEnabled {
+                            hoverPoint = nil
+                            lastRetargetAt = nil
+                        }
+                        return
+                    }
+                    hoverPoint = location
+                    lastRetargetAt = now
+                case .ended:
+                    hoverPoint = nil
+                    lastRetargetAt = nil
+                }
+            }
         }
     #endif
 
     extension View {
+        /// Pencil hover host (session 1441): the
+        /// iOS reticle behind one unconditional
+        /// modifier, inert off iOS, same rule as
+        /// the world drop host below — no `#if`
+        /// inside a caller's modifier chain.
+        func cockpitPencilHoverHost() -> some View {
+            #if os(iOS)
+                cockpitPencilHoverReticleHost()
+            #else
+                self
+            #endif
+        }
+
         /// World drop host (session 1440): the iOS
         /// drop destination plus targeted overlay
         /// behind one unconditional modifier, inert
