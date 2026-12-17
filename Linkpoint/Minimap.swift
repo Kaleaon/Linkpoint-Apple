@@ -217,6 +217,61 @@ struct MinimapWaypoint: Codable, Equatable {
     /// When the waypoint was set (Unix milliseconds).
     var createdAtMs: Int64
 
+    /// Coordinates are normalized on construction: x/y clamp to
+    /// the region-local `0...256` the waypoint file accepts, z
+    /// to the SLurl `0...4095`, and NaN lands on the lower bound.
+    /// Chat-link and map-tap inputs arrive unclamped, and the
+    /// waypoint row / teleport labels convert coordinates with
+    /// `Int(_:)` — an unclamped `1e30` or `inf` would trap there.
+    init(
+        regionHandle: Int64,
+        regionName: String?,
+        x: Double,
+        y: Double,
+        z: Double,
+        source: WaypointSource,
+        sender: String?,
+        pingType: String?,
+        createdAtMs: Int64
+    ) {
+        self.regionHandle = regionHandle
+        self.regionName = regionName
+        self.x = Self.normalized(x, max: 256)
+        self.y = Self.normalized(y, max: 256)
+        self.z = Self.normalized(z, max: 4095)
+        self.source = source
+        self.sender = sender
+        self.pingType = pingType
+        self.createdAtMs = createdAtMs
+    }
+
+    private static func normalized(_ value: Double, max upper: Double) -> Double {
+        if value.isNaN { return 0 }
+        return min(upper, max(0, value))
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case regionHandle, regionName, x, y, z, source, sender, pingType, createdAtMs
+    }
+
+    /// Decoded waypoints rebuild through the normalizing
+    /// initializer: synthesized Codable would otherwise carry
+    /// persisted out-of-range coordinates past the clamp.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            regionHandle: try container.decode(Int64.self, forKey: .regionHandle),
+            regionName: try container.decodeIfPresent(String.self, forKey: .regionName),
+            x: try container.decode(Double.self, forKey: .x),
+            y: try container.decode(Double.self, forKey: .y),
+            z: try container.decode(Double.self, forKey: .z),
+            source: try container.decode(WaypointSource.self, forKey: .source),
+            sender: try container.decodeIfPresent(String.self, forKey: .sender),
+            pingType: try container.decodeIfPresent(String.self, forKey: .pingType),
+            createdAtMs: try container.decode(Int64.self, forKey: .createdAtMs)
+        )
+    }
+
     /// Whether the waypoint is in another region than the current
     /// one (§6.3): it shows as region-name + bearing line, never
     /// a dot. No position data exists for another region, so the

@@ -494,6 +494,59 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertEqual(WaypointStore.parse(serialized), wp)
     }
 
+    func testWaypointAltitudeBoundsOnParseConstructAndDecode() throws {
+        let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        func fileText(z: String) -> String {
+            """
+            \(WaypointStore.formatHeader)
+            handle=\(handle)
+            region=Ahern
+            x=130.0
+            y=131.0
+            z=\(z)
+            source=map-tap
+            created=1700000000000
+            """
+        }
+        // Corrupt altitudes reject the whole record, like x/y:
+        // Double("inf") and Double("nan") parse successfully.
+        for bad in ["inf", "-inf", "nan", "1e30", "-1", "4096"] {
+            XCTAssertNil(WaypointStore.parse(fileText(z: bad)), "z=\(bad)")
+        }
+        XCTAssertEqual(WaypointStore.parse(fileText(z: "4095.0"))?.z, 4095)
+        XCTAssertEqual(WaypointStore.parse(fileText(z: "25.0"))?.z, 25)
+
+        // Construction normalizes unclamped chat-link / map-tap
+        // input instead of carrying it to Int(_:) label traps.
+        let extreme = MinimapWaypoint(
+            regionHandle: handle,
+            regionName: "Ahern",
+            x: .infinity,
+            y: .nan,
+            z: 1e30,
+            source: .chatLink,
+            sender: nil,
+            pingType: nil,
+            createdAtMs: 1_700_000_000_000
+        )
+        XCTAssertEqual(extreme.x, 256)
+        XCTAssertEqual(extreme.y, 0)
+        XCTAssertEqual(extreme.z, 4095)
+
+        // Decoded waypoints rebuild through the same clamp.
+        let json = """
+        {"regionHandle":\(handle),"regionName":"Ahern","x":1e30,"y":-5,\
+        "z":1e30,"source":"mapTap","createdAtMs":1700000000000}
+        """
+        let decoded = try JSONDecoder().decode(
+            MinimapWaypoint.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.x, 256)
+        XCTAssertEqual(decoded.y, 0)
+        XCTAssertEqual(decoded.z, 4095)
+        XCTAssertNil(decoded.sender)
+        XCTAssertNil(decoded.pingType)
+    }
+
     func testMinimapMarkerAndSnapshotEquatable() {
         let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
         let markerA = MinimapMarker(

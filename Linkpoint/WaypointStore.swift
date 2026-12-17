@@ -174,8 +174,12 @@ enum WaypointStore: AccountSingleFileStore {
         // Region-local metres are 0–256 on a region; a waypoint
         // outside that range is a corrupt file, not a waypoint.
         // (A cross-region waypoint still carries ITS region's
-        // local coords — same range.)
-        guard (0 ... 256).contains(x), (0 ... 256).contains(y) else {
+        // local coords — same range.) Altitude takes the SLurl
+        // 0–4095 bound: `Double("inf")` / `Double("nan")` parse
+        // successfully, and an unguarded z reached the waypoint
+        // row's `Int(z.rounded())` and trapped.
+        guard (0 ... 256).contains(x), (0 ... 256).contains(y),
+              (0 ... 4095).contains(z) else {
             return nil
         }
         return MinimapWaypoint(
