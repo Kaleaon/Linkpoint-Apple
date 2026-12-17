@@ -1766,6 +1766,7 @@ extension LocalizedStrings.Shell {
         public static let itemSection = L10nKey(rawValue: "shell.inventory_ext.item_section")
         public static let modeAll = L10nKey(rawValue: "shell.inventory_ext.mode_all")
         public static let modeHeader = L10nKey(rawValue: "shell.inventory_ext.mode_header")
+        public static let modeReceived = L10nKey(rawValue: "shell.inventory_ext.mode_received")
         public static let modeRecent = L10nKey(rawValue: "shell.inventory_ext.mode_recent")
         public static let moveAction = L10nKey(rawValue: "shell.inventory_ext.move_action")
         public static let moveSelectedA11y = L10nKey(rawValue: "shell.inventory_ext.move_selected_a11y")
@@ -1808,7 +1809,7 @@ extension LocalizedStrings.Shell {
         public static let window30Days = L10nKey(rawValue: "shell.inventory_ext.window_30_days")
         public static let window7Days = L10nKey(rawValue: "shell.inventory_ext.window_7_days")
         public static let windowSinceLogin = L10nKey(rawValue: "shell.inventory_ext.window_since_login")
-        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, refreshFolder, replaceAction, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
+        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeReceived, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, refreshFolder, replaceAction, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
     }
 
     public enum Language {
@@ -2342,13 +2343,18 @@ extension LocalizedStrings.Shell {
         public static let auditTitle = L10nKey(rawValue: "shell.rlva.audit_title")
         public static let capabilityGates = L10nKey(rawValue: "shell.rlva.capability_gates")
         public static let closeAuditA11y = L10nKey(rawValue: "shell.rlva.close_audit_a11y")
+        public static let controls = L10nKey(rawValue: "shell.rlva.controls")
+        public static let disableAndClear = L10nKey(rawValue: "shell.rlva.disable_and_clear")
+        public static let emergencyClearAll = L10nKey(rawValue: "shell.rlva.emergency_clear_all")
+        public static let enableRlva = L10nKey(rawValue: "shell.rlva.enable_rlva")
+        public static let enableRlvaDescription = L10nKey(rawValue: "shell.rlva.enable_rlva_description")
         public static let issuingObjects = L10nKey(rawValue: "shell.rlva.issuing_objects")
         public static let noActiveRestrictions = L10nKey(rawValue: "shell.rlva.no_active_restrictions")
         public static let overview = L10nKey(rawValue: "shell.rlva.overview")
         public static let restricted = L10nKey(rawValue: "shell.rlva.restricted")
         public static let rlvaStatus = L10nKey(rawValue: "shell.rlva.rlva_status")
         public static let visionSphere = L10nKey(rawValue: "shell.rlva.vision_sphere")
-        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
+        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
     }
 
     public enum SavedAccounts {
