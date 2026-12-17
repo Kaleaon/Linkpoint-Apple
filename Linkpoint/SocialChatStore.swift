@@ -13,7 +13,7 @@ import Observation
 /// excludes that app-only file from LinkpointCore while this
 /// file is included, and the ungated sendChatLine (s1338)
 /// references this type in the SwiftPM/macOS build.
-enum ChatComposerOutcome {
+enum ChatComposerOutcome: Equatable {
     /// The line went on the wire as chat — clear the field.
     case sent
     /// A CmdLine word consumed the line; the report is a local
@@ -21,11 +21,24 @@ enum ChatComposerOutcome {
     case consumed
     /// A `/lua` macro line ran — clear the field.
     case macro
+    /// A navigation or radar slash command ran locally in
+    /// `NavigationCoordinator` — clear the field and surface the notice.
+    case navigationHandled(notice: String?)
+    /// A navigation or radar slash command could not execute (for example,
+    /// target resident not nearby or no active region) — clear the field
+    /// and surface the notice without sending public chat.
+    case navigationNotice(String)
     /// No live session (or a transport error) — the text stays for
     /// retry.
     case notConnected
     /// Blank after trim — nothing happened.
     case empty
+}
+
+/// Result of sending an outbound `ScriptAnswerYes` (`Low 132`) reply to the simulator.
+public enum ScriptPermissionSendOutcome: Equatable, Sendable {
+    case sent(wireId: UInt32, answerBits: Int)
+    case failed(String)
 }
 
 @MainActor
@@ -38,15 +51,23 @@ final class SocialChatStore {
     // MARK: - Group Chat / Notices / Invites / Offers (mirror cycle 82)
 
     private(set) var groupMemberships: [GroupMembership] = []
+    private(set) var activeGroupId: UUID?
     private(set) var groupChatSessions: [GroupChatSessionRow] = []
     private(set) var groupNotices: [GroupNoticeRow] = []
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
     private(set) var groupTarget: GroupTarget?
+    private(set) var conferenceTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
     private(set) var resolvedGroupNames: [UUID: String] = [:]
     var pendingPaidOfferConfirmation: PendingOfferRow?
+
+    // MARK: - Chat Translation & Active Gesture Triggers
+
+    static let translateIncomingChatDefaultsKey = "linkpoint.chat.translate_incoming_chat"
+    private(set) var translateIncomingChat: Bool = false
+    private(set) var gestureTriggers: [LocalChatGestureTrigger] = []
 
     // MARK: - Chat Modernisation (mirror cycle 139)
 
@@ -71,10 +92,13 @@ final class SocialChatStore {
 
     // MARK: - Wave 2: Capability Gates & Chat Link/Unread State
 
-    /// `linkpoint-base` does not yet export live `LoadURL` / `ScriptQuestion`
-    /// notification wire codecs (U-67). Local persistence and drawer state
-    /// remain live while wire replies stay explicitly capability-gated.
-    let supportsLiveNotificationProtocols = false
+    /// Derived from runtime `linkpoint_base` capability probing for live
+    /// `LoadURL` (`Low 194`) / `IM_GOTO_URL` (`28`) and `ScriptQuestion`
+    /// (`Low 188`) / `ScriptAnswerYes` (`Low 132`) codecs.
+    var supportsLiveNotificationProtocols: Bool {
+        muteCapabilities.supportsLiveNotificationProtocols
+    }
+
     /// Derived from runtime `linkpoint_base` capability probing (`ParcelInfoRequest` /
     /// `EventInfoRequest` directory inspector verbs).
     var supportsDirectoryParcelTeleport: Bool {
@@ -103,8 +127,9 @@ final class SocialChatStore {
     var showingNotificationDrawer: Bool = false
     private(set) var pendingSettingsScrollTarget = NotificationsConnectionSettingsPolicy.ScrollTargetRequest(key: nil)
     private(set) var openSettingsRequestCount: Int = 0
-    var pendingWebLinkModal: NotificationRecord?
     private(set) var pendingScriptPermissions: [ScriptPermissionPrompt] = []
+    private(set) var scriptPermissionErrorMessage: String?
+    private(set) var scriptPermissionAuditLog: [String] = []
     private(set) var groupUnreadCounts: [UUID: Int] = [:]
     private(set) var mutedResidents: [MutedResidentRecord] = []
     private(set) var lastSocialActionMessage: String?
@@ -112,9 +137,11 @@ final class SocialChatStore {
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored private let muteStore: ResidentMuteStore
+    @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
+    @ObservationIgnored var onLiveWebLinkNotification: ((NotificationRecord) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
@@ -184,8 +211,12 @@ final class SocialChatStore {
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onStartConferenceIm: (([UUID], String?) -> UUID?)?
     @ObservationIgnored var onSendGroupChat: ((UUID, String) -> Bool)?
     @ObservationIgnored var onLeaveGroupChat: ((UUID) -> Void)?
+    @ObservationIgnored var onActivateGroupTag: ((UUID, @escaping @MainActor (Result<Bool, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onLeaveGroup: ((UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onSendGroupNotice: ((UUID, String, String, UUID?, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAnswerGroupNoticeAttachment: ((GroupNoticeRow, Bool) -> Void)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
@@ -205,9 +236,14 @@ final class SocialChatStore {
     @ObservationIgnored var onAddMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onRemoveMuteEntry: ((MuteEntry) async -> Bool)?
     @ObservationIgnored var onLocalDerenderChanged: ((AssetBlacklistSnapshot) -> Void)?
+    // Live ScriptQuestion -> ScriptAnswerYes (Low 132) outbound hook (wired by SessionBridge)
+    @ObservationIgnored var onAnswerScriptPermission: ((ScriptPermissionPrompt, Int, UInt32) -> ScriptPermissionSendOutcome)?
     // s1338: ungated from canImport(UIKit) — no UIKit API; macOS
     // WorldChatBar calls sendChatLine (Appetize 49656100983).
     @ObservationIgnored var onSendChatLine: ((String, LocalChatSpeechRange, Int, @escaping (ChatComposerOutcome) -> Void) -> Void)?
+    /// Channel-0 navigation and radar slash-command hook (wired by `LinkpointApp`
+    /// to `NavigationCoordinator.handleChatLine(_:range:)`).
+    @ObservationIgnored var onHandleNavigationChatLine: ((String, RadarChatRange) -> NavigationSlashOutcome?)?
     #if !SWIFT_PACKAGE
         @ObservationIgnored var onApplyOmnifilterSettings: ((OmnifilterPreferences) -> Void)?
         @ObservationIgnored var onApplyCmdLineSettings: ((CmdLinePreferences) -> Void)?
@@ -229,6 +265,8 @@ final class SocialChatStore {
     ) {
         self.chatLogStore = chatLogStore
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
+        self.preferencesDefaults = muteDefaults
+        self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
         let storedPresence = PresenceStore.load()
         self.presenceConfig = PresenceConfig(
             status: .online,
@@ -505,6 +543,7 @@ final class SocialChatStore {
 
     func clearGroupChat() {
         groupMemberships = []
+        activeGroupId = nil
         groupChatSessions = []
         groupNotices = []
         groupChatInvites = []
@@ -537,8 +576,12 @@ final class SocialChatStore {
         recordedOfferNotificationIds = []
         recordedDialogNotificationIds = []
         pendingScriptPermissions = []
+        scriptPermissionErrorMessage = nil
+        scriptPermissionAuditLog = []
         presenceAutoReplyPolicy.clearHistory()
         mentionCandidateNames = []
+        gestureTriggers = []
+        conferenceTarget = nil
         #if canImport(UIKit)
             imChatEntries = []
         #endif
@@ -552,6 +595,65 @@ final class SocialChatStore {
         onOpenGroupChat?(groupId)
     }
 
+    /// Active ad-hoc conference sessions (ChatterBox sessions whose ID is not one of the resident's groups).
+    var conferenceSessions: [GroupChatSessionRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatSessions
+            .filter { !memberIds.contains($0.id) }
+            .sorted { ($0.name ?? "").localizedCaseInsensitiveCompare($1.name ?? "") == .orderedAscending }
+    }
+
+    /// Pending ad-hoc conference invitations (non-member ChatterBox invitations).
+    var conferenceInvites: [GroupChatInviteRow] {
+        let memberIds = Set(groupMemberships.map(\.id))
+        return groupChatInvites.filter { !memberIds.contains($0.sessionId) }
+    }
+
+    /// Starts an ad-hoc ChatterBox conference IM with 2 to 20 selected friends.
+    @discardableResult
+    func startConferenceIm(participantIds: [UUID], title: String? = nil) -> UUID? {
+        let normalized = ConferenceImSelectionPolicy.normalizedParticipants(
+            participantIds,
+            excluding: signedInAgentId
+        )
+        guard normalized.count >= ConferenceImBounds.minParticipants else { return nil }
+        let resolvedTitle: String
+        if let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            resolvedTitle = trimmed
+        } else {
+            let namesById = Dictionary(uniqueKeysWithValues: friendsList.map { ($0.id, $0.name) })
+            let names = normalized.compactMap { namesById[$0] }
+            resolvedTitle = ConferenceImSelectionPolicy.defaultTitle(forNames: names)
+        }
+        guard let sessionId = onStartConferenceIm?(normalized, resolvedTitle) else { return nil }
+        if !groupChatSessions.contains(where: { $0.id == sessionId }) {
+            groupChatSessions.append(GroupChatSessionRow(id: sessionId, name: resolvedTitle, joined: true))
+        }
+        conferenceTarget = GroupTarget(id: sessionId, name: resolvedTitle)
+        return sessionId
+    }
+
+    func openConferenceSession(id: UUID, name: String) {
+        conferenceTarget = GroupTarget(id: id, name: name.isEmpty ? "Conference" : name)
+    }
+
+    func consumeConferenceTarget() {
+        conferenceTarget = nil
+    }
+
+    func setTranslateIncomingChat(_ enabled: Bool) {
+        translateIncomingChat = enabled
+        preferencesDefaults.set(enabled, forKey: Self.translateIncomingChatDefaultsKey)
+    }
+
+    func toggleTranslateIncomingChat() {
+        setTranslateIncomingChat(!translateIncomingChat)
+    }
+
+    func applyGestureTriggers(_ triggers: [LocalChatGestureTrigger]) {
+        gestureTriggers = triggers
+    }
+
     @discardableResult
     func sendGroupChat(groupId: UUID, text: String) -> Bool {
         onSendGroupChat?(groupId, text) ?? false
@@ -559,6 +661,144 @@ final class SocialChatStore {
 
     func leaveGroupChat(groupId: UUID) {
         onLeaveGroupChat?(groupId)
+    }
+
+    /// Synchronizes `activeGroupId` when a group tag is activated outside the Groups sheet
+    /// (for example from Directory Search).
+    func noteActiveGroupTag(_ groupId: UUID?) {
+        activeGroupId = groupId
+    }
+
+    /// Activates the resident's group title/tag for `groupId` without opening or joining group chat.
+    func activateGroupTag(
+        groupId: UUID,
+        name: String,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let displayName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? resolveGroupName(for: groupId)
+            : name
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onActivateGroupTag else {
+            let message = "Group tag activation is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let activated):
+                if activated {
+                    self.activeGroupId = groupId
+                    let message = "Activated tag for \(displayName)."
+                    self.lastSocialActionMessage = message
+                    completion?(true, message)
+                } else {
+                    let message = "Could not activate tag for \(displayName)."
+                    self.lastSocialActionMessage = message
+                    completion?(false, message)
+                }
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
+    }
+
+    /// Permanently leaves group membership for `groupId`, closing any active group chat
+    /// session and clearing `activeGroupId` if it matches the departed group.
+    func leaveGroup(
+        groupId: UUID,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let displayName = resolveGroupName(for: groupId)
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onLeaveGroup else {
+            let message = "Leaving groups is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if self.activeGroupId == groupId {
+                    self.activeGroupId = nil
+                }
+                if self.groupChatSessions.contains(where: { $0.id == groupId }) {
+                    self.leaveGroupChat(groupId: groupId)
+                }
+                self.groupMemberships.removeAll { $0.id == groupId }
+                self.groupChatSessions.removeAll { $0.id == groupId }
+                self.groupUnreadCounts.removeValue(forKey: groupId)
+                if self.groupTarget?.id == groupId {
+                    self.groupTarget = nil
+                }
+                let message = "Left \(displayName)."
+                self.lastSocialActionMessage = message
+                completion?(true, message)
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
+    }
+
+    /// Validates and sends a group notice with an optional inventory attachment.
+    func sendGroupNotice(
+        groupId: UUID,
+        subject: String,
+        body: String,
+        attachmentItemId: UUID? = nil,
+        completion: ((Bool, String) -> Void)? = nil
+    ) {
+        let trimmedSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSubject.isEmpty, !trimmedBody.isEmpty else {
+            let message = "Subject and message are required."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard hasActiveSession else {
+            let message = "Not connected to Second Life."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        guard let handler = onSendGroupNotice else {
+            let message = "Sending group notices is not available on this grid yet."
+            lastSocialActionMessage = message
+            completion?(false, message)
+            return
+        }
+        handler(groupId, trimmedSubject, trimmedBody, attachmentItemId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                let message = "Group notice sent."
+                self.lastSocialActionMessage = message
+                completion?(true, message)
+            case .failure(let error):
+                let message = error.localizedDescription
+                self.lastSocialActionMessage = message
+                completion?(false, message)
+            }
+        }
     }
 
     func answerGroupNoticeAttachment(notice: GroupNoticeRow, accept: Bool) {
@@ -1029,14 +1269,27 @@ final class SocialChatStore {
             scriptDialogs = []
         }
 
+        private func scriptDialogReferenceId(for dialog: ScriptDialog) -> String {
+            NotificationCenterPolicy.scriptDialogRefId(
+                objectId: dialog.objectId.uuidString,
+                channel: dialog.channel,
+                receivedAt: Int64(dialog.receivedAt.timeIntervalSince1970 * 1000)
+            )
+        }
+
         @discardableResult
         func answerScriptDialog(_ dialog: ScriptDialog, buttonIndex: Int) -> ScriptDialogSendOutcome {
             guard let handler = onAnswerScriptDialog else {
                 return .refused("Not connected")
             }
             let outcome = handler(dialog, buttonIndex)
-            if case .sent = outcome {
+            if case .sent(let reply) = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied: \(reply.buttonLabel)"
+                )
             }
             return outcome
         }
@@ -1049,6 +1302,11 @@ final class SocialChatStore {
             let outcome = handler(dialog, text)
             if case .sent = outcome {
                 scriptDialogs.removeAll { $0.id == dialog.id }
+                resolveNotificationByReference(
+                    scriptDialogReferenceId(for: dialog),
+                    status: .resolved,
+                    summary: "Replied"
+                )
             }
             return outcome
         }
@@ -1056,6 +1314,11 @@ final class SocialChatStore {
         func dismissScriptDialog(_ dialog: ScriptDialog) {
             onDismissScriptDialog?(dialog)
             scriptDialogs.removeAll { $0.id == dialog.id }
+            resolveNotificationByReference(
+                scriptDialogReferenceId(for: dialog),
+                status: .dismissed,
+                summary: "Dismissed"
+            )
         }
     #endif
 
@@ -1079,6 +1342,22 @@ final class SocialChatStore {
         channel: Int = 0,
         completion: @escaping (ChatComposerOutcome) -> Void
     ) {
+        if channel == 0, let navigationHandler = onHandleNavigationChatLine {
+            let radarRange = RadarChatRange(rawValue: speechRange.rawValue) ?? .say
+            switch navigationHandler(line, radarRange) {
+            case .empty:
+                completion(.empty)
+                return
+            case .handled(let notice):
+                completion(.navigationHandled(notice: notice))
+                return
+            case .notice(let message):
+                completion(.navigationNotice(message))
+                return
+            case .forwardToMacro, .sendChat, .none:
+                break
+            }
+        }
         guard let handler = onSendChatLine else {
             completion(.notConnected)
             return
@@ -1180,6 +1459,7 @@ final class SocialChatStore {
             imageId: details?.imageId,
             firstLifeImageId: details?.firstLifeImageId,
             picks: details?.picks ?? [],
+            classifieds: details?.classifieds ?? [],
             groups: details?.groups ?? [],
             fetchedGroups: fetchedGroupNames,
             allowPublish: details?.allowPublish ?? false,
@@ -1452,13 +1732,47 @@ final class SocialChatStore {
         pendingScriptPermissions.first(where: { $0.requiresCaution })
     }
 
+    var firstStandardPermissionPrompt: ScriptPermissionPrompt? {
+        pendingScriptPermissions.first(where: { !$0.requiresCaution })
+    }
+
+    /// Returns the next debit or elevated caution prompt when the scene is active,
+    /// honoring `ScriptWireIdPolicy.promptRoute(sceneActive:)`. Never suppressed by DND.
+    func activeCautionPermissionPrompt(sceneActive: Bool) -> ScriptPermissionPrompt? {
+        guard ScriptWireIdPolicy.promptRoute(sceneActive: sceneActive) == .presentSheet else {
+            return nil
+        }
+        guard GroupSnoozeNotificationFilter.shouldShowScriptCautionModal(
+            hasCautionPrompt: firstCautionPermissionPrompt != nil
+        ) else {
+            return nil
+        }
+        return firstCautionPermissionPrompt
+    }
+
+    /// Returns the next standard (non-caution) script permission prompt when the
+    /// scene is active and Do Not Disturb is off, honoring `ScriptWireIdPolicy.promptRoute(sceneActive:)`.
+    func activeStandardPermissionPrompt(sceneActive: Bool) -> ScriptPermissionPrompt? {
+        guard ScriptWireIdPolicy.promptRoute(sceneActive: sceneActive) == .presentSheet else {
+            return nil
+        }
+        guard NotificationCenterPolicy.showScriptPermissionBanner(
+            hasPrompt: firstStandardPermissionPrompt != nil,
+            hasCautionPrompt: firstCautionPermissionPrompt != nil,
+            doNotDisturb: notificationDoNotDisturb,
+            zen: false
+        ) else {
+            return nil
+        }
+        return firstStandardPermissionPrompt
+    }
+
     func restoreNotificationsForAccount(agentKey: String) {
         notificationAccountId = agentKey
         let restored = NotificationCenterStore.restoreForLogin(agentId: agentKey)
         notifications = restored.items
         notificationDoNotDisturb = restored.doNotDisturb
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
     }
 
     func expireAndResetNotificationsOnLogout() {
@@ -1472,9 +1786,10 @@ final class SocialChatStore {
         notifications = []
         notificationDoNotDisturb = false
         showingNotificationDrawer = false
-        pendingWebLinkModal = nil
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
+        scriptPermissionErrorMessage = nil
+        scriptPermissionAuditLog = []
         typingPeers = []
     }
 
@@ -1626,27 +1941,61 @@ final class SocialChatStore {
         persistNotifications()
     }
 
+    @discardableResult
     func recordWebLink(
         objectName: String,
         objectId: String,
         message: String,
         url: String,
         presentModal: Bool = true
-    ) {
+    ) -> NotificationRecord {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let validation = NotificationCenterPolicy.validateLoadURL(url)
+        let normalizedUrl: String
+        switch validation {
+        case .valid(let validUrl, _, _):
+            normalizedUrl = validUrl
+        case .rejected:
+            normalizedUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let record = NotificationCenterPolicy.webLinkRecord(
             nextId: nextNotificationId(),
             nowMs: nowMs,
             objectName: objectName,
             objectId: objectId,
             message: message,
-            url: url
+            url: normalizedUrl
         )
         notifications = NotificationCenterPolicy.add(record, to: notifications)
         persistNotifications()
         if presentModal && !notificationDoNotDisturb {
-            pendingWebLinkModal = record
+            onLiveWebLinkNotification?(record)
         }
+        return record
+    }
+
+    /// Routes an inbound `IM_GOTO_URL` (`28`) payload through
+    /// `NotificationCenterPolicy.parseGotoURLPayload` and `validateLoadURL`
+    /// into `recordWebLink`.
+    @discardableResult
+    func recordGotoUrlInstantMessage(
+        objectName: String,
+        objectId: String,
+        message: String,
+        binaryBucket: [UInt8],
+        presentModal: Bool = true
+    ) -> NotificationRecord {
+        let parsed = NotificationCenterPolicy.parseGotoURLPayload(
+            message: message,
+            binaryBucket: binaryBucket
+        )
+        return recordWebLink(
+            objectName: objectName,
+            objectId: objectId,
+            message: parsed.prompt,
+            url: parsed.url,
+            presentModal: presentModal
+        )
     }
 
     func recordScriptPermission(
@@ -1683,10 +2032,59 @@ final class SocialChatStore {
         persistNotifications()
     }
 
-    func answerScriptPermission(_ prompt: ScriptPermissionPrompt, grant: Bool) {
-        pendingScriptPermissions.removeAll { $0.id == prompt.id }
-        let summary = grant ? "Granted" : "Denied"
-        resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+    @discardableResult
+    func answerScriptPermission(
+        _ prompt: ScriptPermissionPrompt,
+        grant: Bool,
+        sceneActive: Bool = true
+    ) -> ScriptPermissionSendOutcome {
+        guard case .send(let wireId) = ScriptWireIdPolicy.answerRoute(sceneActive: sceneActive) else {
+            let reason = "Scene is inactive; script permission reply held until active."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
+            let reason = "Invalid ScriptAnswerYes wire ID (expected Low 132)."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        guard let handler = onAnswerScriptPermission else {
+            let reason = "Live script permission replies are not available in this build yet."
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+        let answerBits = NotificationCenterPolicy.scriptAnswerBits(
+            questions: prompt.questions,
+            grant: grant
+        )
+        let outcome = handler(prompt, answerBits, wireId)
+        switch outcome {
+        case .sent(let sentWireId, let sentBits):
+            guard ScriptWireIdPolicy.isValidAnswerWireId(sentWireId) else {
+                let reason = "Simulator bridge reported an invalid ScriptAnswerYes wire ID."
+                scriptPermissionErrorMessage = reason
+                return .failed(reason)
+            }
+            scriptPermissionErrorMessage = nil
+            pendingScriptPermissions.removeAll { $0.id == prompt.id }
+            let summary = grant ? "Granted" : "Denied"
+            resolveNotificationByReference(prompt.referenceId, status: .resolved, summary: summary)
+            let auditEntry = NotificationCenterPolicy.scriptAuditMessage(
+                objectName: prompt.objectName,
+                objectOwner: prompt.objectOwner,
+                questions: prompt.questions,
+                grant: grant
+            )
+            scriptPermissionAuditLog.append(auditEntry)
+            return .sent(wireId: sentWireId, answerBits: sentBits)
+        case .failed(let reason):
+            scriptPermissionErrorMessage = reason
+            return .failed(reason)
+        }
+    }
+
+    func clearScriptPermissionError() {
+        scriptPermissionErrorMessage = nil
     }
 
     func markNotificationRead(id: String) {

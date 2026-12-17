@@ -291,6 +291,10 @@ final class ParcelAudioAndLiveGatewaysTests: XCTestCase {
         XCTAssertTrue(sessionBridge.contains("LinkpointBaseParcelAdminGateway"))
         XCTAssertTrue(sessionBridge.contains("ParcelAudioPlayer"))
         XCTAssertTrue(sessionBridge.contains("releaseAllAudioFocus()"))
+        XCTAssertFalse(sessionBridge.contains("LiveAssetStreamingGateway"))
+        XCTAssertFalse(sessionBridge.contains("performLiveDirectorySearch"))
+        XCTAssertFalse(sessionBridge.contains("performLiveJoinGroup"))
+        XCTAssertFalse(sessionBridge.contains("performLiveActivateGroupTag"))
 
         let audioCoordinator = try readRepoFile("Linkpoint/AvAudioSessionCoordinator.swift")
         XCTAssertTrue(audioCoordinator.contains("AudioFocusArbiter"))

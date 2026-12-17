@@ -192,13 +192,6 @@ struct RadarScreenView: View {
             return -CGFloat(renderingSettingsStore.movementBodyYaw) * 180 / .pi
         }
 
-        private var resolvedSelfPoint: CGPoint {
-            RadarScreenModel.selfCanvasUnitPoint(
-                from: teleportStore.minimapSnapshot,
-                fallback: inputs.selfPoint
-            )
-        }
-
         private var isConnected: Bool {
             lifecycleStore.hasLiveSession
         }
