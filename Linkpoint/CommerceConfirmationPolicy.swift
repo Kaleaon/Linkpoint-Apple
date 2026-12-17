@@ -35,6 +35,14 @@ import SwiftUI
 //   already renders balance/remaining, so the full
 //   three-row card (needs catalog keys in 11 locales) is
 //   queued, not faked with literals.
+// - Mirror cycle 701 (G-700-1): two-step flows (the
+//   LindenPayment entry -> confirm sheet) are only a
+//   confirmation on their confirm step. Entry keeps the
+//   ordinary sheet swipe (nothing irreversible is armed
+//   yet, abandoning a draft is the user's choice); the
+//   confirm step locks swipe/backdrop and shows the
+//   warning border. Single-step sheets (ObjectBuy) are
+//   confirmations throughout, the default.
 
 /// Dismissal + ledger contract for irreversible L$ flows.
 enum CommerceConfirmationPolicy {
@@ -45,9 +53,11 @@ enum CommerceConfirmationPolicy {
     /// Width at/above which the regular cap applies.
     static let regularMinWidth: Double = 600
 
-    /// How a commerce confirmation may be left. Swipe and
-    /// backdrop dismissal are never allowed; explicit and
-    /// Escape dismissal require canDismiss and no purchase
+    /// How a commerce confirmation may be left. On the
+    /// confirmation step swipe and backdrop dismissal are
+    /// never allowed; before it (amount entry) swipe is
+    /// the ordinary sheet gesture. Explicit and Escape
+    /// dismissal always require canDismiss and no purchase
     /// in flight.
     struct Dismissal: Equatable {
         let allowsSwipeDismiss: Bool
@@ -58,12 +68,14 @@ enum CommerceConfirmationPolicy {
 
     static func dismissal(
         canDismiss: Bool = true,
-        submitting: Bool = false
+        submitting: Bool = false,
+        isConfirmation: Bool = true
     ) -> Dismissal {
         let explicit = canDismiss && !submitting
+        let swipe = !isConfirmation && explicit
         return Dismissal(
-            allowsSwipeDismiss: false,
-            allowsBackdropDismiss: false,
+            allowsSwipeDismiss: swipe,
+            allowsBackdropDismiss: swipe,
             allowsExplicitDismiss: explicit,
             allowsEscapeDismiss: explicit
         )
@@ -148,17 +160,20 @@ enum CommerceConfirmationPolicy {
 }
 
 /// Host modifier: explicit-dismissal-only commerce sheet
-/// with the warning top border. Swipe dismissal is always
-/// disabled; explicit controls stay the caller's, gated
-/// by `CommerceConfirmationPolicy.dismissal`.
+/// with the warning top border on its confirmation step.
+/// Before that step the sheet keeps its ordinary swipe
+/// and no warning border; explicit controls stay the
+/// caller's, gated by `CommerceConfirmationPolicy.dismissal`.
 struct CommerceConfirmationModifier: ViewModifier {
     let canDismiss: Bool
     let submitting: Bool
+    let isConfirmation: Bool
 
     func body(content: Content) -> some View {
         let dismissal = CommerceConfirmationPolicy.dismissal(
             canDismiss: canDismiss,
-            submitting: submitting
+            submitting: submitting,
+            isConfirmation: isConfirmation
         )
         return content
             .interactiveDismissDisabled(!dismissal.allowsSwipeDismiss)
@@ -166,8 +181,10 @@ struct CommerceConfirmationModifier: ViewModifier {
                 Rectangle()
                     .fill(Color.orange)
                     .frame(
-                        height: CommerceConfirmationPolicy
-                            .topWarningBorderHeight
+                        height: isConfirmation
+                            ? CommerceConfirmationPolicy
+                                .topWarningBorderHeight
+                            : 0
                     )
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
@@ -182,12 +199,14 @@ extension View {
     /// `CommerceConfirmationPolicy.dismissal(...)`.
     func linkpointCommerceConfirmation(
         canDismiss: Bool = true,
-        submitting: Bool = false
+        submitting: Bool = false,
+        isConfirmation: Bool = true
     ) -> some View {
         modifier(
             CommerceConfirmationModifier(
                 canDismiss: canDismiss,
-                submitting: submitting
+                submitting: submitting,
+                isConfirmation: isConfirmation
             )
         )
     }

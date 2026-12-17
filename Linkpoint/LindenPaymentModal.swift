@@ -1074,6 +1074,16 @@ private extension Array {
                     }
                 }
             }
+            // Mirror cycle 701 (G-700-1): the confirm step is
+            // an irreversible L$ confirmation — swipe-down
+            // (the iOS backdrop analogue) never dismisses it
+            // and the warning border shows; amount entry
+            // keeps the ordinary sheet swipe. Leaving the
+            // confirm step is the explicit Close/Back tap
+            // (submit is synchronous, no in-flight state).
+            .linkpointCommerceConfirmation(
+                isConfirmation: step == .confirm
+            )
             .onAppear { load() }
             .onDisappear {
                 loadTask?.cancel()
@@ -1252,15 +1262,35 @@ private extension Array {
                             spokenValue: ownerDisplayName ?? "Unknown owner"
                         )
                     }
+                    // Mirror cycle 701 (G-700-1): Amount /
+                    // Current / Projected ledger rows from
+                    // CommerceConfirmationPolicy (signed L$,
+                    // unknown balance stays unknown); labels
+                    // reuse existing copy, no new literals.
                     confirmationRow(
                         label: "Exact Amount",
-                        value: "L$ \(confirmedAmount)",
+                        value: CommerceConfirmationPolicy
+                            .formatSignedLinden(confirmedAmount),
                         spokenValue: "\(confirmedAmount) Linden dollars",
                         emphasize: true
                     )
                     confirmationRow(
+                        label: L10n.Shell.Payment.currentBalance
+                            .localized(in: locale),
+                        value: commerceInventoryStore.lindenBalance.map {
+                            CommerceConfirmationPolicy
+                                .formatSignedLinden($0)
+                        } ?? "L$ —",
+                        spokenValue: commerceInventoryStore.lindenBalance.map { "\($0) Linden dollars" } ?? "Balance unavailable"
+                    )
+                    confirmationRow(
                         label: "Balance After",
-                        value: commerceInventoryStore.lindenBalance.map { "L$ \($0 - confirmedAmount)" } ?? "L$ —",
+                        value: commerceInventoryStore.lindenBalance.map {
+                            CommerceConfirmationPolicy
+                                .formatSignedLinden(
+                                    $0 - confirmedAmount
+                                )
+                        } ?? "L$ —",
                         spokenValue: commerceInventoryStore.lindenBalance.map { "\($0 - confirmedAmount) Linden dollars" } ?? "Balance unavailable"
                     )
                     if target.isResident && !cleanNote.isEmpty {

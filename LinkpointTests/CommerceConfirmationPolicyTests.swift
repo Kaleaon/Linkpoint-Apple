@@ -21,6 +21,31 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
         }
     }
 
+    func testEntryStepKeepsOrdinarySwipeDismiss() {
+        // Mirror cycle 701: amount entry arms nothing
+        // irreversible, so the sheet swipe stays; the
+        // confirm step (default) locks it, above.
+        let entry = CommerceConfirmationPolicy.dismissal(
+            isConfirmation: false
+        )
+        XCTAssertTrue(entry.allowsSwipeDismiss)
+        XCTAssertTrue(entry.allowsBackdropDismiss)
+        XCTAssertTrue(entry.allowsExplicitDismiss)
+        // A submitting or non-dismissible entry still locks.
+        XCTAssertFalse(
+            CommerceConfirmationPolicy.dismissal(
+                submitting: true,
+                isConfirmation: false
+            ).allowsSwipeDismiss
+        )
+        XCTAssertFalse(
+            CommerceConfirmationPolicy.dismissal(
+                canDismiss: false,
+                isConfirmation: false
+            ).allowsSwipeDismiss
+        )
+    }
+
     func testExplicitDismissRequiresCanDismissAndIdle() {
         XCTAssertTrue(
             CommerceConfirmationPolicy.dismissal()
