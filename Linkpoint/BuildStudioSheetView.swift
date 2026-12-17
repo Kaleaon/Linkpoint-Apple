@@ -20,8 +20,15 @@ struct BuildStudioTarget: Identifiable, Equatable {
     let faceCount: Int
     let initialTextureEntry: TextureEntry?
     let initialMaterialIds: [UUID]
+    let initialTab: BuildStudioTab
+    let initialTransform: BuildStudioObjectTransform
+    let initialFlags: BuildStudioObjectFlags
+    let initialShape: BuildStudioPrimShapeDraft
+    let selectedLocalIds: [Int64]
+    let editLinked: Bool
+    let permissions: BuildStudioPermissions
 
-    var id: String { "\(localId)-\(initialFaceIndex)" }
+    var id: String { "\(localId)-\(initialFaceIndex)-\(initialTab.rawValue)" }
 
     init(
         localId: Int64,
@@ -30,7 +37,14 @@ struct BuildStudioTarget: Identifiable, Equatable {
         initialFaceIndex: Int = -1,
         faceCount: Int = BuildStudioTextureLogic.defaultMaxFaces,
         initialTextureEntry: TextureEntry? = nil,
-        initialMaterialIds: [UUID] = []
+        initialMaterialIds: [UUID] = [],
+        initialTab: BuildStudioTab? = nil,
+        initialTransform: BuildStudioObjectTransform = BuildStudioObjectTransform(),
+        initialFlags: BuildStudioObjectFlags = BuildStudioObjectFlags(),
+        initialShape: BuildStudioPrimShapeDraft = BuildStudioPrimShapeDraft(),
+        selectedLocalIds: [Int64] = [],
+        editLinked: Bool = false,
+        permissions: BuildStudioPermissions = BuildStudioPermissions()
     ) {
         self.localId = localId
         self.objectId = objectId
@@ -39,6 +53,13 @@ struct BuildStudioTarget: Identifiable, Equatable {
         self.faceCount = max(faceCount, 1)
         self.initialTextureEntry = initialTextureEntry
         self.initialMaterialIds = initialMaterialIds
+        self.initialTab = initialTab ?? (localId > 0 ? .texture : .create)
+        self.initialTransform = initialTransform
+        self.initialFlags = initialFlags
+        self.initialShape = initialShape
+        self.selectedLocalIds = selectedLocalIds.isEmpty && localId > 0 ? [localId] : selectedLocalIds
+        self.editLinked = editLinked
+        self.permissions = permissions
     }
 
     static func == (lhs: BuildStudioTarget, rhs: BuildStudioTarget) -> Bool {
@@ -48,6 +69,9 @@ struct BuildStudioTarget: Identifiable, Equatable {
             && lhs.initialFaceIndex == rhs.initialFaceIndex
             && lhs.faceCount == rhs.faceCount
             && lhs.initialMaterialIds == rhs.initialMaterialIds
+            && lhs.initialTab == rhs.initialTab
+            && lhs.selectedLocalIds == rhs.selectedLocalIds
+            && lhs.editLinked == rhs.editLinked
     }
 }
 
@@ -114,12 +138,38 @@ struct BuildStudioSheetView: View {
     let target: BuildStudioTarget
     var onApplyLegacyTexture: ((_ localId: Int64, _ faceIndex: Int, _ textureEntry: TextureEntry) -> Bool)?
     var onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)?
+    var onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)?
+    var onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)?
 
+    @State private var selectedTab: BuildStudioTab
     @State private var workingState: BuildStudioWorkingState
     @State private var selectedMode: BuildStudioTextureMode = .legacy
     @State private var selectedFaceIndex: Int
     @State private var status: BuildStudioStatus?
     @State private var activeAssetPicker: BuildStudioAssetPickerRequest?
+
+    // Create tab state
+    @State private var selectedCreatePreset: PrimCreationPreset = .box
+
+    // Object tab state
+    @State private var posXText: String
+    @State private var posYText: String
+    @State private var posZText: String
+    @State private var rotXText: String
+    @State private var rotYText: String
+    @State private var rotZText: String
+    @State private var scaleXText: String
+    @State private var scaleYText: String
+    @State private var scaleZText: String
+    @State private var copiedTransform: BuildStudioObjectTransform?
+    @State private var objectFlags: BuildStudioObjectFlags
+    @State private var editLinked: Bool
+
+    // Shape tab state
+    @State private var shapeDraft: BuildStudioPrimShapeDraft
+
+    // Content tab state
+    @State private var contentItems: [ShoppingTaskItem] = []
 
     // Legacy Texture state
     @State private var legacyTextureUuidText: String
@@ -151,11 +201,29 @@ struct BuildStudioSheetView: View {
     init(
         target: BuildStudioTarget,
         onApplyLegacyTexture: ((_ localId: Int64, _ faceIndex: Int, _ textureEntry: TextureEntry) -> Bool)? = nil,
-        onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)? = nil
+        onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)? = nil,
+        onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)? = nil,
+        onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)? = nil
     ) {
         self.target = target
         self.onApplyLegacyTexture = onApplyLegacyTexture
         self.onCommitPbrBatch = onCommitPbrBatch
+        self.onRequestTapToRez = onRequestTapToRez
+        self.onObjectTransformCommitted = onObjectTransformCommitted
+
+        _selectedTab = State(initialValue: target.initialTab)
+        _posXText = State(initialValue: String(format: "%.3f", target.initialTransform.position.x))
+        _posYText = State(initialValue: String(format: "%.3f", target.initialTransform.position.y))
+        _posZText = State(initialValue: String(format: "%.3f", target.initialTransform.position.z))
+        _rotXText = State(initialValue: String(format: "%.1f", target.initialTransform.rotationDegrees.x))
+        _rotYText = State(initialValue: String(format: "%.1f", target.initialTransform.rotationDegrees.y))
+        _rotZText = State(initialValue: String(format: "%.1f", target.initialTransform.rotationDegrees.z))
+        _scaleXText = State(initialValue: String(format: "%.3f", target.initialTransform.scale.x))
+        _scaleYText = State(initialValue: String(format: "%.3f", target.initialTransform.scale.y))
+        _scaleZText = State(initialValue: String(format: "%.3f", target.initialTransform.scale.z))
+        _objectFlags = State(initialValue: target.initialFlags)
+        _editLinked = State(initialValue: target.editLinked)
+        _shapeDraft = State(initialValue: target.initialShape)
 
         let initialWorkingState = BuildStudioWorkingState(
             initialTextureEntry: target.initialTextureEntry,
@@ -243,21 +311,34 @@ struct BuildStudioSheetView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                faceSelectorSection
+                buildStudioTabBar
 
-                Picker(L10n.Shell.Ui.textureMode.key, selection: $selectedMode) {
-                    ForEach(BuildStudioTextureMode.allCases) { mode in
-                        Text(mode.label).tag(mode)
+                switch selectedTab {
+                case .create:
+                    createTabSection
+                case .object:
+                    objectTabSection
+                case .shape:
+                    shapeTabSection
+                case .texture:
+                    faceSelectorSection
+
+                    Picker(L10n.Shell.Ui.textureMode.key, selection: $selectedMode) {
+                        ForEach(BuildStudioTextureMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("build_texture_mode_picker")
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("build_texture_mode_picker")
 
-                switch selectedMode {
-                case .legacy:
-                    legacyTextureSection
-                case .pbr:
-                    pbrMaterialSection
+                    switch selectedMode {
+                    case .legacy:
+                        legacyTextureSection
+                    case .pbr:
+                        pbrMaterialSection
+                    }
+                case .content:
+                    contentTabSection
                 }
 
                 if let status {
@@ -306,6 +387,9 @@ struct BuildStudioSheetView: View {
         .onAppear {
             if editHistory.isEmpty {
                 editHistory.push(currentEditSnapshot)
+            }
+            if target.localId > 0 {
+                refreshContentItems()
             }
         }
         .onChange(of: currentEditSnapshot) { _, _ in
@@ -1055,5 +1139,558 @@ struct BuildStudioSheetView: View {
         pbrSlotNames = [:]
         pbrSlotManualUuidDrafts = [:]
         pbrSlotErrors = [:]
+    }
+
+    // MARK: - Build Studio Tab Bar
+
+    private var buildStudioTabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(BuildStudioTab.allCases) { tab in
+                    let isSelected = selectedTab == tab
+                    Button {
+                        selectedTab = tab
+                        if tab == .content && target.localId > 0 {
+                            refreshContentItems()
+                        }
+                    } label: {
+                        Label(tab.label, systemImage: tab.systemImage)
+                            .linkpointFont(.caption, weight: .semibold)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(isSelected ? Color.accentColor : .secondary)
+                    .accessibilityLabel(
+                        L10n.Shell.BuildStudio.tabA11y.formatted(in: locale, values: ["tab": tab.label])
+                    )
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("build_studio_tab_\(tab.rawValue)")
+                }
+            }
+        }
+        .accessibilityIdentifier("build_studio_tab_bar")
+    }
+
+    // MARK: - Create Tab
+
+    private var createTabSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.Shell.BuildStudio.createPrim.key)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+
+            if let denial = target.permissions.createDenialStatus() {
+                BuildStudioStatusBanner(status: denial)
+            }
+
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 96), spacing: 8)],
+                spacing: 8
+            ) {
+                ForEach(PrimCreationPreset.allCases) { preset in
+                    let isSelected = selectedCreatePreset == preset
+                    Button {
+                        selectedCreatePreset = preset
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: preset.systemImage)
+                                .linkpointFont(.body)
+                            Text(preset.label)
+                                .linkpointFont(.caption, weight: .semibold)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(isSelected ? Color.accentColor : .secondary)
+                    .accessibilityLabel(
+                        L10n.Shell.BuildStudio.primShapeA11y.formatted(in: locale, values: ["shape": preset.label])
+                    )
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("build_create_preset_\(preset.rawValue)")
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    rezSelectedPresetInFront()
+                } label: {
+                    Label(L10n.Shell.BuildStudio.rezHere.key, systemImage: "plus.cube.fill")
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!target.permissions.parcelAllowsBuild)
+                .accessibilityIdentifier("build_create_rez_here")
+
+                if let onRequestTapToRez {
+                    Button {
+                        onRequestTapToRez(selectedCreatePreset)
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.tapGround.key, systemImage: "hand.tap")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!target.permissions.parcelAllowsBuild)
+                    .accessibilityIdentifier("build_create_tap_ground")
+                }
+            }
+        }
+    }
+
+    private func rezSelectedPresetInFront() {
+        if let denial = target.permissions.createDenialStatus() {
+            status = denial
+            return
+        }
+        let pos = target.initialTransform.position
+        let accepted = commerceInventoryStore.createPrim(
+            preset: selectedCreatePreset,
+            position: pos,
+            scale: selectedCreatePreset.defaultScale
+        )
+        status = accepted
+            ? BuildStudioStatus(message: "Rezzed \(selectedCreatePreset.label).", isError: false)
+            : BuildStudioStatus(
+                message: "Could not rez \(selectedCreatePreset.label). Ensure session supports prim creation.",
+                isError: true
+            )
+    }
+
+    // MARK: - Object Tab
+
+    private var objectTabSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if target.localId <= 0 {
+                noObjectSelectedCard
+            } else {
+                Text(L10n.Shell.BuildStudio.transform.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                vectorTripleRow(
+                    title: "Position (m)",
+                    xText: $posXText,
+                    yText: $posYText,
+                    zText: $posZText,
+                    prefix: "build_obj_pos"
+                )
+                vectorTripleRow(
+                    title: "Rotation (deg)",
+                    xText: $rotXText,
+                    yText: $rotYText,
+                    zText: $rotZText,
+                    prefix: "build_obj_rot"
+                )
+                vectorTripleRow(
+                    title: "Scale (m)",
+                    xText: $scaleXText,
+                    yText: $scaleYText,
+                    zText: $scaleZText,
+                    prefix: "build_obj_scale"
+                )
+
+                HStack(spacing: 8) {
+                    Button(L10n.Shell.Common.copy.key) {
+                        copiedTransform = draftTransform()
+                        status = BuildStudioStatus(message: "Copied transform.", isError: false)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: minTouchTarget)
+                    .accessibilityIdentifier("build_obj_copy_transform")
+
+                    Button(L10n.Shell.BuildStudio.paste.key) {
+                        if let copied = copiedTransform {
+                            applyTransformFields(copied)
+                            status = BuildStudioStatus(message: "Pasted transform.", isError: false)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(copiedTransform == nil)
+                    .frame(minHeight: minTouchTarget)
+                    .accessibilityIdentifier("build_obj_paste_transform")
+
+                    Button {
+                        commitObjectTransform()
+                    } label: {
+                        Text(L10n.Shell.BuildStudio.applyTransform.key)
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("build_obj_apply_transform")
+                }
+
+                Divider()
+
+                Text(L10n.Shell.BuildStudio.propertiesAndFlags.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.editLinkedParts.localized(in: locale),
+                    isOn: $editLinked,
+                    accessibilityIdentifier: "build_obj_edit_linked"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.locked.localized(in: locale),
+                    isOn: $objectFlags.locked,
+                    accessibilityIdentifier: "build_obj_flag_locked"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.physical.localized(in: locale),
+                    isOn: $objectFlags.physical,
+                    accessibilityIdentifier: "build_obj_flag_physical"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.AssetBlacklist.temporary.localized(in: locale),
+                    isOn: $objectFlags.temporary,
+                    accessibilityIdentifier: "build_obj_flag_temporary"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.phantom.localized(in: locale),
+                    isOn: $objectFlags.phantom,
+                    accessibilityIdentifier: "build_obj_flag_phantom"
+                )
+
+                Button {
+                    let accepted = commerceInventoryStore.updateObjectFlags(
+                        localId: target.localId,
+                        flags: objectFlags
+                    )
+                    status = accepted
+                        ? BuildStudioStatus(message: "Updated object flags.", isError: false)
+                        : BuildStudioStatus(message: "Could not update object flags.", isError: true)
+                } label: {
+                    Text(L10n.Shell.BuildStudio.applyFlags.key)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("build_obj_apply_flags")
+
+                Divider()
+
+                Text(L10n.Shell.BuildStudio.objectVerbs.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
+                    spacing: 8
+                ) {
+                    Button {
+                        performDuplicate()
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.duplicate.key, systemImage: "plus.square.on.square")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("build_obj_duplicate")
+
+                    Button {
+                        performLink()
+                    } label: {
+                        Label(
+                            L10n.Shell.BuildStudio.linkCount.formatted(
+                                in: locale,
+                                values: ["count": "\(target.selectedLocalIds.count)"]
+                            ),
+                            systemImage: "link"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(target.selectedLocalIds.count < 2 || editLinked)
+                    .accessibilityIdentifier("build_obj_link")
+
+                    Button {
+                        performUnlink()
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("build_obj_unlink")
+
+                    Button {
+                        performDeRez(.take)
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.take.key, systemImage: "tray.and.arrow.down")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("build_obj_take")
+
+                    Button {
+                        performDeRez(.takeCopy)
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.takeCopy.key, systemImage: "doc.on.doc")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("build_obj_take_copy")
+                }
+            }
+        }
+    }
+
+    private func vectorTripleRow(
+        title: String,
+        xText: Binding<String>,
+        yText: Binding<String>,
+        zText: Binding<String>,
+        prefix: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .linkpointFont(.caption, weight: .semibold)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                AccessibleLabeledTextField("X", text: xText, accessibilityIdentifier: "\(prefix)_x")
+                    .textFieldStyle(.roundedBorder)
+                AccessibleLabeledTextField("Y", text: yText, accessibilityIdentifier: "\(prefix)_y")
+                    .textFieldStyle(.roundedBorder)
+                AccessibleLabeledTextField("Z", text: zText, accessibilityIdentifier: "\(prefix)_z")
+                    .textFieldStyle(.roundedBorder)
+            }
+        }
+    }
+
+    private func draftTransform() -> BuildStudioObjectTransform {
+        BuildStudioObjectTransform(
+            position: SIMD3<Float>(
+                Float(posXText) ?? target.initialTransform.position.x,
+                Float(posYText) ?? target.initialTransform.position.y,
+                Float(posZText) ?? target.initialTransform.position.z
+            ),
+            rotationDegrees: SIMD3<Float>(
+                Float(rotXText) ?? target.initialTransform.rotationDegrees.x,
+                Float(rotYText) ?? target.initialTransform.rotationDegrees.y,
+                Float(rotZText) ?? target.initialTransform.rotationDegrees.z
+            ),
+            scale: SIMD3<Float>(
+                Float(scaleXText) ?? target.initialTransform.scale.x,
+                Float(scaleYText) ?? target.initialTransform.scale.y,
+                Float(scaleZText) ?? target.initialTransform.scale.z
+            )
+        )
+    }
+
+    private func applyTransformFields(_ transform: BuildStudioObjectTransform) {
+        posXText = String(format: "%.3f", transform.position.x)
+        posYText = String(format: "%.3f", transform.position.y)
+        posZText = String(format: "%.3f", transform.position.z)
+        rotXText = String(format: "%.1f", transform.rotationDegrees.x)
+        rotYText = String(format: "%.1f", transform.rotationDegrees.y)
+        rotZText = String(format: "%.1f", transform.rotationDegrees.z)
+        scaleXText = String(format: "%.3f", transform.scale.x)
+        scaleYText = String(format: "%.3f", transform.scale.y)
+        scaleZText = String(format: "%.3f", transform.scale.z)
+    }
+
+    private func commitObjectTransform() {
+        var effectivePerms = target.permissions
+        effectivePerms.isLocked = objectFlags.locked
+        if let denial = effectivePerms.modifyDenialStatus() {
+            status = denial
+            return
+        }
+        let transform = draftTransform()
+        applyTransformFields(transform)
+        let accepted = commerceInventoryStore.updateObjectTransform(
+            localId: target.localId,
+            transform: transform,
+            isLinkedChild: editLinked
+        )
+        if accepted {
+            onObjectTransformCommitted?(target.localId, transform)
+            status = BuildStudioStatus(message: "Applied transform to \(target.label).", isError: false)
+        } else {
+            status = BuildStudioStatus(message: "Simulator rejected transform update.", isError: true)
+        }
+    }
+
+    private func performDuplicate() {
+        if let denial = target.permissions.copyDenialStatus() {
+            status = denial
+            return
+        }
+        let ids = target.selectedLocalIds.isEmpty ? [target.localId] : target.selectedLocalIds
+        let accepted = commerceInventoryStore.duplicateObjects(localIds: ids)
+        status = accepted
+            ? BuildStudioStatus(message: "Duplicated \(ids.count) object(s).", isError: false)
+            : BuildStudioStatus(message: "Could not duplicate selection.", isError: true)
+    }
+
+    private func performLink() {
+        guard target.selectedLocalIds.count >= 2 else { return }
+        let accepted = commerceInventoryStore.linkObjects(localIds: target.selectedLocalIds)
+        status = accepted
+            ? BuildStudioStatus(message: "Linked \(target.selectedLocalIds.count) objects.", isError: false)
+            : BuildStudioStatus(message: "Could not link objects.", isError: true)
+    }
+
+    private func performUnlink() {
+        let ids = target.selectedLocalIds.isEmpty ? [target.localId] : target.selectedLocalIds
+        let accepted = commerceInventoryStore.delinkObjects(localIds: ids)
+        status = accepted
+            ? BuildStudioStatus(message: "Unlinked selection.", isError: false)
+            : BuildStudioStatus(message: "Could not unlink selection.", isError: true)
+    }
+
+    private func performDeRez(_ action: BuildStudioDeRezAction) {
+        if let denial = target.permissions.takeDenialStatus(action: action) {
+            status = denial
+            return
+        }
+        let ids = target.selectedLocalIds.isEmpty ? [target.localId] : target.selectedLocalIds
+        let accepted = commerceInventoryStore.deRezObjects(localIds: ids, action: action)
+        status = accepted
+            ? BuildStudioStatus(message: "\(action.label) sent for \(ids.count) object(s).", isError: false)
+            : BuildStudioStatus(message: "Could not \(action.label.lowercased()) object.", isError: true)
+    }
+
+    // MARK: - Shape Tab
+
+    private var shapeTabSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if target.localId <= 0 {
+                noObjectSelectedCard
+            } else {
+                Text(L10n.Shell.BuildStudio.primShapeParameters.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                sliderRow(title: "Path Cut Begin", value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
+                sliderRow(title: "Path Cut End", value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                sliderRow(title: "Hollow", value: $shapeDraft.profileHollow, range: 0 ... 0.95, format: "%.2f")
+                sliderRow(title: "Twist Begin (°)", value: $shapeDraft.twistBeginDegrees, range: -180 ... 180, format: "%.0f°")
+                sliderRow(title: "Twist End (°)", value: $shapeDraft.twistEndDegrees, range: -180 ... 180, format: "%.0f°")
+                sliderRow(title: "Taper X", value: $shapeDraft.taperX, range: -1 ... 1, format: "%.2f")
+                sliderRow(title: "Taper Y", value: $shapeDraft.taperY, range: -1 ... 1, format: "%.2f")
+                sliderRow(title: "Top Shear X", value: $shapeDraft.shearX, range: -0.5 ... 0.5, format: "%.2f")
+                sliderRow(title: "Top Shear Y", value: $shapeDraft.shearY, range: -0.5 ... 0.5, format: "%.2f")
+                sliderRow(title: "Revolutions", value: $shapeDraft.revolutions, range: 1 ... 4, format: "%.2f")
+                sliderRow(title: "Skew", value: $shapeDraft.skew, range: -0.95 ... 0.95, format: "%.2f")
+
+                Button {
+                    let clamped = shapeDraft.clamped()
+                    shapeDraft = clamped
+                    let accepted = commerceInventoryStore.updateObjectShape(
+                        localId: target.localId,
+                        shape: clamped
+                    )
+                    status = accepted
+                        ? BuildStudioStatus(message: "Applied prim shape parameters.", isError: false)
+                        : BuildStudioStatus(message: "Could not apply prim shape.", isError: true)
+                } label: {
+                    Text(L10n.Shell.BuildStudio.applyShape.key)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("build_shape_apply")
+            }
+        }
+    }
+
+    // MARK: - Content Tab
+
+    private var contentTabSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if target.localId <= 0 {
+                noObjectSelectedCard
+            } else {
+                HStack {
+                    Text(L10n.Shell.BuildStudio.objectContents.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+                    Spacer()
+                    Button(L10n.Shell.Common.refresh.key) {
+                        refreshContentItems()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: minTouchTarget)
+                    .accessibilityIdentifier("build_content_refresh")
+                }
+
+                if contentItems.isEmpty {
+                    Text(L10n.Shell.BuildStudio.noContentsLoaded.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(contentItems) { item in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name)
+                                    .linkpointFont(.body, weight: .semibold)
+                                    .lineLimit(1)
+                                Text(item.typeLabel)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if item.assetType == 10 || item.typeLabel.lowercased().contains("script") {
+                                Button(L10n.Shell.Common.reset.key) {
+                                    let accepted = commerceInventoryStore.resetObjectScript(
+                                        objectId: target.objectId,
+                                        itemId: item.itemId
+                                    )
+                                    status = accepted
+                                        ? BuildStudioStatus(message: "Reset script \(item.name).", isError: false)
+                                        : BuildStudioStatus(message: "Could not reset script \(item.name).", isError: true)
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: minTouchTarget)
+                                .accessibilityIdentifier("build_content_reset_\(item.itemId.uuidString.lowercased())")
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        _ = commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId)
+                        status = BuildStudioStatus(message: "Requested copy of object contents to inventory.", isError: false)
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.copyToInventory.key, systemImage: "tray.and.arrow.down")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("build_content_copy_all")
+
+                    Button {
+                        performDeRez(.take)
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.take.key, systemImage: "arrow.down.to.line")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("build_content_take")
+                }
+            }
+        }
+    }
+
+    private func refreshContentItems() {
+        _ = commerceInventoryStore.requestTaskInventory(localId: target.localId)
+        contentItems = commerceInventoryStore.taskInventoryContents(localId: target.localId) ?? []
+    }
+
+    private var noObjectSelectedCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.Shell.BuildStudio.noObjectSelected.key)
+                .linkpointFont(.headline)
+            Text(L10n.Shell.BuildStudio.noObjectSelectedHint.key)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+            Button(L10n.Shell.BuildStudio.goToCreateTab.key) {
+                selectedTab = .create
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_go_to_create_tab")
+        }
+        .padding(12)
+        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
     }
 }

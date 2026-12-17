@@ -22,6 +22,24 @@ final class InWorldSoundEngineTests: XCTestCase {
         )
     }
 
+    func testNormalizeExtremeSourceRatesSaturateInsteadOfTrapping() {
+        // Session 1457: Int(Double) trapped before the 35 s
+        // cap on an extreme source rate; counts saturate.
+        let tinyRate = InWorldSoundDecoder.normalizeToTargetMono(
+            interleaved: [0.25, -0.25], sourceSampleRate: 1e-9, channels: 1
+        )
+        XCTAssertEqual(tinyRate?.samples.count, InWorldSoundDecodedPCM.maxFrames)
+        XCTAssertEqual(tinyRate?.samples.first, 0.25)
+        let hugeRate = InWorldSoundDecoder.normalizeToTargetMono(
+            interleaved: [0.25, -0.25], sourceSampleRate: 1e300, channels: 1
+        )
+        XCTAssertEqual(hugeRate?.samples, [0.25])
+        let halved = InWorldSoundDecoder.normalizeToTargetMono(
+            interleaved: [0.25, -0.25], sourceSampleRate: 22_050, channels: 1
+        )
+        XCTAssertEqual(halved?.samples.count, 4)
+    }
+
     // MARK: - PCM Cache Bounds (48 entries, 24 MB cap, 35 s duration cap)
 
     func testPcmDurationCapClampsAt35Seconds() {

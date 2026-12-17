@@ -214,6 +214,10 @@ final class CommerceInventoryStore {
     private(set) var objectPropertiesByLocalId: [Int64: WorldObjectMetadata] = [:]
     /// Cached task inventory items keyed by region local ID (Slice 1).
     private(set) var taskInventoryByLocalId: [Int64: [ShoppingTaskItem]] = [:]
+    /// Cached `ObjectMedia` snapshots keyed by object UUID.
+    private(set) var objectMediaById: [UUID: ObjectMediaSnapshot] = [:]
+    /// In-flight `ObjectMedia` fetch UUIDs for deduplication.
+    private(set) var objectMediaLoadingIds: Set<UUID> = []
 
     static var giveInventoryCapabilityNotice: String {
         L10n.Shell.InventoryExt.giveItemUnavailable.localized(in: .current)
@@ -490,6 +494,8 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var resolvedLandmarkDestinations: [UUID: SlurlDestination] = [:]
+    @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
     @ObservationIgnored private var spendLedgerAccount: (gridKey: String, name: String)?
     @ObservationIgnored var spendLedgerDefaults: UserDefaults = .standard
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
@@ -570,9 +576,20 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, Int64?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
+    // Build Studio prim creation & mutation verbs
+    @ObservationIgnored var onCreatePrim: ((PrimCreationPreset, SIMD3<Float>, SIMD3<Float>?) -> Bool)?
+    @ObservationIgnored var onUpdateObjectTransform: ((Int64, BuildStudioObjectTransform, Int) -> Bool)?
+    @ObservationIgnored var onUpdateObjectShape: ((Int64, BuildStudioPrimShapeDraft) -> Bool)?
+    @ObservationIgnored var onUpdateObjectFlags: ((Int64, BuildStudioObjectFlags) -> Bool)?
+    @ObservationIgnored var onLinkObjects: (([Int64]) -> Bool)?
+    @ObservationIgnored var onDelinkObjects: (([Int64]) -> Bool)?
+    @ObservationIgnored var onDuplicateObjects: (([Int64], SIMD3<Float>) -> Bool)?
+    @ObservationIgnored var onDeRezObjects: (([Int64], BuildStudioDeRezAction, UUID?) -> Bool)?
+    @ObservationIgnored var onResetObjectScript: ((UUID, UUID) -> Bool)?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
+    @ObservationIgnored var onFetchObjectMedia: ((UUID, Int64, String) async -> ObjectMediaSnapshot?)?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onInsertTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onCreateTaskScript: ((Int64, String, String, Bool, Bool) async -> Bool)?
@@ -618,6 +635,7 @@ final class CommerceInventoryStore {
         textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        resolvedLandmarkDestinations = [:]
         spendLedgerAccount = (gridKey: gridKey, name: name)
         persistedSpendLedger = LindenSpendLedgerStore.load(
             gridKey: gridKey,
@@ -1241,14 +1259,99 @@ final class CommerceInventoryStore {
         inventoryFavouriteIds.contains(itemId)
     }
 
-    func toggleInventoryFavourite(itemId: UUID) {
+    func toggleInventoryFavourite(itemId: UUID, resolvedDestination: SlurlDestination? = nil) {
+        let isNowFavourite: Bool
         if inventoryFavouriteIds.contains(itemId) {
             inventoryFavouriteIds.remove(itemId)
+            isNowFavourite = false
         } else {
             inventoryFavouriteIds.insert(itemId)
+            isNowFavourite = true
         }
-        if let account = inventoryFavouritesAccount {
-            InventoryFavouritesStore.save(inventoryFavouriteIds, gridKey: account.gridKey, name: account.name)
+        if let resolvedDestination {
+            resolvedLandmarkDestinations[itemId] = resolvedDestination
+        }
+        guard let account = inventoryFavouritesAccount else { return }
+        InventoryFavouritesStore.save(inventoryFavouriteIds, gridKey: account.gridKey, name: account.name)
+        syncFavoriteLandmarkCacheForToggle(
+            itemId: itemId,
+            isFavourite: isNowFavourite,
+            resolvedDestination: resolvedDestination,
+            account: account
+        )
+    }
+
+    /// Caches the resolved region and coordinates of a landmark during a live
+    /// session. If the landmark is already starred, immediately persists it to
+    /// `LoginDestinationStore` for the login `Start at` menu.
+    func recordResolvedLandmarkDestination(
+        itemId: UUID,
+        label: String,
+        destination: SlurlDestination
+    ) {
+        resolvedLandmarkDestinations[itemId] = destination
+        guard inventoryFavouriteIds.contains(itemId),
+              let account = inventoryFavouritesAccount else {
+            return
+        }
+        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedLabel = trimmedLabel.isEmpty
+            ? (inventoryItem(id: itemId)?.name ?? destination.region)
+            : trimmedLabel
+        LoginDestinationStore.saveFavoriteLandmark(
+            gridKey: account.gridKey,
+            name: account.name,
+            label: resolvedLabel,
+            regionName: destination.region,
+            x: destination.x,
+            y: destination.y,
+            z: destination.z,
+            defaults: loginDestinationDefaults
+        )
+    }
+
+    private func inventoryItem(id: UUID) -> InventoryItemInfo? {
+        for items in inventorySnapshot.items.values {
+            if let match = items.first(where: { $0.id == id }) {
+                return match
+            }
+        }
+        return nil
+    }
+
+    private func syncFavoriteLandmarkCacheForToggle(
+        itemId: UUID,
+        isFavourite: Bool,
+        resolvedDestination: SlurlDestination?,
+        account: (gridKey: String, name: String)
+    ) {
+        guard let item = inventoryItem(id: itemId),
+              item.assetType == InventoryActionPolicy.assetLandmark else {
+            return
+        }
+        if isFavourite {
+            let destination = resolvedDestination
+                ?? resolvedLandmarkDestinations[itemId]
+                ?? SlurlParser.parseUrl(item.description)
+            if let destination {
+                LoginDestinationStore.saveFavoriteLandmark(
+                    gridKey: account.gridKey,
+                    name: account.name,
+                    label: item.name,
+                    regionName: destination.region,
+                    x: destination.x,
+                    y: destination.y,
+                    z: destination.z,
+                    defaults: loginDestinationDefaults
+                )
+            }
+        } else {
+            LoginDestinationStore.removeFavoriteLandmark(
+                gridKey: account.gridKey,
+                name: account.name,
+                label: item.name,
+                defaults: loginDestinationDefaults
+            )
         }
     }
 
@@ -1463,6 +1566,128 @@ final class CommerceInventoryStore {
         return handler(localId, faceIndex, textureEntry)
     }
 
+    /// Rezzes a new basic prim shape at `position` (`ObjectAdd`, Medium 1).
+    @discardableResult
+    func createPrim(
+        preset: PrimCreationPreset,
+        at position: SIMD3<Float>,
+        scale: SIMD3<Float>? = nil
+    ) -> Bool {
+        guard hasActiveSession, let handler = onCreatePrim else {
+            return false
+        }
+        return handler(preset, BuildStudioObjectTransform.clampPosition(position), scale.map(BuildStudioObjectTransform.clampScale))
+    }
+
+    /// Updates an object's position, rotation, and/or scale (`MultipleObjectUpdate`, Medium 2).
+    @discardableResult
+    func updateObjectTransform(
+        localId: Int64,
+        transform: BuildStudioObjectTransform,
+        typeMask: Int = MultipleObjectUpdateTypeMask.allTransforms
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, (typeMask & 0x07) != 0,
+              let handler = onUpdateObjectTransform else {
+            return false
+        }
+        return handler(localId, transform, typeMask)
+    }
+
+    /// Updates a prim's geometric shape parameters (`ObjectShape`, Low 98).
+    @discardableResult
+    func updateObjectShape(
+        localId: Int64,
+        shape: BuildStudioPrimShapeDraft
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectShape else {
+            return false
+        }
+        return handler(localId, shape.clamped())
+    }
+
+    /// Updates an object's physics, temporary, and phantom flags (`ObjectFlagUpdate`, Low 94).
+    @discardableResult
+    func updateObjectFlags(
+        localId: Int64,
+        flags: BuildStudioObjectFlags
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectFlags else {
+            return false
+        }
+        return handler(localId, flags)
+    }
+
+    /// Links two or more prims into a linkset (`ObjectLink`, Low 115).
+    @discardableResult
+    func linkObjects(localIds: [Int64]) -> Bool {
+        let valid = Array(Set(localIds.filter { $0 > 0 }))
+        guard hasActiveSession, valid.count >= 2, let handler = onLinkObjects else {
+            return false
+        }
+        return handler(localIds.filter { $0 > 0 })
+    }
+
+    /// Unlinks prims from a linkset (`ObjectDelink`, Low 116).
+    @discardableResult
+    func delinkObjects(localIds: [Int64]) -> Bool {
+        let valid = localIds.filter { $0 > 0 }
+        guard hasActiveSession, !valid.isEmpty, let handler = onDelinkObjects else {
+            return false
+        }
+        return handler(valid)
+    }
+
+    /// Duplicates one or more prims with a region-space offset (`ObjectDuplicate`, Low 90).
+    @discardableResult
+    func duplicateObjects(
+        localIds: [Int64],
+        offset: SIMD3<Float> = SIMD3<Float>(0.5, 0.0, 0.0)
+    ) -> Bool {
+        let valid = localIds.filter { $0 > 0 }
+        guard hasActiveSession, !valid.isEmpty, let handler = onDuplicateObjects else {
+            return false
+        }
+        return handler(valid, offset)
+    }
+
+    /// Takes or takes a copy of one or more prims into inventory (`DeRezObject`, Low 291).
+    @discardableResult
+    func deRezObjects(
+        localIds: [Int64],
+        action: BuildStudioDeRezAction,
+        destinationFolderId: UUID? = nil
+    ) -> Bool {
+        let valid = localIds.filter { $0 > 0 }
+        guard hasActiveSession, !valid.isEmpty, let handler = onDeRezObjects else {
+            return false
+        }
+        return handler(valid, action, destinationFolderId)
+    }
+
+    /// Resets an LSL script inside an object (`ScriptReset`, Low 246).
+    @discardableResult
+    func resetObjectScript(objectId: UUID, itemId: UUID) -> Bool {
+        guard hasActiveSession, let handler = onResetObjectScript else {
+            return false
+        }
+        return handler(objectId, itemId)
+    }
+
+    /// Moves a currently grabbed object (`ObjectGrabUpdate`, Low 118).
+    @discardableResult
+    func moveGrabbedObject(
+        localId: Int64,
+        offset: [Float],
+        position: [Float],
+        timeSinceLastMs: Int64 = 50
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, offset.count >= 3, position.count >= 3,
+              let handler = onMoveGrabbedObject else {
+            return false
+        }
+        return handler(localId, offset, position, timeSinceLastMs)
+    }
+
     /// Executes a single batched multi-face PBR material commit via the wired session bridge.
     func commitPbrMaterialBatch(
         objectId: UUID?,
@@ -1532,6 +1757,96 @@ final class CommerceInventoryStore {
     /// Caches live task-inventory items for an inspected in-world object.
     func applyTaskInventory(localId: Int64, items: [ShoppingTaskItem]) {
         taskInventoryByLocalId[localId] = items
+    }
+
+    /// The `ObjectMedia` capability URL from the active region's capability map.
+    var objectMediaCapabilityUrl: String? {
+        capabilities[ObjectMediaLlsdCodec.capabilityName]
+    }
+
+    /// Returns a cached `ObjectMedia` snapshot for `objectId`, if available.
+    func objectMedia(for objectId: UUID) -> ObjectMediaSnapshot? {
+        objectMediaById[objectId]
+    }
+
+    /// Stores a parsed `ObjectMedia` snapshot in the per-session cache.
+    func applyObjectMedia(_ snapshot: ObjectMediaSnapshot) {
+        objectMediaById[snapshot.objectId] = snapshot
+    }
+
+    /// Fetches `ObjectMedia` for `objectId` via the `SessionBridge` hook or directly
+    /// through the `ObjectMedia` HTTP/LLSD capability, caching the parsed snapshot.
+    @discardableResult
+    func fetchObjectMedia(
+        objectId: UUID,
+        localId: Int64 = 0,
+        objectName: String = "",
+        forceRefresh: Bool = false
+    ) async -> ObjectMediaSnapshot? {
+        if !forceRefresh, let cached = objectMediaById[objectId] {
+            return cached
+        }
+        guard !objectMediaLoadingIds.contains(objectId) else {
+            return objectMediaById[objectId]
+        }
+        objectMediaLoadingIds.insert(objectId)
+        defer { objectMediaLoadingIds.remove(objectId) }
+
+        if let handler = onFetchObjectMedia,
+           let fetched = await handler(objectId, localId, objectName) {
+            objectMediaById[objectId] = fetched
+            return fetched
+        }
+        guard let capUrl = objectMediaCapabilityUrl else {
+            return objectMediaById[objectId]
+        }
+        return await fetchObjectMediaViaCapability(
+            capabilityUrl: capUrl,
+            objectId: objectId,
+            localId: localId,
+            objectName: objectName
+        )
+    }
+
+    /// Posts an `ObjectMedia` `GET` LLSD XML request to `capabilityUrl` using
+    /// `capabilityHttpSessionHolder` and caches any valid response.
+    @discardableResult
+    func fetchObjectMediaViaCapability(
+        capabilityUrl rawCapUrl: String,
+        objectId: UUID,
+        localId: Int64 = 0,
+        objectName: String = ""
+    ) async -> ObjectMediaSnapshot? {
+        guard let url = try? endpointSecurityPolicy.validateUrl(rawCapUrl) else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = ObjectMediaLlsdCodec.encodeGetRequest(objectId: objectId)
+        request.setValue(ObjectMediaLlsdCodec.contentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(ObjectMediaLlsdCodec.contentType, forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: request,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+            if let http = response as? HTTPURLResponse,
+               !(200 ..< 300).contains(http.statusCode) {
+                return nil
+            }
+            guard let snapshot = ObjectMediaLlsdCodec.parseResponse(
+                data: data,
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName
+            ) else {
+                return nil
+            }
+            objectMediaById[objectId] = snapshot
+            return snapshot
+        } catch {
+            return nil
+        }
     }
 
     /// Requests live object properties when `baseCapabilities.objectProperties` is available.
@@ -3728,6 +4043,7 @@ final class CommerceInventoryStore {
         cancelAppearanceSyncForLifecycleBoundary()
         inventoryFavouritesAccount = nil
         inventoryFavouriteIds = []
+        resolvedLandmarkDestinations = [:]
         spendLedgerAccount = nil
         persistedSpendLedger = []
         outfitLookbookStore.unbindAccount()
@@ -3737,6 +4053,8 @@ final class CommerceInventoryStore {
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()
         taskInventoryByLocalId = [:]
+        objectMediaById = [:]
+        objectMediaLoadingIds = []
         textureFetchSource.clearAll()
         endpointSecurityPolicy = .publicOnly
         notecardSessionHolder.resetAndInvalidate(policy: .publicOnly)
