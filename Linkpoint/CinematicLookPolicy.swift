@@ -502,3 +502,112 @@ struct StudioLightState: Equatable {
         return actions
     }
 }
+
+// Linkpoint for iOS — color-grading dirty-key policy
+// (mirror cycles 716/718).
+//
+// Translation of Android fba6c521 "Decouple post-process dirty
+// keys and defer ULTRA LUT promotion" (PR #1581) into iOS
+// parameters: Swift value types, touch single-window shell,
+// Filament on Metal. Pure policy — no SwiftUI/UIKit, no
+// Filament/Metal calls. The shell feeds the resolved grade
+// from its sliders (44pt touch targets, safe-area controls)
+// and rebuilds the Metal color-grading LUT only when this
+// policy says the exact build key changed; bloom, depth of
+// field, and view-level post flags are deliberately excluded
+// so non-grading edits never trigger a synchronous LUT
+// rebuild on the render thread. Live renderer wiring is
+// catch-up (with G-693-1), not claimed here.
+//
+// toneMapper is carried as the ToneMapperCurve raw value so
+// this file never redefines that type; bind it at the host.
+
+
+enum ColorGradingLutQuality: String, Equatable {
+    case medium = "MEDIUM"
+    case high = "HIGH"
+    case ultra = "ULTRA"
+}
+
+/// Exact immutable key of fields consumed by Filament's
+/// ColorGrading.Builder, in iOS (Double) parameters.
+struct ColorGradingBuildKey: Equatable {
+    let toneMapperRawValue: String
+    let exposureEv: Double
+    let contrast: Double
+    let saturation: Double
+    let temperature: Double
+    let tint: Double
+    let shadowsBalance: Double
+    let midtonesBalance: Double
+    let highlightsBalance: Double
+    let lutQuality: ColorGradingLutQuality
+    let wideColorGamutEnabled: Bool
+
+    /// True when all grading look parameters match, ignoring
+    /// LUT precision and display gamut mapping. A quality-only
+    /// or gamut-only change still changes the exact key (so a
+    /// rebuild is due) but is not a grading-input change (so
+    /// it does not restart the ULTRA settle window).
+    func hasSameGradingInputs(as other: ColorGradingBuildKey) -> Bool {
+        toneMapperRawValue == other.toneMapperRawValue
+            && exposureEv == other.exposureEv
+            && contrast == other.contrast
+            && saturation == other.saturation
+            && temperature == other.temperature
+            && tint == other.tint
+            && shadowsBalance == other.shadowsBalance
+            && midtonesBalance == other.midtonesBalance
+            && highlightsBalance == other.highlightsBalance
+    }
+}
+
+enum ColorGradingDirtyKeyPolicy {
+    /// Settle delay before promoting an interactive HIGH
+    /// (32^3) LUT edit to ULTRA (64^3): 200 ms, as Android.
+    static let ultraSettleWindowNanos: Int64 = 200_000_000
+
+    /// A rebuild is due exactly when the applied key differs
+    /// from the next key, quality and gamut included. No
+    /// applied key yet (first frame) always builds.
+    static func shouldRebuildGrading(
+        applied: ColorGradingBuildKey?,
+        next: ColorGradingBuildKey
+    ) -> Bool {
+        applied != next
+    }
+
+    /// Whether the settle clock restarts: only a grading-input
+    /// change counts, never quality/gamut alone, and never
+    /// bloom/DoF/view-flag edits (absent from the key).
+    static func gradingInputsChanged(
+        applied: ColorGradingBuildKey?,
+        next: ColorGradingBuildKey
+    ) -> Bool {
+        guard let applied else { return true }
+        return !applied.hasSameGradingInputs(as: next)
+    }
+
+    /// Cap interactive grading drags to HIGH while inputs are
+    /// changing frame-to-frame, promoting to ULTRA once inputs
+    /// stay stable past the settle window. First-frame
+    /// initialization builds immediately at the requested
+    /// quality; MEDIUM/HIGH are never promoted; a clock that
+    /// moved backwards promotes rather than wedging at HIGH.
+    static func resolveInteractiveLutQuality(
+        requested: ColorGradingLutQuality,
+        hasAppliedColorGrading: Bool,
+        nowNanos: Int64,
+        lastGradingInputChangeNanos: Int64?,
+        settleWindowNanos: Int64 = ultraSettleWindowNanos
+    ) -> ColorGradingLutQuality {
+        guard requested == .ultra else { return requested }
+        guard hasAppliedColorGrading,
+              let lastChange = lastGradingInputChangeNanos else {
+            return .ultra
+        }
+        let elapsed = nowNanos - lastChange
+        return (elapsed < 0 || elapsed >= settleWindowNanos)
+            ? .ultra : .high
+    }
+}
