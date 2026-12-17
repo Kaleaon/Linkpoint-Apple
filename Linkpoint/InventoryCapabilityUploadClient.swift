@@ -11,9 +11,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// Parameters for Step 1 of `NewFileAgentInventory`.
 struct NewFileAgentInventoryRequest: Equatable, Sendable {
@@ -230,24 +227,29 @@ enum AssetUploadPayloadPreparer {
 /// Pure-Swift LLSD XML serializer, URL validator, and response parser for
 /// `NewFileAgentInventory` and `UpdateNotecardAgentInventory`.
 enum InventoryUploadLlsdCodec {
-    static let llsdXmlContentType = "application/llsd+xml"
-    static let octetStreamContentType = "application/octet-stream"
+    static let llsdXmlContentType = LlsdXmlCodec.llsdXmlContentType
+    static let octetStreamContentType = LlsdXmlCodec.octetStreamContentType
     static let nullUuid = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
 
+    private static let mapParseOptions = LlsdXmlCodec.MapParseOptions(
+        trimValues: true,
+        storeEmptyStringForUndef: false,
+        preserveNonEmptyOnDuplicateKey: true,
+        includeBinaryScalarTag: false
+    )
+
     static func encodeNewFileAgentInventoryRequest(_ request: NewFileAgentInventoryRequest) -> Data {
-        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-            + "<llsd><map>"
-            + "<key>asset_type</key><string>\(xmlEscape(request.assetType))</string>"
-            + "<key>description</key><string>\(xmlEscape(request.description))</string>"
-            + "<key>everyone_mask</key><integer>\(request.everyoneMask)</integer>"
-            + "<key>expected_upload_cost</key><integer>\(request.expectedUploadCost)</integer>"
-            + "<key>folder_id</key><uuid>\(request.folderId.uuidString.lowercased())</uuid>"
-            + "<key>group_mask</key><integer>\(request.groupMask)</integer>"
-            + "<key>inventory_type</key><string>\(xmlEscape(request.inventoryType))</string>"
-            + "<key>name</key><string>\(xmlEscape(request.name))</string>"
-            + "<key>next_owner_mask</key><integer>\(request.nextOwnerMask)</integer>"
-            + "</map></llsd>"
-        return Data(xml.utf8)
+        LlsdXmlCodec.encodeNewFileAgentInventoryQuote(
+            folderId: request.folderId,
+            name: request.name,
+            description: request.description,
+            assetType: request.assetType,
+            inventoryType: request.inventoryType,
+            expectedUploadCost: request.expectedUploadCost,
+            nextOwnerMask: request.nextOwnerMask,
+            everyoneMask: request.everyoneMask,
+            groupMask: request.groupMask
+        )
     }
 
     static func encodeUpdateNotecardAgentInventoryRequest(itemId: UUID) -> Data {
@@ -297,7 +299,7 @@ enum InventoryUploadLlsdCodec {
         _ data: Data,
         allowInsecureLocalHttp: Bool = false
     ) -> Result<CapabilityUploaderQuote, AssetUploadBridgeError> {
-        guard let map = parseTopLevelLlsdMap(data) else {
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
             return .failure(.malformedResponse("Unable to parse LLSD uploader response."))
         }
         let state = (map["state"] ?? "").lowercased()
@@ -315,14 +317,14 @@ enum InventoryUploadLlsdCodec {
               isAllowedUploadURL(uploaderURL, allowInsecureLocalHttp: allowInsecureLocalHttp) else {
             return .failure(.invalidUploaderUrl)
         }
-        let price = parseIntValue(map["upload_price"]) ?? 0
+        let price = LlsdXmlCodec.parseIntValue(map["upload_price"]) ?? 0
         return .success(CapabilityUploaderQuote(uploaderURL: uploaderURL, uploadPrice: max(price, 0)))
     }
 
     static func parseStep2CompletionResponse(
         _ data: Data
     ) -> Result<CapabilityUploadCompletion, AssetUploadBridgeError> {
-        guard let map = parseTopLevelLlsdMap(data) else {
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
             return .failure(.malformedResponse("Unable to parse LLSD upload completion response."))
         }
         let state = (map["state"] ?? "").lowercased()
@@ -348,112 +350,7 @@ enum InventoryUploadLlsdCodec {
     }
 
     static func xmlEscape(_ text: String) -> String {
-        var out = ""
-        out.reserveCapacity(text.count)
-        for ch in text {
-            switch ch {
-            case "&": out.append("&amp;")
-            case "<": out.append("&lt;")
-            case ">": out.append("&gt;")
-            case "\"": out.append("&quot;")
-            case "'": out.append("&apos;")
-            default: out.append(ch)
-            }
-        }
-        return out
-    }
-
-    private static func parseIntValue(_ raw: String?) -> Int? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
-        if let intValue = Int(raw) { return intValue }
-        if let doubleValue = Double(raw), doubleValue.isFinite { return Int(doubleValue.rounded()) }
-        return nil
-    }
-
-    private static func parseTopLevelLlsdMap(_ data: Data) -> [String: String]? {
-        let delegate = LlsdMapParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        return delegate.entries
-    }
-
-    private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
-        private static let scalarTags: Set<String> = [
-            "string", "integer", "real", "uuid", "uri", "boolean", "date",
-        ]
-
-        var foundRootMap = false
-        var entries: [String: String] = [:]
-
-        private var mapDepth = 0
-        private var currentKey: String?
-        private var capturingKey = false
-        private var capturingValue = false
-        private var buffer = ""
-
-        func parser(
-            _ parser: XMLParser,
-            didStartElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?,
-            attributes attributeDict: [String: String] = [:]
-        ) {
-            let tag = elementName.lowercased()
-            if tag == "map" {
-                mapDepth += 1
-                if mapDepth == 1 {
-                    foundRootMap = true
-                }
-                return
-            }
-            guard mapDepth == 1 else { return }
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if currentKey != nil, Self.scalarTags.contains(tag) {
-                capturingValue = true
-                buffer = ""
-            } else if currentKey != nil, tag == "undef" {
-                currentKey = nil
-            }
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            if capturingKey || capturingValue {
-                buffer += string
-            }
-        }
-
-        func parser(
-            _ parser: XMLParser,
-            didEndElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?
-        ) {
-            let tag = elementName.lowercased()
-            if tag == "map" {
-                mapDepth = max(0, mapDepth - 1)
-                return
-            }
-            guard mapDepth == 1 else { return }
-            if tag == "key" && capturingKey {
-                currentKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if capturingValue, Self.scalarTags.contains(tag), let key = currentKey {
-                let value = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                if entries[key] == nil || !value.isEmpty {
-                    entries[key] = value
-                }
-                currentKey = nil
-                capturingValue = false
-                buffer = ""
-            }
-        }
+        LlsdXmlCodec.xmlEscape(text)
     }
 }
 
