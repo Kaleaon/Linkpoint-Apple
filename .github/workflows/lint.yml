@@ -65,3 +65,6 @@ jobs:
 
       - name: Run reachability ratchet unit tests
         run: python3 -m unittest scripts/test_reachability_ratchet.py
+
+      - name: Audit SwiftUI focus rings (WCAG F78)
+        run: sh scripts/check-focus-rings.sh

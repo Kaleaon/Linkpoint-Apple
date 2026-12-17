@@ -36,6 +36,61 @@ public enum MuteEntryType: Int, CaseIterable, Equatable, Sendable {
     }
 }
 
+/// Per-channel Second Life server mute bitmask (`LLMute::EFlags`).
+public struct MuteFlags: OptionSet, Equatable, Hashable, Sendable {
+    public let rawValue: Int
+
+    public init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    public static let text = MuteFlags(rawValue: 1 << 0)
+    public static let voice = MuteFlags(rawValue: 1 << 1)
+    public static let particles = MuteFlags(rawValue: 1 << 2)
+    public static let sounds = MuteFlags(rawValue: 1 << 3)
+    public static let all: MuteFlags = [.text, .voice, .particles, .sounds]
+
+    /// Individual mute channels exposed in UI badges and toggles.
+    public enum Channel: Int, CaseIterable, Identifiable, Equatable, Sendable {
+        case text = 0x1
+        case voice = 0x2
+        case particles = 0x4
+        case sounds = 0x8
+
+        public var id: Int { rawValue }
+
+        public var flag: MuteFlags {
+            MuteFlags(rawValue: rawValue)
+        }
+
+        public var label: String {
+            switch self {
+            case .text: return "Text"
+            case .voice: return "Voice"
+            case .particles: return "Particles"
+            case .sounds: return "Sounds"
+            }
+        }
+
+        public var sfSymbol: String {
+            switch self {
+            case .text: return "text.bubble"
+            case .voice: return "mic.slash"
+            case .particles: return "sparkles"
+            case .sounds: return "speaker.slash"
+            }
+        }
+    }
+
+    /// Resolves server wire flags for UI display, treating legacy `0` entries as full mute (`0xF`).
+    public static func effective(from rawFlags: Int) -> MuteFlags {
+        if rawFlags == 0 {
+            return .all
+        }
+        return MuteFlags(rawValue: rawFlags & MuteFlags.all.rawValue)
+    }
+}
+
 /// One entry in the Second Life server-synced mute list.
 public struct MuteEntry: Equatable, Identifiable, Sendable {
     public let id: UUID
@@ -57,6 +112,11 @@ public struct MuteEntry: Equatable, Identifiable, Sendable {
 
     public var displayName: String {
         name.isEmpty ? id.uuidString : name
+    }
+
+    /// Effective per-channel mute flags, treating legacy `flags == 0` as full mute.
+    public var effectiveFlags: MuteFlags {
+        MuteFlags.effective(from: flags)
     }
 }
 
@@ -102,12 +162,17 @@ public enum MuteListPolicy {
         }
     }
 
+    /// Canonical deduplication key for a server mute entry: `(id, name.lowercased(), type)`.
+    public static func deduplicationKey(for entry: MuteEntry) -> String {
+        "\(entry.id.uuidString.lowercased())|\(entry.name.lowercased())|\(entry.type.rawValue)"
+    }
+
     /// Deduplicates entries by `(id, name.lowercased(), type)` and returns them sorted.
     public static func deduplicated(_ entries: [MuteEntry]) -> [MuteEntry] {
         var seen = Set<String>()
         var result: [MuteEntry] = []
         for entry in entries {
-            let key = "\(entry.id.uuidString.lowercased())|\(entry.name.lowercased())|\(entry.type.rawValue)"
+            let key = deduplicationKey(for: entry)
             if seen.insert(key).inserted {
                 result.append(entry)
             }
