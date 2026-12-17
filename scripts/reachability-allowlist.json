@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 59,
+  "max_deferred_files": 58,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -221,11 +221,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Sculpt texture decode to SculptImage to renderer wiring (cycle 551)"
-    },
-    "Linkpoint/SessionPromptRouter.swift": {
-      "owner_wave": "wave-3-shell-chrome",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Legacy session prompt router superseded by SystemDialogPolicy in LinkpointApp (PR #120)"
     },
     "Linkpoint/ShellChromePanelPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
