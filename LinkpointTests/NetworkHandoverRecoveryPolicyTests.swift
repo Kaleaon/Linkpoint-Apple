@@ -209,6 +209,53 @@ final class NetworkHandoverRecoveryPolicyTests: XCTestCase {
         )
     }
 
+    func testRetainedChatSnapshot() {
+        typealias Line = P.RetainedChatLine
+        let snapshot = P.retainedChatSnapshot(lines: [
+            Line(
+                channel: .group, entryId: 3, fromName: "Maya",
+                text: "group line", outgoing: false,
+                timestampMs: 3_000
+            ),
+            Line(
+                channel: .local, entryId: 1, fromName: "Maya",
+                text: "local line", outgoing: false,
+                timestampMs: 1_000
+            ),
+            Line(
+                channel: .im, entryId: 2, fromName: "Jules",
+                text: "  ", outgoing: true, timestampMs: 2_000
+            ),
+            Line(
+                channel: .local, entryId: 4, fromName: "System",
+                text: "Region connection lost.",
+                outgoing: false, timestampMs: 3_000
+            ),
+        ])
+        // Chronological across channels, blank dropped,
+        // same-timestamp local ahead of group.
+        XCTAssertEqual(
+            snapshot.lines.map(\.text),
+            ["local line", "Region connection lost.", "group line"]
+        )
+        XCTAssertFalse(snapshot.isEmpty)
+        XCTAssertTrue(
+            P.retainedChatSnapshot(lines: []).isEmpty
+        )
+        // Identity carries the channel: equal entry ids in
+        // different channels stay distinct rows.
+        XCTAssertNotEqual(
+            Line(
+                channel: .local, entryId: 7, fromName: "A",
+                text: "x", outgoing: false, timestampMs: 0
+            ).id,
+            Line(
+                channel: .group, entryId: 7, fromName: "A",
+                text: "x", outgoing: false, timestampMs: 0
+            ).id
+        )
+    }
+
     func testRedaction() {
         for key in ["seedCapability", "sessionId", "circuit_code",
                     "capabilityUrl", "password"] {

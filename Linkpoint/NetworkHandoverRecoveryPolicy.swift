@@ -481,6 +481,78 @@ enum NetworkHandoverRecoveryPolicy {
         )
     }
 
+    /// One live chat line retained across a disconnect for
+    /// the post-disconnect strip (G-698-1; Android
+    /// `hasRetainedLiveChat` / `PostDisconnectChatSheet`):
+    /// live lines only -- stored-history rows never enter a
+    /// snapshot, so the strip cannot surface a previous
+    /// session's transcript.
+    enum RetainedChatChannel: String, Equatable {
+        case local
+        case im
+        case group
+
+        /// Same-timestamp ordering across channels: local,
+        /// then IM, then group (Android builds its local
+        /// transcript first, then IM threads, then groups).
+        var sortOrder: Int {
+            switch self {
+            case .local: return 0
+            case .im: return 1
+            case .group: return 2
+            }
+        }
+    }
+
+    struct RetainedChatLine: Equatable, Identifiable {
+        var channel: RetainedChatChannel
+        /// Base chat-row id; unique only within its channel,
+        /// so identity carries the channel too.
+        var entryId: Int64
+        var fromName: String
+        var text: String
+        var outgoing: Bool
+        var timestampMs: Int64
+
+        var id: String { "\(channel.rawValue)-\(entryId)" }
+    }
+
+    struct RetainedChatSnapshot: Equatable {
+        var lines: [RetainedChatLine]
+
+        var isEmpty: Bool { lines.isEmpty }
+    }
+
+    /// Newest lines kept in a snapshot. Shell cap, not an
+    /// Android constant: the strip is a glance-back surface,
+    /// and the persisted chat log keeps the full record.
+    static let retainedChatLineCap = 500
+
+    /// Chronological snapshot across channels: blank lines
+    /// dropped, ties broken by channel then entry id, only
+    /// the newest `retainedChatLineCap` lines kept.
+    static func retainedChatSnapshot(
+        lines: [RetainedChatLine]
+    ) -> RetainedChatSnapshot {
+        let kept = lines
+            .filter { !$0.text.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty }
+            .sorted { lhs, rhs in
+                if lhs.timestampMs != rhs.timestampMs {
+                    return lhs.timestampMs < rhs.timestampMs
+                }
+                if lhs.channel.sortOrder != rhs.channel.sortOrder {
+                    return lhs.channel.sortOrder
+                        < rhs.channel.sortOrder
+                }
+                return lhs.entryId < rhs.entryId
+            }
+        return RetainedChatSnapshot(
+            lines: Array(kept.suffix(retainedChatLineCap))
+        )
+    }
+
     /// Notice is recorded only for unexpected drops, never for
     /// a user-initiated logout; starting a login clears it.
     static func shouldRecordDisconnectNotice(userInitiatedLogout: Bool) -> Bool {

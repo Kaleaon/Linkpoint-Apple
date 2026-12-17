@@ -51,6 +51,15 @@ final class SocialChatStore {
     // MARK: - Chat Modernisation (mirror cycle 139)
 
     private(set) var localChatEntries: [LocalChatEntry] = []
+    /// Live chat retained across the last disconnect for
+    /// the login banner's View-chat strip (G-698-1).
+    /// Captured in `resetForLogout` before the entries
+    /// clear; shown only beside an ordinary-drop notice
+    /// (never kicked, never user logout -- the banner
+    /// actions gate it), cleared when that notice is
+    /// dismissed or acknowledged.
+    private(set) var retainedChatSnapshot:
+        NetworkHandoverRecoveryPolicy.RetainedChatSnapshot?
     private(set) var friendsList: [FriendRow] = []
     private(set) var nearbyResidents: [NearbyResidentRow] = []
     private(set) var imTarget: ImTarget?
@@ -2342,9 +2351,62 @@ final class SocialChatStore {
         recomputeChatUnreadCounts()
     }
 
+    /// Snapshots the live (non-history) local, IM, and
+    /// group lines before a logout reset clears them --
+    /// Android's retained live chat, in iOS store form.
+    /// An empty result clears any older snapshot, so a
+    /// later disconnect never resurrects an earlier one.
+    func captureRetainedChatSnapshot() {
+        typealias Line = NetworkHandoverRecoveryPolicy
+            .RetainedChatLine
+        var lines: [Line] = localChatEntries
+            .filter { !$0.history }
+            .map {
+                Line(
+                    channel: .local, entryId: $0.id,
+                    fromName: $0.fromName, text: $0.text,
+                    outgoing: $0.outgoing,
+                    timestampMs: $0.timestampMs
+                )
+            }
+        lines += groupChatEntries
+            .filter { !$0.history }
+            .map {
+                Line(
+                    channel: .group, entryId: $0.id,
+                    fromName: $0.fromName, text: $0.text,
+                    outgoing: $0.outgoing,
+                    timestampMs: $0.timestampMs
+                )
+            }
+        #if !SWIFT_PACKAGE
+            lines += imChatEntries
+                .filter { !$0.history }
+                .map {
+                    Line(
+                        channel: .im, entryId: $0.id,
+                        fromName: $0.fromName, text: $0.text,
+                        outgoing: $0.outgoing,
+                        timestampMs: $0.timestampMs
+                    )
+                }
+        #endif
+        let snapshot = NetworkHandoverRecoveryPolicy
+            .retainedChatSnapshot(lines: lines)
+        retainedChatSnapshot = snapshot.isEmpty ? nil : snapshot
+    }
+
+    /// Android `clearRetainedChat` for the strip: dismissing
+    /// or acknowledging the disconnect notice drops the
+    /// retained lines with it.
+    func clearRetainedChat() {
+        retainedChatSnapshot = nil
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
+        captureRetainedChatSnapshot()
         hasActiveSession = false
         lastSocialActionMessage = nil
         signedInAgentId = nil

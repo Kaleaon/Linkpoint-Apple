@@ -38,6 +38,7 @@ struct LoginView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(LaunchModalCoordinator.self) private var launchModals
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     /// External-browser opener for FORGOT PASSWORD? (U-64 core:
     /// the official viewer opens it via LLWeb::loadURLExternal —
     /// never in a floater, never in the WKWebView sheet).
@@ -101,6 +102,10 @@ struct LoginView: View {
     @State private var bugReportsSheetOpen = false
     /// The unified "Help & About" sheet, opened from the login options menu.
     @State private var helpSheetOpen = false
+    /// Post-disconnect retained-chat sheet (G-698-1),
+    /// opened from the disconnect banner's View-chat
+    /// strip; read-only, like Android's sheet.
+    @State private var retainedChatSheetOpen = false
     @State private var savedProfilesExpanded = false
     @State private var tosStatusAnnouncement: String?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
@@ -218,6 +223,7 @@ struct LoginView: View {
 
     private var isAnySecondarySheetOpen: Bool {
         joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen
+            || retainedChatSheetOpen
     }
 
     /// The core JoinFlow gate for this grid (system grids only).
@@ -578,6 +584,13 @@ struct LoginView: View {
         .sheet(isPresented: $helpSheetOpen) {
             HelpAndAboutView()
                 .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $retainedChatSheetOpen) {
+            RetainedChatSheetView(
+                lines: socialChatStore.retainedChatSnapshot?.lines
+                    ?? []
+            )
+            .linkpointScreenSurface()
         }
         .destructiveConfirmation($pendingDestructiveAction)
         .onAppear {
@@ -1432,7 +1445,8 @@ struct LoginView: View {
             let bannerActions = NetworkHandoverRecoveryPolicy
                 .disconnectBannerActions(
                     kicked: disconnectNotice.kicked,
-                    hasRetainedChat: false
+                    hasRetainedChat: socialChatStore
+                        .retainedChatSnapshot?.isEmpty == false
                 )
             let noticeStrings = NetworkHandoverRecoveryPolicy
                 .DisconnectNoticeStrings(
@@ -1455,11 +1469,17 @@ struct LoginView: View {
                 retryLabel: disconnectNotice
                     .localizedPrimaryBannerLabel(strings: noticeStrings),
                 onRetry: bannerActions.showAcknowledge
-                    ? { lifecycleStore.dismissSessionDisconnectNotice() }
+                    ? {
+                        lifecycleStore.dismissSessionDisconnectNotice()
+                        socialChatStore.clearRetainedChat()
+                    }
                     : (bannerActions.showReconnect && canSubmitLogin
                         ? { attemptLogin() } : nil),
                 onDismiss: bannerActions.showDismiss
-                    ? { lifecycleStore.dismissSessionDisconnectNotice() }
+                    ? {
+                        lifecycleStore.dismissSessionDisconnectNotice()
+                        socialChatStore.clearRetainedChat()
+                    }
                     : nil,
                 messageAccessibilityIdentifier: "login_disconnect_notice",
                 retryAccessibilityIdentifier: bannerActions.showAcknowledge
@@ -1467,6 +1487,22 @@ struct LoginView: View {
                     : "login_disconnect_reconnect",
                 dismissAccessibilityIdentifier: "login_disconnect_dismiss"
             )
+            if bannerActions.showViewChat {
+                Button {
+                    retainedChatSheetOpen = true
+                } label: {
+                    Label(
+                        L10n.Session.disconnectViewChat
+                            .localized(in: locale),
+                        systemImage: "text.bubble"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier(
+                    "login_disconnect_view_chat"
+                )
+            }
         }
 
         if let failureMessage {
@@ -1902,5 +1938,69 @@ struct LoginView: View {
             savePassword: savePassword,
             allowInsecureHTTP: resolvedAllowHTTP
         )
+    }
+}
+
+
+/// Read-only post-disconnect retained-chat sheet (G-698-1;
+/// Android `PostDisconnectChatSheet`): the live lines from
+/// before the drop, chronological across local / IM /
+/// group, with no composer -- reconnecting is the way back
+/// into the conversation.
+private struct RetainedChatSheetView: View {
+    let lines: [NetworkHandoverRecoveryPolicy.RetainedChatLine]
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(lines) { line in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(
+                                "\(channelLabel(line.channel))"
+                                    + " · \(line.fromName)"
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            Text(line.text)
+                                .linkpointFont(.body)
+                                .textSelection(.enabled)
+                        }
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .leading
+                        )
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle(
+                L10n.Session.disconnectViewChat
+                    .localized(in: locale)
+            )
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.Common.cancel.key) { dismiss() }
+                        .accessibilityIdentifier(
+                            "login_disconnect_chat_close"
+                        )
+                }
+            }
+        }
+    }
+
+    private func channelLabel(
+        _ channel: NetworkHandoverRecoveryPolicy
+            .RetainedChatChannel
+    ) -> String {
+        switch channel {
+        case .local: return "Local"
+        case .im: return "IM"
+        case .group: return "Group"
+        }
     }
 }
