@@ -103,4 +103,34 @@
             }
         }
     #endif
+
+    extension View {
+        /// World drop host (session 1440): the iOS
+        /// drop destination plus targeted overlay
+        /// behind one unconditional modifier, inert
+        /// off iOS. Callers must not put `#if` inside
+        /// a modifier chain: SwiftFormat's indent rule
+        /// then cascades over every following line
+        /// (cycle 705, WorldViewportHostView
+        /// 552-680). The platform branch lives here,
+        /// inside a function body, instead.
+        func cockpitWorldDropHost(
+            isTargeted: Binding<Bool>,
+            onDrop: @escaping (
+                [CockpitDragDropPolicy.Payload]
+            ) -> Bool
+        ) -> some View {
+            #if os(iOS)
+                cockpitInventoryDropDestination(
+                    isTargeted: isTargeted,
+                    onDrop: onDrop
+                )
+                .cockpitDropZoneOverlay(
+                    isTargeted: isTargeted.wrappedValue
+                )
+            #else
+                self
+            #endif
+        }
+    }
 #endif
