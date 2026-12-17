@@ -36,7 +36,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         requested: .default,
         capability: RenderBackendProbe.detectMetalCapability()
     )
-    static let experimentalFilamentEngineDefaultsKey = "linkpoint.experimentalFilamentEngine"
     /// Leftover full-Metal start marker (mirror cycle 640, Android #856).
     static let renderAttemptMarkerDefaultsKey = "linkpoint.renderAttemptMarker"
     /// Optional Avatar Health preference to reset the local skeleton automatically after standing up.
@@ -45,17 +44,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// bindSession must not mistake this process's live attempt
     /// marker for a previous process's interrupted one.
     @ObservationIgnored private var renderAttemptRecoveryChecked = false
-
-    /// Explicit opt-in flag keeping `FilamentWorldRenderEngine` selectable during
-    /// Phase 2 parity work while Phase 1 defaults to `MetalWorldRenderEngine`.
-    private(set) var experimentalFilamentEngineEnabled: Bool = UserDefaults.standard.bool(
-        forKey: RenderingSettingsStore.experimentalFilamentEngineDefaultsKey
-    )
-
-    func setExperimentalFilamentEngineEnabled(_ enabled: Bool) {
-        experimentalFilamentEngineEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: Self.experimentalFilamentEngineDefaultsKey)
-    }
 
     /// Optional Avatar Health preference: when enabled, `SessionBridge` runs a local
     /// skeleton reset automatically after `session.standUp()`.

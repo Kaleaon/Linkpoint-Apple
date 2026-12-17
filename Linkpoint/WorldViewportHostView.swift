@@ -39,6 +39,9 @@ final class WorldViewportHostController {
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
+    #if os(iOS) || os(macOS)
+        @ObservationIgnored private var fallbackTextureFetchSource: IosTextureFetchSource?
+    #endif
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
     @ObservationIgnored private weak var boundLifecycleStore: SessionLifecycleStore?
@@ -133,7 +136,7 @@ final class WorldViewportHostController {
         let resolvedStatus: RenderBackendStatus
 
         #if os(iOS) || os(macOS)
-            if selection.backend == .metal && renderingStore.experimentalFilamentEngineEnabled {
+            if selection.backend == .metal {
                 // Arm the interrupted-start marker before native engine
                 // creation (mirror cycle 641, Android #856): a process
                 // death inside Filament start leaves it set, and the next
@@ -144,14 +147,14 @@ final class WorldViewportHostController {
                 renderingStore.markRenderAttemptStarted()
                 do {
                     createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
-                    resolvedStatus = selection.status
+                    resolvedStatus = selection.status.withActiveEngine(.filamentMetal)
                 } catch let filamentError {
                     // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                         requested: renderingStore.renderBackend,
                         capability: capability,
                         error: filamentError
-                    )
+                    ).withActiveEngine(.metalReduced)
                     do {
                         createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
                         resolvedStatus = fallbackStatus
@@ -167,13 +170,13 @@ final class WorldViewportHostController {
             } else {
                 do {
                     createdEngine = try MetalWorldRenderEngine(requestedBackend: selection.backend)
-                    resolvedStatus = selection.status
+                    resolvedStatus = selection.status.withActiveEngine(.metalReduced)
                 } catch {
                     let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                         requested: renderingStore.renderBackend,
                         capability: capability,
                         error: error
-                    )
+                    ).withActiveEngine(.metalReduced)
                     let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                     renderingStore.updateRenderBackendStatus(fallbackStatus)
                     self.engine = nil
@@ -185,13 +188,13 @@ final class WorldViewportHostController {
         #else
             do {
                 createdEngine = try MetalWorldRenderEngine(requestedBackend: .metalReduced)
-                resolvedStatus = selection.status
+                resolvedStatus = selection.status.withActiveEngine(.metalReduced)
             } catch {
                 let fallbackStatus = RenderBackendProbe.buildInitFailureFallback(
                     requested: renderingStore.renderBackend,
                     capability: capability,
                     error: error
-                )
+                ).withActiveEngine(.metalReduced)
                 let reason = fallbackStatus.fallbackReason ?? error.localizedDescription
                 renderingStore.updateRenderBackendStatus(fallbackStatus)
                 self.engine = nil
@@ -204,7 +207,16 @@ final class WorldViewportHostController {
         createdEngine.avatarYaw = renderingStore.movementBodyYaw
         createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
-        createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        #if os(iOS) || os(macOS)
+            let localTextureSource = IosTextureFetchSource(
+                maxDimension: renderingStore.effectiveMaxTextureDimension
+            )
+            localTextureSource.setPaused(false)
+            fallbackTextureFetchSource = localTextureSource
+            createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        #else
+            createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        #endif
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
@@ -275,6 +287,12 @@ final class WorldViewportHostController {
         boundLifecycleStore = nil
         boundCommerceStore = nil
 
+        #if os(iOS) || os(macOS)
+            fallbackTextureFetchSource?.setPaused(true)
+            fallbackTextureFetchSource?.clearAll()
+            fallbackTextureFetchSource = nil
+        #endif
+
         engine?.tearDown()
         engine = nil
         initErrorMessage = nil
@@ -284,13 +302,22 @@ final class WorldViewportHostController {
     func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            #if os(iOS) || os(macOS)
+                fallbackTextureFetchSource?.setPaused(false)
+            #endif
             engine?.resumeFromBackground()
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                fallbackTextureFetchSource?.setPaused(true)
+            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                fallbackTextureFetchSource?.setPaused(true)
+            #endif
             engine?.pauseForBackground()
         }
     }
@@ -475,6 +502,7 @@ struct WorldViewportHostView: View {
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -502,6 +530,8 @@ struct WorldViewportHostView: View {
     @State private var showingAvatarHealthSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
+    @State private var worldControlsOverlayDismissed = false
+    @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
@@ -535,6 +565,15 @@ struct WorldViewportHostView: View {
 
     private var isChatBarVisible: Bool {
         showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+    }
+
+    private var shouldShowWorldControlsOverlay: Bool {
+        WorldControlsOverlayPolicy.shouldShowOverlay(
+            hasCompletedOverlay: worldControlsOverlayCompleted,
+            zenMode: controller.cockpit.zenMode,
+            suppressHudForSnapshotCapture: suppressHudForSnapshotCapture,
+            isDismissedForSession: worldControlsOverlayDismissed
+        )
     }
 
     private var effectiveBottomClearance: CGFloat {
@@ -595,6 +634,14 @@ struct WorldViewportHostView: View {
             )
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
+            worldControlsOverlayCompleted = lifecycleStore.hasCompletedWorldControlsOverlay()
+            if !worldControlsOverlayCompleted {
+                worldControlsOverlayDismissed = false
+            }
+        }
+        .onChange(of: lifecycleStore.worldControlsOverlayReplayToken) { _, _ in
+            worldControlsOverlayCompleted = lifecycleStore.hasCompletedWorldControlsOverlay()
+            worldControlsOverlayDismissed = false
         }
         .onDisappear {
             renderingSettingsStore.clearViewportPhotoToolActions()
@@ -620,6 +667,39 @@ struct WorldViewportHostView: View {
         }
         .onChange(of: socialChatStore.groupMemberships) { _, _ in
             syncEepConnectionState()
+        }
+        .onChange(of: shellCommandRouter.sequence) { _, _ in
+            guard let command = shellCommandRouter.lastCommand else { return }
+            switch command {
+            case .cycleCameraMode:
+                controller.engine?.cycleCameraMode()
+            case .setCameraMode(let mode):
+                controller.engine?.setCameraMode(mode)
+            case .snapCamera(let preset):
+                controller.engine?.snapCamera(preset: preset)
+            case .resetCamera:
+                controller.engine?.resetCamera()
+            case .captureSnapshot:
+                handleToolsMenuItem(.photo)
+            case .standUp:
+                standUp()
+            case .openSettings,
+                 .openLocalChat,
+                 .openInventory,
+                 .openWorldMap,
+                 .openBuildStudio,
+                 .toggleHud,
+                 .openDiagnostics,
+                 .openParcelInfo,
+                 .openNearbyObjects,
+                 .openPeople,
+                 .openGroups,
+                 .openRadar,
+                 .openOutfits,
+                 .openAppearance,
+                 .openAnimationOverrider:
+                break
+            }
         }
         .onChange(of: teleportStore.isCurrentRegionEstateManager) { _, _ in
             syncEepConnectionState()
@@ -874,34 +954,72 @@ struct WorldViewportHostView: View {
         switch controller.lifecycleState {
         case .ready:
             if let engine = controller.engine, let focus = controller.focusController {
-                MetalWorldViewportRepresentable(
-                    engine: engine,
-                    focusController: focus,
-                    onPickResult: { pick in
-                        if controller.cockpit.quickTouchEnabled, let pick {
+                #if canImport(AppKit)
+                    MetalWorldViewportRepresentable(
+                        engine: engine,
+                        focusController: focus,
+                        onPickResult: { pick in
+                            if controller.cockpit.quickTouchEnabled, let pick {
+                                commerceInventoryStore.touchObject(
+                                    localId: pick.localId,
+                                    face: pick.face,
+                                    uv: (pick.uv.x, pick.uv.y),
+                                    st: (pick.st.x, pick.st.y)
+                                )
+                            } else {
+                                controller.handlePick(pick)
+                            }
+                        },
+                        onActivateHudPrim: { localId in
                             commerceInventoryStore.touchObject(
-                                localId: pick.localId,
-                                face: pick.face,
-                                uv: (pick.uv.x, pick.uv.y),
-                                st: (pick.st.x, pick.st.y)
+                                localId: localId,
+                                face: 0,
+                                uv: (0.5, 0.5),
+                                st: (0.5, 0.5)
                             )
-                        } else {
-                            controller.handlePick(pick)
+                        },
+                        onSecondaryPick: { pick, point, sourceView in
+                            presentDesktopObjectContextMenu(
+                                for: pick,
+                                at: point,
+                                in: sourceView
+                            )
                         }
-                    },
-                    onActivateHudPrim: { localId in
-                        commerceInventoryStore.touchObject(
-                            localId: localId,
-                            face: 0,
-                            uv: (0.5, 0.5),
-                            st: (0.5, 0.5)
-                        )
+                    )
+                    .ignoresSafeArea()
+                    .background {
+                        snapshotCaptureBackground
                     }
-                )
-                .ignoresSafeArea()
-                .background {
-                    snapshotCaptureBackground
-                }
+                #else
+                    MetalWorldViewportRepresentable(
+                        engine: engine,
+                        focusController: focus,
+                        onPickResult: { pick in
+                            if controller.cockpit.quickTouchEnabled, let pick {
+                                commerceInventoryStore.touchObject(
+                                    localId: pick.localId,
+                                    face: pick.face,
+                                    uv: (pick.uv.x, pick.uv.y),
+                                    st: (pick.st.x, pick.st.y)
+                                )
+                            } else {
+                                controller.handlePick(pick)
+                            }
+                        },
+                        onActivateHudPrim: { localId in
+                            commerceInventoryStore.touchObject(
+                                localId: localId,
+                                face: 0,
+                                uv: (0.5, 0.5),
+                                st: (0.5, 0.5)
+                            )
+                        }
+                    )
+                    .ignoresSafeArea()
+                    .background {
+                        snapshotCaptureBackground
+                    }
+                #endif
             } else {
                 initializingViewportFallback
             }
@@ -1276,6 +1394,16 @@ struct WorldViewportHostView: View {
                         .padding(.bottom, 8)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+
+            if shouldShowWorldControlsOverlay {
+                WorldControlsOverlayView(
+                    bottomClearance: effectiveBottomClearance
+                ) {
+                    worldControlsOverlayDismissed = true
+                    worldControlsOverlayCompleted = true
+                    lifecycleStore.markWorldControlsOverlayCompleted()
                 }
             }
         }
@@ -1918,6 +2046,88 @@ struct WorldViewportHostView: View {
         )
         .accessibilityIdentifier("world_pick_card")
     }
+
+    #if canImport(AppKit)
+        private func presentDesktopObjectContextMenu(
+            for pick: WorldPickResult,
+            at point: CGPoint,
+            in sourceView: NSView
+        ) {
+            controller.handlePick(pick)
+            let resolved = WorldPickActionResolver.resolve(
+                pick: pick,
+                nearbyObjects: commerceInventoryStore.nearbyObjects()
+            )
+            let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
+                ?? resolved.paymentTarget
+            let resolvedInspectObject = pick.fullId != nil
+                ? WorldViewportActionCoordinator.inspectObject(for: pick)
+                : resolved.object
+            let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
+
+            var actions: [DesktopObjectContextMenuAction] = []
+            if resolved.showTouch {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Touch") {
+                        commerceInventoryStore.touchObject(
+                            localId: pick.localId,
+                            face: pick.face,
+                            uv: (pick.uv.x, pick.uv.y),
+                            st: (pick.st.x, pick.st.y)
+                        )
+                    }
+                )
+            }
+            if canSit {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Sit Here") {
+                        let accepted = commerceInventoryStore.sitOnObject(
+                            objectId: pick.fullId,
+                            localId: pick.localId
+                        )
+                        if accepted {
+                            renderingSettingsStore.movementLocomotion.isSeated = true
+                            controller.cockpit.isSeated = true
+                            controller.dismissPick()
+                        }
+                    }
+                )
+            }
+            if let resolvedPayTarget {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Pay…") {
+                        paymentTarget = resolvedPayTarget
+                    }
+                )
+            }
+            actions.append(
+                DesktopObjectContextMenuAction(title: "Inspect") {
+                    inspectedObject = resolvedInspectObject
+                }
+            )
+            if resolved.showBuild {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Open in Build Studio") {
+                        shellCommandRouter.openBuildStudio(
+                            for: DesktopBuildStudioSelection(
+                                localId: pick.localId,
+                                objectId: pick.fullId,
+                                label: pick.label,
+                                initialFaceIndex: pick.face
+                            )
+                        )
+                    }
+                )
+            }
+
+            DesktopObjectContextMenuPresenter.present(
+                title: pick.label,
+                actions: actions,
+                at: point,
+                in: sourceView
+            )
+        }
+    #endif
 }
 
 // MARK: - Viewport Frame Capture Anchor
@@ -2036,6 +2246,55 @@ struct WorldViewportHostView: View {
 
         func updateNSView(_ nsView: NSView, context: Context) {
             box.anchorView = nsView
+        }
+    }
+
+    private struct DesktopObjectContextMenuAction {
+        let title: String
+        let handler: @MainActor () -> Void
+    }
+
+    @MainActor
+    private final class DesktopMenuActionTrampoline: NSObject {
+        let handler: @MainActor () -> Void
+
+        init(handler: @escaping @MainActor () -> Void) {
+            self.handler = handler
+        }
+
+        @objc func invoke(_ sender: Any?) {
+            _ = sender
+            handler()
+        }
+    }
+
+    @MainActor
+    private enum DesktopObjectContextMenuPresenter {
+        static func present(
+            title: String,
+            actions: [DesktopObjectContextMenuAction],
+            at point: CGPoint,
+            in view: NSView
+        ) {
+            let menu = NSMenu(title: title)
+            let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            menu.addItem(.separator())
+
+            for action in actions {
+                let trampoline = DesktopMenuActionTrampoline(handler: action.handler)
+                let item = NSMenuItem(
+                    title: action.title,
+                    action: #selector(DesktopMenuActionTrampoline.invoke(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = trampoline
+                item.representedObject = trampoline
+                menu.addItem(item)
+            }
+
+            menu.popUp(positioning: nil, at: point, in: view)
         }
     }
 #endif
