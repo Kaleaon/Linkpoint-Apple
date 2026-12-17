@@ -302,6 +302,7 @@ struct InventoryTexturePreviewView: View {
 /// pending error through this dialog's error line.
 struct NotecardEditorView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     let mode: NotecardEditMode
     let onSave: (String, String) async throws -> Void
     let onSaved: (String) -> Void
@@ -310,8 +311,11 @@ struct NotecardEditorView: View {
     @State private var title: String
     @State private var bodyText: String
     @State private var saving = false
+    @State private var deferredSavePending = false
     @State private var error: String?
     @State private var confirmDiscardChanges = false
+
+    private static let maxVisibleEmbeddedNames = 5
 
     init(
         mode: NotecardEditMode,
@@ -337,6 +341,35 @@ struct NotecardEditorView: View {
         NotecardEditorRules.canSave(isCreate: mode.isCreate, title: title, saving: saving)
     }
 
+    private var embeddedItemsNotice: String? {
+        guard let context = mode.editContext else { return nil }
+        return NotecardEmbeddedItemsPolicy.notice(
+            embeddedItemCount: context.embeddedItemCount,
+            hasEmbeddedBlock: context.embeddedItemsBlock != nil
+        )
+    }
+
+    private var embeddedItemNames: [String] {
+        NotecardEmbeddedItemsPolicy.embeddedItemNames(
+            from: mode.editContext?.embeddedItemsBlock
+        )
+    }
+
+    private func performSave() {
+        Task {
+            saving = true
+            error = nil
+            do {
+                try await onSave(title, bodyText)
+                saving = false
+                onSaved(bodyText)
+            } catch {
+                saving = false
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 8) {
@@ -348,6 +381,43 @@ struct NotecardEditorView: View {
                     )
                     .textFieldStyle(.roundedBorder)
                     .disabled(saving)
+                }
+                if let notice = embeddedItemsNotice {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(notice)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier(
+                                NotecardEmbeddedItemsPolicy.noticeAccessibilityIdentifier
+                            )
+                        if !embeddedItemNames.isEmpty {
+                            let visibleNames = Array(
+                                embeddedItemNames.prefix(Self.maxVisibleEmbeddedNames)
+                            )
+                            let overflowCount = embeddedItemNames.count - visibleNames.count
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(visibleNames.enumerated()), id: \.offset) { _, name in
+                                    Text("\u{2022} \(name)")
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                if overflowCount > 0 {
+                                    Text("+\(overflowCount) more")
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                            .accessibilityIdentifier("notecard_editor_embedded_items_list")
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 10)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                 }
                 TextEditor(text: $bodyText)
                     .frame(minHeight: 180)
@@ -384,6 +454,7 @@ struct NotecardEditorView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.Common.cancel.key) {
                         guard !saving else { return }
+                        deferredSavePending = false
                         if NotecardEditorRules.shouldConfirmDiscard(
                             isCreate: mode.isCreate,
                             body: bodyText,
@@ -398,22 +469,29 @@ struct NotecardEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(mode.isCreate ? "Create" : "Save") {
-                        Task {
-                            saving = true
-                            error = nil
-                            do {
-                                try await onSave(title, bodyText)
-                                saving = false
-                                onSaved(bodyText)
-                            } catch {
-                                saving = false
-                                self.error = error.localizedDescription
-                            }
+                        switch NotecardEmbeddedItemsPolicy.uploadTiming(
+                            sceneActive: scenePhase == .active
+                        ) {
+                        case .uploadNow:
+                            deferredSavePending = false
+                            performSave()
+                        case .deferUntilSceneActive:
+                            deferredSavePending = true
                         }
                     }
                     .disabled(!canSave)
                     .accessibilityIdentifier("notecard_editor_save_button")
                 }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                guard deferredSavePending,
+                      !saving,
+                      NotecardEmbeddedItemsPolicy.uploadTiming(
+                          sceneActive: newPhase == .active
+                      ) == .uploadNow
+                else { return }
+                deferredSavePending = false
+                performSave()
             }
             .accessibilityIdentifier("notecard_editor_dialog")
             .interactiveDismissDisabled(
