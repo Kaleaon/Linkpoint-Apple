@@ -2709,8 +2709,8 @@ struct DockedSessionHost: View {
                     onAcknowledgeToLogin: { _ in lifecycleStore.logout() },
                     onViewInventory: { _ in window.raisePanel("inventory") }
                 )
-                    .padding(.horizontal)
-                    .padding(.top, 8)
+                .padding(.horizontal)
+                .padding(.top, 8)
             }
             DockedSessionView(window: window)
         }

@@ -88,11 +88,11 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         XCTAssertTrue(noCopyEval.canShare)
         XCTAssertTrue(noCopyEval.requiresNoCopyConfirm)
 
-        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: noTransfer) .blockedReason, .notTransferable)
-        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: link) .blockedReason, .link)
-        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: trashItem) .blockedReason, .trashItem)
-        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: cofItem) .blockedReason, .currentOutfitItem)
-        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: libraryItem) .blockedReason, .libraryItem)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: noTransfer).blockedReason, .notTransferable)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: link).blockedReason, .link)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: trashItem).blockedReason, .trashItem)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: cofItem).blockedReason, .currentOutfitItem)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateItem(state: state, item: libraryItem).blockedReason, .libraryItem)
     }
 
     func testEvaluateFolderDetectsUnloadedSubtreeNoCopyAndRestricted() {
@@ -124,8 +124,8 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         XCTAssertTrue(unloadedEval.canShare)
         XCTAssertTrue(unloadedEval.hasUnloadedSubtree)
 
-        XCTAssertEqual(InventorySharePickerPolicy.evaluateFolder(state: state, folder: restricted) .blockedReason, .folderContainsNonTransferable)
-        XCTAssertEqual(InventorySharePickerPolicy.evaluateFolder(state: state, folder: library) .blockedReason, .libraryFolder)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateFolder(state: state, folder: restricted).blockedReason, .folderContainsNonTransferable)
+        XCTAssertEqual(InventorySharePickerPolicy.evaluateFolder(state: state, folder: library).blockedReason, .libraryFolder)
         XCTAssertFalse(InventorySharePickerPolicy.evaluateFolder(state: state, folder: trash).canShare)
         XCTAssertFalse(InventorySharePickerPolicy.evaluateFolder(state: state, folder: cof).canShare)
         XCTAssertFalse(InventorySharePickerPolicy.evaluateFolder(state: state, folder: root).canShare)

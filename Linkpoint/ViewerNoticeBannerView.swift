@@ -59,9 +59,9 @@ struct ViewerNoticeBannerView: View {
                         VStack(alignment: .trailing, spacing: 8) {
                             if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .retry, let onRetry {
                                 Button(LocalizedStringKey(primaryLabelKey)) { onRetry(notice) }
-                                .buttonStyle(.borderedProminent)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("viewer_notice_retry_\(notice.id.uuidString)")
+                                    .buttonStyle(.borderedProminent)
+                                    .frame(minHeight: 44)
+                                    .accessibilityIdentifier("viewer_notice_retry_\(notice.id.uuidString)")
                             }
                             if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .view, let onViewInventory {
                                 Button(LocalizedStringKey(primaryLabelKey)) {

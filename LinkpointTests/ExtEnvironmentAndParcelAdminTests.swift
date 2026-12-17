@@ -4,6 +4,7 @@
 // and `TeleportStore` async parcel mutation routing (no `linkpoint_base`).
 
 import Foundation
+import XCTest
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
@@ -12,7 +13,6 @@ import Foundation
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 @MainActor
 final class ExtEnvironmentAndParcelAdminTests: XCTestCase {
