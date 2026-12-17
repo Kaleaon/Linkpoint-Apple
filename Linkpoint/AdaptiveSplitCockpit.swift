@@ -119,6 +119,23 @@ enum AdaptiveSplitCockpitGeometry {
     /// "Tablets & Foldables (>= 840dp)").
     static let wideLayoutMinWidth: CGFloat = 840
 
+    /// Cross-pane inventory drag sources exist only while
+    /// the cockpit is docked at wide width (cycle 702,
+    /// Android PR #1252); compact layouts keep tap and
+    /// long-press workflows.
+    static func inventoryDragEnabled(
+        availableWidth: Double,
+        isMultiSelectMode: Bool,
+        busy: Bool
+    ) -> Bool {
+        CockpitDragDropPolicy.dragEnabled(
+            inSplitCockpit: availableWidth
+                >= Double(wideLayoutMinWidth),
+            isMultiSelectMode: isMultiSelectMode,
+            busy: busy
+        )
+    }
+
     static func reopenPlan(
         isZen: Bool,
         availableWidth: Double,

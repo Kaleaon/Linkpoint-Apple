@@ -1,0 +1,191 @@
+import Foundation
+
+// MARK: - Cockpit drag-and-drop + Pencil hover, iOS
+// (mirror cycle 702)
+//
+// Android PR #1252 (merge a4fee3c8) added cross-pane
+// drag-and-drop between Inventory, World, and Chat in the
+// adaptive split cockpit, plus a stylus hover reticle and
+// primary side-button context menu. The newest Android
+// delta since cycle 701 (084bb47d..879a2f03) is the PR
+// #1554 localization sweep plus wall-clock test removal —
+// iOS already carries its catalog ratchet, so this cycle
+// lands the queued #1252 remainder instead.
+//
+// iOS parameters, never an Android/macOS copy:
+// - Touch, single-window: drag sources exist only in the
+//   regular-width (iPad) split cockpit. Compact/phone and
+//   standalone inventory keep tap, long-press, and modal
+//   sheet workflows unchanged (Android's
+//   LocalCockpitDragEnabled gate, translated).
+// - Apple Pencil hover is the stylus analogue (iPadOS
+//   hover, no eraser tool type); the squeeze / double-tap
+//   is the primary-button analogue. VoiceOver exploration
+//   always wins over hover targeting, as TalkBack did.
+// - Safe areas and lifecycle stay with the host: this
+//   policy decides only enablement, routing, permission
+//   gates, and hover throttling. A pending chat drop is
+//   cleared on disconnect/logout/account switch, never
+//   carried across sessions.
+
+/// Cross-pane drag enablement, drop routing, and Pencil
+/// hover contract for the split cockpit.
+enum CockpitDragDropPolicy {
+    /// Minimum hover interval, milliseconds (<= 30 Hz).
+    static let hoverMinIntervalMs: Double = 34
+    /// Minimum hover movement, points, to re-target.
+    static let hoverMinDeltaPoints: Double = 3
+
+    // MARK: - Drag source enablement
+
+    /// A row may start a cross-pane drag only inside the
+    /// split cockpit, outside multi-select, and while no
+    /// inventory operation is busy.
+    static func dragEnabled(
+        inSplitCockpit: Bool,
+        isMultiSelectMode: Bool,
+        busy: Bool
+    ) -> Bool {
+        inSplitCockpit && !isMultiSelectMode && !busy
+    }
+
+    // MARK: - Payload
+
+    /// Typed inventory drag payload: item identity, asset
+    /// kind, and display name travel together; a blank
+    /// name or empty identity never starts a drag.
+    struct Payload: Equatable {
+        let itemId: String
+        let assetKind: AssetKind
+        let name: String
+
+        var isValid: Bool {
+            !itemId.isEmpty
+                && !name.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ).isEmpty
+        }
+    }
+
+    enum AssetKind: Equatable {
+        case object
+        case texture
+        case wearable
+        case landmark
+        case other
+    }
+
+    // MARK: - Drop routing
+
+    /// RLVa restrictions that can block a drop action.
+    struct Restrictions: Equatable {
+        var rezBlocked = false
+        var editBlocked = false
+        var addOutfitBlocked = false
+        var addAttachBlocked = false
+        var shareBlocked = false
+    }
+
+    enum WorldDropAction: Equatable {
+        case rez
+        case applyTexture
+        case wear
+        case rejected
+    }
+
+    /// World viewport drop: objects rez, textures apply
+    /// only to modifiable prims, wearables wear. RLVa
+    /// blocks each verb independently; anything else is
+    /// rejected, never guessed.
+    static func worldDropAction(
+        payload: Payload,
+        restrictions: Restrictions,
+        targetCanModify: Bool
+    ) -> WorldDropAction {
+        guard payload.isValid else { return .rejected }
+        switch payload.assetKind {
+        case .object:
+            return restrictions.rezBlocked ? .rejected : .rez
+        case .texture:
+            guard targetCanModify, !restrictions.editBlocked
+            else { return .rejected }
+            return .applyTexture
+        case .wearable:
+            guard !restrictions.addOutfitBlocked,
+                !restrictions.addAttachBlocked
+            else { return .rejected }
+            return .wear
+        case .landmark, .other:
+            return .rejected
+        }
+    }
+
+    enum ChatDropAction: Equatable {
+        case insertLandmarkLink
+        case confirmShare
+        case rejected
+    }
+
+    /// Chat drop: landmarks insert their SLURL into the
+    /// draft; transferable items dropped on an active IM
+    /// thread confirm before sharing. No-copy items and
+    /// RLVa share blocks never share; a drop with no
+    /// active thread has nowhere to go.
+    static func chatDropAction(
+        payload: Payload,
+        restrictions: Restrictions,
+        hasActiveThread: Bool,
+        canTransfer: Bool,
+        isCopyable: Bool
+    ) -> ChatDropAction {
+        guard payload.isValid, hasActiveThread else {
+            return .rejected
+        }
+        if payload.assetKind == .landmark {
+            return .insertLandmarkLink
+        }
+        guard canTransfer, isCopyable,
+            !restrictions.shareBlocked
+        else { return .rejected }
+        return .confirmShare
+    }
+
+    /// A pending chat drop survives only within its
+    /// session: disconnect, logout, and account switch
+    /// all clear it.
+    static func pendingDropSurvives(
+        disconnected: Bool,
+        loggedOut: Bool,
+        accountSwitched: Bool
+    ) -> Bool {
+        !disconnected && !loggedOut && !accountSwitched
+    }
+
+    // MARK: - Pencil hover + primary action
+
+    /// Hover re-targeting is throttled to <= 30 Hz and
+    /// ignores sub-3pt jitter. VoiceOver exploration
+    /// suppresses hover targeting entirely.
+    static func shouldRetargetHover(
+        voiceOverExploring: Bool,
+        elapsedMs: Double,
+        deltaPoints: Double,
+        hasTarget: Bool
+    ) -> Bool {
+        guard !voiceOverExploring else { return false }
+        guard hasTarget else { return true }
+        return elapsedMs >= hoverMinIntervalMs
+            && deltaPoints >= hoverMinDeltaPoints
+    }
+
+    /// The Pencil primary action (squeeze / double-tap)
+    /// opens the context menu on its rising edge only,
+    /// and swallows the gesture: no camera orbit, no
+    /// tap-to-click.
+    static func primaryActionOpensContextMenu(
+        wasPressed: Bool,
+        isPressed: Bool
+    ) -> Bool {
+        isPressed && !wasPressed
+    }
+}
