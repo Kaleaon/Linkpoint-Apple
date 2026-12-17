@@ -67,18 +67,18 @@ struct FirstRunWelcomeSheetView: View {
             #if os(iOS) || os(visionOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.Shell.Onboarding.welcomeSkip.key) {
-                        onSkip()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.Shell.Onboarding.welcomeSkip.key) {
+                            onSkip()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityLabel(L10n.Shell.Onboarding.welcomeSkip.key)
+                        .accessibilityIdentifier("welcome_skip_button")
                     }
-                    .frame(minHeight: 44)
-                    .accessibilityLabel(L10n.Shell.Onboarding.welcomeSkip.key)
-                    .accessibilityIdentifier("welcome_skip_button")
                 }
-            }
-            .linkpointScreenSurface()
-            .linkpointFont(.body)
+                .linkpointScreenSurface()
+                .linkpointFont(.body)
         }
         .accessibilityIdentifier("first_run_welcome_sheet")
     }

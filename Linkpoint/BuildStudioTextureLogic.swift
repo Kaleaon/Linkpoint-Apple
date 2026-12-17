@@ -9,6 +9,606 @@
 //   resolution, loaded-inventory search, cycle-safe breadcrumbs, and display names)
 
 import Foundation
+import simd
+
+/// Top-level tabs in the expanded Build Studio, mirroring Firestorm's Build Toolbox.
+enum BuildStudioTab: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case create
+    case object
+    case shape
+    case texture
+    case content
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .create: return "Create"
+        case .object: return "Object"
+        case .shape: return "Shape"
+        case .texture: return "Texture"
+        case .content: return "Content"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .create: return "plus.square.on.square"
+        case .object: return "cube.transparent"
+        case .shape: return "slider.horizontal.3"
+        case .texture: return "paintpalette"
+        case .content: return "folder"
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        "build_tab_\(rawValue)"
+    }
+}
+
+/// The 16 basic prim creation shapes matching Firestorm's Toolbox General/Create tab.
+enum PrimCreationPreset: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case box
+    case prism
+    case pyramid
+    case tetrahedron
+    case cylinder
+    case hemiCylinder
+    case cone
+    case hemiCone
+    case sphere
+    case hemiSphere
+    case torus
+    case tube
+    case ring
+    case tree
+    case grass
+    case cubeBevel
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .box: return "Box"
+        case .prism: return "Prism"
+        case .pyramid: return "Pyramid"
+        case .tetrahedron: return "Tetrahedron"
+        case .cylinder: return "Cylinder"
+        case .hemiCylinder: return "Hemi-Cylinder"
+        case .cone: return "Cone"
+        case .hemiCone: return "Hemi-Cone"
+        case .sphere: return "Sphere"
+        case .hemiSphere: return "Hemi-Sphere"
+        case .torus: return "Torus"
+        case .tube: return "Tube"
+        case .ring: return "Ring"
+        case .tree: return "Tree"
+        case .grass: return "Grass"
+        case .cubeBevel: return "Beveled Box"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .box, .cubeBevel: return "cube"
+        case .prism, .pyramid, .tetrahedron: return "pyramid"
+        case .cylinder, .hemiCylinder: return "cylinder"
+        case .cone, .hemiCone: return "cone"
+        case .sphere, .hemiSphere: return "globe"
+        case .torus, .tube, .ring: return "circle.circle"
+        case .tree: return "tree"
+        case .grass: return "leaf"
+        }
+    }
+
+    /// Second Life `ObjectAdd` PCode (9 = Prim, 95 = Grass, 111 = New Tree).
+    var pcode: Int {
+        switch self {
+        case .grass: return 95
+        case .tree: return 111
+        default: return 9
+        }
+    }
+
+    /// Default SL material byte (3 = Wood).
+    var material: Int { 3 }
+
+    /// SL PathCurve (0x10 = Line, 0x20 = Circle, 0x30 = Circle2).
+    var pathCurve: Int {
+        switch self {
+        case .torus, .tube, .ring: return 0x20
+        case .sphere, .hemiSphere: return 0x20
+        default: return 0x10
+        }
+    }
+
+    /// SL ProfileCurve (0 = Circle, 1 = Square, 2 = Iso Triangle, 3 = Equal Triangle, 5 = Half Circle).
+    var profileCurve: Int {
+        switch self {
+        case .box, .pyramid, .cubeBevel: return 1
+        case .prism, .tetrahedron: return 3
+        case .cylinder, .hemiCylinder, .cone, .hemiCone, .torus: return 0
+        case .sphere, .hemiSphere: return 5
+        case .tube: return 1
+        case .ring: return 3
+        case .tree, .grass: return 1
+        }
+    }
+
+    /// Wire-encoded PathBegin (`0...50000`, step 0.00002).
+    var pathBeginWire: Int { 0 }
+
+    /// Wire-encoded PathEnd (`0...50000`, 0 = full 1.0 in SL wire or 100 in ObjectAdd defaults).
+    var pathEndWire: Int {
+        switch self {
+        case .hemiSphere: return 25000
+        default: return 0
+        }
+    }
+
+    /// Wire-encoded PathScaleX (`0...200`, 100 = 1.0, 200 = 0.0 taper).
+    var pathScaleXWire: Int {
+        switch self {
+        case .pyramid, .tetrahedron, .cone, .hemiCone: return 200
+        case .torus, .tube, .ring: return 100
+        default: return 100
+        }
+    }
+
+    /// Wire-encoded PathScaleY (`0...200`, 100 = 1.0, 200 = 0.0 taper).
+    var pathScaleYWire: Int {
+        switch self {
+        case .pyramid, .tetrahedron, .cone, .hemiCone: return 200
+        case .torus, .tube, .ring: return 25
+        case .cubeBevel: return 85
+        default: return 100
+        }
+    }
+
+    /// Wire-encoded ProfileBegin (`0...50000`).
+    var profileBeginWire: Int { 0 }
+
+    /// Wire-encoded ProfileEnd (`0...50000`, 0 = full 1.0).
+    var profileEndWire: Int {
+        switch self {
+        case .hemiCylinder, .hemiCone: return 25000
+        default: return 0
+        }
+    }
+
+    /// Wire-encoded ProfileHollow (`0...50000`, 0 = solid).
+    var profileHollowWire: Int { 0 }
+
+    /// Default initial scale in meters.
+    var defaultScale: SIMD3<Float> {
+        switch self {
+        case .tree: return SIMD3<Float>(2.0, 2.0, 4.0)
+        case .grass: return SIMD3<Float>(2.0, 2.0, 0.5)
+        default: return SIMD3<Float>(0.5, 0.5, 0.5)
+        }
+    }
+}
+
+/// Bitmask constants for Second Life `MultipleObjectUpdate` (Medium 2).
+enum MultipleObjectUpdateTypeMask {
+    static let position: Int = 0x01
+    static let rotation: Int = 0x02
+    static let scale: Int = 0x04
+    static let linkedSet: Int = 0x08
+    static let allTransforms: Int = position | rotation | scale
+}
+
+/// Clamped numeric transform for an in-world prim (region coordinates, Euler degrees, scale meters).
+struct BuildStudioObjectTransform: Equatable, Sendable {
+    static let minRegionXY: Float = 0.0
+    static let maxRegionXY: Float = 256.0
+    static let minRegionZ: Float = 0.0
+    static let maxRegionZ: Float = 4096.0
+    static let minScaleMeters: Float = 0.01
+    static let maxScaleMeters: Float = 64.0
+
+    var position: SIMD3<Float>
+    var rotationDegrees: SIMD3<Float>
+    var scale: SIMD3<Float>
+
+    init(
+        position: SIMD3<Float> = SIMD3<Float>(128, 128, 25),
+        rotationDegrees: SIMD3<Float> = .zero,
+        scale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5)
+    ) {
+        self.position = Self.clampPosition(position)
+        self.rotationDegrees = Self.normalizeEulerDegrees(rotationDegrees)
+        self.scale = Self.clampScale(scale)
+    }
+
+    init(position: SIMD3<Float>, rotation: simd_quatf, scale: SIMD3<Float>) {
+        self.init(
+            position: position,
+            rotationDegrees: Self.eulerDegrees(from: rotation),
+            scale: scale
+        )
+    }
+
+    var quaternion: simd_quatf {
+        Self.quaternion(fromEulerDegrees: rotationDegrees)
+    }
+
+    /// Packed 3-component LLQuaternion `(x, y, z)` with `w >= 0` implied for UDP wire encoding.
+    var packedQuaternionXYZ: SIMD3<Float> {
+        let q = simd_normalize(quaternion)
+        let sign: Float = q.real < 0 ? -1.0 : 1.0
+        return SIMD3<Float>(q.imag.x * sign, q.imag.y * sign, q.imag.z * sign)
+    }
+
+    static func clampPosition(_ value: SIMD3<Float>) -> SIMD3<Float> {
+        SIMD3<Float>(
+            clamp(value.x, min: minRegionXY, max: maxRegionXY, fallback: 128),
+            clamp(value.y, min: minRegionXY, max: maxRegionXY, fallback: 128),
+            clamp(value.z, min: minRegionZ, max: maxRegionZ, fallback: 25)
+        )
+    }
+
+    static func clampScale(_ value: SIMD3<Float>) -> SIMD3<Float> {
+        SIMD3<Float>(
+            clamp(value.x, min: minScaleMeters, max: maxScaleMeters, fallback: 0.5),
+            clamp(value.y, min: minScaleMeters, max: maxScaleMeters, fallback: 0.5),
+            clamp(value.z, min: minScaleMeters, max: maxScaleMeters, fallback: 0.5)
+        )
+    }
+
+    static func normalizeEulerDegrees(_ degrees: SIMD3<Float>) -> SIMD3<Float> {
+        SIMD3<Float>(
+            wrapDegrees(degrees.x),
+            wrapDegrees(degrees.y),
+            wrapDegrees(degrees.z)
+        )
+    }
+
+    static func quaternion(fromEulerDegrees degrees: SIMD3<Float>) -> simd_quatf {
+        let rx = degrees.x * Float.pi / 180.0
+        let ry = degrees.y * Float.pi / 180.0
+        let rz = degrees.z * Float.pi / 180.0
+        let qx = simd_quatf(angle: rx, axis: SIMD3<Float>(1, 0, 0))
+        let qy = simd_quatf(angle: ry, axis: SIMD3<Float>(0, 1, 0))
+        let qz = simd_quatf(angle: rz, axis: SIMD3<Float>(0, 0, 1))
+        return simd_normalize(qz * qy * qx)
+    }
+
+    static func eulerDegrees(from q: simd_quatf) -> SIMD3<Float> {
+        let n = simd_normalize(q)
+        let x = n.imag.x
+        let y = n.imag.y
+        let z = n.imag.z
+        let w = n.real
+
+        let sinrCosp = 2.0 * (w * x + y * z)
+        let cosrCosp = 1.0 - 2.0 * (x * x + y * y)
+        let roll = atan2(sinrCosp, cosrCosp)
+
+        let sinp = 2.0 * (w * y - z * x)
+        let pitch: Float = abs(sinp) >= 1.0 ? copysign(Float.pi / 2.0, sinp) : asin(sinp)
+
+        let sinyCosp = 2.0 * (w * z + x * y)
+        let cosyCosp = 1.0 - 2.0 * (y * y + z * z)
+        let yaw = atan2(sinyCosp, cosyCosp)
+
+        return normalizeEulerDegrees(SIMD3<Float>(
+            roll * 180.0 / Float.pi,
+            pitch * 180.0 / Float.pi,
+            yaw * 180.0 / Float.pi
+        ))
+    }
+
+    private static func clamp(_ v: Float, min lo: Float, max hi: Float, fallback: Float) -> Float {
+        guard v.isFinite else { return fallback }
+        return Swift.min(Swift.max(v, lo), hi)
+    }
+
+    private static func wrapDegrees(_ deg: Float) -> Float {
+        guard deg.isFinite else { return 0 }
+        let rem = deg.truncatingRemainder(dividingBy: 360.0)
+        return rem < 0 ? rem + 360.0 : rem
+    }
+}
+
+/// Editable object flags matching Firestorm Object tab (`Locked`, `Physical`, `Temporary`, `Phantom`).
+struct BuildStudioObjectFlags: Equatable, Sendable {
+    var locked: Bool = false
+    var physical: Bool = false
+    var temporary: Bool = false
+    var phantom: Bool = false
+    var castsShadows: Bool = false
+}
+
+/// Editable prim shape parameters matching Firestorm Object/Shape controls with SL clamping & wire encoding.
+struct BuildStudioPrimShapeDraft: Equatable, Sendable {
+    var pathCurve: Int
+    var profileCurve: Int
+    var pathBegin: Float
+    var pathEnd: Float
+    var profileHollow: Float
+    var twistBeginDegrees: Float
+    var twistEndDegrees: Float
+    var taperX: Float
+    var taperY: Float
+    var shearX: Float
+    var shearY: Float
+    var revolutions: Float
+    var skew: Float
+    var radiusOffset: Float
+    var profileBegin: Float
+    var profileEnd: Float
+
+    init(
+        pathCurve: Int = 0x10,
+        profileCurve: Int = 1,
+        pathBegin: Float = 0.0,
+        pathEnd: Float = 1.0,
+        profileHollow: Float = 0.0,
+        twistBeginDegrees: Float = 0.0,
+        twistEndDegrees: Float = 0.0,
+        taperX: Float = 0.0,
+        taperY: Float = 0.0,
+        shearX: Float = 0.0,
+        shearY: Float = 0.0,
+        revolutions: Float = 1.0,
+        skew: Float = 0.0,
+        radiusOffset: Float = 0.0,
+        profileBegin: Float = 0.0,
+        profileEnd: Float = 1.0
+    ) {
+        self.pathCurve = pathCurve
+        self.profileCurve = profileCurve
+        let clampedBegin = Self.clamp(pathBegin, min: 0.0, max: 0.98)
+        let clampedEnd = Self.clamp(pathEnd, min: clampedBegin + 0.02, max: 1.0)
+        self.pathBegin = clampedBegin
+        self.pathEnd = clampedEnd
+        self.profileHollow = Self.clamp(profileHollow, min: 0.0, max: 0.95)
+        self.twistBeginDegrees = Self.clamp(twistBeginDegrees, min: -180.0, max: 180.0)
+        self.twistEndDegrees = Self.clamp(twistEndDegrees, min: -180.0, max: 180.0)
+        self.taperX = Self.clamp(taperX, min: -1.0, max: 1.0)
+        self.taperY = Self.clamp(taperY, min: -1.0, max: 1.0)
+        self.shearX = Self.clamp(shearX, min: -0.5, max: 0.5)
+        self.shearY = Self.clamp(shearY, min: -0.5, max: 0.5)
+        self.revolutions = Self.clamp(revolutions, min: 1.0, max: 4.0)
+        self.skew = Self.clamp(skew, min: -0.95, max: 0.95)
+        self.radiusOffset = Self.clamp(radiusOffset, min: -1.0, max: 1.0)
+        let pBegin = Self.clamp(profileBegin, min: 0.0, max: 0.98)
+        let pEnd = Self.clamp(profileEnd, min: pBegin + 0.02, max: 1.0)
+        self.profileBegin = pBegin
+        self.profileEnd = pEnd
+    }
+
+    init(from primParams: PrimParams) {
+        self.init(
+            pathCurve: primParams.pathCurve,
+            profileCurve: primParams.profileCurve,
+            pathBegin: primParams.pathBegin,
+            pathEnd: primParams.pathEnd,
+            profileHollow: primParams.profileHollow,
+            twistBeginDegrees: primParams.twistBegin * 180.0,
+            twistEndDegrees: primParams.twist * 180.0,
+            taperX: primParams.taperX,
+            taperY: primParams.taperY,
+            shearX: primParams.shearX,
+            shearY: primParams.shearY,
+            revolutions: primParams.revolutions,
+            skew: primParams.skew,
+            radiusOffset: primParams.radiusOffset,
+            profileBegin: primParams.profileBegin,
+            profileEnd: primParams.profileEnd
+        )
+    }
+
+    func clamped() -> BuildStudioPrimShapeDraft {
+        BuildStudioPrimShapeDraft(
+            pathCurve: pathCurve,
+            profileCurve: profileCurve,
+            pathBegin: pathBegin,
+            pathEnd: pathEnd,
+            profileHollow: profileHollow,
+            twistBeginDegrees: twistBeginDegrees,
+            twistEndDegrees: twistEndDegrees,
+            taperX: taperX,
+            taperY: taperY,
+            shearX: shearX,
+            shearY: shearY,
+            revolutions: revolutions,
+            skew: skew,
+            radiusOffset: radiusOffset,
+            profileBegin: profileBegin,
+            profileEnd: profileEnd
+        )
+    }
+
+    /// Converts the clamped draft into SL `ObjectShape` (Low 98) integer wire fields.
+    var wireFields: WireFields {
+        let c = clamped()
+        let pathScaleX = Int(round((1.0 - c.taperX) * 100.0))
+        let pathScaleY = Int(round((1.0 - c.taperY) * 100.0))
+        return WireFields(
+            pathCurve: c.pathCurve & 0xFF,
+            profileCurve: c.profileCurve & 0xFF,
+            pathBegin: Int(round(c.pathBegin * 50000.0)),
+            pathEnd: Int(round((1.0 - c.pathEnd) * 50000.0)),
+            pathScaleX: Swift.min(Swift.max(pathScaleX, 0), 200),
+            pathScaleY: Swift.min(Swift.max(pathScaleY, 0), 200),
+            pathShearX: Int(round(c.shearX * 100.0)) & 0xFF,
+            pathShearY: Int(round(c.shearY * 100.0)) & 0xFF,
+            pathTwist: Int(round(c.twistEndDegrees / 1.8)) & 0xFF,
+            pathTwistBegin: Int(round(c.twistBeginDegrees / 1.8)) & 0xFF,
+            pathRadiusOffset: Int(round(c.radiusOffset * 100.0)) & 0xFF,
+            pathTaperX: Int(round(c.taperX * 100.0)) & 0xFF,
+            pathTaperY: Int(round(c.taperY * 100.0)) & 0xFF,
+            pathRevolutions: Swift.min(Swift.max(Int(round((c.revolutions - 1.0) / 0.015)), 0), 200),
+            pathSkew: Int(round(c.skew * 100.0)) & 0xFF,
+            profileBegin: Int(round(c.profileBegin * 50000.0)),
+            profileEnd: Int(round((1.0 - c.profileEnd) * 50000.0)),
+            profileHollow: Int(round(c.profileHollow * 50000.0))
+        )
+    }
+
+    struct WireFields: Equatable, Sendable {
+        let pathCurve: Int
+        let profileCurve: Int
+        let pathBegin: Int
+        let pathEnd: Int
+        let pathScaleX: Int
+        let pathScaleY: Int
+        let pathShearX: Int
+        let pathShearY: Int
+        let pathTwist: Int
+        let pathTwistBegin: Int
+        let pathRadiusOffset: Int
+        let pathTaperX: Int
+        let pathTaperY: Int
+        let pathRevolutions: Int
+        let pathSkew: Int
+        let profileBegin: Int
+        let profileEnd: Int
+        let profileHollow: Int
+    }
+
+    private static func clamp(_ v: Float, min lo: Float, max hi: Float) -> Float {
+        guard v.isFinite else { return lo }
+        return Swift.min(Swift.max(v, lo), hi)
+    }
+}
+
+/// Destination mode for `DeRezObject` (Low 291).
+enum BuildStudioDeRezAction: Int, Equatable, Sendable {
+    /// Take Copy (`DE_REZ_DESTINATION_TAKE_COPY = 1`): leaves the in-world object intact.
+    case takeCopy = 1
+    /// Take (`DE_REZ_DESTINATION_TO_INVENTORY = 4`): moves object into Objects inventory folder.
+    case take = 4
+
+    var label: String {
+        switch self {
+        case .take: return "Take"
+        case .takeCopy: return "Take Copy"
+        }
+    }
+}
+
+/// Parcel and object permission gates for Build Studio actions.
+struct BuildStudioPermissions: Equatable, Sendable {
+    var parcelAllowsBuild: Bool = true
+    var canModify: Bool = true
+    var canCopy: Bool = true
+    var canTransfer: Bool = true
+    var isLocked: Bool = false
+    var isOwner: Bool = true
+
+    func createDenialStatus() -> BuildStudioStatus? {
+        guard parcelAllowsBuild else {
+            return BuildStudioStatus(
+                message: "Building is disabled on this parcel.",
+                isError: true
+            )
+        }
+        return nil
+    }
+
+    func modifyDenialStatus() -> BuildStudioStatus? {
+        if isLocked {
+            return BuildStudioStatus(
+                message: "Object is locked. Unlock it in the Object tab before editing.",
+                isError: true
+            )
+        }
+        guard canModify else {
+            return BuildStudioStatus(
+                message: "You do not have modify permission on this object.",
+                isError: true
+            )
+        }
+        return nil
+    }
+
+    func copyDenialStatus() -> BuildStudioStatus? {
+        guard canCopy else {
+            return BuildStudioStatus(
+                message: "You do not have copy permission on this object.",
+                isError: true
+            )
+        }
+        return nil
+    }
+
+    func takeDenialStatus(action: BuildStudioDeRezAction) -> BuildStudioStatus? {
+        switch action {
+        case .take:
+            guard isOwner else {
+                return BuildStudioStatus(
+                    message: "Only the object owner can take this object into inventory.",
+                    isError: true
+                )
+            }
+            return nil
+        case .takeCopy:
+            if !isOwner {
+                return BuildStudioStatus(
+                    message: "Only the object owner can take a copy into inventory.",
+                    isError: true
+                )
+            }
+            return copyDenialStatus()
+        }
+    }
+}
+
+/// Throttles continuous 3D gizmo drag packets (default 75 ms) and manages optimistic transform rollback.
+struct BuildStudioGizmoThrottlePolicy: Equatable, Sendable {
+    static let defaultIntervalMs: Int64 = 75
+
+    let intervalMs: Int64
+    private(set) var lastDispatchMs: Int64?
+    private(set) var baselineTransform: BuildStudioObjectTransform?
+
+    init(intervalMs: Int64 = defaultIntervalMs) {
+        self.intervalMs = max(intervalMs, 50)
+    }
+
+    mutating func beginDrag(initialTransform: BuildStudioObjectTransform) {
+        baselineTransform = initialTransform
+        lastDispatchMs = nil
+    }
+
+    /// Returns `true` when enough time (`>= intervalMs`) has elapsed to emit another UDP transform packet.
+    mutating func shouldDispatch(nowMs: Int64, force: Bool = false) -> Bool {
+        if force {
+            lastDispatchMs = nowMs
+            return true
+        }
+        guard let last = lastDispatchMs else {
+            lastDispatchMs = nowMs
+            return true
+        }
+        if nowMs - last >= intervalMs {
+            lastDispatchMs = nowMs
+            return true
+        }
+        return false
+    }
+
+    /// Resolves the final transform after a simulator commit attempt: keeps `candidate` on success,
+    /// otherwise rolls back to the pre-drag `baselineTransform`.
+    mutating func resolveCommit(
+        candidate: BuildStudioObjectTransform,
+        accepted: Bool
+    ) -> BuildStudioObjectTransform {
+        let resolved = accepted ? candidate : (baselineTransform ?? candidate)
+        if accepted {
+            baselineTransform = candidate
+        }
+        return resolved
+    }
+
+    mutating func endDrag() {
+        baselineTransform = nil
+        lastDispatchMs = nil
+    }
+}
 
 /// Editing mode in Build Studio's Texture/Material inspector.
 enum BuildStudioTextureMode: String, CaseIterable, Identifiable, Equatable, Sendable {
@@ -184,6 +784,143 @@ struct BuildStudioPbrTransactionResult: Equatable {
     let status: BuildStudioStatus
     let committed: Bool
     let targetFaces: [Int]
+}
+
+/// Pure-Swift multi-face working state for a Build Studio editing session.
+///
+/// Accumulates confirmed Legacy `TextureEntry` edits and committed per-face glTF PBR
+/// material states/IDs so switching faces or applying sequential edits never reverts
+/// to the opening snapshot.
+struct BuildStudioWorkingState: Equatable {
+    let faceCount: Int
+    private(set) var textureEntry: TextureEntry
+    private(set) var materialIds: [UUID]
+    private(set) var pbrStatesByFace: [Int: BuildStudioPbrEditorState]
+
+    init(
+        initialTextureEntry: TextureEntry? = nil,
+        initialMaterialIds: [UUID] = [],
+        faceCount: Int = BuildStudioTextureLogic.defaultMaxFaces
+    ) {
+        self.faceCount = max(faceCount, 1)
+        self.textureEntry = initialTextureEntry ?? Self.defaultTextureEntry()
+        self.materialIds = initialMaterialIds
+        self.pbrStatesByFace = [:]
+    }
+
+    static func defaultTextureEntry() -> TextureEntry {
+        TextureEntry(
+            defaultFace: FaceAppearance(
+                textureId: TextureEntry.blankId,
+                color: [1, 1, 1, 1],
+                repeatU: 1,
+                repeatV: 1,
+                glow: 0,
+                offsetU: 0,
+                offsetV: 0,
+                rotation: 0,
+                fullbright: false,
+                bump: 0,
+                shiny: 0,
+                hasMedia: false,
+                texGen: 0
+            )
+        )
+    }
+
+    /// Returns the working Legacy `FaceAppearance` for `faceIndex` (`< 0` selects `defaultFace`).
+    func legacyFace(for faceIndex: Int) -> FaceAppearance {
+        faceIndex < 0 ? textureEntry.defaultFace : textureEntry.face(faceIndex)
+    }
+
+    /// Builds the next `TextureEntry` by applying `face` to `faceIndex` on top of the current
+    /// working `textureEntry`. Selecting All Faces (`faceIndex < 0`) updates `defaultFace` and
+    /// clears prior per-face Legacy overrides; selecting a single face preserves other explicit faces.
+    func updatedTextureEntry(for faceIndex: Int, face: FaceAppearance) -> TextureEntry {
+        if faceIndex < 0 {
+            return TextureEntry(defaultFace: face, faces: [:])
+        }
+        var faces: [Int: FaceAppearance] = [:]
+        for existing in textureEntry.explicitFaces {
+            faces[existing] = textureEntry.face(existing)
+        }
+        faces[faceIndex] = face
+        return TextureEntry(defaultFace: textureEntry.defaultFace, faces: faces)
+    }
+
+    /// Persists a Legacy `TextureEntry` into working state only when simulator dispatch succeeded.
+    mutating func recordLegacyCommit(_ updatedEntry: TextureEntry, dispatched: Bool) {
+        guard dispatched else { return }
+        textureEntry = updatedEntry
+    }
+
+    /// Resolves the face index to inspect for PBR state using the current working `materialIds`.
+    func inspectionFaceIndex(for faceIndex: Int) -> Int {
+        BuildStudioTextureLogic.resolveInspectionFaceIndex(
+            faceIndex: faceIndex,
+            materialIds: materialIds,
+            faceCount: faceCount
+        )
+    }
+
+    /// Returns the working PBR editor state for `faceIndex`, preferring committed per-face state
+    /// over the raw `materialIds` list.
+    func pbrState(for faceIndex: Int) -> BuildStudioPbrEditorState {
+        let inspectionFace = inspectionFaceIndex(for: faceIndex)
+        if let committed = pbrStatesByFace[inspectionFace] {
+            return committed
+        }
+        let baseId = BuildStudioTextureLogic.resolveFaceMaterialId(
+            materialIds: materialIds,
+            faceIndex: inspectionFace
+        )
+        return BuildStudioPbrEditorState(baseMaterialId: baseId)
+    }
+
+    /// Persists a committed PBR transaction result for every face in `result.targetFaces`
+    /// and updates the working `materialIds` array. No-op when `result.committed` is false.
+    mutating func recordPbrCommit(_ result: BuildStudioPbrTransactionResult) {
+        guard result.committed else { return }
+        let materialId = result.state.baseMaterialId ?? BuildStudioTextureLogic.nilUuid
+        for face in result.targetFaces where face >= 0 && face < faceCount {
+            pbrStatesByFace[face] = result.state
+            if face >= materialIds.count {
+                materialIds.append(
+                    contentsOf: repeatElement(
+                        BuildStudioTextureLogic.nilUuid,
+                        count: face - materialIds.count + 1
+                    )
+                )
+            }
+            materialIds[face] = materialId
+        }
+    }
+
+    /// Returns true when the currently selected face inspects one of the commit's `targetFaces`,
+    /// guarding async PBR commit completion and rollback against mid-flight face switches.
+    func shouldApplyPbrResultToActiveEditor(
+        selectedFaceIndex: Int,
+        targetFaces: [Int]
+    ) -> Bool {
+        guard !targetFaces.isEmpty else { return false }
+        let activeInspectionFace = inspectionFaceIndex(for: selectedFaceIndex)
+        return targetFaces.contains(activeInspectionFace)
+    }
+
+    static func == (lhs: BuildStudioWorkingState, rhs: BuildStudioWorkingState) -> Bool {
+        guard lhs.faceCount == rhs.faceCount,
+              lhs.materialIds == rhs.materialIds,
+              lhs.pbrStatesByFace == rhs.pbrStatesByFace,
+              lhs.textureEntry.defaultFace == rhs.textureEntry.defaultFace,
+              lhs.textureEntry.explicitFaces == rhs.textureEntry.explicitFaces else {
+            return false
+        }
+        for faceIndex in lhs.textureEntry.explicitFaces
+            where lhs.textureEntry.face(faceIndex) != rhs.textureEntry.face(faceIndex) {
+            return false
+        }
+        return true
+    }
 }
 
 // MARK: - BuildStudioTextureLogic

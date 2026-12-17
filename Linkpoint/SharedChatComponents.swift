@@ -30,6 +30,8 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     var transcriptAccessibilityIdentifier: String?
     var fallbackSenderName: String?
     var onOpenProfile: ((Entry) -> Void)?
+    var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
+    var onTapLink: ((InlineChatLinkSpan, Entry) -> Void)?
     /// G-695-1: when set, the visible transcript owns a
     /// coalesced polite announcer bound to this identity
     /// (IM partner / group). Nil keeps the transcript
@@ -163,6 +165,16 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                             if line.isMention {
                                 mentionBadge(for: line)
+                            }
+                            if let onTapLink {
+                                let links = InlineChatLinkParser.parse(line.text)
+                                if !links.isEmpty {
+                                    SharedLinkListView(
+                                        links: links,
+                                        labelProvider: linkLabelProvider,
+                                        onTapLink: { span in onTapLink(span, line) }
+                                    )
+                                }
                             }
                         }
                         .id(line.id)
@@ -335,6 +347,117 @@ struct ChatMessageComposerView: View {
                 failureMessage,
                 onRetry: { send() }
             )
+        }
+    }
+}
+
+// MARK: - Shared inline link list
+
+/// Reusable pure-SwiftUI link list rendered below chat messages, group
+/// notices, and notecard bodies. Displays human-readable labels when
+/// resident or group names are cached, preserves 44 pt minimum tap
+/// targets, and sets explicit VoiceOver labels for every namespace.
+struct SharedLinkListView: View {
+    let links: [InlineChatLinkSpan]
+    var labelProvider: ((InlineChatLinkSpan) -> String?)?
+    let onTapLink: (InlineChatLinkSpan) -> Void
+
+    static func displayLabel(
+        for span: InlineChatLinkSpan,
+        resolvedName: String? = nil
+    ) -> String {
+        let cleaned = resolvedName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cached = (cleaned?.isEmpty == false) ? cleaned : nil
+
+        switch span.kind {
+        case .slurl:
+            return span.slurl?.toDisplayLabel() ?? span.rawText
+        case .web:
+            return span.rawText
+        case .viewerUri(let uri):
+            switch uri {
+            case .teleport(let dest), .worldmap(let dest):
+                return dest.toDisplayLabel()
+            case .agent(let id, let action):
+                if let cached {
+                    return action == .im ? "IM \(cached)" : cached
+                }
+                let shortId = String(id.uuidString.prefix(8))
+                return action == .im ? "IM Resident (\(shortId))" : "Resident (\(shortId))"
+            case .group(let id, _):
+                if let cached { return cached }
+                let shortId = String(id.uuidString.prefix(8))
+                return "Group (\(shortId))"
+            case .parcel(let id, _):
+                if let cached { return cached }
+                let shortId = String(id.uuidString.prefix(8))
+                return "Parcel (\(shortId))"
+            case .chat(let channel, let message):
+                return "/\(channel) \(message)"
+            case .objectIm(let id, let name, _, _, _):
+                if let cached { return cached }
+                if let name, !name.isEmpty { return name }
+                let shortId = String(id.uuidString.prefix(8))
+                return "Object (\(shortId))"
+            }
+        }
+    }
+
+    static func iconName(for kind: InlineChatLinkKind) -> String {
+        switch kind {
+        case .slurl:
+            return "location.fill"
+        case .web:
+            return "safari"
+        case .viewerUri(let uri):
+            switch uri {
+            case .teleport:
+                return "location.fill"
+            case .worldmap:
+                return "map.fill"
+            case .agent(_, let action):
+                return action == .im ? "bubble.left.fill" : "person.crop.circle"
+            case .group:
+                return "person.3.fill"
+            case .parcel:
+                return "mappin.and.ellipse"
+            case .chat:
+                return "text.bubble.fill"
+            case .objectIm:
+                return "cube.fill"
+            }
+        }
+    }
+
+    var body: some View {
+        if !links.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(links.enumerated()), id: \.offset) { _, span in
+                    let resolved = labelProvider?(span)
+                    let title = Self.displayLabel(for: span, resolvedName: resolved)
+                    let icon = Self.iconName(for: span.kind)
+                    let a11yLabel = InlineChatLinkParser.accessibilityLabel(
+                        for: span,
+                        resolvedLabel: resolved
+                    )
+                    Button {
+                        onTapLink(span)
+                    } label: {
+                        Label(title, systemImage: icon)
+                            .linkpointFont(.footnote)
+                            .underline()
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(
+                                minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints),
+                                alignment: .leading
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityLabel(a11yLabel)
+                }
+            }
         }
     }
 }

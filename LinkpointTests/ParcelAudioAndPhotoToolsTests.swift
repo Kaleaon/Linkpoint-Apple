@@ -221,9 +221,18 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertTrue(soundSettings.contains("setParcelStreamVolume"))
 
         let parcelInfo = try readRepoFile("Linkpoint/ParcelInfoView.swift")
-        XCTAssertTrue(parcelInfo.contains("parcel_audio_play_button"))
-        XCTAssertTrue(parcelInfo.contains("parcel_audio_stop_button"))
-        XCTAssertTrue(parcelInfo.contains("parcel_audio_stream_status"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_play_pause_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_mute_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_status_label"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_stream_volume"))
+        XCTAssertFalse(parcelInfo.contains("parcel_audio_play_button"))
+        XCTAssertFalse(parcelInfo.contains("parcel_audio_stop_button"))
+        XCTAssertFalse(parcelInfo.contains("parcel_audio_stream_status"))
+        XCTAssertFalse(parcelInfo.contains("parcelStreamCoordinatorControlsSection"))
+
+        let sessionBridge = try readRepoFile("Linkpoint/SessionBridge.swift")
+        XCTAssertFalse(sessionBridge.contains("ParcelAudioStreamCoordinator"))
+        XCTAssertFalse(sessionBridge.contains("parcelAudioCoordinator"))
 
         let dockedPanels = try readRepoFile("Linkpoint/DockedPanelHostViews.swift")
         XCTAssertTrue(dockedPanels.contains("photo_tools_open_eep_studio_button"))
@@ -239,8 +248,31 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertTrue(aoSettings.contains("L10n.Shell.Docked.stopAllAnimations.key"))
 
         let viewportHost = try readRepoFile("Linkpoint/WorldViewportHostView.swift")
-        XCTAssertTrue(viewportHost.contains("cockpit.poserAvailable = false"))
-        XCTAssertFalse(viewportHost.contains("cockpit.poserAvailable = true"))
+        XCTAssertTrue(viewportHost.contains("cockpit.poserAvailable = true"))
+        XCTAssertFalse(viewportHost.contains("cockpit.poserAvailable = false"))
+        XCTAssertTrue(viewportHost.contains("cameraDirectorStore.resolvedCinematicLook"))
+        XCTAssertTrue(viewportHost.contains("cameraDirectorStore.studioLightState"))
+
+        let dockedSession = try readRepoFile("Linkpoint/DockedSessionWindow.swift")
+        XCTAssertTrue(dockedSession.contains("\"poser\", \"photo_tools\""))
+
+        XCTAssertTrue(dockedPanels.contains("photo_tools_dof_toggle"))
+        XCTAssertTrue(dockedPanels.contains("photo_tools_dof_focus_slider"))
+        XCTAssertTrue(dockedPanels.contains("photo_tools_dof_fstop_slider"))
+        XCTAssertTrue(dockedPanels.contains("photo_tools_studio_light_toggle"))
+        XCTAssertTrue(dockedPanels.contains("photo_tools_studio_light_intensity_slider"))
+        XCTAssertTrue(dockedPanels.contains("photo_tools_studio_light_temperature_slider"))
+
+        let snapshotSheet = try readRepoFile("Linkpoint/SnapshotPreviewSheetView.swift")
+        XCTAssertTrue(snapshotSheet.contains("snapshot_quick_look_toggle"))
+        XCTAssertTrue(snapshotSheet.contains("snapshot_dof_toggle"))
+        XCTAssertTrue(snapshotSheet.contains("snapshot_dof_focus_slider"))
+        XCTAssertTrue(snapshotSheet.contains("snapshot_dof_fstop_slider"))
+        XCTAssertTrue(snapshotSheet.contains("snapshot_studio_light_toggle"))
+
+        let xcstrings = try readRepoFile("Linkpoint/Localizable.xcstrings")
+        XCTAssertTrue(xcstrings.contains("Only grid-level EEP environment writes are pending in this build."))
+        XCTAssertFalse(xcstrings.contains("Depth-of-field sliders and grid-level EEP environment writes are pending in this build."))
 
         let outfitsView = try readRepoFile("Linkpoint/OutfitsView.swift")
         XCTAssertFalse(outfitsView.contains("BodyShapeEditorPolicy.shapeCategories"))
@@ -256,12 +288,132 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertFalse(commerceStore.contains("requires the linkpoint-base saveWornShape"))
 
         let packageManifest = try readRepoFile("Package.swift")
-        XCTAssertTrue(packageManifest.contains("\"ParcelAudioStreamCoordinator.swift\""))
+        XCTAssertTrue(packageManifest.contains("\"ParcelAudioPlayerController.swift\""))
+        XCTAssertFalse(packageManifest.contains("\"ParcelAudioStreamCoordinator.swift\""))
         XCTAssertFalse(packageManifest.contains("\"ParcelAudioStreamPolicy.swift\""))
 
         let pbxproj = try readRepoFile("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
         XCTAssertTrue(pbxproj.contains("ParcelAudioStreamPolicy.swift in Sources"))
-        XCTAssertTrue(pbxproj.contains("ParcelAudioStreamCoordinator.swift in Sources"))
+        XCTAssertTrue(pbxproj.contains("ParcelAudioPlayerController.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("ParcelAudioStreamCoordinator.swift"))
         XCTAssertTrue(pbxproj.contains("ParcelAudioAndPhotoToolsTests.swift in Sources"))
+    }
+
+    // MARK: - Phototools Depth of Field & Thermal Gating
+
+    func testCinematicLookDepthOfFieldClampingAndThermalGating() {
+        let store = CameraDirectorStore()
+        var look = CinematicLookState()
+        look.depthOfFieldEnabled = true
+        look.focusDistanceMeters = 0.1
+        look.fStop = 24.0
+        store.updateCinematicLook(look)
+
+        XCTAssertTrue(store.resolvedCinematicLook.depthOfFieldEnabled)
+        XCTAssertEqual(store.resolvedCinematicLook.focusDistanceMeters, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(store.resolvedCinematicLook.fStop, 16.0, accuracy: 0.0001)
+
+        let normalThermal = store.resolvedCinematicLook.applyingThermalPolicy(
+            tier: .normal,
+            batterySaverEnabled: false
+        )
+        XCTAssertTrue(normalThermal.effectiveDepthOfFieldEnabled)
+        XCTAssertFalse(normalThermal.depthOfFieldThermalCapped)
+
+        let throttledThermal = store.resolvedCinematicLook.applyingThermalPolicy(
+            tier: .throttled,
+            batterySaverEnabled: false
+        )
+        XCTAssertFalse(throttledThermal.effectiveDepthOfFieldEnabled)
+        XCTAssertTrue(throttledThermal.depthOfFieldThermalCapped)
+
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.thermalTierOverride = .normal
+        engine.batterySaverOverride = false
+        engine.updateCinematicLook(store.resolvedCinematicLook)
+        XCTAssertTrue(engine.effectiveDepthOfFieldEnabled)
+        XCTAssertFalse(engine.isDepthOfFieldThermalCapped)
+
+        engine.thermalTierOverride = .preThrottle
+        engine.recomputeEffectiveDepthOfField()
+        XCTAssertFalse(engine.effectiveDepthOfFieldEnabled)
+        XCTAssertTrue(engine.isDepthOfFieldThermalCapped)
+    }
+
+    // MARK: - Client-Only Studio Light Merging & Budget Cap
+
+    func testStudioLightResolutionAndPunctualLightBudgetCap() {
+        let store = CameraDirectorStore()
+        var studio = StudioLightState()
+        studio.enabled = true
+        studio.intensity = 2.0
+        studio.colorTemperatureKelvin = 3200
+        studio.placement = .avatarKey
+        store.updateStudioLight(studio)
+        XCTAssertEqual(store.studioLightState, studio)
+
+        let warmRgb = StudioLightState.kelvinToLinearRGB(3200)
+        let coolRgb = StudioLightState.kelvinToLinearRGB(7500)
+        XCTAssertGreaterThan(warmRgb.r, warmRgb.b)
+        XCTAssertGreaterThan(coolRgb.b, warmRgb.b)
+
+        let pose = WorldEngineCameraPose(
+            eye: SIMD3<Float>(128, 124, 24),
+            center: SIMD3<Float>(128, 128, 23.65),
+            up: SIMD3<Float>(0, 0, 1),
+            fovDegrees: 60
+        )
+        let avatarSpec = studio.resolveLightSpec(
+            avatarPosition: SIMD3<Float>(128, 128, 22),
+            avatarYaw: 0,
+            cameraPose: pose
+        )
+        XCTAssertNotNil(avatarSpec)
+        XCTAssertEqual(avatarSpec?.localId, StudioLightState.studioLightLocalId)
+
+        var camStudio = studio
+        camStudio.placement = .cameraKey
+        let camSpec = camStudio.resolveLightSpec(
+            avatarPosition: SIMD3<Float>(128, 128, 22),
+            avatarYaw: 0,
+            cameraPose: pose
+        )
+        XCTAssertNotNil(camSpec)
+        XCTAssertNotEqual(avatarSpec?.position, camSpec?.position)
+
+        // Respect localLightCountDefault (256) without starving world lights
+        let worldLights: [FilamentLightSpec] = (1 ... localLightCountDefault).map { index in
+            FilamentLightSpec(
+                localId: Int64(index),
+                isSpot: false,
+                position: [Double(index), 0, 22],
+                direction: nil,
+                colorR: 1,
+                colorG: 1,
+                colorB: 1,
+                colorA: 1,
+                intensityCandela: 100,
+                falloff: 10,
+                lightFalloff: 0.5,
+                radius: 5,
+                spotInner: 0,
+                spotOuter: 0,
+                projectionTexture: nil
+            )
+        }
+        let merged = StudioLightState.mergePunctualLights(
+            worldLights: worldLights,
+            studioLight: avatarSpec,
+            maxCount: localLightCountDefault
+        )
+        XCTAssertEqual(merged.count, localLightCountDefault)
+        XCTAssertEqual(merged.last?.localId, StudioLightState.studioLightLocalId)
+        XCTAssertEqual(merged.first?.localId, 1)
+
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.updateStudioLight(studio)
+        let engineLights = engine.effectivePunctualLights(worldLights: Array(worldLights.prefix(3)))
+        XCTAssertEqual(engineLights.count, 4)
+        XCTAssertTrue(engineLights.contains(where: { $0.localId == StudioLightState.studioLightLocalId }))
     }
 }

@@ -36,6 +36,28 @@ struct MinimapNearbyAvatarInput: Equatable, Sendable {
 @MainActor
 @Observable
 final class TeleportStore {
+    /// Session 1458: rounded coordinate as Int without
+    /// trapping. Swift `Int(Double)` traps on NaN,
+    /// infinity, and out-of-range values, and every
+    /// input here can carry one: SLurl coordinates
+    /// saturate at `Int.max` in the parser (so
+    /// `Float(dest.x)` is 2^63, past `Int.max`, on
+    /// the retry fallback), waypoint coordinates
+    /// arrive unclamped from chat links/persistence,
+    /// and radar destinations derive from server
+    /// positions. Saturates like the parser (D74.3);
+    /// NaN reads as 0, matching the named-region
+    /// clamp. In-range rounding is unchanged.
+    static func saturatingRoundedInt(_ value: Double) -> Int {
+        guard value.isFinite else {
+            if value.isNaN { return 0 }
+            return value > 0 ? Int.max : Int.min
+        }
+        if value >= Double(Int.max) { return Int.max }
+        if value <= Double(Int.min) { return Int.min }
+        return Int(value.rounded())
+    }
+
     /// Live teleport session mirror, updated reactively from
     /// `session.teleportSession` and stamped locally via `TeleportSessionStore`.
     private(set) var teleportSession: TeleportSessionState?
@@ -82,6 +104,8 @@ final class TeleportStore {
     private(set) var parcelAccessList: [ParcelAccessEntry] = []
     /// Parcel ban-list entries for the active parcel.
     private(set) var parcelBanList: [ParcelAccessEntry] = []
+    /// Most recent estate covenant reply for the active region/parcel.
+    private(set) var currentCovenant: ParcelCovenantReply?
     /// Runtime capability flags probed on `linkpoint_base` (Slice 2).
     private(set) var parcelCapabilities: LinkpointBaseCapabilities = .none
 
@@ -91,7 +115,10 @@ final class TeleportStore {
         parcelCapabilities.supportsSlice2AnyParcelMutation
             && (saveParcelPropertiesHandler != nil
                 || updateParcelAccessListHandler != nil
-                || returnParcelObjectsHandler != nil)
+                || returnParcelObjectsHandler != nil
+                || buyParcelHandler != nil
+                || deedParcelHandler != nil
+                || abandonParcelHandler != nil)
     }
 
     /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
@@ -164,6 +191,10 @@ final class TeleportStore {
     @ObservationIgnored var saveParcelPropertiesHandler: ((ParcelPropertiesUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var updateParcelAccessListHandler: ((ParcelAccessListUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var returnParcelObjectsHandler: ((ParcelReturnObjectsRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var requestEstateCovenantHandler: ((Int) async -> ParcelCovenantGatewayOutcome)?
+    @ObservationIgnored var buyParcelHandler: ((ParcelBuyRequest, [ParcelAdminGroup]) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var deedParcelHandler: ((ParcelDeedRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var abandonParcelHandler: ((ParcelAbandonRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     // Slice 2: Parcel access-list read handler (wired by SessionBridge)
     @ObservationIgnored var onRequestParcelAccessLists: ((Int) async -> (allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry])?)?
     @ObservationIgnored var parcelSaveWaitPollIntervalNs: UInt64 = 150_000_000
@@ -385,9 +416,9 @@ final class TeleportStore {
                 } else {
                     self.onTeleportToSlurlRequested?(SlurlDestination(
                         region: regionName,
-                        x: Int(x.rounded()),
-                        y: Int(y.rounded()),
-                        z: Int(z.rounded())
+                        x: TeleportStore.saturatingRoundedInt(Double(x)),
+                        y: TeleportStore.saturatingRoundedInt(Double(y)),
+                        z: TeleportStore.saturatingRoundedInt(Double(z))
                     ))
                 }
             case .regionHandle(let handle, let x, let y, let z, _):
@@ -886,7 +917,9 @@ final class TeleportStore {
         guard let waypoint else { return }
         let handle = UInt64(bitPattern: waypoint.regionHandle)
         let regionName = waypoint.regionName ?? minimapSnapshot?.regionName ?? "Waypoint"
-        let label = "\(regionName) (\(Int(waypoint.x.rounded())), \(Int(waypoint.y.rounded())), \(Int(waypoint.z.rounded())))"
+        let label = "\(regionName) (\(TeleportStore.saturatingRoundedInt(waypoint.x)), "
+            + "\(TeleportStore.saturatingRoundedInt(waypoint.y)), "
+            + "\(TeleportStore.saturatingRoundedInt(waypoint.z)))"
         teleportToRegionHandle(
             handle,
             x: Float(waypoint.x),
@@ -2006,7 +2039,9 @@ final class TeleportStore {
         } else {
             prefix = "Resident"
         }
-        let destination = "\(prefix) (\(Int(dest.x.rounded())), \(Int(dest.y.rounded())), \(Int(dest.z.rounded())))"
+        let destination = "\(prefix) (\(TeleportStore.saturatingRoundedInt(Double(dest.x))), "
+            + "\(TeleportStore.saturatingRoundedInt(Double(dest.y))), "
+            + "\(TeleportStore.saturatingRoundedInt(Double(dest.z))))"
         _ = startTeleportSession(destination: destination)
         return .startedTeleport(
             destination: destination,
@@ -2734,6 +2769,164 @@ final class TeleportStore {
         return true
     }
 
+    /// Requests the active region's estate covenant when supported by `linkpoint-base`.
+    /// Falls back to inline parcel covenant metadata when present and `fetchEstateCovenant`
+    /// is not exported on an older build; otherwise returns `.unsupported` honestly.
+    func requestEstateCovenant(parcelLocalId: Int) async -> ParcelCovenantGatewayOutcome {
+        guard hasActiveSession else {
+            return .failed("Not connected to grid")
+        }
+        if parcelCapabilities.fetchEstateCovenant, let handler = requestEstateCovenantHandler {
+            let outcome = await handler(parcelLocalId)
+            if case .loaded(let reply) = outcome {
+                currentCovenant = reply
+            }
+            return outcome
+        }
+        if let parcel = currentParcel, parcel.localId == parcelLocalId, parcel.hasCovenantMetadata {
+            let reply = ParcelCovenantReply(
+                covenantId: parcel.covenantId,
+                covenantText: parcel.covenantText ?? "",
+                estateName: parcel.estateName ?? ""
+            )
+            currentCovenant = reply
+            return .loaded(reply)
+        }
+        return .unsupported("Estate covenant requests are not supported by this linkpoint-base build.")
+    }
+
+    /// Submits a personal or group land purchase when `parcelCapabilities.buyParcel`
+    /// is available and group powers (if buying for a group) are verified.
+    @discardableResult
+    func buyParcel(
+        _ request: ParcelBuyRequest,
+        groups: [ParcelAdminGroup],
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return .failed("Not connected to grid")
+        }
+        if request.forGroup,
+           !ParcelAdminGatingPolicy.canBuyForGroup(groupId: request.groupId, groups: groups) {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        guard parcelCapabilities.buyParcel else {
+            let message = "Parcel purchases are not supported by this linkpoint-base build."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .unsupported(message)
+        }
+        let outcome = buyParcelHandler?(request, groups)
+            ?? .unsupported("Parcel purchase verbs are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: "Land purchase confirmed by simulator.",
+            nowMonotonic: nowMonotonic
+        )
+        return outcome
+    }
+
+    /// Deeds an owned parcel to a group when `ParcelAdminGatingPolicy.canPerform(.deedToGroup)`
+    /// authorizes the resident and `parcelCapabilities.deedParcel` is available.
+    @discardableResult
+    func deedParcel(
+        _ request: ParcelDeedRequest,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return .failed("Not connected to grid")
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .failed(ParcelAdminGatingPolicy.waitingMessage)
+        }
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike
+        )
+        guard authority.canPerform(.deedToGroup) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        guard parcelCapabilities.deedParcel else {
+            let message = "Parcel deeding is not supported by this linkpoint-base build."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .unsupported(message)
+        }
+        let outcome = deedParcelHandler?(request, authority)
+            ?? .unsupported("Parcel deeding verbs are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: "Deeded parcel to group (confirmed by simulator).",
+            nowMonotonic: nowMonotonic
+        )
+        return outcome
+    }
+
+    /// Abandons an owned parcel when `ParcelAdminGatingPolicy.canPerform(.abandonLand)`
+    /// authorizes the resident and `parcelCapabilities.abandonParcel` is available.
+    @discardableResult
+    func abandonParcel(
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return .failed("Not connected to grid")
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .failed(ParcelAdminGatingPolicy.waitingMessage)
+        }
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike
+        )
+        guard authority.canPerform(.abandonLand) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        guard parcelCapabilities.abandonParcel else {
+            let message = "Parcel abandonment is not supported by this linkpoint-base build."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .unsupported(message)
+        }
+        let request = ParcelAbandonRequest(parcelLocalId: parcel.localId)
+        let outcome = abandonParcelHandler?(request, authority)
+            ?? .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: "Abandoned parcel (confirmed by simulator).",
+            nowMonotonic: nowMonotonic
+        )
+        return outcome
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -2753,6 +2946,7 @@ final class TeleportStore {
         isGodlike = false
         parcelAccessList = []
         parcelBanList = []
+        currentCovenant = nil
         parcelCapabilities = .none
         onResetForLogout?()
         mapServerURL = nil

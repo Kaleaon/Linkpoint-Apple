@@ -519,4 +519,54 @@ final class CustomThemeStudioTests: XCTestCase {
         XCTAssertNil(store.previewCustomTheme)
         XCTAssertNil(store.customTheme)
     }
+
+    // MARK: - Hoisted Draft & Dirty-State Tracking
+
+    func testCustomThemeDraftStatePreservesUnsavedEditsAcrossTabSwitchesAndSupportsSaveDiscardReset() {
+        let basePalette = Palettes.byKey("phosphor")
+        var state = CustomThemeDraftState()
+
+        // Initial sync seeds from base palette with clean state.
+        state.syncFromStore(palette: basePalette, persistedCustomTheme: nil, force: true)
+        XCTAssertEqual(state.initializedPaletteKey, basePalette.key)
+        XCTAssertFalse(state.hasUnsavedEdits)
+        let originalPrimary = state.draftTheme.colors["pri"]
+
+        // Applying a color edit marks the draft dirty.
+        var edited = state.draftTheme
+        edited.active = true
+        edited.colors["pri"] = "#FF3366"
+        state.applyEdit(edited)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], "#FF3366")
+
+        // Non-forced sync (e.g. switching tabs and returning to Customize) preserves unsaved edits.
+        state.syncFromStore(palette: basePalette, persistedCustomTheme: nil, force: false)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], "#FF3366")
+
+        // External persisted change reconciliation does not clobber active unsaved edits.
+        state.reconcilePersistedChange(nil, palette: basePalette)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], "#FF3366")
+
+        // Discarding reverts to baseline and clears dirty state.
+        state.discardUnsavedEdits()
+        XCTAssertFalse(state.hasUnsavedEdits)
+        XCTAssertEqual(state.draftTheme.colors["pri"], originalPrimary)
+
+        // Saving updates baseline and clears dirty state.
+        state.applyEdit(edited)
+        XCTAssertTrue(state.hasUnsavedEdits)
+        state.markSaved(edited)
+        XCTAssertFalse(state.hasUnsavedEdits)
+        XCTAssertEqual(state.baselineTheme, edited)
+        XCTAssertEqual(state.draftTheme, edited)
+
+        // Resetting restores base palette and clears dirty state.
+        state.markReset(palette: basePalette)
+        XCTAssertFalse(state.hasUnsavedEdits)
+        XCTAssertFalse(state.draftTheme.active)
+        XCTAssertEqual(state.draftTheme.colors["pri"], originalPrimary)
+    }
 }
