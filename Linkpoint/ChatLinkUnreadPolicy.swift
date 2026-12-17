@@ -53,7 +53,7 @@ import Foundation
 enum InlineChatLinkKind: Equatable {
     case slurl
     case web
-    case viewerUri
+    case viewerUri(ViewerUri)
 }
 
 /// One detected clickable span. Offsets are UTF-16 code units
@@ -67,24 +67,12 @@ struct InlineChatLinkSpan: Equatable {
     let url: String
     let kind: InlineChatLinkKind
     let slurl: SlurlDestination?
-    let viewerUri: ViewerUri?
 
-    init(
-        utf16Start: Int,
-        utf16EndExclusive: Int,
-        rawText: String,
-        url: String,
-        kind: InlineChatLinkKind,
-        slurl: SlurlDestination?,
-        viewerUri: ViewerUri? = nil
-    ) {
-        self.utf16Start = utf16Start
-        self.utf16EndExclusive = utf16EndExclusive
-        self.rawText = rawText
-        self.url = url
-        self.kind = kind
-        self.slurl = slurl
-        self.viewerUri = viewerUri
+    var viewerUri: ViewerUri? {
+        if case .viewerUri(let uri) = kind {
+            return uri
+        }
+        return nil
     }
 }
 
@@ -167,11 +155,11 @@ enum InlineChatLinkParser {
                 kind: .slurl, slurl: dest
             )
         }
-        if let viewerUri = ViewerUriParser.parse(normalized) {
+        if let uri = SlurlParser.parseViewerUri(normalized) {
             return InlineChatLinkSpan(
                 utf16Start: utf16Start, utf16EndExclusive: end,
                 rawText: trimmed, url: normalized,
-                kind: .viewerUri, slurl: nil, viewerUri: viewerUri
+                kind: .viewerUri(uri), slurl: nil
             )
         }
         let lower = trimmed.lowercased()
@@ -281,13 +269,9 @@ enum InlineChatLinkParser {
         /// Show the LoadURL caution sheet first; only its
         /// explicit Open action may leave the app.
         case webCaution(url: String, host: String)
-        /// Open `ResidentProfileSheet` for the referenced agent.
-        case agentProfile(id: UUID)
-        /// Open the referenced group view/chat.
-        case groupInfo(id: UUID)
-        /// Prompt for explicit user confirmation before sending
-        /// a scripted chat command on `channel`.
-        case scriptChat(channel: Int, message: String)
+        /// Route a Viewer URI (`secondlife:///app/...` / `sl:///app/...`)
+        /// through `ViewerUriRouter`.
+        case viewerUri(ViewerUri)
     }
 
     static func tapRoute(for span: InlineChatLinkSpan) -> TapRoute? {
@@ -299,16 +283,8 @@ enum InlineChatLinkParser {
                 NotificationCenterPolicy.validateLoadURL(span.url)
             else { return nil }
             return .webCaution(url: url, host: host)
-        case .viewerUri:
-            guard let uri = span.viewerUri else { return nil }
-            switch uri {
-            case .agent(let id, _):
-                return .agentProfile(id: id)
-            case .group(let id, _):
-                return .groupInfo(id: id)
-            case .chat(let channel, let message):
-                return .scriptChat(channel: channel, message: message)
-            }
+        case .viewerUri(let uri):
+            return .viewerUri(uri)
         }
     }
 
@@ -329,21 +305,38 @@ enum InlineChatLinkParser {
                 return "Web link to \(host)"
             }
             return "Web link"
-        case .viewerUri:
-            guard let uri = span.viewerUri else { return "Viewer link" }
-            let cleanLabel = resolvedLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            switch uri {
-            case .agent:
-                return cleanLabel.isEmpty
-                    ? "Resident profile link"
-                    : "Resident profile link for \(cleanLabel)"
-            case .group:
-                return cleanLabel.isEmpty
-                    ? "Group link"
-                    : "Group link for \(cleanLabel)"
-            case .chat(let channel, let message):
-                return "Script chat command on channel \(channel): \(message)"
+        case .viewerUri(let uri):
+            return accessibilityLabel(for: uri, resolvedLabel: resolvedLabel)
+        }
+    }
+
+    static func accessibilityLabel(
+        for uri: ViewerUri,
+        resolvedLabel: String? = nil
+    ) -> String {
+        let label = resolvedLabel?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let nonEmptyLabel = (label?.isEmpty == false) ? label : nil
+        switch uri {
+        case .teleport(let dest):
+            return "Teleport link to \(dest.toDisplayLabel())"
+        case .worldmap(let dest):
+            return "World map link to \(dest.toDisplayLabel())"
+        case .agent(let id, let action):
+            let target = nonEmptyLabel ?? id.uuidString
+            if action == .im {
+                return "Instant message link for \(target)"
             }
+            return "Resident profile link for \(target)"
+        case .group(let id, _):
+            return "Group profile link for \(nonEmptyLabel ?? id.uuidString)"
+        case .parcel(let id, _):
+            return "Parcel link for \(nonEmptyLabel ?? id.uuidString)"
+        case .chat(let channel, let message):
+            return "Chat command link on channel \(channel): \(message)"
+        case .objectIm(let id, let name, _, _, _):
+            let target = nonEmptyLabel ?? name ?? id.uuidString
+            return "Object link for \(target)"
         }
     }
 

@@ -357,12 +357,13 @@ enum TornOffConversations {
         @Environment(\.locale) private var locale
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(TeleportStore.self) private var teleportStore
+        @Environment(ViewerUriRouter.self) private var viewerUriRouter
         @Environment(\.dismiss) private var dismiss
 
         let partnerId: UUID
         let partnerName: String
         var onOpenProfile: ((UUID, String) -> Void)?
-        @State private var scriptChatAlertSourceId = UUID()
 
         private var lines: [ImChatEntry] {
             socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
@@ -386,29 +387,32 @@ enum TornOffConversations {
                         lines: lines,
                         emptyMessage: "No messages with \(partnerName) in this session yet.",
                         onOpenProfile: { line in openSenderProfile(for: line) },
-                        resolveLinkLabel: { span in
-                            socialChatStore.displayLabel(for: span)
+                        linkLabelProvider: { span in
+                            viewerUriRouter.cachedEntityLabel(
+                                for: span,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore
+                            )
+                        },
+                        isLinkLoadingProvider: { span in
+                            socialChatStore.isViewerUriLookupInFlight(for: span)
                         },
                         onPrepareLinks: { spans in
                             socialChatStore.prepareViewerUriLookups(for: spans)
                         },
-                        onTapLink: { line, span in
-                            _ = socialChatStore.handleInlineChatLink(
+                        onTapLink: { span, line in
+                            viewerUriRouter.openInlineLink(
                                 span,
                                 senderName: line.fromName.isEmpty ? partnerName : line.fromName,
                                 body: line.text,
-                                scriptChatSourceId: scriptChatAlertSourceId
-                            ) { url in
-                                _ = lifecycleStore.handleExternalSlurl(url)
-                            }
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore,
+                                lifecycleStore: lifecycleStore
+                            )
                         },
                         announcerIdentity: ConversationAnnouncerIdentity(
                             kind: .im, conversationId: partnerId
                         )
-                    )
-                    .scriptChatConfirmationAlert(
-                        socialChatStore: socialChatStore,
-                        sourceId: scriptChatAlertSourceId
                     )
                     if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
                         HStack(spacing: 6) {

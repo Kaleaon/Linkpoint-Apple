@@ -443,6 +443,8 @@ private struct ImThreadDetailView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let partnerId: UUID
     let partnerName: String
@@ -462,7 +464,6 @@ private struct ImThreadDetailView: View {
     @State private var pendingShare: CockpitDragDropPolicy.Payload?
     @State private var shareError: String?
     @State private var isSharing = false
-    @State private var scriptChatAlertSourceId = UUID()
 
     private var lines: [ImChatEntry] {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
@@ -557,29 +558,32 @@ private struct ImThreadDetailView: View {
                 ),
                 fallbackSenderName: partnerName,
                 onOpenProfile: { line in openSenderProfile(for: line) },
-                resolveLinkLabel: { span in
-                    socialChatStore.displayLabel(for: span)
+                linkLabelProvider: { span in
+                    viewerUriRouter.cachedEntityLabel(
+                        for: span,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore
+                    )
+                },
+                isLinkLoadingProvider: { span in
+                    socialChatStore.isViewerUriLookupInFlight(for: span)
                 },
                 onPrepareLinks: { spans in
                     socialChatStore.prepareViewerUriLookups(for: spans)
                 },
-                onTapLink: { line, span in
-                    _ = socialChatStore.handleInlineChatLink(
+                onTapLink: { span, line in
+                    viewerUriRouter.openInlineLink(
                         span,
                         senderName: line.fromName.isEmpty ? partnerName : line.fromName,
                         body: line.text,
-                        scriptChatSourceId: scriptChatAlertSourceId
-                    ) { url in
-                        _ = lifecycleStore.handleExternalSlurl(url)
-                    }
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore,
+                        lifecycleStore: lifecycleStore
+                    )
                 },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .im, conversationId: partnerId
                 )
-            )
-            .scriptChatConfirmationAlert(
-                socialChatStore: socialChatStore,
-                sourceId: scriptChatAlertSourceId
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {

@@ -416,6 +416,8 @@ private struct ChannelSelectorSheet: View {
 private struct LocalChatTranscriptView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
@@ -431,7 +433,6 @@ private struct LocalChatTranscriptView: View {
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
     @State private var announcerLifecycle = ConversationAnnouncerLifecycle()
-    @State private var scriptChatAlertSourceId = UUID()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -446,6 +447,16 @@ private struct LocalChatTranscriptView: View {
                         LocalChatRowView(
                             line: line,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
+                            linkLabelProvider: { span in
+                                viewerUriRouter.cachedEntityLabel(
+                                    for: span,
+                                    socialChatStore: socialChatStore,
+                                    teleportStore: teleportStore
+                                )
+                            },
+                            isLinkLoadingProvider: { span in
+                                socialChatStore.isViewerUriLookupInFlight(for: span)
+                            },
                             onTapLink: { span in handleInlineLink(span, for: line) }
                         )
                         .id(line.id)
@@ -512,21 +523,17 @@ private struct LocalChatTranscriptView: View {
                 }
             }
         }
-        .scriptChatConfirmationAlert(
-            socialChatStore: socialChatStore,
-            sourceId: scriptChatAlertSourceId
-        )
     }
 
     private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
-        _ = socialChatStore.handleInlineChatLink(
+        viewerUriRouter.openInlineLink(
             span,
             senderName: line.fromName.isEmpty ? nil : line.fromName,
             body: line.text,
-            scriptChatSourceId: scriptChatAlertSourceId
-        ) { url in
-            _ = lifecycleStore.handleExternalSlurl(url)
-        }
+            socialChatStore: socialChatStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore
+        )
     }
 
     private func ingestAndScheduleAnnouncement() {
@@ -596,6 +603,8 @@ private struct LocalChatRowView: View {
     @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     let links: [InlineChatLinkSpan]
+    var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
+    var isLinkLoadingProvider: ((InlineChatLinkSpan) -> Bool)?
     let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var senderDisplayName: String {
@@ -677,7 +686,13 @@ private struct LocalChatRowView: View {
                     ChatInlineLinkFormatting.attributedMessage(
                         line.displayText,
                         spans: links,
-                        resolveLabel: { socialChatStore.displayLabel(for: $0) }
+                        resolveLabel: { span in
+                            SharedLinkListView.displayLabel(
+                                for: span,
+                                resolvedName: linkLabelProvider?(span),
+                                isLoading: isLinkLoadingProvider?(span) ?? false
+                            )
+                        }
                     )
                 )
                 .fontWeight(line.isMention ? .bold : .regular)
@@ -721,11 +736,14 @@ private struct LocalChatRowView: View {
                     .accessibilityLabel(L10n.Shell.Chat.mentionedYouA11y.formatted(in: locale, values: ["name": line.fromName]))
                 }
 
-                ChatInlineLinkActionList(
-                    spans: links,
-                    resolveLabel: { socialChatStore.displayLabel(for: $0) },
-                    onTapLink: onTapLink
-                )
+                if !links.isEmpty {
+                    SharedLinkListView(
+                        links: links,
+                        labelProvider: linkLabelProvider,
+                        isLoadingProvider: isLinkLoadingProvider,
+                        onTapLink: onTapLink
+                    )
+                }
             }
         }
         .accessibilityElement(children: .contain)
