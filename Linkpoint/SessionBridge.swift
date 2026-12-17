@@ -2810,6 +2810,7 @@ final class SessionBridge {
             guard let self,
                   self.lifecycleStore.hasLiveSession,
                   let session = self.session,
+                  self.socialChatStore.muteCapabilities.requestGroupNotices,
                   let id = Uuid.companion.parse(text: groupId.uuidString)
             else {
                 return false
@@ -2905,6 +2906,20 @@ final class SessionBridge {
         socialChatStore.onAnswerGroupNoticeAttachment = { [weak self] notice, accept in
             guard let self, let session = self.session, let base = self.latestCoreNoticesById[notice.id] else { return }
             session.respondToGroupNoticeAttachment(notice: base, accept: accept)
+        }
+        socialChatStore.onSetGroupAcceptNotices = { [weak self] groupId, acceptNotices, listInProfile in
+            guard let self,
+                  let session = self.session,
+                  self.socialChatStore.muteCapabilities.setGroupAcceptNotices,
+                  let gid = Uuid.companion.parse(text: groupId.uuidString) else {
+                return false
+            }
+            session.setGroupAcceptNotices(
+                groupId: gid,
+                acceptNotices: acceptNotices,
+                listInProfile: listInProfile
+            )
+            return true
         }
         socialChatStore.onAcceptPendingOffer = { [weak self] offer in
             guard let self, let session = self.session, let base = self.latestCoreOffersById[offer.id.uuidString] else { return }
@@ -7229,7 +7244,8 @@ final class SessionBridge {
                     id: id,
                     name: info.name,
                     acceptNotices: info.acceptNotices,
-                    powers: powers
+                    powers: powers,
+                    listInProfile: info.listInProfile
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
