@@ -47,8 +47,187 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  verify:
+    name: Pre-release static guardrails and unit tests
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Linkpoint-Apple
+
+      - name: Read and validate linkpoint-base pin
+        id: base-pin
+        run: |
+          PIN_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          echo "Pinned linkpoint-base SHA: $PIN_SHA"
+          echo "sha=$PIN_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out linkpoint-base (pinned SHA, sibling for XCFramework)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.base-pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
+
+      - name: Show Xcode and Swift versions
+        id: toolchain
+        run: |
+          XCODE_OUT=$(xcodebuild -version)
+          SWIFT_OUT=$(swift --version)
+          printf '%s\n' "$XCODE_OUT"
+          printf '%s\n' "$SWIFT_OUT"
+
+          XCODE_VER=$(printf '%s\n' "$XCODE_OUT" | awk '/Xcode/{v=$2} /Build version/{b=$3} END{if (v != "" && b != "") printf "%s-%s", v, b; else if (v != "") print v}')
+          if [ -z "$XCODE_VER" ]; then
+            XCODE_VER=$(printf '%s\n' "$XCODE_OUT" | tr '\n' '-' | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
+          fi
+
+          SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | sed -nE 's/.*Swift version ([0-9A-Za-z._-]+).*/\1/p')
+          if [ -z "$SWIFT_VER" ]; then
+            SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
+          fi
+
+          LINKPOINT_BASE_SHA=$(git -C linkpoint-base rev-parse HEAD)
+          {
+            echo "xcode_version=$XCODE_VER"
+            echo "swift_version=$SWIFT_VER"
+            echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM build (.build)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Linkpoint-Apple/.build
+          key: ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-${{ hashFiles('Linkpoint-Apple/Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-
+
+      - name: Lint localization catalogue and SwiftUI views
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/lint_localization.py
+
+      - name: Audit accessible form control wrappers
+        working-directory: Linkpoint-Apple
+        run: sh scripts/check-accessible-controls.sh .
+
+      - name: Verify material bundle freshness (structural)
+        working-directory: Linkpoint-Apple
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, sys
+          src = sorted(p.stem for p in pathlib.Path("materials").glob("*.mat"))
+          bun = sorted(p.stem for p in pathlib.Path("Linkpoint/Materials").glob("*.filamat"))
+          dup = sorted(p.name for p in pathlib.Path("Linkpoint/Materials").glob("*.mat"))
+          dup += sorted(p.name for p in pathlib.Path("Linkpoint").glob("*.mat"))
+          ok = src == bun and len(src) == 20 and not dup
+          print(f"sources={len(src)} bundles={len(bun)} duplicates={dup}")
+          if not ok:
+              print(f"ERROR: stale material bundles src={src} bun={bun}", file=sys.stderr)
+              sys.exit(1)
+          PYEOF
+
+      - name: Verify Swift file reachability from LinkpointApp
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-reachability.py
+
+      - name: Verify policy file reachability
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-policy-reachability.py
+
+      - name: Verify Xcode project manifest parity
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-pbxproj-manifest.py
+
+      - name: Verify SwiftUI theme and typography guardrail
+        working-directory: Linkpoint-Apple
+        run: python3 scripts/check-theme-typography.py
+
+      - name: Run SwiftPM unit tests (LinkpointCore)
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if ! swift test 2>&1 | tee /tmp/swift-test.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/swift-test.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: Build linkpoint_base XCFramework (simulator arm64)
+        working-directory: Linkpoint-Apple
+        env:
+          LINKPOINT_BASE_REF: ${{ steps.base-pin.outputs.sha }}
+        run: sh scripts/build-linkpoint-base-xcframework.sh ../linkpoint-base
+
+      - name: Select and boot iOS Simulator
+        id: simulator
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for dev in devices:
+                  if dev.get("isAvailable") and "iPhone" in dev.get("name", ""):
+                      candidates.append((runtime, dev["name"], dev["udid"]))
+          candidates.sort(reverse=True)
+          if not candidates:
+              sys.exit("No available iPhone simulator found")
+          print(candidates[0][2])
+          ')
+          echo "Using iOS Simulator UDID: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID" || true
+          echo "udid=$SIM_UDID" >> "$GITHUB_OUTPUT"
+          echo "destination=platform=iOS Simulator,id=$SIM_UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Run Xcode simulator unit tests (LinkpointTests)
+        working-directory: Linkpoint-Apple
+        run: |
+          set -o pipefail
+          if ! xcodebuild test \
+            -project Linkpoint/Linkpoint.xcodeproj \
+            -scheme Linkpoint \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "${{ steps.simulator.outputs.destination }}" \
+            -derivedDataPath build-test/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES 2>&1 | tee /tmp/xcodebuild-test.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/xcodebuild-test.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
   release:
     name: Archive, sign, and upload to TestFlight (iOS)
+    needs: verify
     runs-on: macos-15
     timeout-minutes: 60
     outputs:
@@ -288,13 +467,29 @@ jobs:
             exit 1
           fi
 
-      - name: Verify exported IPA (platform 2 + arm64)
+      - name: Verify exported IPA (signature, profile, platform 2 + arm64)
         working-directory: Linkpoint-Apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
         run: |
-          IPA_PATH="$(find build-release/export -maxdepth 1 -name '*.ipa' | head -n 1)"
+          set -euo pipefail
+          IPA_PATH=""
+          for cand in build-release/export/*.ipa; do
+            if [ -f "$cand" ]; then
+              IPA_PATH="$cand"
+              break
+            fi
+          done
           [ -n "$IPA_PATH" ] || { echo "::error::No .ipa produced under build-release/export"; exit 1; }
           echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
-          sh scripts/verify-device-app.sh "$IPA_PATH" app.linkpoint.viewer
+          sh scripts/verify-device-app.sh \
+            --platform ios \
+            --require-signature \
+            --require-profile \
+            --expected-profile-uuid "$PROFILE_UUID" \
+            --expected-team-id "$APPLE_TEAM_ID" \
+            "$IPA_PATH" app.linkpoint.viewer
 
       - name: Upload IPA to TestFlight via App Store Connect API
         if: ${{ !inputs.skip_testflight }}
@@ -371,6 +566,7 @@ jobs:
 
   release-macos:
     name: Archive, sign, and package macOS release
+    needs: verify
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -592,15 +788,43 @@ jobs:
 
       - name: Verify and package macOS release assets
         working-directory: Linkpoint-Apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
         run: |
           set -euo pipefail
-          PKG_PATH="$(find build-release-macos/export -maxdepth 1 -name '*.pkg' | head -n 1 || true)"
-          APP_PATH="$(find build-release-macos/export -maxdepth 1 -name '*.app' | head -n 1 || true)"
+          PKG_PATH=""
+          for cand in build-release-macos/export/*.pkg; do
+            if [ -f "$cand" ]; then
+              PKG_PATH="$cand"
+              break
+            fi
+          done
+          APP_PATH=""
+          for cand in build-release-macos/export/*.app; do
+            if [ -d "$cand" ]; then
+              APP_PATH="$cand"
+              break
+            fi
+          done
           if [ -n "$PKG_PATH" ]; then
+            sh scripts/verify-device-app.sh \
+              --platform macos \
+              --require-signature \
+              --require-profile \
+              --expected-profile-uuid "$PROFILE_UUID" \
+              --expected-team-id "$APPLE_TEAM_ID" \
+              "$PKG_PATH" app.linkpoint.viewer
             cp "$PKG_PATH" build-release-macos/Linkpoint-macOS.pkg
             ASSET_PATH="build-release-macos/Linkpoint-macOS.pkg"
           elif [ -n "$APP_PATH" ]; then
-            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+            sh scripts/verify-device-app.sh \
+              --platform macos \
+              --require-signature \
+              --require-profile \
+              --expected-profile-uuid "$PROFILE_UUID" \
+              --expected-team-id "$APPLE_TEAM_ID" \
+              "$APP_PATH" app.linkpoint.viewer
             ( cd build-release-macos/export && ditto -c -k --sequesterRsrc --keepParent "$(basename "$APP_PATH")" ../Linkpoint-macOS.zip )
             ASSET_PATH="build-release-macos/Linkpoint-macOS.zip"
           else
@@ -656,6 +880,7 @@ jobs:
 
   release-visionos:
     name: Archive, sign, and package visionOS release
+    needs: verify
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -888,19 +1113,27 @@ jobs:
 
       - name: Verify and package visionOS release assets
         working-directory: Linkpoint-Apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
         run: |
           set -euo pipefail
-          IPA_PATH="$(find build-release-visionos/export -maxdepth 1 -name '*.ipa' | head -n 1)"
+          IPA_PATH=""
+          for cand in build-release-visionos/export/*.ipa; do
+            if [ -f "$cand" ]; then
+              IPA_PATH="$cand"
+              break
+            fi
+          done
           [ -n "$IPA_PATH" ] || { echo "::error::No visionOS .ipa produced under build-release-visionos/export"; exit 1; }
+          sh scripts/verify-device-app.sh \
+            --platform visionos \
+            --require-signature \
+            --require-profile \
+            --expected-profile-uuid "$PROFILE_UUID" \
+            --expected-team-id "$APPLE_TEAM_ID" \
+            "$IPA_PATH" app.linkpoint.viewer
           cp "$IPA_PATH" build-release-visionos/Linkpoint-visionOS.ipa
-          VERIFY_DIR="$RUNNER_TEMP/verify-visionos-ipa"
-          rm -rf "$VERIFY_DIR"
-          mkdir -p "$VERIFY_DIR"
-          unzip -q build-release-visionos/Linkpoint-visionOS.ipa -d "$VERIFY_DIR"
-          APP_BUNDLE="$(find "$VERIFY_DIR/Payload" -maxdepth 1 -name '*.app' | head -n 1)"
-          [ -n "$APP_BUNDLE" ] || { echo "::error::No .app bundle inside Linkpoint-visionOS.ipa"; exit 1; }
-          codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
-          xcrun vtool -show-build "$APP_BUNDLE/Linkpoint" | grep -E "platform (XROS|11)"
           ( cd build-release-visionos && shasum -a 256 Linkpoint-visionOS.ipa > Linkpoint-visionOS.ipa.sha256 && shasum -a 256 -c Linkpoint-visionOS.ipa.sha256 )
           if [ -d build-release-visionos/Linkpoint-visionOS.xcarchive/dSYMs ]; then
             ( cd build-release-visionos/Linkpoint-visionOS.xcarchive && zip -r -y ../Linkpoint-visionOS-dSYMs.zip dSYMs >/dev/null )
