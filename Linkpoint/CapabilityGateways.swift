@@ -13,9 +13,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// Honest availability status reported by a protocol-typed capability
 /// gateway.
@@ -1201,7 +1198,7 @@ extension ResidentProfileGateway {
 
 /// Pure-Swift LLSD XML parser for the Second Life `AgentProfile` capability.
 enum AgentProfileLlsdCodec {
-    static let acceptHeader = "application/llsd+xml"
+    static let acceptHeader = LlsdXmlCodec.llsdXmlContentType
 
     static func buildProfileURL(capabilityUrl: String, avatarId: UUID) -> URL? {
         let trimmed = capabilityUrl.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1211,33 +1208,38 @@ enum AgentProfileLlsdCodec {
     }
 
     static func parse(data: Data, expectedId: UUID) -> ResidentProfilePayload? {
-        let delegate = AgentProfileLlsdParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        guard let rawId = delegate.topLevel["id"],
+        guard let parsed = LlsdXmlCodec.parseTopLevelMapWithArrayOfMaps(
+            data,
+            arrayKey: "groups"
+        ) else {
+            return nil
+        }
+        guard let rawId = parsed.entries["id"],
               let parsedId = UUID(uuidString: rawId),
               parsedId == expectedId else {
             return nil
         }
 
-        let bio = delegate.topLevel["sl_about_text"].flatMap { value in
+        let bio = parsed.entries["sl_about_text"].flatMap { value in
             value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
         }
-        let firstLifeBio = delegate.topLevel["fl_about_text"].flatMap { value in
+        let firstLifeBio = parsed.entries["fl_about_text"].flatMap { value in
             value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
         }
-        let bornOn: String? = delegate.topLevel["member_since"].flatMap { raw in
+        let bornOn: String? = parsed.entries["member_since"].flatMap { raw in
             let datePart = raw.components(separatedBy: "T").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return datePart.isEmpty ? nil : datePart
         }
-        let isOnline: Bool? = delegate.topLevel["online"].flatMap { raw in
+        let isOnline: Bool? = parsed.entries["online"].flatMap { raw in
             switch raw.lowercased() {
             case "true", "1": return true
             case "false", "0": return false
             default: return nil
             }
+        }
+        let groupNames = parsed.arrayMaps.compactMap { entry -> String? in
+            guard let name = entry["name"], !name.isEmpty else { return nil }
+            return name
         }
         return ResidentProfilePayload(
             id: parsedId,
@@ -1245,126 +1247,8 @@ enum AgentProfileLlsdCodec {
             firstLifeBio: firstLifeBio,
             bornOn: bornOn,
             isOnline: isOnline,
-            groups: delegate.groupNames
+            groups: groupNames
         )
-    }
-}
-
-private final class AgentProfileLlsdParserDelegate: NSObject, XMLParserDelegate {
-    private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date",
-    ]
-
-    var foundRootMap = false
-    var topLevel: [String: String] = [:]
-    var groupNames: [String] = []
-
-    private var mapDepth = 0
-    private var inGroupsArray = false
-    private var currentTopKey: String?
-    private var currentGroupKey: String?
-    private var capturingKey = false
-    private var capturingValue = false
-    private var buffer = ""
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            }
-            return
-        }
-        if tag == "array", mapDepth == 1, currentTopKey == "groups" {
-            inGroupsArray = true
-            currentTopKey = nil
-            return
-        }
-        if mapDepth == 1 {
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), currentTopKey != nil {
-                capturingValue = true
-                buffer = ""
-            } else if tag == "undef", let key = currentTopKey {
-                topLevel[key] = ""
-                currentTopKey = nil
-            }
-        } else if mapDepth == 2, inGroupsArray {
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), currentGroupKey != nil {
-                capturingValue = true
-                buffer = ""
-            } else if tag == "undef" {
-                currentGroupKey = nil
-            }
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingValue {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            if mapDepth == 2, inGroupsArray {
-                currentGroupKey = nil
-            }
-            mapDepth = max(0, mapDepth - 1)
-            return
-        }
-        if tag == "array", inGroupsArray, mapDepth == 1 {
-            inGroupsArray = false
-            return
-        }
-        if mapDepth == 1 {
-            if tag == "key", capturingKey {
-                currentTopKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), capturingValue {
-                if let key = currentTopKey {
-                    topLevel[key] = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                capturingValue = false
-                currentTopKey = nil
-                buffer = ""
-            }
-        } else if mapDepth == 2, inGroupsArray {
-            if tag == "key", capturingKey {
-                currentGroupKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if Self.scalarTags.contains(tag), capturingValue {
-                if currentGroupKey == "name" {
-                    let name = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !name.isEmpty {
-                        groupNames.append(name)
-                    }
-                }
-                capturingValue = false
-                currentGroupKey = nil
-                buffer = ""
-            }
-        }
     }
 }
 

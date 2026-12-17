@@ -13,9 +13,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// Quote request payload for step 1 of `NewFileAgentInventory`.
 struct NewFileAgentInventoryQuoteRequest: Equatable, Sendable {
@@ -66,8 +63,8 @@ struct NewFileAgentInventoryConfirmResponse: Equatable, Sendable {
 
 /// Pure-Swift LLSD XML codec for general `NewFileAgentInventory` asset uploads.
 enum NewFileAgentInventoryLlsdCodec {
-    static let llsdXmlContentType = "application/llsd+xml"
-    static let octetStreamContentType = "application/octet-stream"
+    static let llsdXmlContentType = LlsdXmlCodec.llsdXmlContentType
+    static let octetStreamContentType = LlsdXmlCodec.octetStreamContentType
 
     /// Supported Second Life `asset_type` values for `NewFileAgentInventory`.
     static let supportedAssetTypes: Set<String> = [
@@ -83,25 +80,17 @@ enum NewFileAgentInventoryLlsdCodec {
 
     /// Encodes the step-1 LLSD XML quote request map.
     static func encodeQuoteRequest(_ request: NewFileAgentInventoryQuoteRequest) -> Data {
-        let escapedName = SnapshotLlsdCodec.xmlEscape(request.name)
-        let escapedDescription = SnapshotLlsdCodec.xmlEscape(request.description)
-        let escapedAssetType = SnapshotLlsdCodec.xmlEscape(request.assetType)
-        let escapedInventoryType = SnapshotLlsdCodec.xmlEscape(request.inventoryType)
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <llsd><map>\
-        <key>asset_type</key><string>\(escapedAssetType)</string>\
-        <key>description</key><string>\(escapedDescription)</string>\
-        <key>everyone_mask</key><integer>\(request.everyoneMask)</integer>\
-        <key>expected_upload_cost</key><integer>\(request.expectedUploadCost)</integer>\
-        <key>folder_id</key><uuid>\(request.folderId.uuidString.lowercased())</uuid>\
-        <key>group_mask</key><integer>\(request.groupMask)</integer>\
-        <key>inventory_type</key><string>\(escapedInventoryType)</string>\
-        <key>name</key><string>\(escapedName)</string>\
-        <key>next_owner_mask</key><integer>\(request.nextOwnerMask)</integer>\
-        </map></llsd>
-        """
-        return Data(xml.utf8)
+        LlsdXmlCodec.encodeNewFileAgentInventoryQuote(
+            folderId: request.folderId,
+            name: request.name,
+            description: request.description,
+            assetType: request.assetType,
+            inventoryType: request.inventoryType,
+            expectedUploadCost: request.expectedUploadCost,
+            nextOwnerMask: request.nextOwnerMask,
+            everyoneMask: request.everyoneMask,
+            groupMask: request.groupMask
+        )
     }
 
     /// Parses the step-1 LLSD XML quote response and validates the one-time
@@ -110,7 +99,7 @@ enum NewFileAgentInventoryLlsdCodec {
         _ data: Data,
         endpointPolicy: EndpointSecurityPolicy = .publicOnly
     ) -> Result<NewFileAgentInventoryQuoteResponse, AssetUploadBridgeError> {
-        guard let map = parseTopLevelLlsdMap(data) else {
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data) else {
             return .failure(.malformedResponse("Unable to parse NewFileAgentInventory quote response."))
         }
         let state = (map["state"] ?? "").lowercased()
@@ -133,7 +122,7 @@ enum NewFileAgentInventoryLlsdCodec {
         if !endpointPolicy.allowsLocal && uploaderURL.scheme?.lowercased() != "https" {
             return .failure(.blockedBySecurityPolicy("HTTPS is required for remote asset uploader URLs."))
         }
-        let price = parseIntValue(map["upload_price"]) ?? 0
+        let price = LlsdXmlCodec.parseIntValue(map["upload_price"]) ?? 0
         return .success(NewFileAgentInventoryQuoteResponse(
             uploaderURL: uploaderURL,
             uploadPrice: max(price, 0)
@@ -144,7 +133,7 @@ enum NewFileAgentInventoryLlsdCodec {
     static func parseConfirmResponse(
         _ data: Data
     ) -> Result<NewFileAgentInventoryConfirmResponse, AssetUploadBridgeError> {
-        guard let map = parseTopLevelLlsdMap(data) else {
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data) else {
             return .failure(.malformedResponse("Unable to parse NewFileAgentInventory confirmation response."))
         }
         let state = (map["state"] ?? "").lowercased()
@@ -164,99 +153,6 @@ enum NewFileAgentInventoryLlsdCodec {
             assetId: assetId,
             inventoryItemId: itemId
         ))
-    }
-
-    private static func parseIntValue(_ raw: String?) -> Int? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return nil
-        }
-        if let value = Int(raw) { return value }
-        if let doubleVal = Double(raw), doubleVal.isFinite { return Int(doubleVal.rounded()) }
-        return nil
-    }
-
-    private static func parseTopLevelLlsdMap(_ data: Data) -> [String: String]? {
-        let delegate = FlatLlsdMapParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        return delegate.entries
-    }
-}
-
-private final class FlatLlsdMapParserDelegate: NSObject, XMLParserDelegate {
-    private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date",
-    ]
-
-    var foundRootMap = false
-    var entries: [String: String] = [:]
-
-    private var mapDepth = 0
-    private var currentKey: String?
-    private var capturingKey = false
-    private var capturingValue = false
-    private var buffer = ""
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            }
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key" {
-            capturingKey = true
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), currentKey != nil {
-            capturingValue = true
-            buffer = ""
-        } else if tag == "undef", let key = currentKey {
-            entries[key] = ""
-            currentKey = nil
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingValue {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth = max(0, mapDepth - 1)
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key", capturingKey {
-            currentKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            capturingKey = false
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), capturingValue {
-            if let key = currentKey {
-                entries[key] = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            capturingValue = false
-            currentKey = nil
-            buffer = ""
-        }
     }
 }
 
