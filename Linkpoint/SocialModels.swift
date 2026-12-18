@@ -734,13 +734,13 @@ public enum AgentProfileUpdateCodec {
     }
 
     public static func encodeLlsdXml(_ draft: ResidentProfileEditDraft) -> String {
-        let escapedAbout = xmlEscape(draft.about)
-        let escapedFirstLife = xmlEscape(draft.firstLifeAbout)
+        let escapedAbout = LlsdXmlCodec.xmlEscape(draft.about)
+        let escapedFirstLife = LlsdXmlCodec.xmlEscape(draft.firstLifeAbout)
         let publishTag = draft.allowPublish ? "<boolean>1</boolean>" : "<boolean>0</boolean>"
         let slImageId = (draft.imageId ?? ResidentProfile.nilUUID).uuidString.lowercased()
         let flImageId = (draft.firstLifeImageId ?? ResidentProfile.nilUUID).uuidString.lowercased()
         let safeUrl = normalizedProfileUrl(draft.profileUrl) ?? ""
-        let escapedUrl = xmlEscape(safeUrl)
+        let escapedUrl = LlsdXmlCodec.xmlEscape(safeUrl)
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <llsd><map>\
@@ -752,22 +752,6 @@ public enum AgentProfileUpdateCodec {
         <key>profile_url</key><string>\(escapedUrl)</string>\
         </map></llsd>
         """
-    }
-
-    private static func xmlEscape(_ text: String) -> String {
-        var out = ""
-        out.reserveCapacity(text.count)
-        for char in text {
-            switch char {
-            case "&": out += "&amp;"
-            case "<": out += "&lt;"
-            case ">": out += "&gt;"
-            case "\"": out += "&quot;"
-            case "'": out += "&apos;"
-            default: out.append(char)
-            }
-        }
-        return out
     }
 }
 
