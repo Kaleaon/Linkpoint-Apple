@@ -312,7 +312,8 @@ struct AreaSearchRangeFilterBar: View {
 }
 
 /// Area Search result row showing name, owner/ID, distance + rounded `(x, y, z)` coordinates,
-/// sale price or kind badge, and a one-tap Teleport button (omitted for the local avatar).
+/// sale price or kind badge, an optional one-tap Focus camera button when coordinates are valid,
+/// and a one-tap Teleport button (omitted for the local avatar).
 struct AreaSearchResultRowView: View {
     let displayName: String
     let secondaryText: String?
@@ -321,7 +322,30 @@ struct AreaSearchResultRowView: View {
     let isForSale: Bool
     let teleportAvailability: AreaSearchTeleportAvailability
     let onInspect: () -> Void
+    let onFocus: (() -> Void)?
     let onTeleport: () -> Void
+
+    init(
+        displayName: String,
+        secondaryText: String?,
+        distanceAndCoordinates: String?,
+        badgeText: String,
+        isForSale: Bool,
+        teleportAvailability: AreaSearchTeleportAvailability,
+        onInspect: @escaping () -> Void,
+        onFocus: (() -> Void)? = nil,
+        onTeleport: @escaping () -> Void
+    ) {
+        self.displayName = displayName
+        self.secondaryText = secondaryText
+        self.distanceAndCoordinates = distanceAndCoordinates
+        self.badgeText = badgeText
+        self.isForSale = isForSale
+        self.teleportAvailability = teleportAvailability
+        self.onInspect = onInspect
+        self.onFocus = onFocus
+        self.onTeleport = onTeleport
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -356,6 +380,22 @@ struct AreaSearchResultRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            if let onFocus {
+                Button(action: onFocus) {
+                    Label(AreaSearchRangeModel.focusButtonLabel, systemImage: "viewfinder")
+                        .linkpointFont(.caption)
+                        .labelStyle(.titleAndIcon)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                }
+                .buttonStyle(.bordered)
+                .tint(Color.accentColor)
+                .accessibilityLabel(
+                    AreaSearchRangeModel.focusButtonAccessibilityLabel(for: displayName)
+                )
+                .accessibilityIdentifier("area_search_focus_button")
+            }
 
             if teleportAvailability.isVisible {
                 Button(action: onTeleport) {

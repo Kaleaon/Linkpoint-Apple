@@ -212,7 +212,7 @@ enum TeleportHistoryTransition: Equatable {
 /// Official Viewer parity), mirroring Android `TeleportHistoryState`
 /// + `recordDepartureForHistory` / `teleportBack` / `teleportForward`
 /// (ViewerSession.kt, c1c850b5).
-struct TeleportHistoryState: Equatable {
+struct TeleportHistoryState: Equatable, Codable {
     /// Cap on either stack (Android: `takeLast(32)`).
     static let maxEntries = 32
     /// A departure within 1 m of the last recorded one is a dedupe,

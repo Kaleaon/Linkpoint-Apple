@@ -591,12 +591,13 @@ public enum NotificationCenterPolicy {
     // while active; alerts Dismiss only.
     public enum CardAction: Equatable {
         case grantDeny, openLinkDismiss, acceptDecline, dialogButtons,
-             dialogTextBox, dismissOnly, none
+             dialogTextBox, regionRestartEvacuation, dismissOnly, none
     }
 
     public static func cardAction(item: NotificationRecord, hasLivePermission: Bool,
                                   hasLiveOffer: Bool, hasLiveDialog: Bool,
-                                  dialogIsTextBox: Bool) -> CardAction {
+                                  dialogIsTextBox: Bool,
+                                  isActiveRegionRestart: Bool = false) -> CardAction {
         if !item.isActive { return .none }
         switch item.kind {
         case .scriptPermission: return hasLivePermission ? .grantDeny : .dismissOnly
@@ -605,7 +606,8 @@ public enum NotificationCenterPolicy {
         case .scriptDialog:
             if !hasLiveDialog { return .dismissOnly }
             return dialogIsTextBox ? .dialogTextBox : .dialogButtons
-        case .simulatorAlert: return .dismissOnly
+        case .simulatorAlert:
+            return isActiveRegionRestart ? .regionRestartEvacuation : .dismissOnly
         }
     }
 

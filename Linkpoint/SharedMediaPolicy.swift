@@ -436,3 +436,43 @@ public final class SharedMediaStore {
         defaults.set(registry.knownGridKeys.sorted(), forKey: Self.knownGridsDefaultsKey)
     }
 }
+
+/// RLVa touch-block notice for Shared Media (mirror cycle 747,
+/// landed cycle 754; Android 4e9eea69
+/// `SharedMediaRecovery.touchBlockedNotice`).
+///
+/// A known finite reach limit is shown; an unknown, non-finite, or
+/// negative limit must never render as a fabricated "0 m" — it uses
+/// the distance-free notice instead. Android previously coalesced
+/// `maxDistanceMeters ?: 0f`, so an unknown limit read as a real
+/// zero-metre limit; iOS had no touch notice at all (no touch-reach
+/// seam in `SharedMediaSheetView`), so this policy lands ahead of
+/// host wiring rather than faking a call site.
+///
+/// Labels are verbatim pending Localizable.xcstrings catalog keys,
+/// matching the s1513 keyword-settings precedent.
+public enum SharedMediaTouchNoticePolicy {
+    /// The reach limit worth showing, or `nil` when the limit is
+    /// unknown / non-finite / negative. Negative zero normalizes
+    /// to plain zero so it never renders as "-0.0 m".
+    private static func knownDistanceMeters(
+        _ maxDistanceMeters: Float?
+    ) -> Float? {
+        guard let distance = maxDistanceMeters,
+              distance.isFinite,
+              distance >= 0 else {
+            return nil
+        }
+        return distance == 0 ? 0 : distance
+    }
+
+    public static func notice(maxDistanceMeters: Float?) -> String {
+        if let distance = knownDistanceMeters(maxDistanceMeters) {
+            return String(
+                format: "Touch is blocked by RLVa beyond %.1f m.",
+                Double(distance)
+            )
+        }
+        return "Touch is blocked by RLVa at this distance."
+    }
+}

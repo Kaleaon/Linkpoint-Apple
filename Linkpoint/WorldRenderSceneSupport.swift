@@ -590,3 +590,153 @@ final class WorldRenderLifecycleHelper {
         lifecycleObservers = []
     }
 }
+
+// MARK: - Scaled-Scene Metal Target Coordinator (`ScaledSceneMetalTargetPolicy`)
+
+/// Coordinates dynamic render-scale resolution, governor-scaled draw distance,
+/// and offscreen allocation/composite decisions shared by both world renderers.
+final class WorldScaledSceneCoordinator {
+    private let controller = ScaledSceneMetalTargetPolicy.Controller()
+    private(set) var lastPlan = ScaledSceneMetalTargetPolicy.AllocationPlan(
+        allocateSceneTarget: false,
+        allocateBloomTargets: false,
+        allocateDofTargets: false,
+        allocateDepthTexture: false,
+        scene: nil,
+        half: nil,
+        failureReason: nil
+    )
+    private(set) var lastCompositePath: ScaledSceneMetalTargetPolicy.CompositePath = .directNative
+    private(set) var appliedScalePercent: Int = 100
+
+    var activeScale: Float { controller.activeScale }
+
+    func reset() {
+        controller.reset()
+        lastCompositePath = .directNative
+        appliedScalePercent = 100
+    }
+
+    func effectiveDrawDistanceMeters(
+        userMeters: Float,
+        thermal: ScaledSceneMetalTargetPolicy.ThermalPressure,
+        gpuOverloaded: Bool
+    ) -> Float {
+        let caps = ScaledSceneMetalTargetPolicy.governorCaps(
+            thermal: thermal,
+            gpuOverloaded: gpuOverloaded
+        )
+        let scale = caps?.drawDistanceScale ?? 1.0
+        return ScaledSceneMetalTargetPolicy.effectiveDrawDistanceMeters(
+            userMeters: userMeters,
+            drawDistanceScale: scale
+        )
+    }
+
+    @discardableResult
+    func updateFrame(
+        nativeWidth: Int,
+        nativeHeight: Int,
+        maxDimension: Int,
+        dynamicResolutionEnabled: Bool,
+        thermal: ScaledSceneMetalTargetPolicy.ThermalPressure,
+        gpuOverloaded: Bool,
+        emaFrameTimeMs: Float,
+        targetFrameTimeMs: Float,
+        nowNanos: Int64,
+        sceneActive: Bool,
+        wantBloom: Bool = false,
+        wantDofDepth: Bool = false
+    ) -> ScaledSceneMetalTargetPolicy.AllocationPlan {
+        let caps = ScaledSceneMetalTargetPolicy.governorCaps(
+            thermal: thermal,
+            gpuOverloaded: gpuOverloaded
+        )
+        let maxScale = caps?.maxRenderScale ?? ScaledSceneMetalTargetPolicy.maximumScale
+        let profile = ScaledSceneMetalTargetPolicy.Profile(
+            enabled: dynamicResolutionEnabled,
+            minScale: ScaledSceneMetalTargetPolicy.minimumScale,
+            maxScale: maxScale
+        )
+        let capability = ScaledSceneMetalTargetPolicy.capability(
+            metalTargetSupported: maxDimension >= ScaledSceneMetalTargetPolicy.minimumTargetDimension,
+            targetBroken: false
+        )
+        let activeScale = controller.update(
+            profile: profile,
+            metalTargetSupported: capability.dynamicResolutionEnabled,
+            targetBroken: false,
+            emaFrameTimeMs: emaFrameTimeMs,
+            targetFrameTimeMs: targetFrameTimeMs,
+            nowNanos: nowNanos,
+            sceneActive: sceneActive
+        )
+        let scaledDims = ScaledSceneMetalTargetPolicy.scaledDimensions(
+            nativeWidth: nativeWidth,
+            nativeHeight: nativeHeight,
+            scale: activeScale,
+            maxDimension: maxDimension
+        )
+        let wantOffscreen = activeScale < 0.999 || wantBloom || wantDofDepth
+        let plan = ScaledSceneMetalTargetPolicy.allocationPlan(
+            metalTargetSupported: capability.dynamicResolutionEnabled,
+            targetBroken: false,
+            scene: scaledDims,
+            wantOffscreenScene: wantOffscreen,
+            wantBloom: wantBloom,
+            wantDofDepth: wantDofDepth,
+            colorFormat: .bgra8Unorm,
+            depthFormat: .depth32Float,
+            depthSampleable: true
+        )
+        lastPlan = plan
+        lastCompositePath = ScaledSceneMetalTargetPolicy.compositePath(
+            plan: plan,
+            postProcessingActive: wantBloom || wantDofDepth,
+            sceneActive: sceneActive
+        )
+        appliedScalePercent = ScaledSceneMetalTargetPolicy.appliedRenderScalePercent(
+            appliedScale: activeScale,
+            offscreenAllocated: plan.allocateSceneTarget
+        )
+        return plan
+    }
+
+    func memoryWarningAction() -> ScaledSceneMetalTargetPolicy.MemoryWarningAction {
+        ScaledSceneMetalTargetPolicy.memoryWarningAction(plan: lastPlan)
+    }
+}
+
+// MARK: - Scene Residual Pick & Skinning Guard (`RendererSceneResidualPolicy`)
+
+/// Shared helpers wiring `RendererSceneResidualPolicy` contracts for pick
+/// generation gating, HUD scale clamping, and rigged/avatar half-extents.
+enum WorldScenePickResidualHelper {
+    static func pickAccepted(destroyed: Bool, generationMatches: Bool) -> Bool {
+        RendererPickD448.pickResultAccepted(
+            destroyed: destroyed,
+            generationMatches: generationMatches
+        )
+    }
+
+    static func clampedHudScale(_ scale: SIMD3<Float>) -> SIMD3<Float> {
+        let clamped = HudPickD448.clampedScale(Vec3D448(scale.x, scale.y, scale.z))
+        return SIMD3<Float>(clamped.x, clamped.y, clamped.z)
+    }
+
+    static func pickHalfExtents(for prim: WorldRenderPrim) -> SIMD3<Float> {
+        let rigged = WorldPickerD448.isRigged(
+            isAvatar: prim.isAvatar,
+            providerSaysRigged: prim.hasSkin
+        )
+        let extents = WorldPickerD448.halfExtents(
+            isAvatar: prim.isAvatar,
+            isRigged: rigged,
+            scale: Vec3D448(prim.scale.x, prim.scale.y, prim.scale.z),
+            shearX: prim.primParams.shearX,
+            shearY: prim.primParams.shearY,
+            radiusOffset: prim.primParams.radiusOffset
+        )
+        return SIMD3<Float>(extents.x, extents.y, extents.z)
+    }
+}

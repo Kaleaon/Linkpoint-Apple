@@ -462,6 +462,9 @@
 
         // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
         private let textureUploadDriver = WorldTextureUploadDriver<MTLTexture>()
+        private let scaledSceneCoordinator = WorldScaledSceneCoordinator()
+        private var staticBatchBoundsDirty = false
+        private var lastStaticBatchUnionBounds: StaticInstancingBatchPolicy.UnionBounds?
 
         var sharedMetalDevice: MTLDevice { device }
 
@@ -923,6 +926,9 @@
         }
 
         override func tearDown() {
+            scaledSceneCoordinator.reset()
+            staticBatchBoundsDirty = false
+            lastStaticBatchUnionBounds = nil
             guard !destroyed else { return }
             destroyed = true
             started = false
@@ -1438,6 +1444,41 @@
             pumpAndUploadTextures()
 
             let aspect = Float(view.drawableSize.width / max(view.drawableSize.height, 1.0))
+            let thermalState = ProcessInfo.processInfo.thermalState
+            let scaledThermal: ScaledSceneMetalTargetPolicy.ThermalPressure
+            let instancingThermal: StaticInstancingBatchPolicy.ThermalState
+            switch thermalState {
+            case .nominal:
+                scaledThermal = .none
+                instancingThermal = .nominal
+            case .fair:
+                scaledThermal = .elevated
+                instancingThermal = .fair
+            case .serious:
+                scaledThermal = .throttling
+                instancingThermal = .serious
+            case .critical:
+                scaledThermal = .throttling
+                instancingThermal = .critical
+            @unknown default:
+                scaledThermal = .none
+                instancingThermal = .nominal
+            }
+            _ = scaledSceneCoordinator.updateFrame(
+                nativeWidth: max(Int(view.drawableSize.width.rounded()), 1),
+                nativeHeight: max(Int(view.drawableSize.height.rounded()), 1),
+                maxDimension: 4096,
+                dynamicResolutionEnabled: true,
+                thermal: scaledThermal,
+                gpuOverloaded: false,
+                emaFrameTimeMs: 16.67,
+                targetFrameTimeMs: 16.67,
+                nowNanos: Int64(DispatchTime.now().uptimeNanoseconds),
+                sceneActive: textureUploadDriver.isSceneActive
+            )
+            let allowNewStaticBatches = StaticInstancingBatchPolicy.mayFormNewBatch(thermal: instancingThermal)
+            var staticBatchPositions: [StaticInstancingBatchPolicy.Vec] = []
+            var staticBatchRadii: [Float] = []
             let viewMat = WorldCameraMath.viewMatrix(pose: pose)
             let projMat = WorldCameraMath.perspectiveMatrix(
                 fovDegrees: pose.fovDegrees,
@@ -1723,6 +1764,33 @@
                     continue
                 }
 
+                let batchCandidate = StaticInstancingBatchPolicy.Candidate(
+                    isAvatar: prim.isAvatar,
+                    isPrim: !prim.isAvatar,
+                    hasOwnerAvatar: ownerAvatar != nil,
+                    hasAttachRoot: prim.attachmentPoint > 0,
+                    isFlexible: prim.flexibleParams != nil,
+                    isAnimesh: prim.isAnimesh,
+                    velocity: StaticInstancingBatchPolicy.Vec(
+                        x: prim.velocity.x,
+                        y: prim.velocity.y,
+                        z: prim.velocity.z
+                    ),
+                    isWaterHidden: prim.isWaterPrim,
+                    textureAnimEnabled: prim.textureAnim != nil,
+                    hasMediaTexture: false
+                )
+                if allowNewStaticBatches,
+                   StaticInstancingBatchPolicy.isEligible(batchCandidate),
+                   let radius = StaticInstancingBatchPolicy.boundRadius(
+                       scale: StaticInstancingBatchPolicy.Vec(x: prim.scale.x, y: prim.scale.y, z: prim.scale.z),
+                       localHalfExtents: StaticInstancingBatchPolicy.Vec(x: 0.5, y: 0.5, z: 0.5)
+                   ) {
+                    staticBatchPositions.append(
+                        StaticInstancingBatchPolicy.Vec(x: prim.position.x, y: prim.position.y, z: prim.position.z)
+                    )
+                    staticBatchRadii.append(radius)
+                }
                 let submeshes = submeshesForPrim(prim)
                 let modelMat: simd_float4x4
                 if isRigidAttachment, let ownerAvatar {
@@ -1788,6 +1856,21 @@
                     }
                     batchBuilder.append(key: key, uniform: modelUniforms)
                 }
+            }
+
+            let refreshDecision = StaticInstancingBatchPolicy.boundsRefresh(
+                transformsChanged: !staticBatchPositions.isEmpty,
+                boundsDirty: staticBatchBoundsDirty,
+                renderableReady: textureUploadDriver.isSceneActive
+            )
+            if refreshDecision == .refreshNow {
+                lastStaticBatchUnionBounds = StaticInstancingBatchPolicy.unionBounds(
+                    positions: staticBatchPositions,
+                    radii: staticBatchRadii
+                )
+                staticBatchBoundsDirty = false
+            } else if refreshDecision == .deferredUntilRenderableReady {
+                staticBatchBoundsDirty = true
             }
 
             // Append articulated local avatar rig when not in mouselook and not already drawn from live scene
@@ -2186,6 +2269,7 @@
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
 
             final class GizmoDragSession {
                 var axis: WorldGizmoAxis?
@@ -2310,6 +2394,14 @@
                     onPickResult(hit)
                     return hit != nil
                 }
+                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
+                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                    return onSurfaceDoubleTap(hit, terrainPos)
+                }
                 surface.virtualNodesProvider = { [weak engine] size in
                     engine?.buildVirtualNodes(for: size) ?? []
                 }
@@ -2384,6 +2476,7 @@
                 uiView.surfaceView.onWorldDragDelta = nil
                 uiView.surfaceView.onPinchScale = nil
                 uiView.surfaceView.onSurfaceTap = nil
+                uiView.surfaceView.onSurfaceDoubleTap = nil
                 uiView.surfaceView.virtualNodesProvider = nil
                 uiView.surfaceView.virtualNodeClickHandler = nil
             }
@@ -2492,6 +2585,7 @@
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
             var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: NSView) -> Void)?
 
             final class GizmoDragSession {
@@ -2623,6 +2717,14 @@
                     onPickResult(hit)
                     return hit != nil
                 }
+                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
+                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                    return onSurfaceDoubleTap(hit, terrainPos)
+                }
                 surface.onSecondaryClick = { [weak engine, weak surface] point in
                     guard let engine, let surface else { return false }
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
@@ -2716,6 +2818,7 @@
                 nsView.surfaceView.onCameraPanDelta = nil
                 nsView.surfaceView.onPinchScale = nil
                 nsView.surfaceView.onSurfaceTap = nil
+                nsView.surfaceView.onSurfaceDoubleTap = nil
                 nsView.surfaceView.onSecondaryClick = nil
                 nsView.surfaceView.virtualNodesProvider = nil
                 nsView.surfaceView.virtualNodeClickHandler = nil
