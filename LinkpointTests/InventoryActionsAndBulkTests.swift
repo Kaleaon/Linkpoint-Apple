@@ -631,4 +631,527 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(peak, 2, "24-target bulk mutation must overlap, not run serially")
         XCTAssertLessThanOrEqual(peak, InventoryBulkMutationLogic.maxConcurrentMutations)
     }
+
+    // MARK: - Clipboard, Paste as Link, and Trash Restore
+
+    func testClipboardCapabilitiesAndVisibilityForCopyableNoCopyAndLinkItems() {
+        let cofId = UUID(uuidString: "10000000-0000-4000-8000-000000000099")!
+        let cofItemId = UUID(uuidString: "20000000-0000-4000-8000-000000000099")!
+        let noCopyId = UUID(uuidString: "20000000-0000-4000-8000-000000000098")!
+        let linkId = UUID(uuidString: "20000000-0000-4000-8000-000000000097")!
+        let linkFolderId = UUID(uuidString: "20000000-0000-4000-8000-000000000096")!
+
+        let copyableItem = InventoryItemInfo(
+            id: notecardId,
+            parentId: userFolderId,
+            name: "Copyable Note",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "Desc",
+            assetId: UUID(),
+            invType: 7,
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permModify
+        )
+        let noCopyItem = InventoryItemInfo(
+            id: noCopyId,
+            parentId: userFolderId,
+            name: "No-Copy Hair",
+            assetType: InventoryActionLogic.assetObject,
+            description: "",
+            assetId: UUID(),
+            invType: 6,
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let linkItem = InventoryItemInfo(
+            id: linkId,
+            parentId: userFolderId,
+            name: "Hair Link",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "",
+            assetId: noCopyId,
+            invType: 6,
+            ownerMask: InventoryPermissions.permAll
+        )
+        let folderLinkItem = InventoryItemInfo(
+            id: linkFolderId,
+            parentId: userFolderId,
+            name: "Base Outfit Link",
+            assetType: WearableResolutionPolicy.assetLinkFolder,
+            description: "",
+            assetId: userFolderId,
+            invType: 8,
+            ownerMask: InventoryPermissions.permAll
+        )
+        let cofItem = InventoryItemInfo(
+            id: cofItemId,
+            parentId: cofId,
+            name: "Worn Shirt",
+            assetType: InventoryActionLogic.assetClothing,
+            description: "",
+            assetId: UUID()
+        )
+        let trashedItem = InventoryItemInfo(
+            id: trashedItemId,
+            parentId: trashId,
+            name: "Discarded",
+            assetType: InventoryActionLogic.assetObject,
+            description: "",
+            assetId: UUID()
+        )
+
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+                cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: AgentWearablesFoundationPolicy.ftCurrentOutfit, version: 1),
+                objectsSystemId: InventoryFolderInfo(id: objectsSystemId, parentId: rootId, name: "Objects", typeDefault: 6, version: 1),
+                userFolderId: InventoryFolderInfo(id: userFolderId, parentId: rootId, name: "My Outfit", typeDefault: -1, version: 1),
+                trashedFolderId: InventoryFolderInfo(id: trashedFolderId, parentId: trashId, name: "Old Outfit", typeDefault: -1, version: 1),
+            ],
+            items: [
+                userFolderId: [copyableItem, noCopyItem, linkItem, folderLinkItem],
+                cofId: [cofItem],
+                trashId: [trashedItem],
+            ],
+            loaded: [rootId, trashId, cofId, userFolderId]
+        )
+
+        // Copy capability: enabled for normal items, disabled in Trash and Current Outfit.
+        XCTAssertTrue(InventoryActionLogic.capabilitiesFor(state: snap, target: .item(copyableItem)).canCopy)
+        XCTAssertTrue(InventoryActionLogic.capabilitiesFor(state: snap, target: .item(noCopyItem)).canCopy)
+        XCTAssertFalse(InventoryActionLogic.capabilitiesFor(state: snap, target: .item(trashedItem)).canCopy)
+        XCTAssertFalse(InventoryActionLogic.capabilitiesFor(state: snap, target: .item(cofItem)).canCopy)
+
+        // Copyable clipboard enables both Paste and Paste as Link on eligible user folder.
+        let copyableClip = InventoryClipboardItem(item: copyableItem)
+        let folderCopyableCaps = InventoryActionLogic.capabilitiesFor(
+            state: snap,
+            target: .folder(snap.folders[userFolderId]!),
+            clipboard: copyableClip
+        )
+        XCTAssertTrue(folderCopyableCaps.canPaste)
+        XCTAssertTrue(folderCopyableCaps.canPasteAsLink)
+        XCTAssertFalse(folderCopyableCaps.canCopy)
+        XCTAssertFalse(folderCopyableCaps.canRestoreFromTrash)
+
+        let wiredVis = InventoryActionSheetVisibility.evaluate(
+            target: .folder(snap.folders[userFolderId]!),
+            capabilities: folderCopyableCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: false,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false,
+            supportsCopyInventoryItem: true,
+            supportsCreateInventoryLink: true
+        )
+        XCTAssertTrue(wiredVis.showsPaste)
+        XCTAssertTrue(wiredVis.showsPasteAsLink)
+        XCTAssertFalse(wiredVis.showsCopy)
+        XCTAssertFalse(wiredVis.showsRestoreFromTrash)
+
+        let unwiredVis = InventoryActionSheetVisibility.evaluate(
+            target: .folder(snap.folders[userFolderId]!),
+            capabilities: folderCopyableCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: false,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false,
+            supportsCopyInventoryItem: false,
+            supportsCreateInventoryLink: false
+        )
+        XCTAssertFalse(unwiredVis.showsPaste)
+        XCTAssertFalse(unwiredVis.showsPasteAsLink)
+
+        // No-copy clipboard disables Paste but enables Paste as Link.
+        let noCopyClip = InventoryClipboardItem(item: noCopyItem)
+        let folderNoCopyCaps = InventoryActionLogic.capabilitiesFor(
+            state: snap,
+            target: .folder(snap.folders[userFolderId]!),
+            clipboard: noCopyClip
+        )
+        XCTAssertFalse(folderNoCopyCaps.canPaste)
+        XCTAssertTrue(folderNoCopyCaps.canPasteAsLink)
+
+        // AT_LINK clipboard disables Paste (isLink) but enables Paste as Link (unwraps to original).
+        let linkClip = InventoryClipboardItem(item: linkItem)
+        let folderLinkCaps = InventoryActionLogic.capabilitiesFor(
+            state: snap,
+            target: .folder(snap.folders[userFolderId]!),
+            clipboard: linkClip
+        )
+        XCTAssertFalse(folderLinkCaps.canPaste)
+        XCTAssertTrue(folderLinkCaps.canPasteAsLink)
+
+        // AT_LINK_FOLDER disables both Paste and Paste as Link.
+        let folderLinkClip = InventoryClipboardItem(item: folderLinkItem)
+        let folderLinkFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state: snap,
+            target: .folder(snap.folders[userFolderId]!),
+            clipboard: folderLinkClip
+        )
+        XCTAssertFalse(folderLinkFolderCaps.canPaste)
+        XCTAssertFalse(folderLinkFolderCaps.canPasteAsLink)
+
+        // Trash root, trashed folder, and Current Outfit block Paste and Paste as Link.
+        for blockedId in [trashId, trashedFolderId, cofId] {
+            let blockedCaps = InventoryActionLogic.capabilitiesFor(
+                state: snap,
+                target: .folder(snap.folders[blockedId]!),
+                clipboard: copyableClip
+            )
+            XCTAssertFalse(blockedCaps.canPaste)
+            XCTAssertFalse(blockedCaps.canPasteAsLink)
+        }
+
+        // Restore from Trash: allowed on trashed item and non-root trashed user folder only.
+        XCTAssertTrue(InventoryActionLogic.capabilitiesFor(state: snap, target: .item(trashedItem)).canRestoreFromTrash)
+        XCTAssertTrue(InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(snap.folders[trashedFolderId]!)).canRestoreFromTrash)
+        XCTAssertFalse(InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(snap.folders[trashId]!)).canRestoreFromTrash)
+        XCTAssertFalse(InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(snap.folders[rootId]!)).canRestoreFromTrash)
+        XCTAssertFalse(InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(snap.folders[objectsSystemId]!)).canRestoreFromTrash)
+        XCTAssertFalse(InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(snap.folders[userFolderId]!)).canRestoreFromTrash)
+        XCTAssertFalse(InventoryActionLogic.capabilitiesFor(state: snap, target: .item(copyableItem)).canRestoreFromTrash)
+    }
+
+    func testCurrentFolderToolbarPasteGatesBlockTrashCofSearchAndRecent() {
+        let cofId = UUID()
+        let copyableItem = InventoryItemInfo(
+            id: notecardId,
+            parentId: userFolderId,
+            name: "Script",
+            assetType: InventoryActionLogic.assetScript,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let noCopyItem = InventoryItemInfo(
+            id: objectId,
+            parentId: userFolderId,
+            name: "HUD",
+            assetType: InventoryActionLogic.assetObject,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+                cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: AgentWearablesFoundationPolicy.ftCurrentOutfit, version: 1),
+                userFolderId: InventoryFolderInfo(id: userFolderId, parentId: rootId, name: "Projects", typeDefault: -1, version: 1),
+                trashedFolderId: InventoryFolderInfo(id: trashedFolderId, parentId: trashId, name: "Old", typeDefault: -1, version: 1),
+            ],
+            items: [userFolderId: [copyableItem, noCopyItem]],
+            loaded: [rootId, trashId, cofId, userFolderId]
+        )
+
+        let copyClip = InventoryClipboardItem(item: copyableItem)
+        let noCopyClip = InventoryClipboardItem(item: noCopyItem)
+
+        // Eligible user folder in normal view
+        XCTAssertTrue(InventoryActionLogic.canPasteInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: false, isRecentView: false, clipboard: copyClip
+        ))
+        XCTAssertTrue(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: false, isRecentView: false, clipboard: copyClip
+        ))
+        XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: false, isRecentView: false, clipboard: noCopyClip
+        ))
+        XCTAssertTrue(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: false, isRecentView: false, clipboard: noCopyClip
+        ))
+
+        // Blocked in global search, Recent view, Trash, Trash subfolder, and Current Outfit
+        XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: true, isRecentView: false, clipboard: copyClip
+        ))
+        XCTAssertFalse(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: true, isRecentView: false, clipboard: copyClip
+        ))
+        XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: false, isRecentView: true, clipboard: copyClip
+        ))
+        XCTAssertFalse(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+            state: snap, currentFolderId: userFolderId, isGlobalSearch: false, isRecentView: true, clipboard: copyClip
+        ))
+        for blockedId in [trashId, trashedFolderId, cofId] {
+            XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+                state: snap, currentFolderId: blockedId, isGlobalSearch: false, isRecentView: false, clipboard: copyClip
+            ))
+            XCTAssertFalse(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+                state: snap, currentFolderId: blockedId, isGlobalSearch: false, isRecentView: false, clipboard: copyClip
+            ))
+        }
+    }
+
+    func testResolvePasteLinkTargetUnwrapsAtLinkChainsAndRejectsInvalidTargets() {
+        let originalId = UUID()
+        let link1Id = UUID()
+        let link2Id = UUID()
+        let unloadedTargetId = UUID()
+        let unloadedLinkId = UUID()
+        let nullLinkId = UUID()
+        let cycleAId = UUID()
+        let cycleBId = UUID()
+        let folderLinkId = UUID()
+
+        let original = InventoryItemInfo(
+            id: originalId,
+            parentId: userFolderId,
+            name: "Mesh Hair",
+            assetType: InventoryActionLogic.assetObject,
+            description: "Hair desc",
+            assetId: UUID(),
+            invType: 6
+        )
+        let link1 = InventoryItemInfo(
+            id: link1Id,
+            parentId: userFolderId,
+            name: "Hair Link 1",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "Link 1",
+            assetId: originalId,
+            invType: 0
+        )
+        let link2 = InventoryItemInfo(
+            id: link2Id,
+            parentId: userFolderId,
+            name: "Hair Link 2",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "Link 2",
+            assetId: link1Id,
+            invType: 0
+        )
+        let unloadedLink = InventoryItemInfo(
+            id: unloadedLinkId,
+            parentId: userFolderId,
+            name: "Unloaded Target Link",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "",
+            assetId: unloadedTargetId,
+            invType: 18
+        )
+        let nullLink = InventoryItemInfo(
+            id: nullLinkId,
+            parentId: userFolderId,
+            name: "Broken Link",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "",
+            assetId: InventoryStreaming.nullUuid,
+            invType: 6
+        )
+        let cycleA = InventoryItemInfo(
+            id: cycleAId,
+            parentId: userFolderId,
+            name: "Cycle A",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "",
+            assetId: cycleBId,
+            invType: 6
+        )
+        let cycleB = InventoryItemInfo(
+            id: cycleBId,
+            parentId: userFolderId,
+            name: "Cycle B",
+            assetType: WearableResolutionPolicy.assetLink,
+            description: "",
+            assetId: cycleAId,
+            invType: 6
+        )
+        let folderLink = InventoryItemInfo(
+            id: folderLinkId,
+            parentId: userFolderId,
+            name: "Folder Link",
+            assetType: WearableResolutionPolicy.assetLinkFolder,
+            description: "",
+            assetId: userFolderId,
+            invType: 8
+        )
+
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                userFolderId: InventoryFolderInfo(id: userFolderId, parentId: rootId, name: "Outfits", typeDefault: -1, version: 1),
+            ],
+            items: [userFolderId: [original, link1, link2, unloadedLink, nullLink, cycleA, cycleB, folderLink]],
+            loaded: [rootId, userFolderId]
+        )
+
+        // Multi-hop AT_LINK chain unwraps to originalId and preserves original invType.
+        let payloadFromChain = InventoryActionLogic.resolvePasteLinkTarget(
+            state: snap,
+            clipboard: InventoryClipboardItem(item: link2)
+        )
+        XCTAssertEqual(payloadFromChain?.targetId, originalId)
+        XCTAssertEqual(payloadFromChain?.assetType, WearableResolutionPolicy.assetLink)
+        XCTAssertEqual(payloadFromChain?.invType, 6)
+
+        // Unloaded non-null target UUID is preserved.
+        let payloadFromUnloaded = InventoryActionLogic.resolvePasteLinkTarget(
+            state: snap,
+            clipboard: InventoryClipboardItem(item: unloadedLink)
+        )
+        XCTAssertEqual(payloadFromUnloaded?.targetId, unloadedTargetId)
+        XCTAssertEqual(payloadFromUnloaded?.invType, 18)
+
+        // Null UUID, cycles, and AT_LINK_FOLDER are rejected.
+        XCTAssertNil(InventoryActionLogic.resolvePasteLinkTarget(
+            state: snap,
+            clipboard: InventoryClipboardItem(item: nullLink)
+        ))
+        XCTAssertNil(InventoryActionLogic.resolvePasteLinkTarget(
+            state: snap,
+            clipboard: InventoryClipboardItem(item: cycleA)
+        ))
+        XCTAssertNil(InventoryActionLogic.resolvePasteLinkTarget(
+            state: snap,
+            clipboard: InventoryClipboardItem(item: folderLink)
+        ))
+        XCTAssertNil(InventoryActionLogic.resolvePasteLinkTarget(
+            state: snap,
+            clipboard: InventoryClipboardItem(
+                itemId: InventoryStreaming.nullUuid,
+                assetType: InventoryActionLogic.assetObject,
+                invType: 6,
+                name: "Null",
+                description: "",
+                canOwnerCopy: true
+            )
+        ))
+    }
+
+    func testResolveRestoreDestinationMapsEverySupportedAssetTypeAndFallsBackToRoot() {
+        let systemTypes: [(assetType: Int, expectedFolderType: Int, name: String)] = [
+            (InventoryActionLogic.assetTexture, 0, "Textures"),
+            (InventoryActionLogic.assetSound, 1, "Sounds"),
+            (InventoryActionLogic.assetCallingCard, 2, "Calling Cards"),
+            (InventoryActionLogic.assetLandmark, 3, "Landmarks"),
+            (InventoryActionLogic.assetClothing, 5, "Clothing"),
+            (InventoryActionLogic.assetObject, 6, "Objects"),
+            (InventoryActionLogic.assetNotecard, 7, "Notecards"),
+            (InventoryActionLogic.assetScript, 10, "Scripts"),
+            (InventoryActionLogic.assetBodyPart, 13, "Body Parts"),
+            (InventoryActionLogic.assetAnimation, 20, "Animations"),
+            (InventoryActionLogic.assetGesture, 21, "Gestures"),
+            (InventoryActionLogic.assetMesh, 6, "Objects"),
+            (InventoryActionLogic.assetSettings, 56, "Settings"),
+            (InventoryActionLogic.assetMaterial, 57, "Materials"),
+        ]
+
+        var folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+            trashedFolderId: InventoryFolderInfo(id: trashedFolderId, parentId: trashId, name: "Summer Outfit", typeDefault: -1, version: 1),
+        ]
+        var folderIdByType: [Int: UUID] = [:]
+        for entry in systemTypes where folderIdByType[entry.expectedFolderType] == nil {
+            let fid = UUID()
+            folderIdByType[entry.expectedFolderType] = fid
+            folders[fid] = InventoryFolderInfo(
+                id: fid,
+                parentId: rootId,
+                name: entry.name,
+                typeDefault: entry.expectedFolderType,
+                version: 1
+            )
+        }
+
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: [:],
+            loaded: Set(folders.keys)
+        )
+
+        for entry in systemTypes {
+            XCTAssertEqual(
+                InventoryActionLogic.defaultRestoreFolderType(forAssetType: entry.assetType),
+                entry.expectedFolderType,
+                "Unexpected default folder type for assetType \(entry.assetType)"
+            )
+            let trashed = InventoryItemInfo(
+                id: UUID(),
+                parentId: trashId,
+                name: "Item \(entry.assetType)",
+                assetType: entry.assetType,
+                description: "",
+                assetId: UUID()
+            )
+            let destination = InventoryActionLogic.resolveRestoreDestination(
+                state: snap,
+                target: .item(trashed)
+            )
+            XCTAssertEqual(
+                destination?.folderId,
+                folderIdByType[entry.expectedFolderType],
+                "AssetType \(entry.assetType) should restore to \(entry.name)"
+            )
+            XCTAssertEqual(destination?.folderName, entry.name)
+        }
+
+        // Missing default system folder falls back to rootId.
+        let minimalSnap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+                trashedFolderId: InventoryFolderInfo(id: trashedFolderId, parentId: trashId, name: "Summer Outfit", typeDefault: -1, version: 1),
+            ],
+            items: [:],
+            loaded: [rootId, trashId]
+        )
+        let trashedNote = InventoryItemInfo(
+            id: UUID(),
+            parentId: trashId,
+            name: "Lost Note",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let fallbackDest = InventoryActionLogic.resolveRestoreDestination(
+            state: minimalSnap,
+            target: .item(trashedNote)
+        )
+        XCTAssertEqual(fallbackDest, InventoryRestoreDestination(folderId: rootId, folderName: "My Inventory"))
+
+        // Trashed user folder restores to rootId; Trash root and protected folders return nil.
+        let folderDest = InventoryActionLogic.resolveRestoreDestination(
+            state: minimalSnap,
+            target: .folder(minimalSnap.folders[trashedFolderId]!)
+        )
+        XCTAssertEqual(folderDest, InventoryRestoreDestination(folderId: rootId, folderName: "My Inventory"))
+        XCTAssertNil(InventoryActionLogic.resolveRestoreDestination(
+            state: minimalSnap,
+            target: .folder(minimalSnap.folders[trashId]!)
+        ))
+        XCTAssertNil(InventoryActionLogic.resolveRestoreDestination(
+            state: minimalSnap,
+            target: .folder(minimalSnap.folders[rootId]!)
+        ))
+
+        // Before restore, wearing the trashed outfit folder triggers wearOutfitFolderRejection.
+        XCTAssertNotNil(InventoryActionLogic.wearOutfitFolderRejection(state: minimalSnap, folderId: trashedFolderId))
+
+        // After moving to the resolved restore destination (rootId), wearOutfitFolderRejection clears.
+        let restoredSnap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+                trashedFolderId: InventoryFolderInfo(
+                    id: trashedFolderId,
+                    parentId: folderDest!.folderId,
+                    name: "Summer Outfit",
+                    typeDefault: -1,
+                    version: 1
+                ),
+            ],
+            items: [:],
+            loaded: [rootId, trashId, trashedFolderId]
+        )
+        XCTAssertNil(InventoryActionLogic.wearOutfitFolderRejection(state: restoredSnap, folderId: trashedFolderId))
+    }
 }

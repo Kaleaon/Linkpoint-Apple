@@ -494,6 +494,7 @@ final class CommerceInventoryStore {
     let outfitLookbookStore: OutfitLookbookStore
     let landmarkFavoritesStore = LandmarkFavoritesStore()
     var pendingInventoryReveal: InventoryRevealRequest?
+    var inventoryClipboard: InventoryClipboardItem?
     #if canImport(UIKit)
         @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
     #endif
@@ -540,6 +541,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onRenameInventoryItem: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryFolder: ((UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
+    @ObservationIgnored var onCopyInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryItem: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRemoveInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
@@ -2905,6 +2907,155 @@ final class CommerceInventoryStore {
         handler(itemId, newFolderId, newName, completion)
     }
 
+    var supportsCopyInventoryItem: Bool {
+        onCopyInventoryItem != nil
+    }
+
+    var supportsCreateInventoryLink: Bool {
+        hasActiveSession && inventoryApiV3CapUrl != nil
+    }
+
+    func copyToInventoryClipboard(_ item: InventoryItemInfo) {
+        inventoryClipboard = InventoryClipboardItem(item: item)
+    }
+
+    func clearInventoryClipboard() {
+        inventoryClipboard = nil
+    }
+
+    private func clearClipboardIfItemInFolderSubtree(_ folderId: UUID) {
+        guard let copiedId = inventoryClipboard?.itemId else { return }
+        let subtreeIds = inventorySnapshot.subtreeFolderIds(folderId)
+        for subtreeFolderId in subtreeIds {
+            if let items = inventorySnapshot.items[subtreeFolderId],
+               items.contains(where: { $0.id == copiedId }) {
+                inventoryClipboard = nil
+                return
+            }
+        }
+    }
+
+    func copyInventoryItem(
+        itemId: UUID,
+        targetFolderId: UUID,
+        newName: String = "",
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard hasActiveSession, let handler = onCopyInventoryItem else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        guard !inventorySnapshot.isInTrashSubtree(targetFolderId),
+              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId) else {
+            completion(InventoryBridgeError.unsupportedVerb)
+            return
+        }
+        if let item = inventorySnapshot.findItem(id: itemId) {
+            guard item.canOwnerCopy, !item.isLink,
+                  !inventorySnapshot.isItemInCurrentOutfit(item) else {
+                completion(InventoryBridgeError.unsupportedVerb)
+                return
+            }
+        }
+        handler(itemId, targetFolderId, newName, completion)
+    }
+
+    func pasteClipboardItem(
+        into targetFolderId: UUID,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        guard let clipboard = inventoryClipboard,
+              clipboard.canPasteCopy,
+              !inventorySnapshot.isInTrashSubtree(targetFolderId),
+              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId) else {
+            completion(InventoryBridgeError.unsupportedVerb)
+            return
+        }
+        copyInventoryItem(
+            itemId: clipboard.itemId,
+            targetFolderId: targetFolderId,
+            newName: clipboard.name
+        ) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.fetchInventoryFolder(id: targetFolderId) { _ in }
+                    self?.refreshInventorySnapshot()
+                }
+            }
+            completion(error)
+        }
+    }
+
+    func pasteClipboardAsLink(into targetFolderId: UUID) async -> Result<UUID, Error> {
+        guard hasActiveSession else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        guard inventoryApiV3CapUrl != nil else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        guard !inventorySnapshot.isInTrashSubtree(targetFolderId),
+              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId),
+              let payload = InventoryActionLogic.resolvePasteLinkTarget(
+                  state: inventorySnapshot,
+                  clipboard: inventoryClipboard
+              ) else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        let linkId = await createInventoryLink(
+            folderId: targetFolderId,
+            targetId: payload.targetId,
+            assetType: payload.assetType,
+            invType: payload.invType,
+            name: payload.name,
+            description: payload.description
+        )
+        try? await fetchInventoryFolder(id: targetFolderId)
+        refreshInventorySnapshot()
+        return .success(linkId)
+    }
+
+    func restoreFromTrash(
+        target: InventoryTarget,
+        completion: @escaping (Result<InventoryRestoreDestination, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InventoryBridgeError.noSession))
+            return
+        }
+        guard let destination = InventoryActionLogic.resolveRestoreDestination(
+            state: inventorySnapshot,
+            target: target
+        ) else {
+            completion(.failure(InventoryBridgeError.unsupportedVerb))
+            return
+        }
+        let trashId = inventorySnapshot.trashFolderId()
+        let finish: (Error?) -> Void = { [weak self] error in
+            if let error {
+                completion(.failure(error))
+                return
+            }
+            Task { @MainActor in
+                if let trashId {
+                    self?.fetchInventoryFolder(id: trashId) { _ in }
+                }
+                self?.fetchInventoryFolder(id: destination.folderId) { _ in }
+                self?.refreshInventorySnapshot()
+            }
+            completion(.success(destination))
+        }
+        switch target {
+        case .item(let item):
+            moveInventoryItem(itemId: item.id, newFolderId: destination.folderId, completion: finish)
+        case .folder(let folder):
+            moveInventoryFolder(folderId: folder.id, newParentId: destination.folderId, completion: finish)
+        }
+    }
+
     func trashInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
         guard hasActiveSession, let handler = onTrashInventoryFolder else {
             completion(InventoryBridgeError.noSession)
@@ -2929,6 +3080,7 @@ final class CommerceInventoryStore {
         handler(folderId) { [weak self] error in
             if error == nil {
                 Task { @MainActor in
+                    self?.clearClipboardIfItemInFolderSubtree(folderId)
                     self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
                 }
             }
@@ -2941,7 +3093,16 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(itemId, completion)
+        handler(itemId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    if self?.inventoryClipboard?.itemId == itemId {
+                        self?.inventoryClipboard = nil
+                    }
+                }
+            }
+            completion(error)
+        }
     }
 
     func purgeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
@@ -2952,6 +3113,7 @@ final class CommerceInventoryStore {
         handler(folderId) { [weak self] error in
             if error == nil {
                 Task { @MainActor in
+                    self?.clearClipboardIfItemInFolderSubtree(folderId)
                     self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
                 }
             }
@@ -4127,6 +4289,7 @@ final class CommerceInventoryStore {
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
         pendingInventoryReveal = nil
+        inventoryClipboard = nil
         unpackProgress = .idle
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()
