@@ -86,7 +86,7 @@ struct InventoryAssetPickerSheetView: View {
         switch filterMode {
         case .assetType(let assetType):
             return InventoryAssetPickerLogic.assetTypeLabel(for: assetType)
-        case .noticeAttachment:
+        case .noticeAttachment, .notecardAttachment:
             return "Item"
         }
     }
@@ -285,7 +285,7 @@ struct InventoryAssetPickerSheetView: View {
                 )
                 .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
-            case .noticeAttachment:
+            case .noticeAttachment, .notecardAttachment:
                 Text(
                     visible.isGlobalSearch
                         ? L10n.Shell.Groups.noticeAttachmentPickerEmptySearch.key
@@ -389,11 +389,17 @@ struct InventoryAssetPickerSheetView: View {
                 .accessibilityHint(L10n.Shell.Ui.selectsThis.formatted(in: locale, ["v1": "\(assetTypeLabel.lowercased())"]))
                 .accessibilityIdentifier("inventory_picker_item_\(item.id.uuidString)")
             }
-        case .noticeAttachment:
-            if let resolvedItem = InventoryAssetPickerLogic.resolveNoticeAttachmentItem(
-                in: snapshot,
-                item: item
-            ) {
+        case .noticeAttachment, .notecardAttachment:
+            let resolvedItem: InventoryItemInfo? = filterMode == .notecardAttachment
+                ? InventoryAssetPickerLogic.resolveNotecardAttachmentItem(
+                    in: snapshot,
+                    item: item
+                )
+                : InventoryAssetPickerLogic.resolveNoticeAttachmentItem(
+                    in: snapshot,
+                    item: item
+                )
+            if let resolvedItem {
                 let typeWord = GroupNoticeAttachmentEligibility.typeLabel(for: resolvedItem.assetType)
                 Button {
                     onSelectItem?(resolvedItem)
