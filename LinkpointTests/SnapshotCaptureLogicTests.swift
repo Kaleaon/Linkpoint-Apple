@@ -514,4 +514,344 @@ final class SnapshotCaptureLogicTests: XCTestCase {
         XCTAssertFalse(state.hasActiveQuote)
         XCTAssertNil(state.pendingQuote)
     }
+
+    func testCustomDimensionsAspectLockAndUploadScaling() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile",
+            webProfileCapabilityURL: "https://my.secondlife.com/api/snapshots"
+        )
+
+        XCTAssertFalse(state.useCustomDimensions)
+        XCTAssertTrue(state.lockAspectRatio)
+        state.updateCustomWidth(2560)
+        XCTAssertTrue(state.useCustomDimensions)
+        XCTAssertEqual(state.targetDimensions, .init(width: 2560, height: 1440))
+        // Second Life texture upload caps at 1024 power-of-two while local/offscreen keeps full 2560×1440.
+        XCTAssertEqual(state.uploadDimensions, .init(width: 1024, height: 512))
+
+        // Unlocking aspect ratio lets width and height change independently.
+        state.setLockAspectRatio(false)
+        state.updateCustomHeight(1000)
+        XCTAssertEqual(state.targetDimensions, .init(width: 2560, height: 1000))
+
+        // Thermal cap immediately clamps custom dimensions.
+        state.updateMaxOffscreenDimension(2048)
+        XCTAssertEqual(state.targetDimensions, .init(width: 2048, height: 1000))
+
+        // Selecting a quick preset exits custom mode cleanly.
+        state.selectResolution(.square1080)
+        XCTAssertFalse(state.useCustomDimensions)
+        XCTAssertEqual(state.targetDimensions, .init(width: 1080, height: 1080))
+    }
+
+    func testQuoteInvalidationOnDestinationCustomDimensionsVisibilityAndMetadata() {
+        func makeQuotedState() -> SnapshotPreviewState {
+            var state = SnapshotPreviewState(
+                sourceDimensions: .init(width: 1920, height: 1080),
+                isConnected: true,
+                uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile",
+                webProfileCapabilityURL: "https://my.secondlife.com/api/snapshots"
+            )
+            let gen = state.beginQuote()!
+            let quote = SnapshotUploadQuote(
+                uploaderURL: URL(string: "https://sim.secondlife.com/cap/uploader-ext")!,
+                fee: 10,
+                generation: gen,
+                payloadDimensions: state.uploadDimensions,
+                payloadByteCount: 16_384
+            )
+            XCTAssertTrue(state.completeQuote(generation: gen, quote: quote))
+            XCTAssertTrue(state.hasActiveQuote)
+            return state
+        }
+
+        // Changing destination invalidates pending Photo Album quote.
+        var s1 = makeQuotedState()
+        XCTAssertTrue(s1.selectDestination(.profileFeed))
+        XCTAssertFalse(s1.hasActiveQuote)
+        XCTAssertNil(s1.pendingQuote)
+
+        // Changing custom width invalidates quote.
+        var s2 = makeQuotedState()
+        XCTAssertTrue(s2.updateCustomWidth(1600))
+        XCTAssertFalse(s2.hasActiveQuote)
+
+        // Changing aspect lock invalidates quote.
+        var s3 = makeQuotedState()
+        XCTAssertTrue(s3.setLockAspectRatio(false))
+        XCTAssertFalse(s3.hasActiveQuote)
+
+        // Changing each independent visibility toggle invalidates quote.
+        var s4 = makeQuotedState()
+        XCTAssertTrue(s4.setIncludeInterfaceUI(!s4.visibilityOptions.includeInterfaceUI))
+        XCTAssertFalse(s4.hasActiveQuote)
+
+        var s5 = makeQuotedState()
+        XCTAssertTrue(s5.setIncludeHuds(!s5.visibilityOptions.includeHuds))
+        XCTAssertFalse(s5.hasActiveQuote)
+
+        var s6 = makeQuotedState()
+        XCTAssertTrue(s6.setIncludeNameTags(!s6.visibilityOptions.includeNameTags))
+        XCTAssertFalse(s6.hasActiveQuote)
+
+        // Changing Profile Feed caption or include-location invalidates quote.
+        var s7 = makeQuotedState()
+        XCTAssertTrue(s7.updateProfileFeedCaption("Sunset at Ahern"))
+        XCTAssertFalse(s7.hasActiveQuote)
+
+        var s8 = makeQuotedState()
+        XCTAssertTrue(s8.setIncludeLocationInProfileFeed(!s8.includeLocationInProfileFeed))
+        XCTAssertFalse(s8.hasActiveQuote)
+    }
+
+    func testDestinationTransitionsAndProfileFeedAvailabilityNotices() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile",
+            webProfileCapabilityURL: nil,
+            destination: .profileFeed
+        )
+        XCTAssertFalse(state.canPostToProfileFeed)
+        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.profileFeedUnavailableMessage)
+        XCTAssertEqual(state.feeText, "Fee: L$0 (Free)")
+
+        // Save to Photos and Photo Album remain unaffected when Web Profile is unavailable.
+        XCTAssertTrue(state.canUpload)
+        state.selectDestination(.saveToPhotos)
+        XCTAssertEqual(state.feeText, "Fee: Free (L$0)")
+        XCTAssertNil(state.inlineNotice)
+
+        // Enabling Web Profile capability unlocks Profile Feed posting.
+        state.updateConnection(
+            isConnected: true,
+            capabilityURL: "https://sim.secondlife.com/cap/newfile",
+            webProfileCapabilityURL: "https://my.secondlife.com/api/snapshots"
+        )
+        state.selectDestination(.profileFeed)
+        XCTAssertTrue(state.canPostToProfileFeed)
+        XCTAssertNil(state.inlineNotice)
+
+        // Disconnecting shows unavailable notice and blocks posting.
+        state.updateConnection(isConnected: false, capabilityURL: nil, webProfileCapabilityURL: nil)
+        XCTAssertFalse(state.canPostToProfileFeed)
+        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.profileFeedUnavailableMessage)
+    }
+
+    func testRecordingConsentEvaluatorEnforcesOptOutAndNameTags() {
+        // Opted-out non-self avatar renders as silhouette and hides name tag even when Name Tags toggle is on.
+        XCTAssertEqual(
+            SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                recordingConsent: false,
+                isSelf: false,
+                isMuted: false
+            ),
+            .silhouette
+        )
+        XCTAssertFalse(
+            SnapshotRecordingConsentEvaluator.shouldShowNameTagInCapture(
+                includeNameTags: true,
+                recordingConsent: false,
+                isSelf: false
+            )
+        )
+
+        // Consented or unknown avatar renders normally and honors includeNameTags.
+        XCTAssertEqual(
+            SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                recordingConsent: true,
+                isSelf: false,
+                isMuted: false
+            ),
+            .full
+        )
+        XCTAssertTrue(
+            SnapshotRecordingConsentEvaluator.shouldShowNameTagInCapture(
+                includeNameTags: true,
+                recordingConsent: true,
+                isSelf: false
+            )
+        )
+        XCTAssertFalse(
+            SnapshotRecordingConsentEvaluator.shouldShowNameTagInCapture(
+                includeNameTags: false,
+                recordingConsent: true,
+                isSelf: false
+            )
+        )
+
+        // Self avatar renders normally even if self opted out.
+        XCTAssertEqual(
+            SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                recordingConsent: false,
+                isSelf: true,
+                isMuted: false
+            ),
+            .full
+        )
+        XCTAssertTrue(
+            SnapshotRecordingConsentEvaluator.shouldShowNameTagInCapture(
+                includeNameTags: true,
+                recordingConsent: false,
+                isSelf: true
+            )
+        )
+
+        // Muted avatar is always hidden.
+        XCTAssertEqual(
+            SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                recordingConsent: true,
+                isSelf: false,
+                isMuted: true
+            ),
+            .hidden
+        )
+        XCTAssertFalse(
+            SnapshotRecordingConsentEvaluator.shouldShowNameTagInCapture(
+                includeNameTags: true,
+                recordingConsent: true,
+                isSelf: false,
+                isMuted: true
+            )
+        )
+    }
+
+    func testProfileFeedCodecValidationEncodingAndResponseParsing() throws {
+        // Capability resolution finds WebProfileURL / SnapshotConfig and ignores empty strings.
+        XCTAssertNil(SnapshotProfileFeedCodec.resolveEndpointURL(from: [:]))
+        XCTAssertEqual(
+            SnapshotProfileFeedCodec.resolveEndpointURL(from: ["WebProfileURL": "https://my.secondlife.com/api/snapshots"]),
+            "https://my.secondlife.com/api/snapshots"
+        )
+
+        let sampleJpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10])
+        let location = SnapshotPreviewPolicy.ProfileFeedLocation(
+            regionName: "Ahern",
+            parcelName: "Welcome Area",
+            x: 128,
+            y: 64,
+            z: 24
+        )
+
+        // Rejects disconnected, missing session, non-HTTPS, and empty payload.
+        XCTAssertEqual(
+            SnapshotProfileFeedCodec.validateRequest(
+                isConnected: false,
+                endpointURLString: "https://my.secondlife.com/api/snapshots",
+                imageData: sampleJpeg,
+                format: .jpeg,
+                caption: "",
+                includeLocation: false,
+                location: nil
+            ),
+            .failure(.notConnected)
+        )
+        XCTAssertEqual(
+            SnapshotProfileFeedCodec.validateRequest(
+                isConnected: true,
+                endpointURLString: nil,
+                imageData: sampleJpeg,
+                format: .jpeg,
+                caption: "",
+                includeLocation: false,
+                location: nil
+            ),
+            .failure(.missingWebProfileSession)
+        )
+        XCTAssertEqual(
+            SnapshotProfileFeedCodec.validateRequest(
+                isConnected: true,
+                endpointURLString: "http://my.secondlife.com/api/snapshots",
+                imageData: sampleJpeg,
+                format: .jpeg,
+                caption: "",
+                includeLocation: false,
+                location: nil
+            ),
+            .failure(.invalidEndpointURL)
+        )
+        XCTAssertEqual(
+            SnapshotProfileFeedCodec.validateRequest(
+                isConnected: true,
+                endpointURLString: "https://my.secondlife.com/api/snapshots",
+                imageData: Data(),
+                format: .png,
+                caption: "",
+                includeLocation: false,
+                location: nil
+            ),
+            .failure(.emptyImagePayload)
+        )
+
+        let request = try SnapshotProfileFeedCodec.validateRequest(
+            isConnected: true,
+            endpointURLString: "https://my.secondlife.com/api/snapshots",
+            imageData: sampleJpeg,
+            format: .jpeg,
+            caption: "  Evening view  ",
+            includeLocation: true,
+            location: location
+        ).get()
+        XCTAssertEqual(request.caption, "Evening view")
+        XCTAssertEqual(request.location, location)
+
+        let body = SnapshotProfileFeedCodec.encodeMultipartBody(
+            request: request,
+            boundary: "Boundary-Test-123"
+        )
+        let bodyText = String(decoding: body, as: UTF8.self)
+        XCTAssertTrue(bodyText.contains("name=\"caption\""))
+        XCTAssertTrue(bodyText.contains("Evening view"))
+        XCTAssertTrue(bodyText.contains("name=\"include_location\""))
+        XCTAssertTrue(bodyText.contains("https://maps.secondlife.com/secondlife/Ahern/128/64/24"))
+        XCTAssertTrue(bodyText.contains("filename=\"snapshot.jpg\""))
+
+        // Response parsing handles 200 JSON, 401 auth failure, and 500 server error.
+        let okJson = Data(#"{"id":"post-42","url":"https://my.secondlife.com/posts/42","message":"Posted!"}"#.utf8)
+        let parsed = try SnapshotProfileFeedCodec.parseResponse(statusCode: 200, data: okJson).get()
+        XCTAssertEqual(parsed.postID, "post-42")
+        XCTAssertEqual(parsed.feedURL?.absoluteString, "https://my.secondlife.com/posts/42")
+        XCTAssertFalse(parsed.message.isEmpty)
+
+        XCTAssertEqual(
+            SnapshotProfileFeedCodec.parseResponse(statusCode: 401, data: Data()),
+            .failure(.authenticationRequired)
+        )
+        XCTAssertEqual(
+            SnapshotProfileFeedCodec.parseResponse(statusCode: 500, data: Data()),
+            .failure(.httpStatus(500))
+        )
+    }
+
+    func testShouldRenderOffscreenRouting() {
+        let clean3D = SnapshotPreviewPolicy.CaptureVisibilityOptions()
+        XCTAssertTrue(
+            SnapshotCaptureLogic.shouldRenderOffscreen(
+                sourceDimensions: .init(width: 1179, height: 2556),
+                targetDimensions: .init(width: 2560, height: 1440),
+                visibilityOptions: clean3D
+            )
+        )
+        XCTAssertFalse(
+            SnapshotCaptureLogic.shouldRenderOffscreen(
+                sourceDimensions: .init(width: 1920, height: 1080),
+                targetDimensions: .init(width: 1920, height: 1080),
+                visibilityOptions: clean3D
+            )
+        )
+        let withUI = SnapshotPreviewPolicy.CaptureVisibilityOptions(
+            includeInterfaceUI: true,
+            includeHuds: false,
+            includeNameTags: false
+        )
+        XCTAssertFalse(
+            SnapshotCaptureLogic.shouldRenderOffscreen(
+                sourceDimensions: .init(width: 1179, height: 2556),
+                targetDimensions: .init(width: 2560, height: 1440),
+                visibilityOptions: withUI
+            )
+        )
+    }
 }

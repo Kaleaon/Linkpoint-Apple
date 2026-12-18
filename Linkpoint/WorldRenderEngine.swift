@@ -1060,6 +1060,20 @@ protocol WorldRenderEngine: AnyObject {
     )
     /// Resolve a world-space terrain/parcel rez point from a viewport tap.
     func pickTerrainPoint(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> SIMD3<Float>
+    /// Render a clean 3D frame offscreen at the requested pixel dimensions without
+    /// altering live viewport swapchain state. Returns `nil` when unsupported or unavailable.
+    func captureOffscreenSnapshot(
+        request: SnapshotOffscreenCaptureRequest
+    ) async -> SnapshotOffscreenFrame?
+}
+
+extension WorldRenderEngine {
+    func captureOffscreenSnapshot(
+        request: SnapshotOffscreenCaptureRequest
+    ) async -> SnapshotOffscreenFrame? {
+        _ = request
+        return nil
+    }
 }
 
 // MARK: - Camera & Projection Math (Z-up SL world -> Metal clip space)

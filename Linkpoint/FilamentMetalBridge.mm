@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <backend/DriverEnums.h>
+#include <backend/PixelBufferDescriptor.h>
 #include <filament/Box.h>
 #include <filament/Camera.h>
 #include <filament/Color.h>
@@ -339,11 +340,64 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     _renderer->render(view.native);
 }
 
+- (void)renderStandaloneView:(LPFilamentView *)view {
+    if (!_renderer || _destroyed || !view.native) {
+        return;
+    }
+    _renderer->renderStandaloneView(view.native);
+}
+
 - (void)endFrame {
     if (!_renderer || _destroyed) {
         return;
     }
     _renderer->endFrame();
+}
+
+- (BOOL)readPixelsFromRenderTarget:(LPFilamentRenderTarget *)renderTarget
+                             width:(uint32_t)width
+                            height:(uint32_t)height
+                        completion:(void (^)(NSData * _Nullable rgbaBytes))completion {
+    if (!_renderer || _destroyed || !renderTarget.native || width == 0 || height == 0) {
+        if (completion) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                completion(nil);
+            });
+        }
+        return NO;
+    }
+    const size_t byteCount = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+    void *pixelBuffer = std::malloc(byteCount);
+    if (!pixelBuffer) {
+        if (completion) {
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                completion(nil);
+            });
+        }
+        return NO;
+    }
+
+    void (^copiedCompletion)(NSData * _Nullable) = [completion copy];
+    void *context = (__bridge_retained void *)copiedCompletion;
+
+    backend::PixelBufferDescriptor descriptor(
+        pixelBuffer,
+        byteCount,
+        backend::PixelDataFormat::RGBA,
+        backend::PixelDataType::UBYTE,
+        [](void *buffer, size_t size, void *user) {
+            void (^handler)(NSData * _Nullable) = (__bridge_transfer void (^)(NSData * _Nullable))user;
+            NSData *data = [NSData dataWithBytesNoCopy:buffer length:size freeWhenDone:YES];
+            if (handler) {
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                    handler(data);
+                });
+            }
+        },
+        context
+    );
+    _renderer->readPixels(renderTarget.native, 0, 0, width, height, std::move(descriptor));
+    return YES;
 }
 
 // MARK: Scene & Entities
@@ -1177,7 +1231,7 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         .levels(1)
         .sampler(Texture::Sampler::SAMPLER_2D)
         .format(Texture::InternalFormat::RGBA8)
-        .usage(Texture::Usage::COLOR_ATTACHMENT | Texture::Usage::SAMPLEABLE)
+        .usage(Texture::Usage::COLOR_ATTACHMENT | Texture::Usage::SAMPLEABLE | Texture::Usage::BLIT_SRC)
         .build(*_engine);
     if (!colorNative) {
         return nil;

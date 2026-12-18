@@ -74,6 +74,63 @@
             }
         }
 
+        /// Converts an offscreen RGBA8 pixel buffer into a `UIImage` off the main thread.
+        static func image(from offscreen: SnapshotOffscreenFrame) -> UIImage? {
+            guard offscreen.isValid else { return nil }
+            let width = offscreen.width
+            let height = offscreen.height
+            let bytesPerRow = width * 4
+            guard let provider = CGDataProvider(data: offscreen.rgbaPixels as CFData),
+                  let cgImage = CGImage(
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bitsPerPixel: 32,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                      provider: provider,
+                      decode: nil,
+                      shouldInterpolate: true,
+                      intent: .defaultIntent
+                  ) else {
+                return nil
+            }
+            return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+        }
+
+        /// Encodes a framed snapshot at explicit target dimensions in the selected local
+        /// format (`JPEG` or `PNG`) for saving to Photos, sharing, or Profile Feed upload.
+        static func encodeLocalImageData(
+            source: UIImage,
+            target: SnapshotPreviewPolicy.Dimensions,
+            framingMode: SnapshotPreviewPolicy.FramingMode,
+            format: SnapshotPreviewPolicy.LocalFormat
+        ) -> (data: Data, dimensions: SnapshotPreviewPolicy.Dimensions)? {
+            let srcDims = pixelDimensions(of: source)
+            let rendered: UIImage
+            if srcDims == target {
+                rendered = source
+            } else if let framed = renderFramedImage(
+                source: source,
+                target: target,
+                framingMode: framingMode
+            ) {
+                rendered = framed
+            } else {
+                return nil
+            }
+            let encoded: Data?
+            switch format {
+            case .jpeg:
+                encoded = rendered.jpegData(compressionQuality: 0.92)
+            case .png:
+                encoded = rendered.pngData()
+            }
+            guard let data = encoded, !data.isEmpty else { return nil }
+            return (data, target)
+        }
+
         /// Encodes a framed snapshot at full preset resolution in the selected local
         /// format (`JPEG` or `PNG`) for saving to Photos or sharing.
         static func encodeLocalImageData(
@@ -88,36 +145,23 @@
                 sourceHeight: srcDims.height,
                 resolution: resolution
             )
-            guard let rendered = renderFramedImage(
+            return encodeLocalImageData(
                 source: source,
                 target: target,
-                framingMode: framingMode
-            ) else {
-                return nil
-            }
-            let encoded: Data?
-            switch format {
-            case .jpeg:
-                encoded = rendered.jpegData(compressionQuality: 0.92)
-            case .png:
-                encoded = rendered.pngData()
-            }
-            guard let data = encoded, !data.isEmpty else { return nil }
-            return (data, target)
+                framingMode: framingMode,
+                format: format
+            )
         }
 
         /// Encodes a power-of-two `<= 1024×1024` ISO 15444-1 `.j2c` codestream for
-        /// Second Life `NewFileAgentInventory` Photo Album upload.
+        /// Second Life `NewFileAgentInventory` Photo Album upload using explicit target dimensions.
         static func encodeJ2kCodestream(
             source: UIImage,
-            resolution: SnapshotPreviewPolicy.Resolution,
+            target: SnapshotPreviewPolicy.Dimensions,
             framingMode: SnapshotPreviewPolicy.FramingMode
         ) throws -> (bytes: Data, dimensions: SnapshotPreviewPolicy.Dimensions) {
-            let srcDims = pixelDimensions(of: source)
             let uploadDims = SnapshotCaptureLogic.computeUploadDimensions(
-                sourceWidth: srcDims.width,
-                sourceHeight: srcDims.height,
-                resolution: resolution
+                targetDimensions: target
             )
             guard let rendered = renderFramedImage(
                 source: source,
@@ -154,6 +198,26 @@
                 throw SnapshotUploadError.invalidJ2kPayload
             }
             return (codestream, uploadDims)
+        }
+
+        /// Encodes a power-of-two `<= 1024×1024` ISO 15444-1 `.j2c` codestream for
+        /// Second Life `NewFileAgentInventory` Photo Album upload.
+        static func encodeJ2kCodestream(
+            source: UIImage,
+            resolution: SnapshotPreviewPolicy.Resolution,
+            framingMode: SnapshotPreviewPolicy.FramingMode
+        ) throws -> (bytes: Data, dimensions: SnapshotPreviewPolicy.Dimensions) {
+            let srcDims = pixelDimensions(of: source)
+            let target = SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: srcDims.width,
+                sourceHeight: srcDims.height,
+                resolution: resolution
+            )
+            return try encodeJ2kCodestream(
+                source: source,
+                target: target,
+                framingMode: framingMode
+            )
         }
 
         static func pixelDimensions(of image: UIImage) -> SnapshotPreviewPolicy.Dimensions {
@@ -259,11 +323,18 @@
 
         /// Requests a fresh frozen frame from the hosting world viewport.
         var onRetake: (_ hideHud: Bool) async -> UIImage?
+        /// Optional high-resolution offscreen 3D capture callback using independent visibility options.
+        var onCaptureWithOptions: (
+            _ options: SnapshotPreviewPolicy.CaptureVisibilityOptions,
+            _ targetDimensions: SnapshotPreviewPolicy.Dimensions
+        ) async -> UIImage?
         /// Keeps `WorldInputFocusController.textInputFocused` synchronized while
         /// editing Snapshot Name / Description so hardware world keys never fire.
         var onTextInputFocusChanged: (Bool) -> Void = { _ in }
 
         @State private var state: SnapshotPreviewState
+        @State private var customWidthText: String
+        @State private var customHeightText: String
         @State private var pendingJ2kBytes: Data?
         @State private var quoteTask: Task<Void, Never>?
         @State private var shareFileURL: URL?
@@ -274,6 +345,9 @@
         private enum FocusField: Hashable {
             case name
             case description
+            case customWidth
+            case customHeight
+            case profileFeedCaption
         }
 
         init(
@@ -281,12 +355,23 @@
             hideHudBeforeCapture: Binding<Bool>,
             isConnected: Bool,
             uploadCapabilityURL: String?,
+            webProfileCapabilityURL: String? = nil,
+            locationMetadata: SnapshotPreviewPolicy.ProfileFeedLocation? = nil,
             onRetake: @escaping (_ hideHud: Bool) async -> UIImage?,
+            onCaptureWithOptions: (
+                (
+                    _ options: SnapshotPreviewPolicy.CaptureVisibilityOptions,
+                    _ targetDimensions: SnapshotPreviewPolicy.Dimensions
+                ) async -> UIImage?
+            )? = nil,
             onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in }
         ) {
             self._capturedImage = capturedImage
             self._hideHudBeforeCapture = hideHudBeforeCapture
             self.onRetake = onRetake
+            self.onCaptureWithOptions = onCaptureWithOptions ?? { options, _ in
+                await onRetake(!options.includeInterfaceUI && !options.includeHuds)
+            }
             self.onTextInputFocusChanged = onTextInputFocusChanged
 
             let initialDims: SnapshotPreviewPolicy.Dimensions
@@ -295,14 +380,22 @@
             } else {
                 initialDims = SnapshotPreviewPolicy.Dimensions(width: 1920, height: 1080)
             }
-            self._state = State(
-                initialValue: SnapshotPreviewState(
-                    sourceDimensions: initialDims,
-                    isConnected: isConnected,
-                    uploadCapabilityURL: uploadCapabilityURL,
-                    hideHudBeforeCapture: hideHudBeforeCapture.wrappedValue
-                )
+            let maxOffscreen = SnapshotPreviewPolicy.maxOffscreenDimension(
+                thermalState: ProcessInfo.processInfo.thermalState,
+                isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
             )
+            let initialState = SnapshotPreviewState(
+                sourceDimensions: initialDims,
+                isConnected: isConnected,
+                uploadCapabilityURL: uploadCapabilityURL,
+                webProfileCapabilityURL: webProfileCapabilityURL,
+                locationMetadata: locationMetadata,
+                hideHudBeforeCapture: hideHudBeforeCapture.wrappedValue,
+                maxOffscreenDimension: maxOffscreen
+            )
+            self._state = State(initialValue: initialState)
+            self._customWidthText = State(initialValue: "\(initialState.customWidth)")
+            self._customHeightText = State(initialValue: "\(initialState.customHeight)")
         }
 
         private var isSessionConnected: Bool {
@@ -382,7 +475,8 @@
                 if case .connected = nextState {
                     state.updateConnection(
                         isConnected: true,
-                        capabilityURL: commerceInventoryStore.uploadCapabilityUrl
+                        capabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                        webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl
                     )
                 } else {
                     cancelQuoteTask()
@@ -393,12 +487,20 @@
             .onChange(of: commerceInventoryStore.uploadCapabilityUrl) { _, nextCap in
                 state.updateConnection(
                     isConnected: isSessionConnected,
-                    capabilityURL: nextCap
+                    capabilityURL: nextCap,
+                    webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl
                 )
                 if !state.canUpload {
                     cancelQuoteTask()
                     pendingJ2kBytes = nil
                 }
+            }
+            .onChange(of: commerceInventoryStore.webProfileUploadCapabilityUrl) { _, nextWebCap in
+                state.updateConnection(
+                    isConnected: isSessionConnected,
+                    capabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                    webProfileCapabilityURL: nextWebCap
+                )
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active, case .encodingAndQuoting = state.uploadGate.state {
@@ -498,24 +600,132 @@
         // MARK: - Resolution & Format Chips
 
         private var resolutionSection: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 AccessibleSectionHeader("Resolution")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SnapshotPreviewPolicy.Resolution.allCases, id: \.self) { preset in
                             AccessibleFilterChip(
                                 label: preset.label,
-                                isSelected: state.resolution == preset
+                                isSelected: !state.useCustomDimensions && state.resolution == preset
                             ) {
                                 if state.selectResolution(preset) {
                                     invalidateCachedPayload()
                                 }
+                                customWidthText = "\(state.customWidth)"
+                                customHeightText = "\(state.customHeight)"
                             }
                             .disabled(state.isBusy)
                             .accessibilityIdentifier("snapshot_resolution_\(preset.rawValue)")
                         }
+
+                        AccessibleFilterChip(
+                            label: "Custom",
+                            isSelected: state.useCustomDimensions
+                        ) {
+                            if state.enableCustomDimensions() {
+                                invalidateCachedPayload()
+                            }
+                            customWidthText = "\(state.customWidth)"
+                            customHeightText = "\(state.customHeight)"
+                        }
+                        .disabled(state.isBusy)
+                        .accessibilityIdentifier("snapshot_resolution_custom")
                     }
                 }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        AccessibleLabeledTextField(
+                            "Width (px)",
+                            text: $customWidthText,
+                            prompt: "\(state.customWidth)",
+                            accessibilityLabel: "Custom width in pixels",
+                            accessibilityHint: "Enter width from \(SnapshotPreviewPolicy.minCustomDimension) to \(state.maxOffscreenDimension) pixels",
+                            accessibilityIdentifier: "snapshot_custom_width_field"
+                        )
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                        .focusEffectDisabled()
+                        .focused($focusedField, equals: .customWidth)
+                        .linkpointFocusRing(isFocused: focusedField == .customWidth)
+                        .disabled(state.isBusy)
+                        .onChange(of: customWidthText) { _, newValue in
+                            let digitsOnly = newValue.filter(\.isNumber)
+                            if digitsOnly != newValue {
+                                customWidthText = digitsOnly
+                                return
+                            }
+                            if let parsed = Int(digitsOnly), parsed >= SnapshotPreviewPolicy.minCustomDimension {
+                                if state.updateCustomWidth(parsed) {
+                                    invalidateCachedPayload()
+                                }
+                                if state.lockAspectRatio {
+                                    customHeightText = "\(state.customHeight)"
+                                }
+                            }
+                        }
+
+                        AccessibleLabeledTextField(
+                            "Height (px)",
+                            text: $customHeightText,
+                            prompt: "\(state.customHeight)",
+                            accessibilityLabel: "Custom height in pixels",
+                            accessibilityHint: "Enter height from \(SnapshotPreviewPolicy.minCustomDimension) to \(state.maxOffscreenDimension) pixels",
+                            accessibilityIdentifier: "snapshot_custom_height_field"
+                        )
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                        .focusEffectDisabled()
+                        .focused($focusedField, equals: .customHeight)
+                        .linkpointFocusRing(isFocused: focusedField == .customHeight)
+                        .disabled(state.isBusy)
+                        .onChange(of: customHeightText) { _, newValue in
+                            let digitsOnly = newValue.filter(\.isNumber)
+                            if digitsOnly != newValue {
+                                customHeightText = digitsOnly
+                                return
+                            }
+                            if let parsed = Int(digitsOnly), parsed >= SnapshotPreviewPolicy.minCustomDimension {
+                                if state.updateCustomHeight(parsed) {
+                                    invalidateCachedPayload()
+                                }
+                                if state.lockAspectRatio {
+                                    customWidthText = "\(state.customWidth)"
+                                }
+                            }
+                        }
+                    }
+
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Ui.lockAspectRatio.localized(in: locale),
+                        isOn: Binding(
+                            get: { state.lockAspectRatio },
+                            set: { next in
+                                if state.setLockAspectRatio(next) {
+                                    invalidateCachedPayload()
+                                }
+                            }
+                        ),
+                        accessibilityIdentifier: "snapshot_lock_aspect_toggle"
+                    )
+                    .disabled(state.isBusy)
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+
+                    if state.maxOffscreenDimension < SnapshotPreviewPolicy.maxCustomDimension {
+                        AccessibleStatusBanner(
+                            "Max offscreen resolution capped at \(state.maxOffscreenDimension)×\(state.maxOffscreenDimension) for current thermal or power state.",
+                            role: .status,
+                            font: .caption
+                        )
+                        .accessibilityIdentifier("snapshot_thermal_cap_notice")
+                    }
+                }
+                .padding(12)
+                .background(
+                    theme.scheme.surfaceContainerHigh.color,
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
             }
         }
 
@@ -798,44 +1008,159 @@
             .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
 
-        // MARK: - Capture Options
+        // MARK: - Capture Options (Independent UI, HUDs, Name Tags)
 
         private var captureOptionsSection: some View {
-            AccessibleSwitchRow(
-                title: SnapshotPreviewPolicy.hideHudLabel,
-                isOn: Binding(
-                    get: { state.hideHudBeforeCapture },
-                    set: { next in
-                        state.setHideHudBeforeCapture(next)
-                        hideHudBeforeCapture = next
-                    }
-                ),
-                accessibilityIdentifier: "snapshot_hide_hud_toggle"
-            )
-            .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader("Capture Layers")
+                VStack(spacing: 4) {
+                    AccessibleSwitchRow(
+                        title: SnapshotPreviewPolicy.includeInterfaceUILabel,
+                        isOn: Binding(
+                            get: { state.visibilityOptions.includeInterfaceUI },
+                            set: { next in
+                                if state.setIncludeInterfaceUI(next) {
+                                    invalidateCachedPayload()
+                                }
+                                hideHudBeforeCapture = state.hideHudBeforeCapture
+                            }
+                        ),
+                        accessibilityIdentifier: "snapshot_include_ui_toggle"
+                    )
+                    .disabled(state.isBusy)
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+
+                    Divider()
+
+                    AccessibleSwitchRow(
+                        title: SnapshotPreviewPolicy.includeHudsLabel,
+                        isOn: Binding(
+                            get: { state.visibilityOptions.includeHuds },
+                            set: { next in
+                                if state.setIncludeHuds(next) {
+                                    invalidateCachedPayload()
+                                }
+                                hideHudBeforeCapture = state.hideHudBeforeCapture
+                            }
+                        ),
+                        accessibilityIdentifier: "snapshot_include_huds_toggle"
+                    )
+                    .disabled(state.isBusy)
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+
+                    Divider()
+
+                    AccessibleSwitchRow(
+                        title: SnapshotPreviewPolicy.includeNameTagsLabel,
+                        isOn: Binding(
+                            get: { state.visibilityOptions.includeNameTags },
+                            set: { next in
+                                if state.setIncludeNameTags(next) {
+                                    invalidateCachedPayload()
+                                }
+                            }
+                        ),
+                        accessibilityIdentifier: "snapshot_include_nametags_toggle"
+                    )
+                    .disabled(state.isBusy)
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    theme.scheme.surfaceContainerHigh.color,
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+            }
         }
 
         // MARK: - Destination & Fee
 
         private var destinationAndFeeSection: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
+                AccessibleSectionHeader("Destination")
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SnapshotPreviewPolicy.Destination.allCases, id: \.self) { dest in
+                            AccessibleFilterChip(
+                                label: dest.label,
+                                isSelected: state.destination == dest
+                            ) {
+                                if state.selectDestination(dest) {
+                                    invalidateCachedPayload()
+                                }
+                            }
+                            .disabled(state.isBusy)
+                            .accessibilityIdentifier("snapshot_destination_\(dest.rawValue)")
+                        }
+                    }
+                }
+
                 HStack {
-                    Label(L10n.Shell.Ui.destination.formatted(in: locale, ["v1": "\(SnapshotPreviewPolicy.destinationLabel)"]), systemImage: "photo.on.rectangle")
+                    Label(state.destination.label, systemImage: state.destination.systemImage)
                         .linkpointFont(.subheadline)
                     Spacer(minLength: 8)
                     Text(state.feeText)
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
-                        .foregroundStyle(state.hasActiveQuote ? Color.accentColor : .primary)
+                        .foregroundStyle(state.hasActiveQuote || state.destination == .profileFeed ? Color.accentColor : .primary)
                         .accessibilityIdentifier("snapshot_fee_label")
                 }
                 .padding(12)
                 .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("snapshot_destination_fee_row")
+
+                if state.destination == .profileFeed {
+                    VStack(alignment: .leading, spacing: 10) {
+                        AccessibleLabeledTextField(
+                            "Profile Feed Caption",
+                            text: Binding(
+                                get: { state.profileFeedCaption },
+                                set: { next in
+                                    if state.updateProfileFeedCaption(next) {
+                                        invalidateCachedPayload()
+                                    }
+                                }
+                            ),
+                            prompt: "Write a caption for your Profile Feed…",
+                            axis: .vertical,
+                            accessibilityLabel: "Profile Feed caption",
+                            accessibilityHint: "Optional caption posted with your snapshot",
+                            accessibilityIdentifier: "snapshot_profile_feed_caption_field"
+                        )
+                        .lineLimit(2 ... 4)
+                        .textFieldStyle(.roundedBorder)
+                        .focusEffectDisabled()
+                        .focused($focusedField, equals: .profileFeedCaption)
+                        .linkpointFocusRing(isFocused: focusedField == .profileFeedCaption)
+                        .disabled(state.isBusy)
+
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Ui.includeLocation.localized(in: locale),
+                            isOn: Binding(
+                                get: { state.includeLocationInProfileFeed },
+                                set: { next in
+                                    if state.setIncludeLocationInProfileFeed(next) {
+                                        invalidateCachedPayload()
+                                    }
+                                }
+                            ),
+                            summary: state.locationMetadata?.isValid == true
+                                ? state.locationMetadata?.displayText
+                                : "No active region location available.",
+                            accessibilityIdentifier: "snapshot_profile_feed_location_toggle"
+                        )
+                        .disabled(state.isBusy || state.locationMetadata?.isValid != true)
+                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                    }
+                    .padding(12)
+                    .background(
+                        theme.scheme.surfaceContainerHigh.color,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    )
+                }
 
                 if let notice = state.inlineNotice {
                     AccessibleStatusBanner(notice, role: .warning, font: .callout)
@@ -868,6 +1193,26 @@
                 )
             }
 
+            switch state.profileFeedStatus {
+            case .idle:
+                EmptyView()
+            case .uploading:
+                AccessibleLoadingRow(
+                    "Posting snapshot to Profile Feed…",
+                    font: .callout
+                )
+                .accessibilityIdentifier("snapshot_profile_feed_uploading_indicator")
+            case .posted(let message):
+                AccessibleStatusBanner(message, role: .status, font: .callout)
+                    .accessibilityIdentifier("snapshot_profile_feed_success_banner")
+            case .failed(let message):
+                ActionErrorBanner(
+                    message: message,
+                    onDismiss: { state.setProfileFeedStatus(.idle) },
+                    messageAccessibilityIdentifier: "snapshot_profile_feed_error_banner"
+                )
+            }
+
             switch state.uploadGate.state {
             case .uploaded(let assetID, let feePaid):
                 AccessibleStatusBanner(
@@ -887,25 +1232,41 @@
             }
         }
 
-        // MARK: - Dual Action Bar
+        // MARK: - Action Bar
+
+        private var isPrimaryActionDisabled: Bool {
+            if capturedImage == nil || state.isBusy {
+                return true
+            }
+            switch state.destination {
+            case .saveToPhotos:
+                return state.localSaveStatus == .saving
+            case .profileFeed:
+                return !state.canPostToProfileFeed
+            case .photoAlbum:
+                return !state.canUpload
+            }
+        }
 
         private var actionBar: some View {
             HStack(spacing: 12) {
-                Button {
-                    Task { await handleSaveToPhotosTapped() }
-                } label: {
-                    Label(L10n.Shell.Ui.saveToPhotos.key, systemImage: "square.and.arrow.down")
-                        .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                if state.destination != .saveToPhotos {
+                    Button {
+                        Task { await handleSaveToPhotosTapped() }
+                    } label: {
+                        Label(L10n.Shell.Ui.saveToPhotos.key, systemImage: "square.and.arrow.down")
+                            .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(capturedImage == nil || state.localSaveStatus == .saving || state.isBusy)
+                    .accessibilityIdentifier("snapshot_save_photos_button")
                 }
-                .buttonStyle(.bordered)
-                .disabled(capturedImage == nil || state.localSaveStatus == .saving)
-                .accessibilityIdentifier("snapshot_save_photos_button")
 
                 Button {
-                    handlePrimaryUploadTapped()
+                    handlePrimaryActionTapped()
                 } label: {
                     HStack(spacing: 6) {
-                        if state.isBusy {
+                        if state.isBusy || (state.destination == .saveToPhotos && state.localSaveStatus == .saving) {
                             ProgressView()
                                 .controlSize(.small)
                                 .accessibilityHidden(true)
@@ -917,7 +1278,7 @@
                     .frame(maxWidth: .infinity, minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!state.canUpload || capturedImage == nil || state.isBusy)
+                .disabled(isPrimaryActionDisabled)
                 .accessibilityIdentifier("snapshot_upload_primary_button")
                 .linkpointPoliteStatus(state.isBusy ? state.primaryButtonTitle : nil)
             }
@@ -945,7 +1306,10 @@
             state.invalidatePendingQuote()
             focusedField = nil
             onTextInputFocusChanged(false)
-            let nextImage = await onRetake(state.hideHudBeforeCapture)
+            let nextImage = await onCaptureWithOptions(
+                state.visibilityOptions,
+                state.targetDimensions
+            )
             if let nextImage {
                 capturedImage = nextImage
                 state.applyRetake(
@@ -954,12 +1318,42 @@
             }
         }
 
+        /// Resolves the best source image for export/upload: when offscreen 3D rendering
+        /// is requested for target dimensions exceeding the frozen screen image, captures
+        /// natively offscreen so output is never upscaled from a smaller screen image.
+        private func resolveOutputSourceImage(
+            target: SnapshotPreviewPolicy.Dimensions
+        ) async -> UIImage? {
+            if state.requiresOffscreenRender,
+               let nativeOffscreen = await onCaptureWithOptions(state.visibilityOptions, target) {
+                return nativeOffscreen
+            }
+            return capturedImage
+        }
+
+        private func handlePrimaryActionTapped() {
+            focusedField = nil
+            switch state.destination {
+            case .saveToPhotos:
+                Task { await handleSaveToPhotosTapped() }
+            case .profileFeed:
+                Task { await handlePostToProfileFeedTapped() }
+            case .photoAlbum:
+                handlePrimaryUploadTapped()
+            }
+        }
+
         private func handleSaveToPhotosTapped() async {
-            guard let image = capturedImage else { return }
+            guard capturedImage != nil else { return }
             focusedField = nil
             state.setLocalSaveStatus(.saving)
 
-            let resolution = state.resolution
+            let target = state.targetDimensions
+            guard let sourceImage = await resolveOutputSourceImage(target: target) else {
+                state.setLocalSaveStatus(.failed("Unable to capture snapshot image."))
+                return
+            }
+
             let framingMode = state.framingMode
             let format = state.localFormat
             let fallbackStamp = SnapshotCaptureLogic.defaultSnapshotName()
@@ -970,8 +1364,8 @@
 
             let encoded = await Task.detached(priority: .userInitiated) {
                 SnapshotImageRenderer.encodeLocalImageData(
-                    source: image,
-                    resolution: resolution,
+                    source: sourceImage,
+                    target: target,
                     framingMode: framingMode,
                     format: format
                 )
@@ -1003,6 +1397,47 @@
             }
         }
 
+        private func handlePostToProfileFeedTapped() async {
+            guard state.canPostToProfileFeed, capturedImage != nil else { return }
+            focusedField = nil
+            state.setProfileFeedStatus(.uploading)
+
+            let target = state.targetDimensions
+            guard let sourceImage = await resolveOutputSourceImage(target: target) else {
+                state.setProfileFeedStatus(.failed("Unable to capture snapshot image."))
+                return
+            }
+
+            let framingMode = state.framingMode
+            let format = state.localFormat
+            let encoded = await Task.detached(priority: .userInitiated) {
+                SnapshotImageRenderer.encodeLocalImageData(
+                    source: sourceImage,
+                    target: target,
+                    framingMode: framingMode,
+                    format: format
+                )
+            }.value
+
+            guard let encoded else {
+                state.setProfileFeedStatus(.failed("Unable to encode snapshot image for Profile Feed."))
+                return
+            }
+
+            do {
+                let response = try await commerceInventoryStore.postSnapshotToProfileFeed(
+                    imageData: encoded.data,
+                    format: format,
+                    caption: state.profileFeedCaption,
+                    includeLocation: state.includeLocationInProfileFeed,
+                    location: state.locationMetadata
+                )
+                state.setProfileFeedStatus(.posted(response.message))
+            } catch {
+                state.setProfileFeedStatus(.failed(error.localizedDescription))
+            }
+        }
+
         private func handlePrimaryUploadTapped() {
             focusedField = nil
             if state.hasActiveQuote {
@@ -1017,7 +1452,7 @@
             cancelQuoteTask()
             pendingJ2kBytes = nil
 
-            let resolution = state.resolution
+            let target = state.targetDimensions
             let framingMode = state.framingMode
             let quoteRequest = state.makeQuoteRequest()
 
@@ -1026,7 +1461,7 @@
                     let encoded = try await Task.detached(priority: .userInitiated) {
                         try SnapshotImageRenderer.encodeJ2kCodestream(
                             source: image,
-                            resolution: resolution,
+                            target: target,
                             framingMode: framingMode
                         )
                     }.value
@@ -1108,6 +1543,30 @@
     /// snapshot sheet / Photos saver stay iOS-only — nothing here
     /// fakes them on macOS.
     enum SnapshotImageRenderer {
+        static func image(from offscreen: SnapshotOffscreenFrame) -> NSImage? {
+            guard offscreen.isValid else { return nil }
+            let width = offscreen.width
+            let height = offscreen.height
+            let bytesPerRow = width * 4
+            guard let provider = CGDataProvider(data: offscreen.rgbaPixels as CFData),
+                  let cgImage = CGImage(
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bitsPerPixel: 32,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                      provider: provider,
+                      decode: nil,
+                      shouldInterpolate: true,
+                      intent: .defaultIntent
+                  ) else {
+                return nil
+            }
+            return NSImage(cgImage: cgImage, size: NSSize(width: width, height: height))
+        }
+
         static func pixelDimensions(of image: NSImage) -> SnapshotPreviewPolicy.Dimensions {
             if let rep = image.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
                rep.pixelsWide > 0, rep.pixelsHigh > 0 {
@@ -1287,7 +1746,15 @@
         @Binding var hideHudBeforeCapture: Bool
         let isConnected: Bool
         let uploadCapabilityURL: String?
+        var webProfileCapabilityURL: String?
+        var locationMetadata: SnapshotPreviewPolicy.ProfileFeedLocation?
         let onRetake: (Bool) async -> NSImage?
+        var onCaptureWithOptions: (
+            (
+                _ options: SnapshotPreviewPolicy.CaptureVisibilityOptions,
+                _ targetDimensions: SnapshotPreviewPolicy.Dimensions
+            ) async -> NSImage?
+        )?
         var onTextInputFocusChanged: (Bool) -> Void = { _ in }
 
         @Environment(\.dismiss) private var dismiss

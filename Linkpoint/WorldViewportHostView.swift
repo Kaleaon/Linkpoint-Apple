@@ -743,7 +743,9 @@ struct WorldViewportHostView: View {
     @State private var showingAvatarHealthSheet = false
     @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
-    @State private var suppressHudForSnapshotCapture = false
+    @State private var suppressInterfaceUIForSnapshot = false
+    @State private var suppressWornHudsForSnapshot = false
+    @State private var suppressNameTagsForSnapshot = false
     @State private var worldControlsOverlayDismissed = false
     @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
@@ -794,14 +796,14 @@ struct WorldViewportHostView: View {
     var bottomClearance: CGFloat?
 
     private var isChatBarVisible: Bool {
-        showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+        showChatBar && !controller.cockpit.zenMode && !suppressInterfaceUIForSnapshot
     }
 
     private var shouldShowWorldControlsOverlay: Bool {
         WorldControlsOverlayPolicy.shouldShowOverlay(
             hasCompletedOverlay: worldControlsOverlayCompleted,
             zenMode: controller.cockpit.zenMode,
-            suppressHudForSnapshotCapture: suppressHudForSnapshotCapture,
+            suppressHudForSnapshotCapture: suppressInterfaceUIForSnapshot,
             isDismissedForSession: worldControlsOverlayDismissed
         )
     }
@@ -909,12 +911,12 @@ struct WorldViewportHostView: View {
             viewportLayer
 
             // 1b. Projected HUD llSetText hover labels inside safe-area bounds
-            if !suppressHudForSnapshotCapture && !controller.hudHoverLabels.isEmpty {
+            if !suppressNameTagsForSnapshot && !controller.hudHoverLabels.isEmpty {
                 hudHoverLabelsLayer
             }
 
-            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active or in PiP)
-            if !suppressHudForSnapshotCapture && pipChromePlan.showHudOverlays {
+            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Interface / UI capture is off or in PiP)
+            if !suppressInterfaceUIForSnapshot && pipChromePlan.showHudOverlays {
                 hudOverlayLayer
             }
         }
@@ -1053,6 +1055,7 @@ struct WorldViewportHostView: View {
                 _ = pipForegroundTracker.sceneBecameVisible()
             } else {
                 _ = pipForegroundTracker.sceneBecameHidden()
+                restoreSnapshotVisibilitySuppression()
             }
             syncPictureInPictureEligibility()
         }
@@ -1263,11 +1266,31 @@ struct WorldViewportHostView: View {
                     hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
                     isConnected: isSessionConnected,
                     uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                    webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl,
+                    locationMetadata: currentSnapshotLocationMetadata(),
                     onRetake: { hideHud in
                         let frame =
                             await captureFrozenViewportFrame(
                                 hideHud: hideHud
                             )
+                        if UiSoundEventCuePolicy
+                            .effectForSnapshotCapture(
+                                capturedFrame: frame != nil
+                            ) != nil {
+                            UiInteractionCuePlayer.shared
+                                .playEffect(
+                                    .snapshotShutter,
+                                    settings: voiceStore
+                                        .soundAudioSettings
+                                )
+                        }
+                        return frame
+                    },
+                    onCaptureWithOptions: { options, targetDimensions in
+                        let frame = await captureViewportFrame(
+                            options: options,
+                            targetDimensions: targetDimensions
+                        )
                         if UiSoundEventCuePolicy
                             .effectForSnapshotCapture(
                                 capturedFrame: frame != nil
@@ -1387,7 +1410,7 @@ struct WorldViewportHostView: View {
                     MetalWorldViewportRepresentable(
                         engine: engine,
                         focusController: focus,
-                        suppressHudForSnapshot: suppressHudForSnapshotCapture,
+                        suppressHudForSnapshot: suppressWornHudsForSnapshot,
                         onPickResult: { pick in
                             if let preset = controller.pendingRezPreset, let pick {
                                 rezPendingPreset(preset, at: pick.worldPosition)
@@ -1439,7 +1462,7 @@ struct WorldViewportHostView: View {
                     MetalWorldViewportRepresentable(
                         engine: engine,
                         focusController: focus,
-                        suppressHudForSnapshot: suppressHudForSnapshotCapture,
+                        suppressHudForSnapshot: suppressWornHudsForSnapshot,
                         onPickResult: { pick in
                             if let preset = controller.pendingRezPreset, let pick {
                                 rezPendingPreset(preset, at: pick.worldPosition)
@@ -2367,23 +2390,91 @@ struct WorldViewportHostView: View {
         }
     }
 
+    private func restoreSnapshotVisibilitySuppression() {
+        suppressInterfaceUIForSnapshot = false
+        suppressWornHudsForSnapshot = false
+        suppressNameTagsForSnapshot = false
+        controller.engine?.setHudSuppressedForSnapshot(false)
+    }
+
+    private func currentSnapshotLocationMetadata() -> SnapshotPreviewPolicy.ProfileFeedLocation? {
+        let region = activeRegionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !region.isEmpty else { return nil }
+        let pos = controller.engine?.avatarPosition ?? SIMD3<Float>(128, 128, 25)
+        let parcelName = teleportStore.currentParcel?.displayName
+        return SnapshotPreviewPolicy.ProfileFeedLocation(
+            regionName: region,
+            parcelName: parcelName,
+            x: Int(pos.x.rounded()),
+            y: Int(pos.y.rounded()),
+            z: Int(pos.z.rounded())
+        )
+    }
+
     #if canImport(UIKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+            let options = SnapshotPreviewPolicy.CaptureVisibilityOptions(hideHudBeforeCapture: hideHud)
+            let dims = SnapshotPreviewPolicy.Dimensions(
+                width: max(Int(controller.viewportSize.width.rounded()), 1),
+                height: max(Int(controller.viewportSize.height.rounded()), 1)
+            )
+            return await captureViewportFrame(options: options, targetDimensions: dims)
+        }
+
+        @MainActor
+        private func captureViewportFrame(
+            options: SnapshotPreviewPolicy.CaptureVisibilityOptions,
+            targetDimensions: SnapshotPreviewPolicy.Dimensions
+        ) async -> UIImage? {
+            let maxDim = SnapshotPreviewPolicy.maxOffscreenDimension(
+                thermalState: ProcessInfo.processInfo.thermalState,
+                isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
+            )
+            // Pure 3D offscreen capture skips screen-level HUD hiding so the live viewport never flickers.
+            if options.canUsePureOffscreenCapture, let engine = controller.engine {
+                let request = SnapshotOffscreenCaptureRequest(
+                    width: targetDimensions.width,
+                    height: targetDimensions.height,
+                    includeHuds: options.includeHuds,
+                    includeNameTags: options.includeNameTags,
+                    maxAllowedDimension: maxDim
+                )
+                if let frame = await engine.captureOffscreenSnapshot(request: request) {
+                    let image = await Task.detached(priority: .userInitiated) {
+                        SnapshotImageRenderer.image(from: frame)
+                    }.value
+                    if let image {
+                        return image
+                    }
+                }
+            }
+
+            let suppressUI = !options.includeInterfaceUI
+            let suppressHuds = !options.includeHuds
+            let suppressNameTags = !options.includeNameTags
             var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
-            if hideHud {
-                suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
-                suppressHudForSnapshotCapture = true
-                controller.engine?.setHudSuppressedForSnapshot(true)
+
+            if suppressUI || suppressHuds || suppressNameTags {
+                if suppressHuds {
+                    suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
+                    suppressWornHudsForSnapshot = true
+                    controller.engine?.setHudSuppressedForSnapshot(true)
+                }
+                if suppressUI {
+                    suppressInterfaceUIForSnapshot = true
+                }
+                if suppressNameTags {
+                    suppressNameTagsForSnapshot = true
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
-                if hideHud {
-                    if let suppressionToken {
-                        _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
-                    }
-                    controller.engine?.setHudSuppressedForSnapshot(false)
-                    suppressHudForSnapshotCapture = false
+                if let suppressionToken {
+                    _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
+                }
+                if suppressUI || suppressHuds || suppressNameTags {
+                    restoreSnapshotVisibilitySuppression()
                     controller.refreshHudHoverLabels()
                 }
             }
@@ -2392,20 +2483,66 @@ struct WorldViewportHostView: View {
     #elseif canImport(AppKit)
         @MainActor
         private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
+            let options = SnapshotPreviewPolicy.CaptureVisibilityOptions(hideHudBeforeCapture: hideHud)
+            let dims = SnapshotPreviewPolicy.Dimensions(
+                width: max(Int(controller.viewportSize.width.rounded()), 1),
+                height: max(Int(controller.viewportSize.height.rounded()), 1)
+            )
+            return await captureViewportFrame(options: options, targetDimensions: dims)
+        }
+
+        @MainActor
+        private func captureViewportFrame(
+            options: SnapshotPreviewPolicy.CaptureVisibilityOptions,
+            targetDimensions: SnapshotPreviewPolicy.Dimensions
+        ) async -> NSImage? {
+            let maxDim = SnapshotPreviewPolicy.maxOffscreenDimension(
+                thermalState: ProcessInfo.processInfo.thermalState,
+                isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
+            )
+            if options.canUsePureOffscreenCapture, let engine = controller.engine {
+                let request = SnapshotOffscreenCaptureRequest(
+                    width: targetDimensions.width,
+                    height: targetDimensions.height,
+                    includeHuds: options.includeHuds,
+                    includeNameTags: options.includeNameTags,
+                    maxAllowedDimension: maxDim
+                )
+                if let frame = await engine.captureOffscreenSnapshot(request: request) {
+                    let image = await Task.detached(priority: .userInitiated) {
+                        SnapshotImageRenderer.image(from: frame)
+                    }.value
+                    if let image {
+                        return image
+                    }
+                }
+            }
+
+            let suppressUI = !options.includeInterfaceUI
+            let suppressHuds = !options.includeHuds
+            let suppressNameTags = !options.includeNameTags
             var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
-            if hideHud {
-                suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
-                suppressHudForSnapshotCapture = true
-                controller.engine?.setHudSuppressedForSnapshot(true)
+
+            if suppressUI || suppressHuds || suppressNameTags {
+                if suppressHuds {
+                    suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
+                    suppressWornHudsForSnapshot = true
+                    controller.engine?.setHudSuppressedForSnapshot(true)
+                }
+                if suppressUI {
+                    suppressInterfaceUIForSnapshot = true
+                }
+                if suppressNameTags {
+                    suppressNameTagsForSnapshot = true
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
-                if hideHud {
-                    if let suppressionToken {
-                        _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
-                    }
-                    controller.engine?.setHudSuppressedForSnapshot(false)
-                    suppressHudForSnapshotCapture = false
+                if let suppressionToken {
+                    _ = controller.engine?.restoreHudsAfterSnapshot(suppressionToken)
+                }
+                if suppressUI || suppressHuds || suppressNameTags {
+                    restoreSnapshotVisibilitySuppression()
                     controller.refreshHudHoverLabels()
                 }
             }

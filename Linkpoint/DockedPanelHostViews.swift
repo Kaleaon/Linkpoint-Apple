@@ -3057,6 +3057,8 @@ struct DockedPhotoToolsPanelHost: View {
                 hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
                 isConnected: isSessionConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl,
+                locationMetadata: currentDockedSnapshotLocation(),
                 onRetake: { _ in
                     let frame = captureActiveWindowImage()
                     if UiSoundEventCuePolicy
@@ -3085,6 +3087,22 @@ struct DockedPhotoToolsPanelHost: View {
         cameraDirectorStore.resolvedCinematicLook.applyingThermalPolicy(
             tier: ThermalHeadroomPolicy.tier(thermalState: ProcessInfo.processInfo.thermalState),
             batterySaverEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+    }
+
+    private func currentDockedSnapshotLocation() -> SnapshotPreviewPolicy.ProfileFeedLocation? {
+        guard case .connected(let session) = lifecycleStore.state,
+              let region = session.regionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !region.isEmpty
+        else {
+            return nil
+        }
+        return SnapshotPreviewPolicy.ProfileFeedLocation(
+            regionName: region,
+            parcelName: teleportStore.currentParcel?.displayName,
+            x: 128,
+            y: 128,
+            z: 25
         )
     }
 

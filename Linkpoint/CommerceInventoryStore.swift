@@ -419,6 +419,17 @@ final class CommerceInventoryStore {
         return uploadCapabilityUrl != nil
     }
 
+    /// Web Profile / Profile Feed upload endpoint resolved from active session capabilities.
+    var webProfileUploadCapabilityUrl: String? {
+        SnapshotProfileFeedCodec.resolveEndpointURL(from: capabilities)
+    }
+
+    /// True when connected and the session advertises Web Profile upload support.
+    var hasWebProfileUploadCapability: Bool {
+        guard hasActiveSession else { return false }
+        return webProfileUploadCapabilityUrl != nil
+    }
+
     /// The `ViewerAsset` capability URL from the reactive `capabilities` StateFlow.
     var viewerAssetCapUrl: String? {
         guard let url = capabilities["ViewerAsset"], !url.isEmpty else { return nil }
@@ -716,8 +727,7 @@ final class CommerceInventoryStore {
     /// main synchronously; pinned thumbnails still
     /// evict last inside the store's own reclaim.
     func outfitLookbookExternalStorageContributor()
-        -> ExternalStorageContributor
-    {
+        -> ExternalStorageContributor {
         let store = outfitLookbookStore
         return ExternalStorageContributor(
             id: AssetCacheManager.contributorOutfitLookbook,
@@ -3993,6 +4003,66 @@ final class CommerceInventoryStore {
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
     }
 
+    // MARK: - Phototools Free Profile Feed Upload (L$0)
+
+    /// Uploads a JPEG/PNG snapshot with caption and optional region/parcel location
+    /// metadata to the resident's Second Life Profile Feed at `L$0`.
+    func postSnapshotToProfileFeed(
+        imageData: Data,
+        format: SnapshotPreviewPolicy.LocalFormat,
+        caption: String,
+        includeLocation: Bool,
+        location: SnapshotPreviewPolicy.ProfileFeedLocation?,
+        endpointOverride: String? = nil,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotProfileFeedResponse {
+        let endpointString = endpointOverride ?? webProfileUploadCapabilityUrl
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal
+        let validatedRequest = try SnapshotProfileFeedCodec.validateRequest(
+            isConnected: hasActiveSession,
+            endpointURLString: endpointString,
+            imageData: imageData,
+            format: format,
+            caption: caption,
+            includeLocation: includeLocation,
+            location: location,
+            allowInsecureLocalHttp: allowLocalHttp
+        ).get()
+
+        guard let validatedURL = try? endpointSecurityPolicy.validateUrl(validatedRequest.endpointURL.absoluteString) else {
+            throw SnapshotProfileFeedError.invalidEndpointURL
+        }
+
+        let boundary = "LinkpointProfileFeed-\(UUID().uuidString)"
+        let multipartBody = await Task.detached(priority: .userInitiated) {
+            SnapshotProfileFeedCodec.encodeMultipartBody(
+                request: validatedRequest,
+                boundary: boundary
+            )
+        }.value
+
+        var httpRequest = NotecardFetchSession.makeRequest(url: validatedURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = multipartBody
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return try SnapshotProfileFeedCodec.parseResponse(statusCode: status, data: data).get()
+    }
+
     /// Step 1 for `AssetUploadView`: validates raw encoding support before any
     /// network call, then requests a fee quote and one-time uploader URL.
     func requestAssetUploadQuote(
@@ -5027,4 +5097,3 @@ extension CommerceInventoryStore: WearablesTransport {
         return nil
     }
 }
-

@@ -149,7 +149,12 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 - (void)setClearColorR:(float)r g:(float)g b:(float)b a:(float)a clear:(BOOL)clear discard:(BOOL)discard;
 - (BOOL)beginFrameWithSwapChain:(LPFilamentSwapChain *)swapChain;
 - (void)renderView:(LPFilamentView *)view;
+- (void)renderStandaloneView:(LPFilamentView *)view;
 - (void)endFrame;
+- (BOOL)readPixelsFromRenderTarget:(LPFilamentRenderTarget *)renderTarget
+                             width:(uint32_t)width
+                            height:(uint32_t)height
+                        completion:(void (^)(NSData * _Nullable rgbaBytes))completion;
 
 // MARK: Scene & Entities (uses Filament 1.81 Scene::remove)
 
