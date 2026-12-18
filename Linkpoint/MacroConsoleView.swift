@@ -12,10 +12,8 @@
 // unattended-botting affordance. A run is always the user's own
 // explicit tap; nothing here schedules or re-runs a script on its
 // own. Every macro action routes through the same enforcement point
-// as the equivalent manual action (U-42 duty, §15 R-07) — and no
-// real RLVa gate exists yet (the core default is AllowAll), so the
-// settings section says so in plain words instead of presenting
-// enforcement as real.
+// as the equivalent manual action (U-42 duty, §15 R-07), gated by
+// `RlvaMacroGatePolicy` against live `CommerceInventoryStore.rlvaRestrictions`.
 //
 // iOS parameters honoured:
 // - Touch-first: the Run button is a large full-width target; the
@@ -41,6 +39,7 @@ import SwiftUI
 struct MacroConsoleView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -256,9 +255,20 @@ struct MacroConsoleView: View {
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                Text(L10n.Shell.Macro.enforcementNoRlvaGateExists.key)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                let rlvaSnapshot = WorldViewportActionCoordinator.rlvaAuditSnapshot(
+                    from: commerceInventoryStore.rlvaRestrictions
+                )
+                Text(
+                    rlvaSnapshot.enabled
+                        ? L10n.Shell.Macro.enforcementRlvaActive.formatted(
+                            in: locale,
+                            values: ["count": "\(rlvaSnapshot.totalRestrictionCount)"]
+                        )
+                        : L10n.Shell.Macro.enforcementRlvaDisabled.localized(in: locale)
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("macro_console_rlva_enforcement_status")
                 Text(L10n.Shell.Macro.settingsFileCoreFormat.formatted(in: locale, values: ["text": settings.coreFormatText]))
                     .linkpointFont(.caption, design: .monospaced)
                     .foregroundStyle(.secondary)

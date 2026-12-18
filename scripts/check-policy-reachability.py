@@ -275,9 +275,10 @@ def compute_policy_reachability_details() -> tuple[
     dict[str, list[str]],
     dict[str, list[str]],
     dict[str, list[str]],
+    dict[str, str],
 ]:
     """Return (all_policies, wired_policies, unwired_policies, dead_island_callers,
-    all_symbols_by_file, unwired_symbols_by_file)."""
+    all_symbols_by_file, unwired_symbols_by_file, stripped_by_file)."""
     swift_files = discover_swift_files()
     rel_paths = [p.relative_to(REPO_ROOT).as_posix() for p in swift_files]
 
@@ -338,15 +339,85 @@ def compute_policy_reachability_details() -> tuple[
         dead_islands,
         all_symbols_by_file,
         unwired_symbols_by_file,
+        stripped_by_file,
     )
 
 
 def compute_policy_reachability() -> tuple[set[str], set[str], set[str], dict[str, list[str]]]:
     """Return (all_policies, wired_policies, unwired_policies, dead_island_callers)."""
-    policy_files, wired_policies, unwired_policies, dead_islands, _, _ = (
+    policy_files, wired_policies, unwired_policies, dead_islands, _, _, _ = (
         compute_policy_reachability_details()
     )
     return policy_files, wired_policies, unwired_policies, dead_islands
+
+
+def check_required_policy_symbols(
+    required_symbols: object,
+    stripped_by_file: dict[str, str],
+) -> tuple[int, list[str]]:
+    """Verify every required policy helper symbol has a live caller outside its defining file."""
+    if required_symbols is None:
+        return 0, []
+    if not isinstance(required_symbols, dict):
+        return 0, ["baseline JSON 'required_policy_symbols' must be an object mapping file paths to symbol lists."]
+
+    errors: list[str] = []
+    checked = 0
+    identifiers_by_file: dict[str, set[str]] = {
+        rel: set(IDENT_RE.findall(source))
+        for rel, source in stripped_by_file.items()
+    }
+
+    for owner_file, entries in sorted(required_symbols.items()):
+        if owner_file not in stripped_by_file:
+            errors.append(f"required_policy_symbols references missing Swift file: {owner_file}")
+            continue
+        if not isinstance(entries, list) or not entries:
+            errors.append(f"required_policy_symbols['{owner_file}'] must be a non-empty list.")
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                errors.append(f"Invalid required_policy_symbols entry under {owner_file}: {entry!r}")
+                continue
+            symbol = entry.get("symbol")
+            reason = entry.get("reason")
+            defining_file = entry.get("defining_file", owner_file)
+            exclude_callers = entry.get("exclude_callers", [])
+            if not isinstance(symbol, str) or not symbol.strip():
+                errors.append(f"Missing/empty 'symbol' in required_policy_symbols['{owner_file}']")
+                continue
+            if not isinstance(reason, str) or not reason.strip():
+                errors.append(f"Missing/empty 'reason' for required symbol '{symbol}' in {owner_file}")
+                continue
+            if not isinstance(defining_file, str) or defining_file not in stripped_by_file:
+                errors.append(
+                    f"Invalid/missing 'defining_file' ({defining_file!r}) for required symbol '{symbol}'"
+                )
+                continue
+            if not isinstance(exclude_callers, list) or not all(isinstance(x, str) for x in exclude_callers):
+                errors.append(f"Invalid 'exclude_callers' for required symbol '{symbol}' in {owner_file}")
+                continue
+
+            checked += 1
+            if symbol not in identifiers_by_file[defining_file]:
+                errors.append(
+                    f"Required policy symbol '{symbol}' not found in defining file {defining_file}"
+                )
+                continue
+
+            ignored = {owner_file, defining_file, *exclude_callers}
+            callers = sorted(
+                rel
+                for rel, idents in identifiers_by_file.items()
+                if rel not in ignored and symbol in idents
+            )
+            if not callers:
+                errors.append(
+                    f"Disconnected required policy helper '{symbol}' ({owner_file}): "
+                    f"zero live production callers in Linkpoint/ (reason: {reason})"
+                )
+
+    return checked, errors
 
 
 class DuplicateJsonKeyError(ValueError):
@@ -652,6 +723,7 @@ def main() -> int:
         dead_islands,
         all_symbols_by_file,
         unwired_symbols_by_file,
+        stripped_by_file,
     ) = compute_policy_reachability_details()
 
     if args.print_unwired:
@@ -771,6 +843,12 @@ def main() -> int:
             + "\n".join(f"  - {rel}" for rel in stale_missing)
         )
 
+    checked_required_symbols, symbol_errors = check_required_policy_symbols(
+        baseline_data.get("required_policy_symbols"),
+        stripped_by_file,
+    )
+    errors.extend(symbol_errors)
+
     errors.extend(
         validate_unwired_policy_symbols(
             baseline_data,
@@ -809,7 +887,8 @@ def main() -> int:
     total_unwired_symbols = sum(len(syms) for syms in unwired_symbols_by_file.values())
     print(
         f"OK: policy reachability {len(wired)}/{len(all_policies)} *Policy.swift files wired "
-        f"({len(unwired)}/{max_unwired} allowlisted in baseline, {len(dead_islands)} dead islands); "
+        f"({len(unwired)}/{max_unwired} allowlisted in baseline, {len(dead_islands)} dead islands, "
+        f"{checked_required_symbols} required helpers verified); "
         f"symbols {total_symbols - total_unwired_symbols}/{total_symbols} wired "
         f"({total_unwired_symbols}/{max_unwired_symbols} allowlisted)"
     )

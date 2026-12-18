@@ -2380,7 +2380,8 @@ extension LocalizedStrings.Shell {
         public static let commandPlaceholder = L10nKey(rawValue: "shell.macro.command_placeholder")
         public static let commandPrefix = L10nKey(rawValue: "shell.macro.command_prefix")
         public static let consoleTitle = L10nKey(rawValue: "shell.macro.console_title")
-        public static let enforcementNoRlvaGateExists = L10nKey(rawValue: "shell.macro.enforcement_no_rlva_gate_exists")
+        public static let enforcementRlvaActive = L10nKey(rawValue: "shell.macro.enforcement_rlva_active")
+        public static let enforcementRlvaDisabled = L10nKey(rawValue: "shell.macro.enforcement_rlva_disabled")
         public static let errorFormat = L10nKey(rawValue: "shell.macro.error_format")
         public static let lslCommandPrefixA11y = L10nKey(rawValue: "shell.macro.lsl_command_prefix_a11y")
         public static let lslPrefix = L10nKey(rawValue: "shell.macro.lsl_prefix")
@@ -2417,7 +2418,7 @@ extension LocalizedStrings.Shell {
         public static let singleMacroCommandA11y = L10nKey(rawValue: "shell.macro.single_macro_command_a11y")
         public static let summaryBanner = L10nKey(rawValue: "shell.macro.summary_banner")
         public static let summaryStatus = L10nKey(rawValue: "shell.macro.summary_status")
-        public static let allKeys: [L10nKey] = [allowLslCommandsOnSummary, allowLslCommandsTitle, automationScript, automationScriptEditorA11y, automationScriptHeader, callbackRuleLine, callbacks, callbacksHeader, clearOutput, commandPlaceholder, commandPrefix, consoleTitle, enforcementNoRlvaGateExists, errorFormat, lslCommandPrefixA11y, lslPrefix, maxStepsPerRun, noOnChatOnIm, noSavedScriptNote, nothingRunYetPrintLines, offIsTheSafeDefault, oneCommand, oneCommandDescription, oneCommandHeader, output, outputHeader, ranAtLoginBanner, refreshCallbacksA11y, refreshCallbacksHint, registeredBy, run, runScript, runSingleCommandA11y, runSingleCommandHint, runningEllipsis, runningScriptBanner, runningScriptEllipsis, runsOnceAsTheAutomation, saveFailedNote, saveScript, saveSettings, savedNote, scriptFileName, scriptFileNameA11y, settingsFileCoreFormat, settingsHeader, singleMacroCommandA11y, summaryBanner, summaryStatus]
+        public static let allKeys: [L10nKey] = [allowLslCommandsOnSummary, allowLslCommandsTitle, automationScript, automationScriptEditorA11y, automationScriptHeader, callbackRuleLine, callbacks, callbacksHeader, clearOutput, commandPlaceholder, commandPrefix, consoleTitle, enforcementRlvaActive, enforcementRlvaDisabled, errorFormat, lslCommandPrefixA11y, lslPrefix, maxStepsPerRun, noOnChatOnIm, noSavedScriptNote, nothingRunYetPrintLines, offIsTheSafeDefault, oneCommand, oneCommandDescription, oneCommandHeader, output, outputHeader, ranAtLoginBanner, refreshCallbacksA11y, refreshCallbacksHint, registeredBy, run, runScript, runSingleCommandA11y, runSingleCommandHint, runningEllipsis, runningScriptBanner, runningScriptEllipsis, runsOnceAsTheAutomation, saveFailedNote, saveScript, saveSettings, savedNote, scriptFileName, scriptFileNameA11y, settingsFileCoreFormat, settingsHeader, singleMacroCommandA11y, summaryBanner, summaryStatus]
     }
 
     public enum Logo {
