@@ -381,6 +381,17 @@ enum TornOffConversations {
             hideResidentNames ? "Resident" : partnerName
         }
 
+        /// `@recvim=n` per-partner notice (session
+        /// 1491), as in the thread: nil for a
+        /// per-sender exception partner.
+        private var receiveImBlockedNotice: String? {
+            RlvaUiGateDecision.receiveImBlockedNotice(
+                store: commerceInventoryStore.rlvaRestrictions,
+                senderId: partnerId,
+                locale: locale
+            )
+        }
+
         private func openSenderProfile(for line: ImChatEntry) {
             let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
             guard let targetId else { return }
@@ -445,6 +456,21 @@ enum TornOffConversations {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("detached_im_typing_indicator")
+                }
+                if let receiveImBlockedNotice {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.fill")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(verbatim: receiveImBlockedNotice)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("detached_im_recvim_blocked_banner")
                 }
                 ChatMessageComposerView(
                     hint: "Message \(displayPartnerName)",

@@ -24,6 +24,20 @@ struct MessagesView: View {
     }
     @Environment(\.locale) private var locale
 
+    /// `@recvim=n` live notice (session 1491): incoming
+    /// 1:1 IMs are suppressed at first sight (session
+    /// 1475), so the list says why nothing arrives
+    /// instead of staying silent. Global form (no
+    /// sender): a per-sender exception still receives,
+    /// and the thread banner is the per-partner form.
+    private var receiveImBlockedNotice: String? {
+        RlvaUiGateDecision.receiveImBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            senderId: nil,
+            locale: locale
+        )
+    }
+
     @State private var openPartnerId: UUID?
     @State private var openPartnerName = ""
     @State private var openConferenceId: UUID?
@@ -170,6 +184,7 @@ struct MessagesView: View {
         } else {
             ImConversationListView(
                 hideResidentNames: hideResidentNames,
+                receiveImBlockedNotice: receiveImBlockedNotice,
                 threads: threads,
                 detachedPartners: socialChatStore.detachedImPartners,
                 conferenceSessions: socialChatStore.conferenceSessions,
@@ -233,6 +248,9 @@ private struct ImConversationListView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
     var hideResidentNames: Bool = false
+    /// `@recvim=n` banner text (session 1491), nil
+    /// when receiving is allowed.
+    var receiveImBlockedNotice: String? = nil
     let threads: [ImConversationSummary]
     let detachedPartners: Set<UUID>
     let conferenceSessions: [GroupChatSessionRow]
@@ -257,6 +275,21 @@ private struct ImConversationListView: View {
 
     var body: some View {
         List {
+            if let receiveImBlockedNotice {
+                Section {
+                    HStack(spacing: 8) {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(verbatim: receiveImBlockedNotice)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("messages_recvim_blocked_banner")
+                }
+            }
+
             Section {
                 Button(action: onStartConference) {
                     Label(newConferenceLabel, systemImage: "person.3.sequence.fill")
@@ -499,6 +532,18 @@ private struct ImThreadDetailView: View {
         hideResidentNames ? "Resident" : partnerName
     }
 
+    /// `@recvim=n` per-partner notice (session 1491):
+    /// nil for a per-sender exception partner, so the
+    /// banner never claims a block that does not apply
+    /// to this thread.
+    private var receiveImBlockedNotice: String? {
+        RlvaUiGateDecision.receiveImBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            senderId: partnerId,
+            locale: locale
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -636,6 +681,22 @@ private struct ImThreadDetailView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
                 .accessibilityIdentifier("im_typing_indicator")
+            }
+
+            if let receiveImBlockedNotice {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                    Text(verbatim: receiveImBlockedNotice)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("im_recvim_blocked_banner")
             }
 
             Divider()

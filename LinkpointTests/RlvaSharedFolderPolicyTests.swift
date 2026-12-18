@@ -873,6 +873,25 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
             RlvaUiGateDecision.sendImBlockedNotice(
                 store: s, targetId: nil, locale: en),
             L10n.Shell.Rlva.sendImBlockedNotice.localized(in: en))
+        // Session 1491: the receive-IM banner hosts
+        // (list global form, thread/detached per-partner
+        // form) pass their environment locale the same
+        // way; a per-sender exception stays nil even
+        // with a locale passed.
+        XCTAssertEqual(
+            RlvaUiGateDecision.receiveImBlockedNotice(
+                store: s, senderId: nil, locale: en),
+            L10n.Shell.Rlva.receiveImBlockedNotice.localized(in: en))
+        let excepted = UUID(
+            uuidString: "55555555-5555-5555-5555-555555555555")!
+        _ = s.handle(object: obj2, behaviour: "recvim",
+                     option: excepted.uuidString, param: "add")
+        XCTAssertNil(
+            RlvaUiGateDecision.receiveImBlockedNotice(
+                store: s, senderId: excepted, locale: en))
+        XCTAssertNotNil(
+            RlvaUiGateDecision.receiveImBlockedNotice(
+                store: s, senderId: nil, locale: en))
     }
 
     func testChatSenderDisplayNameGate() {
