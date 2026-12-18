@@ -20,6 +20,7 @@ struct ResidentSocialActionsSection: View {
     @State private var statusMessage: String?
     @State private var pendingDestructive: SocialDestructiveAction?
     @State private var showingPermissions = false
+    @State private var showingGroupInvitePicker = false
     @State private var abuseReportPrefill: AbuseReportPrefill?
 
     private var isConnected: Bool {
@@ -129,6 +130,21 @@ struct ResidentSocialActionsSection: View {
                     .accessibilityIdentifier("social_action_add_friend")
                 }
 
+                if !socialChatStore.invitableGroups.isEmpty {
+                    Button {
+                        showingGroupInvitePicker = true
+                    } label: {
+                        Label(L10n.Shell.Groups.inviteToGroup.key, systemImage: "person.3.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!isConnected)
+                    .accessibilityLabel(
+                        L10n.Shell.Groups.inviteToGroupA11y.formatted(in: locale, values: ["name": resolvedName])
+                    )
+                    .accessibilityIdentifier("social_action_invite_to_group")
+                }
+
                 if isMuted {
                     Button {
                         dispatch(socialChatStore.unmuteResident(agentId: residentId, name: resolvedName))
@@ -174,6 +190,14 @@ struct ResidentSocialActionsSection: View {
                 .accessibilityIdentifier("social_action_report_abuse")
             }
             .accessibilityIdentifier("resident_social_actions_section")
+            .sheet(isPresented: $showingGroupInvitePicker) {
+                ResidentGroupInvitePickerSheet(
+                    residentId: residentId,
+                    residentName: resolvedName
+                ) { outcome in
+                    statusMessage = outcome.message
+                }
+            }
             .sheet(item: $abuseReportPrefill) { prefill in
                 AbuseReportSheetView(prefill: prefill) { confirmation in
                     statusMessage = confirmation
@@ -279,6 +303,7 @@ struct ResidentSocialQuickMenu: View {
     let residentName: String
 
     @State private var pendingDestructive: SocialDestructiveAction?
+    @State private var showingGroupInvitePicker = false
     @State private var lastAnnouncement: String?
 
     private var isConnected: Bool {
@@ -340,6 +365,15 @@ struct ResidentSocialQuickMenu: View {
                 .disabled(!isConnected)
             }
 
+            if !socialChatStore.invitableGroups.isEmpty {
+                Button {
+                    showingGroupInvitePicker = true
+                } label: {
+                    Label(L10n.Shell.Groups.inviteToGroup.key, systemImage: "person.3.fill")
+                }
+                .disabled(!isConnected)
+            }
+
             if isMuted {
                 Button {
                     let res = socialChatStore.unmuteResident(agentId: residentId, name: resolvedName)
@@ -364,6 +398,14 @@ struct ResidentSocialQuickMenu: View {
         .accessibilityLabel(L10n.Shell.Ui.socialActionsFor.formatted(in: locale, ["v1": "\(resolvedName)"]))
         .accessibilityIdentifier("resident_social_menu_\(residentId.uuidString)")
         .linkpointPoliteStatus(lastAnnouncement)
+        .sheet(isPresented: $showingGroupInvitePicker) {
+            ResidentGroupInvitePickerSheet(
+                residentId: residentId,
+                residentName: resolvedName
+            ) { outcome in
+                lastAnnouncement = outcome.message
+            }
+        }
         .confirmationDialog(
             confirmationSpec?.title ?? "",
             isPresented: Binding(

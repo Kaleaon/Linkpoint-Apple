@@ -60,6 +60,17 @@ final class SocialChatStore {
     private(set) var sendingNoticeGroupIds: Set<UUID> = []
     private(set) var noticeStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
     private(set) var globalNoticeStatus: GroupNoticeStatusFeedback?
+    private(set) var groupProfilesByGroup: [UUID: GridSearchGroupResult] = [:]
+    private(set) var groupMembersByGroup: [UUID: [GroupMemberRow]] = [:]
+    private(set) var groupRolesByGroup: [UUID: [GroupRoleRow]] = [:]
+    private(set) var groupTitlesByGroup: [UUID: [GroupTitleChoiceRow]] = [:]
+    private(set) var groupBansByGroup: [UUID: [GroupBanRow]] = [:]
+    private(set) var loadingGroupProfileIds: Set<UUID> = []
+    private(set) var loadingGroupMembersIds: Set<UUID> = []
+    private(set) var loadingGroupRolesIds: Set<UUID> = []
+    private(set) var loadingGroupTitlesIds: Set<UUID> = []
+    private(set) var loadingGroupBansIds: Set<UUID> = []
+    private(set) var groupAdminStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
@@ -133,6 +144,64 @@ final class SocialChatStore {
     func canPublishGroupNotice(groupId: UUID) -> Bool {
         guard supportsSendGroupNotice else { return false }
         return groupMemberships.first(where: { $0.id == groupId })?.canSendNotices == true
+    }
+
+    /// Runtime `linkpoint_base` capability flags for Group Info administration.
+    var supportsGroupMembers: Bool {
+        muteCapabilities.groupMembers
+    }
+
+    var supportsGroupRoles: Bool {
+        muteCapabilities.groupRoles
+    }
+
+    var supportsGroupTitles: Bool {
+        muteCapabilities.groupTitles
+    }
+
+    var supportsGroupInvites: Bool {
+        muteCapabilities.groupInvites
+    }
+
+    var supportsGroupEject: Bool {
+        muteCapabilities.groupEject
+    }
+
+    var supportsGroupBans: Bool {
+        muteCapabilities.groupBans
+    }
+
+    var supportsGroupRoleMutations: Bool {
+        muteCapabilities.groupRoleMutations
+    }
+
+    /// Memberships where the resident holds `GP_MEMBER_INVITE` (`1 << 1`).
+    var invitableGroups: [GroupMembership] {
+        groupMemberships.filter(\.canInviteMembers)
+    }
+
+    func membership(for groupId: UUID) -> GroupMembership? {
+        groupMemberships.first(where: { $0.id == groupId })
+    }
+
+    func canInviteToGroup(groupId: UUID) -> Bool {
+        hasActiveSession && (membership(for: groupId)?.canInviteMembers == true)
+    }
+
+    func canEjectFromGroup(groupId: UUID) -> Bool {
+        hasActiveSession && (membership(for: groupId)?.canEjectMembers == true)
+    }
+
+    func canBanFromGroup(groupId: UUID) -> Bool {
+        hasActiveSession && (membership(for: groupId)?.canBanMembers == true)
+    }
+
+    func canModifyMemberRoles(groupId: UUID) -> Bool {
+        hasActiveSession && (membership(for: groupId)?.canModifyMemberRoles == true)
+    }
+
+    func canManageGroupRoles(groupId: UUID) -> Bool {
+        hasActiveSession && (membership(for: groupId)?.canManageRoles == true)
     }
 
     /// Derived from runtime `linkpoint_base` capability probing (`UserReport` abuse report verb).
@@ -262,6 +331,20 @@ final class SocialChatStore {
     @ObservationIgnored var onSendGroupNotice: ((UUID, String, String, UUID?, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAnswerGroupNoticeAttachment: ((GroupNoticeRow, Bool) -> Void)?
     @ObservationIgnored var onSetGroupAcceptNotices: ((UUID, Bool, Bool) -> Bool)?
+    // Group Info Members, Roles, Titles, Invites, and Ban List callbacks (wired by SessionBridge)
+    @ObservationIgnored var onRequestGroupProfile: ((UUID, @escaping @MainActor (Result<GridSearchGroupResult, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupMembers: ((UUID, @escaping @MainActor (Result<[GroupMemberRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupRoles: ((UUID, @escaping @MainActor (Result<[GroupRoleRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupTitles: ((UUID, @escaping @MainActor (Result<[GroupTitleChoiceRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupBans: ((UUID, @escaping @MainActor (Result<[GroupBanRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onSetActiveGroupTitle: ((UUID, UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onInviteGroupMembers: ((UUID, UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onEjectGroupMembers: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onUpdateGroupMemberRoles: ((UUID, UUID, [UUID], [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onSaveGroupRole: ((UUID, GroupRoleDraft, @escaping @MainActor (Result<GroupRoleRow?, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onDeleteGroupRole: ((UUID, UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onAddGroupBans: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRemoveGroupBans: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onAcceptGroupChatInvite: ((GroupChatInviteRow) -> Void)?
@@ -836,6 +919,17 @@ final class SocialChatStore {
         sendingNoticeGroupIds = []
         noticeStatusByGroup = [:]
         globalNoticeStatus = nil
+        groupProfilesByGroup = [:]
+        groupMembersByGroup = [:]
+        groupRolesByGroup = [:]
+        groupTitlesByGroup = [:]
+        groupBansByGroup = [:]
+        loadingGroupProfileIds = []
+        loadingGroupMembersIds = []
+        loadingGroupRolesIds = []
+        loadingGroupTitlesIds = []
+        loadingGroupBansIds = []
+        groupAdminStatusByGroup = [:]
         answeredNoticeAttachments = [:]
         groupChatInvites = []
         pendingOffers = []
@@ -1041,6 +1135,17 @@ final class SocialChatStore {
                 self.loadingNoticeListGroupIds.remove(groupId)
                 self.sendingNoticeGroupIds.remove(groupId)
                 self.noticeStatusByGroup.removeValue(forKey: groupId)
+                self.groupProfilesByGroup.removeValue(forKey: groupId)
+                self.groupMembersByGroup.removeValue(forKey: groupId)
+                self.groupRolesByGroup.removeValue(forKey: groupId)
+                self.groupTitlesByGroup.removeValue(forKey: groupId)
+                self.groupBansByGroup.removeValue(forKey: groupId)
+                self.loadingGroupProfileIds.remove(groupId)
+                self.loadingGroupMembersIds.remove(groupId)
+                self.loadingGroupRolesIds.remove(groupId)
+                self.loadingGroupTitlesIds.remove(groupId)
+                self.loadingGroupBansIds.remove(groupId)
+                self.groupAdminStatusByGroup.removeValue(forKey: groupId)
                 self.groupUnreadCounts.removeValue(forKey: groupId)
                 if self.groupTarget?.id == groupId {
                     self.groupTarget = nil
@@ -1052,6 +1157,752 @@ final class SocialChatStore {
                 let message = error.localizedDescription
                 self.lastSocialActionMessage = message
                 completion?(false, message)
+            }
+        }
+    }
+
+    // MARK: - Group Info Hub (Profile, Members, Roles, Titles, Invites, Ban List)
+
+    /// Applies a hydrated `GridSearchGroupResult` profile snapshot for `groupId`.
+    func applyGroupProfile(_ profile: GridSearchGroupResult) {
+        groupProfilesByGroup[profile.id] = profile
+        loadingGroupProfileIds.remove(profile.id)
+        if let clean = GroupInviteNameResolver.sanitizedGroupName(profile.name) {
+            resolvedGroupNames[profile.id] = clean
+        }
+    }
+
+    /// Applies member roster rows for `groupId`. When `append` is true (streaming
+    /// multi-packet UDP replies), merges new/updated rows by member UUID.
+    func applyGroupMembers(
+        _ rows: [GroupMemberRow],
+        for groupId: UUID,
+        append: Bool = false
+    ) {
+        if append {
+            var byId = Dictionary(
+                uniqueKeysWithValues: (groupMembersByGroup[groupId] ?? []).map { ($0.id, $0) }
+            )
+            for row in rows {
+                byId[row.id] = row
+                noteResolvedAgentName(id: row.id, name: row.name)
+            }
+            groupMembersByGroup[groupId] = Array(byId.values)
+        } else {
+            for row in rows {
+                noteResolvedAgentName(id: row.id, name: row.name)
+            }
+            groupMembersByGroup[groupId] = rows
+        }
+        loadingGroupMembersIds.remove(groupId)
+    }
+
+    /// Applies group roles for `groupId`.
+    func applyGroupRoles(_ roles: [GroupRoleRow], for groupId: UUID) {
+        groupRolesByGroup[groupId] = roles.sorted { lhs, rhs in
+            if lhs.isOwnerRole != rhs.isOwnerRole {
+                return lhs.isOwnerRole && !rhs.isOwnerRole
+            }
+            if lhs.isEveryoneRole != rhs.isEveryoneRole {
+                return !lhs.isEveryoneRole && rhs.isEveryoneRole
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+        loadingGroupRolesIds.remove(groupId)
+    }
+
+    /// Applies selectable role titles for `groupId`.
+    func applyGroupTitles(_ titles: [GroupTitleChoiceRow], for groupId: UUID) {
+        groupTitlesByGroup[groupId] = titles
+        loadingGroupTitlesIds.remove(groupId)
+    }
+
+    /// Applies banned residents for `groupId`, sorted most-recent first.
+    func applyGroupBans(_ bans: [GroupBanRow], for groupId: UUID) {
+        groupBansByGroup[groupId] = bans.sorted { lhs, rhs in
+            if lhs.bannedAtMs != rhs.bannedAtMs {
+                return lhs.bannedAtMs > rhs.bannedAtMs
+            }
+            return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
+        }
+        loadingGroupBansIds.remove(groupId)
+    }
+
+    func clearGroupAdminStatus(for groupId: UUID) {
+        groupAdminStatusByGroup.removeValue(forKey: groupId)
+    }
+
+    private func recordGroupAdminOutcome(
+        _ outcome: GroupAdminActionOutcome,
+        for groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        groupAdminStatusByGroup[groupId] = GroupNoticeStatusFeedback(
+            message: outcome.message,
+            isError: !outcome.isSuccess
+        )
+        lastSocialActionMessage = outcome.message
+        completion?(outcome)
+    }
+
+    /// Requests hydrated `GroupProfile` metadata for `groupId`.
+    func refreshGroupProfile(
+        groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupProfile else {
+            recordGroupAdminOutcome(
+                .unsupported("Group profile details are unavailable on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        loadingGroupProfileIds.insert(groupId)
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupProfileIds.remove(groupId)
+            switch result {
+            case .success(let profile):
+                self.applyGroupProfile(profile)
+                completion?(.succeeded("Loaded group profile."))
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests the member roster for `groupId`.
+    func refreshGroupMembers(
+        groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupMembers else {
+            recordGroupAdminOutcome(
+                .unsupported("Member roster loading is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        loadingGroupMembersIds.insert(groupId)
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupMembersIds.remove(groupId)
+            switch result {
+            case .success(let rows):
+                if !rows.isEmpty || self.groupMembersByGroup[groupId] == nil {
+                    self.applyGroupMembers(rows, for: groupId, append: false)
+                }
+                completion?(.succeeded("Loaded member roster."))
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests the role list for `groupId`.
+    func refreshGroupRoles(
+        groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupRoles else {
+            recordGroupAdminOutcome(
+                .unsupported("Group roles are not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        loadingGroupRolesIds.insert(groupId)
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupRolesIds.remove(groupId)
+            switch result {
+            case .success(let roles):
+                if !roles.isEmpty || self.groupRolesByGroup[groupId] == nil {
+                    self.applyGroupRoles(roles, for: groupId)
+                }
+                completion?(.succeeded("Loaded group roles."))
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests selectable active role titles for `groupId`.
+    func refreshGroupTitles(
+        groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupTitles else {
+            recordGroupAdminOutcome(
+                .unsupported("Group role titles are not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        loadingGroupTitlesIds.insert(groupId)
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupTitlesIds.remove(groupId)
+            switch result {
+            case .success(let titles):
+                if !titles.isEmpty || self.groupTitlesByGroup[groupId] == nil {
+                    self.applyGroupTitles(titles, for: groupId)
+                }
+                completion?(.succeeded("Loaded group titles."))
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests the group ban list for `groupId`.
+    func refreshGroupBans(
+        groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupBans else {
+            recordGroupAdminOutcome(
+                .unsupported("Group ban lists are not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        loadingGroupBansIds.insert(groupId)
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupBansIds.remove(groupId)
+            switch result {
+            case .success(let bans):
+                if !bans.isEmpty || self.groupBansByGroup[groupId] == nil {
+                    self.applyGroupBans(bans, for: groupId)
+                }
+                completion?(.succeeded("Loaded group ban list."))
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Switches the resident's active role title for `groupId`.
+    func setActiveGroupTitle(
+        groupId: UUID,
+        roleId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId) != nil else {
+            recordGroupAdminOutcome(
+                .unauthorized("Join this group before switching role titles."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        guard let handler = onSetActiveGroupTitle else {
+            recordGroupAdminOutcome(
+                .unsupported("Switching role titles is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, roleId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if let existing = self.groupTitlesByGroup[groupId] {
+                    let updated = existing.map { choice in
+                        GroupTitleChoiceRow(
+                            groupId: choice.groupId,
+                            roleId: choice.roleId,
+                            title: choice.title,
+                            isSelected: choice.roleId == roleId
+                        )
+                    }
+                    self.groupTitlesByGroup[groupId] = updated
+                    if let chosen = updated.first(where: { $0.roleId == roleId }),
+                       var profile = self.groupProfilesByGroup[groupId] {
+                        profile.memberTitle = chosen.title
+                        self.groupProfilesByGroup[groupId] = profile
+                    }
+                }
+                self.activeGroupId = groupId
+                self.recordGroupAdminOutcome(
+                    .succeeded("Updated active group role title."),
+                    for: groupId,
+                    completion: completion
+                )
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Invites one or more residents (up to 100 per batch) into `groupId` with `roleId`.
+    func inviteGroupMembers(
+        groupId: UUID,
+        roleId: UUID,
+        residentIds: [UUID],
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canInviteMembers == true else {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to invite members."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        let validatedIds: [UUID]
+        switch GroupInviteBatchValidation.validate(residentIds: residentIds) {
+        case .valid(let ids):
+            validatedIds = ids
+        case .invalid(let reason):
+            recordGroupAdminOutcome(.invalidInput(reason), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onInviteGroupMembers else {
+            recordGroupAdminOutcome(
+                .unsupported("Sending group invitations is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, roleId, validatedIds) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                let count = validatedIds.count
+                let msg = count == 1
+                    ? "Sent group invitation."
+                    : "Sent \(count) group invitations."
+                self.recordGroupAdminOutcome(.succeeded(msg), for: groupId, completion: completion)
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Ejects one or more non-owner members from `groupId`.
+    func ejectGroupMembers(
+        groupId: UUID,
+        memberIds: [UUID],
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canEjectMembers == true else {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to eject members."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        let uniqueIds = Array(Set(memberIds))
+        guard !uniqueIds.isEmpty else {
+            recordGroupAdminOutcome(.invalidInput("Select at least one member to eject."), for: groupId, completion: completion)
+            return
+        }
+        if let roster = groupMembersByGroup[groupId],
+           uniqueIds.contains(where: { id in roster.first(where: { $0.id == id })?.isOwner == true }) {
+            recordGroupAdminOutcome(
+                .unauthorized("Group owners cannot be ejected."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        guard let handler = onEjectGroupMembers else {
+            recordGroupAdminOutcome(
+                .unsupported("Ejecting group members is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, uniqueIds) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                let idSet = Set(uniqueIds)
+                if var roster = self.groupMembersByGroup[groupId] {
+                    roster.removeAll { idSet.contains($0.id) }
+                    self.groupMembersByGroup[groupId] = roster
+                }
+                let msg = uniqueIds.count == 1
+                    ? "Ejected member from group."
+                    : "Ejected \(uniqueIds.count) members from group."
+                self.recordGroupAdminOutcome(.succeeded(msg), for: groupId, completion: completion)
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Assigns and/or removes roles for a single member in `groupId`.
+    func updateGroupMemberRoles(
+        groupId: UUID,
+        memberId: UUID,
+        addRoleIds: [UUID],
+        removeRoleIds: [UUID],
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let member = membership(for: groupId) else {
+            recordGroupAdminOutcome(
+                .unauthorized("You are not a member of this group."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        if !addRoleIds.isEmpty && !member.canAssignRoles {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to assign roles."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        if !removeRoleIds.isEmpty && !member.canRemoveFromRoles {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to remove roles."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        guard !addRoleIds.isEmpty || !removeRoleIds.isEmpty else {
+            recordGroupAdminOutcome(.invalidInput("No role changes selected."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onUpdateGroupMemberRoles else {
+            recordGroupAdminOutcome(
+                .unsupported("Updating member roles is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, memberId, addRoleIds, removeRoleIds) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if var roster = self.groupMembersByGroup[groupId],
+                   let index = roster.firstIndex(where: { $0.id == memberId }) {
+                    let current = roster[index]
+                    var nextRoles = current.roleIds
+                    for id in addRoleIds { nextRoles.insert(id) }
+                    for id in removeRoleIds { nextRoles.remove(id) }
+                    roster[index] = GroupMemberRow(
+                        id: current.id,
+                        groupId: current.groupId,
+                        name: current.name,
+                        title: current.title,
+                        onlineStatus: current.onlineStatus,
+                        isOnline: current.isOnline,
+                        agentPowers: current.agentPowers,
+                        isOwner: current.isOwner,
+                        roleIds: nextRoles
+                    )
+                    self.groupMembersByGroup[groupId] = roster
+                }
+                self.recordGroupAdminOutcome(.succeeded("Updated member roles."), for: groupId, completion: completion)
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Creates or updates a group role in `groupId`.
+    func saveGroupRole(
+        groupId: UUID,
+        draft: GroupRoleDraft,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let member = membership(for: groupId) else {
+            recordGroupAdminOutcome(.unauthorized("You are not a member of this group."), for: groupId, completion: completion)
+            return
+        }
+        if draft.isCreate {
+            guard member.canCreateRoles else {
+                recordGroupAdminOutcome(
+                    .unauthorized("Your role does not include permission to create roles."),
+                    for: groupId,
+                    completion: completion
+                )
+                return
+            }
+        } else {
+            guard member.canChangeRoleProperties || member.canChangeRoleAbilities else {
+                recordGroupAdminOutcome(
+                    .unauthorized("Your role does not include permission to edit roles."),
+                    for: groupId,
+                    completion: completion
+                )
+                return
+            }
+        }
+        let validatedDraft: GroupRoleDraft
+        switch GroupRoleValidation.validate(draft) {
+        case .valid(let normalized):
+            validatedDraft = normalized
+        case .invalid(let reason):
+            recordGroupAdminOutcome(.invalidInput(reason), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onSaveGroupRole else {
+            recordGroupAdminOutcome(
+                .unsupported("Role editing is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, validatedDraft) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let savedRole):
+                if let savedRole {
+                    var roles = self.groupRolesByGroup[groupId] ?? []
+                    if let idx = roles.firstIndex(where: { $0.id == savedRole.id }) {
+                        roles[idx] = savedRole
+                    } else {
+                        roles.append(savedRole)
+                    }
+                    self.applyGroupRoles(roles, for: groupId)
+                }
+                let msg = validatedDraft.isCreate
+                    ? "Created role \(validatedDraft.name)."
+                    : "Updated role \(validatedDraft.name)."
+                self.recordGroupAdminOutcome(.succeeded(msg), for: groupId, completion: completion)
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Deletes a custom role from `groupId` (Everyone and Owners are protected).
+    func deleteGroupRole(
+        groupId: UUID,
+        roleId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canDeleteRoles == true else {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to delete roles."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        if roleId == GroupAdminPowers.everyoneRoleId {
+            recordGroupAdminOutcome(
+                .invalidInput("The built-in Everyone role cannot be deleted."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        if let role = groupRolesByGroup[groupId]?.first(where: { $0.id == roleId }), !role.isDeletable {
+            recordGroupAdminOutcome(
+                .invalidInput("Built-in roles cannot be deleted."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        guard let handler = onDeleteGroupRole else {
+            recordGroupAdminOutcome(
+                .unsupported("Deleting roles is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, roleId) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if var roles = self.groupRolesByGroup[groupId] {
+                    roles.removeAll { $0.id == roleId }
+                    self.groupRolesByGroup[groupId] = roles
+                }
+                self.recordGroupAdminOutcome(.succeeded("Deleted group role."), for: groupId, completion: completion)
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Adds one or more residents to the group ban list for `groupId`.
+    func addGroupBans(
+        groupId: UUID,
+        residentIds: [UUID],
+        residentNames: [UUID: String] = [:],
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canBanMembers == true else {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to manage group bans."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        let uniqueIds = Array(Set(residentIds))
+        guard !uniqueIds.isEmpty else {
+            recordGroupAdminOutcome(.invalidInput("Select at least one resident to ban."), for: groupId, completion: completion)
+            return
+        }
+        if let roster = groupMembersByGroup[groupId],
+           uniqueIds.contains(where: { id in roster.first(where: { $0.id == id })?.isOwner == true }) {
+            recordGroupAdminOutcome(
+                .unauthorized("Group owners cannot be banned."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        guard let handler = onAddGroupBans else {
+            recordGroupAdminOutcome(
+                .unsupported("Managing group bans is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, uniqueIds) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+                var bans = self.groupBansByGroup[groupId] ?? []
+                let existingIds = Set(bans.map(\.residentId))
+                for id in uniqueIds where !existingIds.contains(id) {
+                    let resolved = residentNames[id]
+                        ?? self.cachedViewerUriAgentNames[id]
+                        ?? id.uuidString
+                    bans.append(GroupBanRow(
+                        groupId: groupId,
+                        residentId: id,
+                        residentName: resolved,
+                        bannedAtMs: nowMs
+                    ))
+                }
+                self.applyGroupBans(bans, for: groupId)
+                let idSet = Set(uniqueIds)
+                if var roster = self.groupMembersByGroup[groupId] {
+                    roster.removeAll { idSet.contains($0.id) }
+                    self.groupMembersByGroup[groupId] = roster
+                }
+                let msg = uniqueIds.count == 1
+                    ? "Added resident to group ban list."
+                    : "Added \(uniqueIds.count) residents to group ban list."
+                self.recordGroupAdminOutcome(.succeeded(msg), for: groupId, completion: completion)
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Removes one or more residents from the group ban list for `groupId`.
+    func removeGroupBans(
+        groupId: UUID,
+        residentIds: [UUID],
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canBanMembers == true else {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to manage group bans."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        let uniqueIds = Array(Set(residentIds))
+        guard !uniqueIds.isEmpty else {
+            recordGroupAdminOutcome(.invalidInput("Select at least one banned resident to remove."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRemoveGroupBans else {
+            recordGroupAdminOutcome(
+                .unsupported("Managing group bans is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, uniqueIds) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                let idSet = Set(uniqueIds)
+                if var bans = self.groupBansByGroup[groupId] {
+                    bans.removeAll { idSet.contains($0.residentId) }
+                    self.groupBansByGroup[groupId] = bans
+                }
+                let msg = uniqueIds.count == 1
+                    ? "Removed resident from group ban list."
+                    : "Removed \(uniqueIds.count) residents from group ban list."
+                self.recordGroupAdminOutcome(.succeeded(msg), for: groupId, completion: completion)
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
     }

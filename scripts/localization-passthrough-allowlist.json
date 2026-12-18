@@ -56,6 +56,8 @@
       "shell.docked.no",
       "shell.docked.poser_joint_pelvis",
       "shell.graphics.general",
+      "shell.groups.tab_general",
+      "shell.groups.tab_roles",
       "shell.ui.error",
       "shell.ui.lsl_byte_count_utf8",
       "shell.ui.zoom_x",

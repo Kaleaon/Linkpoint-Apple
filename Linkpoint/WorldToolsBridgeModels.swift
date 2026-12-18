@@ -68,6 +68,15 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var requestGroupNotices: Bool
     public var setGroupAcceptNotices: Bool
 
+    // Group Info & Administration (Members, Roles, Titles, Invites, Bans)
+    public var groupMembers: Bool
+    public var groupRoles: Bool
+    public var groupTitles: Bool
+    public var groupInvites: Bool
+    public var groupEject: Bool
+    public var groupBans: Bool
+    public var groupRoleMutations: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
@@ -115,7 +124,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         forceScriptControlRelease: Bool = false,
         sendGroupNotice: Bool = false,
         requestGroupNotices: Bool = false,
-        setGroupAcceptNotices: Bool = false
+        setGroupAcceptNotices: Bool = false,
+        groupMembers: Bool = false,
+        groupRoles: Bool = false,
+        groupTitles: Bool = false,
+        groupInvites: Bool = false,
+        groupEject: Bool = false,
+        groupBans: Bool = false,
+        groupRoleMutations: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -161,6 +177,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.sendGroupNotice = sendGroupNotice
         self.requestGroupNotices = requestGroupNotices
         self.setGroupAcceptNotices = setGroupAcceptNotices
+        self.groupMembers = groupMembers
+        self.groupRoles = groupRoles
+        self.groupTitles = groupTitles
+        self.groupInvites = groupInvites
+        self.groupEject = groupEject
+        self.groupBans = groupBans
+        self.groupRoleMutations = groupRoleMutations
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -209,7 +232,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         forceScriptControlRelease: true,
         sendGroupNotice: true,
         requestGroupNotices: true,
-        setGroupAcceptNotices: true
+        setGroupAcceptNotices: true,
+        groupMembers: true,
+        groupRoles: true,
+        groupTitles: true,
+        groupInvites: true,
+        groupEject: true,
+        groupBans: true,
+        groupRoleMutations: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -448,6 +478,41 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             setGroupAcceptNotices: hasAny([
                 "setGroupAcceptNoticesGroupId:acceptNotices:listInProfile:",
+            ]),
+            groupMembers: hasAny([
+                "requestGroupMembersGroupId:",
+                "requestGroupMemberDataGroupId:",
+                "requestGroupMembersAsyncGroupId:timeoutMs:completionHandler:",
+            ]),
+            groupRoles: hasAny([
+                "requestGroupRolesGroupId:",
+                "requestGroupRolesAsyncGroupId:timeoutMs:completionHandler:",
+            ]),
+            groupTitles: hasAny([
+                "requestGroupTitlesGroupId:",
+                "setGroupTitleGroupId:roleId:",
+                "updateGroupTitleGroupId:roleId:",
+            ]),
+            groupInvites: hasAny([
+                "inviteGroupMembersGroupId:roleId:agentIds:",
+                "sendGroupInvitesGroupId:roleId:agentIds:",
+                "inviteToGroupGroupId:roleId:agentIds:",
+            ]),
+            groupEject: hasAny([
+                "ejectGroupMembersGroupId:agentIds:",
+                "ejectGroupMemberGroupId:agentId:",
+            ]),
+            groupBans: hasAny([
+                "requestGroupBansGroupId:",
+                "addGroupBansGroupId:agentIds:",
+                "removeGroupBansGroupId:agentIds:",
+                "updateGroupBansGroupId:action:agentIds:",
+            ]),
+            groupRoleMutations: hasAny([
+                "updateGroupMemberRolesGroupId:agentId:addRoleIds:removeRoleIds:",
+                "createGroupRoleGroupId:name:title:description:powers:",
+                "updateGroupRoleGroupId:roleId:name:title:description:powers:",
+                "deleteGroupRoleGroupId:roleId:",
             ])
         )
     }
