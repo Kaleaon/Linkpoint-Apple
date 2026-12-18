@@ -6,9 +6,6 @@
 // and connected sessions.
 
 import SwiftUI
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 struct HelpAndAboutView: View {
     let regionName: String
@@ -36,15 +33,19 @@ struct HelpAndAboutView: View {
     private static let githubRepoURL = URL(string: "https://github.com/Kaleaon/Linkpoint-Apple")
     private static let githubIssuesURL = URL(string: "https://github.com/Kaleaon/Linkpoint-Apple/issues")
 
+    private var hidesLocationForRlva: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideLocation
+    }
+
     /// Region as help/telemetry may show/export it: hidden
     /// under `@showloc=n` (session 1487), matching the
     /// diagnostics summary this view links to.
     private var gatedRegionName: String {
         RlvaUiGateDecision.telemetryRegionName(
             regionName,
-            hideLocation: RlvaUiGateDecision.decide(
-                store: commerceInventoryStore.rlvaRestrictions
-            ).hideLocation
+            hideLocation: hidesLocationForRlva
         )
     }
 
@@ -55,15 +56,28 @@ struct HelpAndAboutView: View {
     }
 
     private var sanitizedSystemInfoText: String {
-        let lines = [
-            "Linkpoint iOS v\(installedAppVersion())",
-            "Device: \(GitHubBugReportBuilder.currentDeviceDescription())",
-            "Renderer: \(renderingSettingsStore.renderBackendStatus.statusLine)",
-            "Grid: \(lifecycleStore.lastGridKey)",
-            "Region: \(gatedRegionName.isEmpty ? "not connected" : gatedRegionName)",
-            "Queued bug reports: \(lifecycleStore.diagnosticsPendingCount) (crash reports: \(lifecycleStore.diagnosticsCrashCount))",
-        ]
-        return ReportRedactor.redact(lines.joined(separator: "\n"))
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000.0)
+        let snapshot = renderingSettingsStore.simTelemetrySnapshot
+        let lastUpdateText = snapshot.flatMap {
+            formattedSimStatsLastUpdateText(updatedAtMs: $0.updatedAtMs, locale: locale)
+        }
+        return aboutSystemInfoExportText(
+            version: installedAppVersion(),
+            deviceDescription: GitHubBugReportBuilder.currentDeviceDescription(),
+            rendererStatus: renderingSettingsStore.renderBackendStatus.statusLine,
+            drawDistanceMeters: renderingSettingsStore.drawDistance,
+            gridKey: lifecycleStore.lastGridKey,
+            regionName: gatedRegionName,
+            avatarPosition: hidesLocationForRlva ? nil : teleportStore.minimapSnapshot?.selfPosition,
+            simTelemetry: snapshot,
+            simTelemetryNowMs: nowMs,
+            simTelemetryLastUpdateText: lastUpdateText,
+            cacheBytesUsed: renderingSettingsStore.cacheOverview?.totalBytesUsed,
+            cacheLimitMb: renderingSettingsStore.cachePreferences.totalLimitMb,
+            pendingReports: lifecycleStore.diagnosticsPendingCount,
+            pendingCrashes: lifecycleStore.diagnosticsCrashCount,
+            platformLabel: SharedStateSimStatsPolicy.platformAppLabel()
+        )
     }
 
     var body: some View {
@@ -86,9 +100,7 @@ struct HelpAndAboutView: View {
                     value: resolvedRegionLabel
                 )
                 Button {
-                    #if canImport(UIKit)
-                        UIPasteboard.general.string = sanitizedSystemInfoText
-                    #endif
+                    PlatformBridge.copyToClipboard(sanitizedSystemInfoText)
                     copyConfirmation = L10n.Shell.Help.systemInfoCopied.localized(in: locale)
                 } label: {
                     Label(L10n.Shell.Help.copySystemInfo.key, systemImage: "doc.on.doc")
@@ -284,6 +296,9 @@ struct HelpAndAboutView: View {
         .linkpointFont(.body)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
+            if renderingSettingsStore.cacheOverview == nil {
+                renderingSettingsStore.refreshCacheOverview()
+            }
         }
         .sheet(isPresented: $showingDiagnosticsSheet) {
             DiagnosticsSummaryView(regionName: regionName)

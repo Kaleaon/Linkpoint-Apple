@@ -797,6 +797,46 @@ struct ObjectInteractionSheetView: View {
                     }
                 }
 
+                if object.isAvatar, let uuid = objectUUID {
+                    let isSelfAvatar = socialChatStore.signedInAgentId == uuid
+                    HStack(spacing: 10) {
+                        Button {
+                            socialChatStore.openProfile(id: uuid, name: objectTitle)
+                            dismiss()
+                        } label: {
+                            Label(L10n.Screen.profile.key, systemImage: "person.crop.circle")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel(
+                            L10n.Shell.Radar.viewProfile.localized(in: locale) + " \(objectTitle)"
+                        )
+                        .accessibilityIdentifier("object_interaction_avatar_profile_button")
+
+                        if !isSelfAvatar {
+                            Button {
+                                socialChatStore.openIm(partnerId: uuid, partnerName: objectTitle)
+                                dismiss()
+                            } label: {
+                                Label(L10n.Profile.sendIm.key, systemImage: "bubble.left.and.bubble.right.fill")
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!socialChatStore.isSessionConnected)
+                            .accessibilityLabel(
+                                L10n.Profile.sendIm.localized(in: locale) + " \(objectTitle)"
+                            )
+                            .accessibilityIdentifier("object_interaction_avatar_send_im_button")
+                        }
+                    }
+
+                    ResidentSocialActionsSection(
+                        residentId: uuid,
+                        residentName: objectTitle,
+                        isSelf: isSelfAvatar
+                    )
+                }
+
                 if let uuid = objectUUID {
                     Button(L10n.Shell.Docked.payLindenEllipsis.key) {
                         if object.isAvatar {
@@ -1692,6 +1732,7 @@ struct DockedAreaSearchPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
@@ -1935,7 +1976,14 @@ struct DockedAreaSearchPanelHost: View {
         let badgeText = isForSale
             ? ObjectBuySheetLogic.priceFormatted(price: salePrice)
             : kindText(for: object)
-        let hasCoords = object.x != nil && object.y != nil && object.z != nil
+        let validFocusCoords: (x: Double, y: Double, z: Double)? = {
+            guard let x = object.x, let y = object.y, let z = object.z,
+                  x.isFinite, y.isFinite, z.isFinite else {
+                return nil
+            }
+            return (x: x, y: y, z: z)
+        }()
+        let hasCoords = validFocusCoords != nil
         let isLocal = AreaSearchRangeModel.isLocalAvatar(
             object: object,
             localAgentId: lifecycleStore.selfId
@@ -1955,6 +2003,24 @@ struct DockedAreaSearchPanelHost: View {
             teleportAvailability: availability,
             onInspect: {
                 inspectedObject = object
+            },
+            onFocus: validFocusCoords.map { coords in
+                {
+                    _ = renderingSettingsStore.focusCameraOnWorldPoint(
+                        x: coords.x,
+                        y: coords.y,
+                        z: coords.z
+                    )
+                    let formatted = AreaSearchRangeModel.formatAreaSearchCoordinates(
+                        x: coords.x,
+                        y: coords.y,
+                        z: coords.z
+                    )
+                    teleportStatusBanner = AreaSearchRangeModel.focusStartedStatus(
+                        for: displayName,
+                        coordinates: formatted
+                    )
+                }
             },
             onTeleport: {
                 handleAreaSearchTeleport(
@@ -2639,6 +2705,7 @@ struct DockedPhotoToolsPanelHost: View {
         @State private var showingSnapshotSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
     #endif
 
     private var isSessionConnected: Bool {
@@ -2654,23 +2721,17 @@ struct DockedPhotoToolsPanelHost: View {
     }
 
     private func syncDockedEepSessionState() {
-        let parcel = teleportStore.currentParcel
-        eepSessionState.isConnected = isSessionConnected
-        eepSessionState.regionName = activeRegionName
-        eepSessionState.parcelLocalId = parcel?.localId
-        eepSessionState.parcelName = parcel?.displayName
-        eepSessionState.rlvaEnabled = commerceInventoryStore.rlvaRestrictions.enabled
-        eepSessionState.rlvaCanSetEnvironment = commerceInventoryStore.rlvaRestrictions.canSetEnvironment()
-        eepSessionState.supportsInventoryAssetUpload = renderingSettingsStore.baseCapabilities.eepAssetUpload
-        let hasExtEnvCap = isSessionConnected && (
-            ExtEnvironmentLlsdCodec.validatedCapabilityURL(
-                from: lifecycleStore.sessionCapabilities,
-                policy: lifecycleStore.endpointSecurityPolicy
-            ) != nil || renderingSettingsStore.baseCapabilities.eepGridApply
-        )
-        eepSessionState.updateGridApplySupport(
-            hasExtEnvironmentCapability: hasExtEnvCap,
-            parcel: parcel?.adminParcel,
+        EepGridApplyCoordinator.syncSessionState(
+            &eepSessionState,
+            isConnected: isSessionConnected,
+            regionName: activeRegionName,
+            parcel: teleportStore.currentParcel,
+            rlvaEnabled: commerceInventoryStore.rlvaRestrictions.enabled,
+            rlvaCanSetEnvironment: commerceInventoryStore.rlvaRestrictions.canSetEnvironment(),
+            supportsInventoryAssetUpload: renderingSettingsStore.baseCapabilities.eepAssetUpload,
+            supportsBaseEepGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
+            sessionCapabilities: lifecycleStore.sessionCapabilities,
+            endpointSecurityPolicy: lifecycleStore.endpointSecurityPolicy,
             selfId: lifecycleStore.selfId,
             groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
             estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
@@ -2680,90 +2741,24 @@ struct DockedPhotoToolsPanelHost: View {
     }
 
     private func applyDockedEepToGrid(scope: EepGridApplyScope, draft: EepDraftState) {
-        guard !eepSessionState.isWorking else { return }
-        eepSessionState.beginGridApply(scope)
-
-        let parcel = teleportStore.currentParcel
-        let parcelLocalId = eepSessionState.parcelLocalId ?? parcel?.localId
-        let hasDirectExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
-            from: lifecycleStore.sessionCapabilities,
-            policy: lifecycleStore.endpointSecurityPolicy
-        ) != nil
-        if !hasDirectExtEnvCap && renderingSettingsStore.baseCapabilities.eepGridApply {
-            Task { @MainActor in
-                let result = await renderingSettingsStore.applyEepToGrid(
-                    scope: scope,
-                    parcelLocalId: parcelLocalId,
-                    draft: draft
-                )
-                switch result {
-                case .success(let updated):
-                    renderingSettingsStore.clearEepLocalPreview()
-                    eepSessionState.completeGridApply(
-                        scope: scope,
-                        updatedRegionEnvironment: updated
-                    )
-                case .failure(let error):
-                    eepSessionState.failGridApply(
-                        scope: scope,
-                        message: error.localizedDescription
-                    )
-                }
-            }
-            return
-        }
-
-        let authority = ParcelAdminAuthorityContext(
-            parcel: parcel?.adminParcel,
-            selfId: lifecycleStore.selfId,
-            groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
-            estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
-            isGodlike: teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike
-        )
-        let isEstateManager = teleportStore.isCurrentRegionEstateManager
-        let hasSession = isSessionConnected
-        let parcelName = eepSessionState.parcelName ?? parcel?.displayName
-        let regionName = eepSessionState.regionName ?? activeRegionName
-        let gateway = LiveExtEnvironmentGateway(
-            capabilitiesProvider: { lifecycleStore.sessionCapabilities },
-            endpointPolicyProvider: { lifecycleStore.endpointSecurityPolicy },
-            onCapabilityGone: { goneUrl in
-                lifecycleStore.forgetGoneCapability(
-                    ExtEnvironmentLlsdCodec.capabilityKey,
-                    matching: goneUrl
-                )
-            }
-        )
-
         Task { @MainActor in
-            let outcome = await gateway.applyEnvironment(
-                draft: draft,
+            await EepGridApplyCoordinator.applyToGrid(
                 scope: scope,
-                parcelLocalId: parcelLocalId,
-                parcelName: parcelName,
-                regionName: regionName,
-                authority: authority,
-                isEstateManager: isEstateManager,
-                hasSession: hasSession
+                draft: draft,
+                readSession: { eepSessionState },
+                updateSession: { mutate in mutate(&eepSessionState) },
+                hasSession: isSessionConnected,
+                fallbackRegionName: activeRegionName,
+                parcel: teleportStore.currentParcel,
+                lifecycleStore: lifecycleStore,
+                renderingSettingsStore: renderingSettingsStore,
+                selfId: lifecycleStore.selfId,
+                groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
+                estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
+                isEstateManager: teleportStore.isCurrentRegionEstateManager,
+                isGodlike: teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike,
+                onCapabilityGoneResync: { syncDockedEepSessionState() }
             )
-            switch outcome {
-            case .applied(let updated):
-                renderingSettingsStore.clearEepLocalPreview()
-                eepSessionState.completeGridApply(
-                    scope: scope,
-                    updatedRegionEnvironment: updated
-                )
-            case .capabilityGone(let error):
-                syncDockedEepSessionState()
-                eepSessionState.failGridApply(
-                    scope: scope,
-                    message: "ExtEnvironment capability is unavailable on this region (HTTP \(error.status)). Local preview and saved presets remain active."
-                )
-            case .notAuthorized:
-                eepSessionState.failGridApply(scope: scope, message: nil)
-            case .unavailable(let message), .failed(let message):
-                eepSessionState.failGridApply(scope: scope, message: message)
-            }
         }
     }
 
@@ -3054,9 +3049,12 @@ struct DockedPhotoToolsPanelHost: View {
             SnapshotPreviewSheetView(
                 capturedImage: $capturedSnapshotImage,
                 hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
                 isConnected: isSessionConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                onRetake: { _ in
+                profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
+                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                onRetake: { _, _ in
                     let frame = captureActiveWindowImage()
                     if UiSoundEventCuePolicy
                         .effectForSnapshotCapture(

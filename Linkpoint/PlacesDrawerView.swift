@@ -83,6 +83,7 @@ struct PlacesDrawerView: View {
 
     // History state
     @State private var historyQuery = ""
+    @State private var showingClearHistoryConfirmation = false
 
     // Destinations state
     @State private var selectedDestinationCategory = "All"
@@ -256,6 +257,19 @@ struct PlacesDrawerView: View {
                     values: ["name": landmark.name]
                 )
             )
+        }
+        .alert(
+            L10n.Shell.Places.clearHistoryTitle.key,
+            isPresented: $showingClearHistoryConfirmation
+        ) {
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+            Button(L10n.Shell.Places.clearHistoryConfirm.key, role: .destructive) {
+                navigation.clearTeleportHistory()
+                historyQuery = ""
+            }
+            .accessibilityIdentifier("places_clear_history_confirm")
+        } message: {
+            Text(L10n.Shell.Places.clearHistoryMessage.key)
         }
         .sheet(item: $movingLandmark) { landmark in
             moveLandmarkFolderSheet(for: landmark)
@@ -721,6 +735,19 @@ struct PlacesDrawerView: View {
                 .disabled(!navigation.canGoForward)
                 .accessibilityLabel(L10n.Shell.Places.teleportForwardA11y.key)
                 .accessibilityIdentifier("places_history_forward_button")
+
+                Button(role: .destructive) {
+                    focusedField = nil
+                    showingClearHistoryConfirmation = true
+                } label: {
+                    Image(systemName: "trash")
+                        .linkpointFont(.subheadline, weight: .semibold)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(allHistoryEntries.isEmpty)
+                .accessibilityLabel(L10n.Teleport.clearHistory.key)
+                .accessibilityIdentifier(TeleportHistoryDropdownPolicy.clearAllTag)
             }
 
             HStack(spacing: 6) {

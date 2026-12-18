@@ -3332,4 +3332,20 @@ final class DiagnosticsAndShellTests: XCTestCase {
         reporter.loadPreviousRunContextIfNeeded()
         XCTAssertEqual(reporter.previousRunContext?.currentScreen, "WORLD")
     }
+
+    func testGitHubBugReportBuilderCurrentDeviceDescriptionMatchesPlatform() {
+        let description = GitHubBugReportBuilder.currentDeviceDescription()
+        XCTAssertFalse(description.isEmpty)
+        #if canImport(UIKit)
+            XCTAssertFalse(description.hasPrefix("Headless"))
+            XCTAssertTrue(description.contains("(") && description.contains(")"))
+        #elseif os(macOS)
+            XCTAssertTrue(description.hasPrefix("Mac (macOS "))
+            XCTAssertTrue(description.contains(ProcessInfo.processInfo.operatingSystemVersionString))
+            XCTAssertFalse(description.contains("Headless"))
+        #else
+            XCTAssertTrue(description.hasPrefix("Headless ("))
+            XCTAssertTrue(description.contains(ProcessInfo.processInfo.operatingSystemVersionString))
+        #endif
+    }
 }

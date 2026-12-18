@@ -447,7 +447,13 @@ final class SessionLifecycleStore {
         NotificationCenterPolicy.unreadCount(notifications)
     }
 
+    /// Active region-restart countdown and evacuation state, driven strictly
+    /// through `RegionRestartStateMachine`.
+    private(set) var regionRestartState: RegionRestartState?
+
     @ObservationIgnored private var activeNotificationAgentId: String?
+    @ObservationIgnored private var lastRestartHandshakeRegionName: String?
+    @ObservationIgnored private var lastRestartHandshakeRegionId: String?
     /// Live presentation coordinator for floating alert toasts, blocking modal alerts,
     /// and queued `LoadURL` caution popups.
     @ObservationIgnored lazy var notificationPresentation: NotificationPresentationCoordinator = NotificationPresentationCoordinator(
@@ -579,6 +585,8 @@ final class SessionLifecycleStore {
     @ObservationIgnored var onPlayAlertFeedback: (() -> Void)?
     @ObservationIgnored var onSyncNotificationRead: ((String) -> Void)?
     @ObservationIgnored var onSyncWebLinkOpened: ((String) -> Void)?
+    @ObservationIgnored var onRegionRestartActivated: ((RegionRestartState) -> Void)?
+    @ObservationIgnored var onRegionRestartCleared: ((String, RegionRestartClearReason) -> Void)?
     #if canImport(linkpoint_base)
         @ObservationIgnored var onLoginRequested: ((linkpoint_base.Grid, String, String, String, String, Bool, Bool, Bool) -> Void)?
     #endif
@@ -1951,6 +1959,155 @@ final class SessionLifecycleStore {
     /// Resets all active toasts, auto-dismiss timers, and queued modals.
     func resetNotificationPresentation() {
         notificationPresentation.reset()
+        _ = handleRegionRestartDisconnect()
+    }
+
+    // MARK: - Region-Restart Countdown & Evacuation State Machine
+
+    /// Classifies an incoming simulator alert through `RegionRestartCountdownPolicy`,
+    /// drives `RegionRestartStateMachine.apply`, updates `regionRestartState`, and
+    /// routes the resulting `NotificationRecord` through `receiveLiveNotification`.
+    @discardableResult
+    func handleSimulatorAlert(
+        _ record: NotificationRecord,
+        extraParams: [String: String] = [:],
+        currentRegionName: String? = nil,
+        nowMs: Int64? = nil
+    ) -> (record: NotificationRecord, transition: RegionRestartTransition) {
+        let effectiveNowMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let input = RegionRestartAlertInput(
+            title: record.title,
+            body: record.body,
+            params: extraParams,
+            currentRegionName: currentRegionName ?? activeShellSession?.regionName,
+            senderIsObject: record.senderIsObject
+        )
+        let classification: RegionRestartClassification = RegionRestartCountdownPolicy.classify(input)
+        let previousState = regionRestartState
+        let transition = RegionRestartStateMachine.apply(
+            current: previousState,
+            classification: classification,
+            notificationId: record.id,
+            rawMessage: record.body,
+            nowMs: effectiveNowMs,
+            modal: record.modal
+        )
+
+        var effectiveRecord = record
+        switch transition {
+        case .none:
+            receiveLiveNotification(effectiveRecord)
+        case .updated(let state):
+            regionRestartState = state
+            effectiveRecord.id = state.notificationId
+            effectiveRecord.modal = state.modal
+            receiveLiveNotification(effectiveRecord)
+            if previousState == nil {
+                onRegionRestartActivated?(state)
+            }
+        case .superseded(let previousId, let state):
+            regionRestartState = state
+            notificationPresentation.removeModalAlert(id: previousId)
+            effectiveRecord.id = state.notificationId
+            effectiveRecord.modal = state.modal
+            receiveLiveNotification(effectiveRecord)
+            onRegionRestartActivated?(state)
+        case .cleared(let clearedId, let reason):
+            regionRestartState = nil
+            notificationPresentation.removeModalAlert(id: clearedId)
+            receiveLiveNotification(effectiveRecord)
+            onRegionRestartCleared?(clearedId, reason)
+        }
+        return (effectiveRecord, transition)
+    }
+
+    /// Evaluates a region handshake or region-ID change against
+    /// `RegionRestartStateMachine.handshake` so same-region handshakes preserve
+    /// active warnings while genuine moves or changed region IDs clear them.
+    @discardableResult
+    func handleRegionHandshake(
+        regionName: String?,
+        regionId: String? = nil
+    ) -> RegionRestartTransition {
+        let transition = RegionRestartStateMachine.handshake(
+            current: regionRestartState,
+            regionName: regionName,
+            previousRegionName: lastRestartHandshakeRegionName,
+            newRegionId: regionId,
+            previousRegionId: lastRestartHandshakeRegionId
+        )
+        let trimmedName = regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedName.isEmpty {
+            lastRestartHandshakeRegionName = trimmedName
+        }
+        let trimmedId = regionId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedId.isEmpty {
+            lastRestartHandshakeRegionId = trimmedId
+        }
+        if case .cleared(let notificationId, let reason) = transition {
+            regionRestartState = nil
+            notificationPresentation.removeModalAlert(id: notificationId)
+            onRegionRestartCleared?(notificationId, reason)
+        }
+        return transition
+    }
+
+    /// Clears any active region-restart warning on session disconnect or logout
+    /// through `RegionRestartStateMachine.disconnect`.
+    @discardableResult
+    func handleRegionRestartDisconnect() -> RegionRestartTransition {
+        let transition = RegionRestartStateMachine.disconnect(current: regionRestartState)
+        lastRestartHandshakeRegionName = nil
+        lastRestartHandshakeRegionId = nil
+        if case .cleared(let notificationId, let reason) = transition {
+            regionRestartState = nil
+            notificationPresentation.removeModalAlert(id: notificationId)
+            onRegionRestartCleared?(notificationId, reason)
+        }
+        return transition
+    }
+
+    /// Executes a region-restart evacuation action on either the alert modal
+    /// sheet or a Notification Center card through `RegionRestartEvacuationPolicy.actionPlan`.
+    @discardableResult
+    func executeRegionRestartAction(
+        _ action: RegionRestartEvacuationPolicy.Action,
+        notificationId: String,
+        surface: RegionRestartEvacuationPolicy.Surface,
+        connected: Bool? = nil,
+        onTeleportLandmark: (String) -> Void,
+        onTeleportHome: () -> Void,
+        onDismissCard: (String) -> Void
+    ) -> RegionRestartEvacuationPolicy.ActionPlan {
+        let isConnected = connected ?? hasLiveSession
+        let plan = RegionRestartEvacuationPolicy.actionPlan(
+            action: action,
+            state: regionRestartState,
+            notificationId: notificationId,
+            connected: isConnected,
+            surface: surface
+        )
+        guard plan.enabled else { return plan }
+
+        switch action {
+        case .teleportLandmark(let itemId):
+            onTeleportLandmark(itemId)
+        case .teleportHome:
+            onTeleportHome()
+        case .stay, .dismiss:
+            break
+        }
+
+        if plan.markRead {
+            markNotificationRead(id: notificationId)
+        }
+        if plan.dismissCard {
+            onDismissCard(notificationId)
+        }
+        if surface == .sheet || plan.dismissCard {
+            notificationPresentation.removeModalAlert(id: notificationId)
+        }
+        return plan
     }
 
     private func persistNotifications() {

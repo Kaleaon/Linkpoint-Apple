@@ -85,6 +85,7 @@ enum CameraBookmarkPolicy {
     static let maxIdLength = 64
     static let minDistance: Float = 1.2
     static let maxDistance: Float = 64
+    static let unconstrainedMaxDistance: Float = CameraRigCouplingPolicy.unconstrainedMaxDistance
     static let minFovDegrees: Float = 10
     static let maxFovDegrees: Float = 150
     static let defaultFovDegrees: Float = 60
@@ -94,6 +95,10 @@ enum CameraBookmarkPolicy {
     static let maxCoord: Float = 4096
     static let v1Key = "camera_bookmarks_v1"
     static let legacyKey = "phototools_camera_bookmarks_json"
+
+    static func effectiveMaxDistance(disableCameraConstraints: Bool) -> Float {
+        disableCameraConstraints ? unconstrainedMaxDistance : maxDistance
+    }
 
     static func clampFovDegrees(_ degrees: Float) -> Float {
         degrees.isFinite
@@ -132,8 +137,13 @@ enum CameraBookmarkPolicy {
 
     /// Filter blank names first, then cap (defect 1 fix);
     /// every numeric field clamped/finite (defect 2 fix).
-    static func sanitize(_ bookmarks: [CameraBookmark])
-        -> [CameraBookmark] {
+    static func sanitize(
+        _ bookmarks: [CameraBookmark],
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) -> [CameraBookmark] {
+        let effectiveMaxDistance = maxDistance.isFinite
+            ? max(maxDistance, minDistance)
+            : Self.maxDistance
         var out: [CameraBookmark] = []
         var seenIds: Set<String> = []
         for b in bookmarks {
@@ -157,7 +167,7 @@ enum CameraBookmarkPolicy {
                 yaw: wrapAngle(b.yaw),
                 pitch: clamp(b.pitch, -maxPitch, maxPitch, fallback: 0),
                 distance: clamp(b.distance, minDistance,
-                                maxDistance, fallback: minDistance),
+                                effectiveMaxDistance, fallback: minDistance),
                 fovDegrees: clampFovDegrees(b.fovDegrees),
                 mode: b.mode,
                 focusTarget: b.focusTarget.map(sanitizeVec),
@@ -168,8 +178,11 @@ enum CameraBookmarkPolicy {
         return out
     }
 
-    static func encode(_ bookmarks: [CameraBookmark]) -> String {
-        let arr: [[String: Any]] = sanitize(bookmarks).map { b in
+    static func encode(
+        _ bookmarks: [CameraBookmark],
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) -> String {
+        let arr: [[String: Any]] = sanitize(bookmarks, maxDistance: maxDistance).map { b in
             var obj: [String: Any] = [
                 "id": b.id, "name": b.name,
                 "yaw": Double(b.yaw), "pitch": Double(b.pitch),
@@ -190,7 +203,10 @@ enum CameraBookmarkPolicy {
         return s
     }
 
-    static func decode(_ raw: String?) -> [CameraBookmark] {
+    static func decode(
+        _ raw: String?,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) -> [CameraBookmark] {
         guard let raw, !raw.trimmingCharacters(
                   in: .whitespacesAndNewlines
               ).isEmpty,
@@ -230,7 +246,7 @@ enum CameraBookmarkPolicy {
                 rollDegrees: finiteFloat(obj["rollDegrees"]) ?? 0
             ))
         }
-        return sanitize(parsed)
+        return sanitize(parsed, maxDistance: maxDistance)
     }
 
     private static func isBooleanNSNumber(_ n: NSNumber) -> Bool {
@@ -360,7 +376,8 @@ enum CameraBookmarkPolicy {
     /// drops the oldest (never the just-saved preset).
     static func addOrReplace(
         _ existing: [CameraBookmark],
-        _ bookmark: CameraBookmark
+        _ bookmark: CameraBookmark,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
     ) -> [CameraBookmark] {
         let cleanName = sanitizeName(bookmark.name)
         if cleanName.isEmpty {
@@ -373,35 +390,40 @@ enum CameraBookmarkPolicy {
         ).isEmpty {
             incoming.id = UUID().uuidString
         }
-        guard let normalized = sanitize([incoming]).first
+        guard let normalized = sanitize([incoming], maxDistance: maxDistance).first
         else { return Array(existing.suffix(maxSavedBookmarks)) }
         var list = existing.filter {
             sanitizeName($0.name) != cleanName
         }
         list.append(normalized)
-        return sanitize(Array(list.suffix(maxSavedBookmarks)))
+        return sanitize(Array(list.suffix(maxSavedBookmarks)), maxDistance: maxDistance)
     }
 
     // MARK: Store (UserDefaults, app sandbox)
 
     /// v1 first; legacy fallback only when v1 absent/blank
     /// (Android loadCameraBookmarks).
-    static func load(from defaults: UserDefaults = .standard)
-        -> [CameraBookmark] {
+    static func load(
+        from defaults: UserDefaults = .standard,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) -> [CameraBookmark] {
         let rawV1 = defaults.string(forKey: v1Key)
         if let rawV1, !rawV1.trimmingCharacters(
             in: .whitespacesAndNewlines
         ).isEmpty {
-            return decode(rawV1)
+            return decode(rawV1, maxDistance: maxDistance)
         }
-        return decode(defaults.string(forKey: legacyKey))
+        return decode(defaults.string(forKey: legacyKey), maxDistance: maxDistance)
     }
 
     /// Writes v1 and clears the legacy key so stale legacy
     /// data cannot resurrect (defect 3 fix).
-    static func save(_ bookmarks: [CameraBookmark],
-                     to defaults: UserDefaults = .standard) {
-        defaults.set(encode(bookmarks), forKey: v1Key)
+    static func save(
+        _ bookmarks: [CameraBookmark],
+        to defaults: UserDefaults = .standard,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) {
+        defaults.set(encode(bookmarks, maxDistance: maxDistance), forKey: v1Key)
         defaults.removeObject(forKey: legacyKey)
     }
 
@@ -409,11 +431,16 @@ enum CameraBookmarkPolicy {
     /// stored list so the caller can refresh its UI from
     /// exactly what persisted.
     @discardableResult
-    static func add(_ bookmark: CameraBookmark,
-                    to defaults: UserDefaults = .standard)
-        -> [CameraBookmark] {
-        let stored = sanitize(load(from: defaults) + [bookmark])
-        save(stored, to: defaults)
+    static func add(
+        _ bookmark: CameraBookmark,
+        to defaults: UserDefaults = .standard,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) -> [CameraBookmark] {
+        let stored = sanitize(
+            load(from: defaults, maxDistance: maxDistance) + [bookmark],
+            maxDistance: maxDistance
+        )
+        save(stored, to: defaults, maxDistance: maxDistance)
         return stored
     }
 
@@ -422,19 +449,29 @@ enum CameraBookmarkPolicy {
     @discardableResult
     static func addOrReplace(
         _ bookmark: CameraBookmark,
-        to defaults: UserDefaults = .standard
+        to defaults: UserDefaults = .standard,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
     ) -> [CameraBookmark] {
-        let stored = addOrReplace(load(from: defaults), bookmark)
-        save(stored, to: defaults)
+        let stored = addOrReplace(
+            load(from: defaults, maxDistance: maxDistance),
+            bookmark,
+            maxDistance: maxDistance
+        )
+        save(stored, to: defaults, maxDistance: maxDistance)
         return stored
     }
 
     @discardableResult
-    static func remove(id: String,
-                       from defaults: UserDefaults = .standard)
-        -> [CameraBookmark] {
-        let stored = load(from: defaults).filter { $0.id != id }
-        save(stored, to: defaults)
+    static func remove(
+        id: String,
+        from defaults: UserDefaults = .standard,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) -> [CameraBookmark] {
+        let stored = load(
+            from: defaults,
+            maxDistance: maxDistance
+        ).filter { $0.id != id }
+        save(stored, to: defaults, maxDistance: maxDistance)
         return stored
     }
 }

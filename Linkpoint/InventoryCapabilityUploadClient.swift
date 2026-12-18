@@ -82,7 +82,8 @@ enum AssetUploadPayloadPreparer {
         name: String,
         description: String,
         bytes: Data,
-        inspection: AssetInspection? = nil
+        inspection: AssetInspection? = nil,
+        animationOptions: BvhAnimationOptions = BvhAnimationOptions()
     ) throws -> PreparedAssetUploadPayload {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let sanitizedName = String((trimmedName.isEmpty ? "Uploaded Asset" : trimmedName).prefix(maxNameLength))
@@ -131,6 +132,26 @@ enum AssetUploadPayloadPreparer {
         case .animation:
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.invalidPayload("Animation payload is empty.")
+            }
+            if BvhToAnimEncoder.isBvhData(bytes, fileName: sanitizedName) {
+                let encodedAnim: Data
+                do {
+                    encodedAnim = try AssetUploadLogic.prepareAnimationPayload(
+                        bytes: bytes,
+                        fileName: sanitizedName,
+                        options: animationOptions
+                    )
+                } catch {
+                    throw AssetUploadBridgeError.invalidPayload(error.localizedDescription)
+                }
+                return PreparedAssetUploadPayload(
+                    assetType: "animation",
+                    inventoryType: "animation",
+                    expectedUploadCost: kind.expectedUploadCostLinden,
+                    payload: encodedAnim,
+                    sanitizedName: sanitizedName,
+                    sanitizedDescription: sanitizedDescription
+                )
             }
             let animInfo: AssetInspection.Animation
             if case .animation(let existing) = inspection {

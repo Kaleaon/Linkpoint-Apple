@@ -245,7 +245,7 @@ extension StringProtocol {
 
 // MARK: - D contract: TeleportHistoryEntry / Filter (Models.kt +156/-4)
 
-public struct TeleportHistoryEntry: Equatable {
+public struct TeleportHistoryEntry: Equatable, Codable {
     public var regionName: String
     public var regionHandle: Int64
     public var x: Float

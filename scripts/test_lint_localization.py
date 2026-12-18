@@ -19,6 +19,7 @@ def _seed_minimal_repo(
     *,
     view_source: str,
     extra_keys: dict[str, str] | None = None,
+    ceilings_content: str = "# Per-file ceilings\n",
 ) -> None:
     linkpoint = root / "Linkpoint"
     scripts_dir = root / "scripts"
@@ -99,6 +100,10 @@ def _seed_minimal_repo(
     )
     (scripts_dir / "localization-view-allowlist.json").write_text(
         json.dumps({"allowlistedViews": []}, indent=2),
+        encoding="utf-8",
+    )
+    (scripts_dir / "localization-literal-ceilings.txt").write_text(
+        ceilings_content,
         encoding="utf-8",
     )
     (linkpoint / "SampleView.swift").write_text(view_source, encoding="utf-8")
@@ -183,6 +188,191 @@ class LintLocalizationMultilineTests(unittest.TestCase):
             _seed_minimal_repo(root, view_source=view_source)
             errors = ll.lint(root)
             self.assertEqual(errors, [])
+
+
+class LintLocalizationCeilingRatchetTests(unittest.TestCase):
+    def test_unlisted_view_with_hardcoded_literal_fails(self) -> None:
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                Text("Unlocalized Hello")
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(root, view_source=view_source)
+            errors = ll.lint(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn('hardcoded English UI literal "Unlocalized Hello"', errors[0])
+
+    def test_ratcheted_view_at_exact_ceiling_passes(self) -> None:
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                VStack {
+                    Text("Legacy Title")
+                    Button("Legacy Action") {}
+                }
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(
+                root,
+                view_source=view_source,
+                ceilings_content="Linkpoint/SampleView.swift 2\n",
+            )
+            errors = ll.lint(root)
+            self.assertEqual(errors, [])
+
+    def test_ratcheted_view_above_ceiling_fails(self) -> None:
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                VStack {
+                    Text("Legacy Title")
+                    Button("Legacy Action") {}
+                }
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(
+                root,
+                view_source=view_source,
+                ceilings_content="Linkpoint/SampleView.swift 1\n",
+            )
+            errors = ll.lint(root)
+            self.assertTrue(
+                any("increased from ceiling 1 to 2" in err for err in errors),
+                msg=f"Expected ceiling increase error, got: {errors}",
+            )
+
+    def test_ratcheted_view_with_slack_fails_until_lowered(self) -> None:
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                Text("Legacy Title")
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(
+                root,
+                view_source=view_source,
+                ceilings_content="Linkpoint/SampleView.swift 2\n",
+            )
+            errors = ll.lint(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("below ceiling 2", errors[0])
+            self.assertIn("Lower the ceiling to 1", errors[0])
+
+    def test_stale_ceiling_when_zero_literals_remain_fails(self) -> None:
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                Text(L10n.Shell.Common.`default`.key)
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(
+                root,
+                view_source=view_source,
+                ceilings_content="Linkpoint/SampleView.swift 1\n",
+            )
+            errors = ll.lint(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("stale ceiling entry 'Linkpoint/SampleView.swift'", errors[0])
+
+    def test_upward_rebaseline_against_previous_ceilings_fails(self) -> None:
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                VStack {
+                    Text("Legacy Title")
+                    Button("Legacy Action") {}
+                }
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(
+                root,
+                view_source=view_source,
+                ceilings_content="Linkpoint/SampleView.swift 2\n",
+            )
+            # Raised ceiling from 1 -> 2 must fail.
+            errors_raised = ll.lint(root, previous_ceilings={"Linkpoint/SampleView.swift": 1})
+            self.assertEqual(len(errors_raised), 1)
+            self.assertIn("rose from 1 to 2 (upward re-baseline)", errors_raised[0])
+
+            # Newly added ceiling entry must fail.
+            errors_new = ll.lint(root, previous_ceilings={})
+            self.assertEqual(len(errors_new), 1)
+            self.assertIn("new ceiling entry 'Linkpoint/SampleView.swift' is an upward re-baseline", errors_new[0])
+
+            # Downward tightening (3 -> 2) must pass.
+            errors_down = ll.lint(root, previous_ceilings={"Linkpoint/SampleView.swift": 3})
+            self.assertEqual(errors_down, [])
+
+    def test_missing_ceilings_file_fails_closed(self) -> None:
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                Text(L10n.Shell.Common.`default`.key)
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(root, view_source=view_source)
+            (root / "scripts" / "localization-literal-ceilings.txt").unlink()
+            errors = ll.lint(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("is missing", errors[0])
+
+    def test_cli_missing_previous_ceilings_fails_closed(self) -> None:
+        import contextlib
+        import io
+
+        view_source = """
+        import SwiftUI
+
+        struct SampleView: View {
+            var body: some View {
+                Text(L10n.Shell.Common.`default`.key)
+            }
+        }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_minimal_repo(root, view_source=view_source)
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf):
+                rc = ll.main(["--repo-root", str(root), "--previous-ceilings", str(root / "does-not-exist.txt")])
+            self.assertEqual(rc, 1)
+            self.assertIn("is missing", buf.getvalue())
 
 
 if __name__ == "__main__":
