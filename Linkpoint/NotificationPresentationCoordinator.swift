@@ -591,16 +591,24 @@ public final class NotificationPresentationCoordinator {
         let now = clockMs()
         pruneExpiredCoalesceKeys(now: now)
 
-        if let lastShown = lastToastAtByKey[key], now - lastShown < Self.coalesceWindowMs {
-            if let visibleMatch = activeToasts.last(where: { toastKeyById[$0.id] == key }),
-               visibleMatch.id != toast.id {
-                var duplicates = coalescedToastIds[visibleMatch.id] ?? []
-                if !duplicates.contains(toast.id) {
-                    duplicates.append(toast.id)
-                    coalescedToastIds[visibleMatch.id] = duplicates
-                }
+        // Mirror cycle 758: coalesce only onto a still-visible match;
+        // a dismissed/evicted/expired match must not swallow the alert.
+        switch ToastCoalescePolicy.decision(
+            lastShownMs: lastToastAtByKey[key],
+            nowMs: now,
+            windowMs: Self.coalesceWindowMs,
+            visibleMatchId: activeToasts.last(where: { toastKeyById[$0.id] == key })?.id,
+            toastId: toast.id
+        ) {
+        case .coalesce(let visibleMatchId):
+            var duplicates = coalescedToastIds[visibleMatchId] ?? []
+            if !duplicates.contains(toast.id) {
+                duplicates.append(toast.id)
+                coalescedToastIds[visibleMatchId] = duplicates
             }
             return
+        case .present:
+            break
         }
 
         lastToastAtByKey[key] = now
@@ -663,10 +671,8 @@ public final class NotificationPresentationCoordinator {
     }
 
     private func coalesceKey(for toast: FloatingToastItem) -> String {
-        let title = toast.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let subtitle = toast.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let body = toast.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(title)\u{0000}\(subtitle)\u{0000}\(body)"
+        // Kind + source are part of the identity (mirror cycle 758).
+        ToastCoalescePolicy.key(for: toast)
     }
 
     private func triggerAlertFeedback() {
