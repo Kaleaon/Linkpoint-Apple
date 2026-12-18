@@ -410,7 +410,7 @@ enum InventoryStreaming {
     /// - `AgentData` (Single): `AgentID`, `SessionID`
     /// - `NotecardData` (Single): `NotecardItemID`, `ObjectID`
     /// - `InventoryData` (Variable, u8 count): `ItemID`, `FolderID`
-    static func copyInventoryFromNotecardBody(
+    private static func copyInventoryFromNotecardBody(
         agentId: UUID,
         sessionId: UUID,
         notecardItemId: UUID,

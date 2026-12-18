@@ -459,8 +459,11 @@ struct NotecardEditorView: View {
 
     private var embeddedItemsNotice: String? {
         if isUnreadableEmbeddedSection {
+            let fallbackNames = NotecardEmbeddedItemsPolicy.embeddedItemNames(
+                from: mode.editContext?.embeddedItemsBlock
+            )
             return NotecardEmbeddedItemsPolicy.notice(
-                embeddedItemCount: mode.editContext?.embeddedItemCount ?? 0,
+                embeddedItemCount: max(mode.editContext?.embeddedItemCount ?? 0, fallbackNames.count),
                 hasEmbeddedBlock: mode.editContext?.embeddedItemsBlock != nil
                     || (mode.editContext?.embeddedSectionPresent ?? false)
             )
@@ -966,6 +969,11 @@ struct NotecardEditorView: View {
             if let attachmentPickerSheet {
                 attachmentPickerSheet(
                     { selectedItem in
+                        guard NotecardEmbeddedItemsPolicy.embeddableAssetTypes.contains(selectedItem.assetType),
+                              NotecardEmbeddedItemsPolicy.isEligibleForNotecardAttachment(selectedItem) else {
+                            showAttachmentPicker = false
+                            return
+                        }
                         let nextIndex = (embeddedItems.map(\.extCharIndex).max() ?? -1) + 1
                         embeddedItems.append(
                             NotecardEmbeddedItemsPolicy.EmbeddedItem(
