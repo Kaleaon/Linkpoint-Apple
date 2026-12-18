@@ -16,9 +16,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 // MARK: - LLSD XML Codec
 
@@ -184,15 +181,13 @@ enum ExtEnvironmentLlsdCodec {
     /// Returns a server error message if the simulator explicitly responded
     /// with `success == false` (or `0`); returns `nil` when accepted or empty.
     static func parseServerRejectionMessage(from data: Data) -> String? {
-        guard !data.isEmpty else { return nil }
-        let delegate = ExtEnvironmentResponseParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        if let rawSuccess = delegate.topLevel["success"]?.lowercased(),
+        guard !data.isEmpty,
+              let topLevel = LlsdXmlCodec.parseTopLevelMap(data, options: .default) else {
+            return nil
+        }
+        if let rawSuccess = topLevel["success"]?.lowercased(),
            rawSuccess == "false" || rawSuccess == "0" {
-            let message = delegate.topLevel["message"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = topLevel["message"]?.trimmingCharacters(in: .whitespacesAndNewlines)
             if let message, !message.isEmpty {
                 return message
             }
@@ -202,92 +197,12 @@ enum ExtEnvironmentLlsdCodec {
     }
 
     static func xmlEscape(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
+        LlsdXmlCodec.xmlEscape(text)
     }
 
     private static func formatReal(_ value: Double) -> String {
         guard value.isFinite else { return "0.0" }
         return String(format: "%.6g", locale: Locale(identifier: "en_US_POSIX"), value)
-    }
-}
-
-private final class ExtEnvironmentResponseParserDelegate: NSObject, XMLParserDelegate {
-    private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date",
-    ]
-
-    var foundRootMap = false
-    var topLevel: [String: String] = [:]
-
-    private var mapDepth = 0
-    private var currentKey: String?
-    private var capturingKey = false
-    private var capturingValue = false
-    private var buffer = ""
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            }
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key" {
-            capturingKey = true
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), currentKey != nil {
-            capturingValue = true
-            buffer = ""
-        } else if tag == "undef", let key = currentKey {
-            topLevel[key] = ""
-            currentKey = nil
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingValue {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth = max(0, mapDepth - 1)
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key", capturingKey {
-            currentKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            capturingKey = false
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), capturingValue {
-            if let key = currentKey {
-                topLevel[key] = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            capturingValue = false
-            currentKey = nil
-            buffer = ""
-        }
     }
 }
 

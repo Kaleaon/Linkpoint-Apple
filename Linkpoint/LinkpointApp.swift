@@ -104,6 +104,7 @@ struct LinkpointApp: App {
     /// follow all share one instance.
     @State private var clientAoStore = ClientAoStore()
     @State private var clientAoAdapter = ClientAoSessionAdapter()
+    @State private var contactSetsStore = ContactSetsStore()
     @State private var automationCoordinator = AutomationCoordinator()
     @State private var sharedMediaStore = SharedMediaStore()
     private var crtEffects = CrtEffectsPreference.shared
@@ -144,6 +145,7 @@ struct LinkpointApp: App {
                 .environment(bridge.launchModals)
                 .environment(clientAoStore)
                 .environment(clientAoAdapter)
+                .environment(contactSetsStore)
                 .environment(automationCoordinator)
                 .environment(sharedMediaStore)
                 // U-63 live switch (D-LANG-4): the root injects
@@ -350,6 +352,10 @@ struct LinkpointApp: App {
                                 gridKey: bridge.lifecycleStore.lastGridKey,
                                 accountName: bridge.lifecycleStore.signedInDisplayName
                             )
+                            contactSetsStore.setAccount(
+                                gridKey: bridge.lifecycleStore.lastGridKey,
+                                accountName: bridge.lifecycleStore.signedInDisplayName
+                            )
                             let notifAgent = bridge.lifecycleStore.selfId?.uuidString
                                 ?? bridge.lifecycleStore.signedInDisplayName
                                 ?? "default"
@@ -359,6 +365,7 @@ struct LinkpointApp: App {
                         } else {
                             clientAoAdapter.detach()
                             clientAoStore.setAccount(nil)
+                            contactSetsStore.setAccount(gridKey: nil, accountName: nil)
                             automationCoordinator.setAccount(gridKey: nil, accountName: nil)
                             automationCoordinator.updateLocation(
                                 regionName: nil,
@@ -2381,6 +2388,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ContactSetsStore.self) private var contactSetsStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.linkpointTheme) private var theme
     @State private var modalCoordinator = SessionModalCoordinator()
@@ -2639,6 +2647,7 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(viewerUriRouter)
                     .environment(clientAoStore)
                     .environment(clientAoAdapter)
+                    .environment(contactSetsStore)
             }
             .paidGroupInviteConfirmationSheet(inDrawer: false)
             .alert(
