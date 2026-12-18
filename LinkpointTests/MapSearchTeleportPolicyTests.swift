@@ -146,4 +146,201 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
             XCTAssertEqual(name, "Ahern")
         } else { XCTFail("expected sim-name fallback") }
     }
+
+    func testMapOverlayItemCoordinateConversionAndMetadata() {
+        let people = MapOverlayItem(
+            category: .people,
+            globalX: 1000 * 256 + 128,
+            globalY: 1001 * 256 + 64,
+            extra: 7,
+            extra2: 0,
+            name: ""
+        )
+        XCTAssertEqual(people.gridX, 1000)
+        XCTAssertEqual(people.gridY, 1001)
+        XCTAssertEqual(people.localX, 128, accuracy: 0.01)
+        XCTAssertEqual(people.localY, 64, accuracy: 0.01)
+        XCTAssertEqual(people.worldX, 1000.5, accuracy: 0.001)
+        XCTAssertEqual(people.worldY, 1001.25, accuracy: 0.001)
+        XCTAssertEqual(people.regionHandle, MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1001))
+        XCTAssertEqual(people.agentCount, 7)
+        XCTAssertEqual(people.displayTitle, "People")
+
+        // Clamping edge coordinates (0 -> 1, 255 -> 254)
+        let edge = MapOverlayItem(
+            category: .landForSale,
+            globalX: 1000 * 256,
+            globalY: 1000 * 256 + 255,
+            extra: 1024,
+            extra2: 4500,
+            name: "Waterfront Parcel"
+        )
+        XCTAssertEqual(edge.localX, 1, accuracy: 0.01)
+        XCTAssertEqual(edge.localY, 254, accuracy: 0.01)
+        XCTAssertEqual(edge.parcelAreaSqm, 1024)
+        XCTAssertEqual(edge.parcelPriceLinden, 4500)
+        XCTAssertEqual(edge.displayTitle, "Waterfront Parcel")
+
+        let adultEvent = MapOverlayItem(
+            category: .adultEvents,
+            globalX: 1002 * 256 + 50,
+            globalY: 1003 * 256 + 75,
+            extra: 1_700_000_000,
+            extra2: 98765,
+            name: "Late Night Jazz"
+        )
+        XCTAssertTrue(adultEvent.isEvent)
+        XCTAssertEqual(adultEvent.eventStartEpoch, 1_700_000_000)
+        XCTAssertEqual(adultEvent.eventId, 98765)
+        XCTAssertEqual(adultEvent.maturityLabel, "Adult")
+    }
+
+    func testMapOverlayCacheTTLExpirationAndThrottling() {
+        var now = Date(timeIntervalSince1970: 1_000_000)
+        let cache = MapItemOverlayCache(now: { now })
+        let handle = MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000)
+        let bounds = GridBounds(minX: 999, maxX: 1001, minY: 999, maxY: 1001)
+
+        let person = MapOverlayItem(
+            category: .people,
+            globalX: 1000 * 256 + 100,
+            globalY: 1000 * 256 + 100,
+            extra: 3
+        )
+        let event = MapOverlayItem(
+            category: .generalEvents,
+            globalX: 1000 * 256 + 140,
+            globalY: 1000 * 256 + 140,
+            extra: 1_700_000_000,
+            extra2: 42,
+            name: "Live Music"
+        )
+
+        cache.storeBatch(wireItemType: MapSearchTeleportPolicy.mapItemTypeAgentLocations, items: [person], accountMaturity: .adult)
+        cache.storeBatch(wireItemType: MapSearchTeleportPolicy.mapItemTypePgEvent, items: [event], accountMaturity: .adult)
+
+        XCTAssertTrue(cache.isFresh(regionHandle: handle, category: .people))
+        XCTAssertTrue(cache.isFresh(regionHandle: handle, category: .generalEvents))
+        XCTAssertEqual(cache.freshItems(in: bounds, categories: [.people, .generalEvents]).count, 2)
+
+        // Advance 61 seconds: People (60s TTL) expires, General Event (180s TTL) stays fresh.
+        now = now.addingTimeInterval(61)
+        XCTAssertFalse(cache.isFresh(regionHandle: handle, category: .people))
+        XCTAssertTrue(cache.isFresh(regionHandle: handle, category: .generalEvents))
+        let remaining = cache.freshItems(in: bounds, categories: [.people, .generalEvents])
+        XCTAssertEqual(remaining.map(\.name), ["Live Music"])
+
+        // Request throttling prevents immediate duplicate requests within 5 seconds.
+        XCTAssertTrue(cache.shouldRequest(regionHandle: handle, category: .people))
+        cache.markRequested(regionHandle: handle, wireItemType: MapSearchTeleportPolicy.mapItemTypeAgentLocations)
+        XCTAssertFalse(cache.shouldRequest(regionHandle: handle, category: .people))
+        now = now.addingTimeInterval(6)
+        XCTAssertTrue(cache.shouldRequest(regionHandle: handle, category: .people))
+
+        // Advance past 180 seconds total: Event also expires.
+        now = now.addingTimeInterval(120)
+        XCTAssertFalse(cache.isFresh(regionHandle: handle, category: .generalEvents))
+        XCTAssertTrue(cache.freshItems(in: bounds, categories: [.people, .generalEvents]).isEmpty)
+    }
+
+    func testMapOverlayMaturityFilteringAndLegendPersistence() {
+        XCTAssertEqual(MapAccountMaturity.parse("PG"), .general)
+        XCTAssertEqual(MapAccountMaturity.parse("G"), .general)
+        XCTAssertEqual(MapAccountMaturity.parse("M"), .moderate)
+        XCTAssertEqual(MapAccountMaturity.parse("A"), .adult)
+        XCTAssertEqual(MapAccountMaturity.parse(nil), .adult)
+        XCTAssertEqual(MapAccountMaturity.parse("unknown_token"), .general)
+
+        XCTAssertTrue(MapItemOverlayCategory.generalEvents.isAllowed(for: .general))
+        XCTAssertFalse(MapItemOverlayCategory.moderateEvents.isAllowed(for: .general))
+        XCTAssertFalse(MapItemOverlayCategory.adultEvents.isAllowed(for: .general))
+        XCTAssertTrue(MapItemOverlayCategory.moderateEvents.isAllowed(for: .moderate))
+        XCTAssertFalse(MapItemOverlayCategory.adultEvents.isAllowed(for: .moderate))
+        XCTAssertTrue(MapItemOverlayCategory.adultEvents.isAllowed(for: .adult))
+
+        // Restricted items are rejected by cache storeBatch.
+        let cache = MapItemOverlayCache()
+        let adultEvent = MapOverlayItem(
+            category: .adultEvents,
+            globalX: 1000 * 256 + 128,
+            globalY: 1000 * 256 + 128,
+            name: "Restricted Club"
+        )
+        XCTAssertFalse(cache.storeBatch(
+            wireItemType: MapSearchTeleportPolicy.mapItemTypeAdultEvent,
+            items: [adultEvent],
+            accountMaturity: .moderate
+        ))
+        XCTAssertEqual(cache.cachedRegionEntryCount, 0)
+
+        // Legend persistence round-trip across separate UserDefaults-backed instances.
+        let suiteName = "MapOverlayLegendPreferencesTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let prefs1 = MapOverlayLegendPreferences(defaults: defaults)
+        prefs1.setEnabled(true, for: .landForSale)
+        prefs1.setEnabled(true, for: .adultEvents)
+        prefs1.setEnabled(false, for: .infohubs)
+
+        let prefs2 = MapOverlayLegendPreferences(defaults: defaults)
+        XCTAssertTrue(prefs2.isEnabled(.landForSale))
+        XCTAssertTrue(prefs2.isEnabled(.adultEvents))
+        XCTAssertFalse(prefs2.isEnabled(.infohubs))
+        XCTAssertFalse(prefs2.effectiveCategories(for: .general).contains(.adultEvents))
+        XCTAssertTrue(prefs2.effectiveCategories(for: .adult).contains(.adultEvents))
+    }
+
+    func testMapOverlayTapHitTestingAndAccessibilitySummary() {
+        let viewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5, tileSize: 100)
+        let person = MapOverlayItem(
+            category: .people,
+            globalX: 1000 * 256 + 128,
+            globalY: 1000 * 256 + 128,
+            extra: 4
+        )
+        let infohub = MapOverlayItem(
+            category: .infohubs,
+            globalX: 1000 * 256 + 132,
+            globalY: 1000 * 256 + 128,
+            extra: 0,
+            name: "Ahern Welcome Hub"
+        )
+
+        // Center of 400x400 viewport is (200, 200) -> (1000.5, 1000.5).
+        // Interactive Infohub marker takes priority over People dot when both are within 22 pt radius.
+        let hit = MapSearchTeleportPolicy.hitTestOverlayItem(
+            tapX: 200,
+            tapY: 200,
+            width: 400,
+            height: 400,
+            viewport: viewport,
+            items: [person, infohub]
+        )
+        XCTAssertEqual(hit, infohub)
+
+        // Tapping far outside the 22 pt radius returns nil.
+        let miss = MapSearchTeleportPolicy.hitTestOverlayItem(
+            tapX: 50,
+            tapY: 50,
+            width: 400,
+            height: 400,
+            viewport: viewport,
+            items: [person, infohub]
+        )
+        XCTAssertNil(miss)
+
+        let summary = WorldMapAccessibility.canvasSummary(
+            currentRegionName: "Ahern",
+            visibleOnlineRegionCount: 2,
+            selectedRegion: nil,
+            overlayCounts: [.people: 5, .infohubs: 1, .landForSale: 2]
+        )
+        XCTAssertTrue(summary.contains("5 people"))
+        XCTAssertTrue(summary.contains("1 infohub"))
+        XCTAssertTrue(summary.contains("2 land parcels for sale"))
+    }
 }

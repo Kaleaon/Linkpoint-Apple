@@ -667,12 +667,51 @@ enum GroupNoticeAttachmentEligibility {
     }
 }
 
+/// Second Life group power bits (`roles_constants.h`) governing group
+/// administration: member invites, ejection, bans, role lifecycle,
+/// role assignment, and ability changes.
+enum GroupAdminPowers {
+    /// `GP_NO_POWERS`: No powers.
+    static let none: UInt64 = 0
+    /// `GP_MEMBER_INVITE` (`1 << 1`): Invite residents to the group.
+    static let inviteMembers: UInt64 = 1 << 1
+    /// `GP_MEMBER_EJECT` (`1 << 2`): Eject members from the group.
+    static let ejectMembers: UInt64 = 1 << 2
+    /// `GP_MEMBER_OPTIONS` (`1 << 3`): Toggle member options.
+    static let memberOptions: UInt64 = 1 << 3
+    /// `GP_ROLE_CREATE` (`1 << 4`): Create custom roles.
+    static let createRoles: UInt64 = 1 << 4
+    /// `GP_ROLE_DELETE` (`1 << 5`): Delete custom roles.
+    static let deleteRoles: UInt64 = 1 << 5
+    /// `GP_ROLE_PROPERTIES` (`1 << 6`): Change role name, title, and description.
+    static let changeRoleProperties: UInt64 = 1 << 6
+    /// `GP_ROLE_ASSIGN_MEMBER_LIMITED` (`1 << 7`): Assign members to roles the officer already holds.
+    static let assignLimitedRoles: UInt64 = 1 << 7
+    /// `GP_ROLE_ASSIGN_MEMBER` (`1 << 8`): Assign members to any non-owner role.
+    static let assignAnyRole: UInt64 = 1 << 8
+    /// `GP_ROLE_REMOVE_MEMBER` (`1 << 9`): Remove members from roles.
+    static let removeFromRoles: UInt64 = 1 << 9
+    /// `GP_ROLE_CHANGE_ACTIONS` (`1 << 10`): Assign or remove abilities on roles.
+    static let changeRoleAbilities: UInt64 = 1 << 10
+    /// `GP_GROUP_CHANGE_IDENTITY` (`1 << 11`): Edit group charter, insignia, and enrollment.
+    static let changeIdentity: UInt64 = 1 << 11
+    /// `GP_NOTICES_SEND` (`1 << 42`): Send group notices.
+    static let sendNotices: UInt64 = GroupNoticePowers.sendNotices
+    /// `GP_NOTICES_RECEIVE` (`1 << 43`): Receive group notices and view notice history.
+    static let receiveNotices: UInt64 = GroupNoticePowers.receiveNotices
+    /// `GP_GROUP_BAN_ACCESS` (`1 << 54`): Manage the group ban list.
+    static let banMembers: UInt64 = 1 << 54
+
+    /// Second Life zero UUID identifying the built-in Everyone role.
+    static let everyoneRoleId = UUID(uuidString: "00000000-0000-0000-0000-000000000000") ?? UUID()
+}
+
 /// One group from the membership list (`session.groups`).
 struct GroupMembership: Identifiable, Equatable {
     let id: UUID
     let name: String
     let acceptNotices: Bool
-    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers` / `GroupNoticePowers`).
+    /// `AgentGroupDataUpdate` / `GroupInfo` group power bitmask (`ParcelGroupPowers` / `GroupNoticePowers` / `GroupAdminPowers`).
     let powers: UInt64
     /// Whether this group is listed in the resident's profile (`GroupInfo.listInProfile`).
     let listInProfile: Bool
@@ -697,6 +736,36 @@ struct GroupMembership: Identifiable, Equatable {
     /// Alias for `sendNoticesPowerBit` (`GP_NOTICES_SEND`, `1 << 42`).
     static let sendNoticesPowerMask: UInt64 = sendNoticesPowerBit
 
+    /// Second Life `GP_MEMBER_INVITE` group ability bit (`1 << 1`).
+    static let inviteMembersPowerBit: UInt64 = GroupAdminPowers.inviteMembers
+
+    /// Second Life `GP_MEMBER_EJECT` group ability bit (`1 << 2`).
+    static let ejectMembersPowerBit: UInt64 = GroupAdminPowers.ejectMembers
+
+    /// Second Life `GP_ROLE_CREATE` group ability bit (`1 << 4`).
+    static let createRolesPowerBit: UInt64 = GroupAdminPowers.createRoles
+
+    /// Second Life `GP_ROLE_DELETE` group ability bit (`1 << 5`).
+    static let deleteRolesPowerBit: UInt64 = GroupAdminPowers.deleteRoles
+
+    /// Second Life `GP_ROLE_PROPERTIES` group ability bit (`1 << 6`).
+    static let changeRolePropertiesPowerBit: UInt64 = GroupAdminPowers.changeRoleProperties
+
+    /// Second Life `GP_ROLE_ASSIGN_MEMBER_LIMITED` group ability bit (`1 << 7`).
+    static let assignLimitedRolesPowerBit: UInt64 = GroupAdminPowers.assignLimitedRoles
+
+    /// Second Life `GP_ROLE_ASSIGN_MEMBER` group ability bit (`1 << 8`).
+    static let assignAnyRolePowerBit: UInt64 = GroupAdminPowers.assignAnyRole
+
+    /// Second Life `GP_ROLE_REMOVE_MEMBER` group ability bit (`1 << 9`).
+    static let removeFromRolesPowerBit: UInt64 = GroupAdminPowers.removeFromRoles
+
+    /// Second Life `GP_ROLE_CHANGE_ACTIONS` group ability bit (`1 << 10`).
+    static let changeRoleAbilitiesPowerBit: UInt64 = GroupAdminPowers.changeRoleAbilities
+
+    /// Second Life `GP_GROUP_BAN_ACCESS` group ability bit (`1 << 54`).
+    static let banMembersPowerBit: UInt64 = GroupAdminPowers.banMembers
+
     /// True when the resident's group role includes the Second Life
     /// `GP_NOTICES_SEND` ability (`1 << 42`).
     var canSendNotices: Bool {
@@ -708,9 +777,463 @@ struct GroupMembership: Identifiable, Equatable {
         (powers & GroupNoticePowers.receiveNotices) != 0
     }
 
+    /// True when `powers` includes `GP_MEMBER_INVITE` (`1 << 1`).
+    var canInviteMembers: Bool {
+        (powers & GroupAdminPowers.inviteMembers) != 0
+    }
+
+    /// True when `powers` includes `GP_MEMBER_EJECT` (`1 << 2`).
+    var canEjectMembers: Bool {
+        (powers & GroupAdminPowers.ejectMembers) != 0
+    }
+
+    /// True when `powers` includes `GP_GROUP_BAN_ACCESS` (`1 << 54`).
+    var canBanMembers: Bool {
+        (powers & GroupAdminPowers.banMembers) != 0
+    }
+
+    /// True when `powers` includes `GP_ROLE_CREATE` (`1 << 4`).
+    var canCreateRoles: Bool {
+        (powers & GroupAdminPowers.createRoles) != 0
+    }
+
+    /// True when `powers` includes `GP_ROLE_DELETE` (`1 << 5`).
+    var canDeleteRoles: Bool {
+        (powers & GroupAdminPowers.deleteRoles) != 0
+    }
+
+    /// True when `powers` includes `GP_ROLE_PROPERTIES` (`1 << 6`).
+    var canChangeRoleProperties: Bool {
+        (powers & GroupAdminPowers.changeRoleProperties) != 0
+    }
+
+    /// True when `powers` includes `GP_ROLE_ASSIGN_MEMBER_LIMITED` (`1 << 7`).
+    var canAssignLimitedRoles: Bool {
+        (powers & GroupAdminPowers.assignLimitedRoles) != 0
+    }
+
+    /// True when `powers` includes `GP_ROLE_ASSIGN_MEMBER` (`1 << 8`).
+    var canAssignAnyRole: Bool {
+        (powers & GroupAdminPowers.assignAnyRole) != 0
+    }
+
+    /// True when the resident can assign members to at least some roles.
+    var canAssignRoles: Bool {
+        canAssignLimitedRoles || canAssignAnyRole
+    }
+
+    /// True when `powers` includes `GP_ROLE_REMOVE_MEMBER` (`1 << 9`).
+    var canRemoveFromRoles: Bool {
+        (powers & GroupAdminPowers.removeFromRoles) != 0
+    }
+
+    /// True when `powers` includes `GP_ROLE_CHANGE_ACTIONS` (`1 << 10`).
+    var canChangeRoleAbilities: Bool {
+        (powers & GroupAdminPowers.changeRoleAbilities) != 0
+    }
+
+    /// True when the resident can create, edit, delete, or change abilities on roles.
+    var canManageRoles: Bool {
+        canCreateRoles || canDeleteRoles || canChangeRoleProperties || canChangeRoleAbilities
+    }
+
+    /// True when the resident can modify member role assignments (assign or remove).
+    var canModifyMemberRoles: Bool {
+        canAssignRoles || canRemoveFromRoles
+    }
+
     /// Projection consumed by `ParcelAdminGatingPolicy`.
     var parcelAdminGroup: ParcelAdminGroup {
         ParcelAdminGroup(id: id, powers: powers)
+    }
+}
+
+/// One resident entry in a group's member roster (`GroupMembersReply` / `GroupMemberData`).
+struct GroupMemberRow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let groupId: UUID
+    let name: String
+    let title: String
+    let onlineStatus: String
+    let isOnline: Bool
+    let agentPowers: UInt64
+    let isOwner: Bool
+    let roleIds: Set<UUID>
+
+    init(
+        id: UUID,
+        groupId: UUID,
+        name: String,
+        title: String = "",
+        onlineStatus: String = "",
+        isOnline: Bool = false,
+        agentPowers: UInt64 = 0,
+        isOwner: Bool = false,
+        roleIds: Set<UUID> = []
+    ) {
+        self.id = id
+        self.groupId = groupId
+        self.name = name
+        self.title = title
+        self.onlineStatus = onlineStatus
+        self.isOnline = isOnline
+        self.agentPowers = agentPowers
+        self.isOwner = isOwner
+        self.roleIds = roleIds
+    }
+
+    var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? id.uuidString : trimmed
+    }
+}
+
+/// One role in a group (`GroupRoleDataReply`).
+struct GroupRoleRow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let groupId: UUID
+    let name: String
+    let title: String
+    let description: String
+    let powers: UInt64
+    let memberCount: Int
+    let isOwnerRole: Bool
+
+    init(
+        id: UUID,
+        groupId: UUID,
+        name: String,
+        title: String,
+        description: String = "",
+        powers: UInt64 = 0,
+        memberCount: Int = 0,
+        isOwnerRole: Bool = false
+    ) {
+        self.id = id
+        self.groupId = groupId
+        self.name = name
+        self.title = title
+        self.description = description
+        self.powers = powers
+        self.memberCount = max(0, memberCount)
+        self.isOwnerRole = isOwnerRole
+    }
+
+    /// True when this row represents the built-in Everyone role (`UUID.ZERO`).
+    var isEveryoneRole: Bool {
+        id == GroupAdminPowers.everyoneRoleId || name.caseInsensitiveCompare("Everyone") == .orderedSame
+    }
+
+    /// Custom roles can be deleted; built-in Everyone and Owners roles are protected.
+    var isDeletable: Bool {
+        !isEveryoneRole && !isOwnerRole
+    }
+
+    /// Custom roles and Everyone can have abilities edited; Owners is always full-power.
+    var isAbilitiesEditable: Bool {
+        !isOwnerRole
+    }
+}
+
+/// One selectable active group title (`GroupTitlesReply`).
+struct GroupTitleChoiceRow: Identifiable, Equatable, Sendable {
+    var id: UUID { roleId }
+    let groupId: UUID
+    let roleId: UUID
+    let title: String
+    let isSelected: Bool
+}
+
+/// One banned resident entry in a group's ban list (`GroupBanRequest` / `GroupBanReply`).
+struct GroupBanRow: Identifiable, Equatable, Sendable {
+    var id: UUID { residentId }
+    let groupId: UUID
+    let residentId: UUID
+    let residentName: String
+    let bannedAtMs: Int64
+
+    var displayName: String {
+        let trimmed = residentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? residentId.uuidString : trimmed
+    }
+}
+
+/// Human-readable metadata for a Second Life group ability bit shown in the Roles tab.
+struct GroupRoleAbilityDescriptor: Identifiable, Equatable, Sendable {
+    let id: String
+    let bit: UInt64
+    let name: String
+    let summary: String
+
+    /// Standard Second Life group abilities exposed in Linkpoint's role editor.
+    static let standardAbilities: [GroupRoleAbilityDescriptor] = [
+        GroupRoleAbilityDescriptor(
+            id: "invite_members",
+            bit: GroupAdminPowers.inviteMembers,
+            name: "Invite people to this group",
+            summary: "Send group membership invitations."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "eject_members",
+            bit: GroupAdminPowers.ejectMembers,
+            name: "Eject members from this group",
+            summary: "Remove non-owner members from the group."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "ban_members",
+            bit: GroupAdminPowers.banMembers,
+            name: "Manage group ban list",
+            summary: "Ban or unban residents from joining the group."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "create_roles",
+            bit: GroupAdminPowers.createRoles,
+            name: "Create roles",
+            summary: "Create new custom roles in the group."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "delete_roles",
+            bit: GroupAdminPowers.deleteRoles,
+            name: "Delete roles",
+            summary: "Delete custom roles in the group."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "change_role_properties",
+            bit: GroupAdminPowers.changeRoleProperties,
+            name: "Change role names, titles, and descriptions",
+            summary: "Edit metadata for group roles."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "assign_limited_roles",
+            bit: GroupAdminPowers.assignLimitedRoles,
+            name: "Assign members to assigner's roles",
+            summary: "Assign members to roles the officer already holds."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "assign_any_role",
+            bit: GroupAdminPowers.assignAnyRole,
+            name: "Assign members to any role",
+            summary: "Assign members to any non-owner role."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "remove_from_roles",
+            bit: GroupAdminPowers.removeFromRoles,
+            name: "Remove members from roles",
+            summary: "Revoke non-owner role assignments from members."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "change_role_abilities",
+            bit: GroupAdminPowers.changeRoleAbilities,
+            name: "Assign and remove abilities in roles",
+            summary: "Modify ability bitmasks on editable roles."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "send_notices",
+            bit: GroupAdminPowers.sendNotices,
+            name: "Send notices",
+            summary: "Publish group notices to members."
+        ),
+        GroupRoleAbilityDescriptor(
+            id: "receive_notices",
+            bit: GroupAdminPowers.receiveNotices,
+            name: "Receive notices and view past notices",
+            summary: "Read incoming and historical group notices."
+        ),
+    ]
+
+    static func activeAbilities(for powers: UInt64) -> [GroupRoleAbilityDescriptor] {
+        standardAbilities.filter { (powers & $0.bit) != 0 }
+    }
+}
+
+/// Editable draft for creating, copying, or updating a group role.
+struct GroupRoleDraft: Equatable, Sendable {
+    var roleId: UUID?
+    var name: String
+    var title: String
+    var description: String
+    var powers: UInt64
+    var isCreate: Bool
+
+    init(
+        roleId: UUID? = nil,
+        name: String = "",
+        title: String = "",
+        description: String = "",
+        powers: UInt64 = GroupAdminPowers.receiveNotices,
+        isCreate: Bool = true
+    ) {
+        self.roleId = roleId
+        self.name = name
+        self.title = title
+        self.description = description
+        self.powers = powers
+        self.isCreate = isCreate
+    }
+
+    static func copy(from role: GroupRoleRow) -> GroupRoleDraft {
+        let baseName = role.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let copyName = baseName.isEmpty ? "New Role" : "\(baseName) Copy"
+        return GroupRoleDraft(
+            roleId: nil,
+            name: copyName,
+            title: role.title,
+            description: role.description,
+            powers: role.powers,
+            isCreate: true
+        )
+    }
+
+    static func editing(_ role: GroupRoleRow) -> GroupRoleDraft {
+        GroupRoleDraft(
+            roleId: role.id,
+            name: role.name,
+            title: role.title,
+            description: role.description,
+            powers: role.powers,
+            isCreate: false
+        )
+    }
+}
+
+/// Pure-Swift validation for creating or editing Second Life group roles.
+enum GroupRoleValidation {
+    static let maxNameLength = 63
+    static let maxTitleLength = 63
+    static let maxDescriptionLength = 255
+
+    enum ValidationResult: Equatable, Sendable {
+        case valid(GroupRoleDraft)
+        case invalid(String)
+    }
+
+    static func validate(_ draft: GroupRoleDraft) -> ValidationResult {
+        let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            return .invalid("Enter a role name before saving.")
+        }
+        guard trimmedName.count <= maxNameLength else {
+            return .invalid("Role name must be \(maxNameLength) characters or fewer.")
+        }
+        let trimmedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedTitle.count <= maxTitleLength else {
+            return .invalid("Role title must be \(maxTitleLength) characters or fewer.")
+        }
+        let trimmedDescription = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedDescription.count <= maxDescriptionLength else {
+            return .invalid("Role description must be \(maxDescriptionLength) characters or fewer.")
+        }
+        let normalized = GroupRoleDraft(
+            roleId: draft.roleId,
+            name: trimmedName,
+            title: trimmedTitle,
+            description: trimmedDescription,
+            powers: draft.powers,
+            isCreate: draft.isCreate
+        )
+        return .valid(normalized)
+    }
+}
+
+/// Pure-Swift validation for batch group invitations matching Firestorm
+/// `LLPanelGroupInvite` (maximum 100 residents per invite batch).
+enum GroupInviteBatchValidation {
+    /// Second Life viewer maximum invitees per batch (`MAX_GROUP_INVITES = 100`).
+    static let maxBatchSize = 100
+
+    enum ValidationResult: Equatable, Sendable {
+        case valid([UUID])
+        case invalid(String)
+    }
+
+    static func validate(residentIds: [UUID]) -> ValidationResult {
+        var seen: Set<UUID> = []
+        var unique: [UUID] = []
+        for id in residentIds where seen.insert(id).inserted {
+            unique.append(id)
+        }
+        guard !unique.isEmpty else {
+            return .invalid("Select at least one resident to invite.")
+        }
+        guard unique.count <= maxBatchSize else {
+            return .invalid("You can invite at most \(maxBatchSize) residents per batch.")
+        }
+        return .valid(unique)
+    }
+}
+
+/// Pure-Swift search and pagination helper for large group member rosters.
+enum GroupRosterFilter {
+    static let defaultPageSize = 50
+
+    struct Page: Equatable, Sendable {
+        let items: [GroupMemberRow]
+        let totalMatches: Int
+        let hasMore: Bool
+    }
+
+    static func filterAndPaginate(
+        members: [GroupMemberRow],
+        query: String,
+        visibleCount: Int
+    ) -> Page {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matched: [GroupMemberRow]
+        if trimmed.isEmpty {
+            matched = members
+        } else {
+            matched = members.filter { member in
+                member.displayName.localizedCaseInsensitiveContains(trimmed)
+                    || member.title.localizedCaseInsensitiveContains(trimmed)
+            }
+        }
+        let sorted = matched.sorted { lhs, rhs in
+            if lhs.isOwner != rhs.isOwner {
+                return lhs.isOwner && !rhs.isOwner
+            }
+            if lhs.isOnline != rhs.isOnline {
+                return lhs.isOnline && !rhs.isOnline
+            }
+            let nameOrder = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            if nameOrder != .orderedSame {
+                return nameOrder == .orderedAscending
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        let limit = max(1, visibleCount)
+        let slice = Array(sorted.prefix(limit))
+        return Page(
+            items: slice,
+            totalMatches: sorted.count,
+            hasMore: sorted.count > slice.count
+        )
+    }
+}
+
+/// Outcome of a Group Info administrative action in `SocialChatStore`.
+enum GroupAdminActionOutcome: Equatable, Sendable {
+    case succeeded(String)
+    case offline(String)
+    case unauthorized(String)
+    case unsupported(String)
+    case invalidInput(String)
+    case failed(String)
+
+    var isSuccess: Bool {
+        if case .succeeded = self { return true }
+        return false
+    }
+
+    var message: String {
+        switch self {
+        case .succeeded(let msg),
+             .offline(let msg),
+             .unauthorized(let msg),
+             .unsupported(let msg),
+             .invalidInput(let msg),
+             .failed(let msg):
+            return msg
+        }
     }
 }
 

@@ -305,6 +305,7 @@ struct InventoryView: View {
                 InventoryActionSheetView(
                     target: target,
                     snapshot: snapshot,
+                    clipboard: commerceInventoryStore.inventoryClipboard,
                     onWearOrAttach: { item, replace in
                         activeSheetTarget = nil
                         runMutation(replace ? "wear" : "attach") { done in
@@ -437,6 +438,26 @@ struct InventoryView: View {
                     onFindOriginal: { item in
                         activeSheetTarget = nil
                         handleFindOriginal(for: item)
+                    },
+                    onCopy: { item in
+                        activeSheetTarget = nil
+                        commerceInventoryStore.copyToInventoryClipboard(item)
+                        bulkSummaryMessage = L10n.Shell.InventoryExt.copiedToClipboardNotice.formatted(
+                            in: locale,
+                            ["name": item.name]
+                        )
+                    },
+                    onPaste: { folderId in
+                        activeSheetTarget = nil
+                        handlePasteClipboard(into: folderId)
+                    },
+                    onPasteAsLink: { folderId in
+                        activeSheetTarget = nil
+                        handlePasteClipboardAsLink(into: folderId)
+                    },
+                    onRestoreFromTrash: { target in
+                        activeSheetTarget = nil
+                        handleRestoreFromTrash(target)
                     }
                 )
             }
@@ -889,6 +910,56 @@ struct InventoryView: View {
                 ))
                 .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
                 .accessibilityIdentifier("inventory_refresh")
+            }
+            if !multiSelectState.isMultiSelectMode,
+               let currentFolderId = current,
+               commerceInventoryStore.inventoryClipboard != nil {
+                let folderName = currentFolder?.name
+                    ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
+                if InventoryActionLogic.canPasteInCurrentFolder(
+                    state: snapshot,
+                    currentFolderId: currentFolderId,
+                    isGlobalSearch: visible.isGlobalSearch,
+                    isRecentView: viewMode == .recent,
+                    clipboard: commerceInventoryStore.inventoryClipboard
+                ) && commerceInventoryStore.supportsCopyInventoryItem {
+                    Button {
+                        handlePasteClipboard(into: currentFolderId)
+                    } label: {
+                        Image(systemName: "doc.on.clipboard")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(mutationBusy)
+                    .accessibilityLabel(
+                        L10n.Shell.InventoryExt.pasteIntoFolderA11y.formatted(
+                            in: locale,
+                            ["folder": folderName]
+                        )
+                    )
+                    .accessibilityIdentifier("inventory_toolbar_paste")
+                }
+                if InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+                    state: snapshot,
+                    currentFolderId: currentFolderId,
+                    isGlobalSearch: visible.isGlobalSearch,
+                    isRecentView: viewMode == .recent,
+                    clipboard: commerceInventoryStore.inventoryClipboard
+                ) && commerceInventoryStore.supportsCreateInventoryLink {
+                    Button {
+                        handlePasteClipboardAsLink(into: currentFolderId)
+                    } label: {
+                        Image(systemName: "link.badge.plus")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(mutationBusy)
+                    .accessibilityLabel(
+                        L10n.Shell.InventoryExt.pasteAsLinkIntoFolderA11y.formatted(
+                            in: locale,
+                            ["folder": folderName]
+                        )
+                    )
+                    .accessibilityIdentifier("inventory_toolbar_paste_as_link")
+                }
             }
             if !isTrash && !multiSelectState.isMultiSelectMode {
                 Button {
@@ -1669,6 +1740,70 @@ struct InventoryView: View {
         }
     }
 
+    private func handlePasteClipboard(into folderId: UUID) {
+        let itemName = commerceInventoryStore.inventoryClipboard?.name ?? ""
+        let folderName = snapshot.folders[folderId]?.name
+            ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
+        mutationBusy = true
+        error = nil
+        canRetryInventoryLoad = false
+        commerceInventoryStore.pasteClipboardItem(into: folderId) { err in
+            Task { @MainActor in
+                mutationBusy = false
+                if let err {
+                    error = err.localizedDescription
+                } else {
+                    bulkSummaryMessage = L10n.Shell.InventoryExt.pastedIntoFolderNotice.formatted(
+                        in: locale,
+                        ["name": itemName, "folder": folderName]
+                    )
+                }
+            }
+        }
+    }
+
+    private func handlePasteClipboardAsLink(into folderId: UUID) {
+        let itemName = commerceInventoryStore.inventoryClipboard?.name ?? ""
+        let folderName = snapshot.folders[folderId]?.name
+            ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
+        mutationBusy = true
+        error = nil
+        canRetryInventoryLoad = false
+        Task { @MainActor in
+            let result = await commerceInventoryStore.pasteClipboardAsLink(into: folderId)
+            mutationBusy = false
+            switch result {
+            case .success:
+                bulkSummaryMessage = L10n.Shell.InventoryExt.pastedLinkIntoFolderNotice.formatted(
+                    in: locale,
+                    ["name": itemName, "folder": folderName]
+                )
+            case .failure(let err):
+                error = err.localizedDescription
+            }
+        }
+    }
+
+    private func handleRestoreFromTrash(_ target: InventoryTarget) {
+        mutationBusy = true
+        error = nil
+        canRetryInventoryLoad = false
+        commerceInventoryStore.restoreFromTrash(target: target) { result in
+            Task { @MainActor in
+                mutationBusy = false
+                switch result {
+                case .success(let destination):
+                    bulkSummaryMessage = L10n.Shell.InventoryExt.restoredFromTrashNotice.formatted(
+                        in: locale,
+                        ["name": target.name, "folder": destination.folderName]
+                    )
+                case .failure(let err):
+                    error = err.localizedDescription
+                }
+            }
+        }
+    }
+
     /// Executes a throttled, sequential bulk action driven by
     /// `InventoryMultiSelectBulkPolicy.executionPlan(action:facts:transport:)`,
     /// preserving ancestor deduplication, inline progress, clean cancellation on
@@ -2229,6 +2364,7 @@ private struct InventoryActionSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let target: InventoryTarget
     let snapshot: InventorySnapshot
+    let clipboard: InventoryClipboardItem?
     let onWearOrAttach: (InventoryItemInfo, Bool) -> Void
     let onRezInWorld: (InventoryItemInfo) -> Void
     let onToggleGestureActive: (InventoryItemInfo, Bool) -> Void
@@ -2258,12 +2394,20 @@ private struct InventoryActionSheetView: View {
     /// Mirror cycle 676: reveal a link's original (Android
     /// PR #1086 sheet row; shown only for AT_LINK items).
     let onFindOriginal: (InventoryItemInfo) -> Void
+    let onCopy: (InventoryItemInfo) -> Void
+    let onPaste: (UUID) -> Void
+    let onPasteAsLink: (UUID) -> Void
+    let onRestoreFromTrash: (InventoryTarget) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
     private var caps: InventoryActionCapabilities {
-        InventoryActionLogic.capabilitiesFor(state: snapshot, target: target)
+        InventoryActionLogic.capabilitiesFor(
+            state: snapshot,
+            target: target,
+            clipboard: clipboard
+        )
     }
 
     private func sheetVisibility(showsWearableAttachRow: Bool) -> InventoryActionSheetVisibility {
@@ -2273,7 +2417,9 @@ private struct InventoryActionSheetView: View {
             showsWearableAttachRow: showsWearableAttachRow,
             supportsPurgeInventoryFolder: commerceInventoryStore.supportsPurgeInventoryFolder,
             supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
-            supportsBoxUnpacking: commerceInventoryStore.supportsBoxUnpacking
+            supportsBoxUnpacking: commerceInventoryStore.supportsBoxUnpacking,
+            supportsCopyInventoryItem: commerceInventoryStore.supportsCopyInventoryItem,
+            supportsCreateInventoryLink: commerceInventoryStore.supportsCreateInventoryLink
         )
     }
 
@@ -2506,6 +2652,60 @@ private struct InventoryActionSheetView: View {
                             .frame(minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints))
                     }
                     .accessibilityIdentifier("inventory_sheet_give")
+                    if visibility.showsCopy {
+                        Button {
+                            onCopy(item)
+                        } label: {
+                            Label(L10n.Shell.InventoryExt.copyAction.key, systemImage: "doc.on.doc")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(
+                            L10n.Shell.InventoryExt.copyItemA11y.formatted(in: locale, ["name": item.name])
+                        )
+                        .accessibilityIdentifier("inventory_sheet_copy")
+                    }
+                }
+                let baseVisibility = sheetVisibility(showsWearableAttachRow: false)
+                if case .folder(let folder) = target {
+                    if baseVisibility.showsPaste {
+                        Button {
+                            onPaste(folder.id)
+                        } label: {
+                            Label(L10n.Shell.InventoryExt.pasteAction.key, systemImage: "doc.on.clipboard")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(
+                            L10n.Shell.InventoryExt.pasteIntoFolderA11y.formatted(in: locale, ["folder": folder.name])
+                        )
+                        .accessibilityIdentifier("inventory_sheet_paste")
+                    }
+                    if baseVisibility.showsPasteAsLink {
+                        Button {
+                            onPasteAsLink(folder.id)
+                        } label: {
+                            Label(L10n.Shell.InventoryExt.pasteAsLinkAction.key, systemImage: "link.badge.plus")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(
+                            L10n.Shell.InventoryExt.pasteAsLinkIntoFolderA11y.formatted(
+                                in: locale,
+                                ["folder": folder.name]
+                            )
+                        )
+                        .accessibilityIdentifier("inventory_sheet_paste_as_link")
+                    }
+                }
+                if baseVisibility.showsRestoreFromTrash {
+                    Button {
+                        onRestoreFromTrash(target)
+                    } label: {
+                        Label(L10n.Shell.InventoryExt.restoreFromTrashAction.key, systemImage: "arrow.uturn.backward")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityLabel(
+                        L10n.Shell.InventoryExt.restoreFromTrashItemA11y.formatted(in: locale, ["name": target.name])
+                    )
+                    .accessibilityIdentifier("inventory_sheet_restore_from_trash")
                 }
                 if caps.canCreateSubfolder {
                     Button {

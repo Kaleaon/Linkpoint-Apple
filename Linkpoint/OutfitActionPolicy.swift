@@ -85,6 +85,60 @@ enum OutfitActionPolicy {
             || isAttachableObject(snapshot: snapshot, item: item)
     }
 
+    /// Returns deduplicated target item UUIDs currently linked (or directly
+    /// present) in `folderId`, excluding `AT_LINK_FOLDER` (25) pointers.
+    static func linkedTargetIds(in snapshot: InventorySnapshot,
+                                folderId: UUID) -> Set<UUID> {
+        var targets = Set<UUID>()
+        for entry in snapshot.items[folderId] ?? [] {
+            if entry.assetType == 25 { continue }
+            targets.insert(snapshot.linkTargetId(entry))
+        }
+        return targets
+    }
+
+    /// Returns non-link wearable and attachable inventory items eligible to be
+    /// linked into a saved outfit folder, excluding items inside Trash and
+    /// filtered by an optional case-insensitive search `query`.
+    static func eligibleItemsToAddToOutfit(
+        snapshot: InventorySnapshot,
+        query: String = ""
+    ) -> [InventoryItemInfo] {
+        let trashId = snapshot.trashFolderId()
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var seenIds = Set<UUID>()
+        var candidates: [InventoryItemInfo] = []
+
+        for (folderId, list) in snapshot.items {
+            if let trashId, snapshot.isInSubtree(folderId, trashId) {
+                continue
+            }
+            for item in list {
+                if item.assetType == assetLink || item.assetType == 25 {
+                    continue
+                }
+                guard isWearableOrAttachable(snapshot: snapshot, item: item) else {
+                    continue
+                }
+                if !trimmedQuery.isEmpty,
+                   !item.name.lowercased().contains(trimmedQuery) {
+                    continue
+                }
+                if seenIds.insert(item.id).inserted {
+                    candidates.append(item)
+                }
+            }
+        }
+
+        return candidates.sorted { lhs, rhs in
+            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if order != .orderedSame {
+                return order == .orderedAscending
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+
     /// Worn match by item id or AT_LINK target id,
     /// deterministic order (slotCode, itemId).
     static func findWornWearable(snapshot: InventorySnapshot,

@@ -144,132 +144,34 @@ struct VisionOsEepEnvironmentState: Equatable, Sendable {
         )
     }
 
-    /// Resolves active EEP environment lighting from the local EEP studio
-    /// preview (when active), Quick-Prefs sky preset, and current water fog
-    /// settings.
+    /// Resolves active EEP environment lighting from the shared cross-platform
+    /// `EepSkyResolver` using the local EEP studio preview (when active),
+    /// Quick-Prefs sky preset, and current water fog settings.
     static func resolve(
         skyPreset: QuickSkyPreset,
         eepPreview: EepLocalPreviewPayload?,
         waterSettings: WaterFogSettings
     ) -> VisionOsEepEnvironmentState {
-        let presetLabel: String
-        let azimuthDeg: Float
-        let elevationDeg: Float
-        let sunColor: SIMD3<Float>
-        let ambientColor: SIMD3<Float>
-        let horizonColor: SIMD3<Float>
-        let zenithColor: SIMD3<Float>
-        let hazeHorizon: Float
-        let starBrightness: Float
-        let probeAmbiance: Float
-
-        if let preview = eepPreview {
-            let sky = preview.sky.clamped()
-            presetLabel = preview.assetName.isEmpty ? "EEP Preview" : preview.assetName
-            azimuthDeg = sky.sunAzimuth
-            elevationDeg = sky.sunElevation
-            sunColor = SIMD3<Float>(
-                clampUnit(sky.sunlightR),
-                clampUnit(sky.sunlightG),
-                clampUnit(sky.sunlightB)
-            )
-            let ambientScalar = clampUnit(sky.ambientLevel)
-            horizonColor = SIMD3<Float>(
-                clampUnit(sky.blueHorizonR),
-                clampUnit(sky.blueHorizonG),
-                clampUnit(sky.blueHorizonB)
-            )
-            zenithColor = SIMD3<Float>(
-                clampUnit(sky.blueHorizonR * 0.48),
-                clampUnit(sky.blueHorizonG * 0.68),
-                clampUnit(min(sky.blueHorizonB * 1.05, 1.0))
-            )
-            ambientColor = SIMD3<Float>(
-                clampUnit(ambientScalar * (0.72 + horizonColor.x * 0.28)),
-                clampUnit(ambientScalar * (0.72 + horizonColor.y * 0.28)),
-                clampUnit(ambientScalar * (0.72 + horizonColor.z * 0.28))
-            )
-            hazeHorizon = clampUnit(sky.hazeHorizon)
-            starBrightness = max(sky.starBrightness, 0.0)
-            probeAmbiance = max(sky.probeAmbiance, 0.0)
-        } else if skyPreset != .region,
-                  let az = skyPreset.azimuthDegrees,
-                  let el = skyPreset.elevationDegrees,
-                  let sun = skyPreset.sunlightRGB,
-                  let amb = skyPreset.ambientRGB,
-                  let horizon = skyPreset.blueHorizonRGB,
-                  let density = skyPreset.blueDensityRGB {
-            presetLabel = skyPreset.label
-            azimuthDeg = Float(az)
-            elevationDeg = Float(el)
-            sunColor = SIMD3<Float>(Float(sun.0), Float(sun.1), Float(sun.2))
-            ambientColor = SIMD3<Float>(Float(amb.0), Float(amb.1), Float(amb.2))
-            horizonColor = SIMD3<Float>(Float(horizon.0), Float(horizon.1), Float(horizon.2))
-            zenithColor = SIMD3<Float>(Float(density.0), Float(density.1), Float(density.2))
-            hazeHorizon = Float(skyPreset.hazeHorizon ?? 0.19)
-            starBrightness = Float(skyPreset.starBrightness ?? 0.0)
-            probeAmbiance = 0.55
-        } else {
-            // Default region atmosphere (midday-balanced Second Life sky).
-            presetLabel = skyPreset.label
-            azimuthDeg = 20.0
-            elevationDeg = 58.0
-            sunColor = SIMD3<Float>(0.95, 0.96, 1.00)
-            ambientColor = SIMD3<Float>(0.34, 0.38, 0.44)
-            horizonColor = SIMD3<Float>(0.48, 0.60, 0.80)
-            zenithColor = SIMD3<Float>(0.22, 0.46, 0.82)
-            hazeHorizon = 0.18
-            starBrightness = 0.0
-            probeAmbiance = 0.50
-        }
-
-        let sunDir = sunDirectionInRealityKit(
-            azimuthDegrees: azimuthDeg,
-            elevationDegrees: elevationDeg
+        let resolved = EepSkyResolver.resolve(
+            skyPreset: skyPreset,
+            eepPreview: eepPreview,
+            waterSettings: waterSettings
         )
-        let elevationFactor = max(sin(elevationDeg * Float.pi / 180.0), 0.0)
-        let sunLuminance = sunColor.x * 0.2126 + sunColor.y * 0.7152 + sunColor.z * 0.0722
-        let sunIntensityLux: Float
-        if elevationDeg >= -4.0 {
-            let twilightRamp = min(max((elevationDeg + 4.0) / 14.0, 0.05), 1.0)
-            sunIntensityLux = max(800.0, (14_000.0 + 46_000.0 * elevationFactor) * sunLuminance * twilightRamp)
-        } else {
-            // Nighttime moonlight fallback so PBR materials remain legible.
-            sunIntensityLux = max(650.0, 3_500.0 * sunLuminance)
-        }
-
-        let ambientLuminance = ambientColor.x * 0.2126 + ambientColor.y * 0.7152 + ambientColor.z * 0.0722
-        let iblIntensityExponent = min(max((ambientLuminance * 1.4 + probeAmbiance * 0.6) - 0.55, -0.8), 1.2)
-
-        let waterFogR = waterSettings.fogColor.indices.contains(0) ? Float(waterSettings.fogColor[0]) : 0.015
-        let waterFogG = waterSettings.fogColor.indices.contains(1) ? Float(waterSettings.fogColor[1]) : 0.149
-        let waterFogB = waterSettings.fogColor.indices.contains(2) ? Float(waterSettings.fogColor[2]) : 0.251
-        let waterTint = SIMD3<Float>(
-            clampUnit(waterFogR * 0.55 + horizonColor.x * 0.45),
-            clampUnit(waterFogG * 0.55 + horizonColor.y * 0.45),
-            clampUnit(waterFogB * 0.55 + horizonColor.z * 0.45)
-        )
-        let groundColor = SIMD3<Float>(
-            clampUnit(ambientColor.x * 0.55 + 0.06),
-            clampUnit(ambientColor.y * 0.60 + 0.07),
-            clampUnit(ambientColor.z * 0.50 + 0.06)
-        )
-
         return VisionOsEepEnvironmentState(
-            presetLabel: presetLabel,
-            sunAzimuthDegrees: azimuthDeg,
-            sunElevationDegrees: elevationDeg,
-            sunDirectionRealityKit: sunDir,
-            sunColor: sunColor,
-            sunIntensityLux: sunIntensityLux,
-            ambientColor: ambientColor,
-            horizonColor: horizonColor,
-            zenithColor: zenithColor,
-            groundColor: groundColor,
-            waterTint: waterTint,
-            iblIntensityExponent: iblIntensityExponent,
-            hazeHorizon: hazeHorizon,
-            starBrightness: starBrightness
+            presetLabel: resolved.presetLabel,
+            sunAzimuthDegrees: resolved.sunAzimuthDegrees,
+            sunElevationDegrees: resolved.sunElevationDegrees,
+            sunDirectionRealityKit: resolved.sunDirectionRealityKit,
+            sunColor: resolved.sunColor,
+            sunIntensityLux: resolved.sunIntensityLux,
+            ambientColor: resolved.ambientColor,
+            horizonColor: resolved.horizonColor,
+            zenithColor: resolved.zenithColor,
+            groundColor: resolved.groundColor,
+            waterTint: resolved.waterTint,
+            iblIntensityExponent: resolved.iblIntensityExponent,
+            hazeHorizon: resolved.hazeHorizon,
+            starBrightness: resolved.starBrightness
         )
     }
 
@@ -279,18 +181,10 @@ struct VisionOsEepEnvironmentState: Equatable, Sendable {
         azimuthDegrees: Float,
         elevationDegrees: Float
     ) -> SIMD3<Float> {
-        let azRad = azimuthDegrees * Float.pi / 180.0
-        let elRad = elevationDegrees * Float.pi / 180.0
-        let cosEl = cos(elRad)
-        let slDir = SIMD3<Float>(
-            cosEl * cos(azRad),
-            cosEl * sin(azRad),
-            sin(elRad)
+        EepSkyResolver.sunDirectionInRealityKit(
+            azimuthDegrees: azimuthDegrees,
+            elevationDegrees: elevationDegrees
         )
-        // SL (x, y, z) -> RealityKit (x, z, -y)
-        let rkDir = SIMD3<Float>(slDir.x, slDir.z, -slDir.y)
-        let len = simd_length(rkDir)
-        return len > 1e-5 ? (rkDir / len) : SIMD3<Float>(0, 1, 0)
     }
 
     /// Synthesizes an RGBA8 equirectangular environment image (off the main
@@ -345,10 +239,6 @@ struct VisionOsEepEnvironmentState: Equatable, Sendable {
             }
         }
         return bytes
-    }
-
-    private static func clampUnit(_ value: Float) -> Float {
-        min(max(value, 0.0), 1.0)
     }
 
     private static func floatToByte(_ value: Float) -> UInt8 {

@@ -435,6 +435,18 @@ if [ -f "$GIVE_INVENTORY_FOLDER_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged World Map MapItemRequest/MapItemReply overlay patch
+# (requestMapItems, mapItems SharedFlow, accountMaturityAccess) if upstream
+# linkpoint-base has not landed it yet (idempotent).
+MAP_ITEM_OVERLAYS_PATCH="$REPO_ROOT/docs/linkpoint-base-map-item-overlays.patch"
+if [ -f "$MAP_ITEM_OVERLAYS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestMapItems(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged MapItemRequest/MapItemReply overlays patch to $BASE"
+    git -C "$BASE" apply --check "$MAP_ITEM_OVERLAYS_PATCH"
+    git -C "$BASE" apply "$MAP_ITEM_OVERLAYS_PATCH"
+  fi
+fi
+
 # Apply staged Build Studio General tab write verbs patch (setObjectName,
 # setObjectDescription, setObjectPermissions, setObjectSaleInfo,
 # setObjectClickAction, plus SimObject.clickAction) if upstream linkpoint-base

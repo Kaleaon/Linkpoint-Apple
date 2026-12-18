@@ -472,6 +472,176 @@ final class InventoryVerbsWiringTests: XCTestCase {
         XCTAssertFalse(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == noCopyItem.id }) == true)
     }
 
+    // MARK: - Clipboard, Paste, and Trash Restore Wiring
+
+    func testClipboardLifecycleClearsOnLogoutAndPermanentDelete() async {
+        let itemA = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Project Notes",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "Specs",
+            assetId: UUID(),
+            invType: 7,
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let itemB = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Other Notes",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID(),
+            invType: 7,
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let store = makeBoundStore(itemsByFolder: [notecardsFolderId: [itemA, itemB]])
+        store.onRemoveInventoryItem = { _, completion in completion(nil) }
+
+        store.copyToInventoryClipboard(itemA)
+        XCTAssertEqual(store.inventoryClipboard?.itemId, itemA.id)
+        XCTAssertEqual(store.inventoryClipboard?.canOwnerCopy, true)
+
+        // Deleting an unrelated item keeps the clipboard intact.
+        let removedOther = await store.deleteInventoryItem(itemId: itemB.id)
+        XCTAssertTrue(removedOther)
+        await waitUntil { store.inventoryClipboard?.itemId == itemA.id }
+        XCTAssertEqual(store.inventoryClipboard?.itemId, itemA.id)
+
+        // Permanently deleting the copied item clears the clipboard.
+        let removedCopied = await store.deleteInventoryItem(itemId: itemA.id)
+        XCTAssertTrue(removedCopied)
+        await waitUntil { store.inventoryClipboard == nil }
+        XCTAssertNil(store.inventoryClipboard)
+
+        // Logout always clears the clipboard.
+        store.copyToInventoryClipboard(itemB)
+        XCTAssertEqual(store.inventoryClipboard?.itemId, itemB.id)
+        store.resetForLogout()
+        XCTAssertNil(store.inventoryClipboard)
+    }
+
+    func testPasteClipboardItemInvokesCopyVerbAndBlocksNoCopyOrDisallowedFolders() async {
+        let copyableItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Script Template",
+            assetType: InventoryActionLogic.assetScript,
+            description: "",
+            assetId: UUID(),
+            invType: 10,
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let noCopyItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Unique Box",
+            assetType: InventoryActionLogic.assetObject,
+            description: "",
+            assetId: UUID(),
+            invType: 6,
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let store = makeBoundStore(itemsByFolder: [notecardsFolderId: [copyableItem, noCopyItem]])
+        XCTAssertFalse(store.supportsCopyInventoryItem)
+
+        var copiedCalls: [(UUID, UUID, String)] = []
+        var fetchedFolderIds: [UUID] = []
+        store.onCopyInventoryItem = { itemId, targetFolderId, newName, completion in
+            copiedCalls.append((itemId, targetFolderId, newName))
+            completion(nil)
+        }
+        store.onFetchInventoryFolder = { folderId, completion in
+            fetchedFolderIds.append(folderId)
+            completion(nil)
+        }
+        XCTAssertTrue(store.supportsCopyInventoryItem)
+
+        // Copyable item pastes into eligible folder and triggers refresh.
+        store.copyToInventoryClipboard(copyableItem)
+        var pasteError: Error?
+        let donePaste = expectation(description: "paste completes")
+        store.pasteClipboardItem(into: rootFolderId) { err in
+            pasteError = err
+            donePaste.fulfill()
+        }
+        await fulfillment(of: [donePaste], timeout: 1.0)
+        XCTAssertNil(pasteError)
+        XCTAssertEqual(copiedCalls.count, 1)
+        XCTAssertEqual(copiedCalls.first?.0, copyableItem.id)
+        XCTAssertEqual(copiedCalls.first?.1, rootFolderId)
+        XCTAssertEqual(copiedCalls.first?.2, copyableItem.name)
+        await waitUntil { fetchedFolderIds.contains(self.rootFolderId) }
+        XCTAssertTrue(fetchedFolderIds.contains(rootFolderId))
+
+        // Pasting into Trash is blocked.
+        let doneTrash = expectation(description: "trash paste rejected")
+        store.pasteClipboardItem(into: trashFolderId) { err in
+            XCTAssertNotNil(err)
+            doneTrash.fulfill()
+        }
+        await fulfillment(of: [doneTrash], timeout: 1.0)
+        XCTAssertEqual(copiedCalls.count, 1)
+
+        // No-copy item is blocked from Paste.
+        store.copyToInventoryClipboard(noCopyItem)
+        let doneNoCopy = expectation(description: "no-copy paste rejected")
+        store.pasteClipboardItem(into: rootFolderId) { err in
+            XCTAssertNotNil(err)
+            doneNoCopy.fulfill()
+        }
+        await fulfillment(of: [doneNoCopy], timeout: 1.0)
+        XCTAssertEqual(copiedCalls.count, 1)
+    }
+
+    func testRestoreFromTrashMovesTargetAndRefreshesTrashAndDestination() async {
+        let trashedNotecard = InventoryItemInfo(
+            id: UUID(),
+            parentId: trashFolderId,
+            name: "Recovered Note",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID(),
+            invType: 7
+        )
+        let store = makeBoundStore(itemsByFolder: [trashFolderId: [trashedNotecard]])
+
+        var movedItems: [(UUID, UUID)] = []
+        var fetchedFolderIds: [UUID] = []
+        store.onMoveInventoryItem = { itemId, targetFolderId, _, completion in
+            movedItems.append((itemId, targetFolderId))
+            completion(nil)
+        }
+        store.onFetchInventoryFolder = { folderId, completion in
+            fetchedFolderIds.append(folderId)
+            completion(nil)
+        }
+
+        var restoredDestination: InventoryRestoreDestination?
+        let doneRestore = expectation(description: "restore completes")
+        store.restoreFromTrash(target: .item(trashedNotecard)) { result in
+            if case .success(let destination) = result {
+                restoredDestination = destination
+            }
+            doneRestore.fulfill()
+        }
+        await fulfillment(of: [doneRestore], timeout: 1.0)
+
+        XCTAssertEqual(
+            restoredDestination,
+            InventoryRestoreDestination(folderId: notecardsFolderId, folderName: "Notecards")
+        )
+        XCTAssertEqual(movedItems.count, 1)
+        XCTAssertEqual(movedItems.first?.0, trashedNotecard.id)
+        XCTAssertEqual(movedItems.first?.1, notecardsFolderId)
+        await waitUntil {
+            fetchedFolderIds.contains(self.trashFolderId)
+                && fetchedFolderIds.contains(self.notecardsFolderId)
+        }
+        XCTAssertTrue(fetchedFolderIds.contains(trashFolderId))
+        XCTAssertTrue(fetchedFolderIds.contains(notecardsFolderId))
+    }
+
     // MARK: - SessionBridge inventory share wiring (.item & .folder) + teardown
 
     func testWireInventoryShareHandlerEnablesSupportAndRoutesItemThroughGivePath() async {

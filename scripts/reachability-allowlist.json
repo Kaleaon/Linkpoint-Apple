@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 34,
+  "max_deferred_files": 30,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -42,16 +42,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "Filament Metal texture upload color grading pass"
     },
-    "Linkpoint/FlexiblePrimUpdatePolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Metal world renderer flexi consumer deforms and uploads vertices through FlexiScratchBuffers gated by FlexiblePrimUpdatePolicy (cycle 665)"
-    },
-    "Linkpoint/GltfPbrShadowPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Filament Metal glTF PBR shadow caster pass"
-    },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "reason_category": "ffi_blocked",
@@ -71,11 +61,6 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "host/simulator/device test layers, startup native-graphics seam, deep-link routing and login identifiers consume layered test startup policy (cycle 565)"
-    },
-    "Linkpoint/LitBlendMaterialPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Filament Metal lit transparent blend PBR material pipeline"
     },
     "Linkpoint/LiveRegionsPanelFocusPolicy.swift": {
       "owner_wave": "wave-3-shell-chrome",
@@ -126,11 +111,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Native Filament Metal dirty-object transform sync loop"
-    },
-    "Linkpoint/Sculpt.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Sculpt texture decode to SculptImage to renderer wiring (cycle 551)"
     },
     "Linkpoint/StaticInstancingBatchPolicy.swift": {
       "owner_wave": "wave-3-world-state",
