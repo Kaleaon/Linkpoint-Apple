@@ -576,6 +576,20 @@ final class WorldViewportHostController {
         if let pick {
             hudOverlayState = hudOverlayState.openPick()
             cockpit.closeTool()
+            if let commerceStore = boundCommerceStore, !pick.isAvatar, !pick.isHudPrim {
+                let hasCachedLocal = commerceStore.objectPropertiesByLocalId[pick.localId] != nil
+                let hasCachedSale = pick.fullId.flatMap { commerceStore.objectPropertiesById[$0] } != nil
+                if !hasCachedLocal && !hasCachedSale {
+                    if commerceStore.objectPropertiesCapabilityStatus == .available {
+                        _ = commerceStore.requestObjectProperties(localId: pick.localId)
+                    }
+                    if let fullId = pick.fullId {
+                        Task { @MainActor in
+                            _ = await commerceStore.requestObjectProperties(objectId: fullId)
+                        }
+                    }
+                }
+            }
             if let fullId = pick.fullId,
                let commerceStore = boundCommerceStore {
                 Task { @MainActor in
@@ -716,6 +730,8 @@ struct WorldViewportHostView: View {
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -735,6 +751,14 @@ struct WorldViewportHostView: View {
     @State private var showingRlvaAuditSheet = false
     @State private var showingDiagnosticsSheet = false
     @State private var inspectedObject: TextModeObject?
+    @State private var inspectedObjectFocus: ObjectInteractionSheetFocus = .overview
+    @State private var buySheetTarget: WorldPickBuyTarget?
+    @State private var buySheetTaskItems: [ShoppingTaskItem]?
+    @State private var buySpendGuardrailConfig = LindenSpendGuardrailConfig()
+    @State private var showingBuySpendGuardrails = false
+    @State private var pendingDeletePick: WorldPickResult?
+    @State private var activeParcelVideo: ParcelVideoTarget?
+    @State private var isParcelVideoMuted = false
     @State private var paymentTarget: PaymentTarget?
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
@@ -1173,11 +1197,154 @@ struct WorldViewportHostView: View {
             .sheet(item: $inspectedObject) { object in
                 ObjectInteractionSheetView(
                     object: object,
+                    initialFocus: inspectedObjectFocus,
                     onOpenSharedMedia: { media in
                         controller.openSharedMedia(media)
                     }
                 )
             }
+            .sheet(item: $buySheetTarget) { target in
+                let pick = target.pick
+                let resolved = resolvedPickActions(for: pick)
+                let capabilities = commerceInventoryStore.baseCapabilities
+                let canMutateContents = commerceInventoryStore.canMutateTaskInventory
+                ObjectBuySheetView(
+                    objectName: pick.label,
+                    saleType: resolved.saleType,
+                    saleTypeLabel: resolved.saleTypeLabel,
+                    salePrice: resolved.salePrice,
+                    balance: commerceInventoryStore.lindenBalance,
+                    contents: capabilities.taskInventory
+                        ? buySheetTaskItems
+                        : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: pick.localId) : []),
+                    buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+                    objectId: pick.fullId,
+                    spendGuardrailConfig: buySpendGuardrailConfig,
+                    spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,
+                    onOpenSpendGuardrails: {
+                        showingBuySpendGuardrails = true
+                    },
+                    onAppearRequest: {
+                        reloadBuySpendGuardrailConfig()
+                        commerceInventoryStore.refreshLindenBalance()
+                        if commerceInventoryStore.objectPropertiesCapabilityStatus == .available {
+                            _ = commerceInventoryStore.requestObjectProperties(localId: pick.localId)
+                        }
+                        if canMutateContents {
+                            commerceInventoryStore.requestTaskInventory(localId: pick.localId)
+                        }
+                        Task { @MainActor in
+                            if let fullId = pick.fullId {
+                                _ = await commerceInventoryStore.requestObjectProperties(objectId: fullId)
+                            }
+                            if capabilities.taskInventory {
+                                buySheetTaskItems = await commerceInventoryStore.loadTaskInventory(
+                                    localId: pick.localId
+                                ) ?? []
+                            }
+                        }
+                    },
+                    onRefreshBalance: {
+                        commerceInventoryStore.refreshLindenBalance()
+                    },
+                    onConfirmBuy: {
+                        if let objectId = pick.fullId {
+                            return await commerceInventoryStore.buyObject(
+                                objectId: objectId,
+                                localId: pick.localId,
+                                saleType: resolved.saleType,
+                                salePrice: resolved.salePrice,
+                                objectName: pick.label
+                            )
+                        }
+                        return await commerceInventoryStore.buyObject(
+                            localId: pick.localId,
+                            saleType: resolved.saleType,
+                            salePrice: resolved.salePrice
+                        )
+                    },
+                    onPurchased: { message in
+                        controller.buildStatusMessage = message
+                        buySheetTarget = nil
+                    },
+                    onDismiss: {
+                        buySheetTarget = nil
+                    }
+                )
+                .sheet(
+                    isPresented: $showingBuySpendGuardrails,
+                    onDismiss: { reloadBuySpendGuardrailConfig() },
+                    content: {
+                        LindenSpendGuardrailsSettingsView()
+                    }
+                )
+            }
+            .sheet(
+                item: $activeParcelVideo,
+                onDismiss: {
+                    parcelAudioPlayer.setParcelVideoActive(false)
+                },
+                content: { target in
+                    let settings = voiceStore.soundAudioSettings
+                    let mediaState = parcelAudioPlayer.mediaAudioState
+                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
+                        settings: settings,
+                        mediaState: mediaState,
+                        isVideoMuted: isParcelVideoMuted
+                    )
+                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
+                        settings: settings,
+                        mediaState: mediaState,
+                        isVideoMuted: isParcelVideoMuted
+                    )
+                    ParcelVideoPlayerSheetView(
+                        target: target,
+                        effectiveVolume: effectiveVolume,
+                        isMuted: isEffectivelyMuted,
+                        isMainMuted: settings.mainMuted,
+                        onToggleMute: {
+                            isParcelVideoMuted.toggle()
+                        },
+                        onClose: {
+                            activeParcelVideo = nil
+                            parcelAudioPlayer.setParcelVideoActive(false)
+                        }
+                    )
+                }
+            )
+            .alert(
+                L10n.Shell.Docked.deleteInWorldObjectTitle.key,
+                isPresented: Binding(
+                    get: { pendingDeletePick != nil },
+                    set: { if !$0 { pendingDeletePick = nil } }
+                ),
+                presenting: pendingDeletePick,
+                actions: { pick in
+                    Button(L10n.Shell.Common.delete.key, role: .destructive) {
+                        pendingDeletePick = nil
+                        Task { @MainActor in
+                            let deleted = await commerceInventoryStore.deleteObject(localId: pick.localId)
+                            if deleted {
+                                controller.buildStatusMessage = "Deleted \(pick.label)."
+                                controller.dismissPick()
+                            } else {
+                                controller.buildStatusMessage = "Could not delete \(pick.label)."
+                            }
+                        }
+                    }
+                    Button(L10n.Common.cancel.key, role: .cancel) {
+                        pendingDeletePick = nil
+                    }
+                },
+                message: { pick in
+                    Text(
+                        L10n.Shell.Docked.deleteInWorldObjectConfirm.formatted(
+                            in: locale,
+                            values: ["object": pick.label]
+                        )
+                    )
+                }
+            )
             .sheet(item: $bindableController.sharedMediaTarget) { media in
                 SharedMediaSheetView(
                     snapshot: media,
@@ -1389,24 +1556,7 @@ struct WorldViewportHostView: View {
                         focusController: focus,
                         suppressHudForSnapshot: suppressHudForSnapshotCapture,
                         onPickResult: { pick in
-                            if let preset = controller.pendingRezPreset, let pick {
-                                rezPendingPreset(preset, at: pick.worldPosition)
-                                return
-                            }
-                            if controller.cockpit.quickTouchEnabled, let pick {
-                                if let notice = touchBlockedNotice(for: pick) {
-                                    controller.buildStatusMessage = notice
-                                } else {
-                                    commerceInventoryStore.touchObject(
-                                        localId: pick.localId,
-                                        face: pick.face,
-                                        uv: (pick.uv.x, pick.uv.y),
-                                        st: (pick.st.x, pick.st.y)
-                                    )
-                                }
-                            } else {
-                                controller.handlePick(pick)
-                            }
+                            handlePrimaryPick(pick)
                         },
                         onActivateHudPrim: { pick in activateHudPrim(pick) },
                         onGizmoTransformChanged: { localId, transform, isFinal in
@@ -1441,24 +1591,7 @@ struct WorldViewportHostView: View {
                         focusController: focus,
                         suppressHudForSnapshot: suppressHudForSnapshotCapture,
                         onPickResult: { pick in
-                            if let preset = controller.pendingRezPreset, let pick {
-                                rezPendingPreset(preset, at: pick.worldPosition)
-                                return
-                            }
-                            if controller.cockpit.quickTouchEnabled, let pick {
-                                if let notice = touchBlockedNotice(for: pick) {
-                                    controller.buildStatusMessage = notice
-                                } else {
-                                    commerceInventoryStore.touchObject(
-                                        localId: pick.localId,
-                                        face: pick.face,
-                                        uv: (pick.uv.x, pick.uv.y),
-                                        st: (pick.st.x, pick.st.y)
-                                    )
-                                }
-                            } else {
-                                controller.handlePick(pick)
-                            }
+                            handlePrimaryPick(pick)
                         },
                         onActivateHudPrim: { pick in activateHudPrim(pick) },
                         onGizmoTransformChanged: { localId, transform, isFinal in
@@ -1952,6 +2085,7 @@ struct WorldViewportHostView: View {
         guard !controller.cockpit.zenMode else {
             return
         }
+        inspectedObjectFocus = .overview
         if pick.fullId != nil {
             inspectedObject = WorldViewportActionCoordinator
                 .inspectObject(for: pick)
@@ -2253,6 +2387,243 @@ struct WorldViewportHostView: View {
             uv: (pick.uv.x, pick.uv.y),
             st: (pick.st.x, pick.st.y)
         )
+    }
+
+    private func resolvedPickActions(for pick: WorldPickResult) -> WorldPickResolvedActions {
+        let cachedMetadata = commerceInventoryStore.objectPropertiesByLocalId[pick.localId]
+        let cachedSale = pick.fullId.flatMap { commerceInventoryStore.objectPropertiesById[$0] }
+        return WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: commerceInventoryStore.nearbyObjects(),
+            metadata: cachedMetadata,
+            saleMetadata: cachedSale,
+            hasActiveSession: commerceInventoryStore.hasActiveSession,
+            capabilities: commerceInventoryStore.baseCapabilities,
+            selfId: commerceInventoryStore.selfId ?? lifecycleStore.selfId,
+            canPreviewPurchase: commerceInventoryStore.canPreviewObjectPurchase,
+            canMutateContents: commerceInventoryStore.canMutateTaskInventory
+        )
+    }
+
+    private func prefetchObjectPropertiesIfNeeded(for pick: WorldPickResult, resolved: WorldPickResolvedActions) {
+        guard resolved.needsObjectPropertiesFetch else { return }
+        if commerceInventoryStore.objectPropertiesCapabilityStatus == .available {
+            _ = commerceInventoryStore.requestObjectProperties(localId: pick.localId)
+        }
+        if let fullId = pick.fullId {
+            Task { @MainActor in
+                _ = await commerceInventoryStore.requestObjectProperties(objectId: fullId)
+            }
+        }
+    }
+
+    private func handlePrimaryPick(_ pick: WorldPickResult?) {
+        if let preset = controller.pendingRezPreset, let pick {
+            rezPendingPreset(preset, at: pick.worldPosition)
+            return
+        }
+        guard let pick else {
+            controller.handlePick(nil)
+            return
+        }
+        if pick.isHudPrim {
+            activateHudPrim(pick)
+            return
+        }
+
+        let resolved = resolvedPickActions(for: pick)
+        prefetchObjectPropertiesIfNeeded(for: pick, resolved: resolved)
+
+        let dispatch = WorldViewportActionCoordinator.resolvePrimaryPickAction(
+            pick: pick,
+            resolvedActions: resolved,
+            quickTouchEnabled: controller.cockpit.quickTouchEnabled,
+            rlvaStore: commerceInventoryStore.rlvaRestrictions,
+            runSitRestrictions: renderingSettingsStore.rlvaRunSitRestrictions,
+            isSeated: controller.cockpit.isSeated || renderingSettingsStore.movementLocomotion.isSeated,
+            canPreviewPurchase: commerceInventoryStore.canPreviewObjectPurchase,
+            locale: locale
+        )
+
+        switch dispatch {
+        case .touch(let targetPick):
+            commerceInventoryStore.touchObject(
+                localId: targetPick.localId,
+                face: targetPick.face,
+                uv: (targetPick.uv.x, targetPick.uv.y),
+                st: (targetPick.st.x, targetPick.st.y)
+            )
+        case .showPickCard(let targetPick):
+            controller.handlePick(targetPick)
+        case .sit(let targetPick):
+            performSit(on: targetPick)
+        case .buy(let targetPick):
+            openBuySheet(for: targetPick)
+        case .pay(let target):
+            paymentTarget = target
+        case .openContents(let object):
+            inspectedObjectFocus = .contents
+            inspectedObject = object
+        case .playParcelMedia:
+            openValidatedParcelMediaFromClickAction()
+        case .openSharedMedia(let targetPick, let faceIndex):
+            openSharedMediaFromClickAction(for: targetPick, faceIndex: faceIndex)
+        case .zoom(let target, let distanceMeters, let minLimit, let maxLimit):
+            controller.engine?.focusCamera(
+                on: target,
+                distanceMeters: distanceMeters,
+                minDistanceLimit: minLimit,
+                maxDistanceLimit: maxLimit
+            )
+            controller.cockpit.cameraModeLabel = CameraRigMode.freeOrbit.label
+        case .blockedByRlva(let notice):
+            controller.buildStatusMessage = notice
+        case .ignore:
+            break
+        }
+    }
+
+    private func performSit(on pick: WorldPickResult) {
+        if let notice = WorldViewportActionCoordinator.sitBlockedNotice(
+            rlvaStore: commerceInventoryStore.rlvaRestrictions,
+            runSitRestrictions: renderingSettingsStore.rlvaRunSitRestrictions,
+            avatarDistanceMeters: Double(pick.distanceMeters),
+            isSeated: controller.cockpit.isSeated || renderingSettingsStore.movementLocomotion.isSeated
+        ) {
+            controller.buildStatusMessage = notice
+            return
+        }
+        let accepted = commerceInventoryStore.sitOnObject(
+            objectId: pick.fullId,
+            localId: pick.localId
+        )
+        if accepted {
+            renderingSettingsStore.movementLocomotion.isSeated = true
+            controller.cockpit.isSeated = true
+            controller.dismissPick()
+        }
+    }
+
+    private func openBuySheet(for pick: WorldPickResult) {
+        buySheetTaskItems = nil
+        reloadBuySpendGuardrailConfig()
+        buySheetTarget = WorldPickBuyTarget(pick: pick)
+    }
+
+    private func reloadBuySpendGuardrailConfig() {
+        buySpendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey
+                ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
+    }
+
+    private func performTake(pick: WorldPickResult) {
+        Task { @MainActor in
+            let taken = await commerceInventoryStore.takeObject(localId: pick.localId)
+            if taken {
+                controller.buildStatusMessage = L10n.Shell.Docked.tookName.formatted(
+                    in: locale,
+                    values: ["name": pick.label]
+                )
+                controller.dismissPick()
+            } else {
+                controller.buildStatusMessage = L10n.Shell.Docked.couldNotTakeName.formatted(
+                    in: locale,
+                    values: ["name": pick.label]
+                )
+            }
+        }
+    }
+
+    private func performTakeCopy(pick: WorldPickResult) {
+        Task { @MainActor in
+            let copied = await commerceInventoryStore.takeObjectCopy(localId: pick.localId)
+            if copied {
+                controller.buildStatusMessage = L10n.Shell.Docked.tookCopyName.formatted(
+                    in: locale,
+                    values: ["name": pick.label]
+                )
+            } else {
+                controller.buildStatusMessage = L10n.Shell.Docked.couldNotTakeCopyName.formatted(
+                    in: locale,
+                    values: ["name": pick.label]
+                )
+            }
+        }
+    }
+
+    private func openValidatedParcelMediaFromClickAction() {
+        let parcel = teleportStore.currentParcel
+        let rawUrl = parcel?.mediaUrl ?? ""
+        let validation = ParcelMediaUrlValidation.validate(
+            rawUrl,
+            policy: lifecycleStore.endpointSecurityPolicy
+        )
+        switch validation {
+        case .allowed(let url, let host):
+            switch ParcelMediaContentKind.classify(url: url) {
+            case .directVideo:
+                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
+                    SharedMediaDomainMatcher.matches(host: host, pattern: pattern)
+                }
+                if isBlockedHost {
+                    controller.buildStatusMessage = "Blocked media domain '\(host)' in Sound & Media settings."
+                    return
+                }
+                controller.buildStatusMessage = nil
+                parcelAudioPlayer.setParcelVideoActive(true)
+                activeParcelVideo = ParcelVideoTarget(
+                    title: parcel?.displayName ?? "Parcel Video",
+                    url: url,
+                    verifiedHost: host
+                )
+            case .webPage:
+                let webDecision = SharedMediaUrlValidator.validate(
+                    url.absoluteString,
+                    face: nil,
+                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+                    preferences: sharedMediaStore.preferences
+                )
+                switch webDecision {
+                case .allowed(let validatedUrl, _):
+                    controller.buildStatusMessage = nil
+                    let snapshot = ParcelMediaSnapshotBuilder.snapshot(
+                        title: parcel?.displayName ?? "Parcel Media",
+                        url: validatedUrl
+                    )
+                    controller.openSharedMedia(snapshot, faceIndex: 0)
+                case .blocked(let reason):
+                    controller.buildStatusMessage = reason
+                }
+            }
+        case .blocked(let reason):
+            controller.buildStatusMessage = reason
+        case .empty:
+            controller.buildStatusMessage = "No parcel media URL is set for this parcel."
+        }
+    }
+
+    private func openSharedMediaFromClickAction(for pick: WorldPickResult, faceIndex: Int) {
+        guard let fullId = pick.fullId else {
+            controller.buildStatusMessage = "Shared media is unavailable for \(pick.label)."
+            return
+        }
+        if let cached = commerceInventoryStore.objectMedia(for: fullId), cached.hasMedia {
+            controller.openSharedMedia(cached, faceIndex: faceIndex)
+            return
+        }
+        Task { @MainActor in
+            if let fetched = await commerceInventoryStore.fetchObjectMedia(
+                objectId: fullId,
+                localId: pick.localId,
+                objectName: pick.label
+            ), fetched.hasMedia {
+                controller.openSharedMedia(fetched, faceIndex: faceIndex)
+            } else {
+                controller.buildStatusMessage = "No shared media is configured on \(pick.label)."
+            }
+        }
     }
 
     private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
@@ -2616,10 +2987,7 @@ struct WorldViewportHostView: View {
     }
 
     private func pickActionCard(for pick: WorldPickResult) -> some View {
-        let resolved = WorldPickActionResolver.resolve(
-            pick: pick,
-            nearbyObjects: commerceInventoryStore.nearbyObjects()
-        )
+        let resolved = resolvedPickActions(for: pick)
         let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
             ?? resolved.paymentTarget
         let resolvedInspectObject = pick.fullId != nil
@@ -2678,16 +3046,33 @@ struct WorldViewportHostView: View {
                     .accessibilityIdentifier("world_pick_touch_button")
                 }
 
-                Button {
-                    let accepted = commerceInventoryStore.sitOnObject(
-                        objectId: pick.fullId,
-                        localId: pick.localId
-                    )
-                    if accepted {
-                        renderingSettingsStore.movementLocomotion.isSeated = true
-                        controller.cockpit.isSeated = true
-                        controller.dismissPick()
+                if resolved.showBuy, let buyLabel = resolved.formattedBuyLabel {
+                    Button {
+                        openBuySheet(for: pick)
+                    } label: {
+                        Label(buyLabel, systemImage: "cart.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("\(buyLabel) \(pick.label)")
+                    .accessibilityIdentifier("world_pick_buy_button")
+                }
+
+                if resolved.showOpen {
+                    Button {
+                        inspectedObjectFocus = .contents
+                        inspectedObject = resolvedInspectObject
+                    } label: {
+                        Label(L10n.Shell.Docked.contents.key, systemImage: "shippingbox.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Docked.contents.key)
+                    .accessibilityIdentifier("world_pick_open_button")
+                }
+
+                Button {
+                    performSit(on: pick)
                 } label: {
                     Label(L10n.Shell.Ui.sit.key, systemImage: "figure.seated.side")
                         .frame(maxWidth: .infinity, minHeight: 48)
@@ -2720,7 +3105,32 @@ struct WorldViewportHostView: View {
                 )
                 .accessibilityIdentifier("world_pick_pay_button")
 
+                if resolved.showTake {
+                    Button {
+                        performTake(pick: pick)
+                    } label: {
+                        Label(L10n.Shell.Docked.takeObject.key, systemImage: "tray.and.arrow.down")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Docked.takeObject.key)
+                    .accessibilityIdentifier("world_pick_take_button")
+                }
+
+                if resolved.showTakeCopy {
+                    Button {
+                        performTakeCopy(pick: pick)
+                    } label: {
+                        Label(L10n.Shell.Docked.takeObjectCopy.key, systemImage: "doc.on.doc")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Docked.takeObjectCopy.key)
+                    .accessibilityIdentifier("world_pick_take_copy_button")
+                }
+
                 Button {
+                    inspectedObjectFocus = .overview
                     inspectedObject = resolvedInspectObject
                 } label: {
                     Label(L10n.Shell.Docked.inspect.key, systemImage: "info.circle.fill")
@@ -2768,6 +3178,18 @@ struct WorldViewportHostView: View {
                     .buttonStyle(.bordered)
                     .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
                     .accessibilityIdentifier("world_pick_build_button")
+                }
+
+                if resolved.showDelete {
+                    Button(role: .destructive) {
+                        pendingDeletePick = pick
+                    } label: {
+                        Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Docked.deleteObject.key)
+                    .accessibilityIdentifier("world_pick_delete_button")
                 }
             }
         }
@@ -2918,10 +3340,7 @@ struct WorldViewportHostView: View {
             in sourceView: NSView
         ) {
             controller.handlePick(pick)
-            let resolved = WorldPickActionResolver.resolve(
-                pick: pick,
-                nearbyObjects: commerceInventoryStore.nearbyObjects()
-            )
+            let resolved = resolvedPickActions(for: pick)
             let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
                 ?? resolved.paymentTarget
             let resolvedInspectObject = pick.fullId != nil
@@ -2946,18 +3365,25 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
+            if resolved.showBuy, let buyLabel = resolved.formattedBuyLabel {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "\(buyLabel)…") {
+                        openBuySheet(for: pick)
+                    }
+                )
+            }
+            if resolved.showOpen {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Open") {
+                        inspectedObjectFocus = .contents
+                        inspectedObject = resolvedInspectObject
+                    }
+                )
+            }
             if canSit {
                 actions.append(
                     DesktopObjectContextMenuAction(title: "Sit Here") {
-                        let accepted = commerceInventoryStore.sitOnObject(
-                            objectId: pick.fullId,
-                            localId: pick.localId
-                        )
-                        if accepted {
-                            renderingSettingsStore.movementLocomotion.isSeated = true
-                            controller.cockpit.isSeated = true
-                            controller.dismissPick()
-                        }
+                        performSit(on: pick)
                     }
                 )
             }
@@ -2968,8 +3394,23 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
+            if resolved.showTake {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Take") {
+                        performTake(pick: pick)
+                    }
+                )
+            }
+            if resolved.showTakeCopy {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Take Copy") {
+                        performTakeCopy(pick: pick)
+                    }
+                )
+            }
             actions.append(
                 DesktopObjectContextMenuAction(title: "Inspect") {
+                    inspectedObjectFocus = .overview
                     inspectedObject = resolvedInspectObject
                 }
             )
@@ -2987,6 +3428,13 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
+            if resolved.showDelete {
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Delete…") {
+                        pendingDeletePick = pick
+                    }
+                )
+            }
 
             DesktopObjectContextMenuPresenter.present(
                 title: pick.label,
@@ -2996,6 +3444,12 @@ struct WorldViewportHostView: View {
             )
         }
     #endif
+}
+
+/// Identifiable wrapper for presenting `ObjectBuySheetView` directly from a 3D pick.
+private struct WorldPickBuyTarget: Identifiable {
+    let pick: WorldPickResult
+    var id: Int64 { pick.localId }
 }
 
 // MARK: - Viewport Frame Capture Anchor

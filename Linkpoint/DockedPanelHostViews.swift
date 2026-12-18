@@ -366,11 +366,17 @@ struct DockedTeleportPanelHost: View {
 
 // MARK: - Objects (`objects`) & Shared Object Interaction Sheet
 
+enum ObjectInteractionSheetFocus: Equatable {
+    case overview
+    case contents
+}
+
 /// Shared object interaction sheet mounting `ObjectBuySheetView` and
 /// `ContentsActionsView`, reachable from the `objects` docked panel,
 /// `MoreScreen.objects` / `MoreScreen.areaSearch`, and `TextModeView`.
 struct ObjectInteractionSheetView: View {
     let object: TextModeObject
+    var initialFocus: ObjectInteractionSheetFocus = .overview
     var onOpenSharedMedia: ((ObjectMediaSnapshot) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -603,8 +609,76 @@ struct ObjectInteractionSheetView: View {
         return effectiveMetadata.ownerName
     }
 
+    @ViewBuilder
+    private var contentsSection: some View {
+        Section {
+            ContentsActionsView(
+                items: capabilities.taskInventory ? (taskItems ?? []) : liveTaskInventoryItems,
+                copyBusy: copyBusy || !canMutateContents,
+                statusMessage: canMutateContents ? contentsStatusMessage : nil,
+                onCopyToInventory: {
+                    if capabilities.taskInventory {
+                        handleCopyAllToInventory()
+                    } else {
+                        handleTaskInventoryResult(
+                            commerceInventoryStore.copyTaskInventoryToInventory(localId: object.localId)
+                        )
+                    }
+                },
+                onCopyAndWear: {
+                    if capabilities.taskInventory {
+                        handleCopyAndWear()
+                    } else {
+                        handleTaskInventoryResult(
+                            commerceInventoryStore.copyTaskInventoryAndWear(localId: object.localId)
+                        )
+                    }
+                },
+                onCopyItem: { item in
+                    if capabilities.taskInventory {
+                        handleCopySingleItem(item)
+                    } else {
+                        handleTaskInventoryResult(
+                            commerceInventoryStore.copyTaskInventoryItem(localId: object.localId, item: item)
+                        )
+                    }
+                },
+                onRemoveItem: { item in
+                    if capabilities.taskInventory {
+                        pendingRemoveItem = item
+                    } else {
+                        handleTaskInventoryResult(
+                            commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
+                        )
+                    }
+                },
+                canCopyItems: canCopyContents,
+                canAddItems: canInsertContents,
+                canCreateScript: canCreateObjectScript,
+                canRemoveItems: canRemoveContents,
+                capabilityNotice: contentsCapabilityNotice,
+                onAddFromInventory: {
+                    showingAddInventoryPicker = true
+                },
+                onNewScript: {
+                    handleCreateNewScript()
+                },
+                onOpenItem: { item in
+                    handleOpenTaskItem(item)
+                }
+            )
+            .disabled(!canMutateContents)
+        } header: {
+            Text(L10n.Shell.Docked.contents.key)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
     var body: some View {
         List {
+            if initialFocus == .contents {
+                contentsSection
+            }
             Section {
                 LabeledContent(L10n.Shell.Common.name.key, value: objectTitle)
                 LabeledContent(L10n.Shell.Docked.localId.key, value: "\(object.localId)")
@@ -1001,66 +1075,8 @@ struct ObjectInteractionSheetView: View {
                 }
             }
 
-            Section {
-                ContentsActionsView(
-                    items: capabilities.taskInventory ? (taskItems ?? []) : liveTaskInventoryItems,
-                    copyBusy: copyBusy || !canMutateContents,
-                    statusMessage: canMutateContents ? contentsStatusMessage : nil,
-                    onCopyToInventory: {
-                        if capabilities.taskInventory {
-                            handleCopyAllToInventory()
-                        } else {
-                            handleTaskInventoryResult(
-                                commerceInventoryStore.copyTaskInventoryToInventory(localId: object.localId)
-                            )
-                        }
-                    },
-                    onCopyAndWear: {
-                        if capabilities.taskInventory {
-                            handleCopyAndWear()
-                        } else {
-                            handleTaskInventoryResult(
-                                commerceInventoryStore.copyTaskInventoryAndWear(localId: object.localId)
-                            )
-                        }
-                    },
-                    onCopyItem: { item in
-                        if capabilities.taskInventory {
-                            handleCopySingleItem(item)
-                        } else {
-                            handleTaskInventoryResult(
-                                commerceInventoryStore.copyTaskInventoryItem(localId: object.localId, item: item)
-                            )
-                        }
-                    },
-                    onRemoveItem: { item in
-                        if capabilities.taskInventory {
-                            pendingRemoveItem = item
-                        } else {
-                            handleTaskInventoryResult(
-                                commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
-                            )
-                        }
-                    },
-                    canCopyItems: canCopyContents,
-                    canAddItems: canInsertContents,
-                    canCreateScript: canCreateObjectScript,
-                    canRemoveItems: canRemoveContents,
-                    capabilityNotice: contentsCapabilityNotice,
-                    onAddFromInventory: {
-                        showingAddInventoryPicker = true
-                    },
-                    onNewScript: {
-                        handleCreateNewScript()
-                    },
-                    onOpenItem: { item in
-                        handleOpenTaskItem(item)
-                    }
-                )
-                .disabled(!canMutateContents)
-            } header: {
-                Text(L10n.Shell.Docked.contents.key)
-                    .accessibilityAddTraits(.isHeader)
+            if initialFocus != .contents {
+                contentsSection
             }
 
             if let actionFeedback {

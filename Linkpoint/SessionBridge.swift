@@ -11119,6 +11119,7 @@ final class SessionBridge {
 
             let hoverTextAlpha = resolveHoverTextAlpha(obj)
             let primTextureAnim = resolveTextureAnim(obj)
+            let primClickAction = resolveClickAction(obj)
 
             prims.append(WorldRenderPrim(
                 localId: localId,
@@ -11145,7 +11146,8 @@ final class SessionBridge {
                 attachmentPoint: effectiveAttachmentPoint,
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
-                velocity: primVelocity
+                velocity: primVelocity,
+                clickAction: primClickAction
             ))
         }
 
@@ -11276,6 +11278,14 @@ final class SessionBridge {
             hops += 1
         }
         return false
+    }
+
+    private func resolveClickAction(_ obj: linkpoint_base.SimObject) -> Int {
+        guard !obj.isAvatar else { return 0 }
+        return Self.dynamicIntProperty(
+            obj as NSObject,
+            keys: ["clickAction", "getClickAction"]
+        ) ?? 0
     }
 
     private func resolveHoverTextAlpha(_ obj: linkpoint_base.SimObject) -> Float {

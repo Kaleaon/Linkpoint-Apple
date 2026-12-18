@@ -391,4 +391,397 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
             )
         )
     }
+
+    // MARK: - WorldClickAction & Primary Pick Dispatch
+
+    func testWorldClickActionWireValueDecodingAndFallback() {
+        let expected: [(Int, WorldClickAction)] = [
+            (0, .touch),
+            (1, .sit),
+            (2, .buy),
+            (3, .pay),
+            (4, .open),
+            (5, .playMedia),
+            (6, .openMedia),
+            (7, .zoom),
+            (8, .disabled),
+            (9, .ignore),
+        ]
+        for (raw, action) in expected {
+            XCTAssertEqual(WorldClickAction.fromWireValue(raw), action)
+            XCTAssertEqual(action.rawValue, raw)
+            XCTAssertEqual(action.isExplicitNonTouch, raw != 0)
+        }
+        XCTAssertEqual(WorldClickAction.fromWireValue(-1), .touch)
+        XCTAssertEqual(WorldClickAction.fromWireValue(10), .touch)
+        XCTAssertEqual(WorldClickAction.fromWireValue(255), .touch)
+    }
+
+    func testRayPickerPropagatesClickActionFromPrim() {
+        let prim = WorldRenderPrim(
+            localId: 55,
+            name: "Cafe Chair",
+            position: SIMD3<Float>(0, 5, 1.5),
+            scale: SIMD3<Float>(2, 2, 2),
+            clickAction: WorldClickAction.sit.rawValue
+        )
+        let pose = WorldEngineCameraPose(
+            eye: SIMD3<Float>(0, 0, 1.5),
+            center: SIMD3<Float>(0, 5, 1.5),
+            up: SIMD3<Float>(0, 0, 1),
+            fovDegrees: 60.0
+        )
+
+        let hit = WorldSceneRayPicker.pickPrim(
+            at: SIMD2<Float>(200, 200),
+            viewportSize: SIMD2<Float>(400, 400),
+            pose: pose,
+            prims: [prim]
+        )
+
+        XCTAssertEqual(hit?.clickAction, WorldClickAction.sit.rawValue)
+        XCTAssertEqual(hit?.resolvedClickAction, .sit)
+    }
+
+    func testPrimaryPickDispatchCoversAllTenClickActions() {
+        let objectId = UUID()
+        func makePick(action: WorldClickAction) -> WorldPickResult {
+            WorldPickResult(
+                localId: 100 + Int64(action.rawValue),
+                fullId: objectId,
+                label: "Test Prim \(action.rawValue)",
+                isHudPrim: false,
+                isAvatar: false,
+                face: 3,
+                uv: SIMD2<Float>(0.25, 0.75),
+                st: SIMD2<Float>(0.25, 0.75),
+                worldPosition: SIMD3<Float>(128, 130, 22),
+                distanceMeters: 6.0,
+                clickAction: action.rawValue
+            )
+        }
+
+        // Touch with quickTouch off -> showPickCard; with quickTouch on -> touch
+        let touchPick = makePick(action: .touch)
+        let touchResolved = WorldPickActionResolver.resolve(pick: touchPick, nearbyObjects: [])
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: touchPick,
+                resolvedActions: touchResolved,
+                quickTouchEnabled: false
+            ),
+            .showPickCard(touchPick)
+        )
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: touchPick,
+                resolvedActions: touchResolved,
+                quickTouchEnabled: true
+            ),
+            .touch(touchPick)
+        )
+
+        // Sit dispatches directly even when quickTouchEnabled is false
+        let sitPick = makePick(action: .sit)
+        let sitResolved = WorldPickActionResolver.resolve(pick: sitPick, nearbyObjects: [])
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: sitPick,
+                resolvedActions: sitResolved,
+                quickTouchEnabled: false
+            ),
+            .sit(sitPick)
+        )
+
+        // Buy dispatches buy sheet when purchase preview is available, else falls back to card
+        let buyPick = makePick(action: .buy)
+        let buyResolved = WorldPickActionResolver.resolve(pick: buyPick, nearbyObjects: [])
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: buyPick,
+                resolvedActions: buyResolved,
+                quickTouchEnabled: false,
+                canPreviewPurchase: true
+            ),
+            .buy(buyPick)
+        )
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: buyPick,
+                resolvedActions: buyResolved,
+                quickTouchEnabled: false,
+                canPreviewPurchase: false
+            ),
+            .showPickCard(buyPick)
+        )
+
+        // Pay dispatches payment target directly
+        let payPick = makePick(action: .pay)
+        let payResolved = WorldPickActionResolver.resolve(pick: payPick, nearbyObjects: [])
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: payPick,
+                resolvedActions: payResolved,
+                quickTouchEnabled: false
+            ),
+            .pay(.inWorldObject(id: objectId, name: payPick.label, localId: payPick.localId, ownerId: nil))
+        )
+
+        // Open dispatches openContents directly
+        let openPick = makePick(action: .open)
+        let openResolved = WorldPickActionResolver.resolve(pick: openPick, nearbyObjects: [])
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: openPick,
+                resolvedActions: openResolved,
+                quickTouchEnabled: false
+            ),
+            .openContents(openResolved.object)
+        )
+
+        // Play Media dispatches parcel media playback
+        let playMediaPick = makePick(action: .playMedia)
+        let playMediaResolved = WorldPickActionResolver.resolve(pick: playMediaPick, nearbyObjects: [])
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: playMediaPick,
+                resolvedActions: playMediaResolved,
+                quickTouchEnabled: false
+            ),
+            .playParcelMedia
+        )
+
+        // Open Media dispatches shared media on the picked face
+        let openMediaPick = makePick(action: .openMedia)
+        let openMediaResolved = WorldPickActionResolver.resolve(pick: openMediaPick, nearbyObjects: [])
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: openMediaPick,
+                resolvedActions: openMediaResolved,
+                quickTouchEnabled: false
+            ),
+            .openSharedMedia(openMediaPick, faceIndex: 3)
+        )
+
+        // Zoom dispatches camera focus on picked world position
+        let zoomPick = makePick(action: .zoom)
+        let zoomResolved = WorldPickActionResolver.resolve(pick: zoomPick, nearbyObjects: [])
+        let zoomAction = WorldViewportActionCoordinator.resolvePrimaryPickAction(
+            pick: zoomPick,
+            resolvedActions: zoomResolved,
+            quickTouchEnabled: false
+        )
+        if case .zoom(let target, let distanceMeters, let minLimit, let maxLimit) = zoomAction {
+            XCTAssertEqual(target, zoomPick.worldPosition)
+            XCTAssertEqual(distanceMeters ?? 0, 2.7, accuracy: 0.001)
+            XCTAssertNil(minLimit)
+            XCTAssertNil(maxLimit)
+        } else {
+            XCTFail("Expected .zoom primary pick action, got \(zoomAction)")
+        }
+
+        // Disabled and Ignore produce no touch and open no card
+        for passive in [WorldClickAction.disabled, .ignore] {
+            let passivePick = makePick(action: passive)
+            let passiveResolved = WorldPickActionResolver.resolve(pick: passivePick, nearbyObjects: [])
+            XCTAssertEqual(
+                WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                    pick: passivePick,
+                    resolvedActions: passiveResolved,
+                    quickTouchEnabled: true
+                ),
+                .ignore
+            )
+        }
+    }
+
+    func testPrimaryPickDispatchEnforcesRlvaTouchSitAndCameraClamps() {
+        let collarId = UUID()
+        let objectId = UUID()
+        let touchPick = WorldPickResult(
+            localId: 201,
+            fullId: objectId,
+            label: "Button",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(10, 10, 22),
+            distanceMeters: 4.0,
+            clickAction: WorldClickAction.touch.rawValue
+        )
+        var touchStore = RlvaRestrictionStore(enabled: true)
+        _ = touchStore.handle(object: collarId, behaviour: "touchall", option: "", param: "n")
+        let touchAction = WorldViewportActionCoordinator.resolvePrimaryPickAction(
+            pick: touchPick,
+            resolvedActions: WorldPickActionResolver.resolve(pick: touchPick, nearbyObjects: []),
+            quickTouchEnabled: true,
+            rlvaStore: touchStore
+        )
+        if case .blockedByRlva(let notice) = touchAction {
+            XCTAssertFalse(notice.isEmpty)
+        } else {
+            XCTFail("Expected RLVa touch block, got \(touchAction)")
+        }
+
+        let sitPick = WorldPickResult(
+            localId: 202,
+            fullId: objectId,
+            label: "Chair",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(10, 10, 22),
+            distanceMeters: 4.0,
+            clickAction: WorldClickAction.sit.rawValue
+        )
+        var sitLockedStore = RlvaRestrictionStore(enabled: true)
+        _ = sitLockedStore.handle(object: collarId, behaviour: "sit", option: "", param: "n")
+        let sitBlocked = WorldViewportActionCoordinator.resolvePrimaryPickAction(
+            pick: sitPick,
+            resolvedActions: WorldPickActionResolver.resolve(pick: sitPick, nearbyObjects: []),
+            quickTouchEnabled: false,
+            rlvaStore: sitLockedStore
+        )
+        if case .blockedByRlva = sitBlocked {
+            // Expected
+        } else {
+            XCTFail("Expected RLVa @sit=n block, got \(sitBlocked)")
+        }
+
+        var sitTpStore = RlvaRestrictionStore(enabled: true)
+        _ = sitTpStore.handle(object: collarId, behaviour: "sittp", option: "1.5", param: "n")
+        let sitTpBlocked = WorldViewportActionCoordinator.resolvePrimaryPickAction(
+            pick: sitPick,
+            resolvedActions: WorldPickActionResolver.resolve(pick: sitPick, nearbyObjects: []),
+            quickTouchEnabled: false,
+            rlvaStore: sitTpStore
+        )
+        if case .blockedByRlva = sitTpBlocked {
+            // Expected because 4.0 m > 1.5 m
+        } else {
+            XCTFail("Expected RLVa @sittp:1.5=n block, got \(sitTpBlocked)")
+        }
+
+        var camStore = RlvaRestrictionStore(enabled: true)
+        _ = camStore.handle(object: collarId, behaviour: "camdistmax", option: "1.8", param: "n")
+        let zoomPick = WorldPickResult(
+            localId: 203,
+            fullId: objectId,
+            label: "Display",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(20, 20, 25),
+            distanceMeters: 8.0,
+            clickAction: WorldClickAction.zoom.rawValue
+        )
+        let zoomAction = WorldViewportActionCoordinator.resolvePrimaryPickAction(
+            pick: zoomPick,
+            resolvedActions: WorldPickActionResolver.resolve(pick: zoomPick, nearbyObjects: []),
+            quickTouchEnabled: false,
+            rlvaStore: camStore
+        )
+        XCTAssertEqual(
+            zoomAction,
+            .zoom(
+                target: zoomPick.worldPosition,
+                distanceMeters: 1.8,
+                minDistanceLimit: nil,
+                maxDistanceLimit: 1.8
+            )
+        )
+    }
+
+    func testPrimaryPickDispatchGuardsHudPrimsAndAvatarPicks() {
+        let hudPick = WorldPickResult(
+            localId: 301,
+            fullId: UUID(),
+            label: "AO HUD",
+            isHudPrim: true,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: .zero,
+            distanceMeters: 0.5,
+            clickAction: WorldClickAction.buy.rawValue
+        )
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: hudPick,
+                resolvedActions: WorldPickActionResolver.resolve(pick: hudPick, nearbyObjects: []),
+                quickTouchEnabled: true
+            ),
+            .ignore
+        )
+
+        let avatarPick = WorldPickResult(
+            localId: 302,
+            fullId: UUID(),
+            label: "Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(5, 5, 22),
+            distanceMeters: 3.0,
+            clickAction: WorldClickAction.buy.rawValue
+        )
+        let avatarResolved = WorldPickActionResolver.resolve(pick: avatarPick, nearbyObjects: [])
+        XCTAssertEqual(avatarResolved.clickAction, .touch)
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: avatarPick,
+                resolvedActions: avatarResolved,
+                quickTouchEnabled: true
+            ),
+            .showPickCard(avatarPick)
+        )
+    }
+
+    func testBaseWorldRenderEngineFocusCameraFramesTargetAndHonorsRlvaClamp() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        let target = SIMD3<Float>(138, 128, 25)
+
+        engine.focusCamera(
+            on: target,
+            distanceMeters: 6.0,
+            minDistanceLimit: nil,
+            maxDistanceLimit: 3.0
+        )
+
+        XCTAssertEqual(engine.cameraState.mode, .freeOrbit)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.distance, 3.0, accuracy: 0.001)
+        XCTAssertEqual(engine.cameraPose.center.x, target.x, accuracy: 0.01)
+        XCTAssertEqual(engine.cameraPose.center.y, target.y, accuracy: 0.01)
+        XCTAssertEqual(engine.cameraPose.center.z, target.z, accuracy: 0.01)
+    }
+
+    func testLocalRegionObjectUpdateEncodesCustomClickActionByte() {
+        let body = LocalRegionUDPCodec.buildObjectUpdateBody(
+            localID: 77,
+            fullID: UUID(),
+            pcode: 9,
+            x: 128,
+            y: 128,
+            z: 25,
+            scaleX: 1,
+            scaleY: 1,
+            scaleZ: 1,
+            clickAction: UInt8(WorldClickAction.open.rawValue)
+        )
+        // Header: RegionHandle(8) + TimeDilation(2) + Count(1) = 11
+        // ObjectData: LocalID(4) + State(1) + FullID(16) + CRC(4) + PCode(1) + Material(1) = 27
+        // ClickAction byte is at offset 11 + 27 = 38.
+        XCTAssertGreaterThan(body.count, 38)
+        XCTAssertEqual(body[38], UInt8(WorldClickAction.open.rawValue))
+    }
 }

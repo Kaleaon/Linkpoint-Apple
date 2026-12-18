@@ -921,7 +921,8 @@ enum LocalRegionUDPCodec {
         scaleX: Float,
         scaleY: Float,
         scaleZ: Float,
-        text: String = ""
+        text: String = "",
+        clickAction: UInt8 = 0
     ) -> Data {
         var w = WireWriter()
         w.u64(regionHandle)
@@ -934,7 +935,7 @@ enum LocalRegionUDPCodec {
         w.u32(0) // CRC
         w.u8(pcode) // 9 = prim, 47 = avatar
         w.u8(3) // Material (wood)
-        w.u8(0) // ClickAction
+        w.u8(clickAction) // ClickAction
         w.vec3(scaleX, scaleY, scaleZ)
 
         // 60-byte ObjectData: position (12), velocity (12), acceleration (12),
@@ -1524,7 +1525,8 @@ final class LocalRegionEngineCore: @unchecked Sendable {
                     z: obj.z,
                     scaleX: obj.sizeX,
                     scaleY: obj.sizeY,
-                    scaleZ: obj.sizeZ
+                    scaleZ: obj.sizeZ,
+                    clickAction: obj.clickAction
                 )
             ))
         }

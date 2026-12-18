@@ -2363,7 +2363,8 @@
                         uv: SIMD2<Float>(0.5, 0.5),
                         st: SIMD2<Float>(0.5, 0.5),
                         worldPosition: prim?.position ?? engine.avatarPosition,
-                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0
+                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0,
+                        clickAction: prim?.clickAction ?? 0
                     )
                     onPickResult(synth)
                     return true
@@ -2690,7 +2691,8 @@
                         uv: SIMD2<Float>(0.5, 0.5),
                         st: SIMD2<Float>(0.5, 0.5),
                         worldPosition: prim?.position ?? engine.avatarPosition,
-                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0
+                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0,
+                        clickAction: prim?.clickAction ?? 0
                     )
                     onPickResult(synth)
                     return true
