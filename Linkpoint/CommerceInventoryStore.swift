@@ -533,6 +533,7 @@ final class CommerceInventoryStore {
     /// production uses the default store.
     let outfitLookbookStore: OutfitLookbookStore
     let landmarkFavoritesStore = LandmarkFavoritesStore()
+    private(set) var isLoadingRegionRestartLandmarks: Bool = false
     var pendingInventoryReveal: InventoryRevealRequest?
     var inventoryClipboard: InventoryClipboardItem?
     #if canImport(UIKit)
@@ -540,6 +541,7 @@ final class CommerceInventoryStore {
     #endif
 
     @ObservationIgnored private var hasActiveSession: Bool = false
+    @ObservationIgnored private var lastRegionRestartLandmarkFetchNotificationId: String?
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var resolvedLandmarkDestinations: [UUID: SlurlDestination] = [:]
     @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
@@ -1504,6 +1506,114 @@ final class CommerceInventoryStore {
             .filter { $0.assetType == 3 }
             .map { TextModeLandmark(id: $0.id.uuidString, name: $0.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    /// Combines `landmarks()`, inventory item `assetId`/`isLink` metadata, and
+    /// `LandmarkFavoritesStore.pinnedLandmarkIds` into a favorites-first,
+    /// deduplicated evacuation candidate list filtered by
+    /// `RegionRestartEvacuationPolicy.evacuationLandmarks`.
+    func regionRestartEvacuationLandmarks() -> [RegionRestartLandmark] {
+        let allItems: [InventoryItemInfo] = inventorySnapshot.items.values.flatMap { $0 }
+        var itemsById: [String: InventoryItemInfo] = [:]
+        itemsById.reserveCapacity(allItems.count)
+        for item in allItems {
+            itemsById[item.id.uuidString.lowercased()] = item
+        }
+
+        let pinnedOrder: [String: Int] = Dictionary(
+            landmarkFavoritesStore.pinnedLandmarkIds.enumerated().map { ($0.element, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        var candidates: [RegionRestartLandmark] = []
+        var includedItemIds = Set<String>()
+
+        for landmark in landmarks() {
+            let normalizedId = landmark.id.lowercased()
+            let item = itemsById[normalizedId]
+            let assetId = item?.assetId?.uuidString.lowercased()
+            let isLink = item?.isLink ?? false
+            let isFavourite = landmarkFavoritesStore.isPinned(landmark.id)
+            candidates.append(RegionRestartLandmark(
+                itemId: landmark.id,
+                assetId: assetId,
+                label: landmark.name,
+                isFavourite: isFavourite,
+                isLink: isLink
+            ))
+            includedItemIds.insert(normalizedId)
+        }
+
+        for item in allItems where item.isLink {
+            let normalizedId = item.id.uuidString.lowercased()
+            guard !includedItemIds.contains(normalizedId) else { continue }
+            let linkedTarget = item.assetId.flatMap { itemsById[$0.uuidString.lowercased()] }
+            let isLandmarkLink = item.invType == InventoryActionPolicy.assetLandmark
+                || linkedTarget?.assetType == InventoryActionPolicy.assetLandmark
+            guard isLandmarkLink else { continue }
+            let resolvedAssetId = (linkedTarget?.assetId ?? item.assetId)?.uuidString.lowercased()
+            let isFavourite = landmarkFavoritesStore.isPinned(item.id.uuidString)
+            candidates.append(RegionRestartLandmark(
+                itemId: item.id.uuidString,
+                assetId: resolvedAssetId,
+                label: item.name,
+                isFavourite: isFavourite,
+                isLink: true
+            ))
+            includedItemIds.insert(normalizedId)
+        }
+
+        let orderedCandidates = candidates.enumerated().sorted { lhs, rhs in
+            let lhsRank = pinnedOrder[lhs.element.itemId.lowercased()]
+            let rhsRank = pinnedOrder[rhs.element.itemId.lowercased()]
+            switch (lhsRank, rhsRank) {
+            case (let l?, let r?):
+                return l < r
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                return lhs.offset < rhs.offset
+            }
+        }.map(\.element)
+
+        return RegionRestartEvacuationPolicy.evacuationLandmarks(orderedCandidates)
+    }
+
+    /// Resolves the resident's system Landmarks folder (`typeDefault == 3`),
+    /// falling back to a folder named "Landmarks" when present.
+    func landmarksFolderId() -> UUID? {
+        if let systemFolder = inventorySnapshot.folders.values.first(
+            where: { $0.typeDefault == InventoryActionPolicy.assetLandmark }
+        ) {
+            return systemFolder.id
+        }
+        return inventorySnapshot.folders.values.first(
+            where: { $0.name.caseInsensitiveCompare("Landmarks") == .orderedSame }
+        )?.id
+    }
+
+    /// Lazily fetches the Landmarks folder once when a region-restart warning
+    /// activates and no evacuation landmarks are cached yet.
+    @discardableResult
+    func ensureRegionRestartLandmarksLoaded(forNotificationId notificationId: String? = nil) -> Bool {
+        guard hasActiveSession else { return false }
+        guard regionRestartEvacuationLandmarks().isEmpty else { return false }
+        guard !isLoadingRegionRestartLandmarks else { return false }
+        if let notificationId, lastRegionRestartLandmarkFetchNotificationId == notificationId {
+            return false
+        }
+        guard let folderId = landmarksFolderId() else { return false }
+
+        isLoadingRegionRestartLandmarks = true
+        lastRegionRestartLandmarkFetchNotificationId = notificationId
+        fetchInventoryFolder(id: folderId) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isLoadingRegionRestartLandmarks = false
+            }
+        }
+        return true
     }
 
     func nearbyObjects() -> [TextModeObject] {
@@ -4789,6 +4899,8 @@ final class CommerceInventoryStore {
         paymentHistoryAccount = nil
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
+        isLoadingRegionRestartLandmarks = false
+        lastRegionRestartLandmarkFetchNotificationId = nil
         pendingInventoryReveal = nil
         inventoryClipboard = nil
         unpackProgress = .idle
