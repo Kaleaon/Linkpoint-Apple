@@ -1,22 +1,26 @@
-// Linkpoint for iOS — Local Asset Upload Studio (mirror cycle 120).
+// Linkpoint for iOS — Local Asset Upload Studio (mirror cycle 120 + bulk queue + BVH).
 //
 // The SwiftUI mirror of Android trunk commit 6bb511b5
-// (`MeshUploadDialog.kt` — `AssetUploadScreen` — + `AssetUploadPreviewCards.kt`).
+// (`MeshUploadDialog.kt` — `AssetUploadScreen` — + `AssetUploadPreviewCards.kt`),
+// extended with Firestorm-parity multi-file bulk upload queueing, aggregate L$
+// fee confirmation with balance shortfall gating, and native `.bvh` -> `.anim`
+// v1.0 animation upload controls.
+//
 // iOS parameters, translated — never copied from Android:
-//  - File picking: PHPickerViewController for images (zero-permission,
-//    the iOS analogue of Android's Photo Picker) and
-//    UIDocumentPickerViewController (import mode) otherwise; .glb save
-//    uses UIDocumentPickerViewController in export mode
+//  - File picking: PHPickerViewController (multi-select) for images
+//    (zero-permission, the iOS analogue of Android's Photo Picker) and
+//    UIDocumentPickerViewController (multi-select import mode) otherwise;
+//    .glb save uses UIDocumentPickerViewController in export mode
 //    ("model/gltf-binary").
 //  - Layout: wide (≥820 pt) two-pane (1.15 / 0.85), else stacked; panel
 //    max width 1160 / 720 pt. Safe areas + notch respected via the
 //    sheet's standard presentation; no hard-coded insets.
-//  - The Upload button is enabled only when the payload is ready, no
-//    upload is in flight, no unsupported raw encoding (.bvh / .wav) is
-//    selected, and the region advertises `NewFileAgentInventory`.
-//    Tapping Upload runs Step 1 (LLSD quote POST) and asks for explicit
-//    user confirmation whenever `upload_price > 0` or differs from
-//    `expectedUploadCostLinden` before executing Step 2 (binary POST).
+//  - The Upload button is enabled only when at least one queued item is ready,
+//    no upload is in flight, and the region advertises `NewFileAgentInventory`.
+//    Tapping Upload runs Phase 1 (sequential LLSD quote POSTs), verifies the
+//    aggregate L$ fee against `commerceInventoryStore.lindenBalance`, and asks
+//    for one explicit aggregate user confirmation whenever the total fee is
+//    above zero or differs from the expected sum before executing Phase 2.
 //
 // Test tags mirror the trunk's (vectors.py R37): `upload_kind_<name>`,
 // `upload_pick_photo_btn`, `upload_pick_file_btn`, `upload_parse_error`,
@@ -40,20 +44,18 @@ struct AssetUploadView: View {
     let initialFolderId: UUID?
 
     @State private var kind: UploadAssetKind = .mesh
-    @State private var fileName: String?
-    @State private var rawBytes: Data?
-    @State private var inspection: AssetInspection?
-    @State private var meshStage: MeshConversionStage = .noFile
-    @State private var parseError: String?
-    @State private var nameText: String = ""
-    @State private var descriptionText: String = "Uploaded from Linkpoint"
+    @State private var queue = AssetUploadQueueState()
+    @State private var imagePreviews: [UUID: PlatformImage] = [:]
+    @State private var defaultDescriptionText: String = "Uploaded from Linkpoint"
     @State private var permModify: Bool = true
     @State private var permCopy: Bool = true
     @State private var permTransfer: Bool = true
     @State private var useCurrentFolder: Bool = true
     @State private var uploading: Bool = false
+    @State private var batchProgressText: String?
     @State private var statusNotice: String?
     @State private var errorText: String?
+    @State private var balanceShortfallMessage: String?
     @State private var receipts: [UploadedAssetReceipt] = []
     @State private var convertToYUp: Bool = true
     @State private var applyUnitScale: Bool = true
@@ -65,38 +67,43 @@ struct AssetUploadView: View {
     @State private var isPreparingGlbExport: Bool = false
     @State private var preparedGlbExportURL: URL?
     @State private var glbExportTask: Task<Void, Never>?
-    @State private var imagePreview: PlatformImage?
     @State private var showGltfJson: Bool = false
-    @State private var serverUploadFee: Int?
-    @State private var pendingUploadConfirmation: PendingAssetUploadConfirmation?
+    @State private var pendingBatchConfirmation: PendingBatchUploadConfirmation?
 
-    private struct PendingAssetUploadConfirmation {
+    private struct PendingQuotedUploadItem: Identifiable {
+        let id: UUID
         let quote: NewFileAgentInventoryQuote
         let payload: Data
         let displayName: String
         let fileName: String
         let kind: UploadAssetKind
+        let expectedUploadCost: Int
         let convertedFromCollada: Bool
     }
 
-    private var unsupportedFormatMessage: String? {
-        AssetUploadLogic.unsupportedRawEncodingMessage(
-            kind: kind,
-            fileName: fileName,
-            bytes: rawBytes,
-            inspection: inspection
-        )
+    private struct PendingBatchUploadConfirmation {
+        let items: [PendingQuotedUploadItem]
+        let summary: AssetUploadBatchQuoteSummary
     }
 
     init(initialFolderId: UUID? = nil) {
         self.initialFolderId = initialFolderId
     }
 
+    private var selectedItem: AssetUploadQueueItem? {
+        queue.selectedItem
+    }
+
+    private var activeKind: UploadAssetKind {
+        selectedItem?.kind ?? kind
+    }
+
     private var currentMeshInspection: AssetInspection.Mesh? {
-        if case let .mesh(mesh) = inspection {
-            return mesh
+        guard let inspection = selectedItem?.inspection,
+              case let .mesh(mesh) = inspection else {
+            return nil
         }
-        return nil
+        return mesh
     }
 
     private var resolvedCurrentFolderId: UUID? {
@@ -113,20 +120,52 @@ struct AssetUploadView: View {
         return commerceInventoryStore.inventorySnapshot.folders[folderId]?.name
     }
 
-    private var payloadReady: Bool {
-        AssetUploadLogic.isReadyForGridUpload(
-            kind: kind,
-            meshStage: meshStage,
-            inspection: inspection,
-            rawBytes: rawBytes,
-            parseError: parseError,
-            fileName: fileName
+    private var selectedNameBinding: Binding<String> {
+        Binding(
+            get: { selectedItem?.assetName ?? "" },
+            set: { newValue in
+                guard let id = selectedItem?.id else { return }
+                queue.updateName(id: id, name: newValue)
+                invalidatePendingConfirmation()
+            }
         )
     }
 
-    private var costLabel: String {
-        let fee = serverUploadFee ?? kind.expectedUploadCostLinden
-        return fee > 0 ? "L$\(fee)" : "Free"
+    private var selectedDescriptionBinding: Binding<String> {
+        Binding(
+            get: { selectedItem?.assetDescription ?? defaultDescriptionText },
+            set: { newValue in
+                let clamped = AssetUploadQueueItem.clampDescription(newValue)
+                defaultDescriptionText = clamped
+                guard let id = selectedItem?.id else { return }
+                queue.updateDescription(id: id, description: clamped)
+                invalidatePendingConfirmation()
+            }
+        )
+    }
+
+    private var selectedAnimationOptionsBinding: Binding<BvhAnimationOptions> {
+        Binding(
+            get: { selectedItem?.animationOptions ?? BvhAnimationOptions() },
+            set: { newOptions in
+                guard let id = selectedItem?.id else { return }
+                queue.updateAnimationOptions(id: id, options: newOptions)
+                invalidatePendingConfirmation()
+            }
+        )
+    }
+
+    private var uploadCostLabel: String {
+        let readyCount = queue.readyItems.count
+        let fee = queue.estimatedTotalCostLinden
+        if readyCount > 1 {
+            return fee > 0 ? "\(readyCount) items · L$\(fee)" : "\(readyCount) items · Free"
+        }
+        if readyCount == 1 {
+            return fee > 0 ? "L$\(fee)" : "Free"
+        }
+        let fallbackFee = activeKind.expectedUploadCostLinden
+        return fallbackFee > 0 ? "L$\(fallbackFee)" : "Free"
     }
 
     var body: some View {
@@ -138,13 +177,47 @@ struct AssetUploadView: View {
                     kindChips
                     kindHint
                     pickButtons
-                    if let parseError {
-                        AccessibleStatusBanner(parseError, role: .error, font: .body)
-                            .accessibilityIdentifier("upload_parse_error")
+                    if !queue.isEmpty {
+                        AssetUploadQueueCard(
+                            queue: queue,
+                            uploading: uploading,
+                            onSelect: { id in
+                                queue.select(id: id)
+                                if let item = queue.item(for: id) {
+                                    kind = item.kind
+                                }
+                            },
+                            onRemove: { id in
+                                queue.remove(id: id)
+                                imagePreviews.removeValue(forKey: id)
+                                invalidatePendingConfirmation()
+                                balanceShortfallMessage = nil
+                            },
+                            onRetryFailed: {
+                                Task { await retryFailedItems() }
+                            },
+                            onClearCompleted: {
+                                let removedIds = Set(queue.succeededItems.map(\.id))
+                                queue.clearCompleted()
+                                for id in removedIds {
+                                    imagePreviews.removeValue(forKey: id)
+                                }
+                            },
+                            onClearAll: {
+                                clearQueue()
+                            }
+                        )
                     }
-                    if let unsupportedFormatMessage {
-                        AccessibleStatusBanner(unsupportedFormatMessage, role: .error, font: .body)
+                    if let selectedItem, let validationError = selectedItem.validationError {
+                        AccessibleStatusBanner(validationError, role: .error, font: .body)
+                            .accessibilityIdentifier("upload_parse_error")
+                    } else if let selectedItem, let unsupportedFormat = selectedItem.unsupportedFormatMessage {
+                        AccessibleStatusBanner(unsupportedFormat, role: .error, font: .body)
                             .accessibilityIdentifier("upload_format_error")
+                    }
+                    if let balanceShortfallMessage {
+                        AccessibleStatusBanner(balanceShortfallMessage, role: .error, font: .body)
+                            .accessibilityIdentifier("upload_balance_shortfall_error")
                     }
                     if wide {
                         HStack(alignment: .top, spacing: 16) {
@@ -157,8 +230,17 @@ struct AssetUploadView: View {
                         leftPane
                         rightPane
                     }
-                    if let inspection {
-                        NonMeshAssetInspectionCard(inspection: inspection, imagePreview: imagePreview)
+                    if let selectedItem, let inspection = selectedItem.inspection {
+                        NonMeshAssetInspectionCard(
+                            inspection: inspection,
+                            imagePreview: imagePreviews[selectedItem.id]
+                        )
+                    }
+                    if let selectedItem, selectedItem.isBvhAnimation {
+                        BvhAnimationSettingsCard(
+                            options: selectedAnimationOptionsBinding,
+                            disabled: uploading
+                        )
                     }
                     UploadReceiptsCard(receipts: receipts)
                     uploadRow
@@ -190,10 +272,10 @@ struct AssetUploadView: View {
                 onBeginLoading: {
                     beginPickedFileLoad()
                 },
-                onPick: { data, fileName in
+                onPickBatch: { files in
                     guard isLoadingFile else { return }
                     errorText = nil
-                    loadFile(data: data, fileName: fileName)
+                    enqueuePickedFiles(files)
                 },
                 onError: { message in
                     isLoadingFile = false
@@ -206,10 +288,10 @@ struct AssetUploadView: View {
                 onBeginLoading: {
                     beginPickedFileLoad()
                 },
-                onPick: { data, fileName in
+                onPickBatch: { files in
                     guard isLoadingFile else { return }
                     errorText = nil
-                    loadFile(data: data, fileName: fileName)
+                    enqueuePickedFiles(files)
                 },
                 onError: { message in
                     isLoadingFile = false
@@ -228,7 +310,7 @@ struct AssetUploadView: View {
                         GlbSaverView(fileURL: fileURL)
                     }
                 #else
-                    if case let .mesh(mesh) = inspection, let glb = mesh.glbBytes {
+                    if let mesh = currentMeshInspection, let glb = mesh.glbBytes {
                         GlbSaverView(
                             data: glb,
                             fileName: "\(mesh.conversionResult?.modelName ?? "model").glb",
@@ -242,47 +324,37 @@ struct AssetUploadView: View {
             }
         )
         .alert(
-            pendingUploadConfirmation.map { pending in
-                pending.quote.uploadPrice > 0
-                    ? "Confirm Asset Upload (L$\(pending.quote.uploadPrice))"
-                    : "Confirm Asset Upload"
-            } ?? "Confirm Asset Upload",
+            pendingBatchConfirmation?.summary.confirmationTitle ?? "Confirm Asset Upload",
             isPresented: Binding(
-                get: { pendingUploadConfirmation != nil },
+                get: { pendingBatchConfirmation != nil },
                 set: { isPresented in
                     if !isPresented {
-                        pendingUploadConfirmation = nil
+                        pendingBatchConfirmation = nil
+                        queue.invalidateQuotes()
                     }
                 }
             ),
-            presenting: pendingUploadConfirmation
+            presenting: pendingBatchConfirmation
         ) { pending in
-            Button(
-                pending.quote.uploadPrice > 0
-                    ? "Upload for L$\(pending.quote.uploadPrice)"
-                    : "Confirm Upload"
-            ) {
-                Task { await confirmPendingUpload(pending) }
+            Button(pending.summary.confirmationButtonLabel) {
+                Task { await confirmPendingBatch(pending) }
             }
             Button(L10n.Common.cancel.localized(in: locale), role: .cancel) {
-                pendingUploadConfirmation = nil
+                pendingBatchConfirmation = nil
+                queue.invalidateQuotes()
                 statusNotice = "Upload cancelled — no L$ charged."
             }
         } message: { pending in
             Text(
-                AssetUploadLogic.feeConfirmationMessage(
-                    assetName: pending.displayName,
-                    quotedPrice: pending.quote.uploadPrice,
-                    expectedPrice: pending.kind.expectedUploadCostLinden
+                pending.summary.confirmationMessage(
+                    singleAssetName: pending.items.count == 1 ? pending.items.first?.displayName : nil
                 )
             )
         }
-        .onChange(of: nameText) { _, _ in pendingUploadConfirmation = nil }
-        .onChange(of: descriptionText) { _, _ in pendingUploadConfirmation = nil }
-        .onChange(of: permModify) { _, _ in pendingUploadConfirmation = nil }
-        .onChange(of: permCopy) { _, _ in pendingUploadConfirmation = nil }
-        .onChange(of: permTransfer) { _, _ in pendingUploadConfirmation = nil }
-        .onChange(of: useCurrentFolder) { _, _ in pendingUploadConfirmation = nil }
+        .onChange(of: permModify) { _, _ in invalidatePendingConfirmation() }
+        .onChange(of: permCopy) { _, _ in invalidatePendingConfirmation() }
+        .onChange(of: permTransfer) { _, _ in invalidatePendingConfirmation() }
+        .onChange(of: useCurrentFolder) { _, _ in invalidatePendingConfirmation() }
         .onDisappear {
             loadTask?.cancel()
             loadTask = nil
@@ -298,15 +370,16 @@ struct AssetUploadView: View {
 
     private var leftPane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if AssetUploadLogic.shouldShowMeshPipelineCard(kind: kind, meshStage: meshStage) {
+            if let selectedItem,
+               AssetUploadLogic.shouldShowMeshPipelineCard(kind: selectedItem.kind, meshStage: selectedItem.meshStage) {
                 ColladaToGltfPipelineCard(
                     mesh: currentMeshInspection,
-                    stage: meshStage,
+                    stage: selectedItem.meshStage,
                     convertToYUp: $convertToYUp,
                     applyUnitScale: $applyUnitScale,
                     showGltfJson: $showGltfJson,
                     isPreparingGlbExport: isPreparingGlbExport,
-                    onConvert: { Task { await runConversion() } },
+                    onConvert: { Task { await runConversion(for: selectedItem.id) } },
                     onSaveGlb: { startGlbExport() }
                 )
             }
@@ -318,16 +391,20 @@ struct AssetUploadView: View {
 
     private var rightPane: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let fileName {
-                LabeledContent(L10n.Shell.Upload.file.key, value: fileName)
-                if let rawBytes {
-                    LabeledContent(L10n.Shell.Common.size.key, value: AssetUploadLogic.formatByteSize(rawBytes.count))
+            if let selectedItem {
+                LabeledContent(L10n.Shell.Upload.file.key, value: selectedItem.fileName)
+                LabeledContent(L10n.Shell.Common.size.key, value: AssetUploadLogic.formatByteSize(selectedItem.rawBytes.count))
+                if selectedItem.kind == .mesh, selectedItem.meshStage == .colladaLoadedPendingConversion {
+                    Text(L10n.Shell.Upload.tapConvertDaeGltf2.key)
+                        .linkpointFont(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
-            if kind == .mesh, meshStage == .colladaLoadedPendingConversion {
-                Text(L10n.Shell.Upload.tapConvertDaeGltf2.key)
+            if let balance = commerceInventoryStore.lindenBalance {
+                LabeledContent(L10n.Shell.Upload.lindenBalance.key, value: "L$\(balance)")
                     .linkpointFont(.callout)
                     .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("upload_linden_balance")
             }
         }
     }
@@ -355,7 +432,6 @@ struct AssetUploadView: View {
                         isSelected: kind == k
                     ) {
                         kind = k
-                        resetForKindChange()
                     }
                     .accessibilityIdentifier("upload_kind_\(k.rawValue)")
                 }
@@ -382,17 +458,19 @@ struct AssetUploadView: View {
                     Button(L10n.Shell.Upload.pickPhoto.key) { showPhotoPicker = true }
                         .buttonStyle(.borderedProminent)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .disabled(isLoadingFile)
+                        .disabled(isLoadingFile || uploading)
                         .accessibilityIdentifier("upload_pick_photo_btn")
                 }
-                Button(kind == .image ? "Pick File…" : "Pick File") { showDocumentPicker = true }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                    .disabled(isLoadingFile)
-                    .accessibilityIdentifier("upload_pick_file_btn")
+                Button(queue.isEmpty ? (kind == .image ? "Pick Files…" : "Pick Files") : "Add More Files…") {
+                    showDocumentPicker = true
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .disabled(isLoadingFile || uploading)
+                .accessibilityIdentifier("upload_pick_file_btn")
             }
             if isLoadingFile {
-                AccessibleLoadingRow("Loading file…", font: .footnote)
+                AccessibleLoadingRow("Loading files…", font: .footnote)
                     .accessibilityIdentifier("upload_loading_file_indicator")
             }
         }
@@ -402,16 +480,18 @@ struct AssetUploadView: View {
         VStack(alignment: .leading, spacing: 8) {
             AccessibleLabeledTextField(
                 L10n.Shell.Common.name.key,
-                text: $nameText,
+                text: selectedNameBinding,
                 accessibilityIdentifier: "upload_name_input"
             )
             .textFieldStyle(.roundedBorder)
+            .disabled(selectedItem == nil || uploading)
             AccessibleLabeledTextField(
                 L10n.Shell.Upload.description.key,
-                text: $descriptionText,
+                text: selectedDescriptionBinding,
                 accessibilityIdentifier: "upload_desc_input"
             )
             .textFieldStyle(.roundedBorder)
+            .disabled(uploading)
             Text(L10n.Shell.Upload.nameIsLimitedTo63.key)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
@@ -453,14 +533,14 @@ struct AssetUploadView: View {
                         useCurrentFolder: useCurrentFolder,
                         resolvedFolderId: resolvedCurrentFolderId,
                         resolvedFolderName: resolvedCurrentFolderName,
-                        kind: kind
+                        kind: activeKind
                     )
                     : AppLocalization.string(
                         "upload.default_folder_info",
                         locale: locale,
                         placeholders: [
-                            "folder": kind.defaultFolderLabel,
-                            "type": "\(kind.defaultFolderType)",
+                            "folder": activeKind.defaultFolderLabel,
+                            "type": "\(activeKind.defaultFolderType)",
                         ]
                     )
             )
@@ -471,14 +551,34 @@ struct AssetUploadView: View {
     }
 
     private var uploadRow: some View {
-        HStack(spacing: 12) {
-            Button(L10n.Shell.Ui.upload.formatted(in: locale, ["v1": "\(costLabel)"])) { Task { await runUpload() } }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button(L10n.Shell.Ui.upload.formatted(in: locale, ["v1": "\(uploadCostLabel)"])) {
+                    Task { await runBatchUpload() }
+                }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .disabled(!payloadReady || uploading || isLoadingFile || !commerceInventoryStore.hasUploadCapability)
+                .disabled(!queue.hasReadyItems || uploading || isLoadingFile || !commerceInventoryStore.hasUploadCapability)
                 .accessibilityIdentifier("upload_submit_btn")
+
+                if queue.hasFailedItems, !uploading {
+                    Button(
+                        L10n.Shell.Upload.retryFailedCount.formatted(
+                            in: locale,
+                            ["count": "\(queue.failedItems.count)"]
+                        )
+                    ) {
+                        Task { await retryFailedItems() }
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    .disabled(isLoadingFile || !commerceInventoryStore.hasUploadCapability)
+                    .accessibilityIdentifier("upload_retry_failed_btn")
+                }
+            }
             if uploading {
-                AccessibleLoadingRow("Uploading asset…", font: .footnote)
+                AccessibleLoadingRow(batchProgressText ?? "Uploading assets…", font: .footnote)
+                    .accessibilityIdentifier("upload_progress_indicator")
             }
         }
     }
@@ -495,9 +595,15 @@ struct AssetUploadView: View {
         loadTask = nil
         isLoadingFile = true
         errorText = nil
+        balanceShortfallMessage = nil
     }
 
-    private func resetForKindChange() {
+    private func invalidatePendingConfirmation() {
+        pendingBatchConfirmation = nil
+        queue.invalidateQuotes()
+    }
+
+    private func clearQueue() {
         loadTask?.cancel()
         loadTask = nil
         isLoadingFile = false
@@ -505,75 +611,79 @@ struct AssetUploadView: View {
         glbExportTask = nil
         isPreparingGlbExport = false
         cleanupPreparedGlbExport()
-        fileName = nil
-        rawBytes = nil
-        inspection = nil
-        meshStage = .noFile
-        parseError = nil
+        queue.clearAll()
+        imagePreviews.removeAll()
         errorText = nil
         statusNotice = nil
-        imagePreview = nil
+        balanceShortfallMessage = nil
         showGltfJson = false
-        serverUploadFee = nil
-        nameText = ""
-        pendingUploadConfirmation = nil
+        pendingBatchConfirmation = nil
     }
 
-    private func loadFile(data: Data, fileName: String) {
+    private func enqueuePickedFiles(_ files: [(Data, String)]) {
         loadTask?.cancel()
         loadTask = nil
-        glbExportTask?.cancel()
-        glbExportTask = nil
-        isPreparingGlbExport = false
-        cleanupPreparedGlbExport()
-        self.fileName = fileName
-        self.rawBytes = data
-        self.inspection = nil
-        self.meshStage = .noFile
-        self.parseError = nil
-        self.errorText = nil
-        self.statusNotice = nil
-        self.imagePreview = nil
-        self.showGltfJson = false
-        self.serverUploadFee = nil
-        self.pendingUploadConfirmation = nil
-        self.nameText = String(fileName.split(separator: ".").dropLast().joined(separator: ".").prefix(63))
-        let detected = AssetUploadLogic.detectKind(fileName: fileName, bytes: data, fallback: kind)
-        kind = detected
-        let initialState = AssetUploadLogic.initialLoadState(for: detected, fileName: fileName, bytes: data)
-        inspection = initialState.inspection
-        meshStage = initialState.meshStage
-        switch detected {
-        case .mesh:
-            if meshStage != .colladaLoadedPendingConversion {
-                isLoadingFile = true
-                loadTask = Task { await prepareDirectMesh() }
-            } else {
+        guard !files.isEmpty else {
+            isLoadingFile = false
+            return
+        }
+        errorText = nil
+        statusNotice = nil
+        balanceShortfallMessage = nil
+        pendingBatchConfirmation = nil
+
+        let mappedFiles = files.map { (data: $0.0, fileName: $0.1) }
+        let insertedIds = queue.enqueue(
+            files: mappedFiles,
+            fallbackKind: kind,
+            defaultDescription: defaultDescriptionText,
+            replaceExisting: false
+        )
+        if let firstId = insertedIds.first, let firstItem = queue.item(for: firstId) {
+            if queue.count == insertedIds.count {
+                queue.select(id: firstId)
+                kind = firstItem.kind
+            }
+        }
+
+        let asyncTargets: [(id: UUID, kind: UploadAssetKind, fileName: String, data: Data, meshStage: MeshConversionStage)] = insertedIds.compactMap { id in
+            guard let item = queue.item(for: id), !item.rawBytes.isEmpty else { return nil }
+            if item.kind == .image {
+                return (id, item.kind, item.fileName, item.rawBytes, item.meshStage)
+            }
+            if item.kind == .mesh, item.meshStage != .colladaLoadedPendingConversion {
+                return (id, item.kind, item.fileName, item.rawBytes, item.meshStage)
+            }
+            return nil
+        }
+
+        guard !asyncTargets.isEmpty else {
+            isLoadingFile = false
+            return
+        }
+
+        isLoadingFile = true
+        loadTask = Task {
+            for target in asyncTargets {
+                if Task.isCancelled { break }
+                switch target.kind {
+                case .image:
+                    await prepareImageInspection(id: target.id, data: target.data, fileName: target.fileName)
+                case .mesh:
+                    await prepareDirectMesh(id: target.id, data: target.data, fileName: target.fileName)
+                case .animation, .sound, .material, .text:
+                    break
+                }
+            }
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
                 isLoadingFile = false
+                loadTask = nil
             }
-        case .image:
-            isLoadingFile = true
-            loadTask = Task { await prepareImageInspection(data: data, fileName: fileName) }
-        case .animation:
-            inspection = .animation(AssetUploadLogic.inspectAnimation(bytes: data, fileName: fileName))
-            isLoadingFile = false
-        case .sound:
-            inspection = .sound(AssetUploadLogic.inspectSound(bytes: data, fileName: fileName))
-            isLoadingFile = false
-        case .material:
-            do {
-                inspection = .material(try AssetUploadLogic.inspectMaterial(bytes: data))
-            } catch {
-                parseError = error.localizedDescription
-            }
-            isLoadingFile = false
-        case .text:
-            inspection = .text(AssetUploadLogic.inspectText(bytes: data, fileName: fileName))
-            isLoadingFile = false
         }
     }
 
-    private func prepareImageInspection(data: Data, fileName: String) async {
+    private func prepareImageInspection(id: UUID, data: Data, fileName: String) async {
         let outcome: PreparedImageOutcome = await Task.detached(priority: .userInitiated) {
             if let platformImage = PlatformImage(data: data) {
                 let preview = Self.downsampled(platformImage, maxDimension: 512)
@@ -603,42 +713,39 @@ struct AssetUploadView: View {
             guard !Task.isCancelled else { return }
             switch outcome {
             case let .decoded(preview, imageInspection):
-                imagePreview = preview
-                inspection = .image(imageInspection)
+                if let preview {
+                    imagePreviews[id] = preview
+                }
+                queue.updateInspection(id: id, inspection: .image(imageInspection), validationError: nil)
             case let .failed(message):
-                parseError = message
+                queue.updateInspection(id: id, inspection: nil, validationError: message)
             }
-            isLoadingFile = false
-            loadTask = nil
         }
     }
 
-    private func prepareDirectMesh() async {
-        guard let data = rawBytes, let name = fileName else {
-            await MainActor.run {
-                guard !Task.isCancelled else { return }
-                isLoadingFile = false
-                loadTask = nil
-            }
-            return
-        }
+    private func prepareDirectMesh(id: UUID, data: Data, fileName: String) async {
         do {
             let prepared = try await Task.detached(priority: .userInitiated) {
-                try AssetUploadLogic.prepareDirectGltfMesh(bytes: data, fileName: name)
+                try AssetUploadLogic.prepareDirectGltfMesh(bytes: data, fileName: fileName)
             }.value
             await MainActor.run {
                 guard !Task.isCancelled else { return }
-                inspection = .mesh(prepared)
-                meshStage = .directGltfReady
-                isLoadingFile = false
-                loadTask = nil
+                queue.updateInspection(
+                    id: id,
+                    inspection: .mesh(prepared),
+                    meshStage: .directGltfReady,
+                    validationError: nil
+                )
             }
         } catch {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
-                parseError = error.localizedDescription
-                isLoadingFile = false
-                loadTask = nil
+                queue.updateInspection(
+                    id: id,
+                    inspection: nil,
+                    meshStage: .conversionFailed,
+                    validationError: error.localizedDescription
+                )
             }
         }
     }
@@ -646,7 +753,7 @@ struct AssetUploadView: View {
     private func startGlbExport() {
         #if canImport(UIKit)
             guard !isPreparingGlbExport else { return }
-            guard case let .mesh(mesh) = inspection, let glb = mesh.glbBytes else { return }
+            guard let mesh = currentMeshInspection, let glb = mesh.glbBytes else { return }
             let exportFileName = "\(mesh.conversionResult?.modelName ?? "model").glb"
             glbExportTask?.cancel()
             isPreparingGlbExport = true
@@ -691,128 +798,196 @@ struct AssetUploadView: View {
         AssetGlbExporter.cleanupTemporaryExport(at: url)
     }
 
-    private func runConversion() async {
-        guard let data = rawBytes, let name = fileName else { return }
+    private func runConversion(for itemId: UUID) async {
+        guard let item = queue.item(for: itemId) else { return }
         await MainActor.run {
-            meshStage = .convertingColladaToGltf
-            parseError = nil
+            queue.updateMeshStage(id: itemId, stage: .convertingColladaToGltf, validationError: nil)
             statusNotice = nil
         }
         let options = ColladaToGltfOptions(convertToYUp: convertToYUp, applyUnitScale: applyUnitScale)
-        // SessionBridge is @MainActor and this View method runs on the main
-        // actor, so the capture is synchronous — no 'await' (Appetize run 135
-        // warned the await was a no-op). The hoist itself stays: inside
-        // Task.detached the access is nonisolated and the compiler rejects
-        // it (Appetize run 134).
         let gltfCache = renderingSettingsStore.backgroundCacheEngine?.gltfAssets
         do {
             let prepared = try await Task.detached {
                 try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
-                    daeBytes: data, fileName: name, options: options,
+                    daeBytes: item.rawBytes,
+                    fileName: item.fileName,
+                    options: options,
                     gltfCache: gltfCache
                 )
             }.value
             await MainActor.run {
-                inspection = .mesh(prepared)
-                meshStage = .gltfReady
-                statusNotice = "Converted to glTF 2.0 — ready for grid upload."
+                queue.updateInspection(
+                    id: itemId,
+                    inspection: .mesh(prepared),
+                    meshStage: .gltfReady,
+                    validationError: nil
+                )
+                statusNotice = "Converted \(item.fileName) to glTF 2.0 — ready for grid upload."
             }
         } catch {
             await MainActor.run {
-                meshStage = .conversionFailed
-                parseError = error.localizedDescription
+                queue.updateMeshStage(
+                    id: itemId,
+                    stage: .conversionFailed,
+                    validationError: error.localizedDescription
+                )
             }
         }
     }
 
-    private func runUpload() async {
-        guard let rawBytes, let name = fileName, payloadReady else { return }
+    // MARK: - Two-phase batch upload execution
+
+    private func retryFailedItems() async {
+        let resetIds = queue.resetFailedForRetry()
+        guard !resetIds.isEmpty else { return }
+        await runBatchUpload()
+    }
+
+    private func runBatchUpload() async {
+        let candidates = queue.readyItems
+        guard !candidates.isEmpty else { return }
+
         uploading = true
         errorText = nil
         statusNotice = nil
-        pendingUploadConfirmation = nil
-        defer { uploading = false }
-        do {
-            let preparedPayload = try await prepareUploadPayload(rawBytes: rawBytes)
-            let nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(
-                modify: permModify, copy: permCopy, transfer: permTransfer
-            )
-            let targetFolderId = resolvedCurrentFolderId
-            serverUploadFee = nil
-            let clampedName = String(nameText.prefix(63))
-            let clampedDescription = String(descriptionText.prefix(127))
-            let quote = try await commerceInventoryStore.requestAssetUploadQuote(
-                kind: kind,
-                name: clampedName,
-                description: clampedDescription,
-                nextOwnerMask: nextOwnerMask,
-                targetFolderId: targetFolderId,
-                inspection: inspection,
-                fileName: name,
-                rawBytes: rawBytes
-            )
-            serverUploadFee = quote.uploadPrice
-            let convertedFromCollada = kind == .mesh && (
-                inspection.flatMap {
-                    if case let .mesh(m) = $0 { return m.isColladaSource }
-                    return nil
-                } ?? false
-            )
-            let pending = PendingAssetUploadConfirmation(
-                quote: quote,
-                payload: preparedPayload,
-                displayName: clampedName.isEmpty ? name : clampedName,
-                fileName: name,
-                kind: kind,
-                convertedFromCollada: convertedFromCollada
-            )
-            if AssetUploadLogic.requiresFeeConfirmation(
-                quotedPrice: quote.uploadPrice,
-                expectedPrice: kind.expectedUploadCostLinden
-            ) {
-                pendingUploadConfirmation = pending
-                statusNotice = "Server quoted L$\(quote.uploadPrice) — confirm to complete upload."
-            } else {
-                try await completeConfirmedUpload(pending)
+        balanceShortfallMessage = nil
+        pendingBatchConfirmation = nil
+        defer {
+            uploading = false
+            batchProgressText = nil
+        }
+
+        let nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(
+            modify: permModify,
+            copy: permCopy,
+            transfer: permTransfer
+        )
+        let targetFolderId = resolvedCurrentFolderId
+
+        var quotedItems: [PendingQuotedUploadItem] = []
+        var failedQuoteCount = 0
+
+        for (index, item) in candidates.enumerated() {
+            batchProgressText = "Quoting \(index + 1) of \(candidates.count): \(item.displayName)…"
+            queue.markQuoting(id: item.id)
+
+            do {
+                let preparedPayload = try await prepareUploadPayload(for: item)
+                let quote = try await commerceInventoryStore.requestAssetUploadQuote(
+                    kind: item.kind,
+                    name: item.assetName,
+                    description: item.assetDescription,
+                    nextOwnerMask: nextOwnerMask,
+                    targetFolderId: targetFolderId,
+                    inspection: item.inspection,
+                    fileName: item.fileName,
+                    rawBytes: item.rawBytes
+                )
+                queue.markQuoted(id: item.id, uploadPrice: quote.uploadPrice)
+                quotedItems.append(
+                    PendingQuotedUploadItem(
+                        id: item.id,
+                        quote: quote,
+                        payload: preparedPayload,
+                        displayName: item.displayName,
+                        fileName: item.fileName,
+                        kind: item.kind,
+                        expectedUploadCost: item.estimatedUploadCostLinden,
+                        convertedFromCollada: item.convertedFromCollada
+                    )
+                )
+            } catch {
+                failedQuoteCount += 1
+                queue.markFailed(id: item.id, error: error.localizedDescription)
             }
-        } catch {
-            errorText = error.localizedDescription
+        }
+
+        guard !quotedItems.isEmpty else {
+            errorText = failedQuoteCount == 1
+                ? "Upload quote failed — see item error in the queue."
+                : "All \(failedQuoteCount) upload quotes failed — see item errors in the queue."
+            return
+        }
+
+        let summary = AssetUploadQueueState.summarizeBatchQuotes(
+            quotedItems: quotedItems.map { (quotedPrice: $0.quote.uploadPrice, expectedPrice: $0.expectedUploadCost) },
+            failedQuoteCount: failedQuoteCount,
+            lindenBalance: commerceInventoryStore.lindenBalance
+        )
+
+        if !summary.canProceedWithBalance {
+            balanceShortfallMessage = summary.shortfallMessage
+            queue.invalidateQuotes()
+            return
+        }
+
+        let pending = PendingBatchUploadConfirmation(items: quotedItems, summary: summary)
+        if summary.requiresConfirmation {
+            pendingBatchConfirmation = pending
+            statusNotice = quotedItems.count == 1
+                ? "Server quoted L$\(summary.totalQuotedPrice) — confirm to complete upload."
+                : "Server quoted L$\(summary.totalQuotedPrice) for \(quotedItems.count) assets — confirm to complete upload."
+        } else {
+            await completeConfirmedBatch(pending)
         }
     }
 
-    private func confirmPendingUpload(_ pending: PendingAssetUploadConfirmation) async {
-        pendingUploadConfirmation = nil
+    private func confirmPendingBatch(_ pending: PendingBatchUploadConfirmation) async {
+        pendingBatchConfirmation = nil
         uploading = true
         errorText = nil
         statusNotice = nil
-        defer { uploading = false }
-        do {
-            try await completeConfirmedUpload(pending)
-        } catch {
-            errorText = error.localizedDescription
+        balanceShortfallMessage = nil
+        defer {
+            uploading = false
+            batchProgressText = nil
+        }
+        await completeConfirmedBatch(pending)
+    }
+
+    private func completeConfirmedBatch(_ pending: PendingBatchUploadConfirmation) async {
+        var succeededCount = 0
+        var failedCount = 0
+
+        for (index, item) in pending.items.enumerated() {
+            batchProgressText = "Uploading \(index + 1) of \(pending.items.count): \(item.displayName)…"
+            queue.markUploading(id: item.id)
+            do {
+                let completion = try await commerceInventoryStore.confirmAssetUpload(
+                    quote: item.quote,
+                    payload: item.payload
+                )
+                queue.markSucceeded(id: item.id, assetId: completion.assetId)
+                let receipt = UploadedAssetReceipt(
+                    kind: item.kind,
+                    name: item.fileName,
+                    assetId: completion.assetId,
+                    convertedFromCollada: item.convertedFromCollada
+                )
+                receipts.insert(receipt, at: 0)
+                succeededCount += 1
+            } catch {
+                failedCount += 1
+                queue.markFailed(id: item.id, error: error.localizedDescription)
+            }
+        }
+
+        if pending.items.count == 1, succeededCount == 1, let firstReceipt = receipts.first {
+            statusNotice = "Uploaded \(firstReceipt.name) — \(firstReceipt.assetId.uuidString)"
+        } else if failedCount == 0 {
+            statusNotice = "Uploaded \(succeededCount) assets successfully."
+        } else if succeededCount > 0 {
+            statusNotice = "Uploaded \(succeededCount) of \(pending.items.count) assets. \(failedCount) failed — tap Retry Failed to try again."
+        } else {
+            errorText = "Upload failed for all \(failedCount) quoted assets — tap Retry Failed to try again."
         }
     }
 
-    private func completeConfirmedUpload(_ pending: PendingAssetUploadConfirmation) async throws {
-        let completion = try await commerceInventoryStore.confirmAssetUpload(
-            quote: pending.quote,
-            payload: pending.payload
-        )
-        let receipt = UploadedAssetReceipt(
-            kind: pending.kind,
-            name: pending.fileName,
-            assetId: completion.assetId,
-            convertedFromCollada: pending.convertedFromCollada
-        )
-        receipts.insert(receipt, at: 0)
-        receipts = Array(receipts.prefix(10))
-        statusNotice = "Uploaded \(pending.fileName) — \(completion.assetId.uuidString)"
-    }
-
-    private func prepareUploadPayload(rawBytes: Data) async throws -> Data {
-        switch kind {
+    private func prepareUploadPayload(for item: AssetUploadQueueItem) async throws -> Data {
+        let rawBytes = item.rawBytes
+        switch item.kind {
         case .mesh:
-            if case let .mesh(mesh) = inspection {
+            if case let .mesh(mesh) = item.inspection {
                 return mesh.llMeshBytes
             }
             return rawBytes
@@ -838,7 +1013,17 @@ struct AssetUploadView: View {
             return try await Task.detached(priority: .userInitiated) {
                 try AssetUploadLogic.prepareSoundPayload(bytes: rawBytes)
             }.value
-        case .animation, .material, .text:
+        case .animation:
+            let fileName = item.fileName
+            let options = item.animationOptions ?? BvhAnimationOptions()
+            return try await Task.detached(priority: .userInitiated) {
+                try AssetUploadLogic.prepareAnimationPayload(
+                    bytes: rawBytes,
+                    fileName: fileName,
+                    options: options
+                )
+            }.value
+        case .material, .text:
             return rawBytes
         }
     }
@@ -859,6 +1044,285 @@ struct AssetUploadView: View {
             _ = maxDimension
             return image
         #endif
+    }
+}
+
+// MARK: - Bulk Upload Queue Card
+
+private struct AssetUploadQueueCard: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
+    let queue: AssetUploadQueueState
+    let uploading: Bool
+    let onSelect: (UUID) -> Void
+    let onRemove: (UUID) -> Void
+    let onRetryFailed: () -> Void
+    let onClearCompleted: () -> Void
+    let onClearAll: () -> Void
+
+    private func itemSubtitle(for item: AssetUploadQueueItem) -> String {
+        let cost = item.estimatedUploadCostLinden > 0 ? "L$\(item.estimatedUploadCostLinden)" : "Free"
+        return "\(item.kind.shortLabel) · \(item.fileName) · \(cost)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                AccessibleSectionHeader(
+                    queue.count == 1
+                        ? "Upload Queue (1 item)"
+                        : "Upload Queue (\(queue.count) items)"
+                )
+                Spacer()
+                Text(
+                    queue.estimatedTotalCostLinden > 0
+                        ? "Est. L$\(queue.estimatedTotalCostLinden)"
+                        : "Est. Free"
+                )
+                .linkpointFont(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("upload_queue_estimated_total")
+            }
+
+            ForEach(queue.items) { item in
+                let isSelected = queue.selectedItem?.id == item.id
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Button {
+                            onSelect(item.id)
+                        } label: {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.displayName)
+                                        .linkpointFont(.callout)
+                                        .foregroundStyle(theme.scheme.onSurface.color)
+                                        .lineLimit(1)
+                                    Text(itemSubtitle(for: item))
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                AccessibleStatusBadge(
+                                    label: statusLabel(for: item),
+                                    tone: statusTone(for: item)
+                                )
+                            }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("upload_queue_row_\(item.id.uuidString)")
+
+                        if !uploading {
+                            Button(role: .destructive) {
+                                onRemove(item.id)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .accessibilityLabel(
+                                        L10n.Shell.Upload.removeQueueItem.formatted(
+                                            in: locale,
+                                            ["name": item.displayName]
+                                        )
+                                    )
+                            }
+                            .buttonStyle(.borderless)
+                            .frame(
+                                minWidth: AccessibleControlsDefaults.minControlRowHeight,
+                                minHeight: AccessibleControlsDefaults.minControlRowHeight
+                            )
+                            .accessibilityIdentifier("upload_queue_remove_\(item.id.uuidString)")
+                        }
+                    }
+
+                    if let error = item.status.failureMessage ?? item.effectiveValidationError {
+                        Text(error)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    isSelected
+                        ? theme.scheme.primaryContainer.color.opacity(0.35)
+                        : theme.scheme.surfaceVariant.color.opacity(0.35),
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+            }
+
+            if !uploading {
+                HStack(spacing: 12) {
+                    if queue.hasFailedItems {
+                        Button(L10n.Shell.Upload.retryFailed.key, action: onRetryFailed)
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    }
+                    if queue.hasSucceededItems {
+                        Button(L10n.Shell.Upload.clearUploaded.key, action: onClearCompleted)
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    }
+                    if queue.count > 1 {
+                        Button(L10n.Shell.Upload.clearQueue.key, role: .destructive, action: onClearAll)
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .linkpointCardSurface()
+        .accessibilityIdentifier("upload_queue_card")
+    }
+
+    private func statusLabel(for item: AssetUploadQueueItem) -> String {
+        if item.effectiveValidationError != nil, !item.status.isTerminalSuccess {
+            return "Invalid"
+        }
+        return item.status.label
+    }
+
+    private func statusTone(for item: AssetUploadQueueItem) -> StatusBadgeTone {
+        if item.effectiveValidationError != nil, !item.status.isTerminalSuccess {
+            return .error
+        }
+        switch item.status {
+        case .ready:
+            return item.isReadyForGridUpload ? .neutral : .warning
+        case .quoting, .uploading:
+            return .primary
+        case .quoted:
+            return .primary
+        case .succeeded:
+            return .positive
+        case .failed:
+            return .error
+        }
+    }
+}
+
+// MARK: - BVH Animation Upload Controls Card
+
+private struct BvhAnimationSettingsCard: View {
+    @Environment(\.locale) private var locale
+    @Binding var options: BvhAnimationOptions
+    let disabled: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            AccessibleSectionHeader("BVH Animation Settings")
+
+            Picker(L10n.Shell.Upload.priority.localized(in: locale), selection: $options.priority) {
+                ForEach(BvhAnimationEncoder.minPriority ... BvhAnimationEncoder.maxPriority, id: \.self) { level in
+                    Text(priorityLabel(for: level)).tag(level)
+                }
+            }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .disabled(disabled)
+            .accessibilityIdentifier("upload_bvh_priority_picker")
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Upload.loopAnimation.localized(in: locale),
+                isOn: $options.loop,
+                accessibilityIdentifier: "upload_bvh_loop_toggle"
+            )
+            .disabled(disabled)
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Upload.loopInPercent.localized(in: locale),
+                value: Binding(
+                    get: { Double(options.loopInPercent) },
+                    set: { newVal in
+                        let clamped = Float(min(max(newVal, 0), 100))
+                        options.loopInPercent = clamped
+                        if options.loopOutPercent < clamped {
+                            options.loopOutPercent = clamped
+                        }
+                    }
+                ),
+                range: 0 ... 100,
+                step: 1,
+                enabled: !disabled && options.loop,
+                accessibilityIdentifier: "upload_bvh_loop_in_slider",
+                formatValue: { "\(Int($0.rounded()))%" }
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Upload.loopOutPercent.localized(in: locale),
+                value: Binding(
+                    get: { Double(options.loopOutPercent) },
+                    set: { newVal in
+                        let clamped = Float(min(max(newVal, Double(options.loopInPercent)), 100))
+                        options.loopOutPercent = clamped
+                    }
+                ),
+                range: 0 ... 100,
+                step: 1,
+                enabled: !disabled && options.loop,
+                accessibilityIdentifier: "upload_bvh_loop_out_slider",
+                formatValue: { "\(Int($0.rounded()))%" }
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Upload.easeIn.localized(in: locale),
+                value: Binding(
+                    get: { Double(options.easeInSeconds) },
+                    set: { options.easeInSeconds = Float(min(max($0, 0), 5)) }
+                ),
+                range: 0 ... 5,
+                step: 0.1,
+                unit: .seconds,
+                enabled: !disabled,
+                accessibilityIdentifier: "upload_bvh_ease_in_slider"
+            )
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Upload.easeOut.localized(in: locale),
+                value: Binding(
+                    get: { Double(options.easeOutSeconds) },
+                    set: { options.easeOutSeconds = Float(min(max($0, 0), 5)) }
+                ),
+                range: 0 ... 5,
+                step: 0.1,
+                unit: .seconds,
+                enabled: !disabled,
+                accessibilityIdentifier: "upload_bvh_ease_out_slider"
+            )
+
+            Picker(L10n.Shell.Upload.handPose.localized(in: locale), selection: $options.handPose) {
+                ForEach(BvhHandPose.allCases) { pose in
+                    Text(pose.displayName).tag(pose)
+                }
+            }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .disabled(disabled)
+            .accessibilityIdentifier("upload_bvh_hand_pose_picker")
+
+            Picker(L10n.Shell.Upload.expressionEmote.localized(in: locale), selection: $options.emote) {
+                ForEach(BvhEmote.allCases) { emote in
+                    Text(emote.displayName).tag(emote)
+                }
+            }
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .disabled(disabled)
+            .accessibilityIdentifier("upload_bvh_emote_picker")
+        }
+        .padding(12)
+        .linkpointCardSurface()
+        .accessibilityIdentifier("upload_bvh_settings_card")
+    }
+
+    private func priorityLabel(for level: Int) -> String {
+        switch level {
+        case 0: return "0 — Lowest"
+        case 1: return "1 — Low"
+        case 2: return "2 — Medium"
+        case 3: return "3 — High"
+        case 4: return "4 — Highest (Standard)"
+        case 5: return "5 — Extended"
+        case 6: return "6 — Maximum"
+        default: return "\(level)"
+        }
     }
 }
 
@@ -1129,13 +1593,13 @@ struct UploadReceiptsCard: View {
 #if canImport(UIKit)
     struct PhotoPickerView: UIViewControllerRepresentable {
         var onBeginLoading: () -> Void = {}
-        let onPick: (Data, String) -> Void
+        let onPickBatch: ([(Data, String)]) -> Void
         var onError: (String) -> Void = { _ in }
 
         func makeUIViewController(context: Context) -> PHPickerViewController {
             var config = PHPickerConfiguration(photoLibrary: .shared())
             config.filter = .images
-            config.selectionLimit = 1
+            config.selectionLimit = 0
             let picker = PHPickerViewController(configuration: config)
             picker.delegate = context.coordinator
             return picker
@@ -1144,43 +1608,66 @@ struct UploadReceiptsCard: View {
         func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
 
         func makeCoordinator() -> Coordinator {
-            Coordinator(onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
+            Coordinator(onBeginLoading: onBeginLoading, onPickBatch: onPickBatch, onError: onError)
         }
 
         final class Coordinator: NSObject, PHPickerViewControllerDelegate {
             let onBeginLoading: () -> Void
-            let onPick: (Data, String) -> Void
+            let onPickBatch: ([(Data, String)]) -> Void
             let onError: (String) -> Void
+
             init(
                 onBeginLoading: @escaping () -> Void,
-                onPick: @escaping (Data, String) -> Void,
+                onPickBatch: @escaping ([(Data, String)]) -> Void,
                 onError: @escaping (String) -> Void
             ) {
                 self.onBeginLoading = onBeginLoading
-                self.onPick = onPick
+                self.onPickBatch = onPickBatch
                 self.onError = onError
             }
 
             func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
                 picker.dismiss(animated: true)
-                guard let item = results.first else { return }
+                guard !results.isEmpty else { return }
                 onBeginLoading()
-                let provider = item.itemProvider
-                let fileName = provider.suggestedName ?? "image"
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [onPick, onError] data, error in
-                    if let error {
-                        DispatchQueue.main.async {
-                            onError("Could not read selected photo \"\(fileName)\": \(error.localizedDescription)")
+
+                let group = DispatchGroup()
+                let lock = NSLock()
+                var loaded: [(index: Int, data: Data, fileName: String)] = []
+                var errors: [String] = []
+
+                for (index, result) in results.enumerated() {
+                    let provider = result.itemProvider
+                    let fileName = provider.suggestedName ?? "image_\(index + 1)"
+                    group.enter()
+                    provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, error in
+                        lock.lock()
+                        if let error {
+                            errors.append("Could not read selected photo \"\(fileName)\": \(error.localizedDescription)")
+                        } else if let data {
+                            loaded.append((index: index, data: data, fileName: fileName))
+                        } else {
+                            errors.append("Could not read selected photo \"\(fileName)\": no image data was returned.")
                         }
-                        return
+                        lock.unlock()
+                        group.leave()
                     }
-                    guard let data else {
-                        DispatchQueue.main.async {
-                            onError("Could not read selected photo \"\(fileName)\": no image data was returned.")
+                }
+
+                let onPickBatch = self.onPickBatch
+                let onError = self.onError
+                group.notify(queue: .main) {
+                    let ordered = loaded.sorted { $0.index < $1.index }.map { ($0.data, $0.fileName) }
+                    if !ordered.isEmpty {
+                        onPickBatch(ordered)
+                    }
+                    if let firstError = errors.first {
+                        if ordered.isEmpty {
+                            onError(firstError)
+                        } else {
+                            onError("\(errors.count) photo(s) could not be read: \(firstError)")
                         }
-                        return
                     }
-                    DispatchQueue.main.async { onPick(data, fileName) }
                 }
             }
         }
@@ -1188,51 +1675,63 @@ struct UploadReceiptsCard: View {
 
     struct DocumentPickerView: UIViewControllerRepresentable {
         var onBeginLoading: () -> Void = {}
-        let onPick: (Data, String) -> Void
+        let onPickBatch: ([(Data, String)]) -> Void
         var onError: (String) -> Void = { _ in }
 
         func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
             let types: [UTType] = [.data, .item]
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
             picker.delegate = context.coordinator
-            picker.allowsMultipleSelection = false
+            picker.allowsMultipleSelection = true
             return picker
         }
 
         func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 
         func makeCoordinator() -> Coordinator {
-            Coordinator(onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
+            Coordinator(onBeginLoading: onBeginLoading, onPickBatch: onPickBatch, onError: onError)
         }
 
         final class Coordinator: NSObject, UIDocumentPickerDelegate {
             let onBeginLoading: () -> Void
-            let onPick: (Data, String) -> Void
+            let onPickBatch: ([(Data, String)]) -> Void
             let onError: (String) -> Void
+
             init(
                 onBeginLoading: @escaping () -> Void,
-                onPick: @escaping (Data, String) -> Void,
+                onPickBatch: @escaping ([(Data, String)]) -> Void,
                 onError: @escaping (String) -> Void
             ) {
                 self.onBeginLoading = onBeginLoading
-                self.onPick = onPick
+                self.onPickBatch = onPickBatch
                 self.onError = onError
             }
 
             func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-                guard let url = urls.first else { return }
-                let fileName = url.lastPathComponent
-                let onPick = self.onPick
+                guard !urls.isEmpty else { return }
+                let onPickBatch = self.onPickBatch
                 let onError = self.onError
                 onBeginLoading()
                 Task { @MainActor in
-                    do {
-                        let data = try await Task.detached(priority: .userInitiated) {
-                            try Data(contentsOf: url)
-                        }.value
-                        onPick(data, fileName)
-                    } catch {
-                        onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                    let result = await Task.detached(priority: .userInitiated) {
+                        var loaded: [(Data, String)] = []
+                        var errors: [String] = []
+                        for url in urls {
+                            let fileName = url.lastPathComponent
+                            do {
+                                let data = try Data(contentsOf: url)
+                                loaded.append((data, fileName))
+                            } catch {
+                                errors.append("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                            }
+                        }
+                        return (loaded, errors)
+                    }.value
+                    if !result.0.isEmpty {
+                        onPickBatch(result.0)
+                    }
+                    if let firstError = result.1.first {
+                        onError(firstError)
                     }
                 }
             }
@@ -1260,36 +1759,48 @@ struct UploadReceiptsCard: View {
 #else
     // macOS: same names/signatures as the UIKit representables above, backed
     // by SwiftUI fileImporter/fileExporter panels (security-scoped reads).
-    private func readPickedFile(
-        _ url: URL,
+    private func readPickedFiles(
+        _ urls: [URL],
         onBeginLoading: () -> Void = {},
-        onPick: @escaping (Data, String) -> Void,
+        onPickBatch: @escaping ([(Data, String)]) -> Void,
         onError: @escaping (String) -> Void
     ) {
-        let fileName = url.lastPathComponent
+        guard !urls.isEmpty else { return }
         onBeginLoading()
         Task { @MainActor in
-            do {
-                let data = try await Task.detached(priority: .userInitiated) {
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    return try Data(contentsOf: url)
-                }.value
-                onPick(data, fileName)
-            } catch {
-                onError("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+            let result = await Task.detached(priority: .userInitiated) {
+                var loaded: [(Data, String)] = []
+                var errors: [String] = []
+                for url in urls {
+                    let fileName = url.lastPathComponent
+                    do {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        let data = try Data(contentsOf: url)
+                        loaded.append((data, fileName))
+                    } catch {
+                        errors.append("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                    }
+                }
+                return (loaded, errors)
+            }.value
+            if !result.0.isEmpty {
+                onPickBatch(result.0)
+            }
+            if let firstError = result.1.first {
+                onError(firstError)
             }
         }
     }
 
     private func reportPickerFailure(_ error: Error, onError: (String) -> Void) {
         if (error as? CocoaError)?.code == .userCancelled { return }
-        onError("Could not read selected file: \(error.localizedDescription)")
+        onError("Could not read selected files: \(error.localizedDescription)")
     }
 
     struct PhotoPickerView: View {
         var onBeginLoading: () -> Void = {}
-        let onPick: (Data, String) -> Void
+        let onPickBatch: ([(Data, String)]) -> Void
         var onError: (String) -> Void = { _ in }
         @Environment(\.dismiss) private var dismiss
         @State private var presented = true
@@ -1297,11 +1808,15 @@ struct UploadReceiptsCard: View {
         var body: some View {
             Color.clear
                 .frame(minWidth: 320, minHeight: 200)
-                .fileImporter(isPresented: $presented, allowedContentTypes: [.image]) { result in
+                .fileImporter(
+                    isPresented: $presented,
+                    allowedContentTypes: [.image],
+                    allowsMultipleSelection: true
+                ) { result in
                     defer { dismiss() }
                     switch result {
-                    case .success(let url):
-                        readPickedFile(url, onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
+                    case .success(let urls):
+                        readPickedFiles(urls, onBeginLoading: onBeginLoading, onPickBatch: onPickBatch, onError: onError)
                     case .failure(let error):
                         reportPickerFailure(error, onError: onError)
                     }
@@ -1311,7 +1826,7 @@ struct UploadReceiptsCard: View {
 
     struct DocumentPickerView: View {
         var onBeginLoading: () -> Void = {}
-        let onPick: (Data, String) -> Void
+        let onPickBatch: ([(Data, String)]) -> Void
         var onError: (String) -> Void = { _ in }
         @Environment(\.dismiss) private var dismiss
         @State private var presented = true
@@ -1319,11 +1834,15 @@ struct UploadReceiptsCard: View {
         var body: some View {
             Color.clear
                 .frame(minWidth: 320, minHeight: 200)
-                .fileImporter(isPresented: $presented, allowedContentTypes: [.data, .item]) { result in
+                .fileImporter(
+                    isPresented: $presented,
+                    allowedContentTypes: [.data, .item],
+                    allowsMultipleSelection: true
+                ) { result in
                     defer { dismiss() }
                     switch result {
-                    case .success(let url):
-                        readPickedFile(url, onBeginLoading: onBeginLoading, onPick: onPick, onError: onError)
+                    case .success(let urls):
+                        readPickedFiles(urls, onBeginLoading: onBeginLoading, onPickBatch: onPickBatch, onError: onError)
                     case .failure(let error):
                         reportPickerFailure(error, onError: onError)
                     }

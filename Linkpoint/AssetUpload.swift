@@ -252,13 +252,518 @@ enum AssetInspection {
     case text(Text)
 }
 
-/// A receipt for one completed grid upload, kept in the studio (max 10).
+/// A receipt for one completed grid upload.
 struct UploadedAssetReceipt: Identifiable, Equatable {
     let kind: UploadAssetKind
     let name: String
     let assetId: UUID
     let convertedFromCollada: Bool
     var id: UUID { assetId }
+}
+
+/// Lifecycle state of a single item in the bulk upload queue.
+enum AssetUploadQueueItemStatus: Equatable, Sendable {
+    case ready
+    case quoting
+    case quoted(uploadPrice: Int)
+    case uploading
+    case succeeded(assetId: UUID)
+    case failed(String)
+
+    var label: String {
+        switch self {
+        case .ready: return "Ready"
+        case .quoting: return "Quoting…"
+        case let .quoted(price): return price > 0 ? "Quoted L$\(price)" : "Quoted Free"
+        case .uploading: return "Uploading…"
+        case .succeeded: return "Uploaded"
+        case .failed: return "Failed"
+        }
+    }
+
+    var isTerminalSuccess: Bool {
+        if case .succeeded = self { return true }
+        return false
+    }
+
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+
+    var failureMessage: String? {
+        if case let .failed(message) = self { return message }
+        return nil
+    }
+}
+
+/// One queued asset inside the Local Asset Upload Studio bulk queue.
+struct AssetUploadQueueItem: Identifiable {
+    let id: UUID
+    let fileName: String
+    let rawBytes: Data
+    var kind: UploadAssetKind
+    var assetName: String
+    var assetDescription: String
+    var inspection: AssetInspection?
+    var meshStage: MeshConversionStage
+    var animationOptions: BvhAnimationOptions?
+    var validationError: String?
+    var status: AssetUploadQueueItemStatus
+
+    init(
+        id: UUID = UUID(),
+        fileName: String,
+        rawBytes: Data,
+        kind: UploadAssetKind,
+        assetName: String? = nil,
+        assetDescription: String = "Uploaded from Linkpoint",
+        inspection: AssetInspection? = nil,
+        meshStage: MeshConversionStage = .noFile,
+        animationOptions: BvhAnimationOptions? = nil,
+        validationError: String? = nil,
+        status: AssetUploadQueueItemStatus = .ready
+    ) {
+        self.id = id
+        self.fileName = fileName
+        self.rawBytes = rawBytes
+        self.kind = kind
+        let defaultStem = AssetUploadQueueItem.defaultAssetName(from: fileName)
+        self.assetName = AssetUploadQueueItem.clampName(assetName ?? defaultStem)
+        self.assetDescription = AssetUploadQueueItem.clampDescription(assetDescription)
+        self.inspection = inspection
+        self.meshStage = meshStage
+        self.animationOptions = animationOptions
+        self.validationError = validationError
+        self.status = status
+    }
+
+    static func defaultAssetName(from fileName: String) -> String {
+        let components = fileName.split(separator: ".")
+        let stem = components.count > 1 ? components.dropLast().joined(separator: ".") : fileName
+        return clampName(stem)
+    }
+
+    static func clampName(_ value: String) -> String {
+        String(value.prefix(AssetUploadPayloadPreparer.maxNameLength))
+    }
+
+    static func clampDescription(_ value: String) -> String {
+        String(value.prefix(AssetUploadPayloadPreparer.maxDescriptionLength))
+    }
+
+    var displayName: String {
+        let trimmed = assetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fileName : trimmed
+    }
+
+    var isBvhAnimation: Bool {
+        kind == .animation && AssetUploadLogic.isBvhAnimation(
+            bytes: rawBytes,
+            fileName: fileName,
+            inspection: inspection
+        )
+    }
+
+    var unsupportedFormatMessage: String? {
+        AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: rawBytes,
+            inspection: inspection
+        )
+    }
+
+    var effectiveValidationError: String? {
+        if let validationError, !validationError.isEmpty {
+            return validationError
+        }
+        return unsupportedFormatMessage
+    }
+
+    var isReadyForGridUpload: Bool {
+        AssetUploadLogic.isReadyForGridUpload(
+            kind: kind,
+            meshStage: meshStage,
+            inspection: inspection,
+            rawBytes: rawBytes,
+            parseError: validationError,
+            fileName: fileName
+        )
+    }
+
+    /// Eligible to participate in a Step 1 batch quote run.
+    var isEligibleForBatchUpload: Bool {
+        guard !status.isTerminalSuccess else { return false }
+        return isReadyForGridUpload
+    }
+
+    var estimatedUploadCostLinden: Int {
+        kind.expectedUploadCostLinden
+    }
+
+    var quotedUploadPrice: Int? {
+        if case let .quoted(price) = status { return price }
+        return nil
+    }
+
+    var convertedFromCollada: Bool {
+        guard kind == .mesh, case let .mesh(mesh) = inspection else { return false }
+        return mesh.isColladaSource
+    }
+}
+
+/// Aggregate Step 1 quote summary and L$ balance check for a bulk upload batch.
+struct AssetUploadBatchQuoteSummary: Equatable, Sendable {
+    let quotedItemCount: Int
+    let failedQuoteCount: Int
+    let totalQuotedPrice: Int
+    let totalExpectedPrice: Int
+    let lindenBalance: Int?
+
+    var balanceShortfall: Int? {
+        guard let lindenBalance, totalQuotedPrice > lindenBalance else { return nil }
+        return totalQuotedPrice - lindenBalance
+    }
+
+    var canProceedWithBalance: Bool {
+        balanceShortfall == nil
+    }
+
+    var requiresConfirmation: Bool {
+        AssetUploadLogic.requiresFeeConfirmation(
+            quotedPrice: totalQuotedPrice,
+            expectedPrice: totalExpectedPrice
+        )
+    }
+
+    var confirmationTitle: String {
+        let noun = quotedItemCount == 1 ? "Asset" : "\(quotedItemCount) Assets"
+        if totalQuotedPrice > 0 {
+            return "Confirm Upload of \(noun) (L$\(totalQuotedPrice))"
+        }
+        return "Confirm Upload of \(noun)"
+    }
+
+    var confirmationButtonLabel: String {
+        if totalQuotedPrice > 0 {
+            return "Upload for L$\(totalQuotedPrice)"
+        }
+        return "Confirm Upload"
+    }
+
+    var shortfallMessage: String? {
+        guard let shortfall = balanceShortfall, let balance = lindenBalance else { return nil }
+        return "Insufficient L$ balance: batch total is L$\(totalQuotedPrice), your balance is L$\(balance) (short by L$\(shortfall)). Remove items or add L$ before confirming."
+    }
+
+    func confirmationMessage(singleAssetName: String? = nil) -> String {
+        if quotedItemCount == 1, let singleAssetName {
+            return AssetUploadLogic.feeConfirmationMessage(
+                assetName: singleAssetName,
+                quotedPrice: totalQuotedPrice,
+                expectedPrice: totalExpectedPrice
+            )
+        }
+        let feeText = totalQuotedPrice > 0 ? "L$\(totalQuotedPrice)" : "L$0 (Free)"
+        let itemLabel = quotedItemCount == 1 ? "1 asset" : "\(quotedItemCount) assets"
+        var message: String
+        if totalQuotedPrice != totalExpectedPrice {
+            let expectedText = totalExpectedPrice > 0 ? "L$\(totalExpectedPrice)" : "L$0 (Free)"
+            message = "The region quoted \(feeText) to upload \(itemLabel) (estimated \(expectedText)). Confirm to charge \(feeText) and complete the upload."
+        } else {
+            message = "The region quoted \(feeText) to upload \(itemLabel). Confirm to charge \(feeText) and complete the upload."
+        }
+        if failedQuoteCount > 0 {
+            let skipped = failedQuoteCount == 1 ? "1 item failed quoting and was excluded." : "\(failedQuoteCount) items failed quoting and were excluded."
+            message += " \(skipped)"
+        }
+        return message
+    }
+}
+
+/// Pure-Swift queue state and reducer backing multi-file and single-file uploads.
+struct AssetUploadQueueState {
+    private(set) var items: [AssetUploadQueueItem] = []
+    var selectedItemId: UUID?
+
+    init(items: [AssetUploadQueueItem] = [], selectedItemId: UUID? = nil) {
+        self.items = items
+        self.selectedItemId = selectedItemId ?? items.first?.id
+    }
+
+    var isEmpty: Bool { items.isEmpty }
+    var count: Int { items.count }
+
+    var selectedItem: AssetUploadQueueItem? {
+        if let selectedItemId, let found = items.first(where: { $0.id == selectedItemId }) {
+            return found
+        }
+        return items.first
+    }
+
+    var readyItems: [AssetUploadQueueItem] {
+        items.filter(\.isEligibleForBatchUpload)
+    }
+
+    var failedItems: [AssetUploadQueueItem] {
+        items.filter { $0.status.isFailed }
+    }
+
+    var succeededItems: [AssetUploadQueueItem] {
+        items.filter { $0.status.isTerminalSuccess }
+    }
+
+    var invalidItems: [AssetUploadQueueItem] {
+        items.filter { !$0.status.isTerminalSuccess && !$0.isReadyForGridUpload }
+    }
+
+    var estimatedTotalCostLinden: Int {
+        readyItems.reduce(0) { $0 + $1.estimatedUploadCostLinden }
+    }
+
+    var hasReadyItems: Bool { !readyItems.isEmpty }
+    var hasFailedItems: Bool { !failedItems.isEmpty }
+    var hasSucceededItems: Bool { !succeededItems.isEmpty }
+
+    func item(for id: UUID) -> AssetUploadQueueItem? {
+        items.first(where: { $0.id == id })
+    }
+
+    /// Enqueues one or more picked files, auto-detecting `UploadAssetKind`,
+    /// running synchronous local inspections (animation, sound, material, text),
+    /// and returning the IDs of newly queued items.
+    @discardableResult
+    mutating func enqueue(
+        files: [(data: Data, fileName: String)],
+        fallbackKind: UploadAssetKind,
+        defaultDescription: String = "Uploaded from Linkpoint",
+        replaceExisting: Bool = false
+    ) -> [UUID] {
+        if replaceExisting {
+            items.removeAll()
+            selectedItemId = nil
+        }
+        var insertedIds: [UUID] = []
+        insertedIds.reserveCapacity(files.count)
+        for (data, fileName) in files {
+            let detected = AssetUploadLogic.detectKind(
+                fileName: fileName,
+                bytes: data,
+                fallback: fallbackKind
+            )
+            let initial = AssetUploadLogic.initialLoadState(
+                for: detected,
+                fileName: fileName,
+                bytes: data
+            )
+            var inspection = initial.inspection
+            let meshStage = initial.meshStage
+            var validationError: String?
+            var animationOptions: BvhAnimationOptions?
+
+            if data.isEmpty {
+                validationError = AssetUploadError.emptyPayload.localizedDescription
+            } else {
+                switch detected {
+                case .animation:
+                    let animInspection = AssetUploadLogic.inspectAnimation(bytes: data, fileName: fileName)
+                    inspection = .animation(animInspection)
+                    if AssetUploadLogic.isBvhAnimation(bytes: data, fileName: fileName, inspection: inspection) {
+                        animationOptions = BvhAnimationOptions()
+                    }
+                    if let formatIssue = AssetUploadLogic.unsupportedRawEncodingMessage(
+                        kind: .animation,
+                        fileName: fileName,
+                        bytes: data,
+                        inspection: inspection
+                    ) {
+                        validationError = formatIssue
+                    } else if let warning = animInspection.warning {
+                        validationError = warning
+                    }
+                case .sound:
+                    let soundInspection = AssetUploadLogic.inspectSound(bytes: data, fileName: fileName)
+                    inspection = .sound(soundInspection)
+                    if let formatIssue = AssetUploadLogic.unsupportedRawEncodingMessage(
+                        kind: .sound,
+                        fileName: fileName,
+                        bytes: data,
+                        inspection: inspection
+                    ) {
+                        validationError = formatIssue
+                    }
+                case .material:
+                    do {
+                        inspection = .material(try AssetUploadLogic.inspectMaterial(bytes: data))
+                    } catch {
+                        validationError = error.localizedDescription
+                    }
+                case .text:
+                    inspection = .text(AssetUploadLogic.inspectText(bytes: data, fileName: fileName))
+                case .mesh, .image:
+                    break
+                }
+            }
+
+            let item = AssetUploadQueueItem(
+                fileName: fileName,
+                rawBytes: data,
+                kind: detected,
+                assetDescription: defaultDescription,
+                inspection: inspection,
+                meshStage: meshStage,
+                animationOptions: animationOptions,
+                validationError: validationError,
+                status: .ready
+            )
+            items.append(item)
+            insertedIds.append(item.id)
+        }
+        if let firstNew = insertedIds.first, selectedItemId == nil || replaceExisting {
+            selectedItemId = firstNew
+        }
+        return insertedIds
+    }
+
+    mutating func select(id: UUID) {
+        if items.contains(where: { $0.id == id }) {
+            selectedItemId = id
+        }
+    }
+
+    mutating func remove(id: UUID) {
+        items.removeAll { $0.id == id }
+        if selectedItemId == id {
+            selectedItemId = items.first?.id
+        }
+    }
+
+    mutating func clearCompleted() {
+        items.removeAll { $0.status.isTerminalSuccess }
+        if let selectedItemId, !items.contains(where: { $0.id == selectedItemId }) {
+            self.selectedItemId = items.first?.id
+        }
+    }
+
+    mutating func clearAll() {
+        items.removeAll()
+        selectedItemId = nil
+    }
+
+    mutating func updateName(id: UUID, name: String) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].assetName = AssetUploadQueueItem.clampName(name)
+        resetQuoteStatusIfNeeded(at: idx)
+    }
+
+    mutating func updateDescription(id: UUID, description: String) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].assetDescription = AssetUploadQueueItem.clampDescription(description)
+        resetQuoteStatusIfNeeded(at: idx)
+    }
+
+    mutating func updateAnimationOptions(id: UUID, options: BvhAnimationOptions) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].animationOptions = options
+        resetQuoteStatusIfNeeded(at: idx)
+    }
+
+    mutating func updateInspection(
+        id: UUID,
+        inspection: AssetInspection?,
+        meshStage: MeshConversionStage? = nil,
+        validationError: String? = nil
+    ) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].inspection = inspection
+        if let meshStage {
+            items[idx].meshStage = meshStage
+        }
+        items[idx].validationError = validationError
+        resetQuoteStatusIfNeeded(at: idx)
+    }
+
+    mutating func updateMeshStage(id: UUID, stage: MeshConversionStage, validationError: String? = nil) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].meshStage = stage
+        items[idx].validationError = validationError
+        resetQuoteStatusIfNeeded(at: idx)
+    }
+
+    mutating func markQuoting(id: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].status = .quoting
+    }
+
+    mutating func markQuoted(id: UUID, uploadPrice: Int) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].status = .quoted(uploadPrice: uploadPrice)
+    }
+
+    mutating func markUploading(id: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].status = .uploading
+    }
+
+    mutating func markSucceeded(id: UUID, assetId: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].status = .succeeded(assetId: assetId)
+    }
+
+    mutating func markFailed(id: UUID, error: String) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].status = .failed(error)
+    }
+
+    /// Resets any quoted items back to `.ready` (for example after user cancels
+    /// confirmation or edits shared permissions/folder).
+    mutating func invalidateQuotes() {
+        for idx in items.indices {
+            if case .quoted = items[idx].status {
+                items[idx].status = .ready
+            }
+        }
+    }
+
+    /// Resets all failed items back to `.ready` so they can be retried without re-picking.
+    @discardableResult
+    mutating func resetFailedForRetry() -> [UUID] {
+        var resetIds: [UUID] = []
+        for idx in items.indices where items[idx].status.isFailed {
+            items[idx].status = .ready
+            resetIds.append(items[idx].id)
+        }
+        return resetIds
+    }
+
+    mutating func resetItemForRetry(id: UUID) {
+        guard let idx = items.firstIndex(where: { $0.id == id }),
+              items[idx].status.isFailed else { return }
+        items[idx].status = .ready
+    }
+
+    static func summarizeBatchQuotes(
+        quotedItems: [(quotedPrice: Int, expectedPrice: Int)],
+        failedQuoteCount: Int = 0,
+        lindenBalance: Int?
+    ) -> AssetUploadBatchQuoteSummary {
+        let totalQuoted = quotedItems.reduce(0) { $0 + $1.quotedPrice }
+        let totalExpected = quotedItems.reduce(0) { $0 + $1.expectedPrice }
+        return AssetUploadBatchQuoteSummary(
+            quotedItemCount: quotedItems.count,
+            failedQuoteCount: failedQuoteCount,
+            totalQuotedPrice: totalQuoted,
+            totalExpectedPrice: totalExpected,
+            lindenBalance: lindenBalance
+        )
+    }
+
+    private mutating func resetQuoteStatusIfNeeded(at idx: Int) {
+        if case .quoted = items[idx].status {
+            items[idx].status = .ready
+        }
+    }
 }
 
 /// Step 1 quote returned by `NewFileAgentInventory` (`L$0` charged until Step 2).
@@ -599,6 +1104,18 @@ enum AssetUploadLogic {
         let headText = String(decoding: bytes.prefix(4096), as: UTF8.self)
         let isBvh = lower.hasSuffix(".bvh") || headText.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("HIERARCHY")
         if isBvh {
+            if let parsed = try? BvhAnimationEncoder.parse(bytes) {
+                let activeJointCount = parsed.joints.filter { !$0.channels.isEmpty }.count
+                return AssetInspection.Animation(
+                    formatLabel: "Biovision Hierarchy (.bvh)",
+                    jointCount: activeJointCount > 0 ? activeJointCount : parsed.joints.count,
+                    frameCount: parsed.frameCount,
+                    durationSec: parsed.durationSeconds,
+                    priority: nil,
+                    warning: nil,
+                    byteSize: bytes.count
+                )
+            }
             let fullText = bytes.count <= 512_000 ? String(decoding: bytes, as: UTF8.self) : headText
             let joints = bvhJointCount(fullText)
             let frames = firstRegexGroup(fullText, pattern: "Frames:\\s*(\\d+)").flatMap(Int.init)
@@ -610,7 +1127,7 @@ enum AssetUploadLogic {
             } else if let duration, duration > 60.5 {
                 warning = "Duration is \(String(format: "%.1fs", duration)); Second Life limits animations to 60 seconds."
             } else {
-                warning = nil
+                warning = BvhAnimationEncoder.validateBvhForUpload(bytes)
             }
             return AssetInspection.Animation(
                 formatLabel: "Biovision Hierarchy (.bvh)",
@@ -728,9 +1245,31 @@ enum AssetUploadLogic {
         )
     }
 
-    /// Returns an actionable format-guidance message when the selected file uses a
-    /// raw encoding (`.bvh` or `.wav`) that cannot be uploaded directly without a
-    /// client-side transcoder. Pre-encoded `.anim` and `.ogg` files return `nil`.
+    /// True when the given animation payload is a raw `.bvh` motion-capture file
+    /// rather than a pre-encoded Second Life binary `.anim` asset.
+    static func isBvhAnimation(
+        bytes: Data? = nil,
+        fileName: String? = nil,
+        inspection: AssetInspection? = nil
+    ) -> Bool {
+        let lower = fileName?.lowercased() ?? ""
+        if lower.hasSuffix(".bvh") { return true }
+        if let bytes, bytes.count >= 9 {
+            let head = String(decoding: bytes.prefix(64), as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if head.hasPrefix("HIERARCHY") { return true }
+        }
+        if case .animation(let anim) = inspection,
+           anim.formatLabel.lowercased().contains(".bvh") {
+            return true
+        }
+        return false
+    }
+
+    /// Returns an actionable format-guidance message when the selected file uses an
+    /// invalid raw encoding (`.bvh` or `.wav`) that cannot be transcoded locally.
+    /// Valid `.bvh`, valid 16-bit PCM `.wav`, and pre-encoded `.anim`/`.ogg` files
+    /// return `nil`.
     static func unsupportedRawEncodingMessage(
         kind: UploadAssetKind,
         fileName: String? = nil,
@@ -740,23 +1279,14 @@ enum AssetUploadLogic {
         let lower = fileName?.lowercased() ?? ""
         switch kind {
         case .animation:
-            let isBvhByName = lower.hasSuffix(".bvh")
-            let isBvhByMagic: Bool
-            if let bytes, bytes.count >= 9 {
-                let head = String(decoding: bytes.prefix(64), as: UTF8.self)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                isBvhByMagic = head.hasPrefix("HIERARCHY")
-            } else {
-                isBvhByMagic = false
-            }
-            let isBvhByInspection: Bool
-            if case .animation(let anim) = inspection {
-                isBvhByInspection = anim.formatLabel.lowercased().contains(".bvh")
-            } else {
-                isBvhByInspection = false
-            }
-            if isBvhByName || isBvhByMagic || isBvhByInspection {
-                return "Raw .bvh animations cannot be uploaded directly yet because no Swift .bvh-to-.anim encoder is bundled. Convert the animation to a Second Life binary .anim file and select the .anim file instead."
+            if isBvhAnimation(bytes: bytes, fileName: fileName, inspection: inspection) {
+                guard let bytes, !bytes.isEmpty else {
+                    return "BVH animation payload is empty. Provide a valid .bvh (up to 60 s) or a pre-encoded .anim file."
+                }
+                if let reason = BvhAnimationEncoder.validateBvhForUpload(bytes) {
+                    return "\(reason) Provide a valid .bvh (up to 60 s) or a pre-encoded .anim file."
+                }
+                return nil
             }
             return nil
         case .sound:
@@ -788,6 +1318,28 @@ enum AssetUploadLogic {
         case .mesh, .image, .material, .text:
             return nil
         }
+    }
+
+    /// Prepares an animation upload payload: passes pre-encoded `.anim` bytes
+    /// through unchanged and compiles valid `.bvh` files to Second Life
+    /// `LLKeyframeMotion` v1.0 binary bytes via `BvhAnimationEncoder`.
+    static func prepareAnimationPayload(
+        bytes: Data,
+        fileName: String? = nil,
+        options: BvhAnimationOptions = BvhAnimationOptions()
+    ) throws -> Data {
+        guard !bytes.isEmpty else {
+            throw BvhAnimationEncoderError.emptyInput
+        }
+        if isBvhAnimation(bytes: bytes, fileName: fileName) {
+            let compiled = try BvhAnimationEncoder.encode(bytes, options: options)
+            let inspection = inspectAnimation(bytes: compiled, fileName: "compiled.anim")
+            if let warning = inspection.warning {
+                throw BvhAnimationEncoderError.malformedSyntax(warning)
+            }
+            return compiled
+        }
+        return bytes
     }
 
     /// Prepares a sound upload payload: passes pre-encoded `.ogg` bytes through

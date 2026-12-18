@@ -82,7 +82,9 @@ enum AssetUploadPayloadPreparer {
         name: String,
         description: String,
         bytes: Data,
-        inspection: AssetInspection? = nil
+        inspection: AssetInspection? = nil,
+        fileName: String? = nil,
+        animationOptions: BvhAnimationOptions = BvhAnimationOptions()
     ) throws -> PreparedAssetUploadPayload {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let sanitizedName = String((trimmedName.isEmpty ? "Uploaded Asset" : trimmedName).prefix(maxNameLength))
@@ -132,11 +134,32 @@ enum AssetUploadPayloadPreparer {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.invalidPayload("Animation payload is empty.")
             }
+            let effectiveFileName = fileName ?? sanitizedName
+            if AssetUploadLogic.isBvhAnimation(bytes: bytes, fileName: effectiveFileName, inspection: inspection) {
+                let encodedAnim: Data
+                do {
+                    encodedAnim = try AssetUploadLogic.prepareAnimationPayload(
+                        bytes: bytes,
+                        fileName: effectiveFileName,
+                        options: animationOptions
+                    )
+                } catch {
+                    throw AssetUploadBridgeError.invalidPayload(error.localizedDescription)
+                }
+                return PreparedAssetUploadPayload(
+                    assetType: "animation",
+                    inventoryType: "animation",
+                    expectedUploadCost: kind.expectedUploadCostLinden,
+                    payload: encodedAnim,
+                    sanitizedName: sanitizedName,
+                    sanitizedDescription: sanitizedDescription
+                )
+            }
             let animInfo: AssetInspection.Animation
             if case .animation(let existing) = inspection {
                 animInfo = existing
             } else {
-                animInfo = AssetUploadLogic.inspectAnimation(bytes: bytes, fileName: sanitizedName)
+                animInfo = AssetUploadLogic.inspectAnimation(bytes: bytes, fileName: effectiveFileName)
             }
             if let warning = animInfo.warning {
                 throw AssetUploadBridgeError.invalidPayload(warning)
