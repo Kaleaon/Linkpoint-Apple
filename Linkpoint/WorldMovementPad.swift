@@ -67,10 +67,12 @@ import SwiftUI
 /// would double-step — the gate is the trunk's rule, verbatim.
 struct WorldPadButton: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     var label: String
     var systemImage: String
     var accessibilityId: String
-    var accessibilityHint: String = "Double-tap to step, or touch and hold to move continuously."
+    /// Nil uses the localized pad-button hint (session 1535).
+    var accessibilityHint: String?
     /// Pressed state changed (held movement for the dispatch loop).
     var onPressedChanged: (Bool) -> Void = { _ in }
     /// A tap passed the hold gate: fire the step.
@@ -89,7 +91,7 @@ struct WorldPadButton: View {
                 .foregroundStyle(isPressed ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
         }
         .accessibilityLabel(label)
-        .accessibilityHint(accessibilityHint)
+        .accessibilityHint(accessibilityHint ?? L10n.Shell.WorldControls.padButtonHint.localized(in: locale))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction {
             onTapStep()
@@ -124,6 +126,7 @@ struct WorldPadButton: View {
 /// bridge's `movementTapStep` (350 ms, 0.28 rad turn orbit —
 /// the `MovementDispatchLoop.tapStep` defaults).
 struct WorldDPadColumn: View {
+    @Environment(\.locale) private var locale
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
     @State private var pressed = MovementPressedButtons.none
@@ -131,7 +134,7 @@ struct WorldDPadColumn: View {
     var body: some View {
         VStack(spacing: 4) {
             WorldPadButton(
-                label: "Forward",
+                label: L10n.Common.forward.localized(in: locale),
                 systemImage: "chevron.up",
                 accessibilityId: "world_move_forward",
                 onPressedChanged: { setPressed(forward: $0) },
@@ -139,7 +142,7 @@ struct WorldDPadColumn: View {
             )
             HStack(spacing: 4) {
                 WorldPadButton(
-                    label: "Turn Left",
+                    label: L10n.Typed.WorldAction.turnLeft.localized(in: locale),
                     systemImage: "chevron.left",
                     accessibilityId: "world_turn_left",
                     onPressedChanged: { setPressed(turnLeft: $0) },
@@ -151,7 +154,7 @@ struct WorldDPadColumn: View {
                 Button {
                     let next = !renderingSettingsStore.quickPrefsAlwaysRun
                     renderingSettingsStore.setQuickPrefsAlwaysRun(next)
-                    LinkpointAccessibilityAnnouncer.announcePolite(next ? "Run on" : "Run off")
+                    LinkpointAccessibilityAnnouncer.announcePolite((next ? L10n.Shell.WorldControls.runOn : L10n.Shell.WorldControls.runOff).localized(in: locale))
                 } label: {
                     Image(systemName: renderingSettingsStore.quickPrefsAlwaysRun ? "figure.run" : "figure.walk")
                         .linkpointFont(.title3)
@@ -163,14 +166,14 @@ struct WorldDPadColumn: View {
                 .accessibilityLabel(L10n.Shell.WorldControls.run.key)
                 .accessibilityValue(
                     alwaysRunAllowed
-                        ? (renderingSettingsStore.quickPrefsAlwaysRun ? "On" : "Off")
+                        ? (renderingSettingsStore.quickPrefsAlwaysRun ? L10n.Shell.WorldControls.on : L10n.Shell.WorldControls.off).localized(in: locale)
                         : RlvaRunSitLockPolicy.lockedStateLabel
                 )
                 .accessibilityHint(L10n.Shell.WorldControls.runToggleHint.key)
                 .accessibilityAddTraits(renderingSettingsStore.quickPrefsAlwaysRun ? .isSelected : [])
                 .accessibilityIdentifier("world_run_toggle")
                 WorldPadButton(
-                    label: "Turn Right",
+                    label: L10n.Typed.WorldAction.turnRight.localized(in: locale),
                     systemImage: "chevron.right",
                     accessibilityId: "world_turn_right",
                     onPressedChanged: { setPressed(turnRight: $0) },
@@ -179,21 +182,21 @@ struct WorldDPadColumn: View {
             }
             HStack(spacing: 4) {
                 WorldPadButton(
-                    label: "Strafe Left",
+                    label: L10n.Typed.WorldAction.strafeLeft.localized(in: locale),
                     systemImage: "arrow.left.to.line",
                     accessibilityId: "world_strafe_left",
                     onPressedChanged: { setPressed(strafeLeft: $0) },
                     onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: 1) }
                 )
                 WorldPadButton(
-                    label: "Back",
+                    label: L10n.Common.back.localized(in: locale),
                     systemImage: "chevron.down",
                     accessibilityId: "world_move_back",
                     onPressedChanged: { setPressed(backward: $0) },
                     onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: -1) }
                 )
                 WorldPadButton(
-                    label: "Strafe Right",
+                    label: L10n.Typed.WorldAction.strafeRight.localized(in: locale),
                     systemImage: "arrow.right.to.line",
                     accessibilityId: "world_strafe_right",
                     onPressedChanged: { setPressed(strafeRight: $0) },
@@ -236,6 +239,7 @@ struct WorldDPadColumn: View {
 /// The host places this view BottomStart; the future world
 /// view owns that placement and the chat-bar clearance.
 struct WorldMovementPad: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
 
@@ -279,7 +283,7 @@ struct WorldMovementPad: View {
                 systemImage: renderingSettingsStore.movementControlStyle == .joystick
                     ? WorldHudSymbols.switchToDPad : WorldHudSymbols.switchToJoystick,
                 accessibilityLabel: renderingSettingsStore.movementControlStyle == .joystick
-                    ? "Switch to D-Pad" : "Switch to Touch Joystick",
+                    ? L10n.Shell.WorldControls.switchToDPad.localized(in: locale) : L10n.Shell.WorldControls.switchToTouchJoystick.localized(in: locale),
                 accessibilityId: "world_movement_style_toggle",
                 iconSize: 18,
                 onTap: toggleStyle

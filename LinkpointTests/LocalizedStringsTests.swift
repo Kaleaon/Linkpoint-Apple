@@ -246,6 +246,22 @@ final class LocalizedStringsTests: XCTestCase {
             XCTAssertEqual(jaSystem, "システム言語")
 
             XCTAssertEqual(L10n.Common.cancel.localized(in: en), "Cancel")
+            // Session 1535: movement-pad labels.
+            XCTAssertEqual(L10n.Common.forward.localized(in: en), "Forward")
+            XCTAssertEqual(L10n.Common.back.localized(in: en), "Back")
+            XCTAssertEqual(L10n.Typed.WorldAction.turnLeft.localized(in: en), "Turn Left")
+            XCTAssertEqual(L10n.Typed.WorldAction.strafeRight.localized(in: en), "Strafe Right")
+            XCTAssertEqual(L10n.Shell.WorldControls.runOn.localized(in: en), "Run on")
+            XCTAssertEqual(L10n.Shell.WorldControls.runOff.localized(in: en), "Run off")
+            XCTAssertEqual(L10n.Shell.WorldControls.switchToDPad.localized(in: en), "Switch to D-Pad")
+            XCTAssertEqual(
+                L10n.Shell.WorldControls.switchToTouchJoystick.localized(in: en),
+                "Switch to Touch Joystick"
+            )
+            XCTAssertEqual(
+                L10n.Shell.WorldControls.padButtonHint.localized(in: en),
+                "Double-tap to step, or touch and hold to move continuously."
+            )
             XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
             XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 

@@ -162,6 +162,7 @@ public enum LocalizedStrings {
         public static let close = L10nKey(rawValue: "common.close")
         public static let decline = L10nKey(rawValue: "common.decline")
         public static let dismiss = L10nKey(rawValue: "common.dismiss")
+        public static let forward = L10nKey(rawValue: "common.forward")
         public static let goBack = L10nKey(rawValue: "common.go_back")
         public static let loading = L10nKey(rawValue: "common.loading")
         public static let minimize = L10nKey(rawValue: "common.minimize")
@@ -173,7 +174,7 @@ public enum LocalizedStrings {
         public static let search = L10nKey(rawValue: "common.search")
         public static let send = L10nKey(rawValue: "common.send")
         public static let view = L10nKey(rawValue: "common.view")
-        public static let allKeys: [L10nKey] = [accept, back, cancel, clear, close, decline, dismiss, goBack, loading, minimize, moreOptions, off, on, retry, save, search, send]
+        public static let allKeys: [L10nKey] = [accept, back, cancel, clear, close, decline, dismiss, forward, goBack, loading, minimize, moreOptions, off, on, retry, save, search, send]
     }
 
     public enum Diagnostics {
@@ -3359,13 +3360,18 @@ extension LocalizedStrings.Shell {
         public static let liveMovementAxes = L10nKey(rawValue: "shell.world_controls.live_movement_axes")
         public static let noneConnected = L10nKey(rawValue: "shell.world_controls.none_connected")
         public static let off = L10nKey(rawValue: "shell.world_controls.off")
+        public static let padButtonHint = L10nKey(rawValue: "shell.world_controls.pad_button_hint")
         public static let on = L10nKey(rawValue: "shell.world_controls.on")
         public static let run = L10nKey(rawValue: "shell.world_controls.run")
         public static let runDetent = L10nKey(rawValue: "shell.world_controls.run_detent")
+        public static let runOff = L10nKey(rawValue: "shell.world_controls.run_off")
+        public static let runOn = L10nKey(rawValue: "shell.world_controls.run_on")
         public static let runToggleHint = L10nKey(rawValue: "shell.world_controls.run_toggle_hint")
         public static let stagingSubtitle = L10nKey(rawValue: "shell.world_controls.staging_subtitle")
         public static let stagingTitle = L10nKey(rawValue: "shell.world_controls.staging_title")
-        public static let allKeys: [L10nKey] = [active, axisForwardBack, axisLookPitch, axisLookYaw, axisStrafe, axisTurnYaw, axisUpDown, axisZoom, controlStyle, controllerInputStatus, gameControllers, hardwareInput, idle, liveMovementAxes, noneConnected, off, on, run, runDetent, runToggleHint, stagingSubtitle, stagingTitle]
+        public static let switchToDPad = L10nKey(rawValue: "shell.world_controls.switch_to_d_pad")
+        public static let switchToTouchJoystick = L10nKey(rawValue: "shell.world_controls.switch_to_touch_joystick")
+        public static let allKeys: [L10nKey] = [active, axisForwardBack, axisLookPitch, axisLookYaw, axisStrafe, axisTurnYaw, axisUpDown, axisZoom, controlStyle, controllerInputStatus, gameControllers, hardwareInput, idle, liveMovementAxes, noneConnected, off, on, padButtonHint, run, runDetent, runOff, runOn, runToggleHint, stagingSubtitle, stagingTitle, switchToDPad, switchToTouchJoystick]
     }
 
     public enum WorldMap {
