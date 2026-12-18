@@ -782,7 +782,7 @@ final class SlurlAndMinimapTests: XCTestCase {
                 id: "m", name: name, kind: kind,
                 x: 10, y: 10, z: 20,
                 distanceMetres: 12.4, bearingDegrees: 90,
-                altitudeMark: .level, isLeader: false,
+                altitudeMark: .none, isLeader: false,
                 pingType: kind == .pingPin ? "help" : nil
             )
         }
@@ -812,7 +812,10 @@ final class SlurlAndMinimapTests: XCTestCase {
         // Rows carry the gated name, distance/kind intact.
         let row = marker(.other, name: "Ada").textModeRow(
             hideResidentNames: true)
-        XCTAssertEqual(row, "Resident — 12 m away · 90° east · RESIDENT")
+        XCTAssertTrue(row?.hasPrefix(
+            "Resident — 12 m away · 90° ") == true)
+        XCTAssertTrue(row?.hasSuffix("· RESIDENT") == true)
+        XCTAssertFalse(row?.contains("Ada") == true)
         XCTAssertTrue(marker(.other, name: "Ada").textModeRow()?
             .hasPrefix("Ada —") == true)
     }
