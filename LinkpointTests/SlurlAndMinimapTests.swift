@@ -999,6 +999,64 @@ final class SlurlAndMinimapTests: XCTestCase {
             RadarMarkerKind.resident.shapeName(in: nil), "Circle")
     }
 
+    func testLogoCrystalDescriptionsLocalized1523() {
+        let en = Locale(identifier: "en")
+        let de = Locale(identifier: "de")
+        // English locale renders the shipped English exactly;
+        // nil locale (existing callers) is unchanged.
+        XCTAssertEqual(
+            LinkpointLogoSpec.defaultContentDescription(in: en),
+            LinkpointLogoSpec.defaultContentDescription)
+        XCTAssertEqual(
+            LinkpointLogoSpec.defaultFullContentDescription(in: nil),
+            "Linkpoint, SecondLife Communicator")
+        XCTAssertEqual(
+            LinkpointLogoSpec.resolveContentDescription(
+                variant: .full,
+                contentDescription:
+                    LinkpointLogoSpec.defaultContentDescription),
+            "Linkpoint, SecondLife Communicator")
+        XCTAssertNil(
+            LinkpointLogoSpec.resolveContentDescription(
+                variant: .full, contentDescription: nil, locale: de))
+        // German: default upgrades to the localized Full form,
+        // the mark variant speaks the localized default, and
+        // custom descriptions pass through untouched.
+        XCTAssertEqual(
+            LinkpointLogoSpec.resolveContentDescription(
+                variant: .full,
+                contentDescription:
+                    LinkpointLogoSpec.defaultContentDescription,
+                locale: de),
+            "Linkpoint, SecondLife-Communicator")
+        XCTAssertEqual(
+            LinkpointLogoSpec.resolveContentDescription(
+                variant: .mark,
+                contentDescription:
+                    LinkpointLogoSpec.defaultContentDescription,
+                locale: de),
+            "Linkpoint-Logo")
+        XCTAssertEqual(
+            LinkpointLogoSpec.resolveContentDescription(
+                variant: .full,
+                contentDescription: "Custom label", locale: de),
+            "Custom label")
+        XCTAssertEqual(
+            CrystalLoaderDefaults.defaultContentDescription(in: de),
+            "Wird geladen")
+        XCTAssertEqual(
+            CrystalLoaderDefaults.defaultContentDescription(in: nil),
+            "Loading")
+        XCTAssertEqual(
+            LinkpointCrystalDefaults
+                .defaultContentDescription(in: de),
+            "Linkpoint-Kristall-Logo")
+        XCTAssertEqual(
+            TeleportCrystalHeroDefaults
+                .defaultContentDescription(in: en),
+            "Teleport transition progress")
+    }
+
     func testMinimapStatusLineAndWaypointSlurlDestination() {
         let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
         let otherHandle = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)

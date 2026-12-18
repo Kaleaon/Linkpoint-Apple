@@ -558,6 +558,26 @@ enum RadarAccessibility {
 enum LinkpointLogoSpec {
     static let defaultContentDescription = "Linkpoint logo"
     static let defaultFullContentDescription = "Linkpoint, SecondLife Communicator"
+
+    /// Session 1523: localized default descriptions; a nil
+    /// locale keeps the shipped English exactly. (The older
+    /// chrome.linkpoint_logo catalog entry carries picker
+    /// "Option:" prefixes in several locales, so the spoken
+    /// description gets its own clean shell.logo.* keys.)
+    static func defaultContentDescription(
+        in locale: Locale?
+    ) -> String {
+        guard let locale else { return defaultContentDescription }
+        return L10n.Shell.Logo.defaultDescription
+            .localized(in: locale)
+    }
+
+    static func defaultFullContentDescription(
+        in locale: Locale?
+    ) -> String {
+        guard let locale else { return defaultFullContentDescription }
+        return L10n.Shell.Logo.fullDescription.localized(in: locale)
+    }
     static let lockupTitle = "LINKPOINT"
     static let lockupSubtitle = "SECONDLIFE COMMUNICATOR"
 
@@ -579,11 +599,20 @@ enum LinkpointLogoSpec {
     ///   SecondLife Communicator" for the Full variant.
     static func resolveContentDescription(
         variant: LinkpointLogoVariant,
-        contentDescription: String?
+        contentDescription: String?,
+        locale: Locale? = nil
     ) -> String? {
         guard let contentDescription else { return nil }
-        if variant == .full && contentDescription == defaultContentDescription {
-            return defaultFullContentDescription
+        // Session 1523: the shipped English default (or its
+        // localized form) resolves in the caller's locale;
+        // custom descriptions pass through untouched, and a
+        // nil locale keeps the shipped English exactly.
+        if contentDescription == defaultContentDescription
+            || contentDescription
+                == defaultContentDescription(in: locale) {
+            return variant == .full
+                ? defaultFullContentDescription(in: locale)
+                : defaultContentDescription(in: locale)
         }
         return contentDescription
     }
@@ -658,6 +687,7 @@ struct LinkpointLogoLockupView: View {
     @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat = 12
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     init(
         containerWidth: CGFloat = 256,
@@ -692,9 +722,12 @@ struct LinkpointLogoLockupView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             LinkpointLogoSpec.resolveContentDescription(
-                variant: .full, contentDescription: contentDescription
+                variant: .full,
+                contentDescription: contentDescription,
+                locale: locale
             )
-                ?? LinkpointLogoSpec.defaultFullContentDescription
+                ?? LinkpointLogoSpec
+                    .defaultFullContentDescription(in: locale)
         )
         .accessibilityAddTraits(.isImage)
     }
@@ -709,6 +742,14 @@ struct LinkpointLogoLockupView: View {
 /// semantics + gate the loader will use when it lands.
 enum CrystalLoaderDefaults {
     static let defaultContentDescription = "Loading"
+
+    /// Session 1523: localized form; nil keeps English.
+    static func defaultContentDescription(
+        in locale: Locale?
+    ) -> String {
+        guard let locale else { return defaultContentDescription }
+        return L10n.Shell.Logo.crystalLoading.localized(in: locale)
+    }
     static let staticConvergenceProgress: Float = 1
 
     /// Pure gate: the loader renders the converged static frame
@@ -724,6 +765,15 @@ enum CrystalLoaderDefaults {
 enum LinkpointCrystalDefaults {
     static let defaultContentDescription = "Linkpoint crystal logo"
 
+    /// Session 1523: localized form; nil keeps English.
+    static func defaultContentDescription(
+        in locale: Locale?
+    ) -> String {
+        guard let locale else { return defaultContentDescription }
+        return L10n.Shell.Logo.crystalDescription
+            .localized(in: locale)
+    }
+
     static func shouldAnimate(animated: Bool, reduceMotion: Bool) -> Bool {
         animated && !reduceMotion
     }
@@ -734,6 +784,15 @@ enum LinkpointCrystalDefaults {
 /// the transition, not the brand.
 enum TeleportCrystalHeroDefaults {
     static let defaultContentDescription = "Teleport transition progress"
+
+    /// Session 1523: localized form; nil keeps English.
+    static func defaultContentDescription(
+        in locale: Locale?
+    ) -> String {
+        guard let locale else { return defaultContentDescription }
+        return L10n.Shell.Logo.teleportHeroDescription
+            .localized(in: locale)
+    }
 }
 
 extension View {
