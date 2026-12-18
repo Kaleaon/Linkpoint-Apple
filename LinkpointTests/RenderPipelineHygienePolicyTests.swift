@@ -281,4 +281,47 @@ final class RenderPipelineHygienePolicyTests: XCTestCase {
             P.uploadPlan(uploadSucceeded: true)
         )
     }
+
+    func testMetalWorldRendererHygieneHostFlow() {
+        let color = P.selectColorFormat(
+            hdrCapable: false,
+            alphaRequired: true
+        ) { $0 == .rgba8Unorm }
+        XCTAssertEqual(color, .rgba8Unorm)
+        let depth = P.selectDepthFormat(
+            supports32Float: true,
+            supports24: false
+        ) { $0 == .depth32Float || $0 == .depth16Unorm }
+        XCTAssertEqual(depth, .depth32Float)
+
+        let present = P.classifyPresent(
+            succeeded: false,
+            deviceLostError: false,
+            ready: true
+        )
+        XCTAssertEqual(present, .surfaceError)
+        let plan = P.recoveryPlan(
+            status: present,
+            sceneActive: true,
+            alreadyRecovering: false,
+            drawableStillValid: false
+        )
+        XCTAssertEqual(plan, [.keepHandlesSkipFrame])
+
+        let cam = P.viewCamera(poseEye: [128, 128, 25], viewIndex: 0)
+        XCTAssertEqual(cam?.eye, [128, 128, 25])
+        XCTAssertEqual(
+            P.resolveProgram(P.FaceRouting(
+                fullbright: true,
+                isPbr: false,
+                hasEmissiveMap: false,
+                emissive: [0, 0, 0],
+                hasBaseKhrTransform: false,
+                hasEmissiveKhrTransform: false,
+                isRigged: false,
+                hasBoneMatrices: false
+            )),
+            .primUnlit
+        )
+    }
 }

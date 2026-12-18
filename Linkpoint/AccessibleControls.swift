@@ -214,6 +214,24 @@ enum AccessibleControlsDefaults {
     /// trunk's CHAT_ANNOUNCE_THROTTLE_MS, unchanged.
     static let chatAnnounceThrottleMs: Int64 = 1_500
 
+    /// Group-chat coalesced announcement formatting backed by
+    /// `LiveRegionsPanelFocusPolicy`.
+    static func formatCoalescedGroupChatAnnouncement(
+        entries: [GroupChatEntry],
+        groupNames: [UUID: String] = [:]
+    ) -> String {
+        LiveRegionsPanelFocusPolicy.formatCoalescedGroupChatAnnouncement(
+            entries: entries,
+            groupNames: groupNames
+        )
+    }
+
+    /// Transition-keyed polite announcement filter backed by
+    /// `LiveRegionsPanelFocusPolicy`.
+    static func transitionPoliteAnnouncement(_ announcement: String) -> String? {
+        LiveRegionsPanelFocusPolicy.transitionAnnouncement(announcement)
+    }
+
     /// "75%" — `normalizedValue` is 0...1, like the trunk's
     /// PERCENT (which formats a normalized float, not a domain
     /// value).
@@ -1366,6 +1384,48 @@ struct AccessibleHoldOrToggleAction: Equatable {
         }
     }
 
+    /// Drives `NonModalPanelFocusPolicy` for docked and non-modal SwiftUI panels:
+    /// transfers `@AccessibilityFocusState` on mount / `focusKey` change and
+    /// restores focus on dispose only when transferred and the target exists.
+    private struct LinkpointNonModalPanelFocusModifier: ViewModifier {
+        let panelId: String
+        let focusKey: String
+        let restoreElementId: String?
+        let restoreTargetPresent: Bool
+        let onFocusAction: ((NonModalPanelFocusPolicy.Action) -> Void)?
+
+        @State private var focusPolicy = NonModalPanelFocusPolicy()
+        @AccessibilityFocusState private var isPanelHeaderFocused: Bool
+
+        private func handleAction(_ action: NonModalPanelFocusPolicy.Action) {
+            switch action {
+            case .transfer:
+                isPanelHeaderFocused = true
+            case .restore, .none:
+                isPanelHeaderFocused = false
+            }
+            onFocusAction?(action)
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .accessibilityFocused($isPanelHeaderFocused)
+                .onAppear {
+                    handleAction(focusPolicy.panelMounted(panelId: panelId, focusKey: focusKey))
+                }
+                .onChange(of: focusKey) { _, nextKey in
+                    handleAction(focusPolicy.panelMounted(panelId: panelId, focusKey: nextKey))
+                }
+                .onDisappear {
+                    handleAction(focusPolicy.panelDisposed(
+                        panelId: panelId,
+                        restoreElementId: restoreElementId,
+                        restoreTargetPresent: restoreTargetPresent
+                    ))
+                }
+        }
+    }
+
     extension View {
         /// Polite VoiceOver live region (WCAG 2.2 SC 4.1.3) for
         /// non-urgent status, filter counts, validation feedback,
@@ -1378,6 +1438,36 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 announcement: announcement,
                 priority: .polite,
                 announceInitial: announceInitial
+            ))
+        }
+
+        /// Transition-keyed polite live-region helper (`LiveRegionsPanelFocusPolicy`),
+        /// forwarding non-blank transition copy to VoiceOver.
+        func linkpointTransitionPoliteStatus(_ announcement: String) -> some View {
+            modifier(LinkpointLiveRegionModifier(
+                announcement: LiveRegionsPanelFocusPolicy.transitionAnnouncement(announcement),
+                priority: .polite,
+                announceInitial: false
+            ))
+        }
+
+        /// Non-modal panel accessibility focus transfer/restore modifier
+        /// (`NonModalPanelFocusPolicy`, WCAG 2.4.3 / G59). Transfers VoiceOver
+        /// focus on mount or `focusKey` change and restores it on disappear
+        /// only when a transfer occurred and the restore target is present.
+        func linkpointNonModalPanelFocus(
+            panelId: String,
+            focusKey: String,
+            restoreElementId: String? = nil,
+            restoreTargetPresent: Bool = false,
+            onFocusAction: ((NonModalPanelFocusPolicy.Action) -> Void)? = nil
+        ) -> some View {
+            modifier(LinkpointNonModalPanelFocusModifier(
+                panelId: panelId,
+                focusKey: focusKey,
+                restoreElementId: restoreElementId,
+                restoreTargetPresent: restoreTargetPresent,
+                onFocusAction: onFocusAction
             ))
         }
 

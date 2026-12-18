@@ -363,12 +363,20 @@ final class PredictiveTexturePreloader {
     ]
 
     private let minIntervalMs: Int64
+    private let stateGate = PredictivePreloaderStateGate()
+    let workerQueue = PredictivePreloadWorkerQueue()
+    let residentFullIndex = ResidentFullTextureIndex()
     private(set) var telemetry = PredictivePreloadTelemetry()
     var telemetryDidChange: ((PredictivePreloadTelemetry) -> Void)?
 
     var enabled: Bool = true {
         didSet {
-            telemetry.enabled = enabled && !suspendedByDataSaver
+            let active = enabled && !suspendedByDataSaver
+            stateGate.enabled = active
+            if !active {
+                workerQueue.invalidate()
+            }
+            telemetry.enabled = active
             telemetryDidChange?(telemetry)
         }
     }
@@ -378,7 +386,12 @@ final class PredictiveTexturePreloader {
     /// user's saved predictive preloading preference immediately.
     var suspendedByDataSaver: Bool = false {
         didSet {
-            telemetry.enabled = enabled && !suspendedByDataSaver
+            let active = enabled && !suspendedByDataSaver
+            stateGate.enabled = active
+            if !active {
+                workerQueue.invalidate()
+            }
+            telemetry.enabled = active
             telemetryDidChange?(telemetry)
         }
     }
@@ -387,11 +400,9 @@ final class PredictiveTexturePreloader {
         enabled && !suspendedByDataSaver
     }
 
-    private var lastPassMs: Int64 = 0
     private var prevEye: SIMD3<Float>?
     private var prevForward: SIMD3<Float>?
     private var prevPoseMs: Int64 = 0
-    private var totalMipsQueued: Int64 = 0
 
     init(minIntervalMs: Int64 = defaultMinIntervalMs) {
         self.minIntervalMs = minIntervalMs
@@ -428,30 +439,38 @@ final class PredictiveTexturePreloader {
 
         let maxRequests = maxRequestsPerPass ?? (batterySaver ? Self.batterySaverMaxRequestsPerPass : Self.defaultMaxRequestsPerPass)
         let motion = updateCameraMotion(pose: pose, nowMs: nowMs)
-        let significantMove = motion.speedMetersPerSec >= 1.5 || motion.angularTurnDot < 0.992
-        let effectiveInterval = significantMove ? minIntervalMs / 2 : minIntervalMs
-        if lastPassMs != 0 && nowMs - lastPassMs < effectiveInterval { return [] }
-        lastPassMs = nowMs
+        let significantMove = PredictivePreloaderStateGate.isSignificantMove(
+            speedMps: motion.speedMetersPerSec,
+            angularTurnDot: motion.angularTurnDot
+        )
+        guard stateGate.tryBeginPass(
+            nowMs: nowMs,
+            minIntervalMs: minIntervalMs,
+            significantMove: significantMove
+        ) else { return [] }
 
         let (outerCount, plan) = planPreloads(
             pose: pose, aspect: aspect, viewportFovDegrees: viewportFovDegrees,
             drawDistanceMeters: drawDistanceMeters, scene: scene, selfId: selfId,
             motion: motion, peekMaterial: peekMaterial,
-            isTextureAlreadyReadyOrQueued: isTextureAlreadyReadyOrQueued,
+            isTextureAlreadyReadyOrQueued: { [residentFullIndex] id in
+                residentFullIndex.isResidentFull(id) || isTextureAlreadyReadyOrQueued(id)
+            },
             batterySaver: batterySaver, maxRequests: maxRequests
         )
 
         var queued: [PredictiveTextureRequest] = []
         for req in plan where requestMip(req.textureId, req.targetMaxDimension) {
             queued.append(req)
-            totalMipsQueued += 1
         }
+        stateGate.noteQueued(queued.count)
+        workerQueue.enqueueResults(queued.map(\.textureId), preloaderEnabled: effectiveEnabled)
 
         telemetry = PredictivePreloadTelemetry(
             enabled: true,
             outerZoneObjects: outerCount,
             queuedThisPass: queued.count,
-            totalMipsQueued: totalMipsQueued,
+            totalMipsQueued: stateGate.totalMipsQueued,
             totalMipsDecoded: decodedMipsCount(),
             totalMipsUpgraded: upgradedMipsCount(),
             lastPassTimestampMs: nowMs
@@ -460,12 +479,36 @@ final class PredictiveTexturePreloader {
         return queued
     }
 
+    /// Evaluates whether the renderer may submit a new off-thread predictive
+    /// preload pass under `PredictivePreloadSchedulePolicy` (100 ms throttle).
+    func shouldScheduleOffload(
+        predictivePreloadsAllowed: Bool,
+        nowNs: UInt64,
+        lastScheduleNs: UInt64
+    ) -> Bool {
+        PredictivePreloadSchedulePolicy.shouldSchedule(
+            predictivePreloadsAllowed: predictivePreloadsAllowed,
+            enabled: effectiveEnabled,
+            nowNs: nowNs,
+            lastScheduleNs: lastScheduleNs
+        )
+    }
+
+    /// Drains buffered preload texture IDs produced by background passes for
+    /// the renderer's Metal warm queue (bounded by `PredictivePreloadOffload`).
+    func drainOffloadResults(
+        maxCount: Int = PredictivePreloadOffload.maxPredictiveWarmQueue
+    ) -> [UUID] {
+        workerQueue.drain(maxCount: maxCount)
+    }
+
     /// Reset motion history (e.g., on region change or teleport).
     func resetMotion() {
         prevEye = nil
         prevForward = nil
         prevPoseMs = 0
-        lastPassMs = 0
+        stateGate.resetMotion()
+        workerQueue.invalidate()
     }
 
     struct CameraMotion {

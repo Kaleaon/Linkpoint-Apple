@@ -28,16 +28,23 @@ struct ResidentProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let initialTarget: ResidentProfileTarget
 
     @State private var copiedId = false
-    @State private var actionBanner: String?
-    @State private var actionBannerIsError = false
+    @State private var actionFeedback: AsyncActionFeedback = .idle
     @State private var showingEditSheet = false
     @State private var showingSharePicker = false
     @State private var selectedPick: ResidentProfilePick?
     @State private var selectedClassified: ResidentProfileClassified?
+
+    private func postActionBanner(_ message: String, isError: Bool = false) {
+        let running = actionFeedback.transitioned(to: .running(label: nil)) ?? .running(label: nil)
+        let terminal: AsyncActionFeedback = isError ? .error(message: message) : .success(message: message)
+        actionFeedback = running.transitioned(to: terminal) ?? terminal
+    }
 
     init(target: ResidentProfileTarget) {
         self.initialTarget = target
@@ -140,12 +147,21 @@ struct ResidentProfileSheet: View {
         List {
             headerSection
 
-            if let actionBanner {
+            if actionFeedback.isTerminalBanner,
+               let resolvedBanner = resolvedFeedbackMessage571(actionFeedback) {
+                let plan = asyncFeedbackPresentationPlan571(
+                    feedback: actionFeedback,
+                    hasRetryHandler: false,
+                    hasDismissHandler: true,
+                    sceneIsActive: scenePhase == .active,
+                    reduceMotion: reduceMotion
+                )
                 Section {
                     AccessibleStatusBanner(
-                        actionBanner,
-                        role: actionBannerIsError ? .error : .status
+                        resolvedBanner,
+                        role: plan.kind == .error ? .error : .status
                     )
+                    .frame(minHeight: plan.minimumTouchTargetPoints)
                 }
             }
 
@@ -190,8 +206,7 @@ struct ResidentProfileSheet: View {
                     socialChatStore.updateOwnProfile(draft) { outcome in
                         switch outcome {
                         case .live:
-                            actionBannerIsError = false
-                            actionBanner = "Profile updated."
+                            postActionBanner("Profile updated.", isError: false)
                             completion(nil)
                         case .unsupported(let reason), .failed(let reason):
                             completion(reason)
@@ -249,8 +264,7 @@ struct ResidentProfileSheet: View {
                 recipientId: profile.id,
                 recipientName: resolvedName
             ) { message in
-                actionBannerIsError = false
-                actionBanner = message
+                postActionBanner(message, isError: false)
             }
         }
         .onAppear {
@@ -578,8 +592,7 @@ struct ResidentProfileSheet: View {
 
                 if isSelf && profile.hasValidUUID {
                     Button {
-                        actionBannerIsError = false
-                        actionBanner = "Creating or deleting picks requires an upcoming core protocol update."
+                        postActionBanner("Creating or deleting picks requires an upcoming core protocol update.", isError: false)
                     } label: {
                         Label(L10n.Profile.addPick.key, systemImage: "plus.circle")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -654,8 +667,7 @@ struct ResidentProfileSheet: View {
 
                 if isSelf && profile.hasValidUUID {
                     Button {
-                        actionBannerIsError = false
-                        actionBanner = "Creating or deleting classifieds requires an upcoming core protocol update."
+                        postActionBanner("Creating or deleting classifieds requires an upcoming core protocol update.", isError: false)
                     } label: {
                         Label(L10n.Profile.addClassified.key, systemImage: "plus.circle")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

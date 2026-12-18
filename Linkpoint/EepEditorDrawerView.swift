@@ -583,11 +583,21 @@ struct EepEditorDrawerView: View {
     }
 
     private var actionFooter: some View {
-        VStack(spacing: 8) {
+        let minTouchHeight = CGFloat(EepSettingsPolicy.minTouchTargetPoints)
+        return VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Button {
                     clearAssetFocus()
-                    if let confirmation = sessionState.requestGridApply(.parcel) {
+                    let decision = EepSettingsPolicy.applyDecision(
+                        kind: .dayCycle,
+                        target: .parcel(localID: 1),
+                        rlvaCanSetEnvironmentBeforeFetch: sessionState.canApplyToParcel,
+                        rlvaCanSetEnvironmentAfterFetch: sessionState.canApplyToParcel,
+                        connected: sessionState.canApplyToParcel,
+                        confirmed: false
+                    )
+                    if decision == .needsConfirmation,
+                       let confirmation = sessionState.requestGridApply(.parcel) {
                         activeConfirmation = confirmation
                     }
                 } label: {
@@ -595,7 +605,7 @@ struct EepEditorDrawerView: View {
                         .linkpointFont(.callout)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: minTouchHeight)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!sessionState.canApplyToParcel)
@@ -603,7 +613,16 @@ struct EepEditorDrawerView: View {
 
                 Button {
                     clearAssetFocus()
-                    if let confirmation = sessionState.requestGridApply(.region) {
+                    let decision = EepSettingsPolicy.applyDecision(
+                        kind: .dayCycle,
+                        target: .region,
+                        rlvaCanSetEnvironmentBeforeFetch: sessionState.canApplyToRegion,
+                        rlvaCanSetEnvironmentAfterFetch: sessionState.canApplyToRegion,
+                        connected: sessionState.canApplyToRegion,
+                        confirmed: false
+                    )
+                    if decision == .needsConfirmation,
+                       let confirmation = sessionState.requestGridApply(.region) {
                         activeConfirmation = confirmation
                     }
                 } label: {
@@ -611,7 +630,7 @@ struct EepEditorDrawerView: View {
                         .linkpointFont(.callout)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: minTouchHeight)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!sessionState.canApplyToRegion)

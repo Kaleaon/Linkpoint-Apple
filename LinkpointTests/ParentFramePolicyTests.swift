@@ -4,6 +4,7 @@
 // cross-checked by python replica.
 
 import Foundation
+import simd
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -249,5 +250,78 @@ final class ParentFramePolicyTests: XCTestCase {
         XCTAssertNil(P.seatFrame(ownParentId: 700,
                                  parentOrigin: nil,
                                  parentRotation: .identity))
+    }
+
+    func testSceneStoreAndXrCameraRigHostIntegration() {
+        let store = SceneStore()
+        let seat = SceneCullObject(
+            localId: 700,
+            fullId: UUID(),
+            isAvatar: false,
+            parentId: nil,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(100, 50, 22),
+            rotation: simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 0, 1)),
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .prim
+        )
+        let avatar = SceneCullObject(
+            localId: 701,
+            fullId: UUID(),
+            isAvatar: true,
+            parentId: 700,
+            attachmentPoint: nil,
+            isHud: false,
+            position: SIMD3<Float>(1, 0, 0.5),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .prim
+        )
+        store.upsert(seat)
+        store.upsert(avatar)
+
+        // Seated avatar has no active local linear/angular kinematics.
+        XCTAssertFalse(store.hasActiveLocalKinematics(
+            localId: 701,
+            velocity: SIMD3<Float>(2, 0, 0),
+            acceleration: .zero,
+            angularVelocity: SIMD3<Float>(0, 0, 1)
+        ))
+        let channels = store.extrapolationChannels(
+            localId: 701,
+            velocity: SIMD3<Float>(2, 0, 0),
+            acceleration: .zero,
+            angularVelocity: SIMD3<Float>(0, 0, 1),
+            dtSeconds: 0.1
+        )
+        XCTAssertFalse(channels.linear)
+        XCTAssertFalse(channels.angular)
+
+        // World position composes seat transform (90 deg around Z: (1,0,0.5) -> (0,1,0.5)).
+        let resolved = store.resolveAvatarWorldPosition(localId: 701)
+        XCTAssertEqual(resolved?.source, .scene)
+        XCTAssertEqual(resolved?.position.x ?? 0, 100, accuracy: 0.01)
+        XCTAssertEqual(resolved?.position.y ?? 0, 51, accuracy: 0.01)
+        XCTAssertEqual(resolved?.position.z ?? 0, 22.5, accuracy: 0.01)
+
+        // Seat frame feeds XrCameraRig.sitEyeViews cleanly.
+        guard let seatFrame = store.seatFrame(forAvatarLocalId: 701) else {
+            XCTFail("Expected seatFrame for seated avatar")
+            return
+        }
+        var sitState = P.SitCameraState()
+        sitState.applySitCamera(
+            eye: V(x: -3, y: 0, z: 1.5),
+            at: V(x: 0, y: 0, z: 0.5),
+            forceMouselook: false
+        )
+        sitState.updateFrame(seatFrame)
+        let views = XrCameraRig.sitEyeViews(
+            sitState: sitState,
+            avatarPosition: resolved?.position ?? .zero,
+            head: V(x: 100, y: 51, z: 24)
+        )
+        XCTAssertNotNil(views)
     }
 }

@@ -163,6 +163,26 @@ enum XrCameraRig {
         return (view, view)
     }
 
+    /// Resolves flat/XR sit-camera eye views from `ParentFramePolicy.SitCameraState`,
+    /// anchoring and rotating sit offsets in the seat/vehicle parent frame when
+    /// available (falling back to avatar-anchored offsets otherwise). Returns `nil`
+    /// when no usable sit offsets are active so the caller keeps its orbit pose.
+    static func sitEyeViews(
+        sitState: ParentFramePolicy.SitCameraState,
+        avatarPosition: ParentFramePolicy.Vec3,
+        head: ParentFramePolicy.Vec3,
+        up: [Double] = [0.0, 0.0, 1.0]
+    ) -> (EyeView, EyeView)? {
+        guard let pose = sitState.pose(avatarPosition: avatarPosition, head: head) else {
+            return nil
+        }
+        return flatEyeViews(
+            eye: [Double(pose.eye.x), Double(pose.eye.y), Double(pose.eye.z)],
+            target: [Double(pose.center.x), Double(pose.center.y), Double(pose.center.z)],
+            up: up
+        )
+    }
+
     /// Asymmetric-frustum projection from a runtime per-eye FOV plus
     /// near/far (both > 0, far > near). Row-major 4×4, OpenGL clip
     /// convention.

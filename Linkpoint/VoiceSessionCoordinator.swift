@@ -128,6 +128,12 @@ final class VoiceParityCoordinator {
     private(set) var lastSentSpatialFrame: VoiceParityPolicy.SpatialFrame?
     private(set) var lastGridKey: String?
     let mirrorGate = VoiceMirrorGate()
+    let detachGate = VoiceDetachGate(
+        pttEnabled: false,
+        openMicMuted: VoiceParityPolicy.initialMicrophoneMuted
+    )
+    private(set) var activeDetachIdentity: VoiceMirrorIdentity?
+    private(set) var lastDetachOutcome: VoiceDetachOutcome?
 
     /// Evaluate grid transition using `IceRestartReconnectPolicy` so same-grid
     /// reconnects preserve voice rejoin intent while cross-grid switches reset.
@@ -188,6 +194,18 @@ final class VoiceParityCoordinator {
         lastSentSpatialFrame = nil
         self.isIceRetry = isIceRetry
         startedWithCachedIceServers = !cachedProvisionedIceServers.isEmpty
+        detachGate.setIntent(
+            spatialJoinDesired: spatialJoinDesired,
+            pendingParcel: pendingParcel?.channelUri,
+            pendingMultiagent: activeGroupTarget?.groupId
+        )
+        activeDetachIdentity = detachGate.attach(
+            sessionId: "\(generation)-\(spec)",
+            spec: "\(spec)",
+            channelUri: activeChannelUri,
+            label: activeGroupTarget?.groupName,
+            isSpatial: spec.isLocal
+        )
 
         let defaults = VoiceParityPolicy.defaultStunServers(gridKey: gridKey)
         return VoiceParityPolicy.initialIceServers(
@@ -333,6 +351,12 @@ final class VoiceParityCoordinator {
     // MARK: - Leave, disconnect & foreground-only background lifecycle
 
     func onUserLeave() {
+        let outcome = detachGate.beginLeave(callerTaskId: nil)
+        lastDetachOutcome = outcome
+        activeDetachIdentity = nil
+        if let detached = outcome.detached {
+            detachGate.finishLeave(detached, clearSpatialIntent: true, result: .succeeded)
+        }
         applyLeaveEffects(VoiceParityPolicy.userLeave)
         activeSpec = nil
         activeChannelUri = nil
@@ -346,6 +370,16 @@ final class VoiceParityCoordinator {
     }
 
     func onInternalLeave() {
+        let outcome = detachGate.detach(
+            clearSpatialIntent: false,
+            callerTaskId: nil,
+            mode: .awaited
+        )
+        lastDetachOutcome = outcome
+        activeDetachIdentity = nil
+        if let detached = outcome.detached {
+            detachGate.finishLeave(detached, clearSpatialIntent: false, result: .succeeded)
+        }
         applyLeaveEffects(VoiceParityPolicy.internalLeave)
         activeSpec = nil
         activeChannelUri = nil
@@ -356,6 +390,9 @@ final class VoiceParityCoordinator {
     }
 
     func onDisconnect() {
+        let outcome = detachGate.detachForDisconnect(preserveIntent: false)
+        lastDetachOutcome = outcome
+        activeDetachIdentity = nil
         applyLeaveEffects(VoiceParityPolicy.disconnect)
         activeSpec = nil
         activeChannelUri = nil
@@ -368,6 +405,54 @@ final class VoiceParityCoordinator {
         moderatorMuted = false
         lastSentSpatialFrame = nil
         generation &+= 1
+    }
+
+    /// Synchronous disconnect detach with optional stale-identity protection
+    /// (`VoiceDetachPolicy`, cycle 537). Refuses to detach a newer session when
+    /// `expected` does not match the currently attached identity.
+    @discardableResult
+    func detachForDisconnect(
+        preserveIntent: Bool,
+        expected: VoiceMirrorIdentity? = nil
+    ) -> VoiceDetachOutcome {
+        let outcome = detachGate.detachForDisconnect(
+            preserveIntent: preserveIntent,
+            expected: expected
+        )
+        lastDetachOutcome = outcome
+        if !outcome.refusedStale {
+            activeDetachIdentity = nil
+            if !preserveIntent {
+                applyLeaveEffects(VoiceParityPolicy.disconnect)
+                activeGroupTarget = nil
+                pendingBackgroundRejoin = nil
+                suspendedForBackground = false
+            } else {
+                applyLeaveEffects(VoiceParityPolicy.internalLeave)
+            }
+            activeSpec = nil
+            activeChannelUri = nil
+            pushToTalkActive = false
+            listenOnly = false
+            moderatorMuted = false
+            lastSentSpatialFrame = nil
+        }
+        return outcome
+    }
+
+    /// Re-asserts idle/empty state after an awaited detached `leave()` completes,
+    /// without clobbering any newer session attached in the meantime.
+    @discardableResult
+    func finishDetachedLeave(
+        _ identity: VoiceMirrorIdentity,
+        clearSpatialIntent: Bool,
+        result: VoiceLeaveResult
+    ) -> Bool {
+        detachGate.finishLeave(
+            identity,
+            clearSpatialIntent: clearSpatialIntent,
+            result: result
+        )
     }
 
     /// Records a background suspension or involuntary voice drop while

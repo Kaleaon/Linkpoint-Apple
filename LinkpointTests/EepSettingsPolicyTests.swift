@@ -301,4 +301,59 @@ final class EepSettingsPolicyTests: XCTestCase {
         XCTAssertTrue(EepSettingsPolicy.searchStaysVisibleAboveKeyboard)
         XCTAssertEqual(EepSettingsPolicy.assetTypeSettings, 56)
     }
+
+    func testViewerAssetAndExtEnvironmentHostIntegration() {
+        let assetID = UUID()
+        let planResult = ViewerAssetSettingsURL.plan(
+            capabilityUrl: "https://sim.example.com/cap/viewer-asset",
+            assetId: assetID
+        )
+        if case .plan(let plan) = planResult {
+            XCTAssertTrue(plan.url.absoluteString.contains("settings_id="))
+            XCTAssertEqual(plan.acceptHeader, ExtEnvironmentLlsdCodec.acceptHeader)
+            XCTAssertEqual(plan.timeoutSeconds, EepSettingsPolicy.fetchTimeoutSeconds)
+        } else {
+            XCTFail("Expected plan from ViewerAssetSettingsURL")
+        }
+
+        let blocked = ExtEnvironmentLlsdCodec.evaluateApplyDecision(
+            kind: .sky,
+            target: .local,
+            rlvaCanSetBeforeFetch: false,
+            rlvaCanSetAfterFetch: true,
+            connected: true,
+            confirmed: true
+        )
+        XCTAssertEqual(blocked, .blockedByRlva)
+
+        let allowed = ExtEnvironmentLlsdCodec.evaluateApplyDecision(
+            kind: .sky,
+            target: .parcel(localID: 12),
+            rlvaCanSetBeforeFetch: true,
+            rlvaCanSetAfterFetch: true,
+            connected: true,
+            confirmed: true
+        )
+        XCTAssertEqual(allowed, .apply(preserve: .water, selectionIsLocal: false))
+
+        let parseDecision = ExtEnvironmentLlsdCodec.classifySettingsPayload(
+            EepPayloadDescriptor(
+                byteCount: 256,
+                rootKeys: ["type", "name", "sun_rotation"],
+                typeValue: "sky",
+                name: "Midday",
+                dayLength: nil,
+                dayOffset: nil,
+                frameCount: 0,
+                trackEntryCount: 0,
+                hasEnvelopeDayCycle: false
+            )
+        )
+        if case .valid(let kind, let name, _, _) = parseDecision {
+            XCTAssertEqual(kind, .sky)
+            XCTAssertEqual(name, "Midday")
+        } else {
+            XCTFail("Expected valid sky parse decision from ExtEnvironmentLlsdCodec")
+        }
+    }
 }
