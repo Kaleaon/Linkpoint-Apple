@@ -206,6 +206,7 @@ final class NavigationCoordinator {
     // MARK: Internal state
 
     @ObservationIgnored private let teleportStore: TeleportSessionStore
+    @ObservationIgnored let teleportHistoryStore: TeleportHistoryPersistenceStore
     @ObservationIgnored private let overlayLegendPreferences: MapOverlayLegendPreferences
     @ObservationIgnored private let mapItemOverlayCache: MapItemOverlayCache
     @ObservationIgnored private let worldMapTileDebounceNanoseconds: UInt64
@@ -221,6 +222,7 @@ final class NavigationCoordinator {
     init(
         driver: NavigationSessionDriver? = nil,
         teleportStore: TeleportSessionStore = TeleportSessionStore(),
+        teleportHistoryStore: TeleportHistoryPersistenceStore? = nil,
         tileLoader: MapTileLoader? = nil,
         destinationGuideStore: DestinationGuideStore? = nil,
         destinationThumbnailLoader: DestinationThumbnailLoader? = nil,
@@ -231,6 +233,7 @@ final class NavigationCoordinator {
         let policy = driver?.endpointSecurityPolicy ?? .publicOnly
         self.driver = driver
         self.teleportStore = teleportStore
+        self.teleportHistoryStore = teleportHistoryStore ?? TeleportHistoryPersistenceStore()
         self.overlayLegendPreferences = overlayLegendPreferences
         self.mapItemOverlayCache = mapItemOverlayCache
         self.enabledOverlayCategories = overlayLegendPreferences.enabledCategories
@@ -306,6 +309,23 @@ final class NavigationCoordinator {
         }
     }
 
+    /// Binds per-account teleport history persistence for the signed-in session
+    /// and hydrates the in-memory Back / Forward stacks.
+    func bindTeleportHistoryAccount(gridKey: String?, accountName: String?) {
+        teleportHistory = teleportHistoryStore.bindAccount(
+            gridKey: gridKey,
+            accountName: accountName
+        )
+    }
+
+    /// Clears both in-memory teleport history stacks and persisted entries for
+    /// the active account.
+    func clearTeleportHistory() {
+        teleportHistoryStore.clearActiveHistory()
+        teleportHistory = TeleportHistoryState()
+        pendingHistoryTransition = nil
+    }
+
     func resetForDisconnect() {
         stopTeleportObservation()
         stopAutoPilot()
@@ -318,6 +338,8 @@ final class NavigationCoordinator {
         destinationThumbnailLoader.clear()
         teleportStore.cancelTeleportSession()
         teleportSession = nil
+        teleportHistoryStore.unbindAccount()
+        teleportHistory = TeleportHistoryState()
         pendingHistoryTransition = nil
         mapBlocks.removeAll()
         mapItemOverlayCache.removeAll()
@@ -496,6 +518,7 @@ final class NavigationCoordinator {
             if current.phase == .completed && previousPhase != .completed {
                 if let transition = pendingHistoryTransition {
                     teleportHistory.commit(transition)
+                    teleportHistoryStore.save(teleportHistory)
                     pendingHistoryTransition = nil
                 }
                 driver?.notifyTeleportCompleted(target: current.target)
@@ -970,16 +993,36 @@ final class NavigationCoordinator {
     }
 
     func walkToAvatar(_ avatar: RadarNearbyAvatar) {
-        guard let myPos = driver?.currentPosition else { return }
-        autoPilotEngine.startWalkingTo(
+        walkToPosition(
             x: Float(avatar.x),
             y: Float(avatar.y),
             z: Float(avatar.z),
-            label: avatar.name ?? "Resident",
+            label: avatar.name ?? "Resident"
+        )
+    }
+
+    /// Starts Auto-Pilot walking toward an arbitrary 3D region position
+    /// (e.g. from 3D viewport double-tap or double-click movement).
+    @discardableResult
+    func walkToPosition(
+        x: Float,
+        y: Float,
+        z: Float,
+        label: String = "Destination"
+    ) -> Bool {
+        guard x.isFinite, y.isFinite, z.isFinite,
+              let myPos = driver?.currentPosition else { return false }
+        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        autoPilotEngine.startWalkingTo(
+            x: x,
+            y: y,
+            z: z,
+            label: trimmedLabel.isEmpty ? "Destination" : trimmedLabel,
             from: myPos
         )
         setAutoPilotStateIfChanged(autoPilotEngine.state)
         startAutoPilotLoopIfNeeded()
+        return true
     }
 
     @discardableResult

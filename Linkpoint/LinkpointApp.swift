@@ -360,6 +360,10 @@ struct LinkpointApp: App {
                                 ?? bridge.lifecycleStore.signedInDisplayName
                                 ?? "default"
                             bridge.socialChatStore.restoreNotificationsForAccount(agentKey: notifAgent)
+                            navigationCoordinator.bindTeleportHistoryAccount(
+                                gridKey: bridge.lifecycleStore.lastGridKey,
+                                accountName: bridge.lifecycleStore.signedInDisplayName
+                            )
                             navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                             navigationCoordinator.syncFromDriver()
                         } else {
@@ -2448,6 +2452,11 @@ struct SessionShellContainer<Content: View>: View {
                         onOpenGroupTarget()
                     }
                 }
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        socialChatStore.recordUserInteraction()
+                    }
+                )
         )
         .notificationPresentationOverlay()
     }

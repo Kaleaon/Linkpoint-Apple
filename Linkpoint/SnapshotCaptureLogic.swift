@@ -115,6 +115,7 @@ enum SnapshotCaptureLogic {
     static let minJpegQuality = SnapshotPreviewPolicy.minJpegQuality
     static let maxJpegQuality = SnapshotPreviewPolicy.maxJpegQuality
     static let defaultJpegQuality = SnapshotPreviewPolicy.defaultJpegQuality
+    static let offlineDestinationMessage = SnapshotPreviewPolicy.offlineDestinationMessage
 
     /// Clamps a custom snapshot dimension to `[32, 6016]`.
     static func clampCustomDimension(_ value: Int) -> Int {
