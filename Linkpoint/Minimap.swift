@@ -391,9 +391,18 @@ struct MinimapMarker: Identifiable, Equatable {
     /// (incl. a ping pin's sender) anonymise to "Resident";
     /// the self marker and the waypoint flag keep their
     /// labels. Nil stays nil when the lock is off.
-    func displayName(hideResidentNames: Bool) -> String? {
+    func displayName(
+        hideResidentNames: Bool, locale: Locale? = nil
+    ) -> String? {
         if hideResidentNames, kind != .selfMarker,
            kind != .waypointFlag {
+            // Session 1521: the anonymised label localizes when
+            // a locale is threaded in; nil keeps the shipped
+            // English exactly.
+            if let locale {
+                return L10n.Shell.Minimap.residentName
+                    .localized(in: locale)
+            }
             return "Resident"
         }
         return name
@@ -402,18 +411,47 @@ struct MinimapMarker: Identifiable, Equatable {
     /// The text-mode row (§10): `<name> — <N> m away ·
     /// <bearing>° <direction> · <KIND>` + altitude mark where it
     /// applies. The self marker has no row (it is the centre).
-    func textModeRow(hideResidentNames: Bool = false) -> String? {
+    func textModeRow(
+        hideResidentNames: Bool = false, locale: Locale? = nil
+    ) -> String? {
         guard kind != .selfMarker else { return nil }
-        let shown = displayName(hideResidentNames: hideResidentNames)
-            ?? "Unknown"
+        // Session 1521: with a locale the whole composed row
+        // localizes (name fallback, kind word, leader tag,
+        // format); nil keeps the shipped English exactly.
+        let shown = displayName(
+            hideResidentNames: hideResidentNames, locale: locale
+        ) ?? locale.map {
+            L10n.Shell.Minimap.unknownName.localized(in: $0)
+        } ?? "Unknown"
+        let kind = locale.map { localizedKindWord(in: $0) }
+            ?? kindWord
         guard let distance = distanceMetres, let bearing = bearingDegrees else {
-            return "\(shown) · \(kindWord)"
+            return "\(shown) · \(kind)"
         }
         let direction = MinimapGeometry.directionWord(bearingDegrees: bearing)
         let mark = altitudeMark.glyph.isEmpty ? "" : " \(altitudeMark.glyph)"
         let type = pingType.map { " \($0)" } ?? ""
-        let leader = isLeader ? " LEADER" : ""
-        return "\(shown) — \(Int(distance.rounded())) m away · \(Int(bearing.rounded()))° \(direction) · \(kindWord)\(type)\(leader)\(mark)"
+        let leader = isLeader
+            ? " " + (locale.map {
+                L10n.Shell.Minimap.leaderTag.localized(in: $0)
+            } ?? "LEADER")
+            : ""
+        if let locale {
+            return L10n.Shell.Minimap.markerRow.formatted(
+                in: locale,
+                values: [
+                    "name": shown,
+                    "distance": "\(Int(distance.rounded()))",
+                    "bearing": "\(Int(bearing.rounded()))",
+                    "direction": direction,
+                    "kind": kind,
+                    "type": type,
+                    "leader": leader,
+                    "mark": mark,
+                ]
+            )
+        }
+        return "\(shown) — \(Int(distance.rounded())) m away · \(Int(bearing.rounded()))° \(direction) · \(kind)\(type)\(leader)\(mark)"
     }
 }
 
@@ -902,9 +940,30 @@ struct MinimapSnapshot: Equatable {
     /// span 128 m · north-up` (or `rotated` when map rotation is
     /// active) when live; `vector grid — no map tiles on this grid`
     /// on OpenSim; never a mock count.
-    func statusLine(zoom: MinimapZoom, rotated: Bool = false, hasTiles: Bool = false) -> String {
+    func statusLine(
+        zoom: MinimapZoom, rotated: Bool = false,
+        hasTiles: Bool = false, locale: Locale? = nil
+    ) -> String {
         let span = Int(zoom.spanMetres)
-        let orientation = rotated ? "rotated" : "north-up"
+        // Session 1521: localized orientation + format when a
+        // locale is threaded in; nil keeps shipped English.
+        let orientation = locale.map {
+            (rotated
+                ? L10n.Shell.Minimap.orientationRotated
+                : L10n.Shell.Minimap.orientationNorthUp
+            ).localized(in: $0)
+        } ?? (rotated ? "rotated" : "north-up")
+        if let locale {
+            let key = isVectorGrid
+                ? L10n.Shell.Minimap.statusLiveVector
+                : hasTiles
+                    ? L10n.Shell.Minimap.statusLive
+                    : L10n.Shell.Minimap.statusLiveNoTiles
+            return key.formatted(
+                in: locale,
+                values: ["span": "\(span)", "orientation": orientation]
+            )
+        }
         if isVectorGrid {
             return "live minimap · span \(span) m · \(orientation) · vector grid — no map tiles on this grid"
         }
@@ -916,9 +975,27 @@ struct MinimapSnapshot: Equatable {
 
     /// Heading-up status line variant used when reporting explicit
     /// `heading-up` vs `north-up` orientation from `rotateWithHeading`.
-    func statusLine(zoom: MinimapZoom, rotateWithHeading: Bool) -> String {
+    func statusLine(
+        zoom: MinimapZoom, rotateWithHeading: Bool,
+        locale: Locale? = nil
+    ) -> String {
         let span = Int(zoom.spanMetres)
-        let orientation = (rotateWithHeading && cameraYawRadians != nil) ? "heading-up" : "north-up"
+        let headingUp = rotateWithHeading && cameraYawRadians != nil
+        let orientation = locale.map {
+            (headingUp
+                ? L10n.Shell.Minimap.orientationHeadingUp
+                : L10n.Shell.Minimap.orientationNorthUp
+            ).localized(in: $0)
+        } ?? (headingUp ? "heading-up" : "north-up")
+        if let locale {
+            let key = isVectorGrid
+                ? L10n.Shell.Minimap.statusLiveVector
+                : L10n.Shell.Minimap.statusLiveNoTiles
+            return key.formatted(
+                in: locale,
+                values: ["span": "\(span)", "orientation": orientation]
+            )
+        }
         if isVectorGrid {
             return "live minimap · span \(span) m · \(orientation) · vector grid — no map tiles on this grid"
         }
@@ -931,18 +1008,60 @@ struct MinimapSnapshot: Equatable {
     /// `WAYPOINT · <region> · <N> m · <bearing>°` (§6.3).
     /// Nil when no waypoint is set — the view shows the empty
     /// state text instead (T8).
-    func waypointRowText(hideResidentNames: Bool = false) -> String? {
+    func waypointRowText(
+        hideResidentNames: Bool = false, locale: Locale? = nil
+    ) -> String? {
         guard let waypoint else { return nil }
         let coords = "\(Int(waypoint.x.rounded())), \(Int(waypoint.y.rounded())), \(Int(waypoint.z.rounded()))"
+        // Session 1521: localized WAYPOINT word, fallbacks and
+        // row formats when a locale is threaded in; nil keeps
+        // the shipped English exactly.
+        let waypointWord = locale.map {
+            L10n.Shell.Minimap.kindWaypoint.localized(in: $0)
+        } ?? "WAYPOINT"
         if waypoint.isCrossRegion(currentHandle: regionHandle) {
-            let region = waypoint.regionName ?? "Unknown region"
+            let region = waypoint.regionName ?? locale.map {
+                L10n.Shell.Minimap.unknownRegion.localized(in: $0)
+            } ?? "Unknown region"
             if let bearing = MinimapGeometry.regionBearingDegrees(fromHandle: regionHandle, toHandle: waypoint.regionHandle),
                let distance = MinimapGeometry.regionDistanceMetres(fromHandle: regionHandle, toHandle: waypoint.regionHandle) {
+                if let locale {
+                    return L10n.Shell.Minimap
+                        .waypointRowRegionDistance.formatted(
+                            in: locale,
+                            values: [
+                                "waypoint": waypointWord,
+                                "region": region,
+                                "distance": "\(Int(distance.rounded()))",
+                                "bearing": "\(Int(bearing.rounded()))",
+                            ]
+                        )
+                }
                 return "WAYPOINT · \(region) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
+            }
+            if let locale {
+                return L10n.Shell.Minimap.waypointRowRegion
+                    .formatted(
+                        in: locale,
+                        values: [
+                            "waypoint": waypointWord,
+                            "region": region,
+                        ]
+                    )
             }
             return "WAYPOINT · \(region)"
         }
         guard let selfPosition else {
+            if let locale {
+                return L10n.Shell.Minimap.waypointRowCoords
+                    .formatted(
+                        in: locale,
+                        values: [
+                            "waypoint": waypointWord,
+                            "coords": coords,
+                        ]
+                    )
+            }
             return "WAYPOINT · \(coords)"
         }
         let dx = waypoint.x - selfPosition.x
@@ -950,8 +1069,39 @@ struct MinimapSnapshot: Equatable {
         let distance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
         let bearing = MinimapGeometry.bearingDegrees(dx: dx, dy: dy)
         if let sender = waypoint.sender, let type = waypoint.pingType {
-            let shownSender = hideResidentNames ? "Resident" : sender
+            let shownSender = hideResidentNames
+                ? locale.map {
+                    L10n.Shell.Minimap.residentName
+                        .localized(in: $0)
+                } ?? "Resident"
+                : sender
+            if let locale {
+                return L10n.Shell.Minimap.waypointRowSender
+                    .formatted(
+                        in: locale,
+                        values: [
+                            "waypoint": waypointWord,
+                            "sender": shownSender,
+                            "type": type,
+                            "coords": coords,
+                            "distance": "\(Int(distance.rounded()))",
+                            "bearing": "\(Int(bearing.rounded()))",
+                        ]
+                    )
+            }
             return "WAYPOINT · \(shownSender) \(type) \(coords) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
+        }
+        if let locale {
+            return L10n.Shell.Minimap.waypointRowDistance
+                .formatted(
+                    in: locale,
+                    values: [
+                        "waypoint": waypointWord,
+                        "coords": coords,
+                        "distance": "\(Int(distance.rounded()))",
+                        "bearing": "\(Int(bearing.rounded()))",
+                    ]
+                )
         }
         return "WAYPOINT · \(coords) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
     }
@@ -962,16 +1112,18 @@ struct MinimapSnapshot: Equatable {
     /// change (the VoiceOver shape — the rows carry explicit
     /// accessibility labels; the live-region mapping is the
     /// text-mode spec §16 follow-up).
-    func textModeRows(hideResidentNames: Bool = false) -> [String] {
+    func textModeRows(
+        hideResidentNames: Bool = false, locale: Locale? = nil
+    ) -> [String] {
         var rows: [String] = []
         if let waypointRow = waypointRowText(
-            hideResidentNames: hideResidentNames
+            hideResidentNames: hideResidentNames, locale: locale
         ) {
             rows.append(waypointRow)
         }
         for marker in markers {
             if let row = marker.textModeRow(
-                hideResidentNames: hideResidentNames
+                hideResidentNames: hideResidentNames, locale: locale
             ) {
                 rows.append(row)
             }

@@ -157,7 +157,8 @@ struct MinimapView: View {
                     let status = snapshot.statusLine(
                         zoom: zoom,
                         rotated: rotated,
-                        hasTiles: hasTile
+                        hasTiles: hasTile,
+                        locale: locale
                     )
                     Text(status)
                         .linkpointFont(.footnote)
@@ -776,7 +777,7 @@ struct MinimapView: View {
             let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
             parts.append(L10n.Shell.Minimap.cameraLookingA11y.formatted(in: locale, values: ["bearing": "\(Int(bearing.rounded()))", "direction": MinimapGeometry.directionWord(bearingDegrees: bearing)]))
         }
-        if let nearest = snapshot.markers.first, let label = nearest.textModeRow(hideResidentNames: hideResidentNames) {
+        if let nearest = snapshot.markers.first, let label = nearest.textModeRow(hideResidentNames: hideResidentNames, locale: locale) {
             parts.append(L10n.Shell.Minimap.nearestMarkerA11y.formatted(in: locale, values: ["label": label]))
         }
         // PR #7 radar spatial summary (mirror cycle 81): the same
@@ -784,7 +785,7 @@ struct MinimapView: View {
         // count + nearest distance + compass bearing, never a
         // bearing when the self position is unknown.
         parts.append(RadarAccessibility.summarizeMinimap(snapshot))
-        if let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames) {
+        if let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames, locale: locale) {
             parts.append(row)
         }
         return parts.joined(separator: ". ")
@@ -794,7 +795,7 @@ struct MinimapView: View {
 
     private func waypointRow(snapshot: MinimapSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let waypoint = snapshot.waypoint, let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames) {
+            if let waypoint = snapshot.waypoint, let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames, locale: locale) {
                 let canTeleport = waypoint.slurlDestination(
                     currentRegionName: snapshot.regionName,
                     currentRegionHandle: snapshot.regionHandle
@@ -997,8 +998,8 @@ struct MinimapView: View {
                     } label: {
                         HStack {
                             Text(
-                                marker.textModeRow(hideResidentNames: hideResidentNames)
-                                    ?? marker.displayName(hideResidentNames: hideResidentNames)
+                                marker.textModeRow(hideResidentNames: hideResidentNames, locale: locale)
+                                    ?? marker.displayName(hideResidentNames: hideResidentNames, locale: locale)
                                     ?? AppLocalization.string(.commonUnknown, locale: locale)
                             )
                             .linkpointFont(.body)

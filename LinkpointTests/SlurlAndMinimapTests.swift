@@ -886,6 +886,60 @@ final class SlurlAndMinimapTests: XCTestCase {
             .hasPrefix("Ada —") == true)
     }
 
+    func testMinimapComposedStringsLocalized1521() {
+        let en = Locale(identifier: "en")
+        let de = Locale(identifier: "de")
+        let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        let snap = MinimapSnapshot(
+            regionName: "Ahern",
+            regionHandle: handle,
+            selfPosition: (x: 128, y: 128, z: 25),
+            markers: [],
+            waypoint: MinimapWaypoint(
+                regionHandle: handle,
+                regionName: nil,
+                x: 140, y: 128, z: 25,
+                source: .mapTap,
+                sender: nil,
+                pingType: nil,
+                createdAtMs: 1_700_000_000_000
+            ),
+            isVectorGrid: false
+        )
+        // English locale renders the shipped English exactly;
+        // nil locale (existing tests) is unchanged.
+        XCTAssertEqual(
+            snap.statusLine(zoom: .medium, hasTiles: true, locale: en),
+            "live minimap · span 128 m · north-up")
+        XCTAssertEqual(
+            snap.waypointRowText(locale: en),
+            snap.waypointRowText())
+        let deStatus = snap.statusLine(
+            zoom: .medium, hasTiles: true, locale: de)
+        XCTAssertTrue(deStatus.contains("Live-Minikarte"))
+        XCTAssertTrue(deStatus.contains("Nord oben"))
+        XCTAssertFalse(deStatus.contains("live minimap"))
+        let marker = MinimapMarker(
+            id: "m", name: "Ada", kind: .other,
+            x: 10, y: 10, z: 20,
+            distanceMetres: 12.4, bearingDegrees: 90,
+            altitudeMark: .none, isLeader: true,
+            pingType: nil
+        )
+        XCTAssertEqual(
+            marker.textModeRow(locale: en), marker.textModeRow())
+        let deRow = marker.textModeRow(
+            hideResidentNames: true, locale: de)
+        XCTAssertTrue(deRow?.hasPrefix("Bewohner —") == true)
+        XCTAssertTrue(deRow?.contains("entfernt") == true)
+        XCTAssertTrue(deRow?.contains("BEWOHNER") == true)
+        XCTAssertTrue(deRow?.contains("LEITER") == true)
+        XCTAssertFalse(deRow?.contains("Ada") == true)
+        XCTAssertEqual(
+            marker.displayName(hideResidentNames: true, locale: de),
+            "Bewohner")
+    }
+
     func testMinimapStatusLineAndWaypointSlurlDestination() {
         let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
         let otherHandle = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)

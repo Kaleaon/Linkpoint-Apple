@@ -350,7 +350,7 @@ struct TextModeView: View {
     private var markersSection: some View {
         Section {
             if let snapshot = teleportStore.minimapSnapshot {
-                if let row = snapshot.waypointRowText() {
+                if let row = snapshot.waypointRowText(locale: locale) {
                     Text(row)
                         .linkpointFont(.body)
                         .accessibilityLabel(L10n.Shell.Ui.waypoint.formatted(in: locale, ["v1": "\(row)"]))
@@ -360,7 +360,7 @@ struct TextModeView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(snapshot.markers) { marker in
-                    if let row = marker.textModeRow {
+                    if let row = marker.textModeRow(locale: locale) {
                         Text(row)
                             .linkpointFont(.body)
                             .accessibilityLabel(row)
