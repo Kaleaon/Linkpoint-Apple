@@ -9695,7 +9695,7 @@ final class SessionBridge {
             return function(
                 obj,
                 rawUdpSelector,
-                packet.id,
+                InventoryStreaming.copyInventoryFromNotecardId,
                 packet.body as NSData,
                 ObjCBool(packet.reliable),
                 ObjCBool(packet.zerocoded)

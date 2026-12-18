@@ -1748,7 +1748,17 @@ enum InventoryAssetPickerLogic {
         in snapshot: InventorySnapshot,
         item: InventoryItemInfo
     ) -> InventoryItemInfo? {
-        NotecardEmbeddedItemsPolicy.resolveEligibleAttachment(in: snapshot, item: item)
+        guard let resolved = NotecardEmbeddedItemsPolicy.resolveEligibleAttachment(
+            in: snapshot,
+            item: item
+        ) else {
+            return nil
+        }
+        guard NotecardEmbeddedItemsPolicy.embeddableAssetTypes.contains(resolved.assetType),
+              NotecardEmbeddedItemsPolicy.isEligibleForNotecardAttachment(resolved) else {
+            return nil
+        }
+        return resolved
     }
 
     /// Filters folders and matching items for `currentFolderId`, or searches across all loaded
