@@ -457,14 +457,12 @@ struct NotecardEditorView: View {
 
     private var embeddedItemsNotice: String? {
         if isUnreadableEmbeddedSection {
-            let blockCount = mode.editContext?.embeddedItemCount ?? 0
-            let fallbackCount = blockCount > 0
-                ? blockCount
-                : NotecardEmbeddedItemsPolicy.embeddedItemNames(
-                    from: mode.editContext?.embeddedItemsBlock
-                ).count
+            let fallbackNames = NotecardEmbeddedItemsPolicy.embeddedItemNames(
+                from: mode.editContext?.embeddedItemsBlock
+            )
+            let count = max(mode.editContext?.embeddedItemCount ?? 0, fallbackNames.count)
             return NotecardEmbeddedItemsPolicy.notice(
-                embeddedItemCount: fallbackCount,
+                embeddedItemCount: count,
                 hasEmbeddedBlock: mode.editContext?.embeddedItemsBlock != nil
                     || (mode.editContext?.embeddedSectionPresent ?? false)
             )
@@ -727,7 +725,11 @@ struct NotecardEditorView: View {
 
                                 if canModifyAttachments {
                                     Button(role: .destructive) {
-                                        embeddedItems.remove(at: index)
+                                        let removed = embeddedItems.remove(at: index)
+                                        bodyText = NotecardParser.removingInlineMarker(
+                                            at: removed.extCharIndex,
+                                            from: bodyText
+                                        )
                                         attachmentsModified = true
                                     } label: {
                                         Image(systemName: "trash")

@@ -466,6 +466,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isFlying: Bool
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
+    var clickAction: Int
 
     var id: Int64 { localId }
 
@@ -497,7 +498,8 @@ struct WorldRenderPrim: Equatable, Identifiable {
         hasSkin: Bool = false,
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
-        flexibleParams: FlexibleParams? = nil
+        flexibleParams: FlexibleParams? = nil,
+        clickAction: Int = 0
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -527,6 +529,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isFlying = isFlying
         self.velocity = velocity
         self.flexibleParams = flexibleParams
+        self.clickAction = clickAction
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -592,6 +595,11 @@ struct WorldPickResult: Equatable {
     var st: SIMD2<Float>
     var worldPosition: SIMD3<Float>
     var distanceMeters: Float
+    var clickAction: Int
+
+    var resolvedClickAction: WorldClickAction {
+        WorldClickAction.fromWireValue(clickAction)
+    }
 
     init(
         localId: Int64,
@@ -606,7 +614,8 @@ struct WorldPickResult: Equatable {
         uv: SIMD2<Float>,
         st: SIMD2<Float>,
         worldPosition: SIMD3<Float>,
-        distanceMeters: Float
+        distanceMeters: Float,
+        clickAction: Int = 0
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -621,6 +630,7 @@ struct WorldPickResult: Equatable {
         self.st = st
         self.worldPosition = worldPosition
         self.distanceMeters = distanceMeters
+        self.clickAction = clickAction
     }
 }
 
@@ -1040,6 +1050,14 @@ protocol WorldRenderEngine: AnyObject {
     func setCameraMode(_ mode: CameraRigMode)
     /// Snap camera to a deterministic preset relative to avatar yaw.
     func snapCamera(preset: CameraSnapPreset)
+    /// Frame and zoom the orbit camera cleanly onto a world-space focus point,
+    /// honoring optional RLVa camera distance floor/ceiling bounds.
+    func focusCamera(
+        on target: SIMD3<Float>,
+        distanceMeters: Float?,
+        minDistanceLimit: Float?,
+        maxDistanceLimit: Float?
+    )
     /// Focus camera in `.freeOrbit` mode on a world-space coordinate.
     func focusOnWorldPoint(_ target: SIMD3<Float>)
     /// Clear any active entity focus target when switching regions.
@@ -2601,7 +2619,8 @@ enum WorldSceneRayPicker {
             uv: best.hit.uv,
             st: best.hit.uv,
             worldPosition: pose.eye + rayDir * best.hit.t,
-            distanceMeters: best.hit.t
+            distanceMeters: best.hit.t,
+            clickAction: best.prim.clickAction
         )
     }
 
@@ -2670,7 +2689,8 @@ enum WorldSceneRayPicker {
                     uv: best.hit.uv,
                     st: best.hit.uv,
                     worldPosition: hitPos,
-                    distanceMeters: best.hit.t
+                    distanceMeters: best.hit.t,
+                    clickAction: best.prim.clickAction
                 )
             }
         }
@@ -3050,7 +3070,8 @@ enum WorldHudRayPicker {
             uv: best.uv,
             st: best.st,
             worldPosition: best.hudPosition,
-            distanceMeters: best.tWorld
+            distanceMeters: best.tWorld,
+            clickAction: best.prim.clickAction
         )
     }
 
@@ -4139,6 +4160,58 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
+    }
+
+    func focusCamera(
+        on target: SIMD3<Float>,
+        distanceMeters: Float? = nil,
+        minDistanceLimit: Float? = nil,
+        maxDistanceLimit: Float? = nil
+    ) {
+        guard target.x.isFinite, target.y.isFinite, target.z.isFinite else { return }
+
+        let currentEye = cameraPose.eye
+        let avatarHead = SIMD3<Float>(
+            avatarPosition.x,
+            avatarPosition.y,
+            avatarPosition.z + WorldCameraMath.avatarEyeHeightMeters + hoverHeight
+        )
+        let offset = target - avatarHead
+
+        cameraState.enterCameraOnlyOrbit()
+        if let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+        cameraState.hasFocusTarget = true
+        cameraState.freeOffset = CameraRigOffset(x: offset.x, y: offset.y, z: offset.z)
+
+        let lookVector = target - currentEye
+        let horizontalDistance = hypot(lookVector.x, lookVector.y)
+        if horizontalDistance > 1e-3 {
+            cameraState.yaw = CameraRigCouplingPolicy.wrapAngle(atan2(lookVector.y, lookVector.x))
+            let rawPitch = atan2(-lookVector.z, horizontalDistance)
+            if rawPitch.isFinite {
+                cameraState.pitch = min(max(rawPitch, -0.45), 1.42)
+            }
+        }
+
+        let desiredDistance: Float
+        if let explicit = distanceMeters, explicit.isFinite, explicit > 0 {
+            desiredDistance = explicit
+        } else {
+            let currentDistance = simd_length(lookVector)
+            let suggested = currentDistance.isFinite && currentDistance > 0
+                ? min(max(currentDistance * 0.45, 2.0), 4.5)
+                : 2.5
+            desiredDistance = suggested
+        }
+        cameraState.distance = RlvaCameraClampPolicy.clamp(
+            desiredDistance,
+            minLimit: minDistanceLimit,
+            maxLimit: maxDistanceLimit,
+            rigMin: CameraRigCouplingPolicy.minDistance,
+            rigMax: CameraRigCouplingPolicy.maxDistance
+        )
     }
 
     func focusOnWorldPoint(_ target: SIMD3<Float>) {
