@@ -1800,9 +1800,58 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Gestures {
+        public static let activeOnlyFilter = L10nKey(rawValue: "shell.gestures.active_only_filter")
+        public static let createCapabilityMissing = L10nKey(rawValue: "shell.gestures.create_capability_missing")
+        public static let editGesture = L10nKey(rawValue: "shell.gestures.edit_gesture")
+        public static let editGestureA11y = L10nKey(rawValue: "shell.gestures.edit_gesture_a11y")
+        public static let editorActiveToggle = L10nKey(rawValue: "shell.gestures.editor_active_toggle")
+        public static let editorAddStep = L10nKey(rawValue: "shell.gestures.editor_add_step")
+        public static let editorAnimationStop = L10nKey(rawValue: "shell.gestures.editor_animation_stop")
+        public static let editorAssetIdLabel = L10nKey(rawValue: "shell.gestures.editor_asset_id_label")
+        public static let editorAssetNameLabel = L10nKey(rawValue: "shell.gestures.editor_asset_name_label")
+        public static let editorChatMessageLabel = L10nKey(rawValue: "shell.gestures.editor_chat_message_label")
+        public static let editorDeleteStep = L10nKey(rawValue: "shell.gestures.editor_delete_step")
+        public static let editorDescriptionLabel = L10nKey(rawValue: "shell.gestures.editor_description_label")
+        public static let editorDetailsSection = L10nKey(rawValue: "shell.gestures.editor_details_section")
+        public static let editorLoadingAsset = L10nKey(rawValue: "shell.gestures.editor_loading_asset")
+        public static let editorMoveDown = L10nKey(rawValue: "shell.gestures.editor_move_down")
+        public static let editorMoveUp = L10nKey(rawValue: "shell.gestures.editor_move_up")
+        public static let editorNoSteps = L10nKey(rawValue: "shell.gestures.editor_no_steps")
+        public static let editorPreview = L10nKey(rawValue: "shell.gestures.editor_preview")
+        public static let editorReadOnlyNotice = L10nKey(rawValue: "shell.gestures.editor_read_only_notice")
+        public static let editorReplaceWithLabel = L10nKey(rawValue: "shell.gestures.editor_replace_with_label")
+        public static let editorSave = L10nKey(rawValue: "shell.gestures.editor_save")
+        public static let editorShortcutLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_label")
+        public static let editorStepAnimation = L10nKey(rawValue: "shell.gestures.editor_step_animation")
+        public static let editorStepChat = L10nKey(rawValue: "shell.gestures.editor_step_chat")
+        public static let editorStepSound = L10nKey(rawValue: "shell.gestures.editor_step_sound")
+        public static let editorStepWait = L10nKey(rawValue: "shell.gestures.editor_step_wait")
+        public static let editorStepsSection = L10nKey(rawValue: "shell.gestures.editor_steps_section")
+        public static let editorTriggerLabel = L10nKey(rawValue: "shell.gestures.editor_trigger_label")
+        public static let editorWaitForAnimations = L10nKey(rawValue: "shell.gestures.editor_wait_for_animations")
+        public static let editorWaitForTime = L10nKey(rawValue: "shell.gestures.editor_wait_for_time")
+        public static let editorWaitSecondsLabel = L10nKey(rawValue: "shell.gestures.editor_wait_seconds_label")
         public static let gesturePlayNeedsTheAsset = L10nKey(rawValue: "shell.gestures.gesture_play_needs_the_asset")
+        public static let newGesture = L10nKey(rawValue: "shell.gestures.new_gesture")
         public static let noGesturesInTheLoaded = L10nKey(rawValue: "shell.gestures.no_gestures_in_the_loaded")
-        public static let allKeys: [L10nKey] = [gesturePlayNeedsTheAsset, noGesturesInTheLoaded]
+        public static let noMatchingGestures = L10nKey(rawValue: "shell.gestures.no_matching_gestures")
+        public static let saveCapabilityMissing = L10nKey(rawValue: "shell.gestures.save_capability_missing")
+        public static let searchPrompt = L10nKey(rawValue: "shell.gestures.search_prompt")
+        public static let toggleActiveA11y = L10nKey(rawValue: "shell.gestures.toggle_active_a11y")
+        public static let allKeys: [L10nKey] = [
+            activeOnlyFilter, createCapabilityMissing, editGesture, editGestureA11y,
+            editorActiveToggle, editorAddStep, editorAnimationStop, editorAssetIdLabel,
+            editorAssetNameLabel, editorChatMessageLabel, editorDeleteStep,
+            editorDescriptionLabel, editorDetailsSection, editorLoadingAsset,
+            editorMoveDown, editorMoveUp, editorNoSteps, editorPreview,
+            editorReadOnlyNotice, editorReplaceWithLabel, editorSave,
+            editorShortcutLabel, editorStepAnimation, editorStepChat,
+            editorStepSound, editorStepWait, editorStepsSection,
+            editorTriggerLabel, editorWaitForAnimations, editorWaitForTime,
+            editorWaitSecondsLabel, gesturePlayNeedsTheAsset, newGesture,
+            noGesturesInTheLoaded, noMatchingGestures, saveCapabilityMissing,
+            searchPrompt, toggleActiveA11y,
+        ]
     }
 
     public enum Glow {
@@ -2772,15 +2821,30 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Presence {
+        public static let autoAway10Min = L10nKey(rawValue: "shell.presence.auto_away_10_min")
+        public static let autoAway15Min = L10nKey(rawValue: "shell.presence.auto_away_15_min")
+        public static let autoAway1Min = L10nKey(rawValue: "shell.presence.auto_away_1_min")
+        public static let autoAway5Min = L10nKey(rawValue: "shell.presence.auto_away_5_min")
+        public static let autoAwayFooter = L10nKey(rawValue: "shell.presence.auto_away_footer")
+        public static let autoAwayOff = L10nKey(rawValue: "shell.presence.auto_away_off")
+        public static let autoAwayTimeout = L10nKey(rawValue: "shell.presence.auto_away_timeout")
+        public static let autoDeclineFriendsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_friends_when_busy")
+        public static let autoDeclineGroupInvitesWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_group_invites_when_busy")
+        public static let autoDeclineInventoryWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_inventory_when_busy")
         public static let autoDeclineTeleportsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_teleports_when_busy")
         public static let autoReplyMessages = L10nKey(rawValue: "shell.presence.auto_reply_messages")
+        public static let automaticallyRefusesIncomingFriendRequests = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_friend_requests")
+        public static let automaticallyRefusesIncomingGroupInvites = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_group_invites")
+        public static let automaticallyRefusesIncomingInventoryOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_inventory_offers")
         public static let automaticallyRefusesIncomingTeleportOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_teleport_offers")
         public static let awayAndBusyTriggerSimulator = L10nKey(rawValue: "shell.presence.away_and_busy_trigger_simulator")
         public static let awayAutoReply = L10nKey(rawValue: "shell.presence.away_auto_reply")
+        public static let busyAutoDeclineSection = L10nKey(rawValue: "shell.presence.busy_auto_decline_section")
         public static let busyAutoReply = L10nKey(rawValue: "shell.presence.busy_auto_reply")
         public static let currentStatus = L10nKey(rawValue: "shell.presence.current_status")
+        public static let idleAutoAwaySection = L10nKey(rawValue: "shell.presence.idle_auto_away_section")
         public static let presenceStatus = L10nKey(rawValue: "shell.presence.presence_status")
-        public static let allKeys: [L10nKey] = [autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoReply, currentStatus, presenceStatus]
+        public static let allKeys: [L10nKey] = [autoAway10Min, autoAway15Min, autoAway1Min, autoAway5Min, autoAwayFooter, autoAwayOff, autoAwayTimeout, autoDeclineFriendsWhenBusy, autoDeclineGroupInvitesWhenBusy, autoDeclineInventoryWhenBusy, autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingFriendRequests, automaticallyRefusesIncomingGroupInvites, automaticallyRefusesIncomingInventoryOffers, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoDeclineSection, busyAutoReply, currentStatus, idleAutoAwaySection, presenceStatus]
     }
 
     public enum QuickPrefs {

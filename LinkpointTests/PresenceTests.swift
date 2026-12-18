@@ -62,6 +62,10 @@ final class PresenceTests: XCTestCase {
             "I am in Busy mode right now and cannot respond to messages."
         )
         XCTAssertTrue(config.busyAutoDeclineTp)
+        XCTAssertTrue(config.busyAutoDeclineInventory)
+        XCTAssertFalse(config.busyAutoDeclineFriend)
+        XCTAssertFalse(config.busyAutoDeclineGroupInvite)
+        XCTAssertEqual(config.autoAwayTimeoutSeconds, 300)
     }
 
     func testActiveAutoReplyTextNilWhenOnline() {
@@ -118,11 +122,22 @@ final class PresenceTests: XCTestCase {
         XCTAssertEqual(loaded.awayMessage, PresenceConfig.defaultAwayMessage)
         XCTAssertEqual(loaded.busyMessage, PresenceConfig.defaultBusyMessage)
         XCTAssertTrue(loaded.busyAutoDeclineTp)
+        XCTAssertTrue(loaded.busyAutoDeclineInventory)
+        XCTAssertFalse(loaded.busyAutoDeclineFriend)
+        XCTAssertFalse(loaded.busyAutoDeclineGroupInvite)
+        XCTAssertEqual(loaded.autoAwayTimeoutSeconds, 300)
     }
 
     func testConfigCodableRoundTrip() throws {
         let config = PresenceConfig(
-            status: .away, awayMessage: "x", busyMessage: "y", busyAutoDeclineTp: false
+            status: .away,
+            awayMessage: "x",
+            busyMessage: "y",
+            busyAutoDeclineTp: false,
+            busyAutoDeclineInventory: false,
+            busyAutoDeclineFriend: true,
+            busyAutoDeclineGroupInvite: true,
+            autoAwayTimeoutSeconds: 600
         )
         let data = try JSONEncoder().encode(config)
         XCTAssertEqual(try JSONDecoder().decode(PresenceConfig.self, from: data), config)

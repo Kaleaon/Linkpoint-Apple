@@ -1789,7 +1789,16 @@ enum InventoryAssetPickerLogic {
         in snapshot: InventorySnapshot,
         item: InventoryItemInfo
     ) -> InventoryItemInfo? {
-        NotecardEmbeddedItemsPolicy.resolveEligibleAttachment(in: snapshot, item: item)
+        guard let resolved = NotecardEmbeddedItemsPolicy.resolveEligibleAttachment(in: snapshot, item: item) else {
+            return nil
+        }
+        guard NotecardEmbeddedItemsPolicy.embeddableAssetTypes.contains(resolved.assetType) else {
+            return nil
+        }
+        guard NotecardEmbeddedItemsPolicy.isEligibleForNotecardAttachment(resolved) else {
+            return nil
+        }
+        return resolved
     }
 
     static var notecardEmbeddableAssetTypes: Set<Int> {
