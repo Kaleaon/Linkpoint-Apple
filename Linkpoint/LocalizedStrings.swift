@@ -2811,7 +2811,17 @@ extension LocalizedStrings.Shell {
         public static let keywordWatchNearbyChat = L10nKey(rawValue: "shell.sound.keyword_watch_nearby_chat")
         public static let keywordWatchPrivateMessages = L10nKey(rawValue: "shell.sound.keyword_watch_private_messages")
         public static let keywordWholeWordsOnly = L10nKey(rawValue: "shell.sound.keyword_whole_words_only")
-        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly]
+        public static let keywordBadge = L10nKey(rawValue: "shell.sound.keyword_badge")
+        public static let keywordBadgeAccessibility = L10nKey(rawValue: "shell.sound.keyword_badge_accessibility")
+        public static let keywordList = L10nKey(rawValue: "shell.sound.keyword_list")
+        public static let keywordListPrompt = L10nKey(rawValue: "shell.sound.keyword_list_prompt")
+        public static let keywordPreviewMessage = L10nKey(rawValue: "shell.sound.keyword_preview_message")
+        public static let keywordPreviewPrompt = L10nKey(rawValue: "shell.sound.keyword_preview_prompt")
+        public static let keywordStyleAmber = L10nKey(rawValue: "shell.sound.keyword_style_amber")
+        public static let keywordStyleError = L10nKey(rawValue: "shell.sound.keyword_style_error")
+        public static let keywordStylePrimary = L10nKey(rawValue: "shell.sound.keyword_style_primary")
+        public static let keywordStyleTertiary = L10nKey(rawValue: "shell.sound.keyword_style_tertiary")
+        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly, keywordBadge, keywordBadgeAccessibility, keywordList, keywordListPrompt, keywordPreviewMessage, keywordPreviewPrompt, keywordStyleAmber, keywordStyleError, keywordStylePrimary, keywordStyleTertiary]
     }
 
     public enum SpotShadow {

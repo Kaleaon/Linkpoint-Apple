@@ -81,8 +81,7 @@ enum KeywordChatHighlightRendering {
 /// Non-colour match indicator (sessions 1514-1515),
 /// mirroring Android `KeywordAlertBadge`: bell +
 /// label, so a match is perceivable without hue
-/// alone. Verbatim label pending catalog keys,
-/// like the settings section.
+/// alone. Label localized session 1516.
 struct KeywordAlertBadgeView: View {
     let style: KeywordHighlightStyle
     let identifier: String
@@ -94,7 +93,7 @@ struct KeywordAlertBadgeView: View {
             Image(systemName: "bell.fill")
                 .linkpointFont(.caption)
                 .accessibilityHidden(true)
-            Text("Keyword")
+            Text(L10n.Shell.Sound.keywordBadge.key)
                 .linkpointFont(.caption)
                 .fontWeight(.semibold)
         }
@@ -106,7 +105,9 @@ struct KeywordAlertBadgeView: View {
         .overlay(
             Capsule().stroke(color.opacity(0.6))
         )
-        .accessibilityLabel("Keyword alert")
+        .accessibilityLabel(
+            L10n.Shell.Sound.keywordBadgeAccessibility.key
+        )
         .accessibilityIdentifier(identifier)
     }
 }
