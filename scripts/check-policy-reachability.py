@@ -44,6 +44,41 @@ TOP_LEVEL_VALUE_OR_FUNC_RE = re.compile(
     r"(?:func|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
 )
 
+POLICY_MEMBER_DECL_RE = re.compile(
+    r"^[ \t]*(?:(?:public|internal|open|final|nonisolated|override|mutating|nonmutating|"
+    r"@MainActor|@discardableResult|@inlinable|@usableFromInline|@objc)\s+)*"
+    r"(?:(static|class)\s+)?"
+    r"(?:(?:nonisolated|mutating|nonmutating|final|override)\s+)*"
+    r"(func|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+
+EXTENSION_DECL_RE = re.compile(
+    r"^[ \t]*(?:(?:public|internal|open|nonisolated|@MainActor)\s+)*"
+    r"extension\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+
+# Swift standard protocol conformance helpers excluded from symbol-level reachability
+# scanning to avoid false positives (e.g. Equatable, Hashable, Codable, LocalizedError).
+PROTOCOL_CONFORMANCE_HELPERS = frozenset(
+    {
+        "hash",
+        "encode",
+        "init",
+        "deinit",
+        "body",
+        "description",
+        "debugDescription",
+        "id",
+        "allCases",
+        "rawValue",
+        "errorDescription",
+        "failureReason",
+        "recoverySuggestion",
+        "helpAnchor",
+        "localizedDescription",
+    }
+)
+
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 
 
@@ -135,6 +170,94 @@ def extract_top_level_symbols(stripped: str) -> set[str]:
     return symbols
 
 
+def extract_policy_member_symbols(stripped: str) -> list[tuple[str, str]]:
+    """Extract non-private static func, func, static let, and static var declarations
+    inside top-level policy types (depth == 1).
+
+    Returns sorted unique (qualified_name, member_name) pairs such as
+    ('OutfitActionPolicy.resolveSavedOutfitItemActions', 'resolveSavedOutfitItemActions').
+    Excludes private/fileprivate declarations, protocol requirements, operators,
+    and standard Swift protocol conformance helpers.
+    """
+    seen: set[tuple[str, str]] = set()
+    depth = 0
+    current_type: str | None = None
+    in_protocol = False
+
+    for line in stripped.splitlines():
+        trimmed = line.lstrip()
+        is_private = (
+            trimmed.startswith("private ")
+            or trimmed.startswith("fileprivate ")
+            or " private " in trimmed
+            or " fileprivate " in trimmed
+        )
+        if depth == 0:
+            if not is_private:
+                m_type = TYPE_DECL_RE.match(line)
+                if m_type:
+                    current_type = m_type.group(1)
+                    in_protocol = bool(re.search(r"\bprotocol\s+", trimmed))
+                else:
+                    m_ext = EXTENSION_DECL_RE.match(line)
+                    if m_ext:
+                        current_type = m_ext.group(1)
+                        in_protocol = False
+                    else:
+                        current_type = None
+                        in_protocol = False
+            else:
+                current_type = None
+                in_protocol = False
+        elif depth == 1 and current_type and not in_protocol and not is_private:
+            m_mem = POLICY_MEMBER_DECL_RE.match(line)
+            if m_mem:
+                static_kw, kind, name = m_mem.group(1), m_mem.group(2), m_mem.group(3)
+                if (static_kw is not None or kind == "func") and name not in PROTOCOL_CONFORMANCE_HELPERS:
+                    seen.add((f"{current_type}.{name}", name))
+
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            depth = 0
+            current_type = None
+            in_protocol = False
+
+    return sorted(seen)
+
+
+def compute_policy_symbol_reachability(
+    wired_policies: set[str],
+    stripped_by_file: dict[str, str],
+    non_policy_files: set[str],
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Return (all_symbols_by_file, unwired_symbols_by_file) for wired *Policy.swift files.
+
+    A symbol is considered wired if its identifier appears in at least one
+    comment- and string-stripped non-policy Swift file under Linkpoint/.
+    """
+    non_policy_identifiers: set[str] = set()
+    for rel in non_policy_files:
+        non_policy_identifiers.update(IDENT_RE.findall(stripped_by_file[rel]))
+
+    all_symbols_by_file: dict[str, list[str]] = {}
+    unwired_symbols_by_file: dict[str, list[str]] = {}
+
+    for rel in sorted(wired_policies):
+        extracted = extract_policy_member_symbols(stripped_by_file[rel])
+        if not extracted:
+            continue
+        all_symbols_by_file[rel] = [qualified for qualified, _ in extracted]
+        unwired = [
+            qualified
+            for qualified, member_name in extracted
+            if member_name not in non_policy_identifiers
+        ]
+        if unwired:
+            unwired_symbols_by_file[rel] = unwired
+
+    return all_symbols_by_file, unwired_symbols_by_file
+
+
 def discover_swift_files() -> list[pathlib.Path]:
     files: list[pathlib.Path] = []
     for path in sorted(LINKPOINT_DIR.rglob("*.swift")):
@@ -145,8 +268,16 @@ def discover_swift_files() -> list[pathlib.Path]:
     return files
 
 
-def compute_policy_reachability() -> tuple[set[str], set[str], set[str], dict[str, list[str]]]:
-    """Return (all_policies, wired_policies, unwired_policies, dead_island_callers)."""
+def compute_policy_reachability_details() -> tuple[
+    set[str],
+    set[str],
+    set[str],
+    dict[str, list[str]],
+    dict[str, list[str]],
+    dict[str, list[str]],
+]:
+    """Return (all_policies, wired_policies, unwired_policies, dead_island_callers,
+    all_symbols_by_file, unwired_symbols_by_file)."""
     swift_files = discover_swift_files()
     rel_paths = [p.relative_to(REPO_ROOT).as_posix() for p in swift_files]
 
@@ -195,6 +326,26 @@ def compute_policy_reachability() -> tuple[set[str], set[str], set[str], dict[st
         for p, callers in sorted(dead_island_callers.items())
         if callers
     }
+    all_symbols_by_file, unwired_symbols_by_file = compute_policy_symbol_reachability(
+        wired_policies,
+        stripped_by_file,
+        non_policy_files,
+    )
+    return (
+        policy_files,
+        wired_policies,
+        unwired_policies,
+        dead_islands,
+        all_symbols_by_file,
+        unwired_symbols_by_file,
+    )
+
+
+def compute_policy_reachability() -> tuple[set[str], set[str], set[str], dict[str, list[str]]]:
+    """Return (all_policies, wired_policies, unwired_policies, dead_island_callers)."""
+    policy_files, wired_policies, unwired_policies, dead_islands, _, _ = (
+        compute_policy_reachability_details()
+    )
     return policy_files, wired_policies, unwired_policies, dead_islands
 
 
@@ -246,13 +397,115 @@ def resolve_base_ref(cli_base_ref: str | None, no_base_diff: bool) -> tuple[str 
     return None, False
 
 
+def _flatten_symbol_map(symbol_map: dict) -> set[str]:
+    flat: set[str] = set()
+    for rel, syms in symbol_map.items():
+        if isinstance(rel, str) and isinstance(syms, list):
+            for sym in syms:
+                if isinstance(sym, str) and sym.strip():
+                    flat.add(f"{rel}::{sym}")
+    return flat
+
+
+def validate_unwired_policy_symbols(
+    baseline_data: dict,
+    wired_policies: set[str],
+    unwired_symbols_by_file: dict[str, list[str]],
+) -> list[str]:
+    """Validate unwired_policy_symbols allowlist and max_unwired_policy_symbols ceiling."""
+    errors: list[str] = []
+
+    allowlisted_symbols = baseline_data.get("unwired_policy_symbols")
+    if not isinstance(allowlisted_symbols, dict):
+        errors.append("baseline JSON must contain an 'unwired_policy_symbols' object.")
+        return errors
+
+    allowlisted_set: set[str] = set()
+    for rel, syms in sorted(allowlisted_symbols.items()):
+        if not rel.endswith("Policy.swift"):
+            errors.append(f"unwired_policy_symbols entry is not a *Policy.swift file: {rel}")
+        elif rel not in wired_policies:
+            errors.append(
+                f"unwired_policy_symbols entry references an unwired or missing policy file: {rel}"
+            )
+        if not isinstance(syms, list) or not syms:
+            errors.append(
+                f"unwired_policy_symbols entry for {rel} must be a non-empty list of symbol names."
+            )
+            continue
+        seen_in_file: set[str] = set()
+        for sym in syms:
+            if not isinstance(sym, str) or not sym.strip():
+                errors.append(f"Invalid symbol name in unwired_policy_symbols for {rel}: {sym!r}")
+                continue
+            if sym in seen_in_file:
+                errors.append(f"Duplicate symbol in unwired_policy_symbols for {rel}: {sym}")
+                continue
+            seen_in_file.add(sym)
+            allowlisted_set.add(f"{rel}::{sym}")
+
+    actual_set = _flatten_symbol_map(unwired_symbols_by_file)
+
+    max_symbols = baseline_data.get("max_unwired_policy_symbols")
+    if (
+        not isinstance(max_symbols, int)
+        or isinstance(max_symbols, bool)
+        or max_symbols < 0
+    ):
+        errors.append(
+            "baseline JSON must contain a non-negative integer 'max_unwired_policy_symbols' ceiling."
+        )
+    else:
+        if len(allowlisted_set) > max_symbols:
+            errors.append(
+                f"Allowlisted unwired_policy_symbols count ({len(allowlisted_set)}) exceeds "
+                f"max_unwired_policy_symbols ceiling ({max_symbols}). Wire symbols instead of growing the baseline."
+            )
+        elif len(allowlisted_set) < max_symbols:
+            errors.append(
+                f"max_unwired_policy_symbols ceiling ({max_symbols}) has slack above active "
+                f"unwired_policy_symbols count ({len(allowlisted_set)}). Lower max_unwired_policy_symbols "
+                f"to {len(allowlisted_set)} to lock the ratchet."
+            )
+        if len(actual_set) > max_symbols:
+            errors.append(
+                f"Unwired policy symbol count ({len(actual_set)}) exceeds "
+                f"max_unwired_policy_symbols ceiling ({max_symbols})."
+            )
+        elif len(actual_set) < max_symbols:
+            errors.append(
+                f"max_unwired_policy_symbols ceiling ({max_symbols}) exceeds actual unwired "
+                f"policy symbol count ({len(actual_set)}). Remove stale entries and lower "
+                f"max_unwired_policy_symbols to {len(actual_set)}."
+            )
+
+    new_unwired = sorted(actual_set - allowlisted_set)
+    stale_wired = sorted(allowlisted_set - actual_set)
+    if new_unwired:
+        errors.append(
+            "Unwired policy symbols not in scripts/policy-reachability-baseline.json "
+            "(wire them into a live non-policy caller in Linkpoint/):\n"
+            + "\n".join(f"  - {entry}" for entry in new_unwired)
+        )
+    if stale_wired:
+        errors.append(
+            "Stale unwired_policy_symbols entries (symbols are now wired or removed; remove them from "
+            "scripts/policy-reachability-baseline.json to advance the ratchet):\n"
+            + "\n".join(f"  - {entry}" for entry in stale_wired)
+        )
+
+    return errors
+
+
 def check_no_new_baseline_entries(
     current_allowlisted: dict,
     current_max: int | None,
     base_ref: str,
     rel_manifest_path: str,
+    current_unwired_symbols: dict | None = None,
+    current_max_symbols: int | None = None,
 ) -> list[str]:
-    """Forbid adding new unwired policy entries or raising max_unwired_policies relative to base_ref."""
+    """Forbid adding new unwired policy/symbol entries or raising ceilings relative to base_ref."""
     errors: list[str] = []
     res = subprocess.run(
         ["git", "show", f"{base_ref}:{rel_manifest_path}"],
@@ -293,6 +546,30 @@ def check_no_new_baseline_entries(
         errors.append(
             f"max_unwired_policies increased from {base_max} ({base_ref}) to {current_max}; "
             "ratchet may only stay equal or decrease."
+        )
+
+    base_symbols = base_data.get("unwired_policy_symbols")
+    if isinstance(base_symbols, dict) and isinstance(current_unwired_symbols, dict):
+        added_symbols = sorted(
+            _flatten_symbol_map(current_unwired_symbols) - _flatten_symbol_map(base_symbols)
+        )
+        if added_symbols:
+            errors.append(
+                f"New allowlisted unwired_policy_symbols entries forbidden relative to {base_ref} "
+                f"(wire these policy symbols into a live caller instead of expanding {rel_manifest_path}):\n"
+                + "\n".join(f"  - {entry}" for entry in added_symbols)
+            )
+    base_max_symbols = base_data.get("max_unwired_policy_symbols")
+    if (
+        isinstance(base_max_symbols, int)
+        and not isinstance(base_max_symbols, bool)
+        and isinstance(current_max_symbols, int)
+        and not isinstance(current_max_symbols, bool)
+        and current_max_symbols > base_max_symbols
+    ):
+        errors.append(
+            f"max_unwired_policy_symbols increased from {base_max_symbols} ({base_ref}) "
+            f"to {current_max_symbols}; ratchet may only stay equal or decrease."
         )
     return errors
 
@@ -352,6 +629,11 @@ def main() -> int:
         help="Print all unwired *Policy.swift files and exit 0.",
     )
     parser.add_argument(
+        "--print-unwired-symbols",
+        action="store_true",
+        help="Print all unwired policy member symbols in wired *Policy.swift files and exit 0.",
+    )
+    parser.add_argument(
         "--base-ref",
         default=None,
         help="Git ref to diff against to forbid adding new allowlisted policies.",
@@ -363,7 +645,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    all_policies, wired, unwired, dead_islands = compute_policy_reachability()
+    (
+        all_policies,
+        wired,
+        unwired,
+        dead_islands,
+        all_symbols_by_file,
+        unwired_symbols_by_file,
+    ) = compute_policy_reachability_details()
 
     if args.print_unwired:
         print(
@@ -373,6 +662,18 @@ def main() -> int:
         for rel in sorted(unwired):
             tag = "dead-island" if rel in dead_islands else "zero-caller"
             print(f"  [{tag}] {rel}")
+        return 0
+
+    if args.print_unwired_symbols:
+        total_symbols = sum(len(syms) for syms in all_symbols_by_file.values())
+        total_unwired = sum(len(syms) for syms in unwired_symbols_by_file.values())
+        print(
+            f"Policy symbols: {total_symbols - total_unwired}/{total_symbols} wired "
+            f"({total_unwired} unwired across {len(unwired_symbols_by_file)} wired policy files)"
+        )
+        for rel, syms in sorted(unwired_symbols_by_file.items()):
+            for sym in syms:
+                print(f"  {rel}::{sym}")
         return 0
 
     if not BASELINE_PATH.is_file():
@@ -470,8 +771,18 @@ def main() -> int:
             + "\n".join(f"  - {rel}" for rel in stale_missing)
         )
 
+    errors.extend(
+        validate_unwired_policy_symbols(
+            baseline_data,
+            wired,
+            unwired_symbols_by_file,
+        )
+    )
+
     errors.extend(check_cross_file_parity(allowlisted, ALLOWLIST_PATH))
 
+    max_unwired_symbols = baseline_data.get("max_unwired_policy_symbols")
+    allowlisted_symbols = baseline_data.get("unwired_policy_symbols")
     base_ref, _ = resolve_base_ref(args.base_ref, args.no_base_diff)
     if base_ref:
         errors.extend(
@@ -480,6 +791,12 @@ def main() -> int:
                 max_unwired if isinstance(max_unwired, int) and not isinstance(max_unwired, bool) else None,
                 base_ref,
                 BASELINE_PATH.relative_to(REPO_ROOT).as_posix(),
+                current_unwired_symbols=allowlisted_symbols if isinstance(allowlisted_symbols, dict) else None,
+                current_max_symbols=(
+                    max_unwired_symbols
+                    if isinstance(max_unwired_symbols, int) and not isinstance(max_unwired_symbols, bool)
+                    else None
+                ),
             )
         )
 
@@ -488,9 +805,13 @@ def main() -> int:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
 
+    total_symbols = sum(len(syms) for syms in all_symbols_by_file.values())
+    total_unwired_symbols = sum(len(syms) for syms in unwired_symbols_by_file.values())
     print(
         f"OK: policy reachability {len(wired)}/{len(all_policies)} *Policy.swift files wired "
-        f"({len(unwired)}/{max_unwired} allowlisted in baseline, {len(dead_islands)} dead islands)"
+        f"({len(unwired)}/{max_unwired} allowlisted in baseline, {len(dead_islands)} dead islands); "
+        f"symbols {total_symbols - total_unwired_symbols}/{total_symbols} wired "
+        f"({total_unwired_symbols}/{max_unwired_symbols} allowlisted)"
     )
     return 0
 

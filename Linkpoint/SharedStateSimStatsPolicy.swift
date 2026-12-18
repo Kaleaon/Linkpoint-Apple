@@ -1497,6 +1497,21 @@ struct SimStatsTelemetryCoordinator: Equatable {
 
 // MARK: - Diagnostics Summary Formatting (LinkpointCore + DiagnosticsSummaryView)
 
+extension SharedStateSimStatsPolicy {
+    /// Returns the platform-qualified product label (`"Linkpoint macOS"` on macOS,
+    /// `"Linkpoint visionOS"` on visionOS, and `"Linkpoint iOS"` on iOS/fallback).
+    static func platformAppLabel(platformName: String = PlatformBridge.platformName) -> String {
+        switch platformName {
+        case "macOS":
+            return "Linkpoint macOS"
+        case "visionOS":
+            return "Linkpoint visionOS"
+        default:
+            return "Linkpoint iOS"
+        }
+    }
+}
+
 /// Formats a snapshot's `updatedAtMs` epoch millisecond timestamp into a locale-aware
 /// time string for `SimStatsFreshnessPlan.lastUpdateText`.
 func formattedSimStatsLastUpdateText(
@@ -1526,7 +1541,8 @@ func diagnosticsSummaryLines(
     logCapacity: Int,
     simTelemetry: SharedStateSimStatsPolicy.SimTelemetrySnapshot? = nil,
     simTelemetryNowMs: Int64 = 0,
-    simTelemetryLastUpdateText: String? = nil
+    simTelemetryLastUpdateText: String? = nil,
+    platformLabel: String = SharedStateSimStatsPolicy.platformAppLabel()
 ) -> [String] {
     let simStatsLine: String
     if let simTelemetry, simTelemetry.updatedAtMs > 0 {
@@ -1546,7 +1562,7 @@ func diagnosticsSummaryLines(
         simStatsLine = "Simulator statistics: \(plan.statusLine)"
     }
     return [
-        "Linkpoint iOS v\(version) — Diagnostics",
+        "\(platformLabel) v\(version) — Diagnostics",
         "Grid: \(gridKey)",
         "Region: \(regionName.isEmpty ? "not connected" : regionName)",
         "Queued bug reports: \(pendingReports) (crash reports: \(pendingCrashes))",
@@ -1555,6 +1571,80 @@ func diagnosticsSummaryLines(
         simStatsLine,
         "3D renderer: Filament on Metal.",
     ]
+}
+
+/// Formats the sanitized About / support diagnostics bundle copied or shared
+/// from `HelpAndAboutView` across iOS, macOS, and visionOS.
+func aboutSystemInfoExportText(
+    version: String,
+    deviceDescription: String,
+    rendererStatus: String,
+    drawDistanceMeters: Int,
+    gridKey: String,
+    regionName: String,
+    avatarPosition: (x: Double, y: Double, z: Double)? = nil,
+    simTelemetry: SharedStateSimStatsPolicy.SimTelemetrySnapshot? = nil,
+    simTelemetryNowMs: Int64 = 0,
+    simTelemetryLastUpdateText: String? = nil,
+    cacheBytesUsed: Int64? = nil,
+    cacheLimitMb: Int,
+    pendingReports: Int,
+    pendingCrashes: Int,
+    platformLabel: String = SharedStateSimStatsPolicy.platformAppLabel()
+) -> String {
+    let trimmedRegion = regionName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let regionLine: String
+    if trimmedRegion.isEmpty {
+        regionLine = "Region: not connected"
+    } else if let avatarPosition,
+              avatarPosition.x.isFinite,
+              avatarPosition.y.isFinite,
+              avatarPosition.z.isFinite {
+        let x = Int(avatarPosition.x.rounded())
+        let y = Int(avatarPosition.y.rounded())
+        let z = Int(avatarPosition.z.rounded())
+        regionLine = "Region: \(trimmedRegion) (\(x), \(y), \(z))"
+    } else {
+        regionLine = "Region: \(trimmedRegion)"
+    }
+
+    let simTelemetryLine: String
+    if let simTelemetry, simTelemetry.updatedAtMs > 0 {
+        let formatted = SharedStateSimStatsPolicy.formatSnapshotWithFreshness(
+            snapshot: simTelemetry,
+            regionName: trimmedRegion,
+            nowMs: simTelemetryNowMs,
+            lastUpdateText: simTelemetryLastUpdateText
+        )
+        simTelemetryLine = "Simulator telemetry: \(formatted)"
+    } else {
+        let plan = SharedStateSimStatsPolicy.simStatsFreshnessPlan(
+            snapshot: nil,
+            nowMs: simTelemetryNowMs,
+            lastUpdateText: nil
+        )
+        simTelemetryLine = "Simulator telemetry: \(plan.statusLine)"
+    }
+
+    let cacheLine: String
+    if let cacheBytesUsed {
+        cacheLine = "Asset cache: \(AssetCacheManager.formatBytes(cacheBytesUsed)) used of \(AssetCacheManager.formatMbBudget(cacheLimitMb))"
+    } else {
+        cacheLine = "Asset cache: limit \(AssetCacheManager.formatMbBudget(cacheLimitMb))"
+    }
+
+    let lines = [
+        "\(platformLabel) v\(version)",
+        "Device: \(deviceDescription)",
+        "Renderer: \(rendererStatus)",
+        "Draw distance: \(drawDistanceMeters) m",
+        "Grid: \(gridKey)",
+        regionLine,
+        simTelemetryLine,
+        cacheLine,
+        "Queued bug reports: \(pendingReports) (crash reports: \(pendingCrashes))",
+    ]
+    return ReportRedactor.redact(lines.joined(separator: "\n"))
 }
 
 /// Joins diagnostics summary lines and scrubs any sensitive tokens

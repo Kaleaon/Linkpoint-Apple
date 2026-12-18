@@ -189,6 +189,7 @@ struct CameraRigCouplingState: Equatable {
     var pitch: Float = CameraRigCouplingPolicy.defaultPitch
     var distance: Float = CameraRigCouplingPolicy.defaultDistance
     var hasFocusTarget = false
+    var focusTarget: CameraVec3?
     var freeOffset = CameraRigOffset.zero
     /// Relative yaw kept in coupled follow (0 = directly behind head).
     var lockedYawOffset: Float = 0
@@ -203,6 +204,7 @@ struct CameraRigCouplingState: Equatable {
             && lhs.pitch == rhs.pitch
             && lhs.distance == rhs.distance
             && lhs.hasFocusTarget == rhs.hasFocusTarget
+            && lhs.focusTarget == rhs.focusTarget
             && lhs.freeOffset == rhs.freeOffset
             && lhs.lockedYawOffset == rhs.lockedYawOffset
             && lhs.sitOverride == rhs.sitOverride
@@ -214,6 +216,7 @@ struct CameraRigCouplingState: Equatable {
          pitch: Float = CameraRigCouplingPolicy.defaultPitch,
          distance: Float = CameraRigCouplingPolicy.defaultDistance,
          hasFocusTarget: Bool = false,
+         focusTarget: CameraVec3? = nil,
          freeOffset: CameraRigOffset = .zero,
          lockedYawOffset: Float = 0,
          sitOverride: SitCameraTransitionPolicy.Override? = nil) {
@@ -222,6 +225,7 @@ struct CameraRigCouplingState: Equatable {
         self.pitch = pitch
         self.distance = distance
         self.hasFocusTarget = hasFocusTarget
+        self.focusTarget = focusTarget
         self.freeOffset = freeOffset
         self.lockedYawOffset = lockedYawOffset
         self.sitOverride = sitOverride
@@ -339,10 +343,30 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
+    mutating func focusOn(
+        target: CameraVec3,
+        distance: Float = CameraRigCouplingPolicy.defaultFocusDistance
+    ) {
+        guard target.x.isFinite, target.y.isFinite, target.z.isFinite else { return }
+        clearSitOverride(for: .focusOn)
+        mode = .freeOrbit
+        hasFocusTarget = true
+        focusTarget = target
+        freeOffset = .zero
+        lockedYawOffset = 0
+        if distance.isFinite {
+            self.distance = min(
+                max(distance, CameraRigCouplingPolicy.minDistance),
+                CameraRigCouplingPolicy.maxDistance
+            )
+        }
+    }
+
     mutating func enterMovementFollow(avatarYaw: Float) {
         clearSitOverride(for: .enterMovementFollow)
         mode = .follow
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         lockedYawOffset = 0
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw)
@@ -352,6 +376,7 @@ struct CameraRigCouplingState: Equatable {
         clearSitOverride(for: .enterCameraOnlyOrbit)
         mode = .freeOrbit
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
     }
 
@@ -360,6 +385,7 @@ struct CameraRigCouplingState: Equatable {
         if mode != .cameraPan {
             mode = .cameraPan
             hasFocusTarget = false
+            focusTarget = nil
             freeOffset = .zero
         }
     }
@@ -370,12 +396,14 @@ struct CameraRigCouplingState: Equatable {
             mode = .follow
             lockedYawOffset = 0
             hasFocusTarget = false
+            focusTarget = nil
             freeOffset = .zero
             distance = max(distance, 4.5)
         } else {
             mode = .mouselook
             lockedYawOffset = 0
             hasFocusTarget = false
+            focusTarget = nil
             freeOffset = .zero
         }
     }
@@ -391,6 +419,7 @@ struct CameraRigCouplingState: Equatable {
         case .mouselook: mode = .follow
         }
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         if mode == .follow || mode == .mouselook {
             lockedYawOffset = 0
@@ -405,6 +434,7 @@ struct CameraRigCouplingState: Equatable {
     ) {
         clearSitOverride(for: .snapToPreset(preset))
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         if preset.decouplesAvatar {
             mode = .freeOrbit
@@ -430,6 +460,7 @@ struct CameraRigCouplingState: Equatable {
     ) {
         clearSitOverride(for: .snapToCustomAngle(angle))
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         if angle.decouplesAvatar {
             mode = .freeOrbit
@@ -496,6 +527,7 @@ struct CameraRigCouplingState: Equatable {
         pitch = other.pitch
         distance = other.distance
         hasFocusTarget = other.hasFocusTarget
+        focusTarget = other.focusTarget
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
         sitOverride = other.sitOverride
@@ -528,6 +560,7 @@ struct CameraRigCouplingState: Equatable {
         clearSitOverride(for: .enterMovementFollow)
         mode = .follow
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         lockedYawOffset = 0
         distance = CameraRigCouplingPolicy.defaultDistance
@@ -542,6 +575,7 @@ enum CameraRigCouplingPolicy {
     /// Finite ceiling when Disable Camera Constraints is enabled (matches `WorldRenderQualityConfig` 512 m max draw distance).
     static let unconstrainedMaxDistance: Float = 512
     static let defaultDistance: Float = 7.5
+    static let defaultFocusDistance: Float = 2.6
     static let defaultPitch: Float = 0.32
 
     static func effectiveMaxDistance(constraintsDisabled: Bool) -> Float {
