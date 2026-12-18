@@ -359,6 +359,7 @@ enum TornOffConversations {
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(ViewerUriRouter.self) private var viewerUriRouter
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismiss) private var dismiss
 
         let partnerId: UUID
@@ -432,6 +433,11 @@ enum TornOffConversations {
                 ChatMessageComposerView(
                     hint: "Message \(partnerName)",
                     failureMessage: "Could not send instant message. Check your connection and try again.",
+                    blockedNotice: RlvaUiGateDecision
+                        .sendImBlockedNotice(
+                            store: commerceInventoryStore.rlvaRestrictions,
+                            targetId: partnerId
+                        ),
                     onSend: { draft in
                         socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
                     }

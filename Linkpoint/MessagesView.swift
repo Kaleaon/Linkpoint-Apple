@@ -610,6 +610,11 @@ private struct ImThreadDetailView: View {
                     locale: locale,
                     placeholders: ["name": partnerName]
                 ),
+                blockedNotice: RlvaUiGateDecision
+                    .sendImBlockedNotice(
+                        store: commerceInventoryStore.rlvaRestrictions,
+                        targetId: partnerId
+                    ),
                 mentionCandidatesProvider: { draft in
                     guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
                         return []

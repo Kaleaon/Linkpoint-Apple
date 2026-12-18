@@ -282,6 +282,12 @@ struct ChatMessageComposerView: View {
     @Environment(\.locale) private var locale
     let hint: String
     var failureMessage: String = "Could not send message. Check your connection and try again."
+    /// Live restriction notice (session 1477, `@sendim=n`):
+    /// shown above the composer before any send attempt and
+    /// used as the failure message when a send is refused,
+    /// so a blocked IM never reads as a connection failure.
+    /// Nil (the default) leaves group/local composers as-is.
+    var blockedNotice: String?
     var mentionCandidatesProvider: ((String) -> [String])?
     var textFieldAccessibilityIdentifier: String?
     var sendButtonAccessibilityIdentifier: String?
@@ -295,12 +301,37 @@ struct ChatMessageComposerView: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Failure wording for a refused send: the live
+    /// restriction notice wins over the connection fallback
+    /// whenever one stands (session 1477).
+    static func resolvedFailureMessage(
+        blockedNotice: String?,
+        fallback: String
+    ) -> String {
+        blockedNotice ?? fallback
+    }
+
     private var mentionCandidates: [String] {
         mentionCandidatesProvider?(text) ?? []
     }
 
     var body: some View {
         VStack(spacing: 4) {
+            if let blockedNotice {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(verbatim: blockedNotice)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("im_send_blocked_notice")
+            }
             if let currentError = errorFeedback.currentError {
                 ActionErrorBanner(
                     message: currentError.message,
@@ -372,7 +403,10 @@ struct ChatMessageComposerView: View {
             errorFeedback.dismiss()
         } else {
             errorFeedback.show(
-                failureMessage,
+                Self.resolvedFailureMessage(
+                    blockedNotice: blockedNotice,
+                    fallback: failureMessage
+                ),
                 onRetry: { send() }
             )
         }

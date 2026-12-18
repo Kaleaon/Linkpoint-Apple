@@ -312,6 +312,27 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertTrue(ChatMessageComposerView.canSend("  hi  "))
     }
 
+    func testComposerFailureMessagePrefersBlockedNotice() {
+        // Session 1477: a `@sendim=n` refusal must not read
+        // as a connection failure; without a restriction the
+        // caller's fallback wording is unchanged.
+        let notice = "Sending IMs is blocked by an RLVa restriction (@sendim)."
+        XCTAssertEqual(
+            ChatMessageComposerView.resolvedFailureMessage(
+                blockedNotice: notice,
+                fallback: "Could not send message."
+            ),
+            notice
+        )
+        XCTAssertEqual(
+            ChatMessageComposerView.resolvedFailureMessage(
+                blockedNotice: nil,
+                fallback: "Could not send message."
+            ),
+            "Could not send message."
+        )
+    }
+
     // MARK: - Step-4 Gesture Expansion
 
     func testGestureTriggerExpandsAtStepFourAndReturnsItemId() {
