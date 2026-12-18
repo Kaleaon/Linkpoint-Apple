@@ -40,6 +40,7 @@ struct BuildStudioStatus: Equatable, Error, Sendable {
 
 enum BuildStudioAssetPickerPolicy {
     static let assetTexture = 0 // AT_TEXTURE
+    static let assetSound = 1 // AT_SOUND
     static let assetNotecard = 7 // AT_NOTECARD
     static let assetAnimation = 20 // AT_ANIMATION
     static let assetMaterial = 57 // AT_MATERIAL
@@ -191,13 +192,16 @@ enum BuildStudioAssetPickerPolicy {
         }
     }
 
-    /// Initial folder for an asset type: the system folder with
-    /// matching typeDefault (0 Textures, 57 Materials), else
-    /// root. Deterministic when duplicates exist.
+    /// Initial folder for an asset type: the personal system folder with
+    /// matching typeDefault (0 Textures, 1 Sounds, 20 Animations, 57 Materials),
+    /// else any matching folder, else root. Deterministic when duplicates exist.
     static func defaultFolderId(
         in snapshot: InventorySnapshot,
         assetType: Int
     ) -> UUID? {
+        if let personal = snapshot.personalSystemFolderId(assetType) {
+            return personal
+        }
         let matches = snapshot.folders.values
             .filter { $0.typeDefault == assetType }
             .sorted { ($0.name.lowercased(), $0.id.uuidString)

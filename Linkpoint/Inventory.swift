@@ -357,6 +357,51 @@ struct InventorySnapshot: Equatable {
         folders.values.first { $0.typeDefault == SsaShapeSaveBakePolicy.newTypeDefaultFolder }?.id
     }
 
+    /// True when `folderId` belongs to the read-only grid Library rather than
+    /// the resident's personal inventory tree.
+    func isLibraryFolder(_ folderId: UUID) -> Bool {
+        if let rootId, folderId == rootId {
+            return false
+        }
+        var current: UUID? = folderId
+        var visited = Set<UUID>()
+        while let id = current, !visited.contains(id) {
+            visited.insert(id)
+            if let rootId, id == rootId {
+                return false
+            }
+            guard let folder = folders[id] else {
+                return false
+            }
+            let trimmedName = folder.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parentId = folder.parentId
+            let isRootNode = parentId == nil || parentId == InventoryStreaming.nullUuid || (parentId.map { folders[$0] == nil } ?? true)
+            if isRootNode {
+                if let rootId {
+                    return id != rootId
+                }
+                return trimmedName.caseInsensitiveCompare("Library") == .orderedSame
+            }
+            current = parentId
+        }
+        return false
+    }
+
+    /// True when `item` resides inside the read-only grid Library.
+    func isLibraryItem(_ item: InventoryItemInfo) -> Bool {
+        isLibraryFolder(item.parentId)
+    }
+
+    /// Returns the personal (non-Library) system folder matching `typeDefault`,
+    /// sorted deterministically if duplicates exist.
+    func personalSystemFolderId(_ typeDefault: Int) -> UUID? {
+        guard typeDefault >= 0 else { return nil }
+        return folders.values
+            .filter { $0.typeDefault == typeDefault && !isLibraryFolder($0.id) }
+            .sorted { ($0.name.lowercased(), $0.id.uuidString) < ($1.name.lowercased(), $1.id.uuidString) }
+            .first?.id
+    }
+
     /// Looks up an `InventoryItemInfo` by item UUID across all loaded folders.
     func findItem(id: UUID) -> InventoryItemInfo? {
         itemById[id]

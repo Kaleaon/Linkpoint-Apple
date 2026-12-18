@@ -1702,6 +1702,7 @@ enum InventoryAssetPickerLogic {
     typealias FilterMode = BuildStudioAssetPickerPolicy.PickerFilterMode
 
     static let assetTexture: Int = BuildStudioAssetPickerPolicy.assetTexture // 0
+    static let assetSound: Int = BuildStudioAssetPickerPolicy.assetSound // 1
     static let assetNotecard: Int = BuildStudioAssetPickerPolicy.assetNotecard // 7
     static let assetAnimation: Int = BuildStudioAssetPickerPolicy.assetAnimation // 20
     static let assetMaterial: Int = BuildStudioAssetPickerPolicy.assetMaterial // 57
@@ -1814,6 +1815,7 @@ enum InventoryAssetPickerLogic {
     static func assetTypeLabel(for assetType: Int) -> String {
         switch assetType {
         case assetTexture: return "Texture"
+        case assetSound: return "Sound"
         case assetNotecard: return "Notecard"
         case assetAnimation: return "Animation"
         case assetMaterial: return "PBR Material"

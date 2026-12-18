@@ -109,7 +109,7 @@ struct InventoryAssetPickerSheetView: View {
             return "mappin.and.ellipse"
         case 6, 49:
             return "shippingbox"
-        case 1:
+        case InventoryAssetPickerLogic.assetSound:
             return "speaker.wave.2"
         case 10:
             return "chevron.left.forwardslash.chevron.right"

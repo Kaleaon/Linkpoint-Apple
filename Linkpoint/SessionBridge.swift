@@ -2180,6 +2180,66 @@ final class SessionBridge {
                 completion(parsed?.bodyText, error)
             }
         }
+        commerceInventoryStore.onFetchGestureAsset = { [weak self] assetId, capUrl, gestureSession, completion in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl) else {
+                completion(nil, InventoryBridgeError.badCapUrl)
+                return
+            }
+            var items = components.queryItems ?? []
+            items.append(URLQueryItem(name: "gesture_id", value: assetId.uuidString.lowercased()))
+            components.queryItems = items
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil else {
+                completion(nil, InventoryBridgeError.badCapUrl)
+                return
+            }
+            let request = NotecardFetchSession.makeRequest(url: url)
+            Task {
+                do {
+                    let (data, response) = try await gestureSession.boundedData(
+                        for: request,
+                        maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    )
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200 ..< 300).contains(status) else {
+                        await MainActor.run { completion(nil, InventoryBridgeError.gestureFetchFailed(status)) }
+                        return
+                    }
+                    guard let parsed = GestureAssetCodec.parse(data) else {
+                        await MainActor.run {
+                            completion(nil, InventoryBridgeError.gestureUploadFailed("Could not parse gesture asset payload."))
+                        }
+                        return
+                    }
+                    await MainActor.run { completion(parsed, nil) }
+                } catch {
+                    await MainActor.run { completion(nil, error) }
+                }
+            }
+        }
+        commerceInventoryStore.onUpdateGestureTrigger = { [weak self] itemId, asset, isActive in
+            self?.socialChatStore.upsertGestureTrigger(
+                itemId: itemId,
+                trigger: asset.trigger,
+                replaceWith: asset.replaceWith,
+                isActive: isActive
+            )
+        }
+        commerceInventoryStore.onTriggerSoundPreview = { [weak self] soundId in
+            guard let self else { return }
+            self.inWorldAudioEngine.handleEvent(
+                .trigger(
+                    soundId: soundId,
+                    objectId: soundId,
+                    ownerId: soundId,
+                    position: self.currentInWorldAvatarPositionBinaural(),
+                    gain: 1.0,
+                    channel: .gesture
+                )
+            )
+        }
         commerceInventoryStore.onPlayGesture = { [weak self] itemId in
             guard let self else { return false }
             guard let session = self.session, let id = Uuid.companion.parse(text: itemId) else {

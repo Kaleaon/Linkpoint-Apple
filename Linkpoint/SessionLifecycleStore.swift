@@ -221,6 +221,12 @@ enum InventoryBridgeError: LocalizedError, Equatable {
     case notecardPayloadTooLarge(limit: Int, overBy: Int)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
+    case noUpdateGestureCap
+    case gestureFetchFailed(Int)
+    case gestureUploadFailed(String)
+    case gestureReadOnlyLibrary
+    case gestureModifyPermissionDenied
+    case gestureAssetFetchDisabled
     case unsupportedVerb
 
     var errorDescription: String? {
@@ -232,11 +238,11 @@ enum InventoryBridgeError: LocalizedError, Equatable {
         case .noViewerAssetCap:
             return "This region does not offer the ViewerAsset capability."
         case .noNewFileAgentInventoryCap:
-            return "This region does not advertise the NewFileAgentInventory capability required to create notecards."
+            return "This region does not advertise the NewFileAgentInventory capability required to create inventory items."
         case .noUpdateNotecardCap:
             return "This region does not advertise the UpdateNotecardAgentInventory capability required to save notecard edits."
         case .badCapUrl:
-            return "The ViewerAsset capability URL is not usable."
+            return "The capability URL is not usable."
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
         case .notecardUploadFailed(let reason):
@@ -249,6 +255,18 @@ enum InventoryBridgeError: LocalizedError, Equatable {
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
             return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
+        case .noUpdateGestureCap:
+            return "This region does not advertise the UpdateGestureAgentInventory capability required to save gesture edits."
+        case .gestureFetchFailed(let status):
+            return "Could not download gesture asset (HTTP \(status))."
+        case .gestureUploadFailed(let reason):
+            return reason
+        case .gestureReadOnlyLibrary:
+            return "Library gestures are read-only. Copy the gesture to your inventory before editing."
+        case .gestureModifyPermissionDenied:
+            return "You do not have modify permission to edit this gesture."
+        case .gestureAssetFetchDisabled:
+            return "Text mode has asset fetching disabled. Turn off “No asset fetch” to load gesture contents."
         case .unsupportedVerb:
             return "That inventory action is not available in this build yet (the shared core has no verb for it)."
         }

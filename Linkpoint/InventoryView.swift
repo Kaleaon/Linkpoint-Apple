@@ -120,6 +120,7 @@ struct InventoryView: View {
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
     @State private var editingScriptTarget: LSLEditorTarget?
+    @State private var editingGestureTarget: GestureEditorTarget?
     @State private var attachmentPickerItem: InventoryItemInfo?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
 
@@ -402,6 +403,12 @@ struct InventoryView: View {
                     onPlayGesture: { item in
                         activeSheetTarget = nil
                         playGesture(item)
+                    },
+                    onEditGesture: { item in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            editingGestureTarget = .edit(item: item)
+                        }
                     },
                     onWear: { item in
                         activeSheetTarget = nil
@@ -786,6 +793,15 @@ struct InventoryView: View {
                 LSLEditorSheetView(target: target) {
                     editingScriptTarget = nil
                 }
+            }
+            .sheet(item: $editingGestureTarget) { target in
+                GestureEditorSheetView(
+                    target: target,
+                    onSaved: nil,
+                    onDismiss: {
+                        editingGestureTarget = nil
+                    }
+                )
             }
     }
 
@@ -2388,6 +2404,7 @@ private struct InventoryActionSheetView: View {
     let onOpenScript: (InventoryItemInfo) -> Void
     let onUnpackBox: (InventoryItemInfo) -> Void
     let onPlayGesture: (InventoryItemInfo) -> Void
+    let onEditGesture: (InventoryItemInfo) -> Void
     let onWear: (InventoryItemInfo) -> Void
     let onTakeOff: (InventoryItemInfo) -> Void
     let onAttach: (InventoryItemInfo) -> Void
@@ -2590,6 +2607,12 @@ private struct InventoryActionSheetView: View {
                         } label: {
                             Label(L10n.Shell.Inventory.playGesture.key, systemImage: "play")
                         }
+                        Button {
+                            onEditGesture(item)
+                        } label: {
+                            Label(L10n.Shell.Gestures.editGesture.key, systemImage: "square.and.pencil")
+                        }
+                        .accessibilityIdentifier("inventory_sheet_edit_gesture")
                         if caps.canToggleGestureActive {
                             let isActive = commerceInventoryStore.isGestureActive(itemId: item.id)
                             Button {
