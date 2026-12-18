@@ -75,7 +75,8 @@ struct HelpAndAboutView: View {
             cacheBytesUsed: renderingSettingsStore.cacheOverview?.totalBytesUsed,
             cacheLimitMb: renderingSettingsStore.cachePreferences.totalLimitMb,
             pendingReports: lifecycleStore.diagnosticsPendingCount,
-            pendingCrashes: lifecycleStore.diagnosticsCrashCount
+            pendingCrashes: lifecycleStore.diagnosticsCrashCount,
+            platformLabel: SharedStateSimStatsPolicy.platformAppLabel()
         )
     }
 

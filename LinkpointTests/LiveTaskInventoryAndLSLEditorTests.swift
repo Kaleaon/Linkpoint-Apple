@@ -652,13 +652,57 @@ final class LiveTaskInventoryAndLSLEditorTests: XCTestCase {
         XCTAssertFalse(invalidNegative.isNavigable)
         XCTAssertNil(invalidNegative.location)
 
+        let prefixedErr = LSLEditorRules.parseCompileDiagnostic("ERROR: (7, 3): Unexpected token")
+        XCTAssertTrue(prefixedErr.isNavigable)
+        XCTAssertEqual(prefixedErr.location, LSLDiagnosticLocation(line: 7, column: 3))
+        XCTAssertEqual(prefixedErr.message, "Unexpected token")
+
+        let labeledErr = LSLEditorRules.parseCompileDiagnostic("Line 9, Col 14: Missing semicolon")
+        XCTAssertTrue(labeledErr.isNavigable)
+        XCTAssertEqual(labeledErr.location, LSLDiagnosticLocation(line: 9, column: 14))
+        XCTAssertEqual(labeledErr.message, "Missing semicolon")
+
+        let verboseLabeledErr = LSLEditorRules.parseCompileDiagnostic("line 2, column 8 - Type mismatch")
+        XCTAssertTrue(verboseLabeledErr.isNavigable)
+        XCTAssertEqual(verboseLabeledErr.location, LSLDiagnosticLocation(line: 2, column: 8))
+        XCTAssertEqual(verboseLabeledErr.message, "Type mismatch")
+
         let errorLines = LSLEditorRules.errorLineNumbers(from: [
             "(12, 5) : ERROR : Syntax error",
             "Script compilation failed.",
             "(4, 19) : ERROR : Name not defined",
+            "Line 9, Col 14: Missing semicolon",
             "(12, 9) : ERROR : Secondary error on same line",
         ])
-        XCTAssertEqual(errorLines, Set([4, 12]))
+        XCTAssertEqual(errorLines, Set([4, 9, 12]))
+    }
+
+    func testLSLCursorMappingHandlesCRLFAndEmojiSurrogatePairs() {
+        let source = "a\r\n🚀b\r\nc"
+        XCTAssertEqual(LSLEditorRules.lineCount(in: source), 3)
+        // Line 1: "a" (offset 0), "\r\n" (offsets 1, 2)
+        // Line 2: "🚀" (UTF-16 offsets 3, 4), "b" (offset 5), "\r\n" (offsets 6, 7)
+        // Line 3: "c" (offset 8)
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 2, column: 1, in: source), 3)
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 2, column: 3, in: source), 5)
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 3, column: 1, in: source), 8)
+        XCTAssertEqual(
+            LSLEditorRules.cursorPosition(atUTF16Offset: 5, in: source),
+            LSLCursorPosition(line: 2, column: 3)
+        )
+    }
+
+    func testLSLTokenizerHandlesUnterminatedStringsAndBlockComments() {
+        let unterminatedString = "string s = \"unterminated"
+        let stringTokens = LSLEditorRules.tokenizeLSL(unterminatedString)
+        XCTAssertTrue(stringTokens.contains { $0.kind == .type })
+        XCTAssertTrue(stringTokens.contains { $0.kind == .string })
+
+        let unterminatedComment = "integer x = 1; /* block comment to EOF"
+        let commentTokens = LSLEditorRules.tokenizeLSL(unterminatedComment)
+        XCTAssertTrue(commentTokens.contains { $0.kind == .type })
+        XCTAssertTrue(commentTokens.contains { $0.kind == .number })
+        XCTAssertTrue(commentTokens.contains { $0.kind == .comment })
     }
 
     #if canImport(SwiftUI)

@@ -826,7 +826,13 @@ struct SnapshotPreviewState: Equatable {
     }
 
     var inlineNotice: String? {
-        selectedDestinationAvailability.unavailableReason
+        if let reason = selectedDestinationAvailability.unavailableReason {
+            return reason
+        }
+        if !isConnected, destination == .profileFeed || destination == .postcardEmail {
+            return SnapshotPreviewPolicy.offlineDestinationMessage
+        }
+        return nil
     }
 
     var hasActiveQuote: Bool {
