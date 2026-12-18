@@ -1301,4 +1301,73 @@ final class WearablesControllerTests: XCTestCase {
             "50 outfit resolution passes over 10,000 items took \(String(format: "%.3f", elapsedSeconds))s"
         )
     }
+
+    func testBusyWearQueuesUnloadedLinkAndDrainsAfterOperation() async {
+        // Cycle 731: c730 queue hosted in WearablesController.
+        // While an operation holds isBusy, wearing an
+        // unloaded link queues (success, nothing rezzes),
+        // duplicates coalesce, a resolved item fails fast
+        // with the busy notice, and the queued link rezzes
+        // its target once the guard clears.
+        let transport = MockWearablesTransport()
+        transport.fetchFolderDelayNs = 300_000_000
+        let folderId = UUID()
+        let targetId = UUID()
+        let link = InventoryItemInfo(
+            id: UUID(), parentId: folderId, name: "Hat link",
+            assetType: 24, description: "", assetId: targetId,
+            invType: 6
+        )
+        let resolved = InventoryItemInfo(
+            id: UUID(), parentId: folderId, name: "Sword",
+            assetType: 6, description: "", assetId: UUID(),
+            invType: 6
+        )
+        let (snap, _, _, _) = makeBaseSnapshot(
+            items: [folderId: [link, resolved]]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        let refresh = Task {
+            await controller.refreshOutfitsInventory()
+        }
+        for _ in 0 ..< 200 where !controller.isBusy {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertTrue(controller.isBusy)
+
+        let queued = await controller.wearItem(link)
+        XCTAssertTrue(queued)
+        XCTAssertEqual(controller.queuedPrefetchCount, 1)
+        XCTAssertTrue(transport.rezzedAttachments.isEmpty)
+
+        let duplicate = await controller.wearItem(link)
+        XCTAssertTrue(duplicate)
+        XCTAssertEqual(controller.queuedPrefetchCount, 1)
+
+        let busyFail = await controller.wearItem(resolved)
+        XCTAssertFalse(busyFail)
+        XCTAssertEqual(
+            controller.lastNotice,
+            WearableLinkFetchPolicy.outfitBusyNotice
+        )
+        XCTAssertTrue(transport.rezzedAttachments.isEmpty)
+
+        await refresh.value
+        for _ in 0 ..< 400
+        where controller.queuedPrefetchCount > 0
+            || transport.rezzedAttachments.isEmpty {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(controller.queuedPrefetchCount, 0)
+        XCTAssertEqual(
+            transport.rezzedAttachments.map(\.itemId),
+            [targetId]
+        )
+
+        // Session boundary drops anything still queued.
+        controller.resetForDisconnect()
+        XCTAssertEqual(controller.queuedPrefetchCount, 0)
+    }
 }

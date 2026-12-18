@@ -329,4 +329,32 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
         queue.clear()
         XCTAssertTrue(queue.isEmpty)
     }
+
+    func testQueuedPrefetchWearPreservesAttachPoint() {
+        // Cycle 731 host wiring: attach-queued entries keep
+        // their encoded point (0x80 = add); wear entries
+        // default to nil and cycle-730 inits stay valid.
+        var queue = P.PrefetchWearQueue()
+        let attach = P.QueuedPrefetchWear(
+            itemId: id1, targetId: id9, replace: false,
+            attachPoint: 6 | 0x80
+        )
+        let wear = P.QueuedPrefetchWear(
+            itemId: id2, targetId: id9, replace: true
+        )
+        XCTAssertNil(wear.attachPoint)
+        XCTAssertTrue(queue.enqueue(attach))
+        XCTAssertTrue(queue.enqueue(wear))
+        XCTAssertEqual(
+            queue.dequeueNext(isBusy: false)?.attachPoint,
+            6 | 0x80
+        )
+        XCTAssertNil(queue.dequeueNext(isBusy: false)?.attachPoint)
+        XCTAssertTrue(
+            P.queuedPrefetchNotice(name: "Hat").contains("Queued")
+        )
+        XCTAssertFalse(
+            P.queuedPrefetchNotice(name: "Hat").contains("worn.")
+        )
+    }
 }

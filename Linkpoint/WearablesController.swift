@@ -599,6 +599,14 @@ final class WearablesController {
     private(set) var lastActionResult: OutfitActionResult?
     private(set) var lastFolderResult: OutfitActionPolicy.FolderWearResult?
     private(set) var isBusy: Bool = false
+    /// Cycle 731: c730 PrefetchWearQueue host storage. Count
+    /// is published for the shell; the queue itself is ids
+    /// only and re-resolves against the live snapshot at
+    /// drain time (strict iOS lifecycle).
+    private(set) var queuedPrefetchCount: Int = 0
+    @ObservationIgnored private var prefetchQueue =
+        WearableLinkFetchPolicy.PrefetchWearQueue()
+    @ObservationIgnored private var isDrainingPrefetchQueue = false
 
     @ObservationIgnored private weak var transport: (any WearablesTransport)?
     @ObservationIgnored let cofCoordinator = WearablesCofCoordinator()
@@ -644,6 +652,96 @@ final class WearablesController {
         }
     }
 
+    // MARK: - Queued unloaded-link prefetch (cycles 730-731)
+
+    /// Admission at wear/attach entry: idle proceeds; busy +
+    /// unloaded link queues behind the active operation
+    /// (success-queued, nothing rezzes under the guard);
+    /// busy + anything else fails fast with the busy notice.
+    /// Duplicate taps coalesce in the queue (first wins).
+    private func admitOutfitMutation(
+        item: InventoryItemInfo,
+        policyItem: WearableResolutionPolicy.Item,
+        policyInv: WearableResolutionPolicy.Inventory,
+        attachPoint: Int?
+    ) -> WearableLinkFetchPolicy.OutfitMutationAdmission {
+        let admission = WearableLinkFetchPolicy
+            .outfitMutationAdmission(
+                isBusy: isBusy, item: policyItem,
+                inventory: policyInv
+            )
+        switch admission {
+        case .proceed:
+            break
+        case .queuePrefetch:
+            // isUnloadedLink guarantees a non-null target id.
+            let entry = WearableLinkFetchPolicy.QueuedPrefetchWear(
+                itemId: item.id,
+                targetId: policyItem.assetId ?? item.id,
+                replace: attachPoint.map { ($0 & 0x80) == 0 }
+                    ?? false,
+                attachPoint: attachPoint
+            )
+            if prefetchQueue.enqueue(entry) {
+                queuedPrefetchCount = prefetchQueue.count
+            }
+            lastNotice = WearableLinkFetchPolicy
+                .queuedPrefetchNotice(name: item.name)
+        case .failFastBusy:
+            lastNotice = WearableLinkFetchPolicy.outfitBusyNotice
+        }
+        return admission
+    }
+
+    /// Every busy operation ends here so queued prefetch
+    /// wears drain once the guard clears, whichever
+    /// operation held it.
+    private func finishBusyOperation() {
+        isBusy = false
+        guard !prefetchQueue.isEmpty else { return }
+        Task { [weak self] in
+            await self?.drainPrefetchQueue()
+        }
+    }
+
+    /// FIFO drain, refused while busy (policy gate). Each
+    /// entry re-checks connected and re-resolves against
+    /// the live snapshot before re-entering wear/attach —
+    /// a backgrounded app must not rez on stale state, and
+    /// queued wears never survive a session boundary
+    /// (resets clear the queue; disconnect drops the rest).
+    private func drainPrefetchQueue() async {
+        guard !isDrainingPrefetchQueue else { return }
+        isDrainingPrefetchQueue = true
+        defer { isDrainingPrefetchQueue = false }
+        while let entry = prefetchQueue.dequeueNext(
+            isBusy: isBusy
+        ) {
+            queuedPrefetchCount = prefetchQueue.count
+            guard let transport, transport.isConnected else {
+                prefetchQueue.clear()
+                queuedPrefetchCount = 0
+                lastNotice =
+                    "Queued outfit change dropped: not connected."
+                return
+            }
+            guard let item = transport.currentInventorySnapshot
+                .findItem(id: entry.itemId)
+            else {
+                lastNotice =
+                    "Queued item is no longer in inventory."
+                continue
+            }
+            if let attachPoint = entry.attachPoint {
+                _ = await attachItem(
+                    item, attachPoint: attachPoint
+                )
+            } else {
+                _ = await wearItem(item)
+            }
+        }
+    }
+
     // MARK: - Lifecycle resets (Constraint 4 / PR #69)
 
     func resetForLogin() {
@@ -654,6 +752,8 @@ final class WearablesController {
         lastActionResult = nil
         lastFolderResult = nil
         isBusy = false
+        prefetchQueue.clear()
+        queuedPrefetchCount = 0
     }
 
     func resetForDisconnect() {
@@ -664,6 +764,8 @@ final class WearablesController {
         lastActionResult = nil
         lastFolderResult = nil
         isBusy = false
+        prefetchQueue.clear()
+        queuedPrefetchCount = 0
     }
 
     // MARK: - One-shot server sync & inbound AgentWearablesUpdate
@@ -790,7 +892,7 @@ final class WearablesController {
     func refreshOutfitsInventory() async {
         guard let transport, transport.isConnected else { return }
         isBusy = true
-        defer { isBusy = false }
+        defer { finishBusyOperation() }
         var snap = await transport.refreshInventorySnapshot()
         let cofId = snap.currentOutfitFolderId()
         let myOutfitsId = snap.myOutfitsFolderId()
@@ -831,6 +933,29 @@ final class WearablesController {
         let canAdd = transport.canAddOutfit(layer: layer)
         let canRemove = transport.canRemoveOutfit(layer: layer)
 
+        switch admitOutfitMutation(
+            item: item, policyItem: policyItem,
+            policyInv: policyInv, attachPoint: nil
+        ) {
+        case .proceed:
+            break
+        case .queuePrefetch:
+            resolvePending(
+                &pending,
+                with: .success(itemCount: 0, detail: nil)
+            )
+            return true
+        case .failFastBusy:
+            resolvePending(
+                &pending,
+                with: .failed(
+                    reason: WearableLinkFetchPolicy
+                        .outfitBusyNotice
+                )
+            )
+            return false
+        }
+
         let route = AgentWearablesFoundationPolicy.wearRoute(
             slot: slot?.code,
             assetType: eff,
@@ -866,7 +991,7 @@ final class WearablesController {
                 return false
             }
             isBusy = true
-            defer { isBusy = false }
+            defer { finishBusyOperation() }
 
             if transport.delegatesMutationsToSession {
                 let ok = await transport.sessionWearInventoryItem(itemId: item.id)
@@ -951,7 +1076,7 @@ final class WearablesController {
             }
             if transport.delegatesMutationsToSession {
                 isBusy = true
-                defer { isBusy = false }
+                defer { finishBusyOperation() }
                 let ok = await transport.sessionTakeOffWearable(slotCode: slot.code)
                 if ok {
                     resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
@@ -965,7 +1090,7 @@ final class WearablesController {
                 return false
             }
             isBusy = true
-            defer { isBusy = false }
+            defer { finishBusyOperation() }
 
             await transmitCurrentWearables(transport: transport)
             let snap = transport.currentInventorySnapshot
@@ -1051,7 +1176,7 @@ final class WearablesController {
                     return false
                 }
                 isBusy = true
-                defer { isBusy = false }
+                defer { finishBusyOperation() }
                 if transport.delegatesMutationsToSession {
                     let ok = await transport.sessionDetachInventoryItem(itemId: item.id)
                     if ok {
@@ -1181,6 +1306,30 @@ final class WearablesController {
         let snap = transport.currentInventorySnapshot
         let policyInv = snap.toWearablePolicyInventory()
         let policyItem = item.toWearablePolicyItem()
+
+        switch admitOutfitMutation(
+            item: item, policyItem: policyItem,
+            policyInv: policyInv, attachPoint: attachPoint
+        ) {
+        case .proceed:
+            break
+        case .queuePrefetch:
+            resolvePending(
+                &pending,
+                with: .success(itemCount: 0, detail: nil)
+            )
+            return true
+        case .failFastBusy:
+            resolvePending(
+                &pending,
+                with: .failed(
+                    reason: WearableLinkFetchPolicy
+                        .outfitBusyNotice
+                )
+            )
+            return false
+        }
+
         let route = WearableResolutionPolicy.attachRoute(policyItem, inventory: policyInv)
 
         switch route {
@@ -1209,7 +1358,7 @@ final class WearablesController {
                     return false
                 }
                 isBusy = true
-                defer { isBusy = false }
+                defer { finishBusyOperation() }
                 if transport.delegatesMutationsToSession {
                     let ok = await transport.sessionAttachInventoryItem(
                         itemId: item.id,
@@ -1295,7 +1444,7 @@ final class WearablesController {
         }
 
         isBusy = true
-        defer { isBusy = false }
+        defer { finishBusyOperation() }
 
         var snap = transport.currentInventorySnapshot
         let initialCofId = snap.currentOutfitFolderId()
@@ -1516,7 +1665,7 @@ final class WearablesController {
         }
 
         isBusy = true
-        defer { isBusy = false }
+        defer { finishBusyOperation() }
 
         do {
             let newFolderId = try await transport.createInventoryFolder(

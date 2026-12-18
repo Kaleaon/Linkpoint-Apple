@@ -440,6 +440,13 @@ enum WearableLinkFetchPolicy {
     static let outfitBusyNotice =
         "Another outfit change is in progress."
 
+    /// Queued is success, never "worn": the shell shows this
+    /// until the drain actually rezzes/wears the link.
+    static func queuedPrefetchNotice(name: String) -> String {
+        "Queued \(name) — it will be worn when the current "
+            + "outfit change finishes."
+    }
+
     static func outfitMutationAdmission(
         isBusy: Bool, item: Item, inventory: Inventory
     ) -> OutfitMutationAdmission {
@@ -458,6 +465,10 @@ enum WearableLinkFetchPolicy {
         let itemId: UUID
         let targetId: UUID
         let replace: Bool
+        /// Encoded attach point when queued from attachItem
+        /// (point | 0x80 = add); nil = plain wear. Defaulted
+        /// so cycle-730 constructions stay valid.
+        var attachPoint: Int? = nil
     }
 
     /// FIFO of queued prefetch wears. Duplicate taps on the
