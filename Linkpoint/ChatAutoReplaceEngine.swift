@@ -183,15 +183,20 @@ enum ChatAutoReplaceEngine {
         ch.isWhitespace || trailingBoundaryPunctuation.contains(ch)
     }
 
+    /// Returns the first whitespace-delimited token of `text`, or an empty string if blank.
+    static func firstWord(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return trimmed.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+    }
+
     /// Returns `true` when the first whitespace-delimited token of `text` matches a configured
     /// viewer command-line word (such as `gtp`, `gth`, `dd`, `cao`, `calc`).
     static func isViewerCommandLineInput(
         _ text: String,
         commandWords: Set<String> = defaultViewerCommandWords
     ) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        let first = trimmed.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+        let first = firstWord(text)
         guard !first.isEmpty else { return false }
         return commandWords.contains(first)
     }

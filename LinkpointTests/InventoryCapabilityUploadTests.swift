@@ -122,6 +122,41 @@ final class InventoryCapabilityUploadTests: XCTestCase {
         XCTAssertTrue(InventoryUploadLlsdCodec.allowsLocalHttpFallback(forCapabilityURL: localHttpUrl))
         XCTAssertFalse(InventoryUploadLlsdCodec.allowsLocalHttpFallback(forCapabilityURL: httpsUrl))
         XCTAssertFalse(InventoryUploadLlsdCodec.allowsLocalHttpFallback(forCapabilityURL: remoteHttpUrl))
+
+        let loopbackHttpsUrl = URL(string: "https://127.0.0.1:9000/cap/uploader-1")!
+        XCTAssertFalse(
+            InventoryUploadLlsdCodec.isAllowedUploadURL(
+                loopbackHttpsUrl,
+                endpointPolicy: .publicOnly,
+                allowInsecureLocalHttp: false
+            )
+        )
+        XCTAssertTrue(
+            InventoryUploadLlsdCodec.isAllowedUploadURL(
+                loopbackHttpsUrl,
+                endpointPolicy: .allowLocal,
+                allowInsecureLocalHttp: false
+            )
+        )
+        XCTAssertFalse(
+            InventoryUploadLlsdCodec.isAllowedUploadURL(
+                remoteHttpUrl,
+                endpointPolicy: .allowLocal,
+                allowInsecureLocalHttp: true
+            )
+        )
+    }
+
+    func testNewFileAgentInventoryRequestClampsNegativeUploadCost() {
+        let request = NewFileAgentInventoryRequest(
+            folderId: UUID(),
+            name: "Clamped",
+            description: "",
+            assetType: "texture",
+            inventoryType: "texture",
+            expectedUploadCost: -10
+        )
+        XCTAssertEqual(request.expectedUploadCost, 0)
     }
 
     // MARK: - Server Error & Response Parsing

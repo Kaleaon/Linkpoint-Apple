@@ -3,7 +3,7 @@
 // verification without `linkpoint_base`).
 //
 // Follows `AgentProfileLlsdCodec` (`CapabilityGateways.swift`) and
-// `NewFileAgentInventoryClient` (`NewFileAgentInventoryClient.swift`):
+// `InventoryCapabilityUploadClient` (`InventoryCapabilityUploadClient.swift`):
 //  - Validates capability URLs through `EndpointSecurityPolicy.filterCapabilityUrls`
 //    and never sends requests to untrusted hosts.
 //  - Verifies parcel/estate authority through `EepEditorSessionState.computeGridApplySupport`

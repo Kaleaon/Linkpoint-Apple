@@ -260,7 +260,7 @@
         }
 
         private func isViewerCommandInput(_ raw: String) -> Bool {
-            let first = CmdLineParsing.firstWord(raw)
+            let first = ChatAutoReplaceEngine.firstWord(raw)
             guard !first.isEmpty else { return false }
             return socialChatStore.cmdLinePreferences.commandForWord(first) != nil
         }
