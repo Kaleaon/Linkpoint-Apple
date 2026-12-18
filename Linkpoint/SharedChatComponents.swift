@@ -20,6 +20,97 @@ import SwiftUI
 /// optional sender profile tap targets (44 pt minimum height), and
 /// reduce-motion-aware `ScrollViewReader` auto-scroll on appear and on
 /// new incoming or outgoing messages.
+/// Shared keyword-match rendering (session 1515,
+/// extracted from the IM/group transcript so the
+/// local-chat row renders matches identically):
+/// style colour mapping plus bold/coloured/tinted
+/// matched runs over link-formatted text. Span
+/// offsets are UTF-16 into the raw text; when link
+/// formatting relabelled the display text the
+/// offsets no longer line up, so inline spans are
+/// skipped and badge + row tint still mark the
+/// match (Android likewise never highlights inside
+/// link text).
+enum KeywordChatHighlightRendering {
+    static func color(
+        for style: KeywordHighlightStyle
+    ) -> Color {
+        switch style {
+        case .amber: return .orange
+        case .primary: return .accentColor
+        case .tertiary: return .purple
+        case .error: return .red
+        }
+    }
+
+    static func highlighted(
+        _ attributed: AttributedString,
+        spans: [KeywordMatchSpan],
+        rawText: String,
+        color: Color
+    ) -> AttributedString {
+        guard !spans.isEmpty,
+            String(attributed.characters) == rawText
+        else { return attributed }
+        var result = attributed
+        for span in spans {
+            let lower = String.Index(
+                utf16Offset: span.start, in: rawText
+            )
+            let upper = String.Index(
+                utf16Offset: span.end, in: rawText
+            )
+            guard
+                let aLower = AttributedString.Index(
+                    lower, within: result
+                ),
+                let aUpper = AttributedString.Index(
+                    upper, within: result
+                ),
+                aLower < aUpper
+            else { continue }
+            result[aLower..<aUpper].font = .body.bold()
+            result[aLower..<aUpper].foregroundColor = color
+            result[aLower..<aUpper].backgroundColor =
+                color.opacity(0.18)
+        }
+        return result
+    }
+}
+
+/// Non-colour match indicator (sessions 1514-1515),
+/// mirroring Android `KeywordAlertBadge`: bell +
+/// label, so a match is perceivable without hue
+/// alone. Verbatim label pending catalog keys,
+/// like the settings section.
+struct KeywordAlertBadgeView: View {
+    let style: KeywordHighlightStyle
+    let identifier: String
+
+    var body: some View {
+        let color = KeywordChatHighlightRendering
+            .color(for: style)
+        HStack(spacing: 4) {
+            Image(systemName: "bell.fill")
+                .linkpointFont(.caption)
+                .accessibilityHidden(true)
+            Text("Keyword")
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(color.opacity(0.2))
+        .clipShape(Capsule())
+        .overlay(
+            Capsule().stroke(color.opacity(0.6))
+        )
+        .accessibilityLabel("Keyword alert")
+        .accessibilityIdentifier(identifier)
+    }
+}
+
 struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
@@ -339,12 +430,9 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     /// tint (session 1514); same mapping as the
     /// settings preview in `SoundSettingsView`.
     private var keywordHighlightColor: Color {
-        switch keywordHighlightStyle {
-        case .amber: return .orange
-        case .primary: return .accentColor
-        case .tertiary: return .purple
-        case .error: return .red
-        }
+        KeywordChatHighlightRendering.color(
+            for: keywordHighlightStyle
+        )
     }
 
     /// Bold, coloured, tinted matched runs over the
@@ -362,32 +450,12 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
         rawText: String,
         color: Color
     ) -> AttributedString {
-        guard !spans.isEmpty,
-            String(attributed.characters) == rawText
-        else { return attributed }
-        var result = attributed
-        for span in spans {
-            let lower = String.Index(
-                utf16Offset: span.start, in: rawText
-            )
-            let upper = String.Index(
-                utf16Offset: span.end, in: rawText
-            )
-            guard
-                let aLower = AttributedString.Index(
-                    lower, within: result
-                ),
-                let aUpper = AttributedString.Index(
-                    upper, within: result
-                ),
-                aLower < aUpper
-            else { continue }
-            result[aLower..<aUpper].font = .body.bold()
-            result[aLower..<aUpper].foregroundColor = color
-            result[aLower..<aUpper].backgroundColor =
-                color.opacity(0.18)
-        }
-        return result
+        KeywordChatHighlightRendering.highlighted(
+            attributed,
+            spans: spans,
+            rawText: rawText,
+            color: color
+        )
     }
 
     /// Non-colour match indicator (session 1514),
@@ -396,27 +464,10 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     /// alone. Verbatim label pending catalog keys,
     /// like the settings section.
     private func keywordBadge(for line: Entry) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "bell.fill")
-                .linkpointFont(.caption)
-                .accessibilityHidden(true)
-            Text("Keyword")
-                .linkpointFont(.caption)
-                .fontWeight(.semibold)
-        }
-        .foregroundStyle(keywordHighlightColor)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(keywordHighlightColor.opacity(0.2))
-        .clipShape(Capsule())
-        .overlay(
-            Capsule().stroke(
-                keywordHighlightColor.opacity(0.6)
-            )
-        )
-        .accessibilityLabel("Keyword alert")
-        .accessibilityIdentifier(
-            "chat_keyword_alert_badge_\(line.id)"
+        KeywordAlertBadgeView(
+            style: keywordHighlightStyle,
+            identifier:
+                "chat_keyword_alert_badge_\(line.id)"
         )
     }
 

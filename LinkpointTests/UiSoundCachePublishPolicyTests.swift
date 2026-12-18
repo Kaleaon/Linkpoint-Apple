@@ -1122,4 +1122,56 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             ).isEmpty
         )
     }
+
+    func testKeywordLocalChatHighlightPolicy() {
+        // Genuine local lines match under .localChat
+        // (session 1515).
+        var config = KeywordAlertConfig()
+        config.enabled = true
+        config.rawKeywords = "event"
+        let matcher = KeywordAlertMatcher.compile(
+            config: config, avatarName: nil
+        )
+        XCTAssertEqual(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: matcher,
+                text: "the event tonight",
+                outgoing: false,
+                isLocalKind: true
+            ).map(\.matchedText),
+            ["event"]
+        )
+        // Object IM and system lines in the same
+        // transcript never alert.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: matcher,
+                text: "the event tonight",
+                outgoing: false,
+                isLocalKind: false
+            ).isEmpty
+        )
+        // Your own local words never alert you.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: matcher,
+                text: "the event tonight",
+                outgoing: true,
+                isLocalKind: true
+            ).isEmpty
+        )
+        // Unwatched local scope stays plain.
+        var unwatched = config
+        unwatched.watchLocalChat = false
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: KeywordAlertMatcher.compile(
+                    config: unwatched, avatarName: nil
+                ),
+                text: "the event tonight",
+                outgoing: false,
+                isLocalKind: true
+            ).isEmpty
+        )
+    }
 }

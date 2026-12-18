@@ -925,6 +925,26 @@ enum KeywordChatHighlightPolicy {
         }
         return matcher.findMatches(text, scope: scope)
     }
+
+    /// Local (nearby) chat rows (session 1515): only
+    /// genuine local lines are watched -- object IM
+    /// and system lines in the same transcript never
+    /// alert, matching the chat-router cue scope
+    /// mapping (session 1512).
+    static func localChatSpans(
+        matcher: KeywordAlertMatcher?,
+        text: String,
+        outgoing: Bool,
+        isLocalKind: Bool
+    ) -> [KeywordMatchSpan] {
+        guard isLocalKind else { return [] }
+        return spans(
+            matcher: matcher,
+            scope: .localChat,
+            text: text,
+            outgoing: outgoing
+        )
+    }
 }
 
 enum KeywordAlertPreviewPolicy {
