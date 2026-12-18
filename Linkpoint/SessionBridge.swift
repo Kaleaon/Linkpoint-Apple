@@ -1270,6 +1270,53 @@ final class SessionBridge {
                 regionId: self.lastObservedRegionId
             )
         }
+        teleportStore.drawDistanceProvider = { [weak self] in
+            Double(self?.renderingSettingsStore.drawDistance ?? Int(RadarAlertEngine.defaultDrawRangeMetres))
+        }
+        teleportStore.radarDisplayNameProvider = { [weak self] rawName in
+            guard let self else {
+                let trimmed = rawName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return trimmed.isEmpty ? "Unknown resident" : trimmed
+            }
+            return RlvaUiGateDecision.displayResidentName(
+                rawName,
+                store: self.commerceInventoryStore.rlvaRestrictions
+            )
+        }
+        teleportStore.onRadarAlert = { [weak self] event in
+            self?.lifecycleStore.consumeViewerNotice(
+                message: event.message,
+                category: .general
+            )
+        }
+        teleportStore.onNearbyResidentsForProfilePrefetch = { [weak self] residentIds in
+            guard let self else { return }
+            self.socialChatStore.prefetchProfilesForRadar(ids: residentIds)
+            guard let snapshot = self.teleportStore.minimapSnapshot else { return }
+            for marker in snapshot.markers {
+                guard let uuid = UUID(uuidString: marker.id),
+                      let details = self.socialChatStore.cachedProfileDetails[uuid] else {
+                    continue
+                }
+                self.teleportStore.evaluateYoungAvatarAlert(
+                    residentId: uuid,
+                    residentName: marker.name ?? "Unknown resident",
+                    bornOn: details.bornOn
+                )
+            }
+        }
+        socialChatStore.onProfileDetailsCached = { [weak self] residentId, details in
+            guard let self,
+                  let snapshot = self.teleportStore.minimapSnapshot,
+                  let marker = snapshot.markers.first(where: { UUID(uuidString: $0.id) == residentId }) else {
+                return
+            }
+            self.teleportStore.evaluateYoungAvatarAlert(
+                residentId: residentId,
+                residentName: marker.name ?? "Unknown resident",
+                bornOn: details.bornOn
+            )
+        }
         teleportStore.groupMembershipsProvider = { [weak self] in
             self?.socialChatStore.groupMemberships ?? []
         }

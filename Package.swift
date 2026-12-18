@@ -126,6 +126,7 @@ let package = Package(
                 "HelpAndAboutView.swift",
                 "InWorldAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",
+                "InventoryLinkManagerSheetView.swift",
                 "InventorySharePickerSheetView.swift",
                 "InventoryView.swift",
                 "IosSpeechVoiceCaptionRecognizer.swift",

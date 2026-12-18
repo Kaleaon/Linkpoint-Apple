@@ -596,6 +596,19 @@ final class CommerceInventoryStore {
     private(set) var isLoadingRegionRestartLandmarks: Bool = false
     var pendingInventoryReveal: InventoryRevealRequest?
     var inventoryClipboard: InventoryClipboardItem?
+    /// Multi-item clipboard (cycle 755 policy, session 1530 host
+    /// wiring). `inventoryClipboard` stays the single-item view
+    /// the action sheet reads; the two are kept in sync, with the
+    /// single entry mirroring the first multi entry.
+    var inventoryClipboardItems: [InventoryClipboardItem] = []
+
+    /// Entries a Paste would act on: the multi clipboard when
+    /// populated, else the legacy single entry.
+    var inventoryClipboardEntries: [InventoryClipboardItem] {
+        if !inventoryClipboardItems.isEmpty { return inventoryClipboardItems }
+        return inventoryClipboard.map { [$0] } ?? []
+    }
+
     #if canImport(UIKit)
         @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
     #endif
@@ -1185,6 +1198,195 @@ final class CommerceInventoryStore {
             pendingInventoryReveal = request
         }
         return result
+    }
+
+    /// Requests Inventory navigation to reveal and highlight a specific link item in its parent folder.
+    func revealInventoryLink(_ link: InventoryItemInfo) {
+        let inLibrary = InventoryLinkScanner.isLibraryFolder(link.parentId, in: inventorySnapshot)
+        let request = InventoryRevealRequest(
+            targetId: link.id,
+            isFolder: false,
+            containerFolderId: link.parentId,
+            navigationPath: inventorySnapshot.navigationPathTo(link.parentId),
+            isInLibrary: inLibrary,
+            label: link.name
+        )
+        pendingInventoryReveal = request
+    }
+
+    /// True when bulk link replacement is available (requires AIS3 `InventoryAPIv3` capability).
+    var supportsBulkLinkReplacement: Bool {
+        hasActiveSession && inventoryApiV3CapUrl != nil
+    }
+
+    /// Crawls any unloaded inventory folders on demand using `fetchInventoryFolder(id:)` with
+    /// bounded concurrency and cancellation support.
+    @discardableResult
+    func crawlUnloadedInventoryFolders(
+        onProgress: @escaping @MainActor (InventoryLinkCrawlProgress) -> Void = { _ in }
+    ) async -> InventoryLinkCrawlProgress {
+        let initialQueue = InventoryDeepSearchLogic.unloadedFolderIds(in: inventorySnapshot)
+        if initialQueue.isEmpty {
+            let done = InventoryLinkCrawlProgress(
+                completedFolders: 0,
+                totalFolders: 0,
+                isCrawling: false,
+                isComplete: true,
+                errorCount: 0
+            )
+            onProgress(done)
+            return done
+        }
+
+        var attempted = Set<UUID>()
+        var completed = 0
+        var total = initialQueue.count
+        var errorCount = 0
+        let maxConcurrent = InventoryDeepSearchLogic.maxConcurrentFetches
+
+        onProgress(
+            InventoryLinkCrawlProgress(
+                completedFolders: 0,
+                totalFolders: total,
+                isCrawling: true,
+                isComplete: false,
+                errorCount: 0
+            )
+        )
+
+        while !Task.isCancelled {
+            let pending = InventoryDeepSearchLogic.unloadedFolderIds(
+                in: inventorySnapshot,
+                excluding: attempted
+            )
+            if pending.isEmpty { break }
+            total = max(total, completed + pending.count)
+            let batch = Array(pending.prefix(maxConcurrent))
+            for folderId in batch {
+                attempted.insert(folderId)
+            }
+
+            for folderId in batch {
+                if Task.isCancelled { break }
+                do {
+                    try await fetchInventoryFolder(id: folderId)
+                } catch is CancellationError {
+                    break
+                } catch {
+                    errorCount += 1
+                }
+                completed += 1
+                _ = await refreshInventorySnapshot()
+                onProgress(
+                    InventoryLinkCrawlProgress(
+                        completedFolders: completed,
+                        totalFolders: total,
+                        isCrawling: !Task.isCancelled,
+                        isComplete: false,
+                        errorCount: errorCount
+                    )
+                )
+            }
+        }
+
+        let isComplete = !Task.isCancelled
+            && errorCount == 0
+            && InventoryLinkScanner.isInventoryCrawlComplete(in: inventorySnapshot)
+        let finalProgress = InventoryLinkCrawlProgress(
+            completedFolders: completed,
+            totalFolders: total,
+            isCrawling: false,
+            isComplete: isComplete,
+            errorCount: errorCount
+        )
+        onProgress(finalProgress)
+        return finalProgress
+    }
+
+    /// Replaces `links` in bulk across their parent folders using `InventoryLinkManagerCoordinator`
+    /// with create-before-delete safety. Requires `InventoryAPIv3` (`inventoryApiV3CapUrl != nil`).
+    func replaceInventoryLinks(
+        links: [InventoryItemInfo],
+        replacementTarget: InventoryItemInfo,
+        onProgress: @escaping @Sendable (LinkBulkProgress) -> Void = { _ in }
+    ) async -> LinkBulkOperationResult {
+        guard supportsBulkLinkReplacement else {
+            return LinkBulkOperationResult(
+                succeededCount: 0,
+                skippedCount: 0,
+                failedCount: links.count,
+                cancelled: false,
+                affectedFolderIds: [],
+                errors: [
+                    LinkBulkOperationError(
+                        kind: .unexpectedReplaceFailed,
+                        detail: "Bulk link replacement requires InventoryAPIv3 capability."
+                    ),
+                ]
+            )
+        }
+
+        let snapshot = inventorySnapshot
+        let coordinator = InventoryLinkManagerCoordinator(
+            transport: ClosureInventoryLinkTransport(
+                createLinks: { [weak self] folderId, requests in
+                    guard let self else {
+                        throw InventoryBridgeError.noSession
+                    }
+                    return try await self.createInventoryLinks(
+                        folderId: folderId,
+                        requests: requests
+                    )
+                },
+                deleteItem: { [weak self] itemId, _ in
+                    guard let self else { return false }
+                    return await self.deleteInventoryItem(itemId: itemId)
+                }
+            )
+        )
+        let result = await coordinator.replaceLinks(
+            in: snapshot,
+            links: links,
+            replacementTarget: replacementTarget,
+            onProgress: onProgress
+        )
+        await refreshLinkManagerFolders(result.affectedFolderIds)
+        return result
+    }
+
+    /// Deletes `links` in bulk across their parent folders using `InventoryLinkManagerCoordinator`,
+    /// always skipping Current Outfit Folder and Library.
+    func deleteInventoryLinks(
+        links: [InventoryItemInfo],
+        onProgress: @escaping @Sendable (LinkBulkProgress) -> Void = { _ in }
+    ) async -> LinkBulkOperationResult {
+        let snapshot = inventorySnapshot
+        let coordinator = InventoryLinkManagerCoordinator(
+            transport: ClosureInventoryLinkTransport(
+                createLinks: { _, requests in
+                    Array(repeating: nil, count: requests.count)
+                },
+                deleteItem: { [weak self] itemId, _ in
+                    guard let self else { return false }
+                    return await self.deleteInventoryItem(itemId: itemId)
+                }
+            )
+        )
+        let result = await coordinator.deleteLinks(
+            in: snapshot,
+            links: links,
+            onProgress: onProgress
+        )
+        await refreshLinkManagerFolders(result.affectedFolderIds)
+        return result
+    }
+
+    private func refreshLinkManagerFolders(_ folderIds: Set<UUID>) async {
+        for folderId in folderIds {
+            if Task.isCancelled { break }
+            try? await fetchInventoryFolder(id: folderId)
+        }
+        _ = await refreshInventorySnapshot()
     }
 
     func applyActiveGestureIds(_ ids: Set<UUID>) {
@@ -3924,23 +4126,41 @@ final class CommerceInventoryStore {
     }
 
     func copyToInventoryClipboard(_ item: InventoryItemInfo) {
-        inventoryClipboard = InventoryClipboardItem(item: item)
+        let entry = InventoryClipboardItem(item: item)
+        inventoryClipboard = entry
+        inventoryClipboardItems = [entry]
+    }
+
+    /// Captures a multi-selection into the clipboard (bulk-bar
+    /// Copy). Returns how many entries were captured; an empty
+    /// capture leaves the previous clipboard untouched.
+    @discardableResult
+    func copySelectionToInventoryClipboard(
+        _ items: [InventoryItemInfo]
+    ) -> Int {
+        let captured = InventoryActionLogic.captureSelection(
+            state: inventorySnapshot, items: items
+        )
+        guard !captured.isEmpty else { return 0 }
+        inventoryClipboardItems = captured
+        inventoryClipboard = captured.first
+        return captured.count
     }
 
     func clearInventoryClipboard() {
         inventoryClipboard = nil
+        inventoryClipboardItems = []
     }
 
     private func clearClipboardIfItemInFolderSubtree(_ folderId: UUID) {
-        guard let copiedId = inventoryClipboard?.itemId else { return }
-        let subtreeIds = inventorySnapshot.subtreeFolderIds(folderId)
-        for subtreeFolderId in subtreeIds {
-            if let items = inventorySnapshot.items[subtreeFolderId],
-               items.contains(where: { $0.id == copiedId }) {
-                inventoryClipboard = nil
-                return
-            }
-        }
+        // Pre-delete snapshot: entries whose item lived in the
+        // folder subtree drop out, survivors stay pasteable.
+        inventoryClipboardItems = InventoryActionLogic.pruneOnFolderDeleted(
+            state: inventorySnapshot,
+            clipboard: inventoryClipboardEntries,
+            deletedFolderId: folderId
+        )
+        inventoryClipboard = inventoryClipboardItems.first
     }
 
     func copyInventoryItem(
@@ -4026,6 +4246,83 @@ final class CommerceInventoryStore {
         return .success(linkId)
     }
 
+    /// Pastes every paste-copyable clipboard entry into
+    /// [targetFolderId], sequentially in clipboard order.
+    /// Returns the count pasted and the first error seen;
+    /// later entries still attempt after a failure.
+    func pasteClipboardItems(
+        into targetFolderId: UUID
+    ) async -> (pasted: Int, error: Error?) {
+        guard hasActiveSession else {
+            return (0, InventoryBridgeError.noSession)
+        }
+        let entries = InventoryActionLogic.pasteCopyEntries(
+            state: inventorySnapshot,
+            folderId: targetFolderId,
+            clipboard: inventoryClipboardEntries
+        )
+        guard !entries.isEmpty else {
+            return (0, InventoryBridgeError.unsupportedVerb)
+        }
+        var pasted = 0
+        var firstError: Error?
+        for entry in entries {
+            let error: Error? = await withCheckedContinuation { continuation in
+                copyInventoryItem(
+                    itemId: entry.itemId,
+                    targetFolderId: targetFolderId,
+                    newName: entry.name
+                ) { continuation.resume(returning: $0) }
+            }
+            if let error {
+                if firstError == nil { firstError = error }
+            } else {
+                pasted += 1
+            }
+        }
+        if pasted > 0 {
+            fetchInventoryFolder(id: targetFolderId) { _ in }
+            refreshInventorySnapshot()
+        }
+        return (pasted, firstError)
+    }
+
+    /// Creates a link for every resolvable clipboard entry in
+    /// [targetFolderId], sequentially in clipboard order
+    /// (payloads already deduped by target). Returns the count
+    /// created.
+    func pasteClipboardAsLinks(
+        into targetFolderId: UUID
+    ) async -> Result<Int, Error> {
+        guard hasActiveSession else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        guard inventoryApiV3CapUrl != nil else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        let payloads = InventoryActionLogic.pasteLinkPayloads(
+            state: inventorySnapshot,
+            folderId: targetFolderId,
+            clipboard: inventoryClipboardEntries
+        )
+        guard !payloads.isEmpty else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        for payload in payloads {
+            _ = await createInventoryLink(
+                folderId: targetFolderId,
+                targetId: payload.targetId,
+                assetType: payload.assetType,
+                invType: payload.invType,
+                name: payload.name,
+                description: payload.description
+            )
+        }
+        try? await fetchInventoryFolder(id: targetFolderId)
+        refreshInventorySnapshot()
+        return .success(payloads.count)
+    }
+
     func restoreFromTrash(
         target: InventoryTarget,
         completion: @escaping (Result<InventoryRestoreDestination, Error>) -> Void
@@ -4104,9 +4401,14 @@ final class CommerceInventoryStore {
         handler(itemId) { [weak self] error in
             if error == nil {
                 Task { @MainActor in
-                    if self?.inventoryClipboard?.itemId == itemId {
-                        self?.inventoryClipboard = nil
-                    }
+                    guard let self else { return }
+                    self.inventoryClipboardItems =
+                        InventoryActionLogic.pruneOnItemsDeleted(
+                            clipboard: self.inventoryClipboardEntries,
+                            deletedItemIds: [itemId]
+                        )
+                    self.inventoryClipboard =
+                        self.inventoryClipboardItems.first
                 }
             }
             completion(error)
@@ -5542,6 +5844,7 @@ final class CommerceInventoryStore {
         lastRegionRestartLandmarkFetchNotificationId = nil
         pendingInventoryReveal = nil
         inventoryClipboard = nil
+        inventoryClipboardItems = []
         unpackProgress = .idle
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()

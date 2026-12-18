@@ -92,6 +92,7 @@ struct InventoryView: View {
     @State private var moveSearchQuery = ""
     @State private var confirmPermanentDelete: InventoryTarget?
     @State private var confirmEmptyTrashFolder: InventoryFolderInfo?
+    @State private var linkManagerRequest: LinkManagerLaunchRequest?
     // Multi-select bulk edit mode state (InventoryMultiSelectBulkPolicy).
     @State private var multiSelectState = InventoryMultiSelectState()
     @State private var bulkTask: Task<Void, Never>?
@@ -441,6 +442,22 @@ struct InventoryView: View {
                     activeSheetTarget = nil
                     handleFindOriginal(for: item)
                 },
+                onFindAllLinks: { target in
+                    activeSheetTarget = nil
+                    deferModalPresentation {
+                        let source: LinkManagerSource
+                        switch target {
+                        case .item(let item):
+                            source = InventoryLinkScanner.linkManagerSource(for: item, in: snapshot)
+                        case .folder(let folder):
+                            source = InventoryLinkScanner.linkManagerSource(forFolderId: folder.id, in: snapshot)
+                        }
+                        linkManagerRequest = LinkManagerLaunchRequest(
+                            initialTab: .findLinks,
+                            source: source
+                        )
+                    }
+                },
                 onCopy: { item in
                     activeSheetTarget = nil
                     commerceInventoryStore.copyToInventoryClipboard(item)
@@ -508,6 +525,18 @@ struct InventoryView: View {
                 nearbyResidents: socialChatStore.nearbyResidents,
                 onDismiss: { giveTargetItem = nil }
             )
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $linkManagerRequest) { request in
+            InventoryLinkManagerSheetView(
+                request: request,
+                onRevealLink: { link in
+                    linkManagerRequest = nil
+                    commerceInventoryStore.revealInventoryLink(link)
+                }
+            )
+            .environment(commerceInventoryStore)
             .linkpointScreenSurface()
             .presentationDetents([.medium, .large])
         }
@@ -1023,7 +1052,7 @@ struct InventoryView: View {
             }
             if !multiSelectState.isMultiSelectMode,
                let currentFolderId = current,
-               commerceInventoryStore.inventoryClipboard != nil {
+               !commerceInventoryStore.inventoryClipboardEntries.isEmpty {
                 let folderName = currentFolder?.name
                     ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
                 if InventoryActionLogic.canPasteInCurrentFolder(
@@ -1031,7 +1060,7 @@ struct InventoryView: View {
                     currentFolderId: currentFolderId,
                     isGlobalSearch: visible.isGlobalSearch,
                     isRecentView: viewMode == .recent,
-                    clipboard: commerceInventoryStore.inventoryClipboard
+                    clipboard: commerceInventoryStore.inventoryClipboardEntries
                 ) && commerceInventoryStore.supportsCopyInventoryItem {
                     Button {
                         handlePasteClipboard(into: currentFolderId)
@@ -1053,7 +1082,7 @@ struct InventoryView: View {
                     currentFolderId: currentFolderId,
                     isGlobalSearch: visible.isGlobalSearch,
                     isRecentView: viewMode == .recent,
-                    clipboard: commerceInventoryStore.inventoryClipboard
+                    clipboard: commerceInventoryStore.inventoryClipboardEntries
                 ) && commerceInventoryStore.supportsCreateInventoryLink {
                     Button {
                         handlePasteClipboardAsLink(into: currentFolderId)
@@ -1070,6 +1099,19 @@ struct InventoryView: View {
                     )
                     .accessibilityIdentifier("inventory_toolbar_paste_as_link")
                 }
+            }
+            if !multiSelectState.isMultiSelectMode {
+                Button {
+                    linkManagerRequest = LinkManagerLaunchRequest(
+                        initialTab: .brokenLinks,
+                        initialBrokenScope: .allInventory
+                    )
+                } label: {
+                    Image(systemName: "link")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(L10n.Shell.LinkManager.auditBrokenLinksA11y.key)
+                .accessibilityIdentifier("inventory_toolbar_broken_links")
             }
             if !isTrash && !multiSelectState.isMultiSelectMode {
                 Button {
@@ -1307,9 +1349,40 @@ struct InventoryView: View {
             .padding(.horizontal, 16)
             .linkpointPoliteStatus(plan.isRunning ? bulkProgressText : nil)
 
-            if !plan.enabledActions.isEmpty {
+            let capturedCopyItems = InventoryActionLogic.captureSelection(
+                state: snapshot,
+                items: selectedTargets.compactMap { target in
+                    if case .item(let item) = target { return item }
+                    return nil
+                }
+            )
+            if !plan.enabledActions.isEmpty || !capturedCopyItems.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
+                        if !capturedCopyItems.isEmpty {
+                            Button {
+                                handleBulkCopy(capturedCopyItems)
+                            } label: {
+                                Label(
+                                    L10n.Shell.InventoryExt.copyAction.key,
+                                    systemImage: "doc.on.doc"
+                                )
+                                .linkpointFont(.subheadline)
+                                .padding(.horizontal, 12)
+                                .frame(minWidth: minTouch, minHeight: minTouch)
+                                .background(
+                                    Color.secondary.opacity(0.12),
+                                    in: Capsule()
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.accentColor)
+                            .disabled(plan.isRunning)
+                            .accessibilityLabel(
+                                L10n.Shell.InventoryExt.copyAction.key
+                            )
+                            .accessibilityIdentifier("inventory_bulk_copy")
+                        }
                         ForEach(plan.enabledActions, id: \.self) { action in
                             Button(role: action == .deleteToTrash ? .destructive : nil) {
                                 handleBulkActionTap(action)
@@ -1876,44 +1949,80 @@ struct InventoryView: View {
         }
     }
 
-    private func handlePasteClipboard(into folderId: UUID) {
-        let itemName = commerceInventoryStore.inventoryClipboard?.name ?? ""
-        let folderName = snapshot.folders[folderId]?.name
-            ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
-        mutationBusy = true
-        error = nil
-        canRetryInventoryLoad = false
-        commerceInventoryStore.pasteClipboardItem(into: folderId) { err in
-            Task { @MainActor in
-                mutationBusy = false
-                if let err {
-                    error = err.localizedDescription
-                } else {
-                    bulkSummaryMessage = L10n.Shell.InventoryExt.pastedIntoFolderNotice.formatted(
-                        in: locale,
-                        ["name": itemName, "folder": folderName]
-                    )
-                }
-            }
+    private func handleBulkCopy(_ captured: [InventoryClipboardItem]) {
+        let items = captured.compactMap { snapshot.findItem(id: $0.itemId) }
+        let count = commerceInventoryStore
+            .copySelectionToInventoryClipboard(items)
+        guard count > 0 else { return }
+        if count == 1, let first = captured.first {
+            bulkSummaryMessage = L10n.Shell.InventoryExt
+                .copiedToClipboardNotice.formatted(
+                    in: locale, ["name": first.name]
+                )
+        } else {
+            bulkSummaryMessage = L10n.Shell.InventoryExt
+                .copiedManyToClipboardNotice.formatted(
+                    in: locale, ["count": String(count)]
+                )
         }
+        multiSelectState = multiSelectState.exited()
     }
 
-    private func handlePasteClipboardAsLink(into folderId: UUID) {
-        let itemName = commerceInventoryStore.inventoryClipboard?.name ?? ""
+    private func handlePasteClipboard(into folderId: UUID) {
+        let entries = commerceInventoryStore.inventoryClipboardEntries
+        let itemName = entries.first?.name ?? ""
         let folderName = snapshot.folders[folderId]?.name
             ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
         mutationBusy = true
         error = nil
         canRetryInventoryLoad = false
         Task { @MainActor in
-            let result = await commerceInventoryStore.pasteClipboardAsLink(into: folderId)
+            let result = await commerceInventoryStore
+                .pasteClipboardItems(into: folderId)
+            mutationBusy = false
+            if result.pasted == 0, let err = result.error {
+                error = err.localizedDescription
+            } else if result.pasted == 1 {
+                bulkSummaryMessage = L10n.Shell.InventoryExt
+                    .pastedIntoFolderNotice.formatted(
+                        in: locale,
+                        ["name": itemName, "folder": folderName]
+                    )
+            } else {
+                bulkSummaryMessage = L10n.Shell.InventoryExt
+                    .pastedManyIntoFolderNotice.formatted(
+                        in: locale,
+                        ["count": String(result.pasted), "folder": folderName]
+                    )
+            }
+        }
+    }
+
+    private func handlePasteClipboardAsLink(into folderId: UUID) {
+        let entries = commerceInventoryStore.inventoryClipboardEntries
+        let itemName = entries.first?.name ?? ""
+        let folderName = snapshot.folders[folderId]?.name
+            ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
+        mutationBusy = true
+        error = nil
+        canRetryInventoryLoad = false
+        Task { @MainActor in
+            let result = await commerceInventoryStore
+                .pasteClipboardAsLinks(into: folderId)
             mutationBusy = false
             switch result {
-            case .success:
-                bulkSummaryMessage = L10n.Shell.InventoryExt.pastedLinkIntoFolderNotice.formatted(
-                    in: locale,
-                    ["name": itemName, "folder": folderName]
-                )
+            case .success(let count) where count == 1:
+                bulkSummaryMessage = L10n.Shell.InventoryExt
+                    .pastedLinkIntoFolderNotice.formatted(
+                        in: locale,
+                        ["name": itemName, "folder": folderName]
+                    )
+            case .success(let count):
+                bulkSummaryMessage = L10n.Shell.InventoryExt
+                    .pastedLinkManyIntoFolderNotice.formatted(
+                        in: locale,
+                        ["count": String(count), "folder": folderName]
+                    )
             case .failure(let err):
                 error = err.localizedDescription
             }
@@ -2599,6 +2708,7 @@ private struct InventoryActionSheetView: View {
     /// Mirror cycle 676: reveal a link's original (Android
     /// PR #1086 sheet row; shown only for AT_LINK items).
     let onFindOriginal: (InventoryItemInfo) -> Void
+    let onFindAllLinks: (InventoryTarget) -> Void
     let onCopy: (InventoryItemInfo) -> Void
     let onPaste: (UUID) -> Void
     let onPasteAsLink: (UUID) -> Void
@@ -2905,6 +3015,16 @@ private struct InventoryActionSheetView: View {
                         .accessibilityIdentifier("inventory_sheet_copy")
                     }
                 }
+                Button {
+                    onFindAllLinks(target)
+                } label: {
+                    Label(L10n.Shell.LinkManager.findAllLinksAction.key, systemImage: "link")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityLabel(
+                    L10n.Shell.LinkManager.findAllLinksA11y.formatted(in: locale, values: ["name": target.name])
+                )
+                .accessibilityIdentifier("inventory_sheet_find_all_links")
                 let baseVisibility = sheetVisibility(showsWearableAttachRow: false)
                 if case .folder(let folder) = target {
                     if baseVisibility.showsPaste {

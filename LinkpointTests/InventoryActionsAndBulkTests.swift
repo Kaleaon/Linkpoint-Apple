@@ -1307,4 +1307,50 @@ final class InventoryActionsAndBulkTests: XCTestCase {
                 state: f.snap, clipboard: clipboard, deletedFolderId: trashId),
             clipboard)
     }
+
+    func testMultiClipboardToolbarGatesUseAnyEntry() {
+        let f = multiClipboardFixture()
+        // No-copy first: single gate would block, multi gate opens
+        // on the copyable second entry.
+        let clipboard = InventoryActionLogic.captureSelection(
+            state: f.snap, items: [f.noCopy, f.notecard])
+        XCTAssertTrue(InventoryActionLogic.canPasteInCurrentFolder(
+            state: f.snap, currentFolderId: userFolderId,
+            isGlobalSearch: false, isRecentView: false,
+            clipboard: clipboard))
+        XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+            state: f.snap, currentFolderId: userFolderId,
+            isGlobalSearch: true, isRecentView: false,
+            clipboard: clipboard))
+        XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+            state: f.snap, currentFolderId: userFolderId,
+            isGlobalSearch: false, isRecentView: true,
+            clipboard: clipboard))
+        XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+            state: f.snap, currentFolderId: trashId,
+            isGlobalSearch: false, isRecentView: false,
+            clipboard: clipboard))
+        XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
+            state: f.snap, currentFolderId: userFolderId,
+            isGlobalSearch: false, isRecentView: false,
+            clipboard: [InventoryClipboardItem(item: f.noCopy)]))
+        // Folder-link first: link gate opens on the resolvable
+        // second entry, still blocked in Trash.
+        let linkClipboard = [
+            InventoryClipboardItem(item: f.folderLink),
+            InventoryClipboardItem(item: f.notecard),
+        ]
+        XCTAssertTrue(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+            state: f.snap, currentFolderId: userFolderId,
+            isGlobalSearch: false, isRecentView: false,
+            clipboard: linkClipboard))
+        XCTAssertFalse(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+            state: f.snap, currentFolderId: trashId,
+            isGlobalSearch: false, isRecentView: false,
+            clipboard: linkClipboard))
+        XCTAssertFalse(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
+            state: f.snap, currentFolderId: userFolderId,
+            isGlobalSearch: false, isRecentView: false,
+            clipboard: [InventoryClipboardItem]()))
+    }
 }
