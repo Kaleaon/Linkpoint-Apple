@@ -1089,6 +1089,145 @@
             hudEntitiesDirty = true
         }
 
+        /// Renders a native offscreen 3D frame at the requested custom dimensions via
+        /// Filament's offscreen `LPFilamentRenderTarget` + async `readPixels` without
+        /// altering the live viewport swapchain or blocking the main thread on readback.
+        func captureOffscreenSnapshot(
+            request: SnapshotOffscreenCaptureRequest
+        ) async -> SnapshotOffscreenFrame? {
+            guard !isDestroyed else { return nil }
+            let thermalCap = SnapshotPreviewPolicy.maxOffscreenDimension(
+                thermalState: ProcessInfo.processInfo.thermalState,
+                isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
+            )
+            let safeCap = min(request.maxAllowedDimension, thermalCap)
+            let clamped = SnapshotPreviewPolicy.clampCustomDimensions(
+                width: request.width,
+                height: request.height,
+                maxDimension: safeCap
+            )
+            let targetWidth = UInt32(clamped.width)
+            let targetHeight = UInt32(clamped.height)
+
+            guard let offscreenTarget = bridge.createOffscreenRenderTarget(
+                withWidth: targetWidth,
+                height: targetHeight
+            ), let offscreenView = bridge.createView() else {
+                return nil
+            }
+
+            let pose = cameraPose
+            let previousAspect = max(
+                Double(viewportDrawableSize.width) / max(Double(viewportDrawableSize.height), 1.0),
+                0.1
+            )
+            let offscreenAspect = max(Double(clamped.width) / max(Double(clamped.height), 1.0), 0.1)
+
+            // Enforce recording-consent rules for opted-out/muted avatars during the offscreen pass.
+            var temporarilyHiddenEntities: [LPFilamentEntity] = []
+            for (localId, record) in primEntities where record.isAvatar {
+                let isSelf = (selfAvatarLocalId != nil && localId == selfAvatarLocalId)
+                let isMuted = request.mutedAvatarLocalIds.contains(localId)
+                let consent: Bool? = request.optedOutAvatarLocalIds.contains(localId) ? false : nil
+                let decision = SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                    recordingConsent: consent,
+                    isSelf: isSelf,
+                    isMuted: isMuted
+                )
+                if decision == .hidden {
+                    for sub in record.submeshes {
+                        bridge.remove(sub.entity, from: scene)
+                        temporarilyHiddenEntities.append(sub.entity)
+                    }
+                }
+            }
+
+            defer {
+                for entity in temporarilyHiddenEntities {
+                    bridge.add(entity, to: scene)
+                }
+                bridge.setProjectionFovDegrees(
+                    Double(pose.fovDegrees),
+                    aspect: previousAspect,
+                    near: Double(WorldCameraMath.nearPlaneMeters),
+                    far: Double(WorldCameraMath.farPlaneMeters),
+                    on: camera
+                )
+                bridge.setRenderTarget(nil, on: offscreenView)
+                bridge.destroy(offscreenView)
+                bridge.destroy(offscreenTarget)
+            }
+
+            bridge.setScene(scene, on: offscreenView)
+            bridge.setCamera(camera, on: offscreenView)
+            bridge.setRenderTarget(offscreenTarget, on: offscreenView)
+            bridge.setViewportX(0, y: 0, width: targetWidth, height: targetHeight, on: offscreenView)
+            bridge.setPostProcessingEnabled(true, on: offscreenView)
+            let effectiveShadowDetail = GltfPbrShadowPolicy.effectiveSelectedDetail(appliedGraphicsSettings.shadowDetail)
+            bridge.setShadowingEnabled(effectiveShadowDetail > 0 && !currentLowPowerMode(), on: offscreenView)
+
+            bridge.setProjectionFovDegrees(
+                Double(pose.fovDegrees),
+                aspect: offscreenAspect,
+                near: Double(WorldCameraMath.nearPlaneMeters),
+                far: Double(WorldCameraMath.farPlaneMeters),
+                on: camera
+            )
+            bridge.look(
+                atEye: simd_double3(Double(pose.eye.x), Double(pose.eye.y), Double(pose.eye.z)),
+                center: simd_double3(Double(pose.center.x), Double(pose.center.y), Double(pose.center.z)),
+                up: simd_double3(Double(pose.up.x), Double(pose.up.y), Double(pose.up.z)),
+                on: camera
+            )
+
+            bridge.renderStandaloneView(offscreenView)
+
+            if request.includeHuds && hudLayout.hasVisibleHuds && !hudEntities.isEmpty,
+               let offscreenHudView = bridge.createView() {
+                defer {
+                    bridge.setRenderTarget(nil, on: offscreenHudView)
+                    bridge.destroy(offscreenHudView)
+                }
+                let frustum = WorldHudMath.orthoFrustum(aspect: Float(offscreenAspect), layout: hudLayout)
+                bridge.setOrthographicProjectionLeft(
+                    Double(frustum.left),
+                    right: Double(frustum.right),
+                    bottom: Double(frustum.bottom),
+                    top: Double(frustum.top),
+                    near: Double(frustum.near),
+                    far: Double(frustum.far),
+                    on: hudCamera
+                )
+                bridge.setScene(hudScene, on: offscreenHudView)
+                bridge.setCamera(hudCamera, on: offscreenHudView)
+                bridge.setBlendMode(.translucent, on: offscreenHudView)
+                bridge.setPostProcessingEnabled(false, on: offscreenHudView)
+                bridge.setRenderTarget(offscreenTarget, on: offscreenHudView)
+                bridge.setViewportX(0, y: 0, width: targetWidth, height: targetHeight, on: offscreenHudView)
+                bridge.renderStandaloneView(offscreenHudView)
+            }
+
+            let rgbaData: Data? = await withCheckedContinuation { continuation in
+                let started = bridge.readPixels(
+                    from: offscreenTarget,
+                    width: targetWidth,
+                    height: targetHeight
+                ) { data in
+                    continuation.resume(returning: data)
+                }
+                if !started {
+                    // Completion was already dispatched with nil by the bridge on failure.
+                }
+            }
+            guard let rgbaData else { return nil }
+            let frame = SnapshotOffscreenFrame(
+                rgbaPixels: rgbaData,
+                width: clamped.width,
+                height: clamped.height
+            )
+            return frame.isValid ? frame : nil
+        }
+
         override func setHudSuppressedByRlva(_ suppressed: Bool) {
             guard hudLayout.suppressedByRlva != suppressed else { return }
             super.setHudSuppressedByRlva(suppressed)
