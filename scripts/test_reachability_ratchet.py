@@ -197,6 +197,38 @@ class ReachabilityRatchetTests(unittest.TestCase):
             self.assertEqual(len(errs_bad), 1)
             self.assertIn("NewPolicy.swift", errs_bad[0])
 
+    def test_required_policy_symbols_catches_disconnected_helpers(self) -> None:
+        stripped = {
+            "Linkpoint/RlvaSharedFolderPolicy.swift": (
+                "enum RlvaCameraClampPolicy {}\n"
+                "func visionSphereState() {}\n"
+            ),
+            "Linkpoint/WorldPickActionPolicy.swift": "let _ = visionSphereState()\n",
+            "Linkpoint/CameraRigCouplingPolicy.swift": "let _ = RlvaCameraClampPolicy.self\n",
+        }
+        required = {
+            "Linkpoint/RlvaSharedFolderPolicy.swift": [
+                {
+                    "symbol": "RlvaCameraClampPolicy",
+                    "reason": "must be called by camera rig",
+                },
+                {
+                    "symbol": "visionSphereState",
+                    "exclude_callers": ["Linkpoint/WorldPickActionPolicy.swift"],
+                    "reason": "must be called outside audit badge",
+                },
+            ]
+        }
+        checked, errs = check_policy.check_required_policy_symbols(required, stripped)
+        self.assertEqual(checked, 2)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("visionSphereState", errs[0])
+
+        stripped["Linkpoint/WorldViewportHostView.swift"] = "let _ = visionSphereState()\n"
+        checked_ok, errs_ok = check_policy.check_required_policy_symbols(required, stripped)
+        self.assertEqual(checked_ok, 2)
+        self.assertEqual(errs_ok, [])
+
     def test_extract_policy_member_symbols_filters_private_and_protocol_helpers(self) -> None:
         source = """
         protocol SomeProtocol {

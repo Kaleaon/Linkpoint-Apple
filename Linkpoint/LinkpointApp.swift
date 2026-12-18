@@ -3054,28 +3054,28 @@ struct UnifiedSettingsHubView: View {
                 panelKey: nil,
                 rows: [
                     SettingsRowDescriptor(
-                        title: "Appearance",
+                        title: L10n.Shell.AppShell.appearance.localized(in: locale),
                         subtitle: "Themes, palettes & layout packs",
                         systemImage: "paintpalette.fill",
                         role: .appearance,
                         destination: .appearance
                     ),
                     SettingsRowDescriptor(
-                        title: "Docked layout",
+                        title: L10n.Shell.AppShell.dockedLayout.localized(in: locale),
                         subtitle: "Opt-in multi-panel workspace on next login",
                         systemImage: "rectangle.split.3x1",
                         role: .appearance,
                         destination: .dockedLayout
                     ),
                     SettingsRowDescriptor(
-                        title: "Language",
+                        title: L10n.Shell.AppShell.language.localized(in: locale),
                         subtitle: "App language & script sharing",
                         systemImage: "globe",
                         role: .appearance,
                         destination: .language
                     ),
                     SettingsRowDescriptor(
-                        title: "Accessibility",
+                        title: L10n.Shell.AppShell.accessibility.localized(in: locale),
                         subtitle: "Text scale, reduce motion & remaps",
                         systemImage: "accessibility",
                         role: .appearance,
@@ -3089,7 +3089,7 @@ struct UnifiedSettingsHubView: View {
                 panelKey: .notifications,
                 rows: [
                     SettingsRowDescriptor(
-                        title: "Notifications",
+                        title: L10n.Shell.AppShell.notificationsTitle.localized(in: locale),
                         subtitle: notificationsPanelSubtitle,
                         systemImage: "bell.badge.fill",
                         role: .notifications,
@@ -3103,7 +3103,7 @@ struct UnifiedSettingsHubView: View {
                 panelKey: .connection,
                 rows: [
                     SettingsRowDescriptor(
-                        title: "Connection & Background",
+                        title: L10n.Shell.AppShell.sectionConnectionBackground.localized(in: locale),
                         subtitle: connectionPanelSubtitle,
                         systemImage: "wifi",
                         role: .connectivity,
@@ -3118,14 +3118,14 @@ struct UnifiedSettingsHubView: View {
                 panelKey: .graphics,
                 rows: [
                     SettingsRowDescriptor(
-                        title: "Graphics",
+                        title: L10n.Shell.AppShell.graphics.localized(in: locale),
                         subtitle: "Render backend, LOD, shadows, glow & motion",
                         systemImage: "sparkles",
                         role: .graphics,
                         destination: .graphics
                     ),
                     SettingsRowDescriptor(
-                        title: "Quick-Prefs",
+                        title: L10n.Shell.AppShell.quickPrefs.localized(in: locale),
                         subtitle: "Fast render & complexity adjustments",
                         systemImage: "slider.horizontal.3",
                         role: .graphics,
@@ -3133,7 +3133,7 @@ struct UnifiedSettingsHubView: View {
                         accessibilityId: "world_quick_prefs_chip"
                     ),
                     SettingsRowDescriptor(
-                        title: "Asset streaming",
+                        title: L10n.Shell.AppShell.assetStreaming.localized(in: locale),
                         subtitle: "Priority streaming & diagnostics",
                         systemImage: "arrow.down.circle",
                         role: .graphics,
@@ -3147,42 +3147,42 @@ struct UnifiedSettingsHubView: View {
                 panelKey: nil,
                 rows: [
                     SettingsRowDescriptor(
-                        title: "Controls",
+                        title: L10n.Shell.AppShell.controls.localized(in: locale),
                         subtitle: "Movement pad, joystick & input settings",
                         systemImage: "gamecontroller.fill",
                         role: .controls,
                         destination: .controls
                     ),
                     SettingsRowDescriptor(
-                        title: "Sound, voice & media",
+                        title: L10n.Shell.AppShell.soundVoiceMedia.localized(in: locale),
                         subtitle: "Master volume, spatial audio & voice processing",
                         systemImage: "speaker.wave.3.fill",
                         role: .controls,
                         destination: .sound
                     ),
                     SettingsRowDescriptor(
-                        title: "Voice moderation",
+                        title: L10n.Shell.AppShell.voiceModeration.localized(in: locale),
                         subtitle: "Parcel voice moderation & audio processing",
                         systemImage: "speaker.wave.2.fill",
                         role: .controls,
                         destination: .voiceModeration
                     ),
                     SettingsRowDescriptor(
-                        title: "Privacy",
+                        title: L10n.Shell.AppShell.privacy.localized(in: locale),
                         subtitle: "Nearby recording consent settings",
                         systemImage: "hand.raised.fill",
                         role: .controls,
                         destination: .privacy
                     ),
                     SettingsRowDescriptor(
-                        title: "Payment security",
+                        title: L10n.Shell.AppShell.paymentSecurity.localized(in: locale),
                         subtitle: "Biometric confirmation for L$ payments",
                         systemImage: "faceid",
                         role: .controls,
                         destination: .paymentSecurity
                     ),
                     SettingsRowDescriptor(
-                        title: "Spend guardrails",
+                        title: L10n.Shell.AppShell.spendGuardrails.localized(in: locale),
                         subtitle: "Daily L$ cap, single-payment limit & alerts",
                         systemImage: "shield.lefthalf.filled",
                         role: .controls,
@@ -3190,7 +3190,7 @@ struct UnifiedSettingsHubView: View {
                         accessibilityId: "settings_destination_spendGuardrails"
                     ),
                     SettingsRowDescriptor(
-                        title: "Message rules",
+                        title: L10n.Shell.AppShell.messageRules.localized(in: locale),
                         subtitle: "Omnifilter chat & alert rules",
                         systemImage: "line.3.horizontal.decrease.circle",
                         role: .controls,
@@ -3212,28 +3212,28 @@ struct UnifiedSettingsHubView: View {
                 panelKey: nil,
                 rows: [
                     SettingsRowDescriptor(
-                        title: "Saved accounts",
+                        title: L10n.Shell.AppShell.savedAccounts.localized(in: locale),
                         subtitle: "Switch or remove saved logins",
                         systemImage: "person.2.fill",
                         role: .overview,
                         destination: .savedAccounts
                     ),
                     SettingsRowDescriptor(
-                        title: "Presence & auto-reply",
+                        title: L10n.Shell.AppShell.presenceAutoReply.localized(in: locale),
                         subtitle: "Online, Away & Busy messages",
                         systemImage: "person.crop.circle.badge.checkmark",
                         role: .overview,
                         destination: .presence
                     ),
                     SettingsRowDescriptor(
-                        title: "Cache",
+                        title: L10n.Shell.AppShell.cache.localized(in: locale),
                         subtitle: "Storage usage & cache clearing",
                         systemImage: "internaldrive",
                         role: .advanced,
                         destination: .cache
                     ),
                     SettingsRowDescriptor(
-                        title: "Diagnostics",
+                        title: L10n.Shell.AppShell.diagnostics.localized(in: locale),
                         subtitle: "Live session metrics & health",
                         systemImage: "waveform.path.ecg",
                         role: .advanced,
@@ -3241,14 +3241,14 @@ struct UnifiedSettingsHubView: View {
                         accessibilityId: "session_diagnostics_button"
                     ),
                     SettingsRowDescriptor(
-                        title: "Bug reports",
+                        title: L10n.Shell.AppShell.bugReports.localized(in: locale),
                         subtitle: "Crash logs & issue submission",
                         systemImage: "ladybug.fill",
                         role: .advanced,
                         destination: .bugReports
                     ),
                     SettingsRowDescriptor(
-                        title: "Help & About",
+                        title: L10n.Shell.AppShell.helpAndAbout.localized(in: locale),
                         subtitle: "Version, renderer info & support links",
                         systemImage: "questionmark.circle",
                         role: .advanced,
@@ -3256,14 +3256,14 @@ struct UnifiedSettingsHubView: View {
                         accessibilityId: "session_help_about_button"
                     ),
                     SettingsRowDescriptor(
-                        title: "Updates",
+                        title: L10n.Shell.AppShell.updates.localized(in: locale),
                         subtitle: "App version & update checks",
                         systemImage: "arrow.triangle.2.circlepath",
                         role: .advanced,
                         destination: .updates
                     ),
                     SettingsRowDescriptor(
-                        title: "Developer settings",
+                        title: L10n.Shell.AppShell.developerSettings.localized(in: locale),
                         subtitle: "Performance monitor HUD & render stats",
                         systemImage: "wrench.and.screwdriver",
                         role: .advanced,
@@ -3275,7 +3275,7 @@ struct UnifiedSettingsHubView: View {
     }
 
     private var filteredSections: [SettingsSectionDescriptor] {
-        guard !MoreHubSearch.normalizedTokens(from: searchQuery).isEmpty else {
+        guard !MoreHubSearch.normalizedTokens(from: searchQuery, locale: locale).isEmpty else {
             return allSections
         }
         return allSections.compactMap { section in
@@ -3286,7 +3286,8 @@ struct UnifiedSettingsHubView: View {
                     title: row.title,
                     subtitle: row.subtitle,
                     sectionTitle: sectionTitle,
-                    query: searchQuery
+                    query: searchQuery,
+                    locale: locale
                 )
             }
             guard !matchedRows.isEmpty else { return nil }

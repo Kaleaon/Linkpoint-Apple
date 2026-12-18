@@ -258,6 +258,9 @@ final class SessionBridge {
     private let sitPauseHandoverExecutor = SitLatchPauseHandoverExecutor(
         clock: MachContinuousMillisecondClock()
     )
+    /// Centralized RLVa runtime enforcement coordinator (run/sit locks, camera clamp,
+    /// vision sphere, and foreground deferral for SetAlwaysRun / AgentUpdate).
+    private let rlvaRuntimeCoordinator = RlvaRuntimeEnforcementCoordinator()
     private var pauseDebounceTask: Task<Void, Never>?
     private var rebindProbeTask: Task<Void, Never>?
     private var previousSitPauseConnectionState: SitLatchPauseHandoverPolicy.ConnectionState = .disconnected
@@ -2987,6 +2990,72 @@ final class SessionBridge {
             guard let session = self?.session, localId > 0 else { return false }
             return session.setObjectClickAction(localId: localId, clickAction: Int32(clickAction))
         }
+        commerceInventoryStore.onRlvaRestrictionsChanged = { [weak self] store in
+            self?.rlvaRuntimeCoordinator.handleRestrictionsChanged(store)
+        }
+        commerceInventoryStore.onIsAvatarSeated = { [weak self] in
+            guard let locomotion = self?.renderingSettingsStore.movementLocomotion else { return false }
+            return locomotion.isSeated || locomotion.isGroundSitting
+        }
+        commerceInventoryStore.onAvatarDistanceToObject = { [weak self] objectId, localId in
+            guard let self, let session = self.session,
+                  let regionPos = self.latestCoreRegionInfo?.position, regionPos.size >= 3 else {
+                return nil
+            }
+            let targetObj: linkpoint_base.SceneObject? = {
+                if localId > 0, let obj = session.scene.get(localId: localId) {
+                    return obj
+                }
+                if let objectId {
+                    return session.scene.snapshot().first {
+                        $0.fullId?.description.caseInsensitiveCompare(objectId.uuidString) == .orderedSame
+                    }
+                }
+                return nil
+            }()
+            guard let targetObj else { return nil }
+            let targetPos: (x: Double, y: Double, z: Double) = {
+                if let wt = session.scene.worldTransform(o: targetObj), let pos = wt.first {
+                    return (Double(pos.x), Double(pos.y), Double(pos.z))
+                }
+                return (Double(targetObj.position.x), Double(targetObj.position.y), Double(targetObj.position.z))
+            }()
+            let dx = targetPos.x - Double(regionPos.get(index: 0))
+            let dy = targetPos.y - Double(regionPos.get(index: 1))
+            let dz = targetPos.z - Double(regionPos.get(index: 2))
+            let distance = (dx * dx + dy * dy + dz * dz).squareRoot()
+            return distance.isFinite ? distance : nil
+        }
+        rlvaRuntimeCoordinator.onApplyRunSitRestrictions = { [weak self] restrictions, connected, sceneActive in
+            guard let self else {
+                return RlvaRunSitLockPolicy.RestrictionTransition(
+                    state: RlvaRunSitLockPolicy.RunState(),
+                    setAlwaysRunToSync: nil,
+                    sendAgentUpdate: false,
+                    deferredUntilSceneActive: false
+                )
+            }
+            return self.renderingSettingsStore.applyRlvaRunSitRestrictions(
+                restrictions,
+                connected: connected,
+                sceneActive: sceneActive
+            )
+        }
+        rlvaRuntimeCoordinator.onSyncAlwaysRun = { [weak self] enabled in
+            self?.session?.setAlwaysRun(enabled: enabled)
+        }
+        rlvaRuntimeCoordinator.onSendAgentUpdate = { [weak self] in
+            self?.session?.sendImmediateAgentUpdate()
+        }
+        rlvaRuntimeCoordinator.onCameraLimitsChanged = { [weak self] limits in
+            self?.renderingSettingsStore.updateRlvaCameraDistanceLimits(
+                minMeters: limits.minDistanceMeters,
+                maxMeters: limits.maxDistanceMeters
+            )
+        }
+        rlvaRuntimeCoordinator.onVisionSphereChanged = { [weak self] sphere in
+            self?.renderingSettingsStore.updateRlvaVisionSphereState(sphere)
+        }
         commerceInventoryStore.onSitOnGround = { [weak self] in
             guard let self, let session = self.session,
                   self.currentSitPauseConnectionState() == .connected else { return }
@@ -3711,8 +3780,26 @@ final class SessionBridge {
             case .empty:
                 completion(.empty)
             case .macro:
+                let trimmedMacro = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                let gateDecision = RlvaMacroGatePolicy.evaluateCommand(
+                    trimmedMacro,
+                    store: self.commerceInventoryStore.rlvaRestrictions,
+                    commandPrefix: self.socialChatStore.macroPreferences.commandPrefix
+                )
+                if case .blocked(_, _, let notice) = gateDecision {
+                    self.socialChatStore.recordAutomationScriptResult(
+                        MacroRunSummary(
+                            outcomeText: "blocked_rlva",
+                            stepsUsed: 0,
+                            logLines: [notice],
+                            errorText: notice
+                        )
+                    )
+                    completion(.macro)
+                    return
+                }
                 session.runMacroCommand(
-                    line: line.trimmingCharacters(in: .whitespacesAndNewlines),
+                    line: trimmedMacro,
                     source: .chatLine
                 ) { _, _ in
                     Task { @MainActor in
@@ -3748,8 +3835,16 @@ final class SessionBridge {
             self?.session?.updateTextModeSettings(settings: prefs.toBase())
         }
         socialChatStore.onRunAutomationScriptText = { [weak self] text, completion in
-            guard let session = self?.session else {
+            guard let self, let session = self.session else {
                 completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: "Not connected"))
+                return
+            }
+            let gateDecision = RlvaMacroGatePolicy.evaluateScript(
+                text,
+                store: self.commerceInventoryStore.rlvaRestrictions
+            )
+            if case .blocked(_, _, let notice) = gateDecision {
+                completion(MacroRunSummary(outcomeText: "blocked_rlva", stepsUsed: 0, logLines: [notice], errorText: notice))
                 return
             }
             session.runMacro(text: text, source: .localFile) { result, error in
@@ -3765,8 +3860,17 @@ final class SessionBridge {
             }
         }
         socialChatStore.onRunConsoleCommand = { [weak self] line, completion in
-            guard let session = self?.session else {
+            guard let self, let session = self.session else {
                 completion(MacroRunSummary(outcomeText: "failed", stepsUsed: 0, logLines: [], errorText: "Not connected"))
+                return
+            }
+            let gateDecision = RlvaMacroGatePolicy.evaluateCommand(
+                line,
+                store: self.commerceInventoryStore.rlvaRestrictions,
+                commandPrefix: self.socialChatStore.macroPreferences.commandPrefix
+            )
+            if case .blocked(_, _, let notice) = gateDecision {
+                completion(MacroRunSummary(outcomeText: "blocked_rlva", stepsUsed: 0, logLines: [notice], errorText: notice))
                 return
             }
             session.runMacroCommand(line: line, source: .console) { result, error in
@@ -3891,13 +3995,18 @@ final class SessionBridge {
                   self.currentSitPauseConnectionState() == .connected else {
                 return false
             }
+            let effectiveFast = RlvaRunSitLockPolicy.effectiveRun(
+                alwaysRunPreference: self.renderingSettingsStore.quickPrefsAlwaysRun,
+                transientFast: state.fast,
+                restrictions: self.renderingSettingsStore.rlvaRunSitRestrictions
+            )
             session.setMovement(
                 forward: Int32(state.forward),
                 strafe: Int32(state.strafe),
                 up: Int32(state.up),
                 yaw: state.yaw,
                 fly: state.fly,
-                fast: state.fast || self.renderingSettingsStore.quickPrefsAlwaysRun,
+                fast: effectiveFast,
                 turn: Int32(state.turn),
                 mouselook: state.mouselook,
                 fromAutoPilot: state.fromAutoPilot
@@ -4873,6 +4982,8 @@ final class SessionBridge {
                         buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key),
                         marketplaceUrl: Self.marketplaceUrl(forGridKey: grid.key)
                     )
+                    self.rlvaRuntimeCoordinator.handleConnectionChanged(true)
+                    self.rlvaRuntimeCoordinator.handleSceneActiveChanged(self.isAppActive)
                     self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()
 
@@ -5038,6 +5149,7 @@ final class SessionBridge {
     }
 
     private func resetAllStoresForLogout() {
+        rlvaRuntimeCoordinator.resetForDisconnectOrLogout()
         teleportStore.resetForLogout()
         voiceStore.resetForLogout()
         socialChatStore.resetForLogout()
@@ -6353,6 +6465,7 @@ final class SessionBridge {
             foregroundWatchdogTask?.cancel()
             foregroundWatchdogTask = nil
             lifecycleCoordinator.handleScenePhase(.background)
+            rlvaRuntimeCoordinator.handleSceneActiveChanged(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .background,
                 connectionState: currentSitPauseConnectionState()
@@ -6399,6 +6512,7 @@ final class SessionBridge {
             }
             backgroundController.handleSceneActivityChanged(.active)
             lifecycleCoordinator.handleScenePhase(.active)
+            rlvaRuntimeCoordinator.handleSceneActiveChanged(true)
             if session != nil, let rejoinTarget = voiceCoordinator.consumeForegroundRejoinTarget() {
                 switch rejoinTarget {
                 case .spatial(let parcelLocalId):
@@ -6421,6 +6535,7 @@ final class SessionBridge {
             stopVoiceSpatialTick()
             backgroundController.handleSceneActivityChanged(.inactive)
             lifecycleCoordinator.handleScenePhase(.inactive)
+            rlvaRuntimeCoordinator.handleSceneActiveChanged(false)
             sitPauseHandoverExecutor.handleScenePhase(
                 .inactive,
                 connectionState: currentSitPauseConnectionState()

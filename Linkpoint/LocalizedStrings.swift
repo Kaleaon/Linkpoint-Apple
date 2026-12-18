@@ -827,6 +827,13 @@ extension LocalizedStrings.Shell {
         public static let teleportHome = L10nKey(rawValue: "shell.app_shell.teleport_home")
         public static let teleportToSlurlTitle = L10nKey(rawValue: "shell.app_shell.teleport_to_slurl_title")
         public static let updates = L10nKey(rawValue: "shell.app_shell.updates")
+        public static let soundVoiceMedia = L10nKey(rawValue: "shell.app_shell.sound_voice_media")
+        public static let voiceModeration = L10nKey(rawValue: "shell.app_shell.voice_moderation")
+        public static let paymentSecurity = L10nKey(rawValue: "shell.app_shell.payment_security")
+        public static let spendGuardrails = L10nKey(rawValue: "shell.app_shell.spend_guardrails")
+        public static let presenceAutoReply = L10nKey(rawValue: "shell.app_shell.presence_auto_reply")
+        public static let helpAndAbout = L10nKey(rawValue: "shell.app_shell.help_and_about")
+        public static let developerSettings = L10nKey(rawValue: "shell.app_shell.developer_settings")
         public static let chooseObject = L10nKey(rawValue: "shell.app_shell.choose_object")
         public static let desktopWindowSignInPrompt = L10nKey(rawValue: "shell.app_shell.desktop_window_sign_in_prompt")
         public static let eepPresetLabel = L10nKey(rawValue: "shell.app_shell.eep_preset_label")
@@ -843,7 +850,7 @@ extension LocalizedStrings.Shell {
         public static let menuTakeSnapshot = L10nKey(rawValue: "shell.app_shell.menu_take_snapshot")
         public static let menuThemeAndLayout = L10nKey(rawValue: "shell.app_shell.menu_theme_and_layout")
         public static let quickTouchOnPinch = L10nKey(rawValue: "shell.app_shell.quick_touch_on_pinch")
-        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch]
+        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch, soundVoiceMedia, voiceModeration, paymentSecurity, spendGuardrails, presenceAutoReply, helpAndAbout, developerSettings]
     }
 
     public enum Appearance {
@@ -2380,7 +2387,8 @@ extension LocalizedStrings.Shell {
         public static let commandPlaceholder = L10nKey(rawValue: "shell.macro.command_placeholder")
         public static let commandPrefix = L10nKey(rawValue: "shell.macro.command_prefix")
         public static let consoleTitle = L10nKey(rawValue: "shell.macro.console_title")
-        public static let enforcementNoRlvaGateExists = L10nKey(rawValue: "shell.macro.enforcement_no_rlva_gate_exists")
+        public static let enforcementRlvaActive = L10nKey(rawValue: "shell.macro.enforcement_rlva_active")
+        public static let enforcementRlvaDisabled = L10nKey(rawValue: "shell.macro.enforcement_rlva_disabled")
         public static let errorFormat = L10nKey(rawValue: "shell.macro.error_format")
         public static let lslCommandPrefixA11y = L10nKey(rawValue: "shell.macro.lsl_command_prefix_a11y")
         public static let lslPrefix = L10nKey(rawValue: "shell.macro.lsl_prefix")
@@ -2417,7 +2425,7 @@ extension LocalizedStrings.Shell {
         public static let singleMacroCommandA11y = L10nKey(rawValue: "shell.macro.single_macro_command_a11y")
         public static let summaryBanner = L10nKey(rawValue: "shell.macro.summary_banner")
         public static let summaryStatus = L10nKey(rawValue: "shell.macro.summary_status")
-        public static let allKeys: [L10nKey] = [allowLslCommandsOnSummary, allowLslCommandsTitle, automationScript, automationScriptEditorA11y, automationScriptHeader, callbackRuleLine, callbacks, callbacksHeader, clearOutput, commandPlaceholder, commandPrefix, consoleTitle, enforcementNoRlvaGateExists, errorFormat, lslCommandPrefixA11y, lslPrefix, maxStepsPerRun, noOnChatOnIm, noSavedScriptNote, nothingRunYetPrintLines, offIsTheSafeDefault, oneCommand, oneCommandDescription, oneCommandHeader, output, outputHeader, ranAtLoginBanner, refreshCallbacksA11y, refreshCallbacksHint, registeredBy, run, runScript, runSingleCommandA11y, runSingleCommandHint, runningEllipsis, runningScriptBanner, runningScriptEllipsis, runsOnceAsTheAutomation, saveFailedNote, saveScript, saveSettings, savedNote, scriptFileName, scriptFileNameA11y, settingsFileCoreFormat, settingsHeader, singleMacroCommandA11y, summaryBanner, summaryStatus]
+        public static let allKeys: [L10nKey] = [allowLslCommandsOnSummary, allowLslCommandsTitle, automationScript, automationScriptEditorA11y, automationScriptHeader, callbackRuleLine, callbacks, callbacksHeader, clearOutput, commandPlaceholder, commandPrefix, consoleTitle, enforcementRlvaActive, enforcementRlvaDisabled, errorFormat, lslCommandPrefixA11y, lslPrefix, maxStepsPerRun, noOnChatOnIm, noSavedScriptNote, nothingRunYetPrintLines, offIsTheSafeDefault, oneCommand, oneCommandDescription, oneCommandHeader, output, outputHeader, ranAtLoginBanner, refreshCallbacksA11y, refreshCallbacksHint, registeredBy, run, runScript, runSingleCommandA11y, runSingleCommandHint, runningEllipsis, runningScriptBanner, runningScriptEllipsis, runsOnceAsTheAutomation, saveFailedNote, saveScript, saveSettings, savedNote, scriptFileName, scriptFileNameA11y, settingsFileCoreFormat, settingsHeader, singleMacroCommandA11y, summaryBanner, summaryStatus]
     }
 
     public enum Logo {
