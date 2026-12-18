@@ -317,6 +317,12 @@ final class SessionBridge {
     /// already received, and one that lifts later never
     /// resurrects IMs blocked while it stood.
     private var suppressedRecvimChatEntryIds: Set<Int64> = []
+    /// Pending-offer ids already surfaced this session
+    /// (session 1503): a newly surfaced offer plays the
+    /// offerReceived cue once; the first offers emission
+    /// seeds this silently so a login backlog stays quiet.
+    private var seenOfferCueIds: Set<String> = []
+    private var hasSeededOfferCueIds = false
 
     // MARK: - Static Grid & Preference Helpers (preserved for LoginView & baseline tests)
 
@@ -4392,6 +4398,8 @@ final class SessionBridge {
         processedRlvaChatEntryIds.removeAll()
         suppressedRlvaChatEntryIds.removeAll()
         suppressedRecvimChatEntryIds.removeAll()
+        seenOfferCueIds.removeAll()
+        hasSeededOfferCueIds = false
     }
 
     // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
@@ -7457,18 +7465,46 @@ final class SessionBridge {
                             self.suppressedRecvimChatEntryIds.insert(entry.id)
                         }
                     }
-                    guard !entry.outgoing, !entry.history,
-                          entry.kind == linkpoint_base.ChatKind.local
-                          || entry.kind == linkpoint_base.ChatKind.objectIm,
-                          let rawFromId = entry.fromId,
-                          let objectId = UUID(uuidString: "\(rawFromId)") else {
-                        continue
-                    }
-                    if self.commerceInventoryStore.handleIncomingRlvaOwnerSay(
-                        objectId: objectId,
-                        text: entry.text
-                    ) {
+                    if !entry.outgoing, !entry.history,
+                       entry.kind == linkpoint_base.ChatKind.local
+                       || entry.kind == linkpoint_base.ChatKind.objectIm,
+                       let rawFromId = entry.fromId,
+                       let objectId = UUID(uuidString: "\(rawFromId)"),
+                       self.commerceInventoryStore.handleIncomingRlvaOwnerSay(
+                           objectId: objectId,
+                           text: entry.text
+                       ) {
                         self.suppressedRlvaChatEntryIds.insert(entry.id)
+                    }
+                    // Event cue (session 1503): first sight
+                    // only (this loop), after both RLVa
+                    // suppressions are decided, so a blocked
+                    // sender or owner-say command never
+                    // sounds. Gate/cooldown live in the
+                    // player; a burst collapses there.
+                    let cueEvent: UiSoundChatEvent
+                    if entry.kind == linkpoint_base.ChatKind.local {
+                        cueEvent = .local
+                    } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                        cueEvent = .objectIm
+                    } else if entry.kind == linkpoint_base.ChatKind.im {
+                        cueEvent = .im
+                    } else {
+                        cueEvent = .system
+                    }
+                    if let effect = UiSoundEventCuePolicy.effect(
+                        forChat: cueEvent,
+                        outgoing: entry.outgoing,
+                        history: entry.history,
+                        suppressed: self.suppressedRlvaChatEntryIds
+                            .contains(entry.id)
+                            || self.suppressedRecvimChatEntryIds
+                            .contains(entry.id)
+                    ) {
+                        UiInteractionCuePlayer.shared.playEffect(
+                            effect,
+                            settings: self.voiceStore.soundAudioSettings
+                        )
                     }
                 }
             }
@@ -7685,6 +7721,28 @@ final class SessionBridge {
                     continue
                 }
                 allById[idString] = offer
+            }
+            // Event cue (session 1503): allById holds
+            // exactly the surfaced non-dialog offers
+            // (busy-auto-declined lures/requests and
+            // unknown kinds continued past it), so a new
+            // key is a newly surfaced offer. First
+            // emission seeds silently.
+            if let self {
+                let isFirstEmission = !self.hasSeededOfferCueIds
+                for offerId in allById.keys
+                where UiSoundEventCuePolicy.effectForNewOffer(
+                    isFirstEmission: isFirstEmission,
+                    alreadySeen: self.seenOfferCueIds.contains(offerId)
+                ) != nil {
+                    UiInteractionCuePlayer.shared.playEffect(
+                        .offerReceived,
+                        settings: self.voiceStore.soundAudioSettings
+                    )
+                    break
+                }
+                self.seenOfferCueIds.formUnion(allById.keys)
+                self.hasSeededOfferCueIds = true
             }
             self?.latestCoreOffersById = allById
             self?.latestCoreScriptDialogsById = dialogById

@@ -547,6 +547,61 @@ enum UiSoundEffect: CaseIterable, Equatable {
     }
 }
 
+/// Chat kinds the event-cue host distinguishes
+/// (session 1503). Group IMs arrive as IM-kind entries
+/// whose session is a group, so they share `.im`.
+enum UiSoundChatEvent: Equatable {
+    case local
+    case objectIm
+    case im
+    case system
+}
+
+/// Which event cue a first-seen chat entry or a newly
+/// surfaced pending offer plays (session 1503). Pure
+/// decision only; `UiInteractionCuePlayer.playEffect`
+/// owns the settings gate, cooldown and playback.
+/// Outgoing, history-replay and RLVa-suppressed entries
+/// are silent: the cue means "something new arrived
+/// for you", so your own words, a login backlog and a
+/// blocked sender must never sound it. System lines
+/// stay silent too -- they have no Android cue.
+enum UiSoundEventCuePolicy {
+    static func effect(
+        forChat event: UiSoundChatEvent,
+        outgoing: Bool,
+        history: Bool,
+        suppressed: Bool
+    ) -> UiSoundEffect? {
+        guard !outgoing, !history, !suppressed else {
+            return nil
+        }
+        switch event {
+        case .local, .objectIm:
+            return .chatMessage
+        case .im:
+            return .imReceived
+        case .system:
+            return nil
+        }
+    }
+
+    /// A pending offer that newly surfaces to the user.
+    /// Script dialogs and busy-auto-declined lures never
+    /// reach the surfaced set, so they never cue here;
+    /// the first offers emission of a session seeds the
+    /// seen set silently (login backlog is not news).
+    static func effectForNewOffer(
+        isFirstEmission: Bool,
+        alreadySeen: Bool
+    ) -> UiSoundEffect? {
+        guard !isFirstEmission, !alreadySeen else {
+            return nil
+        }
+        return .offerReceived
+    }
+}
+
 /// Pure procedural synthesiser for the event effects:
 /// Android `LocalUiSounds.synthesize` at unit base gain,
 /// primitive for primitive (single tone / two-tone chime /

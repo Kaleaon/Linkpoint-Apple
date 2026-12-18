@@ -433,4 +433,52 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             player.stopAll()
         #endif
     }
+
+    // MARK: - Event cue call-site policy (session 1503)
+
+    func testEventCuePolicyChatAndOffer() {
+        // New incoming chat/IM cues; own words, history
+        // replay, RLVa suppression and system lines do not.
+        XCTAssertEqual(UiSoundEventCuePolicy.effect(
+            forChat: .local, outgoing: false,
+            history: false, suppressed: false
+        ), .chatMessage)
+        XCTAssertEqual(UiSoundEventCuePolicy.effect(
+            forChat: .objectIm, outgoing: false,
+            history: false, suppressed: false
+        ), .chatMessage)
+        XCTAssertEqual(UiSoundEventCuePolicy.effect(
+            forChat: .im, outgoing: false,
+            history: false, suppressed: false
+        ), .imReceived)
+        for event in [UiSoundChatEvent.local, .im] {
+            XCTAssertNil(UiSoundEventCuePolicy.effect(
+                forChat: event, outgoing: true,
+                history: false, suppressed: false
+            ))
+            XCTAssertNil(UiSoundEventCuePolicy.effect(
+                forChat: event, outgoing: false,
+                history: true, suppressed: false
+            ))
+            XCTAssertNil(UiSoundEventCuePolicy.effect(
+                forChat: event, outgoing: false,
+                history: false, suppressed: true
+            ))
+        }
+        XCTAssertNil(UiSoundEventCuePolicy.effect(
+            forChat: .system, outgoing: false,
+            history: false, suppressed: false
+        ))
+        // Offers: only a newly surfaced offer after the
+        // silent first-emission seed cues, and only once.
+        XCTAssertNil(UiSoundEventCuePolicy.effectForNewOffer(
+            isFirstEmission: true, alreadySeen: false
+        ))
+        XCTAssertNil(UiSoundEventCuePolicy.effectForNewOffer(
+            isFirstEmission: false, alreadySeen: true
+        ))
+        XCTAssertEqual(UiSoundEventCuePolicy.effectForNewOffer(
+            isFirstEmission: false, alreadySeen: false
+        ), .offerReceived)
+    }
 }
