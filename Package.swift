@@ -114,6 +114,7 @@ let package = Package(
                 "FilamentWorldRenderEngine.swift",
                 "FriendsScreenView.swift",
                 "GamepadMappingView.swift",
+                "GestureEditorSheetView.swift",
                 "GesturesSheet.swift",
                 "GlowSettingsView.swift",
                 "GraphicsSettingsView.swift",
