@@ -425,7 +425,10 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                     memberTitle: profile.memberTitle,
                     insigniaId: insigniaId,
                     founderId: founderId,
-                    founderName: founderName
+                    founderName: founderName,
+                    showInList: profile.showInList,
+                    allowPublish: profile.allowPublish,
+                    maturePublish: profile.maturePublish
                 )
                 completion(.live(group))
             } catch {
