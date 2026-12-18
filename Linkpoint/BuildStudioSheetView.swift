@@ -28,8 +28,12 @@ struct BuildStudioTarget: Identifiable, Equatable {
     let editLinked: Bool
     let permissions: BuildStudioPermissions
     let initialGeneral: BuildStudioGeneralDraft?
+    let coordinateSpace: BuildStudioCoordinateSpace
+    let attachmentPointName: String?
 
-    var id: String { "\(localId)-\(initialFaceIndex)-\(initialTab.rawValue)" }
+    var isAttachmentMode: Bool { coordinateSpace == .attachmentLocal }
+
+    var id: String { "\(localId)-\(initialFaceIndex)-\(initialTab.rawValue)-\(coordinateSpace.rawValue)" }
 
     init(
         localId: Int64,
@@ -46,8 +50,11 @@ struct BuildStudioTarget: Identifiable, Equatable {
         selectedLocalIds: [Int64] = [],
         editLinked: Bool = false,
         permissions: BuildStudioPermissions = BuildStudioPermissions(),
-        initialGeneral: BuildStudioGeneralDraft? = nil
+        initialGeneral: BuildStudioGeneralDraft? = nil,
+        coordinateSpace: BuildStudioCoordinateSpace? = nil,
+        attachmentPointName: String? = nil
     ) {
+        let resolvedSpace = coordinateSpace ?? initialTransform.coordinateSpace
         self.localId = localId
         self.objectId = objectId
         self.label = label
@@ -56,13 +63,20 @@ struct BuildStudioTarget: Identifiable, Equatable {
         self.initialTextureEntry = initialTextureEntry
         self.initialMaterialIds = initialMaterialIds
         self.initialTab = initialTab ?? (localId > 0 ? .texture : .create)
-        self.initialTransform = initialTransform
+        self.initialTransform = BuildStudioObjectTransform(
+            position: initialTransform.position,
+            rotationDegrees: initialTransform.rotationDegrees,
+            scale: initialTransform.scale,
+            coordinateSpace: resolvedSpace
+        )
         self.initialFlags = initialFlags
         self.initialShape = initialShape
         self.selectedLocalIds = selectedLocalIds.isEmpty && localId > 0 ? [localId] : selectedLocalIds
         self.editLinked = editLinked
         self.permissions = permissions
         self.initialGeneral = initialGeneral
+        self.coordinateSpace = resolvedSpace
+        self.attachmentPointName = attachmentPointName
     }
 
     static func == (lhs: BuildStudioTarget, rhs: BuildStudioTarget) -> Bool {
@@ -75,6 +89,8 @@ struct BuildStudioTarget: Identifiable, Equatable {
             && lhs.initialTab == rhs.initialTab
             && lhs.selectedLocalIds == rhs.selectedLocalIds
             && lhs.editLinked == rhs.editLinked
+            && lhs.coordinateSpace == rhs.coordinateSpace
+            && lhs.attachmentPointName == rhs.attachmentPointName
     }
 }
 
@@ -1615,8 +1631,20 @@ struct BuildStudioSheetView: View {
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
+                if target.isAttachmentMode {
+                    HStack(spacing: 8) {
+                        Image(systemName: "paperclip")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                        Text(target.attachmentPointName ?? L10n.Shell.Outfits.attachment.localized(in: locale))
+                            .linkpointFont(.footnote, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityIdentifier("build_obj_attachment_point_badge")
+                }
+
                 vectorTripleRow(
-                    title: "Position (m)",
+                    title: target.isAttachmentMode ? "Offset (m)" : "Position (m)",
                     xText: $posXText,
                     yText: $posYText,
                     zText: $posZText,
@@ -1714,67 +1742,69 @@ struct BuildStudioSheetView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("build_obj_apply_flags")
 
-                Divider()
+                if !target.isAttachmentMode {
+                    Divider()
 
-                Text(L10n.Shell.BuildStudio.objectVerbs.key)
-                    .linkpointFont(.headline)
-                    .linkpointHeading(.h2)
+                    Text(L10n.Shell.BuildStudio.objectVerbs.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
 
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
-                    spacing: 8
-                ) {
-                    Button {
-                        performDuplicate()
-                    } label: {
-                        Label(L10n.Shell.BuildStudio.duplicate.key, systemImage: "plus.square.on.square")
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
+                        spacing: 8
+                    ) {
+                        Button {
+                            performDuplicate()
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.duplicate.key, systemImage: "plus.square.on.square")
+                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("build_obj_duplicate")
+
+                        Button {
+                            performLink()
+                        } label: {
+                            Label(
+                                L10n.Shell.BuildStudio.linkCount.formatted(
+                                    in: locale,
+                                    values: ["count": "\(target.selectedLocalIds.count)"]
+                                ),
+                                systemImage: "link"
+                            )
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("build_obj_duplicate")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(target.selectedLocalIds.count < 2 || editLinked)
+                        .accessibilityIdentifier("build_obj_link")
 
-                    Button {
-                        performLink()
-                    } label: {
-                        Label(
-                            L10n.Shell.BuildStudio.linkCount.formatted(
-                                in: locale,
-                                values: ["count": "\(target.selectedLocalIds.count)"]
-                            ),
-                            systemImage: "link"
-                        )
-                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(target.selectedLocalIds.count < 2 || editLinked)
-                    .accessibilityIdentifier("build_obj_link")
+                        Button {
+                            performUnlink()
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
+                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("build_obj_unlink")
 
-                    Button {
-                        performUnlink()
-                    } label: {
-                        Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
-                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("build_obj_unlink")
+                        Button {
+                            performDeRez(.take)
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.take.key, systemImage: "tray.and.arrow.down")
+                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("build_obj_take")
 
-                    Button {
-                        performDeRez(.take)
-                    } label: {
-                        Label(L10n.Shell.BuildStudio.take.key, systemImage: "tray.and.arrow.down")
-                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        Button {
+                            performDeRez(.takeCopy)
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.takeCopy.key, systemImage: "doc.on.doc")
+                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("build_obj_take_copy")
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("build_obj_take")
-
-                    Button {
-                        performDeRez(.takeCopy)
-                    } label: {
-                        Label(L10n.Shell.BuildStudio.takeCopy.key, systemImage: "doc.on.doc")
-                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("build_obj_take_copy")
                 }
             }
         }
@@ -1802,23 +1832,42 @@ struct BuildStudioSheetView: View {
         }
     }
 
+    private func parseFiniteFloat(_ text: String, fallback: Float) -> Float? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return fallback.isFinite ? fallback : nil
+        }
+        guard let parsed = Float(trimmed), parsed.isFinite else { return nil }
+        return parsed
+    }
+
+    private func validatedDraftTransform() -> BuildStudioObjectTransform? {
+        guard let px = parseFiniteFloat(posXText, fallback: target.initialTransform.position.x),
+              let py = parseFiniteFloat(posYText, fallback: target.initialTransform.position.y),
+              let pz = parseFiniteFloat(posZText, fallback: target.initialTransform.position.z),
+              let rx = parseFiniteFloat(rotXText, fallback: target.initialTransform.rotationDegrees.x),
+              let ry = parseFiniteFloat(rotYText, fallback: target.initialTransform.rotationDegrees.y),
+              let rz = parseFiniteFloat(rotZText, fallback: target.initialTransform.rotationDegrees.z),
+              let sx = parseFiniteFloat(scaleXText, fallback: target.initialTransform.scale.x),
+              let sy = parseFiniteFloat(scaleYText, fallback: target.initialTransform.scale.y),
+              let sz = parseFiniteFloat(scaleZText, fallback: target.initialTransform.scale.z) else {
+            return nil
+        }
+        let transform = BuildStudioObjectTransform(
+            position: SIMD3<Float>(px, py, pz),
+            rotationDegrees: SIMD3<Float>(rx, ry, rz),
+            scale: SIMD3<Float>(sx, sy, sz),
+            coordinateSpace: target.coordinateSpace
+        )
+        return transform.hasFiniteComponents ? transform : nil
+    }
+
     private func draftTransform() -> BuildStudioObjectTransform {
-        BuildStudioObjectTransform(
-            position: SIMD3<Float>(
-                Float(posXText) ?? target.initialTransform.position.x,
-                Float(posYText) ?? target.initialTransform.position.y,
-                Float(posZText) ?? target.initialTransform.position.z
-            ),
-            rotationDegrees: SIMD3<Float>(
-                Float(rotXText) ?? target.initialTransform.rotationDegrees.x,
-                Float(rotYText) ?? target.initialTransform.rotationDegrees.y,
-                Float(rotZText) ?? target.initialTransform.rotationDegrees.z
-            ),
-            scale: SIMD3<Float>(
-                Float(scaleXText) ?? target.initialTransform.scale.x,
-                Float(scaleYText) ?? target.initialTransform.scale.y,
-                Float(scaleZText) ?? target.initialTransform.scale.z
-            )
+        validatedDraftTransform() ?? BuildStudioObjectTransform(
+            position: target.initialTransform.position,
+            rotationDegrees: target.initialTransform.rotationDegrees,
+            scale: target.initialTransform.scale,
+            coordinateSpace: target.coordinateSpace
         )
     }
 
@@ -1841,7 +1890,10 @@ struct BuildStudioSheetView: View {
             status = denial
             return
         }
-        let transform = draftTransform()
+        guard let transform = validatedDraftTransform() else {
+            status = BuildStudioStatus(message: "Enter valid finite numeric transform values.", isError: true)
+            return
+        }
         applyTransformFields(transform)
         let accepted = commerceInventoryStore.updateObjectTransform(
             localId: target.localId,
