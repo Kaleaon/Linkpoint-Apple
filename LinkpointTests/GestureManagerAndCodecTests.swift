@@ -1,0 +1,646 @@
+// Linkpoint for iOS — Unit tests for GestureAssetCodec, GestureListFilter,
+// GestureViewerAssetURL, UpdateGestureAgentInventory two-step LLSD upload,
+// and CommerceInventoryStore gesture management flows.
+
+import Foundation
+import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+private final class GestureMockCapabilityTransport: CapabilityHTTPTransport, @unchecked Sendable {
+    struct RecordedRequest {
+        let method: String
+        let url: String
+        let contentType: String?
+        let body: Data
+    }
+
+    private let lock = NSLock()
+    private var recorded: [RecordedRequest] = []
+    private let handler: (URLRequest, Int) throws -> (Data, Int)
+
+    init(handler: @escaping (URLRequest, Int) throws -> (Data, Int)) {
+        self.handler = handler
+    }
+
+    var requests: [RecordedRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let entry = RecordedRequest(
+            method: request.httpMethod ?? "GET",
+            url: request.url?.absoluteString ?? "",
+            contentType: request.value(forHTTPHeaderField: "Content-Type"),
+            body: request.httpBody ?? Data()
+        )
+        let callIndex: Int
+        lock.lock()
+        callIndex = recorded.count
+        recorded.append(entry)
+        lock.unlock()
+
+        let (data, status) = try handler(request, callIndex)
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://sim.example.com")!,
+            statusCode: status,
+            httpVersion: "HTTP/1.1",
+            headerFields: nil
+        )!
+        return (data, response)
+    }
+}
+
+final class GestureManagerAndCodecTests: XCTestCase {
+    // MARK: - Gesture Asset Codec (Parse & Serialize)
+
+    func testGestureAssetCodecRoundTripsAllFourStepTypes() {
+        let animId = UUID(uuidString: "11111111-2222-4333-8444-555555555555")!
+        let soundId = UUID(uuidString: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")!
+        let original = GestureAsset(
+            key: 0x83, // F2
+            mask: GestureShortcutFormatter.maskControl,
+            trigger: "/wave",
+            replaceWith: "waves hello!",
+            steps: [
+                GestureStep(kind: .animation(name: "Wave", assetId: animId, stop: false)),
+                GestureStep(kind: .sound(name: "Chime", assetId: soundId, flags: 0)),
+                GestureStep(kind: .chat(text: "Hello everyone!", flags: 0)),
+                GestureStep(kind: .wait(seconds: 1.5, waitForTime: true, waitForAnimations: true)),
+                GestureStep(kind: .animation(name: "Wave", assetId: animId, stop: true)),
+            ]
+        )
+
+        let encoded = GestureAssetCodec.serialize(original)
+        let parsed = GestureAssetCodec.parse(encoded)
+
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.key, original.key)
+        XCTAssertEqual(parsed?.mask, original.mask)
+        XCTAssertEqual(parsed?.trigger, original.trigger)
+        XCTAssertEqual(parsed?.replaceWith, original.replaceWith)
+        XCTAssertEqual(parsed?.shortcutDisplayLabel, "Ctrl+F2")
+        XCTAssertEqual(parsed?.steps.map(\.kind), original.steps.map(\.kind))
+    }
+
+    func testGestureAssetCodecHandlesEmptyGestureAndCrlfLineEndings() {
+        let crlfPayload = "2\r\n0\r\n0\r\n/hi\r\nHi!\r\n1\r\n2\r\nHey there\r\n0\r\n"
+        let parsed = GestureAssetCodec.parse(crlfPayload)
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.trigger, "/hi")
+        XCTAssertEqual(parsed?.replaceWith, "Hi!")
+        XCTAssertNil(parsed?.shortcutDisplayLabel)
+        XCTAssertEqual(parsed?.steps.map(\.kind), [.chat(text: "Hey there", flags: 0)])
+
+        let emptyRoundTrip = GestureAssetCodec.parse(GestureAssetCodec.serialize(.empty))
+        XCTAssertEqual(emptyRoundTrip?.steps.count, 0)
+        XCTAssertEqual(emptyRoundTrip?.trigger, "")
+        XCTAssertEqual(emptyRoundTrip?.replaceWith, "")
+    }
+
+    func testGestureAssetCodecSanitizesNewlinesInSingleLineFields() {
+        let dirty = GestureAsset(
+            trigger: "/greet\ninjected",
+            replaceWith: "hello\r\nworld",
+            steps: [
+                GestureStep(kind: .chat(text: "line1\nline2", flags: 0)),
+            ]
+        )
+        let encoded = GestureAssetCodec.serialize(dirty)
+        let parsed = GestureAssetCodec.parse(encoded)
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.trigger, "/greet injected")
+        XCTAssertEqual(parsed?.replaceWith, "hello world")
+        XCTAssertEqual(parsed?.steps.map(\.kind), [.chat(text: "line1 line2", flags: 0)])
+    }
+
+    func testGestureAssetCodecRejectsInvalidVersionTruncatedOrUnknownStep() {
+        XCTAssertNil(GestureAssetCodec.parse(Data()))
+        XCTAssertNil(GestureAssetCodec.parse("1\n0\n0\n\n\n0\n"))
+        XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/a\n\n1\n0\nAnimOnly\n"))
+        XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/a\n\n1\n99\nfoo\n0\n"))
+        XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/a\n\n1\n0\nBadUuid\nnot-a-uuid\n0\n"))
+    }
+
+    func testShortcutFormatterFormatsFunctionAndAsciiKeys() {
+        XCTAssertNil(GestureShortcutFormatter.displayLabel(key: 0, mask: 0))
+        XCTAssertEqual(
+            GestureShortcutFormatter.displayLabel(
+                key: 0x82,
+                mask: GestureShortcutFormatter.maskControl | GestureShortcutFormatter.maskShift
+            ),
+            "Ctrl+Shift+F1"
+        )
+        XCTAssertEqual(
+            GestureShortcutFormatter.displayLabel(
+                key: 0x47,
+                mask: GestureShortcutFormatter.maskAlt
+            ),
+            "Alt+G"
+        )
+    }
+
+    // MARK: - UpdateGestureAgentInventory LLSD Encoding & Upload
+
+    func testEncodeUpdateGestureAgentInventoryRequestContainsLowercaseItemId() {
+        let itemId = UUID(uuidString: "AABBCCDD-1122-4333-8444-556677889900")!
+        let xml = String(
+            decoding: InventoryUploadLlsdCodec.encodeUpdateGestureAgentInventoryRequest(itemId: itemId),
+            as: UTF8.self
+        )
+        XCTAssertTrue(xml.contains("<llsd><map>"))
+        XCTAssertTrue(xml.contains("<key>item_id</key><uuid>aabbccdd-1122-4333-8444-556677889900</uuid>"))
+        XCTAssertTrue(xml.contains("</map></llsd>"))
+    }
+
+    func testUpdateGestureAgentInventoryTwoStepUploadSucceeds() async throws {
+        let itemId = UUID(uuidString: "12345678-1234-4123-8123-123456789abc")!
+        let newAssetId = UUID(uuidString: "99999999-8888-4777-8666-555555555555")!
+        let payload = GestureAssetCodec.serialize(
+            GestureAsset(trigger: "/cheer", replaceWith: "cheers!", steps: [
+                GestureStep(kind: .chat(text: "Hooray!", flags: 0)),
+            ])
+        )
+
+        let transport = GestureMockCapabilityTransport { _, callIndex in
+            if callIndex == 0 {
+                let body = """
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>https://sim.secondlife.com/cap/gesture-upload-1</string>
+                </map></llsd>
+                """
+                return (Data(body.utf8), 200)
+            }
+            let body = """
+            <llsd><map>
+                <key>state</key><string>complete</string>
+                <key>new_asset</key><uuid>\(newAssetId.uuidString.lowercased())</uuid>
+            </map></llsd>
+            """
+            return (Data(body.utf8), 200)
+        }
+
+        let client = InventoryCapabilityUploadClient(transport: transport)
+        let receipt = try await client.updateGestureAgentInventory(
+            capUrl: "https://sim.secondlife.com/cap/update-gesture",
+            itemId: itemId,
+            encodedGestureData: payload
+        )
+
+        XCTAssertEqual(receipt.assetId, newAssetId)
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertEqual(transport.requests[0].contentType, InventoryUploadLlsdCodec.llsdXmlContentType)
+        XCTAssertTrue(
+            String(decoding: transport.requests[0].body, as: UTF8.self)
+                .contains(itemId.uuidString.lowercased())
+        )
+        XCTAssertEqual(transport.requests[1].url, "https://sim.secondlife.com/cap/gesture-upload-1")
+        XCTAssertEqual(transport.requests[1].contentType, InventoryUploadLlsdCodec.octetStreamContentType)
+        XCTAssertEqual(transport.requests[1].body, payload)
+    }
+
+    func testUpdateGestureAgentInventoryRejectsEmptyPayloadAndInvalidUrl() async {
+        let client = InventoryCapabilityUploadClient(
+            transport: GestureMockCapabilityTransport { _, _ in (Data(), 200) }
+        )
+        let itemId = UUID()
+
+        do {
+            _ = try await client.updateGestureAgentInventory(
+                capUrl: "https://sim.secondlife.com/cap/update-gesture",
+                itemId: itemId,
+                encodedGestureData: Data()
+            )
+            XCTFail("Expected invalidPayload error")
+        } catch let error as AssetUploadBridgeError {
+            if case .invalidPayload = error {
+                // Expected.
+            } else {
+                XCTFail("Unexpected error: \(error)")
+            }
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await client.updateGestureAgentInventory(
+                capUrl: "http://untrusted.example.com/cap/update-gesture",
+                itemId: itemId,
+                encodedGestureData: GestureAssetCodec.serialize(.empty)
+            )
+            XCTFail("Expected blockedBySecurityPolicy error")
+        } catch let error as AssetUploadBridgeError {
+            if case .blockedBySecurityPolicy = error {
+                // Expected.
+            } else {
+                XCTFail("Unexpected error: \(error)")
+            }
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await client.updateGestureAgentInventory(
+                capUrl: "   ",
+                itemId: itemId,
+                encodedGestureData: GestureAssetCodec.serialize(.empty)
+            )
+            XCTFail("Expected invalidCapabilityUrl error")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .invalidCapabilityUrl)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    // MARK: - Search, Active Filter, and Store Projection
+
+    func testGestureListFilterMatchesNameTriggerReplaceWithAndActiveOnly() {
+        let wave = TextModeGesture(
+            id: UUID().uuidString,
+            name: "Friendly Wave",
+            isActive: true,
+            trigger: "/wave",
+            replaceWith: "waves warmly",
+            shortcutLabel: "Ctrl+F2"
+        )
+        let dance = TextModeGesture(
+            id: UUID().uuidString,
+            name: "Victory Dance",
+            isActive: false,
+            trigger: "/dance",
+            replaceWith: "busts a move"
+        )
+        let bow = TextModeGesture(
+            id: UUID().uuidString,
+            name: "Formal Bow",
+            isActive: true,
+            trigger: "/bow"
+        )
+        let list = [wave, dance, bow]
+
+        XCTAssertEqual(GestureListFilter.filter(list, query: "", activeOnly: false), list)
+        XCTAssertEqual(GestureListFilter.filter(list, query: "", activeOnly: true), [wave, bow])
+        XCTAssertEqual(GestureListFilter.filter(list, query: "victory", activeOnly: false), [dance])
+        XCTAssertEqual(GestureListFilter.filter(list, query: "/BOW", activeOnly: false), [bow])
+        XCTAssertEqual(GestureListFilter.filter(list, query: "warmly", activeOnly: true), [wave])
+        XCTAssertEqual(GestureListFilter.filter(list, query: "/dance", activeOnly: true), [])
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreProjectsActiveStateTriggersAndShortcuts() {
+        let store = CommerceInventoryStore()
+        let folderId = UUID()
+        let waveId = UUID()
+        let clapId = UUID()
+        let waveAssetId = UUID()
+
+        let snapshot = InventorySnapshot(
+            rootId: folderId,
+            folders: [
+                folderId: InventoryFolderInfo(
+                    id: folderId,
+                    parentId: nil,
+                    name: "Gestures",
+                    typeDefault: InventoryActionPolicy.assetGesture,
+                    version: 1
+                ),
+            ],
+            items: [
+                folderId: [
+                    InventoryItemInfo(
+                        id: waveId,
+                        parentId: folderId,
+                        name: "Wave",
+                        assetType: InventoryActionPolicy.assetGesture,
+                        description: "Greeting wave",
+                        assetId: waveAssetId,
+                        invType: InventoryActionPolicy.assetGesture
+                    ),
+                    InventoryItemInfo(
+                        id: clapId,
+                        parentId: folderId,
+                        name: "Clap",
+                        assetType: InventoryActionPolicy.assetGesture,
+                        description: "",
+                        assetId: UUID(),
+                        invType: InventoryActionPolicy.assetGesture
+                    ),
+                ],
+            ],
+            loaded: [folderId]
+        )
+        store.applyInventorySnapshot(snapshot)
+        store.applyActiveGestureIds([waveId])
+        store.cacheGestureMetadata(
+            itemId: waveId,
+            from: GestureAsset(key: 0x84, mask: GestureShortcutFormatter.maskShift, trigger: "/old", replaceWith: "")
+        )
+
+        let triggers = [
+            LocalChatGestureTrigger(itemId: waveId, trigger: "/wave", replaceWith: "waves!"),
+        ]
+        let projected = store.gestures(triggers: triggers)
+        XCTAssertEqual(projected.map(\.name), ["Clap", "Wave"])
+
+        let wave = projected.first { $0.itemId == waveId }
+        XCTAssertEqual(wave?.isActive, true)
+        XCTAssertEqual(wave?.trigger, "/wave")
+        XCTAssertEqual(wave?.replaceWith, "waves!")
+        XCTAssertEqual(wave?.shortcutLabel, "Shift+F3")
+        XCTAssertEqual(wave?.description, "Greeting wave")
+
+        let clap = projected.first { $0.itemId == clapId }
+        XCTAssertEqual(clap?.isActive, false)
+        XCTAssertNil(clap?.trigger)
+
+        // Parameterless call used by TextModeView remains compatible.
+        let legacy = store.gestures()
+        XCTAssertEqual(legacy.count, 2)
+    }
+
+    // MARK: - Missing Capability & Security Error Handling + Store Flows
+
+    @MainActor
+    func testMissingCapabilitiesReportClearErrors() async {
+        let store = CommerceInventoryStore()
+        let folderId = UUID()
+        let item = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: "Wave",
+            assetType: InventoryActionPolicy.assetGesture,
+            description: "",
+            assetId: UUID(),
+            invType: InventoryActionPolicy.assetGesture
+        )
+
+        // Disconnected session -> noSession
+        do {
+            _ = try await store.saveGestureAsset(item: item, document: .empty)
+            XCTFail("Expected noSession")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .noSession)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // Connected without capabilities -> noUpdateGestureCap / noViewerAssetCap / gestureCreateUnavailable
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        store.applyCapabilities([:])
+
+        do {
+            _ = try await store.saveGestureAsset(item: item, document: .empty)
+            XCTFail("Expected noUpdateGestureCap")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .noUpdateGestureCap)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.fetchGestureAsset(assetId: UUID())
+            XCTFail("Expected noViewerAssetCap")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .noViewerAssetCap)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.createGesture(name: "Test Gesture")
+            XCTFail("Expected gestureCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .gestureCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // No-modify item -> gestureModifyPermissionDenied
+        let readOnlyItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: "Locked Gesture",
+            assetType: InventoryActionPolicy.assetGesture,
+            description: "",
+            assetId: UUID(),
+            invType: InventoryActionPolicy.assetGesture,
+            ownerMask: 0
+        )
+        store.applyCapabilities([
+            "UpdateGestureAgentInventory": "https://sim.secondlife.com/cap/update-gesture",
+        ])
+        do {
+            _ = try await store.saveGestureAsset(item: readOnlyItem, document: .empty)
+            XCTFail("Expected gestureModifyPermissionDenied")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .gestureModifyPermissionDenied)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    @MainActor
+    func testCreateAndSaveGestureViaCapabilitiesUpdatesInventoryAndRefreshesTriggers() async throws {
+        let createdItemId = UUID(uuidString: "11111111-aaaa-4bbb-8ccc-222222222222")!
+        let createdAssetId = UUID(uuidString: "33333333-aaaa-4bbb-8ccc-444444444444")!
+        let updatedAssetId = UUID(uuidString: "55555555-aaaa-4bbb-8ccc-666666666666")!
+        let gesturesFolderId = UUID()
+
+        let transport = GestureMockCapabilityTransport { request, callIndex in
+            switch callIndex {
+            case 0: // NewFileAgentInventory step 1
+                let xml = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+                XCTAssertTrue(xml.contains("<key>asset_type</key><string>gesture</string>"))
+                XCTAssertTrue(xml.contains("<key>inventory_type</key><string>gesture</string>"))
+                XCTAssertTrue(xml.contains("<key>expected_upload_cost</key><integer>0</integer>"))
+                return (Data("""
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>https://sim.secondlife.com/cap/new-gesture-uploader</string>
+                </map></llsd>
+                """.utf8), 200)
+            case 1: // NewFileAgentInventory step 2
+                return (Data("""
+                <llsd><map>
+                    <key>state</key><string>complete</string>
+                    <key>new_asset</key><uuid>\(createdAssetId.uuidString.lowercased())</uuid>
+                    <key>new_inventory_item</key><uuid>\(createdItemId.uuidString.lowercased())</uuid>
+                </map></llsd>
+                """.utf8), 200)
+            case 2: // UpdateGestureAgentInventory step 1
+                return (Data("""
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>https://sim.secondlife.com/cap/update-gesture-uploader</string>
+                </map></llsd>
+                """.utf8), 200)
+            default: // UpdateGestureAgentInventory step 2
+                return (Data("""
+                <llsd><map>
+                    <key>state</key><string>complete</string>
+                    <key>new_asset</key><uuid>\(updatedAssetId.uuidString.lowercased())</uuid>
+                </map></llsd>
+                """.utf8), 200)
+            }
+        }
+
+        let store = CommerceInventoryStore(uploadTransport: transport)
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        store.applyCapabilities([
+            "NewFileAgentInventory": "https://sim.secondlife.com/cap/new-file",
+            "UpdateGestureAgentInventory": "https://sim.secondlife.com/cap/update-gesture",
+        ])
+        store.applyInventorySnapshot(
+            InventorySnapshot(
+                rootId: gesturesFolderId,
+                folders: [
+                    gesturesFolderId: InventoryFolderInfo(
+                        id: gesturesFolderId,
+                        parentId: nil,
+                        name: "Gestures",
+                        typeDefault: InventoryActionPolicy.assetGesture,
+                        version: 1
+                    ),
+                ],
+                items: [:],
+                loaded: [gesturesFolderId]
+            )
+        )
+
+        var triggerRefreshCount = 0
+        store.onRefreshGestureTriggers = { triggerRefreshCount += 1 }
+
+        let created = try await store.createGesture(name: "Greeting", description: "Initial")
+        XCTAssertEqual(created.id, createdItemId)
+        XCTAssertEqual(created.assetId, createdAssetId)
+        XCTAssertEqual(created.assetType, InventoryActionPolicy.assetGesture)
+        XCTAssertEqual(created.parentId, gesturesFolderId)
+
+        let edited = GestureAsset(
+            trigger: "/greet",
+            replaceWith: "greets everyone",
+            steps: [GestureStep(kind: .chat(text: "Hello!", flags: 0))]
+        )
+        let savedAssetId = try await store.saveGestureAsset(
+            item: created,
+            document: edited,
+            description: "Updated greeting"
+        )
+        XCTAssertEqual(savedAssetId, updatedAssetId)
+        XCTAssertEqual(triggerRefreshCount, 1)
+
+        let storedItem = store.inventoryItemForGesture(id: createdItemId)
+        XCTAssertEqual(storedItem?.assetId, updatedAssetId)
+        XCTAssertEqual(storedItem?.description, "Updated greeting")
+
+        let projected = store.gestures()
+        XCTAssertEqual(projected.first?.trigger, "/greet")
+        XCTAssertEqual(projected.first?.replaceWith, "greets everyone")
+    }
+
+    func testGestureViewerAssetUrlEnforcesEndpointSecurityPolicy() {
+        let assetId = UUID(uuidString: "11111111-2222-4333-8444-555555555555")!
+        let valid = GestureViewerAssetURL.build(
+            capUrl: "https://sim.secondlife.com/cap/viewer-asset",
+            assetId: assetId,
+            policy: .publicOnly
+        )
+        XCTAssertEqual(
+            valid?.absoluteString,
+            "https://sim.secondlife.com/cap/viewer-asset?gesture_id=11111111-2222-4333-8444-555555555555"
+        )
+
+        let blocked = GestureViewerAssetURL.build(
+            capUrl: "http://127.0.0.1:9000/cap/viewer-asset",
+            assetId: assetId,
+            policy: .publicOnly
+        )
+        XCTAssertNil(blocked)
+    }
+}
+
+final class GestureLoadedMetadataPolicyTests: XCTestCase {
+    private func metadata(_ trigger: String) -> GestureListMetadata {
+        GestureListMetadata(trigger: trigger, replaceWith: nil, shortcutLabel: nil)
+    }
+
+    func testMatchingItemAndAssetCaches() {
+        let item = UUID()
+        let asset = UUID()
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: [:],
+            loaded: [(itemId: item, assetId: asset, metadata: metadata("/wave"))],
+            currentAssetIdByItemId: [item: asset]
+        )
+        XCTAssertEqual(merged[item]?.trigger, "/wave")
+        XCTAssertTrue(
+            GestureLoadedMetadataPolicy.shouldCacheLoadedMetadata(
+                fetchedAssetId: asset,
+                currentAssetId: asset
+            )
+        )
+    }
+
+    func testReplacedAssetIsNotOverwrittenByStaleLoad() {
+        let item = UUID()
+        let existing = [item: metadata("/new")]
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: existing,
+            loaded: [(itemId: item, assetId: UUID(), metadata: metadata("/stale"))],
+            currentAssetIdByItemId: [item: UUID()]
+        )
+        XCTAssertEqual(merged, existing)
+    }
+
+    func testRemovedItemIsNotResurrected() {
+        let other = UUID()
+        let existing = [other: metadata("/other")]
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: existing,
+            loaded: [(itemId: UUID(), assetId: UUID(), metadata: metadata("/gone"))],
+            currentAssetIdByItemId: [other: UUID()]
+        )
+        XCTAssertEqual(merged, existing)
+        XCTAssertFalse(
+            GestureLoadedMetadataPolicy.shouldCacheLoadedMetadata(
+                fetchedAssetId: UUID(),
+                currentAssetId: nil
+            )
+        )
+    }
+
+    func testBatchMergesOnlyStillMatchingEntries() {
+        let itemA = UUID()
+        let assetA = UUID()
+        let itemB = UUID()
+        let existing = [itemB: metadata("/current-b")]
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: existing,
+            loaded: [
+                (itemId: itemA, assetId: assetA, metadata: metadata("/a")),
+                (itemId: itemB, assetId: UUID(), metadata: metadata("/stale-b")),
+            ],
+            currentAssetIdByItemId: [itemA: assetA, itemB: UUID()]
+        )
+        XCTAssertEqual(merged[itemA]?.trigger, "/a")
+        XCTAssertEqual(merged[itemB]?.trigger, "/current-b")
+        XCTAssertEqual(
+            GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+                existing: existing,
+                loaded: [],
+                currentAssetIdByItemId: [:]
+            ),
+            existing
+        )
+    }
+}

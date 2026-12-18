@@ -61,11 +61,11 @@ import Foundation
 public enum HoverHeightSyncPolicy {
     /// Capability added to Caps.WANTED by PR #232.
     public static let agentPreferencesCapName = "AgentPreferences"
-    /// Local hover clamp, metres (Android setLocalHoverHeight).
-    public static let hoverMin: Float = -0.50
-    public static let hoverMax: Float = 0.50
+    /// Local hover clamp, metres (Firestorm `-3.0` m to `+3.0` m parity).
+    public static let hoverMin: Float = -3.0
+    public static let hoverMax: Float = 3.0
     /// Rig-side resolved-hover clamp (AvatarRig, metres).
-    public static let resolvedHoverLimit: Float = 2.0
+    public static let resolvedHoverLimit: Float = 3.0
     /// AgentPreferences POST timeout (Android: 15 s).
     public static let postTimeoutMs: Int64 = 15_000
     /// Fallback avatar bounding size (Messages/SceneStore).

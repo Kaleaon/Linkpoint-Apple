@@ -180,6 +180,7 @@ enum MoreScreen: String, CaseIterable {
     case contacts
     case blocked
     case calendar
+    case marketplace
     case settings
     case diagnostics
     case developerSettings
@@ -201,6 +202,7 @@ enum MoreScreen: String, CaseIterable {
         case .contacts: return "Contacts"
         case .blocked: return "Blocked & muted"
         case .calendar: return "Calendar event (.ics)"
+        case .marketplace: return "Marketplace"
         case .settings: return "Settings & appearance"
         case .diagnostics: return "Diagnostics & bug reports"
         case .developerSettings: return "Developer settings"
@@ -236,6 +238,7 @@ enum MoreScreen: String, CaseIterable {
         case .contacts: return "Saved resident notes & links"
         case .blocked: return "Manage muted residents & objects"
         case .calendar: return "Create & export in-world invites"
+        case .marketplace: return "Shop Second Life Marketplace"
         case .settings: return "Themes, layout packs & graphics"
         case .diagnostics: return "Connection health, logs & reports"
         case .developerSettings: return ""
@@ -258,6 +261,7 @@ enum MoreScreen: String, CaseIterable {
         case .contacts: return "more_contacts_label"
         case .blocked: return "more_blocked_label"
         case .calendar: return "more_calendar_label"
+        case .marketplace: return "more_marketplace_label"
         case .settings: return "more_settings_label"
         case .diagnostics: return "more_diagnostics_label"
         case .developerSettings: return "more_developer_settings_label"
@@ -290,6 +294,7 @@ enum MoreScreen: String, CaseIterable {
         case .contacts: return "more_contacts_subtitle"
         case .blocked: return "more_blocked_subtitle"
         case .calendar: return "more_calendar_subtitle"
+        case .marketplace: return "more_marketplace_subtitle"
         case .settings: return "more_settings_subtitle"
         case .diagnostics: return "more_diagnostics_subtitle"
         case .developerSettings: return nil
@@ -356,6 +361,7 @@ enum MoreScreen: String, CaseIterable {
         case .contacts: return "person.text.rectangle" // Contacts
         case .blocked: return "nosign" // Block
         case .calendar: return "calendar" // Event
+        case .marketplace: return "bag" // Storefront / Marketplace
         case .settings: return "gear" // Settings
         case .diagnostics: return "ladybug.fill" // BugReport
         case .developerSettings: return "wrench.and.screwdriver" // Build
@@ -369,7 +375,7 @@ enum MoreScreen: String, CaseIterable {
         case .gestures, .assetUpload, .controls:
             return .avatarCreation
         case .areaSearch, .objects, .parcel, .sound,
-             .contacts, .blocked, .calendar:
+             .contacts, .blocked, .calendar, .marketplace:
             return .worldSocial
         case .settings, .diagnostics:
             return .viewerSystem
@@ -428,6 +434,7 @@ enum MoreScreen: String, CaseIterable {
         case .contacts: return .contacts
         case .blocked: return .blocked
         case .calendar: return .calendar
+        case .marketplace: return .marketplace
         case .settings: return .settings
         case .diagnostics: return .diagnostics
         case .developerSettings: return .developerSettings
@@ -451,6 +458,7 @@ enum MoreScreenRoute: Equatable {
     case contacts
     case blocked
     case calendar
+    case marketplace
     case settings
     case diagnostics
     case developerSettings
@@ -1039,10 +1047,11 @@ struct SettingsSearchItem: Identifiable, Hashable {
 
     var id: String { destinationId }
 
-    func matches(query: String) -> Bool {
+    func matches(query: String, locale: Locale = .current) -> Bool {
         MoreHubSearch.matchesTokens(
             query: query,
-            fields: [title, subtitle, sectionTitle] + keywords
+            fields: [title, subtitle, sectionTitle] + keywords,
+            locale: locale
         )
     }
 }
@@ -1050,7 +1059,7 @@ struct SettingsSearchItem: Identifiable, Hashable {
 /// Pure, testable search catalog and filter helpers for `MoreHubView`
 /// and `UnifiedSettingsHubView`.
 enum MoreHubSearch {
-    /// Canonical searchable catalog for all 23 `SettingsDestination` entries.
+    /// Canonical searchable catalog for all 24 `SettingsDestination` entries.
     static let allSettingsItems: [SettingsSearchItem] = [
         SettingsSearchItem(
             destinationId: "appearance",
@@ -1181,6 +1190,14 @@ enum MoreHubSearch {
             keywords: ["omnifilter", "filter", "spam", "chat", "auto-reply", "rules", "triggers"]
         ),
         SettingsSearchItem(
+            destinationId: "chatAutoReplace",
+            title: "Auto-Replace chat keywords",
+            subtitle: "Expand chat keywords automatically as you type",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "text.badge.checkmark",
+            keywords: ["autoreplace", "auto-replace", "abbreviations", "spelling", "chat", "firestorm", "xml", "keywords"]
+        ),
+        SettingsSearchItem(
             destinationId: "savedAccounts",
             title: "Saved accounts",
             subtitle: "Switch or remove saved logins",
@@ -1250,20 +1267,44 @@ enum MoreHubSearch {
         uniqueKeysWithValues: allSettingsItems.map { ($0.destinationId, $0) }
     )
 
-    static func normalizedTokens(from query: String) -> [String] {
-        query
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Settings-search normalize contract (session 1526, from the
+    /// c752/c753 staged spec; Android settings-search parity):
+    /// locale lowercase, canonical decomposition (NFD), strip
+    /// U+0300...U+036F only. Marks outside that block stay
+    /// distinct \u2014 dakuten (U+3099) is not folded away, unlike
+    /// the previous `.diacriticInsensitive` folding. Category
+    /// matching uses the localized section title supplied by the
+    /// caller, never a raw key.
+    static func normalize(_ text: String, locale: Locale = .current) -> String {
+        let decomposed = text
+            .lowercased(with: locale)
+            .decomposedStringWithCanonicalMapping
+        var scalars = String.UnicodeScalarView()
+        for scalar in decomposed.unicodeScalars
+        where !(0x0300...0x036F).contains(scalar.value) {
+            scalars.append(scalar)
+        }
+        return String(scalars)
+    }
+
+    static func normalizedTokens(
+        from query: String,
+        locale: Locale = .current
+    ) -> [String] {
+        normalize(query, locale: locale)
             .split(whereSeparator: { $0.isWhitespace })
-            .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
+            .map(String.init)
             .filter { !$0.isEmpty }
     }
 
-    static func matchesTokens(query: String, fields: [String]) -> Bool {
-        let tokens = normalizedTokens(from: query)
+    static func matchesTokens(
+        query: String,
+        fields: [String],
+        locale: Locale = .current
+    ) -> Bool {
+        let tokens = normalizedTokens(from: query, locale: locale)
         guard !tokens.isEmpty else { return true }
-        let foldedFields = fields.map {
-            $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        }
+        let foldedFields = fields.map { normalize($0, locale: locale) }
         return tokens.allSatisfy { token in
             foldedFields.contains { $0.contains(token) }
         }
@@ -1274,18 +1315,25 @@ enum MoreHubSearch {
         title: String,
         subtitle: String,
         sectionTitle: String,
-        query: String
+        query: String,
+        locale: Locale = .current
     ) -> Bool {
         let keywords = settingsByDestinationId[destinationId]?.keywords ?? []
         return matchesTokens(
             query: query,
-            fields: [title, subtitle, sectionTitle] + keywords
+            fields: [title, subtitle, sectionTitle] + keywords,
+            locale: locale
         )
     }
 
-    static func filterSettings(query: String) -> [SettingsSearchItem] {
-        guard !normalizedTokens(from: query).isEmpty else { return allSettingsItems }
-        return allSettingsItems.filter { $0.matches(query: query) }
+    static func filterSettings(
+        query: String,
+        locale: Locale = .current
+    ) -> [SettingsSearchItem] {
+        guard !normalizedTokens(from: query, locale: locale).isEmpty else {
+            return allSettingsItems
+        }
+        return allSettingsItems.filter { $0.matches(query: query, locale: locale) }
     }
 
     static func matches(
@@ -1305,7 +1353,7 @@ enum MoreHubSearch {
             fields.append(section.title)
             fields.append(section.localizedTitle(in: locale))
         }
-        return matchesTokens(query: query, fields: fields)
+        return matchesTokens(query: query, fields: fields, locale: locale)
     }
 
     static func filterQuickTiles(
@@ -1318,9 +1366,15 @@ enum MoreHubSearch {
     static func filterSectionItems(
         _ section: MoreSection,
         query: String,
-        locale: Locale = .current
+        locale: Locale = .current,
+        marketplaceAvailable: Bool = true
     ) -> [MoreScreen] {
-        section.items.filter { matches(screen: $0, query: query, locale: locale) }
+        section.items.filter { screen in
+            if screen == .marketplace, !marketplaceAvailable {
+                return false
+            }
+            return matches(screen: screen, query: query, locale: locale)
+        }
     }
 }
 
@@ -1335,6 +1389,7 @@ struct MoreHubView: View {
     let accountLabel: String
     let presenceStatus: MorePresenceStatus
     var parcelMutationAvailable: Bool = false
+    var marketplaceAvailable: Bool = false
     let onOpenProfile: () -> Void
     let onOpenScreen: (MoreScreen) -> Void
     var onOpenSettingsDestination: ((String) -> Void)?
@@ -1352,14 +1407,19 @@ struct MoreHubView: View {
 
     private var filteredSections: [(section: MoreSection, items: [MoreScreen])] {
         MoreSection.allCases.compactMap { section in
-            let items = MoreHubSearch.filterSectionItems(section, query: searchQuery, locale: locale)
+            let items = MoreHubSearch.filterSectionItems(
+                section,
+                query: searchQuery,
+                locale: locale,
+                marketplaceAvailable: marketplaceAvailable
+            )
             return items.isEmpty ? nil : (section, items)
         }
     }
 
     private var filteredSettingsMatches: [SettingsSearchItem] {
         guard isSearching else { return [] }
-        return MoreHubSearch.filterSettings(query: searchQuery)
+        return MoreHubSearch.filterSettings(query: searchQuery, locale: locale)
     }
 
     var body: some View {

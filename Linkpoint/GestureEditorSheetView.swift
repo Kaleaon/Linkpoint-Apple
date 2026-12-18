@@ -1,0 +1,608 @@
+// Linkpoint for iOS — Native SwiftUI Gesture Editor sheet matching Firestorm
+// `floater_preview_gesture.xml` and `llpreviewgesture.cpp`.
+//
+// Supports fetching and parsing existing v2 gesture assets via `ViewerAsset`,
+// editing description, chat trigger, replace-with text, active state, and
+// ordered Animation, Sound, Chat, and Wait steps, previewing playback, and
+// saving in place via `UpdateGestureAgentInventory`.
+
+import Foundation
+import SwiftUI
+
+/// Native SwiftUI Gesture Editor for creating and editing Second Life v2 gestures.
+struct GestureEditorSheetView: View {
+    @Environment(\.locale) private var locale
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+
+    let item: InventoryItemInfo
+    let initialDocument: GestureAsset?
+    let onSaved: () -> Void
+
+    @State private var descriptionText: String
+    @State private var document: GestureAsset
+    @State private var isLoading = false
+    @State private var isSaving = false
+    @State private var hasUnsavedChanges = false
+    @State private var statusMessage: String?
+    @State private var statusRole: AccessibleStatusBannerRole = .status
+    @State private var loadError: String?
+    @State private var previewTask: Task<Void, Never>?
+
+    init(
+        item: InventoryItemInfo,
+        initialDocument: GestureAsset? = nil,
+        onSaved: @escaping () -> Void = {}
+    ) {
+        self.item = item
+        self.initialDocument = initialDocument
+        self.onSaved = onSaved
+        self._descriptionText = State(initialValue: item.description)
+        self._document = State(initialValue: initialDocument ?? .empty)
+    }
+
+    private var isActiveBinding: Binding<Bool> {
+        Binding(
+            get: { commerceInventoryStore.isGestureActive(itemId: item.id) },
+            set: { newValue in
+                commerceInventoryStore.setGestureActive(itemId: item.id, active: newValue) { error in
+                    if let error {
+                        statusRole = .error
+                        statusMessage = error.localizedDescription
+                    } else {
+                        syncTriggerToChatStore(isActive: newValue)
+                        statusRole = .status
+                        statusMessage = newValue
+                            ? "Activated gesture “\(item.name)”."
+                            : "Deactivated gesture “\(item.name)”."
+                    }
+                }
+            }
+        )
+    }
+
+    private var canSave: Bool {
+        !isLoading
+            && !isSaving
+            && item.canOwnerModify
+            && commerceInventoryStore.hasUpdateGestureCapability
+    }
+
+    var body: some View {
+        List {
+            noticesSection
+            detailsSection
+            stepsSection
+            if let statusMessage {
+                Section {
+                    AccessibleStatusBanner(statusMessage, role: statusRole, font: .footnote)
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(L10n.Shell.Gestures.editorPreview.key) {
+                    runPreview()
+                }
+                .disabled(isLoading)
+                .linkpointTouchTarget()
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(L10n.Shell.Gestures.editorSave.key) {
+                    saveGesture()
+                }
+                .disabled(!canSave)
+                .linkpointTouchTarget()
+            }
+        }
+        .task(id: item.id) {
+            await loadExistingAssetIfNeeded()
+        }
+        .onDisappear {
+            previewTask?.cancel()
+            previewTask = nil
+        }
+        .linkpointSheetChrome(verbatimTitle: item.name)
+    }
+
+    // MARK: - Sections
+
+    @ViewBuilder
+    private var noticesSection: some View {
+        if isLoading {
+            Section {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(L10n.Shell.Gestures.editorLoadingAsset.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        if socialChatStore.textModePreferences.noAssetFetch {
+            Section {
+                AccessibleStatusBanner(
+                    L10n.Shell.Gestures.gesturePlayNeedsTheAsset.localized(in: locale),
+                    role: .warning,
+                    font: .footnote
+                )
+            }
+        }
+        if !commerceInventoryStore.hasUpdateGestureCapability {
+            Section {
+                AccessibleStatusBanner(
+                    L10n.Shell.Gestures.saveCapabilityMissing.localized(in: locale),
+                    role: .warning,
+                    font: .footnote
+                )
+            }
+        }
+        if !item.canOwnerModify {
+            Section {
+                AccessibleStatusBanner(
+                    L10n.Shell.Gestures.editorReadOnlyNotice.localized(in: locale),
+                    role: .warning,
+                    font: .footnote
+                )
+            }
+        }
+        if let loadError {
+            Section {
+                AccessibleStatusBanner(loadError, role: .error, font: .footnote)
+            }
+        }
+    }
+
+    private var detailsSection: some View {
+        Section {
+            TextField(
+                L10n.Shell.Gestures.editorDescriptionLabel.key,
+                text: $descriptionText
+            )
+            .disabled(!item.canOwnerModify)
+            .onChange(of: descriptionText) { hasUnsavedChanges = true }
+
+            TextField(
+                L10n.Shell.Gestures.editorTriggerLabel.key,
+                text: $document.trigger
+            )
+            .disabled(!item.canOwnerModify)
+            .onChange(of: document.trigger) { hasUnsavedChanges = true }
+
+            TextField(
+                L10n.Shell.Gestures.editorReplaceWithLabel.key,
+                text: $document.replaceWith
+            )
+            .disabled(!item.canOwnerModify)
+            .onChange(of: document.replaceWith) { hasUnsavedChanges = true }
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Gestures.editorActiveToggle.localized(in: locale),
+                isOn: isActiveBinding
+            )
+
+            if let shortcut = document.shortcutDisplayLabel {
+                HStack {
+                    Text(L10n.Shell.Gestures.editorShortcutLabel.key)
+                        .linkpointFont(.body)
+                    Spacer()
+                    AccessibleStatusBadge(label: shortcut, tone: .neutral, showsIcon: false)
+                }
+            }
+        } header: {
+            Text(L10n.Shell.Gestures.editorDetailsSection.key)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var stepsSection: some View {
+        Section {
+            if document.steps.isEmpty {
+                Text(L10n.Shell.Gestures.editorNoSteps.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(document.steps.enumerated()), id: \.element.id) { index, _ in
+                    stepEditorRow(at: index)
+                }
+                .onMove { source, destination in
+                    guard item.canOwnerModify else { return }
+                    document.steps.move(fromOffsets: source, toOffset: destination)
+                    hasUnsavedChanges = true
+                }
+                .onDelete { offsets in
+                    guard item.canOwnerModify else { return }
+                    document.steps.remove(atOffsets: offsets)
+                    hasUnsavedChanges = true
+                }
+            }
+
+            if item.canOwnerModify {
+                Menu {
+                    Button(L10n.Shell.Gestures.editorStepAnimation.key) {
+                        appendStep(.animation(name: "", assetId: GestureAsset.nullUuid, stop: false))
+                    }
+                    Button(L10n.Shell.Gestures.editorStepSound.key) {
+                        appendStep(.sound(name: "", assetId: GestureAsset.nullUuid, flags: 0))
+                    }
+                    Button(L10n.Shell.Gestures.editorStepChat.key) {
+                        appendStep(.chat(text: "", flags: 0))
+                    }
+                    Button(L10n.Shell.Gestures.editorStepWait.key) {
+                        appendStep(.wait(seconds: 1.0, waitForTime: true, waitForAnimations: false))
+                    }
+                } label: {
+                    Label(L10n.Shell.Gestures.editorAddStep.key, systemImage: "plus.circle.fill")
+                        .linkpointFont(.body)
+                }
+                .linkpointTouchTarget()
+            }
+        } header: {
+            Text(L10n.Shell.Gestures.editorStepsSection.key)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    // MARK: - Step Row Editor
+
+    @ViewBuilder
+    private func stepEditorRow(at index: Int) -> some View {
+        if document.steps.indices.contains(index) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    AccessibleStatusBadge(
+                        label: stepKindTitle(document.steps[index].kind),
+                        tone: stepKindTone(document.steps[index].kind),
+                        showsIcon: false
+                    )
+                    Spacer()
+                    if item.canOwnerModify {
+                        Button {
+                            moveStep(from: index, offset: -1)
+                        } label: {
+                            Image(systemName: "arrow.up")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(index == 0)
+                        .linkpointTouchTarget()
+                        .accessibilityLabel(L10n.Shell.Gestures.editorMoveUp.key)
+
+                        Button {
+                            moveStep(from: index, offset: 1)
+                        } label: {
+                            Image(systemName: "arrow.down")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(index >= document.steps.count - 1)
+                        .linkpointTouchTarget()
+                        .accessibilityLabel(L10n.Shell.Gestures.editorMoveDown.key)
+
+                        Button(role: .destructive) {
+                            deleteStep(at: index)
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .buttonStyle(.borderless)
+                        .linkpointTouchTarget()
+                        .accessibilityLabel(L10n.Shell.Gestures.editorDeleteStep.key)
+                    }
+                }
+
+                stepFields(at: index)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder
+    private func stepFields(at index: Int) -> some View {
+        switch document.steps[index].kind {
+        case .animation(let name, let assetId, let stop):
+            TextField(
+                L10n.Shell.Gestures.editorAssetNameLabel.key,
+                text: Binding(
+                    get: { name },
+                    set: { updated in
+                        updateStep(at: index, to: .animation(name: updated, assetId: assetId, stop: stop))
+                    }
+                )
+            )
+            .disabled(!item.canOwnerModify)
+
+            TextField(
+                L10n.Shell.Gestures.editorAssetIdLabel.key,
+                text: Binding(
+                    get: { assetId.uuidString.lowercased() },
+                    set: { raw in
+                        if let parsed = UUID(uuidString: raw.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                            updateStep(at: index, to: .animation(name: name, assetId: parsed, stop: stop))
+                        }
+                    }
+                )
+            )
+            .linkpointMonospacedFont(.caption)
+            .disabled(!item.canOwnerModify)
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Gestures.editorAnimationStop.localized(in: locale),
+                isOn: Binding(
+                    get: { stop },
+                    set: { updated in
+                        updateStep(at: index, to: .animation(name: name, assetId: assetId, stop: updated))
+                    }
+                ),
+                enabled: item.canOwnerModify
+            )
+
+        case .sound(let name, let assetId, let flags):
+            TextField(
+                L10n.Shell.Gestures.editorAssetNameLabel.key,
+                text: Binding(
+                    get: { name },
+                    set: { updated in
+                        updateStep(at: index, to: .sound(name: updated, assetId: assetId, flags: flags))
+                    }
+                )
+            )
+            .disabled(!item.canOwnerModify)
+
+            TextField(
+                L10n.Shell.Gestures.editorAssetIdLabel.key,
+                text: Binding(
+                    get: { assetId.uuidString.lowercased() },
+                    set: { raw in
+                        if let parsed = UUID(uuidString: raw.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                            updateStep(at: index, to: .sound(name: name, assetId: parsed, flags: flags))
+                        }
+                    }
+                )
+            )
+            .linkpointMonospacedFont(.caption)
+            .disabled(!item.canOwnerModify)
+
+        case .chat(let text, let flags):
+            TextField(
+                L10n.Shell.Gestures.editorChatMessageLabel.key,
+                text: Binding(
+                    get: { text },
+                    set: { updated in
+                        updateStep(at: index, to: .chat(text: updated, flags: flags))
+                    }
+                )
+            )
+            .disabled(!item.canOwnerModify)
+
+        case .wait(let seconds, let waitForTime, let waitForAnimations):
+            TextField(
+                L10n.Shell.Gestures.editorWaitSecondsLabel.key,
+                text: Binding(
+                    get: { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), seconds) },
+                    set: { raw in
+                        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if let parsed = Double(trimmed), parsed.isFinite, parsed >= 0 {
+                            updateStep(
+                                at: index,
+                                to: .wait(
+                                    seconds: parsed,
+                                    waitForTime: waitForTime,
+                                    waitForAnimations: waitForAnimations
+                                )
+                            )
+                        }
+                    }
+                )
+            )
+            .disabled(!item.canOwnerModify)
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Gestures.editorWaitForTime.localized(in: locale),
+                isOn: Binding(
+                    get: { waitForTime },
+                    set: { updated in
+                        updateStep(
+                            at: index,
+                            to: .wait(
+                                seconds: seconds,
+                                waitForTime: updated,
+                                waitForAnimations: waitForAnimations
+                            )
+                        )
+                    }
+                ),
+                enabled: item.canOwnerModify
+            )
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Gestures.editorWaitForAnimations.localized(in: locale),
+                isOn: Binding(
+                    get: { waitForAnimations },
+                    set: { updated in
+                        updateStep(
+                            at: index,
+                            to: .wait(
+                                seconds: seconds,
+                                waitForTime: waitForTime,
+                                waitForAnimations: updated
+                            )
+                        )
+                    }
+                ),
+                enabled: item.canOwnerModify
+            )
+        }
+    }
+
+    // MARK: - Actions
+
+    private func stepKindTitle(_ kind: GestureStepKind) -> String {
+        switch kind {
+        case .animation: return L10n.Shell.Gestures.editorStepAnimation.localized(in: locale)
+        case .sound: return L10n.Shell.Gestures.editorStepSound.localized(in: locale)
+        case .chat: return L10n.Shell.Gestures.editorStepChat.localized(in: locale)
+        case .wait: return L10n.Shell.Gestures.editorStepWait.localized(in: locale)
+        }
+    }
+
+    private func stepKindTone(_ kind: GestureStepKind) -> StatusBadgeTone {
+        switch kind {
+        case .animation: return .primary
+        case .sound: return .positive
+        case .chat: return .neutral
+        case .wait: return .warning
+        }
+    }
+
+    private func appendStep(_ kind: GestureStepKind) {
+        document.steps.append(GestureStep(kind: kind))
+        hasUnsavedChanges = true
+    }
+
+    private func updateStep(at index: Int, to kind: GestureStepKind) {
+        guard document.steps.indices.contains(index) else { return }
+        document.steps[index].kind = kind
+        hasUnsavedChanges = true
+    }
+
+    private func moveStep(from index: Int, offset: Int) {
+        let target = index + offset
+        guard document.steps.indices.contains(index),
+              document.steps.indices.contains(target) else {
+            return
+        }
+        document.steps.swapAt(index, target)
+        hasUnsavedChanges = true
+    }
+
+    private func deleteStep(at index: Int) {
+        guard document.steps.indices.contains(index) else { return }
+        document.steps.remove(at: index)
+        hasUnsavedChanges = true
+    }
+
+    private func loadExistingAssetIfNeeded() async {
+        guard initialDocument == nil else {
+            commerceInventoryStore.cacheGestureMetadata(itemId: item.id, from: document)
+            return
+        }
+        guard !socialChatStore.textModePreferences.noAssetFetch else {
+            return
+        }
+        guard let assetId = item.assetId, assetId != InventoryStreaming.nullUuid else {
+            return
+        }
+        isLoading = true
+        loadError = nil
+        defer { isLoading = false }
+        do {
+            let loaded = try await commerceInventoryStore.fetchGestureAsset(assetId: assetId)
+            document = loaded
+            hasUnsavedChanges = false
+            commerceInventoryStore.cacheGestureMetadata(
+                itemId: item.id,
+                fetchedAssetId: assetId,
+                from: loaded
+            )
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
+
+    private func runPreview() {
+        previewTask?.cancel()
+        if !hasUnsavedChanges && !socialChatStore.textModePreferences.noAssetFetch {
+            let played = commerceInventoryStore.playGesture(itemId: item.id.uuidString)
+            statusRole = played ? .status : .error
+            statusMessage = played
+                ? "Playing gesture “\(item.name)”."
+                : "Could not play “\(item.name)” — the asset fetch did not start (text mode may be on, or the region has not answered the ViewerAsset capability yet)."
+            return
+        }
+
+        let steps = document.steps
+        if steps.isEmpty {
+            statusRole = .status
+            statusMessage = "Preview complete: “\(item.name)” has no steps."
+            return
+        }
+
+        previewTask = Task { @MainActor in
+            for (index, step) in steps.enumerated() {
+                if Task.isCancelled { return }
+                switch step.kind {
+                case .animation(let name, _, let stop):
+                    let verb = stop ? "Stop animation" : "Start animation"
+                    let label = name.isEmpty ? "unnamed" : name
+                    statusRole = .status
+                    statusMessage = "Preview (\(index + 1)/\(steps.count)): \(verb) “\(label)”."
+                case .sound(let name, _, _):
+                    let label = name.isEmpty ? "unnamed" : name
+                    statusRole = .status
+                    statusMessage = "Preview (\(index + 1)/\(steps.count)): Play sound “\(label)”."
+                case .chat(let text, _):
+                    statusRole = .status
+                    statusMessage = "Preview (\(index + 1)/\(steps.count)): Chat “\(text)”."
+                case .wait(let seconds, let waitForTime, let waitForAnimations):
+                    let clamped = min(max(seconds, 0), 3.0)
+                    statusRole = .status
+                    if waitForTime && waitForAnimations {
+                        statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait \(String(format: "%.1f", seconds))s and animations…"
+                    } else if waitForAnimations {
+                        statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait for animations…"
+                    } else {
+                        statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait \(String(format: "%.1f", seconds))s…"
+                    }
+                    if waitForTime && clamped > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(clamped * 1_000_000_000))
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            if !Task.isCancelled {
+                statusRole = .status
+                statusMessage = "Finished previewing draft “\(item.name)” (save to play in-world)."
+            }
+        }
+    }
+
+    private func saveGesture() {
+        guard canSave else { return }
+        isSaving = true
+        statusMessage = nil
+        let snapshotDocument = document
+        let snapshotDescription = descriptionText
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                _ = try await commerceInventoryStore.saveGestureAsset(
+                    item: item,
+                    document: snapshotDocument,
+                    description: snapshotDescription
+                )
+                hasUnsavedChanges = false
+                syncTriggerToChatStore(isActive: commerceInventoryStore.isGestureActive(itemId: item.id))
+                onSaved()
+                statusRole = .status
+                statusMessage = "Saved gesture “\(item.name)”."
+            } catch {
+                statusRole = .error
+                statusMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func syncTriggerToChatStore(isActive: Bool) {
+        if isActive {
+            socialChatStore.upsertGestureTrigger(
+                LocalChatGestureTrigger(
+                    itemId: item.id,
+                    trigger: document.trigger,
+                    replaceWith: document.replaceWith
+                )
+            )
+        } else {
+            socialChatStore.removeGestureTrigger(itemId: item.id)
+        }
+    }
+}
