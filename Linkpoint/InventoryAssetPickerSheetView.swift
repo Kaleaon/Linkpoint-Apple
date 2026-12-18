@@ -101,10 +101,12 @@ struct InventoryAssetPickerSheetView: View {
             return "photo"
         case InventoryAssetPickerLogic.assetMaterial:
             return "square.3.layers.3d"
+        case InventoryAssetPickerLogic.assetAnimation:
+            return "figure.walk"
+        case InventoryAssetPickerLogic.assetNotecard:
+            return "doc.text"
         case 3:
             return "mappin.and.ellipse"
-        case 7:
-            return "doc.text"
         case 6, 49:
             return "shippingbox"
         case 1:

@@ -40,6 +40,8 @@ struct BuildStudioStatus: Equatable, Error, Sendable {
 
 enum BuildStudioAssetPickerPolicy {
     static let assetTexture = 0 // AT_TEXTURE
+    static let assetNotecard = 7 // AT_NOTECARD
+    static let assetAnimation = 20 // AT_ANIMATION
     static let assetMaterial = 57 // AT_MATERIAL
     static let assetLink = 24 // AT_LINK
     static let defaultMaxFaces = 8 // SimObject.DEFAULT_MAX_FACES

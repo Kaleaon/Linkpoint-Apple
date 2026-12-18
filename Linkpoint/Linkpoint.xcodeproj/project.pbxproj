@@ -343,6 +343,7 @@
 		A1B2C3D4E5F602C6 /* ClientAoSessionAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602C7 /* ClientAoSessionAdapter.swift */; };
 		A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602C5 /* ClientAoStore.swift */; };
 		A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602C3 /* ClientAo.swift */; };
+		A1B2C3D4E5F61000 /* ClientAoZhaoParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F61001 /* ClientAoZhaoParser.swift */; };
 		A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */; };
 		A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */; };
 		A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */; };
@@ -724,6 +725,7 @@
 		A1B2C3D4E5F6990100000003 /* OpenSimGridInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6990100000004 /* OpenSimGridInfoTests.swift */; };
 		A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */; };
 		A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602CB /* ClientAoTests.swift */; };
+		A1B2C3D4E5F61002 /* ClientAoZhaoParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F61003 /* ClientAoZhaoParserTests.swift */; };
 		A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */; };
 		D113100000000034 /* SheetChromeModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000035 /* SheetChromeModifier.swift */; };
 		D113100000000911 /* DirectionalIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000912 /* DirectionalIcon.swift */; };
@@ -1295,6 +1297,7 @@
 		A1B2C3D4E5F602C7 /* ClientAoSessionAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoSessionAdapter.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602C5 /* ClientAoStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602C3 /* ClientAo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAo.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F61001 /* ClientAoZhaoParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoZhaoParser.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystick.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveOptimizationPipelineTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreHubStyleTests.swift; sourceTree = "<group>"; };
@@ -1676,6 +1679,7 @@
 		A1B2C3D4E5F6990100000004 /* OpenSimGridInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenSimGridInfoTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602CB /* ClientAoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F61003 /* ClientAoZhaoParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientAoZhaoParserTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystickTests.swift; sourceTree = "<group>"; };
 		D113100000000035 /* SheetChromeModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetChromeModifier.swift; sourceTree = "<group>"; };
 		D113100000000912 /* DirectionalIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectionalIcon.swift; sourceTree = "<group>"; };
@@ -2410,6 +2414,7 @@
 				A1B2C3D4E5F602C7 /* ClientAoSessionAdapter.swift */,
 				A1B2C3D4E5F602C5 /* ClientAoStore.swift */,
 				A1B2C3D4E5F602C3 /* ClientAo.swift */,
+				A1B2C3D4E5F61001 /* ClientAoZhaoParser.swift */,
 				A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */,
 				D113100000000035 /* SheetChromeModifier.swift */,
 				D113100000000912 /* DirectionalIcon.swift */,
@@ -2828,6 +2833,7 @@
 				A1B2C3D4E5F6990100000004 /* OpenSimGridInfoTests.swift */,
 				A1B2C3D4E5F602D1 /* ChatLogStoreTests.swift */,
 				A1B2C3D4E5F602CB /* ClientAoTests.swift */,
+				A1B2C3D4E5F61003 /* ClientAoZhaoParserTests.swift */,
 				A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */,
 				D113100000000033 /* WrappingFlowLayoutTests.swift */,
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
@@ -3461,6 +3467,7 @@
 				A1B2C3D4E5F602C6 /* ClientAoSessionAdapter.swift in Sources */,
 				A1B2C3D4E5F602C4 /* ClientAoStore.swift in Sources */,
 				A1B2C3D4E5F602C2 /* ClientAo.swift in Sources */,
+				A1B2C3D4E5F61000 /* ClientAoZhaoParser.swift in Sources */,
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
 				D113100000000034 /* SheetChromeModifier.swift in Sources */,
 				D113100000000911 /* DirectionalIcon.swift in Sources */,
@@ -3854,6 +3861,7 @@
 				A1B2C3D4E5F6990100000003 /* OpenSimGridInfoTests.swift in Sources */,
 				A1B2C3D4E5F602D0 /* ChatLogStoreTests.swift in Sources */,
 				A1B2C3D4E5F602CA /* ClientAoTests.swift in Sources */,
+				A1B2C3D4E5F61002 /* ClientAoZhaoParserTests.swift in Sources */,
 				A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */,
 				A1B2C3D4E5F67007 /* VoiceEngineIntegrationTests.swift in Sources */,
 				D113100000000032 /* WrappingFlowLayoutTests.swift in Sources */,

@@ -252,6 +252,42 @@ final class ClientAoStore {
         return set.id
     }
 
+    /// Import a pre-populated AO set (for example from a ZHAO II notecard)
+    /// in a single atomic save and make it active. Returns the new set id,
+    /// or nil when the trimmed name is blank.
+    @discardableResult
+    func importSet(
+        name: String,
+        slots: [ClientAoSlot: [ClientAoAnimEntry]],
+        standCycleSeconds: Int = 30,
+        randomizeStands: Bool = false,
+        overrideSits: Bool = false
+    ) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var sanitizedSlots: [ClientAoSlot: [ClientAoAnimEntry]] = [:]
+        for slot in ClientAoSlot.allCases {
+            guard let entries = slots[slot], !entries.isEmpty else { continue }
+            var seenAssetIds = Set<UUID>()
+            let unique = entries.filter { seenAssetIds.insert($0.assetId).inserted }
+            if !unique.isEmpty {
+                sanitizedSlots[slot] = unique
+            }
+        }
+        let set = ClientAoSet(
+            name: trimmed,
+            slots: sanitizedSlots,
+            standCycleSeconds: max(5, min(180, standCycleSeconds)),
+            randomizeStands: randomizeStands,
+            overrideSits: overrideSits
+        )
+        var next = profile
+        next.sets.append(set)
+        next.activeSetId = set.id
+        update(next)
+        return set.id
+    }
+
     /// Delete a set. The last set cannot be deleted (the
     /// sheet hides the button then, mirroring the trunk).
     /// Deleting the active set falls back to the first

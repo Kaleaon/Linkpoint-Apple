@@ -730,18 +730,27 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Ao {
+        public static let addByUuid = L10nKey(rawValue: "shell.ao.add_by_uuid")
         public static let animationName = L10nKey(rawValue: "shell.ao.animation_name")
         public static let animationOverrider = L10nKey(rawValue: "shell.ao.animation_overrider")
         public static let animationSlots = L10nKey(rawValue: "shell.ao.animation_slots")
         public static let aoSets = L10nKey(rawValue: "shell.ao.ao_sets")
         public static let assetUuid = L10nKey(rawValue: "shell.ao.asset_uuid")
+        public static let connectToBrowseInventoryHint = L10nKey(rawValue: "shell.ao.connect_to_browse_inventory_hint")
         public static let deleteSet = L10nKey(rawValue: "shell.ao.delete_set")
         public static let enableClientSideAo = L10nKey(rawValue: "shell.ao.enable_client_side_ao")
+        public static let importZhaoNotecard = L10nKey(rawValue: "shell.ao.import_zhao_notecard")
+        public static let importZhaoNotecardHelp = L10nKey(rawValue: "shell.ao.import_zhao_notecard_help")
+        public static let importZhaoNotecardTitle = L10nKey(rawValue: "shell.ao.import_zhao_notecard_title")
+        public static let importingZhaoNotecard = L10nKey(rawValue: "shell.ao.importing_zhao_notecard")
         public static let newSetName = L10nKey(rawValue: "shell.ao.new_set_name")
         public static let nextStand = L10nKey(rawValue: "shell.ao.next_stand")
         public static let notConnectedTheAoApplies = L10nKey(rawValue: "shell.ao.not_connected_the_ao_applies")
         public static let nowPlaying = L10nKey(rawValue: "shell.ao.now_playing")
         public static let overrideFurnitureSits = L10nKey(rawValue: "shell.ao.override_furniture_sits")
+        public static let pickFromInventory = L10nKey(rawValue: "shell.ao.pick_from_inventory")
+        public static let pickFromInventoryHelp = L10nKey(rawValue: "shell.ao.pick_from_inventory_help")
+        public static let pickFromInventoryTitle = L10nKey(rawValue: "shell.ao.pick_from_inventory_title")
         public static let playingNow = L10nKey(rawValue: "shell.ao.playing_now")
         public static let resetToViewerDefaults = L10nKey(rawValue: "shell.ao.reset_to_viewer_defaults")
         public static let set = L10nKey(rawValue: "shell.ao.set")
@@ -749,7 +758,8 @@ extension LocalizedStrings.Shell {
         public static let slot = L10nKey(rawValue: "shell.ao.slot")
         public static let standCycling = L10nKey(rawValue: "shell.ao.stand_cycling")
         public static let thisIsTheD261Client = L10nKey(rawValue: "shell.ao.this_is_the_d261_client")
-        public static let allKeys: [L10nKey] = [animationName, animationOverrider, animationSlots, aoSets, assetUuid, deleteSet, enableClientSideAo, newSetName, nextStand, notConnectedTheAoApplies, nowPlaying, overrideFurnitureSits, playingNow, resetToViewerDefaults, set, shuffleStands, slot, standCycling, thisIsTheD261Client]
+        public static let zhaoNotecardMissingAsset = L10nKey(rawValue: "shell.ao.zhao_notecard_missing_asset")
+        public static let allKeys: [L10nKey] = [addByUuid, animationName, animationOverrider, animationSlots, aoSets, assetUuid, connectToBrowseInventoryHint, deleteSet, enableClientSideAo, importZhaoNotecard, importZhaoNotecardHelp, importZhaoNotecardTitle, importingZhaoNotecard, newSetName, nextStand, notConnectedTheAoApplies, nowPlaying, overrideFurnitureSits, pickFromInventory, pickFromInventoryHelp, pickFromInventoryTitle, playingNow, resetToViewerDefaults, set, shuffleStands, slot, standCycling, thisIsTheD261Client, zhaoNotecardMissingAsset]
     }
 
     public enum AppShell {
