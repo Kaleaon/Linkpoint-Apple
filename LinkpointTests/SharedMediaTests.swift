@@ -365,3 +365,43 @@ final class SharedMediaTests: XCTestCase {
         XCTAssertFalse(state.anyTransientOverlayOpen)
     }
 }
+
+final class SharedMediaTouchNoticePolicyTests: XCTestCase {
+    func testKnownDistanceIsShown() {
+        XCTAssertEqual(
+            SharedMediaTouchNoticePolicy.notice(maxDistanceMeters: 2.5),
+            "Touch is blocked by RLVa beyond 2.5 m."
+        )
+        XCTAssertEqual(
+            SharedMediaTouchNoticePolicy.notice(maxDistanceMeters: 0),
+            "Touch is blocked by RLVa beyond 0.0 m."
+        )
+    }
+
+    func testUnknownDistanceIsNeverZero() {
+        let unknown = "Touch is blocked by RLVa at this distance."
+        XCTAssertEqual(
+            SharedMediaTouchNoticePolicy.notice(maxDistanceMeters: nil),
+            unknown
+        )
+        XCTAssertEqual(
+            SharedMediaTouchNoticePolicy.notice(maxDistanceMeters: .nan),
+            unknown
+        )
+        XCTAssertEqual(
+            SharedMediaTouchNoticePolicy.notice(maxDistanceMeters: .infinity),
+            unknown
+        )
+        XCTAssertEqual(
+            SharedMediaTouchNoticePolicy.notice(maxDistanceMeters: -1),
+            unknown
+        )
+    }
+
+    func testNegativeZeroNormalizes() {
+        XCTAssertEqual(
+            SharedMediaTouchNoticePolicy.notice(maxDistanceMeters: -0.0),
+            "Touch is blocked by RLVa beyond 0.0 m."
+        )
+    }
+}
