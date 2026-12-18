@@ -1517,11 +1517,11 @@ struct MoreHubView: View {
                     .foregroundStyle(theme.scheme.primary.color)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("MCP Agent")
+                    Text(L10n.Shell.Typed.ToolHub.mcpAgentTitle.key)
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundStyle(theme.scheme.onSurface.color)
-                    Text("Local loopback server & encrypted WSS relay")
+                    Text(L10n.Shell.Mcp.hubSubtitle.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }

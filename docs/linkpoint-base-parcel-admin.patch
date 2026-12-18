@@ -55,14 +55,14 @@ index 2ca0d30..3a5641d 100644
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -7684,6 +7702,138 @@ class ViewerSession(
+@@ -7684,6 +7702,165 @@ class ViewerSession(
          }
      }
  
 +    // ---- Parcel Administration Verbs ----------------------------------------------------------------
 +
 +    /**
-+     * Send `ParcelPropertiesUpdate` (Low 198) for [localId].
++     * Send `ParcelPropertiesUpdate` (Low 198) for [localId] without modifying sale fields.
 +     * Exported Objective-C selector: `updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:`.
 +     */
 +    fun updateParcelProperties(
@@ -72,6 +72,31 @@ index 2ca0d30..3a5641d 100644
 +        musicUrl: String,
 +        mediaUrl: String,
 +        flags: Int,
++    ): Boolean = updateParcelProperties(
++        localId = localId,
++        name = name,
++        description = description,
++        musicUrl = musicUrl,
++        mediaUrl = mediaUrl,
++        flags = flags,
++        salePrice = 0,
++        authBuyerId = Uuid.ZERO,
++    )
++
++    /**
++     * Send `ParcelPropertiesUpdate` (Low 198) for [localId] including [salePrice] and [authBuyerId].
++     * Exported Objective-C selector:
++     * `updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:`.
++     */
++    fun updateParcelProperties(
++        localId: Int,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        flags: Int,
++        salePrice: Int,
++        authBuyerId: Uuid,
 +    ): Boolean {
 +        if (_state.value != ConnectionState.CONNECTED) return false
 +        val c = circuit ?: return false
@@ -86,9 +111,11 @@ index 2ca0d30..3a5641d 100644
 +                musicUrl = musicUrl,
 +                mediaUrl = mediaUrl,
 +                parcelFlags = flags,
++                salePrice = salePrice.coerceAtLeast(0),
 +                mediaId = current?.media?.mediaId ?: Uuid.ZERO,
 +                mediaAutoScale = current?.media?.autoScale ?: false,
 +                groupId = current?.groupId ?: Uuid.ZERO,
++                authBuyerId = authBuyerId,
 +            ),
 +        )
 +        return true

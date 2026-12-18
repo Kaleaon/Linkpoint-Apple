@@ -48,7 +48,9 @@ struct SsaAppearanceSyncBannerView: View {
             guard state.isActive, !reduceMotion else { return }
             try? await Task.sleep(
                 for: .seconds(
-                    BodyShapeEditorPolicy.boundedSyncIndicatorSeconds))
+                    BodyShapeEditorPolicy.boundedSyncIndicatorSeconds
+                )
+            )
             if !Task.isCancelled {
                 indicatorSettled = true
             }
@@ -259,7 +261,7 @@ struct ShapeStudioSheet: View {
                                minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
                 .disabled(!editHistory.canUndo || syncState.isActive || saveSwitchGuard.isSaving)
-                .accessibilityLabel("Undo")
+                .accessibilityLabel(L10n.Shell.Director.undo.key)
                 .accessibilityValue("\(editHistory.undoCount) steps available")
                 .accessibilityIdentifier("shape_studio_undo_button")
 
@@ -271,7 +273,7 @@ struct ShapeStudioSheet: View {
                                minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
                 .disabled(!editHistory.canRedo || syncState.isActive || saveSwitchGuard.isSaving)
-                .accessibilityLabel("Redo")
+                .accessibilityLabel(L10n.Shell.Director.redo.key)
                 .accessibilityValue("\(editHistory.redoCount) steps available")
                 .accessibilityIdentifier("shape_studio_redo_button")
 
@@ -331,9 +333,11 @@ struct ShapeStudioSheet: View {
             saveShapeAsSheet
         }
         .interactiveDismissDisabled(
-                BodyShapeEditorPolicy.interactiveDismissDisabled(
-                    syncActive: syncState.isActive,
-                    hasUnsavedChanges: hasUnsavedChanges))
+            BodyShapeEditorPolicy.interactiveDismissDisabled(
+                syncActive: syncState.isActive,
+                hasUnsavedChanges: hasUnsavedChanges
+            )
+        )
         .accessibilityIdentifier("shape_studio_sheet")
         .linkpointSheetChrome(
             verbatimTitle: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),

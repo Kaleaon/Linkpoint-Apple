@@ -290,7 +290,15 @@ struct MuteAndBlacklistView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .disabled(!socialChatStore.muteCapabilities.muteListSync)
-        .accessibilityLabel("\(channel.label) mute for \(entry.displayName)")
+        .accessibilityLabel(
+            L10n.Shell.AssetBlacklist.channelMuteForA11y.formatted(
+                in: locale,
+                values: [
+                    "channel": channel.label,
+                    "name": entry.displayName,
+                ]
+            )
+        )
         .accessibilityValue(isActive ? "Muted" : "Allowed")
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
         .accessibilityIdentifier("mute_flag_\(channel.id)_\(entry.id.uuidString)")
@@ -448,7 +456,7 @@ private struct AddMuteEntrySheetView: View {
                     )
                 }
             } header: {
-                Text("Muted Channels")
+                Text(L10n.Shell.AssetBlacklist.mutedChannelsHeader.key)
                     .accessibilityAddTraits(.isHeader)
             }
         }
