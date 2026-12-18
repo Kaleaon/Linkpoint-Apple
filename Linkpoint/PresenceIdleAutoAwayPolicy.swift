@@ -38,7 +38,7 @@ enum PresenceAnimationTransition {
         let nextActiveAnimId: UUID?
     }
 
-    static func targetAnimationId(for status: PresenceStatus) -> UUID? {
+    private static func targetAnimationId(for status: PresenceStatus) -> UUID? {
         switch status {
         case .online: return nil
         case .away: return PresenceStatus.awayAnimId

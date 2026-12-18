@@ -374,6 +374,10 @@
         private var lastFpsWindowTimestamp: CFTimeInterval = 0
         private var framesInCurrentWindow: Int = 0
         private var viewportDrawableSize = CGSize(width: 1, height: 1)
+        private var lastAppliedFovDegrees: Double?
+        private var projectorShadowMotionTracker = ProjectorShadowMotionPolicy.Tracker()
+        private let scaledSceneCoordinator = WorldScaledSceneCoordinator()
+        private var pickGeneration: UInt64 = 0
 
         /// Punctual lights fed by the session (synced through `SpotShadow`).
         var punctualLights: [FilamentLightSpec] = []
@@ -747,10 +751,28 @@
             let w = max(Int((boundsSize.width * scale).rounded()), 1)
             let h = max(Int((boundsSize.height * scale).rounded()), 1)
             viewportDrawableSize = CGSize(width: w, height: h)
-            bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: mainView)
-            bridge.setViewportX(0, y: 0, width: UInt32(w), height: UInt32(h), on: hudView)
+            let proj = FilamentHandleLifecyclePolicy.resizeProjection(
+                currentFovDegrees: Double(cameraPose.fovDegrees),
+                lastAppliedFovDegrees: lastAppliedFovDegrees,
+                drawableWidth: w,
+                drawableHeight: h
+            )
+            bridge.setProjectionFovDegrees(
+                proj.fovDegrees,
+                aspect: proj.aspect,
+                near: Double(WorldCameraMath.nearPlaneMeters),
+                far: Double(WorldCameraMath.farPlaneMeters),
+                on: camera
+            )
+            lastAppliedFovDegrees = FilamentHandleLifecyclePolicy.lastAppliedFovAfterResize(
+                appliedFovDegrees: proj.fovDegrees,
+                applySucceeded: true,
+                previousLastAppliedFovDegrees: lastAppliedFovDegrees
+            )
+            bridge.setViewportX(0, y: 0, width: UInt32(proj.drawableWidth), height: UInt32(proj.drawableHeight), on: mainView)
+            bridge.setViewportX(0, y: 0, width: UInt32(proj.drawableWidth), height: UInt32(proj.drawableHeight), on: hudView)
             hudEntitiesDirty = true
-            pipeline.resizeRefractionPass(viewportWidth: w, viewportHeight: h) { [weak self] textureObj in
+            pipeline.resizeRefractionPass(viewportWidth: proj.drawableWidth, viewportHeight: proj.drawableHeight) { [weak self] textureObj in
                 self?.bindWaterRefractionMap(textureObj)
             }
         }
@@ -826,9 +848,11 @@
         override func tearDown() {
             guard !isDestroyed else { return }
             isDestroyed = true
+            pickGeneration &+= 1
             isForegroundActive = false
             optionalStagingQueue.cancel()
             textureUploadDriver.isSceneActive = false
+            scaledSceneCoordinator.reset()
             worldPipeline.shutdown()
             super.tearDown()
 
@@ -845,7 +869,9 @@
                 bridge.setFloat(0, forParameter: "uUseRefraction", on: waterMi)
             }
 
-            bridge.setSkybox(nil, on: scene)
+            if FilamentHandleLifecyclePolicy.teardownSteps().contains(.nullSceneSkybox) {
+                bridge.setSkybox(nil, on: scene)
+            }
             bridge.setIndirectLight(nil, on: scene)
             if let ibl = activeIndirectLight {
                 bridge.destroy(ibl)
@@ -1655,13 +1681,45 @@
 
             // Update Filament camera projection & lookAt
             let pose = cameraPose
-            let aspect = max(Double(viewportDrawableSize.width) / max(Double(viewportDrawableSize.height), 1.0), 0.1)
+            let proj = FilamentHandleLifecyclePolicy.resizeProjection(
+                currentFovDegrees: Double(pose.fovDegrees),
+                lastAppliedFovDegrees: lastAppliedFovDegrees,
+                drawableWidth: Int(viewportDrawableSize.width),
+                drawableHeight: Int(viewportDrawableSize.height)
+            )
+            let aspect = proj.aspect
             bridge.setProjectionFovDegrees(
-                Double(pose.fovDegrees),
+                proj.fovDegrees,
                 aspect: aspect,
                 near: Double(WorldCameraMath.nearPlaneMeters),
                 far: Double(WorldCameraMath.farPlaneMeters),
                 on: camera
+            )
+            lastAppliedFovDegrees = FilamentHandleLifecyclePolicy.lastAppliedFovAfterResize(
+                appliedFovDegrees: proj.fovDegrees,
+                applySucceeded: true,
+                previousLastAppliedFovDegrees: lastAppliedFovDegrees
+            )
+
+            // Evaluate ScaledSceneMetalTargetPolicy for thermal/GPU-governed draw distance & scale
+            let thermalPressure = currentScaledThermalPressure()
+            let effectiveDrawDistance = scaledSceneCoordinator.effectiveDrawDistanceMeters(
+                userMeters: appliedGraphicsSettings.drawDistanceMeters,
+                thermal: thermalPressure,
+                gpuOverloaded: false
+            )
+            pipeline.drawDistanceMeters = effectiveDrawDistance
+            _ = scaledSceneCoordinator.updateFrame(
+                nativeWidth: proj.drawableWidth,
+                nativeHeight: proj.drawableHeight,
+                maxDimension: 4096,
+                dynamicResolutionEnabled: true,
+                thermal: thermalPressure,
+                gpuOverloaded: false,
+                emaFrameTimeMs: Float(dt * 1000.0),
+                targetFrameTimeMs: 16.67,
+                nowNanos: lastFrameTimestampNs,
+                sceneActive: isForegroundActive
             )
             bridge.look(
                 atEye: simd_double3(Double(pose.eye.x), Double(pose.eye.y), Double(pose.eye.z)),
@@ -1698,7 +1756,14 @@
 
             // Apply skybox + IBL if ReflectionsManager rebuilt the cubemap
             if step.reflectionsRebuilt {
-                if let skybox = pipeline.reflectionsManager.skybox as? LPFilamentSkybox {
+                let skybox = pipeline.reflectionsManager.skybox as? LPFilamentSkybox
+                let transition = FilamentHandleLifecyclePolicy.skyboxTransition(
+                    buildSucceeded: skybox != nil,
+                    overridesWorldSky: false
+                )
+                if transition.contains(.repointSceneToNewSkybox),
+                   FilamentHandleLifecyclePolicy.shouldAttachToScene(overridesWorldSky: false),
+                   let skybox {
                     bridge.setSkybox(skybox, on: scene)
                 }
                 rebuildIndirectLight(reflections: pipeline.reflectionsManager.reflections as? LPFilamentTexture)
@@ -1963,6 +2028,7 @@
                 bridge.destroy(terrainIndexBuffer)
 
                 terrainVertexBuffer = newVB
+                projectorShadowMotionTracker.markUnenumeratedSceneMotion()
                 terrainIndexBuffer = newIB
 
                 bridge.buildRenderable(
@@ -3114,6 +3180,41 @@
             if let terrainMi = sharedInstances["terrain"] {
                 bridge.setFloat3(skyConfig.sunDirection * 500.0 + SIMD3<Float>(128, 128, 128), forParameter: "uLightPos", on: terrainMi)
                 bridge.setFloat3(skyConfig.sunColor, forParameter: "uLightColor", on: terrainMi)
+                let thermalState = currentPbrThermalState()
+                let moderateLoad = currentLowPowerMode()
+                    || thermalState == .serious
+                    || thermalState == .critical
+                if let activeSpot = punctualLights.first(where: { $0.isSpot && step.spotShadowWinners.contains($0.localId) }),
+                   let dir = activeSpot.direction {
+                    let pose = ProjectorShadowMotionPolicy.Pose(
+                        localId: activeSpot.localId,
+                        origin: activeSpot.position,
+                        axis: dir,
+                        up: [0.0, 0.0, 1.0],
+                        tanHalfFov: tan(activeSpot.spotOuter),
+                        aspect: 1.0,
+                        near: 0.1,
+                        far: max(activeSpot.radius, 1.0)
+                    )
+                    let shouldRedraw = projectorShadowMotionTracker.shouldRedraw(
+                        sceneActive: isForegroundActive,
+                        hasValidTarget: true,
+                        structuralVersionChanged: false,
+                        currentPose: pose,
+                        moderateLoad: moderateLoad
+                    )
+                    projectorShadowMotionTracker.recordFrame(
+                        projectorActive: true,
+                        redrew: shouldRedraw,
+                        currentPose: pose
+                    )
+                } else {
+                    projectorShadowMotionTracker.recordFrame(
+                        projectorActive: false,
+                        redrew: false,
+                        currentPose: nil
+                    )
+                }
                 applyTerrainProjectorShadowPlan(on: terrainMi, isRegistration: false)
             }
 
@@ -3394,7 +3495,12 @@
                     // pass's view from its target before the
                     // target is destroyed (resize + teardown).
                     guard let self, let view = viewObj as? LPFilamentView else { return }
-                    self.bridge.setRenderTarget(nil, on: view)
+                    if FilamentHandleLifecyclePolicy.shouldDetachRenderTarget(
+                        boundTargetIsPassTarget: true,
+                        passTargetExists: true
+                    ) {
+                        self.bridge.setRenderTarget(nil, on: view)
+                    }
                 },
                 destroyTarget: { [weak self] targetObj in
                     guard let self, let rt = targetObj as? LPFilamentRenderTarget else { return }
@@ -3405,6 +3511,28 @@
                     self.bridge.destroy(view)
                 }
             )
+        }
+
+        private func currentScaledThermalPressure() -> ScaledSceneMetalTargetPolicy.ThermalPressure {
+            switch currentPbrThermalState() {
+            case .nominal:
+                return .none
+            case .fair:
+                return .elevated
+            case .serious, .critical:
+                return .throttling
+            }
+        }
+
+        override func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {
+            let gen = pickGeneration
+            guard WorldScenePickResidualHelper.pickAccepted(
+                destroyed: isDestroyed,
+                generationMatches: gen == pickGeneration
+            ) else {
+                return nil
+            }
+            return super.pickObject(at: point, viewportSize: viewportSize)
         }
 
         // MARK: - Procedural Mesh Packing Helpers

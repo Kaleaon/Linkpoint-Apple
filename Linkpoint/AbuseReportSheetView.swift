@@ -1,5 +1,5 @@
 // AbuseReportSheetView.swift — Shared native SwiftUI Report Abuse composer
-// backed by `AbuseReportModel`, `SnapshotCaptureLogic` / `NewFileAgentInventoryClient`
+// backed by `AbuseReportModel`, `SnapshotCaptureLogic` / `InventoryCapabilityUploadClient`
 // zero-fee screenshot attachment, and `SocialChatStore` -> `SessionBridge` `UserReport` dispatch.
 
 import Foundation
