@@ -1371,12 +1371,16 @@ struct WorldViewportHostView: View {
                                 return
                             }
                             if controller.cockpit.quickTouchEnabled, let pick {
-                                commerceInventoryStore.touchObject(
-                                    localId: pick.localId,
-                                    face: pick.face,
-                                    uv: (pick.uv.x, pick.uv.y),
-                                    st: (pick.st.x, pick.st.y)
-                                )
+                                if let notice = touchBlockedNotice(for: pick) {
+                                    controller.buildStatusMessage = notice
+                                } else {
+                                    commerceInventoryStore.touchObject(
+                                        localId: pick.localId,
+                                        face: pick.face,
+                                        uv: (pick.uv.x, pick.uv.y),
+                                        st: (pick.st.x, pick.st.y)
+                                    )
+                                }
                             } else {
                                 controller.handlePick(pick)
                             }
@@ -1419,12 +1423,16 @@ struct WorldViewportHostView: View {
                                 return
                             }
                             if controller.cockpit.quickTouchEnabled, let pick {
-                                commerceInventoryStore.touchObject(
-                                    localId: pick.localId,
-                                    face: pick.face,
-                                    uv: (pick.uv.x, pick.uv.y),
-                                    st: (pick.st.x, pick.st.y)
-                                )
+                                if let notice = touchBlockedNotice(for: pick) {
+                                    controller.buildStatusMessage = notice
+                                } else {
+                                    commerceInventoryStore.touchObject(
+                                        localId: pick.localId,
+                                        face: pick.face,
+                                        uv: (pick.uv.x, pick.uv.y),
+                                        st: (pick.st.x, pick.st.y)
+                                    )
+                                }
                             } else {
                                 controller.handlePick(pick)
                             }
@@ -2186,19 +2194,25 @@ struct WorldViewportHostView: View {
         )
     }
 
-    /// RLVa `@touchhud`/`@touchall`/`@showhud` gate for HUD prim
-    /// touches (session 1473): blocked touches surface the notice
-    /// banner and never reach the wire; excepted HUDs pass.
-    private func hudTouchBlockedNotice(for pick: WorldPickResult) -> String? {
-        guard pick.isHudPrim else { return nil }
-        return RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: commerceInventoryStore.rlvaRestrictions,
-            hudObjectId: pick.fullId
+    /// RLVa touch gate (sessions 1473-1474): HUD prims follow
+    /// `@showhud`/`@touchhud`/`@touchall` with per-HUD
+    /// exceptions; world objects follow `@touchall` alone.
+    /// Blocked touches surface the notice banner and never
+    /// reach the wire.
+    private func touchBlockedNotice(for pick: WorldPickResult) -> String? {
+        if pick.isHudPrim {
+            return RlvaUiGateDecision.hudTouchBlockedNotice(
+                store: commerceInventoryStore.rlvaRestrictions,
+                hudObjectId: pick.fullId
+            )
+        }
+        return RlvaUiGateDecision.worldTouchBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions
         )
     }
 
     private func activateHudPrim(_ pick: WorldPickResult) {
-        if let notice = hudTouchBlockedNotice(for: pick) {
+        if let notice = touchBlockedNotice(for: pick) {
             controller.buildStatusMessage = notice
             return
         }
@@ -2603,7 +2617,7 @@ struct WorldViewportHostView: View {
             ) {
                 if resolved.showTouch {
                     Button {
-                        if let notice = hudTouchBlockedNotice(for: pick) {
+                        if let notice = touchBlockedNotice(for: pick) {
                             controller.buildStatusMessage = notice
                         } else {
                             commerceInventoryStore.touchObject(
@@ -2877,7 +2891,7 @@ struct WorldViewportHostView: View {
             if resolved.showTouch {
                 actions.append(
                     DesktopObjectContextMenuAction(title: "Touch") {
-                        if let notice = hudTouchBlockedNotice(for: pick) {
+                        if let notice = touchBlockedNotice(for: pick) {
                             controller.buildStatusMessage = notice
                         } else {
                             commerceInventoryStore.touchObject(

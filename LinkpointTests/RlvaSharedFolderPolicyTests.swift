@@ -275,6 +275,28 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
             store: s, hudObjectId: hudA))
     }
 
+    func testWorldTouchBlockedNotice() {
+        let hudA = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "touchall", option: "", param: "n")
+        XCTAssertNil(RlvaUiGateDecision.worldTouchBlockedNotice(store: s))
+        s.enabled = true
+        XCTAssertFalse(s.canTouchWorldObject())
+        XCTAssertTrue(RlvaUiGateDecision.worldTouchBlockedNotice(
+            store: s)?.contains("@touchall") == true)
+        // A per-HUD exception excepts that HUD, never world objects.
+        _ = s.handle(object: obj2, behaviour: "touchhud",
+                     option: hudA.uuidString, param: "add")
+        XCTAssertTrue(s.canTouchHud(hudObjectId: hudA))
+        XCTAssertFalse(s.canTouchWorldObject())
+        // HUD-only locks never block world objects.
+        _ = s.handle(object: obj, behaviour: "touchall", option: "", param: "y")
+        _ = s.handle(object: obj, behaviour: "touchhud", option: "", param: "n")
+        _ = s.handle(object: obj, behaviour: "showhud", option: "", param: "n")
+        XCTAssertTrue(s.canTouchWorldObject())
+        XCTAssertNil(RlvaUiGateDecision.worldTouchBlockedNotice(store: s))
+    }
+
     func testClearAndReleaseDropSphere() {
         var s = store([("setsphere", "", "n"), ("fly", "", "n")])
         XCTAssertTrue(s.visionSphereState().active)

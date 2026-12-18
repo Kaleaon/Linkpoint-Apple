@@ -417,6 +417,16 @@ struct RlvaRestrictionStore: Equatable {
         guard let hudObjectId else { return false }
         return hasException("touchhud", option: hudObjectId.uuidString)
     }
+
+    /// True when a non-HUD world object may be touched.
+    /// `@touchall=n` blocks every touch; `@touchhud=n` and
+    /// `@showhud=n` govern worn HUDs only and never block
+    /// world objects, and the per-HUD `@touchhud:<uuid>=add`
+    /// exception does not except world objects.
+    func canTouchWorldObject() -> Bool {
+        guard enabled else { return true }
+        return !isRestricted("touchall")
+    }
     func canAcceptTeleportLure(senderId: UUID? = nil) -> Bool {
         !isRestricted("tplure")
             || (senderId != nil && hasException("tplure", option: senderId!.uuidString))
@@ -887,6 +897,18 @@ struct RlvaUiGateDecision: Equatable {
             return "HUDs are hidden by an RLVa restriction (@showhud)."
         }
         return "Touching this HUD is blocked by an RLVa restriction (@touchhud)."
+    }
+
+    /// Blocked-touch notice for a non-HUD world object under
+    /// `@touchall=n`, or nil when the touch may proceed
+    /// (session 1474 host consumption).
+    static func worldTouchBlockedNotice(
+        store: RlvaRestrictionStore
+    ) -> String? {
+        guard store.enabled, !store.canTouchWorldObject() else {
+            return nil
+        }
+        return "Touching objects is blocked by an RLVa restriction (@touchall)."
     }
 
     /// `@fartouch` touch gate: HUD/self-attached exempt;
