@@ -187,6 +187,7 @@ final class SessionBridge {
     private var voiceGridKey: String?
     private var voiceLastGroupTarget: (id: String, name: String)?
     private var lastObservedRegionHandle: Int64?
+    private var lastObservedRegionId: String?
     private var lastObservedParcelLocalId: Int?
     private var voiceCameraForward: VoiceParityPolicy.Vec3?
     /// Asset blacklist lives in `SocialChatStore` (mirror cycle 529;
@@ -1204,11 +1205,36 @@ final class SessionBridge {
         socialChatStore.onLiveWebLinkNotification = { [weak self] record in
             self?.lifecycleStore.notificationPresentation.onLiveNotification(record)
         }
+        socialChatStore.onLiveSimulatorAlertNotification = { [weak self] record, extraParams in
+            guard let self else { return }
+            let currentRegion = self.teleportStore.minimapSnapshot?.regionName
+                ?? self.lifecycleStore.activeShellSession?.regionName
+            let result = self.lifecycleStore.handleSimulatorAlert(
+                record,
+                extraParams: extraParams,
+                currentRegionName: currentRegion
+            )
+            if result.record.id != record.id
+                || result.record.body != record.body
+                || result.record.modal != record.modal {
+                self.socialChatStore.upsertNotification(result.record, replacingId: record.id)
+            }
+        }
+        lifecycleStore.onRegionRestartActivated = { [weak self] state in
+            self?.commerceInventoryStore.ensureRegionRestartLandmarksLoaded(
+                forNotificationId: state.notificationId
+            )
+        }
 
         // Minimap / Grid Search / Heading providers (teleport state & completion
         // are owned exclusively by NavigationCoordinator).
         teleportStore.onRegionNameChanged = { [weak self] regionName in
-            self?.lifecycleStore.updateConnectedRegionName(regionName)
+            guard let self else { return }
+            self.lifecycleStore.updateConnectedRegionName(regionName)
+            _ = self.lifecycleStore.handleRegionHandshake(
+                regionName: regionName,
+                regionId: self.lastObservedRegionId
+            )
         }
         teleportStore.groupMembershipsProvider = { [weak self] in
             self?.socialChatStore.groupMemberships ?? []
@@ -4525,6 +4551,7 @@ final class SessionBridge {
         self.voiceEngine = engine
         self.applyGridTransitionForVoice(nextGridKey: grid.key)
         self.lastObservedRegionHandle = nil
+        self.lastObservedRegionId = nil
         self.lastObservedParcelLocalId = nil
         self.voiceCameraForward = nil
         self.voiceStore.applySupportsIncomingVoiceCallSignaling(session.voice.supportsIncomingVoiceCallSignaling)
@@ -4570,6 +4597,7 @@ final class SessionBridge {
                     self.voiceGridKey = nil
                     self.voiceLastGroupTarget = nil
                     self.lastObservedRegionHandle = nil
+                    self.lastObservedRegionId = nil
                     self.lastObservedParcelLocalId = nil
                     self.voiceCameraForward = nil
                     self.voiceCoordinator.onDisconnect()
@@ -4770,6 +4798,7 @@ final class SessionBridge {
         voiceEngine = nil
         voiceGridKey = nil
         lastObservedRegionHandle = nil
+        lastObservedRegionId = nil
         lastObservedParcelLocalId = nil
         voiceCameraForward = nil
         clearTemporaryBlacklist()
@@ -7217,6 +7246,8 @@ final class SessionBridge {
         inWorldAudioEngine.stopAllAndReset()
         clearTemporaryBlacklist()
         renderingSettingsStore.handleMovementDisconnect()
+        lastObservedRegionId = nil
+        _ = lifecycleStore.handleRegionRestartDisconnect()
         flowSubscriptions.cancelAll()
         stopVoiceSpatialTick()
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
@@ -7414,6 +7445,7 @@ final class SessionBridge {
             if connectionState == linkpoint_base.ConnectionState.disconnected {
                 self.parcelAudioPlayer.stopAndResetForLogout()
                 self.inWorldAudioEngine.stopAllAndReset()
+                self.lastObservedRegionId = nil
                 self.lifecycleStore.resetNotificationPresentation()
                 self.renderingSettingsStore.resetMovementWireState()
                 self.renderingSettingsStore.clearSimTelemetry(resetRegion: true)
@@ -7663,8 +7695,12 @@ final class SessionBridge {
                     self.socialChatStore.handleRegionChangedForBlacklist()
                 }
                 self.lastObservedRegionHandle = handle
-                self.renderingSettingsStore.setSimTelemetryRegion(handle: handle)
                 let regionObj = region as NSObject
+                self.lastObservedRegionId = Self.dynamicUuidStringProperty(
+                    regionObj,
+                    keys: ["regionId", "regionID", "id"]
+                ) ?? (handle != 0 ? String(handle) : nil)
+                self.renderingSettingsStore.setSimTelemetryRegion(handle: handle)
                 let sessionObj = session as NSObject
                 let estateOwner = Self.dynamicUuidProperty(regionObj, keys: ["estateOwnerId", "estateOwnerID"])
                     ?? Self.dynamicUuidProperty(sessionObj, keys: ["estateOwnerId", "estateOwnerID"])
@@ -9904,7 +9940,8 @@ final class SessionBridge {
             }
         }
 
-        // 2. Inbound IM_GOTO_URL (28) delivered over generic IM event streams
+        // 2. Inbound IM_GOTO_URL (28), IM_MESSAGE_BOX (1), and IM_FROM_TASK_AS_ALERT (31)
+        // delivered over generic IM event streams
         for selectorName in ["imEvents", "instantMessageEvents"] {
             guard obj.responds(to: NSSelectorFromString(selectorName)),
                   let sharedFlow = obj.value(forKey: selectorName) as? Kotlinx_coroutines_coreSharedFlow
@@ -9918,8 +9955,21 @@ final class SessionBridge {
             ) { [weak self] payload in
                 guard let self, self.session === session else { return }
                 let dialog = Self.dynamicIntProperty(payload, keys: ["dialog", "imDialog"])
-                guard dialog == NotificationCenterPolicy.imGotoURL else { return }
-                self.routeInboundLoadUrlObject(payload, forceGotoUrl: true)
+                if dialog == NotificationCenterPolicy.imGotoURL {
+                    self.routeInboundLoadUrlObject(payload, forceGotoUrl: true)
+                } else if dialog == NotificationCenterPolicy.imMessageBox {
+                    self.routeInboundSimulatorAlertObject(
+                        payload,
+                        forceModal: true,
+                        forceSenderIsObject: false
+                    )
+                } else if dialog == NotificationCenterPolicy.imFromTaskAsAlert {
+                    self.routeInboundSimulatorAlertObject(
+                        payload,
+                        forceModal: false,
+                        forceSenderIsObject: true
+                    )
+                }
             }
         }
 
@@ -9950,6 +10000,111 @@ final class SessionBridge {
                 }
             }
         }
+
+        // 4. Inbound UDP & EventQueue Simulator Alert flows (AlertMessage / AgentAlertMessage)
+        for selectorName in LinkpointBaseCapabilities.simulatorAlertEventSelectors {
+            guard obj.responds(to: NSSelectorFromString(selectorName)),
+                  let rawFlow = obj.value(forKey: selectorName)
+            else {
+                continue
+            }
+            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
+                FlowBridge.collectStateFlow(
+                    stateFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session, let payload else { return }
+                    self.ingestSimulatorAlertPayload(payload)
+                }
+            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
+                FlowBridge.collectSharedFlow(
+                    sharedFlow,
+                    as: AnyObject.self,
+                    in: flowSubscriptions
+                ) { [weak self] payload in
+                    guard let self, self.session === session else { return }
+                    self.ingestSimulatorAlertPayload(payload)
+                }
+            }
+        }
+    }
+
+    private func ingestSimulatorAlertPayload(_ payload: AnyObject) {
+        if let list = payload as? [NSObject] {
+            for item in list {
+                routeInboundSimulatorAlertObject(item, forceModal: nil, forceSenderIsObject: nil)
+            }
+        } else if let item = payload as? NSObject {
+            routeInboundSimulatorAlertObject(item, forceModal: nil, forceSenderIsObject: nil)
+        }
+    }
+
+    private func routeInboundSimulatorAlertObject(
+        _ item: NSObject,
+        forceModal: Bool?,
+        forceSenderIsObject: Bool?
+    ) {
+        let message = Self.dynamicStringProperty(
+            item,
+            keys: ["message", "body", "text", "alertMessage"]
+        ) ?? ""
+        guard !message.isEmpty else { return }
+        let modal = forceModal ?? Self.dynamicBoolProperty(item, keys: ["modal", "isModal"])
+        let senderName = Self.dynamicStringProperty(
+            item,
+            keys: ["senderName", "fromName", "objectName"]
+        ) ?? ""
+        let senderId = Self.dynamicUuidStringProperty(
+            item,
+            keys: ["senderId", "fromId", "agentId", "objectId"]
+        )
+        let senderIsObject = forceSenderIsObject ?? Self.dynamicBoolProperty(
+            item,
+            keys: ["senderIsObject", "isObject", "fromTask", "fromObject", "isTaskAlert"]
+        )
+        let extraParams = Self.extractAlertExtraParams(from: item)
+        _ = socialChatStore.recordSimulatorAlert(
+            message: message,
+            modal: modal,
+            senderName: senderName,
+            senderId: senderId,
+            senderIsObject: senderIsObject,
+            extraParams: extraParams
+        )
+    }
+
+    private static func extractAlertExtraParams(from obj: NSObject) -> [String: String] {
+        var flattened: [String: String] = [:]
+        for key in ["extraParams", "alertInfo", "params", "metadata"] where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let dict = raw as? [String: Any] {
+                for (paramKey, paramValue) in dict {
+                    let cleanKey = paramKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let cleanValue = String(describing: paramValue).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !cleanKey.isEmpty, flattened[cleanKey] == nil {
+                        flattened[cleanKey] = cleanValue
+                    }
+                }
+            } else if let nsDict = raw as? NSDictionary {
+                for (rawKey, rawValue) in nsDict {
+                    let cleanKey = String(describing: rawKey).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let cleanValue = String(describing: rawValue).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !cleanKey.isEmpty, flattened[cleanKey] == nil {
+                        flattened[cleanKey] = cleanValue
+                    }
+                }
+            } else if let entries = raw as? [NSObject] {
+                for entry in entries {
+                    let entryKey = Self.dynamicStringProperty(entry, keys: ["key", "name", "message"]) ?? ""
+                    let entryValue = Self.dynamicStringProperty(entry, keys: ["value", "extraParams", "param"]) ?? ""
+                    if !entryKey.isEmpty, flattened[entryKey] == nil {
+                        flattened[entryKey] = entryValue
+                    }
+                }
+            }
+        }
+        return flattened
     }
 
     private func ingestLoadUrlPayload(_ payload: AnyObject) {

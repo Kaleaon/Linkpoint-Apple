@@ -346,4 +346,365 @@ final class SystemDialogPolicyTests: XCTestCase {
             surface: .notificationCard),
             .init(enabled: true, markRead: true, dismissCard: true))
     }
+
+    @MainActor
+    func testRegionRestartLifecycleAlertFollowUpAndObjectExclusion() {
+        let suiteName = "RegionRestartLifecycleTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let lifecycleStore = SessionLifecycleStore(defaults: defaults)
+        let socialChatStore = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        lifecycleStore.updateState(.connected(ConnectedSession(
+            agentId: UUID().uuidString,
+            sessionId: UUID().uuidString,
+            displayName: "Resident",
+            regionName: "Alpha"
+        )))
+
+        var activatedIds: [String] = []
+        lifecycleStore.onRegionRestartActivated = { state in
+            activatedIds.append(state.notificationId)
+        }
+        socialChatStore.onLiveSimulatorAlertNotification = { record, extraParams in
+            let result = lifecycleStore.handleSimulatorAlert(
+                record,
+                extraParams: extraParams,
+                currentRegionName: lifecycleStore.activeShellSession?.regionName,
+                nowMs: 10_000
+            )
+            if result.record.id != record.id
+                || result.record.body != record.body
+                || result.record.modal != record.modal {
+                socialChatStore.upsertNotification(result.record, replacingId: record.id)
+            }
+        }
+
+        // Object-sender alert must never activate RegionRestartState.
+        let objectRecord = socialChatStore.recordSimulatorAlert(
+            message: "Region Alpha will restart in 5 minutes",
+            modal: true,
+            senderName: "Greeter Prim",
+            senderIsObject: true,
+            extraParams: ["restart_seconds": "300"]
+        )
+        XCTAssertNotNil(objectRecord)
+        XCTAssertNil(lifecycleStore.regionRestartState)
+        XCTAssertTrue(activatedIds.isEmpty)
+
+        // Simulator restart alert activates state and opens modal.
+        let firstRecord = socialChatStore.recordSimulatorAlert(
+            message: "Region Alpha will restart in 5 minutes",
+            modal: true,
+            extraParams: ["region_name": "Alpha", "restart_seconds": "300"]
+        )
+        guard let firstId = firstRecord?.id else {
+            XCTFail("expected simulator alert record")
+            return
+        }
+        XCTAssertEqual(lifecycleStore.regionRestartState?.notificationId, firstId)
+        XCTAssertEqual(lifecycleStore.regionRestartState?.restartAtMs, 310_000)
+        XCTAssertEqual(lifecycleStore.regionRestartState?.modal, true)
+        XCTAssertEqual(lifecycleStore.notificationPresentation.activeModalAlert?.id, firstId)
+        XCTAssertEqual(activatedIds, [firstId])
+
+        // Same-region follow-up updates the existing notificationId in place without duplicate cards.
+        let secondRecord = socialChatStore.recordSimulatorAlert(
+            message: "Region Alpha will restart in 2 minutes",
+            modal: true,
+            extraParams: ["region_name": "Alpha", "restart_seconds": "120"]
+        )
+        XCTAssertNotNil(secondRecord)
+        XCTAssertEqual(lifecycleStore.regionRestartState?.notificationId, firstId)
+        XCTAssertEqual(lifecycleStore.regionRestartState?.restartAtMs, 130_000)
+        XCTAssertEqual(
+            socialChatStore.notifications.filter { $0.kind == .simulatorAlert && !$0.senderIsObject }.count,
+            1
+        )
+        XCTAssertEqual(
+            socialChatStore.notifications.first(where: { $0.id == firstId })?.body,
+            "Region Alpha will restart in 2 minutes"
+        )
+        XCTAssertEqual(
+            lifecycleStore.notificationPresentation.activeModalAlert?.body,
+            "Region Alpha will restart in 2 minutes"
+        )
+
+        // Matching cancellation clears state and removes the active restart modal.
+        _ = socialChatStore.recordSimulatorAlert(
+            message: "Region restart cancelled",
+            modal: false,
+            extraParams: ["region_name": "Alpha"]
+        )
+        XCTAssertNil(lifecycleStore.regionRestartState)
+        XCTAssertNotEqual(lifecycleStore.notificationPresentation.activeModalAlert?.id, firstId)
+    }
+
+    @MainActor
+    func testRegionRestartHandshakePreservationAndDisconnectClearing() {
+        let suiteName = "RegionRestartHandshakeTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let lifecycleStore = SessionLifecycleStore(defaults: defaults)
+        lifecycleStore.updateState(.connected(ConnectedSession(
+            agentId: UUID().uuidString,
+            sessionId: UUID().uuidString,
+            displayName: "Resident",
+            regionName: "Alpha"
+        )))
+
+        // Record initial region before warning arrives.
+        XCTAssertEqual(
+            lifecycleStore.handleRegionHandshake(regionName: "PreviousSim", regionId: "id-a"),
+            .none
+        )
+
+        let record = alert(id: "restart-1", title: "Simulator Alert", body: "Region Alpha will restart in 4 minutes")
+        _ = lifecycleStore.handleSimulatorAlert(
+            record,
+            extraParams: ["region_name": "Alpha", "restart_seconds": "240"],
+            currentRegionName: "Alpha",
+            nowMs: 5_000
+        )
+        XCTAssertEqual(lifecycleStore.regionRestartState?.notificationId, "restart-1")
+
+        // Same-region handshake preserves warning even when previous region differed.
+        XCTAssertEqual(
+            lifecycleStore.handleRegionHandshake(regionName: " ALPHA ", regionId: "id-a"),
+            .none
+        )
+        XCTAssertEqual(lifecycleStore.regionRestartState?.notificationId, "restart-1")
+
+        // Leaving to a different region clears warning.
+        XCTAssertEqual(
+            lifecycleStore.handleRegionHandshake(regionName: "Beta", regionId: "id-b"),
+            .cleared(notificationId: "restart-1", reason: .leftRegion)
+        )
+        XCTAssertNil(lifecycleStore.regionRestartState)
+
+        // Re-activate and verify disconnect clears warning.
+        let record2 = alert(id: "restart-2", title: "Simulator Alert", body: "Region Beta will restart in 3 minutes")
+        _ = lifecycleStore.handleSimulatorAlert(
+            record2,
+            extraParams: ["region_name": "Beta", "restart_seconds": "180"],
+            currentRegionName: "Beta",
+            nowMs: 10_000
+        )
+        XCTAssertEqual(lifecycleStore.regionRestartState?.notificationId, "restart-2")
+        XCTAssertEqual(
+            lifecycleStore.handleRegionRestartDisconnect(),
+            .cleared(notificationId: "restart-2", reason: .disconnected)
+        )
+        XCTAssertNil(lifecycleStore.regionRestartState)
+    }
+
+    @MainActor
+    func testRegionRestartLandmarksProviderAndLazyFolderFetch() {
+        let store = CommerceInventoryStore()
+        let gridKey = "test-grid-\(UUID().uuidString)"
+        store.bindSession(gridKey: gridKey, name: "Resident", agentId: UUID())
+        defer { store.landmarkFavoritesStore.clearGridData(gridKey: gridKey) }
+
+        let landmarksFolderId = UUID()
+        let emptySnapshot = InventorySnapshot(
+            rootId: UUID(),
+            folders: [
+                landmarksFolderId: InventoryFolderInfo(
+                    id: landmarksFolderId,
+                    parentId: nil,
+                    name: "Landmarks",
+                    typeDefault: InventoryActionPolicy.assetLandmark,
+                    version: 1
+                ),
+            ],
+            items: [:],
+            loaded: []
+        )
+        store.applyInventorySnapshot(emptySnapshot)
+
+        var fetchedFolders: [UUID] = []
+        var teleportHomeCount = 0
+        store.onFetchInventoryFolder = { folderId, completion in
+            fetchedFolders.append(folderId)
+            completion(nil)
+        }
+        store.onTeleportHome = {
+            teleportHomeCount += 1
+            return true
+        }
+
+        // Empty cache triggers a single lazy Landmarks folder fetch without blocking Teleport Home.
+        XCTAssertTrue(store.ensureRegionRestartLandmarksLoaded(forNotificationId: "alert-1"))
+        XCTAssertEqual(fetchedFolders, [landmarksFolderId])
+        XCTAssertFalse(store.ensureRegionRestartLandmarksLoaded(forNotificationId: "alert-1"))
+        XCTAssertEqual(fetchedFolders.count, 1)
+
+        store.teleportHome()
+        XCTAssertEqual(teleportHomeCount, 1)
+
+        // Populate landmarks (including favorite, link sharing asset, plain, and null asset).
+        let sharedAsset = UUID()
+        let plainAsset = UUID()
+        let favItemId = UUID()
+        let linkItemId = UUID()
+        let plainItemId = UUID()
+        let nullItemId = UUID()
+
+        store.landmarkFavoritesStore.pin(favItemId.uuidString)
+        let populatedSnapshot = InventorySnapshot(
+            rootId: emptySnapshot.rootId,
+            folders: emptySnapshot.folders,
+            items: [
+                landmarksFolderId: [
+                    InventoryItemInfo(
+                        id: linkItemId,
+                        parentId: landmarksFolderId,
+                        name: "Link Copy",
+                        assetType: WearableResolutionPolicy.assetLink,
+                        description: "",
+                        assetId: favItemId,
+                        invType: InventoryActionPolicy.assetLandmark
+                    ),
+                    InventoryItemInfo(
+                        id: favItemId,
+                        parentId: landmarksFolderId,
+                        name: "Zeta Home Base",
+                        assetType: InventoryActionPolicy.assetLandmark,
+                        description: "",
+                        assetId: sharedAsset
+                    ),
+                    InventoryItemInfo(
+                        id: plainItemId,
+                        parentId: landmarksFolderId,
+                        name: "Alpha Plaza",
+                        assetType: InventoryActionPolicy.assetLandmark,
+                        description: "",
+                        assetId: plainAsset
+                    ),
+                    InventoryItemInfo(
+                        id: nullItemId,
+                        parentId: landmarksFolderId,
+                        name: "Broken Landmark",
+                        assetType: InventoryActionPolicy.assetLandmark,
+                        description: "",
+                        assetId: InventoryStreaming.nullUuid
+                    ),
+                ],
+            ],
+            loaded: [landmarksFolderId]
+        )
+        store.applyInventorySnapshot(populatedSnapshot)
+
+        let evacuation = store.regionRestartEvacuationLandmarks()
+        XCTAssertEqual(evacuation.map(\.itemId), [favItemId.uuidString, plainItemId.uuidString])
+        XCTAssertEqual(evacuation.first?.isFavourite, true)
+        XCTAssertEqual(evacuation.first?.label, "Zeta Home Base")
+
+        // Cached landmarks skip further lazy fetches.
+        XCTAssertFalse(store.ensureRegionRestartLandmarksLoaded(forNotificationId: "alert-2"))
+        XCTAssertEqual(fetchedFolders.count, 1)
+    }
+
+    @MainActor
+    func testRegionRestartDualSurfaceActionPlansAndCardActionMapping() {
+        let suiteName = "RegionRestartActionPlanTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let lifecycleStore = SessionLifecycleStore(defaults: defaults)
+        lifecycleStore.updateState(.connected(ConnectedSession(
+            agentId: UUID().uuidString,
+            sessionId: UUID().uuidString,
+            displayName: "Resident",
+            regionName: "Alpha"
+        )))
+
+        var record = alert(id: "restart-act-1", title: "Simulator Alert", body: "Region Alpha will restart in 5 minutes")
+        record.modal = true
+        _ = lifecycleStore.handleSimulatorAlert(
+            record,
+            extraParams: ["region_name": "Alpha", "restart_seconds": "300"],
+            currentRegionName: "Alpha",
+            nowMs: 1_000
+        )
+
+        // NotificationCenterPolicy maps active restart alerts to .regionRestartEvacuation.
+        XCTAssertEqual(
+            NotificationCenterPolicy.cardAction(
+                item: record,
+                hasLivePermission: false,
+                hasLiveOffer: false,
+                hasLiveDialog: false,
+                dialogIsTextBox: false,
+                isActiveRegionRestart: true
+            ),
+            .regionRestartEvacuation
+        )
+        XCTAssertEqual(
+            NotificationCenterPolicy.cardAction(
+                item: record,
+                hasLivePermission: false,
+                hasLiveOffer: false,
+                hasLiveDialog: false,
+                dialogIsTextBox: false,
+                isActiveRegionRestart: false
+            ),
+            .dismissOnly
+        )
+
+        var landmarkTeleports: [String] = []
+        var homeTeleports = 0
+        var dismissedCards: [String] = []
+
+        // Disconnected gates teleport actions.
+        let offlinePlan = lifecycleStore.executeRegionRestartAction(
+            .teleportHome,
+            notificationId: "restart-act-1",
+            surface: .sheet,
+            connected: false,
+            onTeleportLandmark: { landmarkTeleports.append($0) },
+            onTeleportHome: { homeTeleports += 1 },
+            onDismissCard: { dismissedCards.append($0) }
+        )
+        XCTAssertFalse(offlinePlan.enabled)
+        XCTAssertEqual(homeTeleports, 0)
+
+        // Sheet Stay marks read and closes modal while keeping card active.
+        let stayPlan = lifecycleStore.executeRegionRestartAction(
+            .stay,
+            notificationId: "restart-act-1",
+            surface: .sheet,
+            connected: true,
+            onTeleportLandmark: { landmarkTeleports.append($0) },
+            onTeleportHome: { homeTeleports += 1 },
+            onDismissCard: { dismissedCards.append($0) }
+        )
+        XCTAssertEqual(stayPlan, .init(enabled: true, markRead: true, dismissCard: false))
+        XCTAssertTrue(dismissedCards.isEmpty)
+        XCTAssertNil(lifecycleStore.notificationPresentation.activeModalAlert)
+
+        // Card Teleport to Landmark executes teleport and dismisses card.
+        let cardLandmarkPlan = lifecycleStore.executeRegionRestartAction(
+            .teleportLandmark(itemId: "lm-fav"),
+            notificationId: "restart-act-1",
+            surface: .notificationCard,
+            connected: true,
+            onTeleportLandmark: { landmarkTeleports.append($0) },
+            onTeleportHome: { homeTeleports += 1 },
+            onDismissCard: { dismissedCards.append($0) }
+        )
+        XCTAssertEqual(cardLandmarkPlan, .init(enabled: true, markRead: true, dismissCard: true))
+        XCTAssertEqual(landmarkTeleports, ["lm-fav"])
+        XCTAssertEqual(dismissedCards, ["restart-act-1"])
+
+        // All seven typed L10n keys match RegionRestartCountdownPolicy constants.
+        XCTAssertEqual(L10n.Shell.RegionRestart.countdown.rawValue, RegionRestartCountdownPolicy.countdownLabelKey)
+        XCTAssertEqual(L10n.Shell.RegionRestart.countdownUnknown.rawValue, RegionRestartCountdownPolicy.unknownCountdownKey)
+        XCTAssertEqual(L10n.Shell.RegionRestart.teleportLandmark.rawValue, RegionRestartCountdownPolicy.teleportLandmarkKey)
+        XCTAssertEqual(L10n.Shell.RegionRestart.teleportHome.rawValue, RegionRestartCountdownPolicy.teleportHomeKey)
+        XCTAssertEqual(L10n.Shell.RegionRestart.stay.rawValue, RegionRestartCountdownPolicy.stayKey)
+        XCTAssertEqual(L10n.Shell.RegionRestart.dismiss.rawValue, RegionRestartCountdownPolicy.dismissKey)
+        XCTAssertEqual(L10n.Shell.RegionRestart.cancelled.rawValue, RegionRestartCountdownPolicy.cancelledKey)
+    }
 }

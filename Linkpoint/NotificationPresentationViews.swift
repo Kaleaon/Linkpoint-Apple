@@ -168,12 +168,243 @@ private struct AlertToastCardView: View {
     }
 }
 
+// MARK: - Region-Restart Live Countdown & Evacuation Controls
+
+/// Live 1-second tabular-numeral countdown badge shared by `SimulatorAlertModalView`
+/// and `NotificationCenterViews`. Never invents a countdown when `restartAtMs` is `nil`
+/// and never posts per-tick assertive VoiceOver announcements.
+struct RegionRestartCountdownBadgeView: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
+    let restartAtMs: Int64?
+
+    var body: some View {
+        if let restartAtMs {
+            TimelineView(.periodic(from: .now, by: RegionRestartCountdownPolicy.tickIntervalSeconds)) { context in
+                let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000)
+                let remaining = RegionRestartCountdownPolicy.remainingSeconds(
+                    restartAtMs: restartAtMs,
+                    nowMs: nowMs
+                )
+                badgeContent(remainingSeconds: remaining)
+            }
+        } else {
+            badgeContent(remainingSeconds: nil)
+        }
+    }
+
+    private func badgeContent(remainingSeconds: Int?) -> some View {
+        let fg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.14).color
+        let labelText: String
+        if let remainingSeconds {
+            let formatted = RegionRestartCountdownPolicy.countdownText(remainingSeconds: remainingSeconds)
+            labelText = L10n.Shell.RegionRestart.countdown.formatted(in: locale, ["time": formatted])
+        } else {
+            labelText = L10n.Shell.RegionRestart.countdownUnknown.localized(in: locale)
+        }
+
+        return HStack(spacing: 6) {
+            Image(systemName: "timer")
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
+                .accessibilityHidden(true)
+
+            Text(labelText)
+                .linkpointFont(.subheadline)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(fg)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(theme.scheme.error.color.opacity(0.14), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(labelText)
+        .accessibilityIdentifier("region_restart_countdown_badge")
+    }
+}
+
+/// Favorites-first landmark picker and evacuation actions shared by the alert
+/// modal sheet and Notification Center card, gated strictly through
+/// `RegionRestartEvacuationPolicy.actionPlan`.
+struct RegionRestartEvacuationControlsView: View {
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.linkpointTheme) private var theme
+
+    let notificationId: String
+    let surface: RegionRestartEvacuationPolicy.Surface
+    let onDismissCard: (String) -> Void
+
+    @State private var selectedLandmarkId: String = ""
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(RegionRestartCountdownPolicy.minTouchTargetPt)
+    }
+
+    private var landmarks: [RegionRestartLandmark] {
+        commerceInventoryStore.regionRestartEvacuationLandmarks()
+    }
+
+    private var effectiveSelectedLandmarkId: String {
+        if landmarks.contains(where: { $0.itemId == selectedLandmarkId }) {
+            return selectedLandmarkId
+        }
+        return landmarks.first?.itemId ?? ""
+    }
+
+    private var isConnected: Bool {
+        lifecycleStore.hasLiveSession
+    }
+
+    private func plan(for action: RegionRestartEvacuationPolicy.Action) -> RegionRestartEvacuationPolicy.ActionPlan {
+        RegionRestartEvacuationPolicy.actionPlan(
+            action: action,
+            state: lifecycleStore.regionRestartState,
+            notificationId: notificationId,
+            connected: isConnected,
+            surface: surface
+        )
+    }
+
+    private func execute(_ action: RegionRestartEvacuationPolicy.Action) {
+        _ = lifecycleStore.executeRegionRestartAction(
+            action,
+            notificationId: notificationId,
+            surface: surface,
+            connected: isConnected,
+            onTeleportLandmark: { itemId in
+                commerceInventoryStore.teleportToLandmark(id: itemId)
+            },
+            onTeleportHome: {
+                commerceInventoryStore.teleportHome()
+            },
+            onDismissCard: onDismissCard
+        )
+    }
+
+    private func syncSelectedLandmark() {
+        let validIds = landmarks.map(\.itemId)
+        if validIds.isEmpty {
+            selectedLandmarkId = ""
+        } else if !validIds.contains(selectedLandmarkId) {
+            selectedLandmarkId = validIds[0]
+        }
+    }
+
+    var body: some View {
+        let teleportLandmarkPlan = plan(for: .teleportLandmark(itemId: effectiveSelectedLandmarkId))
+        let teleportHomePlan = plan(for: .teleportHome)
+        let stayPlan = plan(for: .stay)
+        let dismissPlan = plan(for: .dismiss)
+
+        VStack(alignment: .leading, spacing: 10) {
+            if !landmarks.isEmpty {
+                Picker(L10n.Shell.RegionRestart.teleportLandmark.key, selection: $selectedLandmarkId) {
+                    ForEach(landmarks) { landmark in
+                        Text(landmark.isFavourite ? "★ \(landmark.label)" : landmark.label)
+                            .tag(landmark.itemId)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget, alignment: .leading)
+                .padding(.horizontal, 10)
+                .background(
+                    theme.scheme.surfaceContainer.color,
+                    in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
+                )
+                .accessibilityIdentifier("region_restart_landmark_picker")
+
+                Button {
+                    execute(.teleportLandmark(itemId: effectiveSelectedLandmarkId))
+                } label: {
+                    Text(L10n.Shell.RegionRestart.teleportLandmark.key)
+                        .linkpointFont(.headline)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!teleportLandmarkPlan.enabled || effectiveSelectedLandmarkId.isEmpty)
+                .accessibilityIdentifier("region_restart_teleport_landmark")
+            } else if commerceInventoryStore.isLoadingRegionRestartLandmarks {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(L10n.Shell.RegionRestart.teleportLandmark.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                }
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("region_restart_landmarks_loading")
+            }
+
+            if landmarks.isEmpty {
+                Button {
+                    execute(.teleportHome)
+                } label: {
+                    Text(L10n.Shell.RegionRestart.teleportHome.key)
+                        .linkpointFont(.headline)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!teleportHomePlan.enabled)
+                .accessibilityIdentifier("region_restart_teleport_home")
+            } else {
+                Button {
+                    execute(.teleportHome)
+                } label: {
+                    Text(L10n.Shell.RegionRestart.teleportHome.key)
+                        .linkpointFont(.headline)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!teleportHomePlan.enabled)
+                .accessibilityIdentifier("region_restart_teleport_home")
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    execute(.stay)
+                } label: {
+                    Text(L10n.Shell.RegionRestart.stay.key)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!stayPlan.enabled)
+                .accessibilityIdentifier("region_restart_stay")
+
+                Button {
+                    execute(.dismiss)
+                } label: {
+                    Text(L10n.Shell.RegionRestart.dismiss.key)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!dismissPlan.enabled)
+                .accessibilityIdentifier("region_restart_dismiss")
+            }
+        }
+        .onAppear(perform: syncSelectedLandmark)
+        .onChange(of: landmarks.map(\.itemId)) { _, _ in
+            syncSelectedLandmark()
+        }
+    }
+}
+
 // MARK: - Blocking Simulator Alert Modal
 
 /// Blocking modal dialog for urgent simulator alerts (`AgentAlertMessage` with
-/// `modal == true` and `IM_MESSAGE_BOX`). Requires explicit `OK` acknowledgment
-/// so residents never miss region restart warnings or estate notices.
+/// `modal == true` and `IM_MESSAGE_BOX`). Renders live region-restart countdown
+/// and evacuation controls when `item.id` matches `RegionRestartState.notificationId`,
+/// or a standard `OK` acknowledgment otherwise.
 struct SimulatorAlertModalView: View {
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
     let item: NotificationRecord
     let onAcknowledge: (String) -> Void
@@ -181,64 +412,88 @@ struct SimulatorAlertModalView: View {
     @Environment(\.linkpointTheme) private var theme
 
     private var minTouchTarget: CGFloat {
-        CGFloat(NotificationCenterPolicy.minTouchTargetPt)
+        CGFloat(RegionRestartCountdownPolicy.minTouchTargetPt)
+    }
+
+    private var activeRegionRestart: RegionRestartState? {
+        guard let state = lifecycleStore.regionRestartState,
+              state.notificationId == item.id else { return nil }
+        return state
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
-                        .fill(theme.scheme.primaryContainer.color.opacity(0.22))
-                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
-                        .stroke(theme.scheme.primaryContainer.color.opacity(0.4), lineWidth: 1)
-                    Image(systemName: "bell.badge.fill")
-                        .linkpointFont(18, weight: .semibold)
-                        .foregroundStyle(theme.scheme.primary.color)
-                }
-                .frame(width: 40, height: 40)
-                .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
-                        .linkpointFont(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(theme.scheme.onSurface.color)
-                        .accessibilityAddTraits(.isHeader)
-
-                    if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(AppLocalization.string("notification.from_sender", locale: locale, placeholders: ["name": item.subtitle]))
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
+                            .fill(theme.scheme.primaryContainer.color.opacity(0.22))
+                        RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
+                            .stroke(theme.scheme.primaryContainer.color.opacity(0.4), lineWidth: 1)
+                        Image(systemName: activeRegionRestart != nil ? "exclamationmark.triangle.fill" : "bell.badge.fill")
+                            .linkpointFont(18, weight: .semibold)
+                            .foregroundStyle(
+                                activeRegionRestart != nil
+                                    ? theme.scheme.error.color
+                                    : theme.scheme.primary.color
+                            )
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+                    .frame(width: 40, height: 40)
+                    .accessibilityHidden(true)
 
-            if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                            .linkpointFont(.headline)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                            .accessibilityAddTraits(.isHeader)
+
+                        if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(AppLocalization.string("notification.from_sender", locale: locale, placeholders: ["name": item.subtitle]))
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if let restartState = activeRegionRestart {
+                    RegionRestartCountdownBadgeView(restartAtMs: restartState.restartAtMs)
+                }
+
+                if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(item.body)
                         .linkpointFont(.body)
                         .foregroundStyle(theme.scheme.onSurface.color)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("simulator_alert_modal_body")
                 }
-                .frame(maxHeight: 280)
-                .accessibilityIdentifier("simulator_alert_modal_body")
-            }
 
-            Button {
-                onAcknowledge(item.id)
-            } label: {
-                Text(LocalizedStringKey("common.ok"))
-                    .linkpointFont(.headline)
-                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                if activeRegionRestart != nil {
+                    RegionRestartEvacuationControlsView(
+                        notificationId: item.id,
+                        surface: .sheet,
+                        onDismissCard: { id in
+                            socialChatStore.dismissNotification(id: id)
+                        }
+                    )
+                } else {
+                    Button {
+                        onAcknowledge(item.id)
+                    } label: {
+                        Text(LocalizedStringKey("common.ok"))
+                            .linkpointFont(.headline)
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("simulator_alert_modal_ok")
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("simulator_alert_modal_ok")
+            .padding(20)
         }
-        .padding(20)
-        .frame(maxWidth: 440)
+        .frame(maxWidth: 440, maxHeight: 560)
+        .fixedSize(horizontal: false, vertical: true)
         .background(
             theme.scheme.surfaceContainerHigh.color,
             in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
