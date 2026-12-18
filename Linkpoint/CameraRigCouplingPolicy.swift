@@ -120,7 +120,7 @@ struct CameraSnapAngle: Equatable {
         "\(yawOffsetRad)|\(pitchRad)|\(distanceMeters)|\(decouplesAvatar ? 1 : 0)"
     }
 
-    static func parse(_ raw: String?) -> CameraSnapAngle? {
+    static func parse(_ raw: String?, disableCameraConstraints: Bool = false) -> CameraSnapAngle? {
         guard let raw, !raw.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         let parts = raw.trimmingCharacters(in: .whitespaces)
             .split(separator: "|", omittingEmptySubsequences: false)
@@ -134,11 +134,14 @@ struct CameraSnapAngle: Equatable {
         case "0", "false": decouples = false
         default: return nil
         }
+        let maxDist = CameraRigCouplingPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints
+        )
         return CameraSnapAngle(
             yawOffsetRad: CameraRigCouplingPolicy.wrapAngle(yaw),
             pitchRad: min(max(pitch, -0.45), 1.42),
             distanceMeters: min(max(dist, CameraRigCouplingPolicy.minDistance),
-                                CameraRigCouplingPolicy.maxDistance),
+                                maxDist),
             decouplesAvatar: decouples
         )
     }
@@ -189,6 +192,8 @@ struct CameraRigCouplingState: Equatable {
     var freeOffset = CameraRigOffset.zero
     /// Relative yaw kept in coupled follow (0 = directly behind head).
     var lockedYawOffset: Float = 0
+    /// When true, lifts the camera distance ceiling from 64 m to 512 m.
+    var disableCameraConstraints = false
     /// Session-only simulator sit camera override (cycle 549, PR #403).
     var sitOverride: SitCameraTransitionPolicy.Override?
     /// Last VoiceOver announcement emitted by a sit-camera transition.
@@ -202,6 +207,7 @@ struct CameraRigCouplingState: Equatable {
             && lhs.hasFocusTarget == rhs.hasFocusTarget
             && lhs.freeOffset == rhs.freeOffset
             && lhs.lockedYawOffset == rhs.lockedYawOffset
+            && lhs.disableCameraConstraints == rhs.disableCameraConstraints
             && lhs.sitOverride == rhs.sitOverride
     }
 
@@ -213,6 +219,7 @@ struct CameraRigCouplingState: Equatable {
          hasFocusTarget: Bool = false,
          freeOffset: CameraRigOffset = .zero,
          lockedYawOffset: Float = 0,
+         disableCameraConstraints: Bool = false,
          sitOverride: SitCameraTransitionPolicy.Override? = nil) {
         _mode = mode
         self.yaw = yaw
@@ -221,6 +228,7 @@ struct CameraRigCouplingState: Equatable {
         self.hasFocusTarget = hasFocusTarget
         self.freeOffset = freeOffset
         self.lockedYawOffset = lockedYawOffset
+        self.disableCameraConstraints = disableCameraConstraints
         self.sitOverride = sitOverride
     }
 
@@ -311,7 +319,8 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
-    mutating func zoom(deltaMeters: Float) {
+    mutating func zoom(deltaMeters: Float, disableCameraConstraints: Bool? = nil) {
+        guard deltaMeters.isFinite else { return }
         clearSitOverride(for: .pinchZoom)
         if mode == .mouselook {
             if deltaMeters > 0.2 {
@@ -321,13 +330,68 @@ struct CameraRigCouplingState: Equatable {
             }
             return
         }
+        let maxDist = CameraRigCouplingPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints ?? self.disableCameraConstraints
+        )
         distance = min(max(distance + deltaMeters,
                            CameraRigCouplingPolicy.minDistance),
-                       CameraRigCouplingPolicy.maxDistance)
+                       maxDist)
         if distance <= CameraRigCouplingPolicy.minDistance + 0.05
             && deltaMeters < 0 && mode == .follow {
             mode = .mouselook
             lockedYawOffset = 0
+        }
+    }
+
+    /// Focuses the camera rig on an arbitrary world-space target point in `.freeOrbit` mode.
+    /// Computes `freeOffset` relative to the avatar's head reference point so
+    /// `WorldCameraMath.resolveCameraPose` centers on `(targetX, targetY, targetZ)`.
+    mutating func focusOnWorldPoint(
+        targetX: Float,
+        targetY: Float,
+        targetZ: Float,
+        avatarX: Float,
+        avatarY: Float,
+        avatarZ: Float,
+        avatarHeadHeight: Float = CameraRigCouplingPolicy.defaultAvatarHeadHeight,
+        viewingDistance: Float = CameraRigCouplingPolicy.defaultFocusDistance,
+        disableCameraConstraints: Bool? = nil
+    ) {
+        guard targetX.isFinite, targetY.isFinite, targetZ.isFinite,
+              avatarX.isFinite, avatarY.isFinite, avatarZ.isFinite,
+              avatarHeadHeight.isFinite, viewingDistance.isFinite else { return }
+        clearSitOverride(for: .focusOn)
+        mode = .freeOrbit
+        hasFocusTarget = true
+        lockedYawOffset = 0
+        let dx = targetX - avatarX
+        let dy = targetY - avatarY
+        freeOffset = CameraRigOffset(
+            x: dx,
+            y: dy,
+            z: targetZ - (avatarZ + avatarHeadHeight)
+        )
+        if hypot(dx, dy) > 1e-3 {
+            yaw = CameraRigCouplingPolicy.wrapAngle(atan2(dy, dx))
+        }
+        pitch = CameraRigCouplingPolicy.defaultPitch
+        let maxDist = CameraRigCouplingPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints ?? self.disableCameraConstraints
+        )
+        distance = min(max(viewingDistance, CameraRigCouplingPolicy.minDistance), maxDist)
+    }
+
+    /// Clears any active focus target and resets `freeOffset` (used on region switch).
+    mutating func clearFocusTarget(avatarYaw: Float? = nil) {
+        let wasFocused = hasFocusTarget
+        hasFocusTarget = false
+        freeOffset = .zero
+        if wasFocused {
+            mode = .follow
+            lockedYawOffset = 0
+            if let avatarYaw {
+                yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw)
+            }
         }
     }
 
@@ -390,7 +454,11 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
-    mutating func snapToPreset(_ preset: CameraSnapPreset, avatarYaw: Float) {
+    mutating func snapToPreset(
+        _ preset: CameraSnapPreset,
+        avatarYaw: Float,
+        disableCameraConstraints: Bool? = nil
+    ) {
         clearSitOverride(for: .snapToPreset(preset))
         hasFocusTarget = false
         freeOffset = .zero
@@ -401,14 +469,21 @@ struct CameraRigCouplingState: Equatable {
             mode = .follow
             lockedYawOffset = preset.yawOffsetRad
         }
+        let maxDist = CameraRigCouplingPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints ?? self.disableCameraConstraints
+        )
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + preset.yawOffsetRad)
         pitch = min(max(preset.pitchRad, -0.45), 1.42)
         distance = min(max(preset.distanceMeters,
                            CameraRigCouplingPolicy.minDistance),
-                       CameraRigCouplingPolicy.maxDistance)
+                       maxDist)
     }
 
-    mutating func snapToCustomAngle(_ angle: CameraSnapAngle, avatarYaw: Float) {
+    mutating func snapToCustomAngle(
+        _ angle: CameraSnapAngle,
+        avatarYaw: Float,
+        disableCameraConstraints: Bool? = nil
+    ) {
         clearSitOverride(for: .snapToCustomAngle(angle))
         hasFocusTarget = false
         freeOffset = .zero
@@ -419,23 +494,32 @@ struct CameraRigCouplingState: Equatable {
             mode = .follow
             lockedYawOffset = CameraRigCouplingPolicy.wrapAngle(angle.yawOffsetRad)
         }
+        let maxDist = CameraRigCouplingPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints ?? self.disableCameraConstraints
+        )
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + angle.yawOffsetRad)
         pitch = min(max(angle.pitchRad, -0.45), 1.42)
         distance = min(max(angle.distanceMeters,
                            CameraRigCouplingPolicy.minDistance),
-                       CameraRigCouplingPolicy.maxDistance)
+                       maxDist)
     }
 
-    func captureCustomAngle(avatarYaw: Float) -> CameraSnapAngle {
+    func captureCustomAngle(
+        avatarYaw: Float,
+        disableCameraConstraints: Bool? = nil
+    ) -> CameraSnapAngle {
         // Snap angles live in orbit space; negate mouselook pitch
         // so snapToCustomAngle restores the same look direction.
         let orbitPitch = mode == .mouselook ? -pitch : pitch
+        let maxDist = CameraRigCouplingPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints ?? self.disableCameraConstraints
+        )
         return CameraSnapAngle(
             yawOffsetRad: CameraRigCouplingPolicy.wrapAngle(yaw - avatarYaw),
             pitchRad: min(max(orbitPitch, -0.45), 1.42),
             distanceMeters: min(max(distance,
                                     CameraRigCouplingPolicy.minDistance),
-                                CameraRigCouplingPolicy.maxDistance),
+                                maxDist),
             decouplesAvatar: !mode.couplesAvatarHeading
         )
     }
@@ -466,6 +550,7 @@ struct CameraRigCouplingState: Equatable {
         hasFocusTarget = other.hasFocusTarget
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
+        disableCameraConstraints = other.disableCameraConstraints
         sitOverride = other.sitOverride
     }
 
@@ -507,8 +592,15 @@ struct CameraRigCouplingState: Equatable {
 enum CameraRigCouplingPolicy {
     static let minDistance: Float = 1.2
     static let maxDistance: Float = 64
+    static let unconstrainedMaxDistance: Float = 512
     static let defaultDistance: Float = 7.5
+    static let defaultFocusDistance: Float = 6.0
+    static let defaultAvatarHeadHeight: Float = 1.65
     static let defaultPitch: Float = 0.32
+
+    static func effectiveMaxDistance(disableCameraConstraints: Bool) -> Float {
+        disableCameraConstraints ? unconstrainedMaxDistance : maxDistance
+    }
 
     /// Wrap radians into (-pi, pi]; non-finite -> 0 (Android pin).
     static func wrapAngle(_ radians: Float) -> Float {

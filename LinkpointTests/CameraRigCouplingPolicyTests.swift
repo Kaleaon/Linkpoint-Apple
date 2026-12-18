@@ -289,4 +289,83 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
         rig.mode = .mouselook
         XCTAssertEqual(rig.pitch, 0, accuracy: 1e-5)
     }
+
+    func testZoomClampsTo64mByDefaultAnd512mWhenUnconstrained() {
+        var constrained = CameraRigCouplingState()
+        constrained.zoom(deltaMeters: 1000)
+        XCTAssertEqual(constrained.distance, CameraRigCouplingPolicy.maxDistance, accuracy: 1e-4)
+        XCTAssertEqual(constrained.distance, 64, accuracy: 1e-4)
+
+        constrained.zoom(deltaMeters: .nan)
+        XCTAssertEqual(constrained.distance, 64, accuracy: 1e-4)
+
+        var unconstrained = CameraRigCouplingState(disableCameraConstraints: true)
+        unconstrained.zoom(deltaMeters: 200)
+        XCTAssertEqual(unconstrained.distance, CameraRigCouplingPolicy.defaultDistance + 200, accuracy: 1e-4)
+        unconstrained.zoom(deltaMeters: 1000)
+        XCTAssertEqual(
+            unconstrained.distance,
+            CameraRigCouplingPolicy.unconstrainedMaxDistance,
+            accuracy: 1e-4
+        )
+        XCTAssertEqual(unconstrained.distance, 512, accuracy: 1e-4)
+
+        let parsedUnconstrained = CameraSnapAngle.parse(
+            "0.0|0.2|300.0|1",
+            disableCameraConstraints: true
+        )
+        XCTAssertEqual(parsedUnconstrained?.distanceMeters ?? 0, 300, accuracy: 1e-4)
+    }
+
+    func testFocusOnWorldPointAndClearingTransitions() {
+        var rig = CameraRigCouplingState(mode: .follow, yaw: 0, pitch: 0.32, distance: 7.5)
+        rig.focusOnWorldPoint(
+            targetX: 150,
+            targetY: 140,
+            targetZ: 30,
+            avatarX: 128,
+            avatarY: 128,
+            avatarZ: 25,
+            avatarHeadHeight: 1.65
+        )
+        XCTAssertEqual(rig.mode, .freeOrbit)
+        XCTAssertTrue(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset.x, 22, accuracy: 1e-4)
+        XCTAssertEqual(rig.freeOffset.y, 12, accuracy: 1e-4)
+        XCTAssertEqual(rig.freeOffset.z, 3.35, accuracy: 1e-4)
+        XCTAssertEqual(rig.distance, CameraRigCouplingPolicy.defaultFocusDistance, accuracy: 1e-4)
+
+        // Non-finite target is ignored without corrupting state.
+        rig.focusOnWorldPoint(
+            targetX: .nan,
+            targetY: 0,
+            targetZ: 0,
+            avatarX: 128,
+            avatarY: 128,
+            avatarZ: 25
+        )
+        XCTAssertTrue(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset.x, 22, accuracy: 1e-4)
+
+        // Movement follow clears focus and resets freeOffset.
+        rig.enterMovementFollow(avatarYaw: 0.5)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertFalse(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset, .zero)
+
+        // Region-change clear also clears focus and resets freeOffset.
+        rig.focusOnWorldPoint(
+            targetX: 160,
+            targetY: 160,
+            targetZ: 40,
+            avatarX: 128,
+            avatarY: 128,
+            avatarZ: 25
+        )
+        XCTAssertTrue(rig.hasFocusTarget)
+        rig.clearFocusTarget(avatarYaw: 1.0)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertFalse(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset, .zero)
+    }
 }

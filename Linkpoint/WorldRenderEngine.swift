@@ -938,6 +938,7 @@ protocol WorldRenderEngine: AnyObject {
     var hoverHeight: Float { get set }
     var isFlying: Bool { get set }
     var fovDegrees: Float { get set }
+    var disableCameraConstraints: Bool { get set }
 
     var hudLayout: WorldHudLayoutState { get }
     var hudVisibilityState: UnifiedHudPresentationPolicy.VisibilityState { get }
@@ -992,6 +993,10 @@ protocol WorldRenderEngine: AnyObject {
     func setCameraMode(_ mode: CameraRigMode)
     /// Snap camera to a deterministic preset relative to avatar yaw.
     func snapCamera(preset: CameraSnapPreset)
+    /// Focus camera in `.freeOrbit` mode on a world-space coordinate.
+    func focusOnWorldPoint(_ target: SIMD3<Float>)
+    /// Clear any active entity focus target when switching regions.
+    func clearFocusTargetForRegionChange()
     /// Reset camera to default follow framing behind the avatar.
     func resetCamera()
 
@@ -1075,7 +1080,8 @@ enum WorldCameraMath {
         cameraState: CameraRigCouplingState,
         avatarPosition: SIMD3<Float>,
         hoverHeight: Float,
-        fovDegrees: Float = 60.0
+        fovDegrees: Float = 60.0,
+        disableCameraConstraints: Bool? = nil
     ) -> WorldEngineCameraPose {
         let clampedFov = min(max(fovDegrees, 25.0), 110.0)
         let headTarget = SIMD3<Float>(
@@ -1115,9 +1121,17 @@ enum WorldCameraMath {
             )
         }
 
+        let unconstrained = disableCameraConstraints ?? cameraState.disableCameraConstraints
+        let ceiling = min(
+            CameraRigCouplingPolicy.effectiveMaxDistance(disableCameraConstraints: unconstrained),
+            farPlaneMeters
+        )
+        let safeDistance = cameraState.distance.isFinite
+            ? cameraState.distance
+            : CameraRigCouplingPolicy.defaultDistance
         let distance = min(
-            max(cameraState.distance, CameraRigCouplingPolicy.minDistance),
-            CameraRigCouplingPolicy.maxDistance
+            max(safeDistance, CameraRigCouplingPolicy.minDistance),
+            ceiling
         )
         let eye = headTarget - forward * distance
         return WorldEngineCameraPose(
@@ -3163,6 +3177,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var hoverHeight: Float = 0
     var isFlying: Bool = false
     var fovDegrees: Float = 60.0
+    var disableCameraConstraints: Bool = false {
+        didSet {
+            cameraState.disableCameraConstraints = disableCameraConstraints
+        }
+    }
 
     private(set) var hudLayout = WorldHudLayoutState()
     private(set) var hudVisibilityState = UnifiedHudPresentationPolicy.VisibilityState()
@@ -3743,7 +3762,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             cameraState: cameraState,
             avatarPosition: avatarPosition,
             hoverHeight: hoverHeight,
-            fovDegrees: fovDegrees
+            fovDegrees: fovDegrees,
+            disableCameraConstraints: disableCameraConstraints
         )
     }
 
@@ -4026,6 +4046,28 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    func focusOnWorldPoint(_ target: SIMD3<Float>) {
+        guard target.x.isFinite, target.y.isFinite, target.z.isFinite else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        cameraState.focusOnWorldPoint(
+            targetX: target.x,
+            targetY: target.y,
+            targetZ: target.z,
+            avatarX: avatarPosition.x,
+            avatarY: avatarPosition.y,
+            avatarZ: avatarPosition.z,
+            avatarHeadHeight: WorldCameraMath.avatarEyeHeightMeters + hoverHeight,
+            disableCameraConstraints: disableCameraConstraints
+        )
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
+    func clearFocusTargetForRegionChange() {
+        cameraState.clearFocusTarget(avatarYaw: avatarYaw)
+    }
+
     func resetCamera() {
         cameraState.resetToDefault(avatarYaw: avatarYaw)
         if let announcement = cameraState.lastSitCameraAnnouncement {
@@ -4080,6 +4122,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
         let safeDt = min(max(dt, 0), 0.1)
         guard safeDt > 0 else { return }
+
+        let hasMovementInput = locomotion.forward != 0
+            || locomotion.strafe != 0
+            || locomotion.up != 0
+            || locomotion.turn != 0
+        if hasMovementInput && cameraState.hasFocusTarget {
+            cameraState.enterMovementFollow(avatarYaw: avatarYaw)
+        }
 
         if locomotion.turn != 0 {
             let turnSpeedRadPerSec: Float = 1.9
@@ -4320,7 +4370,8 @@ struct WorldOrbitCameraPose: Equatable {
     var farClip: Float
 
     static let minDistanceMeters: Float = 1.5
-    static let maxDistanceMeters: Float = 80.0
+    static let maxDistanceMeters: Float = CameraRigCouplingPolicy.maxDistance
+    static let unconstrainedMaxDistanceMeters: Float = CameraRigCouplingPolicy.unconstrainedMaxDistance
     static let minPitchRadians: Float = -1.45
     static let maxPitchRadians: Float = 1.45
     static let defaultOrbitRadiansPerPoint: Float = 0.008
@@ -4369,11 +4420,23 @@ struct WorldOrbitCameraPose: Equatable {
     }
 
     /// Apply a two-finger pinch scale factor (>1 zooms in, <1 zooms out),
-    /// clamped to [1.5, 80.0] meters (WorldAccessibility D-WA-IOS-8 / S18).
-    mutating func applyPinchScale(_ scaleFactor: Float) {
+    /// clamped to [1.5, 64.0] meters by default or [1.5, 512.0] meters when
+    /// `disableCameraConstraints` is enabled.
+    mutating func applyPinchScale(
+        _ scaleFactor: Float,
+        disableCameraConstraints: Bool = false
+    ) {
         guard scaleFactor.isFinite, scaleFactor > 0.001 else { return }
+        let ceiling = min(
+            disableCameraConstraints ? Self.unconstrainedMaxDistanceMeters : Self.maxDistanceMeters,
+            WorldCameraMath.farPlaneMeters
+        )
         let next = distanceMeters / scaleFactor
-        distanceMeters = min(max(next, Self.minDistanceMeters), Self.maxDistanceMeters)
+        guard next.isFinite else {
+            distanceMeters = ceiling
+            return
+        }
+        distanceMeters = min(max(next, Self.minDistanceMeters), ceiling)
     }
 }
 

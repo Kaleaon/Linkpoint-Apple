@@ -734,13 +734,30 @@ final class CameraDirectorStore {
 
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Blending
 
-    func loadCameraBookmarks(from defaults: UserDefaults = .standard) {
-        cameraBookmarks = CameraBookmarkPolicy.load(from: defaults)
+    func loadCameraBookmarks(
+        from defaults: UserDefaults = .standard,
+        disableCameraConstraints: Bool = false
+    ) {
+        cameraBookmarks = CameraBookmarkPolicy.load(
+            from: defaults,
+            disableCameraConstraints: disableCameraConstraints
+        )
     }
 
-    func saveCameraBookmarks(_ bookmarks: [CameraBookmark], to defaults: UserDefaults = .standard) {
-        let sanitized = CameraBookmarkPolicy.sanitize(bookmarks)
-        CameraBookmarkPolicy.save(sanitized, to: defaults)
+    func saveCameraBookmarks(
+        _ bookmarks: [CameraBookmark],
+        to defaults: UserDefaults = .standard,
+        disableCameraConstraints: Bool = false
+    ) {
+        let sanitized = CameraBookmarkPolicy.sanitize(
+            bookmarks,
+            disableCameraConstraints: disableCameraConstraints
+        )
+        CameraBookmarkPolicy.save(
+            sanitized,
+            to: defaults,
+            disableCameraConstraints: disableCameraConstraints
+        )
         cameraBookmarks = sanitized
     }
 

@@ -238,4 +238,27 @@ final class CameraBookmarkPolicyTests: XCTestCase {
         XCTAssertEqual(out[1].focusTarget,
                        CameraVec3(x: 1, y: 0, z: 1))
     }
+
+    func testSanitizeAndPersistenceRespectDisableCameraConstraints() {
+        let farBookmark = bm("far", "Skybox View", distance: 250)
+        let ultraFarBookmark = bm("ultra", "Edge View", distance: 900)
+
+        let constrained = P.sanitize([farBookmark, ultraFarBookmark])
+        XCTAssertEqual(constrained[0].distance, 64, accuracy: 1e-4)
+        XCTAssertEqual(constrained[1].distance, 64, accuracy: 1e-4)
+
+        let unconstrained = P.sanitize(
+            [farBookmark, ultraFarBookmark],
+            disableCameraConstraints: true
+        )
+        XCTAssertEqual(unconstrained[0].distance, 250, accuracy: 1e-4)
+        XCTAssertEqual(unconstrained[1].distance, 512, accuracy: 1e-4)
+
+        let encoded = P.encode([farBookmark], disableCameraConstraints: true)
+        let decodedUnconstrained = P.decode(encoded, disableCameraConstraints: true)
+        XCTAssertEqual(decodedUnconstrained.first?.distance ?? 0, 250, accuracy: 1e-4)
+
+        let decodedConstrained = P.decode(encoded, disableCameraConstraints: false)
+        XCTAssertEqual(decodedConstrained.first?.distance ?? 0, 64, accuracy: 1e-4)
+    }
 }

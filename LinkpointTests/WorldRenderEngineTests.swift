@@ -2240,4 +2240,90 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(showAllHit?.localId, 201)
         XCTAssertEqual(showAllHit?.isHudPrim, true)
     }
+
+    func testResolveCameraPoseAndOrbitPinchRespectDisableCameraConstraints() {
+        let avatarPos = SIMD3<Float>(128, 128, 25)
+        var rig = CameraRigCouplingState(mode: .freeOrbit, yaw: 0, pitch: 0, distance: 300)
+
+        let constrainedPose = WorldCameraMath.resolveCameraPose(
+            cameraState: rig,
+            avatarPosition: avatarPos,
+            hoverHeight: 0
+        )
+        let constrainedDist = simd_length(constrainedPose.center - constrainedPose.eye)
+        XCTAssertEqual(constrainedDist, 64, accuracy: 1e-3)
+
+        rig.disableCameraConstraints = true
+        let unconstrainedPose = WorldCameraMath.resolveCameraPose(
+            cameraState: rig,
+            avatarPosition: avatarPos,
+            hoverHeight: 0
+        )
+        let unconstrainedDist = simd_length(unconstrainedPose.center - unconstrainedPose.eye)
+        XCTAssertEqual(unconstrainedDist, 300, accuracy: 1e-3)
+
+        rig.distance = 2000
+        let ceilingPose = WorldCameraMath.resolveCameraPose(
+            cameraState: rig,
+            avatarPosition: avatarPos,
+            hoverHeight: 0
+        )
+        let ceilingDist = simd_length(ceilingPose.center - ceilingPose.eye)
+        XCTAssertEqual(ceilingDist, 512, accuracy: 1e-3)
+        XCTAssertLessThanOrEqual(ceilingDist, WorldCameraMath.farPlaneMeters)
+
+        var constrainedOrbit = WorldOrbitCameraPose.default
+        constrainedOrbit.applyPinchScale(0.01)
+        XCTAssertEqual(constrainedOrbit.distanceMeters, 64, accuracy: 1e-4)
+
+        var unconstrainedOrbit = WorldOrbitCameraPose.default
+        unconstrainedOrbit.applyPinchScale(0.01, disableCameraConstraints: true)
+        XCTAssertEqual(unconstrainedOrbit.distanceMeters, 512, accuracy: 1e-4)
+        XCTAssertLessThanOrEqual(unconstrainedOrbit.distanceMeters, WorldCameraMath.farPlaneMeters)
+    }
+
+    func testFocusOnWorldPointCentersCameraAndClearsOnMovementResetAndRegionChange() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        engine.avatarPosition = SIMD3<Float>(128, 128, 25)
+        engine.hoverHeight = 0.25
+        let target = SIMD3<Float>(160, 145, 42)
+
+        engine.focusOnWorldPoint(target)
+        XCTAssertEqual(engine.cameraState.mode, .freeOrbit)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+
+        let focusedPose = engine.cameraPose
+        XCTAssertEqual(focusedPose.center.x, target.x, accuracy: 1e-3)
+        XCTAssertEqual(focusedPose.center.y, target.y, accuracy: 1e-3)
+        XCTAssertEqual(focusedPose.center.z, target.z, accuracy: 1e-3)
+        XCTAssertEqual(
+            simd_length(focusedPose.center - focusedPose.eye),
+            CameraRigCouplingPolicy.defaultFocusDistance,
+            accuracy: 1e-3
+        )
+
+        // Moving the avatar clears focus and restores normal avatar follow.
+        var locomotion = MovementLocomotionState()
+        locomotion.forward = 1
+        engine.updateMovementStep(locomotion: locomotion, dt: 0.016)
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertFalse(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.freeOffset, .zero)
+
+        // Reset Camera clears focus and restores normal avatar follow.
+        engine.focusOnWorldPoint(target)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+        engine.resetCamera()
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertFalse(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.freeOffset, .zero)
+
+        // Switching region clears focus and resets freeOffset.
+        engine.focusOnWorldPoint(target)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+        engine.clearFocusTargetForRegionChange()
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertFalse(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.freeOffset, .zero)
+    }
 }

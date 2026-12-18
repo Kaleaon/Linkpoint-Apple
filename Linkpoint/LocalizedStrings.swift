@@ -2739,6 +2739,7 @@ extension LocalizedStrings.Shell {
         public static let alwaysRun = L10nKey(rawValue: "shell.quick_prefs.always_run")
         public static let batterySaver30Fps = L10nKey(rawValue: "shell.quick_prefs.battery_saver_30_fps")
         public static let cameraPresets = L10nKey(rawValue: "shell.quick_prefs.camera_presets")
+        public static let disableCameraConstraints = L10nKey(rawValue: "shell.quick_prefs.disable_camera_constraints")
         public static let flightMode = L10nKey(rawValue: "shell.quick_prefs.flight_mode")
         public static let glowBloom = L10nKey(rawValue: "shell.quick_prefs.glow_bloom")
         public static let maxAvatarComplexity = L10nKey(rawValue: "shell.quick_prefs.max_avatar_complexity")
@@ -2754,7 +2755,7 @@ extension LocalizedStrings.Shell {
         public static let handheldGyroLook = L10nKey(rawValue: "shell.quick_prefs.handheld_gyro_look")
         public static let hudEdgePadding = L10nKey(rawValue: "shell.quick_prefs.hud_edge_padding")
         public static let hudScale = L10nKey(rawValue: "shell.quick_prefs.hud_scale")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, disableCameraConstraints, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
     }
 
     public enum Radar {

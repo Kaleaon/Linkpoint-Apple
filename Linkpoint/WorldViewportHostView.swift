@@ -360,6 +360,11 @@ final class WorldViewportHostController {
         renderingStore.onMovementOrbitYaw = { [weak createdEngine] radians in
             createdEngine?.orbitByYaw(radians)
         }
+        renderingStore.onFocusWorldPoint = { [weak createdEngine, weak self] target in
+            guard let createdEngine else { return }
+            createdEngine.focusOnWorldPoint(target)
+            self?.cockpit.cameraModeLabel = createdEngine.cameraState.mode.label
+        }
         renderingStore.startMovementDispatch()
         createdEngine.start()
         // Engine ready (Filament, or the Reduced Metal fallback after a
@@ -392,6 +397,7 @@ final class WorldViewportHostController {
 
         if let renderingStore = boundRenderingStore {
             renderingStore.onMovementOrbitYaw = nil
+            renderingStore.onFocusWorldPoint = nil
             renderingStore.stopMovementDispatch()
         }
         boundRenderingStore = nil
@@ -432,6 +438,7 @@ final class WorldViewportHostController {
         if let engine {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
+            engine.disableCameraConstraints = renderingStore.disableCameraConstraints
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
             engine.setHudSuppressedByRlva(
@@ -1070,6 +1077,16 @@ struct WorldViewportHostView: View {
         }
         .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
             syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: activeRegionName) { oldRegion, newRegion in
+            guard oldRegion != newRegion else { return }
+            controller.engine?.clearFocusTargetForRegionChange()
+            if let mode = controller.engine?.cameraState.mode {
+                controller.cockpit.cameraModeLabel = mode.label
+            }
         }
         .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
             syncHostFromStores()
