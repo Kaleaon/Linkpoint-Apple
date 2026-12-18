@@ -95,7 +95,6 @@ enum SnapshotPreviewPolicy {
     static let profileFeedUnavailableMessage = "This region does not advertise Profile Feed upload. Use Local Save or Share Sheet instead."
     static let postcardUnavailableMessage = "This region does not advertise Postcard Email (SendPostcard). Use Local Save or Share Sheet instead."
     static let offlineDestinationMessage = "Sign in to a region to share snapshots online, or use Local Save / Share Sheet."
-    private static let hideHudLabel = "Hide HUD before capture"
     static let hideHudsLabel = "Hide HUDs"
     static let hideInterfaceLabel = "Hide Interface"
     static let freezeFrameLabel = "Freeze Frame"

@@ -1037,6 +1037,10 @@ protocol WorldRenderEngine: AnyObject {
     func setCameraMode(_ mode: CameraRigMode)
     /// Snap camera to a deterministic preset relative to avatar yaw.
     func snapCamera(preset: CameraSnapPreset)
+    /// Focus camera in `.freeOrbit` mode on a world-space coordinate.
+    func focusOnWorldPoint(_ target: SIMD3<Float>)
+    /// Clear any active entity focus target when switching regions.
+    func clearFocusTargetForRegionChange()
     /// Focus camera in `.freeOrbit` on a world-space target at a close viewing distance.
     func focusOn(target: SIMD3<Float>, distance: Float)
     /// Reset camera to default follow framing behind the avatar.
@@ -1112,7 +1116,7 @@ protocol WorldRenderEngine: AnyObject {
 // MARK: - Camera & Projection Math (Z-up SL world -> Metal clip space)
 
 enum WorldCameraMath {
-    static let avatarEyeHeightMeters: Float = 1.65
+    static let avatarEyeHeightMeters: Float = CameraRigCouplingPolicy.defaultAvatarHeadHeight
     static let nearPlaneMeters: Float = 0.1
     static let farPlaneMeters: Float = SkyWorldDomainPolicy.cameraFarMeters
 
@@ -1123,7 +1127,7 @@ enum WorldCameraMath {
         avatarPosition: SIMD3<Float>,
         hoverHeight: Float,
         fovDegrees: Float = 60.0,
-        constraintsDisabled: Bool = false
+        constraintsDisabled: Bool? = nil
     ) -> WorldEngineCameraPose {
         let clampedFov = min(max(fovDegrees, 25.0), 110.0)
         let headTarget: SIMD3<Float>
@@ -1174,8 +1178,10 @@ enum WorldCameraMath {
             )
         }
 
-        let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
-            constraintsDisabled: constraintsDisabled
+        let unconstrained = constraintsDisabled ?? cameraState.disableCameraConstraints
+        let maxDistance = min(
+            CameraRigCouplingPolicy.effectiveMaxDistance(constraintsDisabled: unconstrained),
+            farPlaneMeters
         )
         let safeDistance = cameraState.distance.isFinite
             ? cameraState.distance
@@ -3228,7 +3234,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var hoverHeight: Float = 0
     var isFlying: Bool = false
     var fovDegrees: Float = 60.0
-    var disableCameraConstraints: Bool = false
+    var disableCameraConstraints: Bool = false {
+        didSet {
+            cameraState.disableCameraConstraints = disableCameraConstraints
+        }
+    }
 
     private(set) var hudLayout = WorldHudLayoutState()
     private(set) var hudVisibilityState = UnifiedHudPresentationPolicy.VisibilityState()
@@ -4097,6 +4107,24 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    func focusOnWorldPoint(_ target: SIMD3<Float>) {
+        guard target.x.isFinite, target.y.isFinite, target.z.isFinite else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        cameraState.focusOnWorldPoint(
+            targetX: target.x,
+            targetY: target.y,
+            targetZ: target.z,
+            avatarX: avatarPosition.x,
+            avatarY: avatarPosition.y,
+            avatarZ: avatarPosition.z,
+            avatarHeadHeight: WorldCameraMath.avatarEyeHeightMeters + hoverHeight,
+            constraintsDisabled: disableCameraConstraints
+        )
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
     func focusOn(target: SIMD3<Float>, distance: Float) {
         cameraState.focusOn(
             target: CameraVec3(x: target.x, y: target.y, z: target.z),
@@ -4105,6 +4133,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
+    }
+
+    func clearFocusTargetForRegionChange() {
+        cameraState.clearFocusTarget(avatarYaw: avatarYaw)
     }
 
     func resetCamera() {
@@ -4161,6 +4193,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
         let safeDt = min(max(dt, 0), 0.1)
         guard safeDt > 0 else { return }
+
+        let hasMovementInput = locomotion.forward != 0
+            || locomotion.strafe != 0
+            || locomotion.up != 0
+            || locomotion.turn != 0
+        if hasMovementInput && cameraState.hasFocusTarget {
+            cameraState.enterMovementFollow(avatarYaw: avatarYaw)
+        }
 
         if locomotion.turn != 0 {
             let turnSpeedRadPerSec: Float = 1.9
@@ -4458,10 +4498,17 @@ struct WorldOrbitCameraPose: Equatable {
         maxDistanceMeters: Float = WorldOrbitCameraPose.maxDistanceMeters
     ) {
         guard scaleFactor.isFinite, scaleFactor > 0.001, distanceMeters.isFinite else { return }
-        let effectiveMax = maxDistanceMeters.isFinite
-            ? max(maxDistanceMeters, Self.minDistanceMeters)
-            : Self.maxDistanceMeters
+        let effectiveMax = min(
+            maxDistanceMeters.isFinite
+                ? max(maxDistanceMeters, Self.minDistanceMeters)
+                : Self.maxDistanceMeters,
+            WorldCameraMath.farPlaneMeters
+        )
         let next = distanceMeters / scaleFactor
+        guard next.isFinite else {
+            distanceMeters = effectiveMax
+            return
+        }
         distanceMeters = min(max(next, Self.minDistanceMeters), effectiveMax)
     }
 }

@@ -177,6 +177,7 @@ final class TeleportStore {
     private(set) var gridSearchResults: GridSearchResultsPage = .empty
     private(set) var gridSearchLoading: Bool = false
     private(set) var gridSearchStatusMessage: String?
+    private(set) var activeGridSearchRequest: GridSearchRequest = GridSearchRequest(tab: .places)
 
     /// Inspector detail lookup state for Place (`ParcelInfo`) and Event (`EventInfo`) sheets.
     private(set) var inspectorDetailLoading: Bool = false
@@ -197,6 +198,8 @@ final class TeleportStore {
     @ObservationIgnored var namedRegionTeleportHandler: ((String, Float, Float, Float, @escaping (Result<String?, Error>) -> Void) -> Void)?
     @ObservationIgnored var mapBlocksRequestHandler: ((GridBounds) -> Void)?
     @ObservationIgnored var directorySearchHandler: ((GridSearchTab, String, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
+    @ObservationIgnored var directorySearchRequestHandler: ((GridSearchRequest, @escaping (Result<GridSearchResultsPage, Error>) -> Void) -> Void)?
+    @ObservationIgnored var classifiedDetailHandler: ((UUID, @escaping (Result<GridSearchClassifiedResult, Error>) -> Void) -> Void)?
     @ObservationIgnored var placeDetailsHandler: ((UUID, @escaping (Result<GridSearchPlaceResult, Error>) -> Void) -> Void)?
     @ObservationIgnored var eventDetailsHandler: ((UInt32, @escaping (Result<GridSearchEventResult, Error>) -> Void) -> Void)?
     @ObservationIgnored var canTeleportLocationProvider: (() -> Bool)?
@@ -249,9 +252,11 @@ final class TeleportStore {
     /// Session-scoped caches and in-flight coalescing waiters for inspector detail hydration.
     @ObservationIgnored private var placeDetailCache: [UUID: GridSearchPlaceResult] = [:]
     @ObservationIgnored private var eventDetailCache: [UInt32: GridSearchEventResult] = [:]
+    @ObservationIgnored private var classifiedDetailCache: [UUID: GridSearchClassifiedResult] = [:]
     @ObservationIgnored private var inFlightPlaceDetailCompletions: [UUID: [(Result<GridSearchPlaceResult, Error>) -> Void]] = [:]
     @ObservationIgnored private var inFlightEventDetailCompletions: [UInt32: [(Result<GridSearchEventResult, Error>) -> Void]] = [:]
     @ObservationIgnored private var inFlightGroupProfileCompletions: [UUID: [(Result<GridSearchGroupResult, Error>) -> Void]] = [:]
+    @ObservationIgnored private var inFlightClassifiedDetailCompletions: [UUID: [(Result<GridSearchClassifiedResult, Error>) -> Void]] = [:]
     @ObservationIgnored private var inspectorDetailTimeoutTasks: [String: Task<Void, Never>] = [:]
 
     private struct InspectorDetailError: LocalizedError {
@@ -263,6 +268,12 @@ final class TeleportStore {
     /// stays decoupled from `SocialChatStore` and `RenderingSettingsStore`.
     @ObservationIgnored var groupMembershipsProvider: (() -> [GroupMembership])?
     @ObservationIgnored var waterHeightProvider: (() -> Float)?
+    @ObservationIgnored var accountMaturityProvider: (() -> MapAccountMaturity)?
+
+    /// Effective account maturity level enforced on directory search queries.
+    var accountMaturity: MapAccountMaturity {
+        accountMaturityProvider?() ?? .adult
+    }
 
     /// Epoch-guarded store behind `teleportSession` (s236 race hardening).
     @ObservationIgnored private let teleportSessionStore = TeleportSessionStore()
@@ -1286,47 +1297,60 @@ final class TeleportStore {
         )
     }
 
-    /// Executes a Grid Search query across Places, People, Events, or Groups.
-    /// Uses `directorySearchHandler` when wired (enforcing the 8-second
-    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` timeout); otherwise
-    /// falls back cleanly to local session caches.
+    /// Executes a Grid Search query across Places, People, Events, Groups,
+    /// Classifieds, or Land Sales using default filter parameters.
     func performGridSearch(tab: GridSearchTab, query: String) {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = GridSearchRequest(
+            tab: tab,
+            query: query,
+            accountMaturity: accountMaturity
+        )
+        performGridSearch(request: request)
+    }
+
+    /// Executes a typed Grid Search request with maturity, category, date, sort,
+    /// land bounds, and `QueryStart` pagination. Enforces the 8-second
+    /// `MapSearchTeleportPolicy.inspectorTimeoutSeconds` watchdog on all queries.
+    func performGridSearch(request: GridSearchRequest) {
+        let trimmed = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var effectiveRequest = request
+        effectiveRequest.query = trimmed
+        effectiveRequest.accountMaturity = accountMaturity
+        effectiveRequest.queryStart = max(0, request.queryStart)
+        activeGridSearchRequest = effectiveRequest
+
         gridSearchRequestId &+= 1
         let requestId = gridSearchRequestId
         gridSearchTimeoutTask?.cancel()
         gridSearchTimeoutTask = nil
 
-        if let handler = directorySearchHandler {
-            gridSearchLoading = true
-            gridSearchStatusMessage = nil
-
-            gridSearchTimeoutTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
-                guard let self, !Task.isCancelled, self.gridSearchRequestId == requestId, self.gridSearchLoading else {
-                    return
-                }
+        let handleCompletion: (Result<GridSearchResultsPage, Error>) -> Void = { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.gridSearchRequestId == requestId else { return }
+                self.gridSearchTimeoutTask?.cancel()
+                self.gridSearchTimeoutTask = nil
                 self.gridSearchLoading = false
-                self.gridSearchStatusMessage = "Directory search timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."
-            }
-
-            handler(tab, trimmed) { [weak self] result in
-                Task { @MainActor in
-                    guard let self, self.gridSearchRequestId == requestId else { return }
-                    self.gridSearchTimeoutTask?.cancel()
-                    self.gridSearchTimeoutTask = nil
-                    self.gridSearchLoading = false
-                    switch result {
-                    case .success(var page):
-                        self.enrichSearchResultsPage(&page, tab: tab)
-                        self.gridSearchResults = page
-                        self.gridSearchStatusMessage = page.statusNote
-                    case .failure(let error):
-                        self.gridSearchResults = .empty
-                        self.gridSearchStatusMessage = error.localizedDescription
-                    }
+                switch result {
+                case .success(var page):
+                    self.enrichSearchResultsPage(&page, tab: effectiveRequest.tab)
+                    self.gridSearchResults = page
+                    self.gridSearchStatusMessage = page.statusNote
+                case .failure(let error):
+                    self.gridSearchResults = .empty
+                    self.gridSearchStatusMessage = error.localizedDescription
                 }
             }
+        }
+
+        if let requestHandler = directorySearchRequestHandler {
+            startGridSearchWatchdog(requestId: requestId)
+            requestHandler(effectiveRequest, handleCompletion)
+            return
+        }
+
+        if let handler = directorySearchHandler {
+            startGridSearchWatchdog(requestId: requestId)
+            handler(effectiveRequest.tab, trimmed, handleCompletion)
             return
         }
 
@@ -1334,6 +1358,20 @@ final class TeleportStore {
         gridSearchLoading = false
         gridSearchResults = fallback
         gridSearchStatusMessage = fallback.statusNote
+    }
+
+    private func startGridSearchWatchdog(requestId: UInt64) {
+        gridSearchLoading = true
+        gridSearchStatusMessage = nil
+
+        gridSearchTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+            guard let self, !Task.isCancelled, self.gridSearchRequestId == requestId, self.gridSearchLoading else {
+                return
+            }
+            self.gridSearchLoading = false
+            self.gridSearchStatusMessage = "Directory search timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."
+        }
     }
 
     /// Cancels any in-flight Place/Event inspector detail lookup and clears stale inspector state.
@@ -1411,6 +1449,102 @@ final class TeleportStore {
 
     func cachedGroupProfile(groupId: UUID) -> GridSearchGroupResult? {
         groupProfileCache[groupId]
+    }
+
+    func cachedClassifiedDetail(classifiedId: UUID) -> GridSearchClassifiedResult? {
+        classifiedDetailCache[classifiedId]
+    }
+
+    /// Hydrates a classified ad hit via `ClassifiedInfoRequest`/`ClassifiedInfoReply`,
+    /// reusing session-cached details and coalescing concurrent requests under the 8s watchdog.
+    func hydrateClassifiedDetail(
+        _ classified: GridSearchClassifiedResult,
+        forceRefresh: Bool = false,
+        completion: @escaping (Result<GridSearchClassifiedResult, Error>) -> Void
+    ) {
+        let classifiedId = classified.id
+        if !forceRefresh, let cached = classifiedDetailCache[classifiedId] {
+            completion(.success(classified.mergingDetails(cached)))
+            return
+        }
+        guard hasActiveSession else {
+            completion(.failure(InspectorDetailError(message: "Not connected to Second Life")))
+            return
+        }
+        guard let handler = classifiedDetailHandler else {
+            completion(.failure(InspectorDetailError(message: "Classified details are unavailable on this grid.")))
+            return
+        }
+        if inFlightClassifiedDetailCompletions[classifiedId] != nil {
+            inFlightClassifiedDetailCompletions[classifiedId]?.append(completion)
+            return
+        }
+        inFlightClassifiedDetailCompletions[classifiedId] = [completion]
+        let timeoutKey = "classified-\(classifiedId.uuidString)"
+        let timeoutSeconds = inspectorDetailTimeoutSeconds
+        inspectorDetailTimeoutTasks[timeoutKey]?.cancel()
+        inspectorDetailTimeoutTasks[timeoutKey] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(timeoutSeconds))
+            guard let self, !Task.isCancelled else { return }
+            self.inspectorDetailTimeoutTasks.removeValue(forKey: timeoutKey)
+            guard let waiters = self.inFlightClassifiedDetailCompletions.removeValue(forKey: classifiedId) else { return }
+            let error = InspectorDetailError(
+                message: "Classified details timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."
+            )
+            waiters.forEach { $0(.failure(error)) }
+        }
+        handler(classifiedId) { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                self.inspectorDetailTimeoutTasks.removeValue(forKey: timeoutKey)?.cancel()
+                guard let waiters = self.inFlightClassifiedDetailCompletions.removeValue(forKey: classifiedId) else { return }
+                switch result {
+                case .success(let details):
+                    let merged = classified.mergingDetails(details)
+                    self.classifiedDetailCache[classifiedId] = merged
+                    if let idx = self.gridSearchResults.classifieds.firstIndex(where: { $0.id == classifiedId }) {
+                        self.gridSearchResults.classifieds[idx] = merged
+                    }
+                    waiters.forEach { $0(.success(merged)) }
+                case .failure(let error):
+                    waiters.forEach { $0(.failure(error)) }
+                }
+            }
+        }
+    }
+
+    /// Hydrates a land-for-sale parcel hit via `ParcelInfoRequest`/`ParcelInfoReply`,
+    /// reusing `hydratePlaceDetail` and the shared `placeDetailCache`.
+    func hydrateLandSaleDetail(
+        _ land: GridSearchLandSaleResult,
+        forceRefresh: Bool = false,
+        completion: @escaping (Result<GridSearchLandSaleResult, Error>) -> Void
+    ) {
+        let placeholder = GridSearchPlaceResult(
+            id: land.id,
+            name: land.name,
+            description: land.description,
+            simName: land.simName,
+            globalX: land.globalX,
+            globalY: land.globalY,
+            globalZ: land.globalZ,
+            flags: land.flags,
+            dwell: land.dwell,
+            area: land.area
+        )
+        hydratePlaceDetail(placeholder, forceRefresh: forceRefresh) { [weak self] result in
+            switch result {
+            case .success(let placeDetails):
+                let merged = land.mergingPlaceDetails(placeDetails)
+                if let self,
+                   let idx = self.gridSearchResults.landSales.firstIndex(where: { $0.id.caseInsensitiveCompare(land.id) == .orderedSame }) {
+                    self.gridSearchResults.landSales[idx] = merged
+                }
+                completion(.success(merged))
+            case .failure(let error):
+                completion(.failure(error))
+            }
+        }
     }
 
     /// Hydrates a live place hit via `ParcelInfoRequest`/`ParcelInfoReply` (Low 54/55),
@@ -1755,6 +1889,19 @@ final class TeleportStore {
                     page.groups[idx].isMember = true
                 }
             }
+        case .classifieds:
+            for idx in page.classifieds.indices {
+                let id = page.classifieds[idx].id
+                if let cached = classifiedDetailCache[id] {
+                    page.classifieds[idx] = page.classifieds[idx].mergingDetails(cached)
+                }
+            }
+        case .landSales:
+            for idx in page.landSales.indices {
+                if let uuid = UUID(uuidString: page.landSales[idx].id), let cached = placeDetailCache[uuid] {
+                    page.landSales[idx] = page.landSales[idx].mergingPlaceDetails(cached)
+                }
+            }
         case .people:
             break
         }
@@ -1766,9 +1913,11 @@ final class TeleportStore {
         inFlightPlaceDetailCompletions.removeAll()
         inFlightEventDetailCompletions.removeAll()
         inFlightGroupProfileCompletions.removeAll()
+        inFlightClassifiedDetailCompletions.removeAll()
         placeDetailCache.removeAll()
         eventDetailCache.removeAll()
         groupProfileCache.removeAll()
+        classifiedDetailCache.removeAll()
     }
 
     /// Requests to join a group from the Grid Search group inspector,
