@@ -634,6 +634,30 @@ enum UiSoundEventCuePolicy {
         }
         return .teleport
     }
+
+    /// A newly recorded money transaction (session
+    /// 1505). Only a successful, non-zero transaction
+    /// that appears after the silent first-emission
+    /// seed cues, and only once: the login ledger
+    /// backlog is not news, a failed transfer never
+    /// sounds the payment cue (failure wording is the
+    /// alert seam, not this one), and a zero-amount
+    /// ledger row moved no money. Direction does not
+    /// gate the cue -- the effect is `payment`, not
+    /// payment-received, so a confirmed outgoing
+    /// payment and an incoming one both sound it.
+    static func effectForNewPayment(
+        isFirstEmission: Bool,
+        alreadySeen: Bool,
+        success: Bool,
+        amount: Int
+    ) -> UiSoundEffect? {
+        guard !isFirstEmission, !alreadySeen,
+              success, amount != 0 else {
+            return nil
+        }
+        return .payment
+    }
 }
 
 /// Pure procedural synthesiser for the event effects:

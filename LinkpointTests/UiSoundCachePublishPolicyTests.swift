@@ -525,4 +525,43 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
                 ))
         }
     }
+
+    // MARK: - Payment cue policy (session 1505)
+
+    func testEventCuePolicyPayment() {
+        // A newly recorded successful non-zero
+        // transaction cues, either direction (the
+        // policy takes no direction input).
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForNewPayment(
+                isFirstEmission: false,
+                alreadySeen: false,
+                success: true,
+                amount: 250
+            ), .payment)
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForNewPayment(
+                isFirstEmission: false,
+                alreadySeen: false,
+                success: true,
+                amount: -250
+            ), .payment)
+        // Login backlog seed, already-seen rows,
+        // failed transfers and zero-amount rows
+        // stay silent.
+        for (first, seen, success, amount) in [
+            (true, false, true, 250),
+            (false, true, true, 250),
+            (false, false, false, 250),
+            (false, false, true, 0),
+        ] {
+            XCTAssertNil(UiSoundEventCuePolicy
+                .effectForNewPayment(
+                    isFirstEmission: first,
+                    alreadySeen: seen,
+                    success: success,
+                    amount: amount
+                ))
+        }
+    }
 }

@@ -335,6 +335,17 @@ final class SessionBridge {
     /// the first emission and after a nil emission, so
     /// stale completed state never cues.
     private var previousTeleportWasCompleted: Bool?
+    /// Transaction-history keys already evaluated for
+    /// the payment cue (session 1505): a newly
+    /// recorded successful transaction plays the
+    /// payment cue once; the first history emission
+    /// seeds this silently so the login ledger
+    /// backlog stays quiet. Keys are content-derived
+    /// (timestamp/amount/type/direction/counterpart/
+    /// balance-after) because the mapped record id is
+    /// positional and shifts as entries prepend.
+    private var seenPaymentCueKeys: Set<String> = []
+    private var hasSeededPaymentCueKeys = false
 
     // MARK: - Static Grid & Preference Helpers (preserved for LoginView & baseline tests)
 
@@ -4414,6 +4425,8 @@ final class SessionBridge {
         hasSeededOfferCueIds = false
         lastKnownFriendOnline.removeAll()
         previousTeleportWasCompleted = nil
+        seenPaymentCueKeys.removeAll()
+        hasSeededPaymentCueKeys = false
     }
 
     // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
@@ -7852,7 +7865,7 @@ final class SessionBridge {
             session.transactionHistory.entries,
             as: [linkpoint_base.TransactionHistoryEntry].self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore] entries in
+        ) { [weak self, weak commerceInventoryStore] entries in
             let list: [linkpoint_base.TransactionHistoryEntry] = entries ?? []
             let records = list.enumerated().map { index, entry in
                 PaymentTransactionRecord(
@@ -7867,6 +7880,56 @@ final class SessionBridge {
                     balanceAfter: entry.balanceAfter?.intValue,
                     timestampMs: entry.atEpochMs
                 )
+            }
+            // Event cue (session 1505): a successful
+            // non-zero transaction whose content key
+            // was not in the seen set is newly
+            // recorded money movement. First emission
+            // seeds silently (login backlog); one cue
+            // per emission, gate/cooldown in player.
+            if let self {
+                let isFirstEmission =
+                    !self.hasSeededPaymentCueKeys
+                var cued = false
+                var currentKeys: Set<String> = []
+                for record in records {
+                    let key = "\(record.timestampMs)|"
+                        + "\(record.amount)|"
+                        + "\(record.transactionType)|"
+                        + "\(record.incoming)|"
+                        + "\(record.counterpartId?.uuidString ?? "-")|"
+                        + "\(record.balanceAfter.map(String.init) ?? "-")"
+                    currentKeys.insert(key)
+                    if !cued,
+                       UiSoundEventCuePolicy
+                           .effectForNewPayment(
+                               isFirstEmission:
+                                   isFirstEmission,
+                               alreadySeen:
+                                   self.seenPaymentCueKeys
+                                       .contains(key),
+                               success: record.success,
+                               amount: record.amount
+                           ) != nil {
+                        UiInteractionCuePlayer.shared
+                            .playEffect(
+                                .payment,
+                                settings: self.voiceStore
+                                    .soundAudioSettings
+                            )
+                        cued = true
+                    }
+                }
+                self.seenPaymentCueKeys
+                    .formUnion(currentKeys)
+                // Bound the seen set: once it outgrows
+                // any plausible history window, keep
+                // only keys still in the ledger.
+                if self.seenPaymentCueKeys.count > 1024 {
+                    self.seenPaymentCueKeys
+                        .formIntersection(currentKeys)
+                }
+                self.hasSeededPaymentCueKeys = true
             }
             commerceInventoryStore?.applyTransactionHistoryRecords(records)
         }
