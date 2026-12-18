@@ -80,6 +80,20 @@ enum RlvaRunSitLockPolicy {
     static let lockedStateLabel = "Locked by RLVa"
     static let alwaysRunRestrictedNotice =
         "Always Run is restricted by RLVa"
+
+    /// Localized display form of `alwaysRunRestrictedNotice`
+    /// (session 1534: the stored notice had no host surface).
+    /// A nil locale keeps the shipped English wording
+    /// byte-for-byte, like the other RLVa blocked notices.
+    static func localizedAlwaysRunRestrictedNotice(
+        locale: Locale?
+    ) -> String {
+        guard let locale else {
+            return alwaysRunRestrictedNotice
+        }
+        return L10n.Shell.Rlva.alwaysRunRestrictedNotice
+            .localized(in: locale)
+    }
     static let emergencyClearAlwaysEnabled = true
     static let disableRlvaAlwaysEnabled = true
     static let localizationKeys = [

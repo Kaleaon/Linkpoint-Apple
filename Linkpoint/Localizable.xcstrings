@@ -247243,6 +247243,77 @@
         }
       }
     },
+    "shell.rlva.always_run_restricted_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الركض الدائم مقيد بواسطة RLVa ‏(@alwaysrun)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauerlauf ist durch eine RLVa-Einschränkung blockiert (@alwaysrun)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Run is restricted by RLVa (@alwaysrun)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correr siempre está restringido por RLVa (@alwaysrun)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La course permanente est restreinte par RLVa (@alwaysrun)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La corsa permanente è limitata da RLVa (@alwaysrun)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常時ランニングはRLVa（@alwaysrun）により制限されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상시 달리기는 RLVa(@alwaysrun)에 의해 제한됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correr sempre é restrito pelo RLVa (@alwaysrun)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Постоянный бег ограничен RLVa (@alwaysrun)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持续奔跑已被 RLVa（@alwaysrun）限制。"
+          }
+        }
+      }
+    },
     "shell.rlva.audit_title": {
       "localizations": {
         "ar": {

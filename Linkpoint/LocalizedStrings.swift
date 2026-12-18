@@ -3020,6 +3020,7 @@ extension LocalizedStrings.Shell {
         public static let activeRestrictions = L10nKey(rawValue: "shell.rlva.active_restrictions")
         public static let activeRestrictionsByObject = L10nKey(rawValue: "shell.rlva.active_restrictions_by_object")
         public static let allowed = L10nKey(rawValue: "shell.rlva.allowed")
+        public static let alwaysRunRestrictedNotice = L10nKey(rawValue: "shell.rlva.always_run_restricted_notice")
         public static let auditTitle = L10nKey(rawValue: "shell.rlva.audit_title")
         public static let capabilityGates = L10nKey(rawValue: "shell.rlva.capability_gates")
         public static let closeAuditA11y = L10nKey(rawValue: "shell.rlva.close_audit_a11y")
@@ -3043,7 +3044,7 @@ extension LocalizedStrings.Shell {
         public static let visionSphere = L10nKey(rawValue: "shell.rlva.vision_sphere")
         public static let worldMapBlockedNotice = L10nKey(rawValue: "shell.rlva.world_map_blocked_notice")
         public static let worldTouchBlockedNotice = L10nKey(rawValue: "shell.rlva.world_touch_blocked_notice")
-        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, farTouchBlockedNotice, hudHiddenNotice, hudTouchBlockedNotice, inventoryBlockedNotice, issuingObjects, noActiveRestrictions, overview, receiveImBlockedNotice, restricted, rlvaStatus, sendImBlockedNotice, teleportLureBlockedNotice, visionSphere, worldMapBlockedNotice, worldTouchBlockedNotice]
+        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, alwaysRunRestrictedNotice, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, farTouchBlockedNotice, hudHiddenNotice, hudTouchBlockedNotice, inventoryBlockedNotice, issuingObjects, noActiveRestrictions, overview, receiveImBlockedNotice, restricted, rlvaStatus, sendImBlockedNotice, teleportLureBlockedNotice, visionSphere, worldMapBlockedNotice, worldTouchBlockedNotice]
     }
 
     public enum SavedAccounts {

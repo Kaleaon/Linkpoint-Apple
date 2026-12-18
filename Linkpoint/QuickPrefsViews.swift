@@ -598,6 +598,22 @@ enum QuickPrefsMath {
                     ),
                     accessibilityIdentifier: "quick_prefs_always_run"
                 )
+                // Session 1534: the rejected-enable notice was
+                // stored on the rendering store but shown
+                // nowhere; surface it under its toggle.
+                if renderingSettingsStore.rlvaRunSitNotice != nil {
+                    Text(
+                        RlvaRunSitLockPolicy
+                            .localizedAlwaysRunRestrictedNotice(
+                                locale: locale
+                            )
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(
+                        "quick_prefs_always_run_notice"
+                    )
+                }
                 AccessibleSwitchRow(
                     title: L10n.Shell.QuickPrefs.flightMode.localized(in: locale),
                     isOn: Binding(

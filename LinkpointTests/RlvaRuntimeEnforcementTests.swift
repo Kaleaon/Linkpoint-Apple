@@ -114,6 +114,20 @@ final class RlvaRuntimeEnforcementTests: XCTestCase {
         rendering.setQuickPrefsAlwaysRun(true)
         XCTAssertFalse(rendering.quickPrefsAlwaysRun)
         XCTAssertEqual(rendering.rlvaRunSitNotice, RlvaRunSitLockPolicy.alwaysRunRestrictedNotice)
+        // Session 1534: display form — nil locale keeps the
+        // shipped English, a locale resolves the catalog key.
+        XCTAssertEqual(
+            RlvaRunSitLockPolicy
+                .localizedAlwaysRunRestrictedNotice(locale: nil),
+            RlvaRunSitLockPolicy.alwaysRunRestrictedNotice
+        )
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            RlvaRunSitLockPolicy
+                .localizedAlwaysRunRestrictedNotice(locale: en),
+            L10n.Shell.Rlva.alwaysRunRestrictedNotice
+                .localized(in: en)
+        )
 
         // Disabling RLVa immediately clears all locks and notice.
         commerce.setRlvaEnabled(false)
