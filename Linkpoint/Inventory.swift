@@ -1036,6 +1036,44 @@ enum InventoryActionLogic {
         ) && resolvePasteLinkTarget(state: state, clipboard: clipboard) != nil
     }
 
+    /// Multi-item form of the Paste toolbar gate: enabled when
+    /// any clipboard entry may paste-copy into the current folder.
+    static func canPasteInCurrentFolder(
+        state: InventorySnapshot,
+        currentFolderId: UUID,
+        isGlobalSearch: Bool,
+        isRecentView: Bool,
+        clipboard: [InventoryClipboardItem]
+    ) -> Bool {
+        canShowCreationControls(
+            state: state,
+            currentFolderId: currentFolderId,
+            isGlobalSearch: isGlobalSearch,
+            isRecentView: isRecentView
+        ) && canPasteAny(
+            state: state, folderId: currentFolderId, clipboard: clipboard
+        )
+    }
+
+    /// Multi-item form of the Paste as Link toolbar gate:
+    /// enabled when any clipboard entry resolves to a link target.
+    static func canPasteAsLinkInCurrentFolder(
+        state: InventorySnapshot,
+        currentFolderId: UUID,
+        isGlobalSearch: Bool,
+        isRecentView: Bool,
+        clipboard: [InventoryClipboardItem]
+    ) -> Bool {
+        canShowCreationControls(
+            state: state,
+            currentFolderId: currentFolderId,
+            isGlobalSearch: isGlobalSearch,
+            isRecentView: isRecentView
+        ) && canPasteAsLinkAny(
+            state: state, folderId: currentFolderId, clipboard: clipboard
+        )
+    }
+
     // MARK: - Multi-item clipboard (Android 18c1a841, cycle 755)
 
     /// Captures a multi-selection into clipboard entries, in selection

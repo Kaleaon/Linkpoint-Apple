@@ -581,6 +581,18 @@ final class CommerceInventoryStore {
     private(set) var isLoadingRegionRestartLandmarks: Bool = false
     var pendingInventoryReveal: InventoryRevealRequest?
     var inventoryClipboard: InventoryClipboardItem?
+    /// Multi-item clipboard (cycle 755 policy, session 1530 host
+    /// wiring). `inventoryClipboard` stays the single-item view
+    /// the action sheet reads; the two are kept in sync, with the
+    /// single entry mirroring the first multi entry.
+    var inventoryClipboardItems: [InventoryClipboardItem] = []
+
+    /// Entries a Paste would act on: the multi clipboard when
+    /// populated, else the legacy single entry.
+    var inventoryClipboardEntries: [InventoryClipboardItem] {
+        if !inventoryClipboardItems.isEmpty { return inventoryClipboardItems }
+        return inventoryClipboard.map { [$0] } ?? []
+    }
     #if canImport(UIKit)
         @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
     #endif
@@ -4052,23 +4064,41 @@ final class CommerceInventoryStore {
     }
 
     func copyToInventoryClipboard(_ item: InventoryItemInfo) {
-        inventoryClipboard = InventoryClipboardItem(item: item)
+        let entry = InventoryClipboardItem(item: item)
+        inventoryClipboard = entry
+        inventoryClipboardItems = [entry]
+    }
+
+    /// Captures a multi-selection into the clipboard (bulk-bar
+    /// Copy). Returns how many entries were captured; an empty
+    /// capture leaves the previous clipboard untouched.
+    @discardableResult
+    func copySelectionToInventoryClipboard(
+        _ items: [InventoryItemInfo]
+    ) -> Int {
+        let captured = InventoryActionLogic.captureSelection(
+            state: inventorySnapshot, items: items
+        )
+        guard !captured.isEmpty else { return 0 }
+        inventoryClipboardItems = captured
+        inventoryClipboard = captured.first
+        return captured.count
     }
 
     func clearInventoryClipboard() {
         inventoryClipboard = nil
+        inventoryClipboardItems = []
     }
 
     private func clearClipboardIfItemInFolderSubtree(_ folderId: UUID) {
-        guard let copiedId = inventoryClipboard?.itemId else { return }
-        let subtreeIds = inventorySnapshot.subtreeFolderIds(folderId)
-        for subtreeFolderId in subtreeIds {
-            if let items = inventorySnapshot.items[subtreeFolderId],
-               items.contains(where: { $0.id == copiedId }) {
-                inventoryClipboard = nil
-                return
-            }
-        }
+        // Pre-delete snapshot: entries whose item lived in the
+        // folder subtree drop out, survivors stay pasteable.
+        inventoryClipboardItems = InventoryActionLogic.pruneOnFolderDeleted(
+            state: inventorySnapshot,
+            clipboard: inventoryClipboardEntries,
+            deletedFolderId: folderId
+        )
+        inventoryClipboard = inventoryClipboardItems.first
     }
 
     func copyInventoryItem(
@@ -4154,6 +4184,83 @@ final class CommerceInventoryStore {
         return .success(linkId)
     }
 
+    /// Pastes every paste-copyable clipboard entry into
+    /// [targetFolderId], sequentially in clipboard order.
+    /// Returns the count pasted and the first error seen;
+    /// later entries still attempt after a failure.
+    func pasteClipboardItems(
+        into targetFolderId: UUID
+    ) async -> (pasted: Int, error: Error?) {
+        guard hasActiveSession else {
+            return (0, InventoryBridgeError.noSession)
+        }
+        let entries = InventoryActionLogic.pasteCopyEntries(
+            state: inventorySnapshot,
+            folderId: targetFolderId,
+            clipboard: inventoryClipboardEntries
+        )
+        guard !entries.isEmpty else {
+            return (0, InventoryBridgeError.unsupportedVerb)
+        }
+        var pasted = 0
+        var firstError: Error?
+        for entry in entries {
+            let error: Error? = await withCheckedContinuation { continuation in
+                copyInventoryItem(
+                    itemId: entry.itemId,
+                    targetFolderId: targetFolderId,
+                    newName: entry.name
+                ) { continuation.resume(returning: $0) }
+            }
+            if let error {
+                if firstError == nil { firstError = error }
+            } else {
+                pasted += 1
+            }
+        }
+        if pasted > 0 {
+            fetchInventoryFolder(id: targetFolderId) { _ in }
+            refreshInventorySnapshot()
+        }
+        return (pasted, firstError)
+    }
+
+    /// Creates a link for every resolvable clipboard entry in
+    /// [targetFolderId], sequentially in clipboard order
+    /// (payloads already deduped by target). Returns the count
+    /// created.
+    func pasteClipboardAsLinks(
+        into targetFolderId: UUID
+    ) async -> Result<Int, Error> {
+        guard hasActiveSession else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        guard inventoryApiV3CapUrl != nil else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        let payloads = InventoryActionLogic.pasteLinkPayloads(
+            state: inventorySnapshot,
+            folderId: targetFolderId,
+            clipboard: inventoryClipboardEntries
+        )
+        guard !payloads.isEmpty else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        for payload in payloads {
+            _ = await createInventoryLink(
+                folderId: targetFolderId,
+                targetId: payload.targetId,
+                assetType: payload.assetType,
+                invType: payload.invType,
+                name: payload.name,
+                description: payload.description
+            )
+        }
+        try? await fetchInventoryFolder(id: targetFolderId)
+        refreshInventorySnapshot()
+        return .success(payloads.count)
+    }
+
     func restoreFromTrash(
         target: InventoryTarget,
         completion: @escaping (Result<InventoryRestoreDestination, Error>) -> Void
@@ -4232,9 +4339,14 @@ final class CommerceInventoryStore {
         handler(itemId) { [weak self] error in
             if error == nil {
                 Task { @MainActor in
-                    if self?.inventoryClipboard?.itemId == itemId {
-                        self?.inventoryClipboard = nil
-                    }
+                    guard let self else { return }
+                    self.inventoryClipboardItems =
+                        InventoryActionLogic.pruneOnItemsDeleted(
+                            clipboard: self.inventoryClipboardEntries,
+                            deletedItemIds: [itemId]
+                        )
+                    self.inventoryClipboard =
+                        self.inventoryClipboardItems.first
                 }
             }
             completion(error)
@@ -5667,6 +5779,7 @@ final class CommerceInventoryStore {
         lastRegionRestartLandmarkFetchNotificationId = nil
         pendingInventoryReveal = nil
         inventoryClipboard = nil
+        inventoryClipboardItems = []
         unpackProgress = .idle
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()
