@@ -370,10 +370,23 @@ enum TornOffConversations {
             socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
         }
 
+        /// `@shownames=n` (session 1483), as in the thread.
+        private var hideResidentNames: Bool {
+            RlvaUiGateDecision.decide(
+                store: commerceInventoryStore.rlvaRestrictions
+            ).hideNames
+        }
+
+        private var displayPartnerName: String {
+            hideResidentNames ? "Resident" : partnerName
+        }
+
         private func openSenderProfile(for line: ImChatEntry) {
             let targetId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
             guard let targetId else { return }
-            let name = line.fromName.isEmpty ? partnerName : line.fromName
+            let name = hideResidentNames && !line.outgoing
+                ? "Resident"
+                : (line.fromName.isEmpty ? partnerName : line.fromName)
             if let onOpenProfile {
                 onOpenProfile(targetId, name)
             } else {
@@ -385,7 +398,7 @@ enum TornOffConversations {
             VStack(spacing: 0) {
                 ChatTranscriptView(
                     lines: lines,
-                    emptyMessage: "No messages with \(partnerName) in this session yet.",
+                    emptyMessage: "No messages with \(displayPartnerName) in this session yet.",
                     onOpenProfile: { line in openSenderProfile(for: line) },
                     linkLabelProvider: { span in
                         viewerUriRouter.cachedEntityLabel(
@@ -403,7 +416,9 @@ enum TornOffConversations {
                     onTapLink: { span, line in
                         viewerUriRouter.openInlineLink(
                             span,
-                            senderName: line.fromName.isEmpty ? partnerName : line.fromName,
+                            senderName: hideResidentNames && !line.outgoing
+                            ? nil
+                            : (line.fromName.isEmpty ? partnerName : line.fromName),
                             body: line.text,
                             socialChatStore: socialChatStore,
                             teleportStore: teleportStore,
@@ -412,9 +427,10 @@ enum TornOffConversations {
                     },
                     announcerIdentity: ConversationAnnouncerIdentity(
                         kind: .im, conversationId: partnerId
-                    )
+                    ),
+                    hideResidentNames: hideResidentNames
                 )
-                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
                     HStack(spacing: 6) {
                         Image(systemName: "ellipsis.bubble")
                             .linkpointFont(.caption)
@@ -431,7 +447,7 @@ enum TornOffConversations {
                     .accessibilityIdentifier("detached_im_typing_indicator")
                 }
                 ChatMessageComposerView(
-                    hint: "Message \(partnerName)",
+                    hint: "Message \(displayPartnerName)",
                     failureMessage: "Could not send instant message. Check your connection and try again.",
                     blockedNotice: RlvaUiGateDecision
                         .sendImBlockedNotice(
@@ -466,11 +482,11 @@ enum TornOffConversations {
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .accessibilityIdentifier("detached_conversation_profile_button")
-                    .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(partnerName)"]))
+                    .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(displayPartnerName)"]))
                 }
             }
             .linkpointSheetChrome(
-                verbatimTitle: partnerName.isEmpty ? "—" : partnerName,
+                verbatimTitle: displayPartnerName.isEmpty ? "—" : displayPartnerName,
                 showsDismissButton: false
             )
             .accessibilityIdentifier("detached_conversation_sheet")

@@ -419,6 +419,16 @@ struct GroupSessionView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+
+    /// `@shownames=n` (session 1483): sender names in the
+    /// group/conference transcript anonymise; the group
+    /// name itself is not a resident name and stays.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
+    }
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -769,7 +779,9 @@ struct GroupSessionView: View {
                                 signedInDisplayName: lifecycleStore.signedInDisplayName
                             ))
                     guard let targetId else { return }
-                    let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+                    let displayName = hideResidentNames && !line.outgoing
+                        ? "Resident"
+                        : (line.fromName.isEmpty ? "Resident" : line.fromName)
                     socialChatStore.openProfile(id: targetId, name: displayName)
                 },
                 linkLabelProvider: { span in
@@ -788,7 +800,9 @@ struct GroupSessionView: View {
                 onTapLink: { span, line in
                     viewerUriRouter.openInlineLink(
                         span,
-                        senderName: line.fromName.isEmpty ? nil : line.fromName,
+                        senderName: hideResidentNames && !line.outgoing
+                            ? nil
+                            : (line.fromName.isEmpty ? nil : line.fromName),
                         body: line.text,
                         socialChatStore: socialChatStore,
                         teleportStore: teleportStore,
@@ -797,7 +811,8 @@ struct GroupSessionView: View {
                 },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .group, conversationId: groupId
-                )
+                ),
+                hideResidentNames: hideResidentNames
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",

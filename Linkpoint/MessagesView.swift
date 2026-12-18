@@ -12,6 +12,16 @@ import SwiftUI
 struct MessagesView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+
+    /// `@shownames=n` live value (session 1483); the app
+    /// root provides the commerce store to every embedding
+    /// of this view, as the thread detail already requires.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
+    }
     @Environment(\.locale) private var locale
 
     @State private var openPartnerId: UUID?
@@ -124,7 +134,8 @@ struct MessagesView: View {
         if let conferenceId = openConferenceId {
             GroupSessionView(
                 groupId: conferenceId,
-                groupName: openConferenceName,
+                groupName: hideResidentNames
+                    ? "Conference" : openConferenceName,
                 onBack: { openConferenceId = nil },
                 isConference: true
             )
@@ -158,6 +169,7 @@ struct MessagesView: View {
             )
         } else {
             ImConversationListView(
+                hideResidentNames: hideResidentNames,
                 threads: threads,
                 detachedPartners: socialChatStore.detachedImPartners,
                 conferenceSessions: socialChatStore.conferenceSessions,
@@ -220,6 +232,7 @@ struct MessagesView: View {
 private struct ImConversationListView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
+    var hideResidentNames: Bool = false
     let threads: [ImConversationSummary]
     let detachedPartners: Set<UUID>
     let conferenceSessions: [GroupChatSessionRow]
@@ -235,6 +248,12 @@ private struct ImConversationListView: View {
     private var conferenceInvitesHeader: String { "Conference Invitations" }
     private var conferencesHeader: String { "Conferences" }
     private var conferenceSessionSubtitle: String { "Conference IM" }
+
+    /// Resident name as shown in the list under
+    /// `@shownames=n` (session 1483).
+    private func displayName(_ name: String) -> String {
+        hideResidentNames ? "Resident" : name
+    }
 
     var body: some View {
         List {
@@ -253,7 +272,7 @@ private struct ImConversationListView: View {
                 Section {
                     ForEach(conferenceInvites) { invite in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(verbatim: invite.fromName.isEmpty ? conferenceSessionSubtitle : invite.fromName)
+                            Text(verbatim: invite.fromName.isEmpty ? conferenceSessionSubtitle : displayName(invite.fromName))
                                 .linkpointFont(.body)
                                 .fontWeight(.semibold)
                             if !invite.text.isEmpty {
@@ -300,11 +319,11 @@ private struct ImConversationListView: View {
                                     .foregroundStyle(Color.accentColor)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: session.name?.isEmpty == false ? (session.name ?? "") : conferenceSessionSubtitle)
+                                    Text(verbatim: hideResidentNames || session.name?.isEmpty != false ? conferenceSessionSubtitle : (session.name ?? ""))
                                         .linkpointFont(.body)
                                         .fontWeight(.semibold)
                                         .lineLimit(1)
-                                    Text(verbatim: lastEntry.map { "\($0.fromName): \($0.text)" } ?? conferenceSessionSubtitle)
+                                    Text(verbatim: lastEntry.map { "\(displayName($0.fromName)): \($0.text)" } ?? conferenceSessionSubtitle)
                                         .linkpointFont(.subheadline)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
@@ -350,7 +369,7 @@ private struct ImConversationListView: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 6) {
-                                        Text(thread.partnerName)
+                                        Text(displayName(thread.partnerName))
                                             .fontWeight(.semibold)
                                             .lineLimit(1)
                                         if hasMention {
@@ -363,7 +382,7 @@ private struct ImConversationListView: View {
                                                 )
                                         }
                                     }
-                                    if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: thread.partnerName) {
+                                    if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: displayName(thread.partnerName)) {
                                         Text(typing)
                                             .linkpointFont(.subheadline)
                                             .italic()
@@ -372,7 +391,7 @@ private struct ImConversationListView: View {
                                     } else if let last = thread.lastEntry {
                                         let senderLabel = last.outgoing
                                             ? AppLocalization.string(.chatMessagesYouPrefix, locale: locale)
-                                            : last.fromName
+                                            : displayName(last.fromName)
                                         Text(
                                             AppLocalization.string(
                                                 .chatMessagesPreviewRow,
@@ -421,7 +440,7 @@ private struct ImConversationListView: View {
                             AppLocalization.string(
                                 .chatSenderOpenProfileA11y,
                                 locale: locale,
-                                placeholders: ["name": thread.partnerName]
+                                placeholders: ["name": displayName(thread.partnerName)]
                             )
                         )
                     }
@@ -467,6 +486,19 @@ private struct ImThreadDetailView: View {
         socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
     }
 
+    /// `@shownames=n` (session 1483): partner/sender names
+    /// anonymise everywhere in the thread; ids and profile
+    /// resolution keep the real name internally.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
+    }
+
+    private var displayPartnerName: String {
+        hideResidentNames ? "Resident" : partnerName
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -480,7 +512,7 @@ private struct ImThreadDetailView: View {
                     onOpenProfile(partnerId, partnerName)
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(partnerName)
+                        Text(displayPartnerName)
                             .linkpointFont(.headline)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -501,7 +533,7 @@ private struct ImThreadDetailView: View {
                     AppLocalization.string(
                         .chatSenderOpenProfileA11y,
                         locale: locale,
-                        placeholders: ["name": partnerName]
+                        placeholders: ["name": displayPartnerName]
                     )
                 )
 
@@ -530,7 +562,8 @@ private struct ImThreadDetailView: View {
                     items: switcherThreads.map { thread in
                         BoundedFlowActionItem(
                             id: thread.id.uuidString,
-                            title: thread.partnerName,
+                            title: hideResidentNames
+                                ? "Resident" : thread.partnerName,
                             isSelected: thread.id == partnerId,
                             accessibilityIdentifier: "im_thread_switcher_\(thread.id.uuidString)"
                         )
@@ -553,9 +586,9 @@ private struct ImThreadDetailView: View {
                 emptyMessage: AppLocalization.string(
                     .chatMessagesEmptyThread,
                     locale: locale,
-                    placeholders: ["name": partnerName]
+                    placeholders: ["name": displayPartnerName]
                 ),
-                fallbackSenderName: partnerName,
+                fallbackSenderName: displayPartnerName,
                 onOpenProfile: { line in openSenderProfile(for: line) },
                 linkLabelProvider: { span in
                     viewerUriRouter.cachedEntityLabel(
@@ -573,7 +606,9 @@ private struct ImThreadDetailView: View {
                 onTapLink: { span, line in
                     viewerUriRouter.openInlineLink(
                         span,
-                        senderName: line.fromName.isEmpty ? partnerName : line.fromName,
+                        senderName: hideResidentNames && !line.outgoing
+                            ? nil
+                            : (line.fromName.isEmpty ? partnerName : line.fromName),
                         body: line.text,
                         socialChatStore: socialChatStore,
                         teleportStore: teleportStore,
@@ -582,10 +617,11 @@ private struct ImThreadDetailView: View {
                 },
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .im, conversationId: partnerId
-                )
+                ),
+                hideResidentNames: hideResidentNames
             )
 
-            if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: partnerName) {
+            if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
                 HStack(spacing: 6) {
                     Image(systemName: "ellipsis.bubble")
                         .linkpointFont(.caption)
@@ -608,7 +644,7 @@ private struct ImThreadDetailView: View {
                 hint: AppLocalization.string(
                     .chatMessagesComposerPlaceholder,
                     locale: locale,
-                    placeholders: ["name": partnerName]
+                    placeholders: ["name": displayPartnerName]
                 ),
                 blockedNotice: RlvaUiGateDecision
                     .sendImBlockedNotice(
@@ -616,6 +652,8 @@ private struct ImThreadDetailView: View {
                         targetId: partnerId
                     ),
                 mentionCandidatesProvider: { draft in
+                    // Mention completion would leak hidden names.
+                    guard !hideResidentNames else { return [] }
                     guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
                         return []
                     }
@@ -771,7 +809,9 @@ private struct ImThreadDetailView: View {
     private func openSenderProfile(for line: ImChatEntry) {
         let resolvedId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
         guard let targetId = resolvedId else { return }
-        let name = line.fromName.isEmpty ? partnerName : line.fromName
+        let name = hideResidentNames && !line.outgoing
+            ? "Resident"
+            : (line.fromName.isEmpty ? partnerName : line.fromName)
         onOpenProfile(targetId, name)
     }
 }

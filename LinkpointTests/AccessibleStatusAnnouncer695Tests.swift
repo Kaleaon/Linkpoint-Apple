@@ -159,6 +159,33 @@ final class AccessibleStatusAnnouncer695Tests: XCTestCase {
         )
     }
 
+    func testTranscriptSenderNameGate1483() {
+        typealias Transcript = ChatTranscriptView<ImChatEntry>
+        // Lock off: real name, empty keeps fallback.
+        XCTAssertEqual(Transcript.displaySenderName(
+            fromName: "Ada Resident", outgoing: false,
+            fallback: "Partner", hideResidentNames: false),
+            "Ada Resident")
+        XCTAssertEqual(Transcript.displaySenderName(
+            fromName: "", outgoing: false,
+            fallback: "Partner", hideResidentNames: false),
+            "Partner")
+        // Lock on: incoming anonymised and the real-name
+        // fallback is never consulted; outgoing keeps name.
+        XCTAssertEqual(Transcript.displaySenderName(
+            fromName: "Ada Resident", outgoing: false,
+            fallback: "Ada Resident", hideResidentNames: true),
+            "Resident")
+        XCTAssertEqual(Transcript.displaySenderName(
+            fromName: "", outgoing: false,
+            fallback: "Ada Resident", hideResidentNames: true),
+            "Resident")
+        XCTAssertEqual(Transcript.displaySenderName(
+            fromName: "Me Myself", outgoing: true,
+            fallback: "Partner", hideResidentNames: true),
+            "Me Myself")
+    }
+
     func testImGroupIdentitySwitchReplacesAnnouncer() {
         let im = ConversationAnnouncerIdentity(
             kind: .im, conversationId: UUID()

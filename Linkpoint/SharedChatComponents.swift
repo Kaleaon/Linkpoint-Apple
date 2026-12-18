@@ -39,6 +39,14 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     /// (IM partner / group). Nil keeps the transcript
     /// silent, as before.
     var announcerIdentity: ConversationAnnouncerIdentity?
+    /// `@shownames=n` / `@shownametags=n` (session 1483):
+    /// anonymise other residents in IM/group transcripts.
+    /// Threaded as a value by hosts that own the restriction
+    /// store, so this shared component stays store-free.
+    /// IM/group entries carry no object-sender flag, so
+    /// every incoming sender is anonymised while held;
+    /// outgoing lines keep the signed-in name.
+    var hideResidentNames: Bool = false
 
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
@@ -54,6 +62,52 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
             return fallback
         }
         return fromName
+    }
+
+    /// Sender name as it may be displayed/announced under
+    /// `@shownames=n`: incoming senders become "Resident"
+    /// (the fallback is never consulted while held, since
+    /// hosts pass the partner's real name as fallback);
+    /// outgoing lines keep their name.
+    static func displaySenderName(
+        fromName: String,
+        outgoing: Bool,
+        fallback: String?,
+        hideResidentNames: Bool
+    ) -> String {
+        if hideResidentNames, !outgoing {
+            return "Resident"
+        }
+        return resolvedSenderName(fromName, fallback: fallback)
+    }
+
+    private func displaySenderName(for line: Entry) -> String {
+        Self.displaySenderName(
+            fromName: line.fromName,
+            outgoing: line.outgoing,
+            fallback: fallbackSenderName,
+            hideResidentNames: hideResidentNames
+        )
+    }
+
+    /// Announcer entries with sender names gated the same
+    /// way, so VoiceOver never speaks a hidden name.
+    private var accessibleEntries: [AccessibleChatEntry] {
+        lines.map { line in
+            let entry = line.accessibleEntry
+            guard hideResidentNames, !entry.outgoing else {
+                return entry
+            }
+            return AccessibleChatEntry(
+                id: entry.id,
+                kind: entry.kind,
+                fromName: "Resident",
+                fromId: entry.fromId,
+                text: entry.text,
+                outgoing: entry.outgoing,
+                chatType: entry.chatType
+            )
+        }
     }
 
     var body: some View {
@@ -99,7 +153,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
             break
         }
         guard announcerIdentity != nil else { return }
-        _ = coalescer.ingest(lines.map(\.accessibleEntry))
+        _ = coalescer.ingest(accessibleEntries)
     }
 
     /// No announcer outlives the visible transcript: the
@@ -115,7 +169,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 
     private func ingestAndScheduleAnnouncement() {
         guard announcerIdentity != nil else { return }
-        let added = coalescer.ingest(lines.map(\.accessibleEntry))
+        let added = coalescer.ingest(accessibleEntries)
         guard added || coalescer.hasPending else { return }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
@@ -222,7 +276,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 
     @ViewBuilder
     private func senderHeader(for line: Entry) -> some View {
-        let senderName = Self.resolvedSenderName(line.fromName, fallback: fallbackSenderName)
+        let senderName = displaySenderName(for: line)
         let senderText = Text(senderName)
             .linkpointFont(.subheadline)
             .fontWeight(.bold)
@@ -244,7 +298,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 
     @ViewBuilder
     private func mentionBadge(for line: Entry) -> some View {
-        let senderName = Self.resolvedSenderName(line.fromName, fallback: fallbackSenderName)
+        let senderName = displaySenderName(for: line)
         let badgeText = Text(AppLocalization.string("chat.mentioned_you", locale: locale, placeholders: ["name": senderName]))
             .linkpointFont(.caption)
             .fontWeight(.bold)
