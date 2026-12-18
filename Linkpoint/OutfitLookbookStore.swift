@@ -132,6 +132,12 @@ final class OutfitLookbookStore {
     static let defaultMaxTotalBytes: Int64 = 16 * 1024 * 1024
     /// Android `DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT`.
     static let defaultMaxFilesPerAccount = 128
+    /// Android `CONSTRAINED_OUTFIT_LOOKBOOK_MAX_BYTES`
+    /// (4 MiB, session 1493 DeviceTier propagation).
+    static let constrainedMaxTotalBytes: Int64 = 4 * 1024 * 1024
+    /// Android
+    /// `CONSTRAINED_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT`.
+    static let constrainedMaxFilesPerAccount = 64
 
     /// Currently active account's pinned outfit folder UUIDs.
     private(set) var pinnedFolderIds: Set<UUID> = []

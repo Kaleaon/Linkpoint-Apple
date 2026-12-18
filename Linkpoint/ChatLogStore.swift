@@ -100,8 +100,12 @@ struct ChatLogStore: Sendable {
     /// The local-chat channel key, verbatim from Android.
     static let channelLocal = "local"
 
-    /// 4 MiB, verbatim from Android (`MAX_LOG_BYTES`).
-    private static let maxLogBytes: Int64 = 4 * 1024 * 1024
+    /// 4 MiB per account, verbatim from Android
+    /// (`DEFAULT_CHAT_LOG_MAX_BYTES`).
+    static let defaultMaxLogBytes: Int64 = 4 * 1024 * 1024
+    /// 1 MiB per account on constrained devices (Android
+    /// `CONSTRAINED_CHAT_LOG_MAX_BYTES`, session 1493).
+    static let constrainedMaxLogBytes: Int64 = 1 * 1024 * 1024
     /// 8,000 retained lines, verbatim from Android
     /// (`MAX_RETAINED_LINES`).
     private static let maxRetainedLines = 8_000
@@ -109,16 +113,73 @@ struct ChatLogStore: Sendable {
     /// `DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES`, cycle 732): the
     /// per-account cap alone let N accounts hold N x 4 MiB.
     static let defaultMaxGlobalLogBytes: Int64 = 16 * 1024 * 1024
+    /// 4 MiB across every account on constrained devices
+    /// (Android `CONSTRAINED_CHAT_LOG_GLOBAL_MAX_BYTES`).
+    static let constrainedMaxGlobalLogBytes: Int64 = 4 * 1024 * 1024
 
     /// The store root: `.../linkpoint/chat_logs` (Android's
     /// `File(filesDir, "chat_logs")`). One sanitized account
     /// directory per account lives under it.
     let rootDir: URL
 
+    /// Lock-held effective caps, shared by every copy of
+    /// this struct value so a tier update through one copy
+    /// is seen by all (session 1493; the s1492
+    /// `DiagnosticsStore` lock-held-cap pattern). Copies
+    /// already share `ioQueue`; the caps now share too.
+    private final class CapBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storedMaxLogBytes: Int64
+        private var storedMaxGlobalLogBytes: Int64
+
+        init(maxLogBytes: Int64, maxGlobalLogBytes: Int64) {
+            storedMaxLogBytes = max(0, maxLogBytes)
+            storedMaxGlobalLogBytes = max(0, maxGlobalLogBytes)
+        }
+
+        var maxLogBytes: Int64 {
+            lock.lock()
+            defer { lock.unlock() }
+            return storedMaxLogBytes
+        }
+
+        var maxGlobalLogBytes: Int64 {
+            lock.lock()
+            defer { lock.unlock() }
+            return storedMaxGlobalLogBytes
+        }
+
+        /// Store clamped caps; report which ones lowered so
+        /// the caller enforces only on a lower (Android
+        /// `updateMaxLogBytes`).
+        func update(
+            maxLogBytes: Int64,
+            maxGlobalLogBytes: Int64
+        ) -> (perAccountLowered: Bool, globalLowered: Bool) {
+            lock.lock()
+            defer { lock.unlock() }
+            let clamped = max(0, maxLogBytes)
+            let clampedGlobal = max(0, maxGlobalLogBytes)
+            let lowered = (
+                perAccountLowered: clamped < storedMaxLogBytes,
+                globalLowered: clampedGlobal < storedMaxGlobalLogBytes
+            )
+            storedMaxLogBytes = clamped
+            storedMaxGlobalLogBytes = clampedGlobal
+            return lowered
+        }
+    }
+
+    private let capBox: CapBox
+
+    /// Effective per-account byte ceiling; non-positive
+    /// disables the oversize trim.
+    var maxLogBytes: Int64 { capBox.maxLogBytes }
+
     /// Global byte ceiling across all account transcripts;
     /// non-positive disables global enforcement (Android's
     /// `maxGlobalLogBytes <= 0` rule). Injectable for tests.
-    let maxGlobalLogBytes: Int64
+    var maxGlobalLogBytes: Int64 { capBox.maxGlobalLogBytes }
 
     /// Dedicated serial utility queue for every file operation
     /// (Android's `lock` + `Dispatchers.IO` in iOS form): guarantees
@@ -132,12 +193,46 @@ struct ChatLogStore: Sendable {
 
     init(
         rootDir: URL,
+        maxLogBytes: Int64 = ChatLogStore.defaultMaxLogBytes,
         maxGlobalLogBytes: Int64 = ChatLogStore.defaultMaxGlobalLogBytes,
         onQueueOperation: (@Sendable (String, Bool) -> Void)? = nil
     ) {
         self.rootDir = rootDir
-        self.maxGlobalLogBytes = maxGlobalLogBytes
+        capBox = CapBox(
+            maxLogBytes: maxLogBytes,
+            maxGlobalLogBytes: maxGlobalLogBytes
+        )
         self.onQueueOperation = onQueueOperation
+    }
+
+    /// Update the per-account and global ceilings in place
+    /// (Android `updateMaxLogBytes`, session 1493): clamp at
+    /// zero, and enforce immediately when either cap lowers
+    /// — oversize transcripts trim to the retained-line
+    /// window, then the global ceiling reclaims oldest
+    /// inactive lines with no account protected. Raising a
+    /// cap never resurrects trimmed lines.
+    func updateMaxLogBytes(
+        _ newMaxLogBytes: Int64,
+        maxGlobalLogBytes newMaxGlobalLogBytes: Int64
+    ) {
+        let lowered = capBox.update(
+            maxLogBytes: newMaxLogBytes,
+            maxGlobalLogBytes: newMaxGlobalLogBytes
+        )
+        guard lowered.perAccountLowered || lowered.globalLowered else {
+            return
+        }
+        ioQueue.sync {
+            if lowered.perAccountLowered {
+                for file in discoverTranscriptFiles() {
+                    trimIfOversized(fileURL: file.url)
+                }
+            }
+            if lowered.globalLowered || lowered.perAccountLowered {
+                enforceGlobalCap(protectedAccountKey: nil)
+            }
+        }
     }
 
     /// The app's store: Application Support/linkpoint/chat_logs.
@@ -346,12 +441,14 @@ struct ChatLogStore: Sendable {
         return lines
     }
 
-    /// When the file passes 4 MiB, keep only the last 8,000 lines
-    /// (Android `trimIfOversized`). Must execute on `ioQueue`.
+    /// When the file passes the per-account ceiling, keep
+    /// only the last 8,000 lines (Android `trimIfOversized`).
+    /// Must execute on `ioQueue`.
     private func trimIfOversized(fileURL: URL) {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
               let size = attrs[.size] as? NSNumber,
-              size.int64Value > Self.maxLogBytes,
+              maxLogBytes > 0,
+              size.int64Value > maxLogBytes,
               let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return }
         let kept = Array(Self.linesOf(text).suffix(Self.maxRetainedLines))
         try? kept.joined(separator: "\n").appending("\n")
@@ -397,7 +494,7 @@ struct ChatLogStore: Sendable {
     /// the total may stay over the cap when it alone exceeds it
     /// (its own 4 MiB trim still applies). Must execute on
     /// `ioQueue`.
-    private func enforceGlobalCap(protectedAccountKey: String) {
+    private func enforceGlobalCap(protectedAccountKey: String?) {
         guard maxGlobalLogBytes > 0 else { return }
         let overflow = performTotalBytesOnDisk() - maxGlobalLogBytes
         guard overflow > 0 else { return }
