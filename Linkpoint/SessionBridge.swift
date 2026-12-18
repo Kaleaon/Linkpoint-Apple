@@ -1249,6 +1249,88 @@ final class SessionBridge {
         teleportStore.waterHeightProvider = { [weak self] in
             Float(self?.renderingSettingsStore.waterFogBinding.parameters.waterHeight ?? 20.0)
         }
+        teleportStore.accountMaturityProvider = { [weak self] in
+            self?.accountMaturityLevel ?? .adult
+        }
+        teleportStore.directorySearchRequestHandler = { [weak self] request, completion in
+            guard let self else { return }
+            guard self.session != nil else {
+                if request.tab == .classifieds {
+                    completion(.success(GridSearchResultsPage(
+                        queryStart: request.queryStart,
+                        statusNote: "Offline — connect to a grid to search classifieds."
+                    )))
+                    return
+                }
+                if request.tab == .landSales {
+                    completion(.success(GridSearchResultsPage(
+                        queryStart: request.queryStart,
+                        statusNote: "Offline — connect to a grid to search land sales."
+                    )))
+                    return
+                }
+                let offlineFallback = self.teleportStore.localSessionSearchResults(
+                    query: request.query,
+                    statusNote: "Offline — showing cached session results."
+                )
+                completion(.success(offlineFallback))
+                return
+            }
+            self.directoryGateway.searchDirectory(request: request, hasSession: true) { [weak self] outcome in
+                Task { @MainActor in
+                    guard let self else { return }
+                    switch outcome {
+                    case .live(let page):
+                        completion(.success(page))
+                    case .unsupported:
+                        switch request.tab {
+                        case .classifieds:
+                            completion(.success(GridSearchResultsPage(
+                                queryStart: request.queryStart,
+                                statusNote: "Classifieds directory search is unavailable on this grid."
+                            )))
+                        case .landSales:
+                            completion(.success(GridSearchResultsPage(
+                                queryStart: request.queryStart,
+                                statusNote: "Land sales directory search is unavailable on this grid."
+                            )))
+                        case .groups:
+                            let fallback = self.teleportStore.localSessionSearchResults(
+                                query: request.query,
+                                statusNote: "Showing your joined groups — live group directory search is unavailable on this grid."
+                            )
+                            completion(.success(fallback))
+                        case .places, .people, .events:
+                            let fallback = self.teleportStore.localSessionSearchResults(
+                                query: request.query,
+                                statusNote: "Showing active session results — live directory queries are unavailable on this grid."
+                            )
+                            completion(.success(fallback))
+                        }
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.classifiedDetailHandler = { [weak self] classifiedId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchClassifiedDetail(classifiedId: classifiedId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let classified):
+                        completion(.success(classified))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Classified details are unavailable on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
         teleportStore.directorySearchHandler = { [weak self] tab, query, completion in
             guard let self else { return }
             guard self.session != nil else {
