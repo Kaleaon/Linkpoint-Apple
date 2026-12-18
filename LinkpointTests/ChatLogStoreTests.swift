@@ -283,6 +283,60 @@ final class ChatLogStoreTests: XCTestCase {
         XCTAssertEqual(store.loadAll(accountKey: "Agni_Alice").count, 1)
     }
 
+    func testGlobalCapTrimsOldestInactiveAccountFirst() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-chatlog-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ChatLogStore(rootDir: root, maxGlobalLogBytes: 1_200)
+
+        // Two inactive accounts, ~1,000 B each; Alice is older.
+        func seed(_ key: String, modifiedAt: Date) throws {
+            let url = store.transcriptURL(accountKey: key)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            var text = ""
+            for i in 0 ..< 10 {
+                text += "\(1_700_000_000_000 + i)\tlocal\tLocal Chat\tA\t0\t"
+                    + "line \(i) \(String(repeating: "x", count: 60))\n"
+            }
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes(
+                [.modificationDate: modifiedAt], ofItemAtPath: url.path
+            )
+        }
+        try seed("Agni_Alice", modifiedAt: Date(timeIntervalSince1970: 1_000))
+        try seed("Agni_Bob", modifiedAt: Date(timeIntervalSince1970: 2_000))
+        XCTAssertGreaterThan(store.totalBytesOnDisk(), 1_200)
+
+        // Appending as Carol enforces the cap: Alice (oldest,
+        // inactive) loses her oldest lines, Bob is untouched
+        // once the overflow is covered, Carol is protected.
+        store.append(accountKey: "Agni_Carol", record: ChatLogRecord(
+            timestampMs: 1_700_000_001_000, channelKey: "local",
+            channelLabel: "Local Chat", senderName: "Carol",
+            message: "newest", outgoing: false
+        ))
+        XCTAssertLessThanOrEqual(store.totalBytesOnDisk(), 1_200)
+        let alice = store.loadAll(accountKey: "Agni_Alice")
+        XCTAssertLessThan(alice.count, 10)
+        XCTAssertGreaterThanOrEqual(alice.count, 1)
+        XCTAssertTrue(alice.last?.message.hasPrefix("line 9 ") == true)
+        XCTAssertEqual(store.loadAll(accountKey: "Agni_Bob").count, 10)
+        XCTAssertEqual(store.loadAll(accountKey: "Agni_Carol").count, 1)
+
+        // Explicit reclaim honours the protected account and a
+        // non-positive request is a no-op.
+        XCTAssertEqual(store.reclaimBytes(bytesToFree: 0), ChatLogReclaimResult())
+        let result = store.reclaimBytes(
+            bytesToFree: 10_000, protectedAccountKey: "Agni_Carol"
+        )
+        XCTAssertGreaterThan(result.bytesFreed, 0)
+        XCTAssertEqual(store.loadAll(accountKey: "Agni_Carol").count, 1)
+        XCTAssertGreaterThanOrEqual(store.loadAll(accountKey: "Agni_Bob").count, 1)
+    }
+
     func testStoreRetentionTrimsOversizedFileTo8000Lines() throws {
         let (store, root) = try tempStore()
         defer { try? FileManager.default.removeItem(at: root) }

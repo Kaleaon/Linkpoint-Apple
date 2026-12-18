@@ -84,6 +84,12 @@ struct ChatLogRecord: Equatable, Identifiable, Sendable {
     }
 }
 
+/// Outcome of a global-cap reclaim (Android `PurgeResult`).
+struct ChatLogReclaimResult: Equatable, Sendable {
+    var filesTrimmed: Int = 0
+    var bytesFreed: Int64 = 0
+}
+
 /// The per-account transcript file store. Pure file I/O — no base
 /// calls, no session needed, so the history sheet can load a past
 /// account's log after logout (the file keeps it; the bridge only
@@ -99,11 +105,20 @@ struct ChatLogStore: Sendable {
     /// 8,000 retained lines, verbatim from Android
     /// (`MAX_RETAINED_LINES`).
     private static let maxRetainedLines = 8_000
+    /// 16 MiB across every account directory (Android
+    /// `DEFAULT_CHAT_LOG_GLOBAL_MAX_BYTES`, cycle 732): the
+    /// per-account cap alone let N accounts hold N x 4 MiB.
+    static let defaultMaxGlobalLogBytes: Int64 = 16 * 1024 * 1024
 
     /// The store root: `.../linkpoint/chat_logs` (Android's
     /// `File(filesDir, "chat_logs")`). One sanitized account
     /// directory per account lives under it.
     let rootDir: URL
+
+    /// Global byte ceiling across all account transcripts;
+    /// non-positive disables global enforcement (Android's
+    /// `maxGlobalLogBytes <= 0` rule). Injectable for tests.
+    let maxGlobalLogBytes: Int64
 
     /// Dedicated serial utility queue for every file operation
     /// (Android's `lock` + `Dispatchers.IO` in iOS form): guarantees
@@ -117,9 +132,11 @@ struct ChatLogStore: Sendable {
 
     init(
         rootDir: URL,
+        maxGlobalLogBytes: Int64 = ChatLogStore.defaultMaxGlobalLogBytes,
         onQueueOperation: (@Sendable (String, Bool) -> Void)? = nil
     ) {
         self.rootDir = rootDir
+        self.maxGlobalLogBytes = maxGlobalLogBytes
         self.onQueueOperation = onQueueOperation
     }
 
@@ -234,6 +251,31 @@ struct ChatLogStore: Sendable {
         }
     }
 
+    /// Total transcript bytes across every account directory
+    /// under the root (Android `totalBytesOnDisk`).
+    func totalBytesOnDisk() -> Int64 {
+        ioQueue.sync { performTotalBytesOnDisk() }
+    }
+
+    /// Reclaim up to `bytesToFree` by trimming the oldest lines
+    /// from inactive accounts' transcripts, oldest-modified
+    /// first (Android `reclaimBytes`: inactive accounts first,
+    /// the active segment is never deleted — here the protected
+    /// account's file is never touched and every trimmed file
+    /// keeps at least its newest line).
+    func reclaimBytes(
+        bytesToFree: Int64,
+        protectedAccountKey: String? = nil
+    ) -> ChatLogReclaimResult {
+        guard bytesToFree > 0 else { return ChatLogReclaimResult() }
+        return ioQueue.sync {
+            performReclaimBytes(
+                bytesToFree: bytesToFree,
+                protectedAccountKey: protectedAccountKey
+            )
+        }
+    }
+
     /// Queue-bound append implementation. Must execute on `ioQueue`.
     private func performAppendBatch(accountKey: String, records: [ChatLogRecord]) {
         onQueueOperation?("append", Thread.isMainThread)
@@ -266,6 +308,7 @@ struct ChatLogStore: Sendable {
                 try text.write(to: url, atomically: true, encoding: .utf8)
             }
             trimIfOversized(fileURL: url)
+            enforceGlobalCap(protectedAccountKey: accountKey)
         } catch {
             // A failed append is silent by design (Android's
             // appendText throws the same way into the IO scope):
@@ -313,6 +356,102 @@ struct ChatLogStore: Sendable {
         let kept = Array(Self.linesOf(text).suffix(Self.maxRetainedLines))
         try? kept.joined(separator: "\n").appending("\n")
             .write(to: fileURL, atomically: true, encoding: .utf8)
+    }
+
+    /// One account transcript on disk, for global accounting.
+    private struct TranscriptFile {
+        let url: URL
+        let sizeBytes: Int64
+        let modifiedAt: Date
+    }
+
+    /// Every `<root>/<account>/transcript.log` present. Must
+    /// execute on `ioQueue`.
+    private func discoverTranscriptFiles() -> [TranscriptFile] {
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: rootDir, includingPropertiesForKeys: nil
+        )) ?? []
+        var files: [TranscriptFile] = []
+        for child in children {
+            let url = child.appendingPathComponent("transcript.log", isDirectory: false)
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let size = attrs[.size] as? NSNumber else { continue }
+            files.append(TranscriptFile(
+                url: url,
+                sizeBytes: max(0, size.int64Value),
+                modifiedAt: (attrs[.modificationDate] as? Date) ?? .distantPast
+            ))
+        }
+        return files
+    }
+
+    private func performTotalBytesOnDisk() -> Int64 {
+        discoverTranscriptFiles().reduce(Int64(0)) { total, file in
+            let (sum, overflow) = total.addingReportingOverflow(file.sizeBytes)
+            return overflow ? Int64.max : sum
+        }
+    }
+
+    /// After an append, trim inactive transcripts back under the
+    /// global ceiling; the appending account is protected, so
+    /// the total may stay over the cap when it alone exceeds it
+    /// (its own 4 MiB trim still applies). Must execute on
+    /// `ioQueue`.
+    private func enforceGlobalCap(protectedAccountKey: String) {
+        guard maxGlobalLogBytes > 0 else { return }
+        let overflow = performTotalBytesOnDisk() - maxGlobalLogBytes
+        guard overflow > 0 else { return }
+        _ = performReclaimBytes(
+            bytesToFree: overflow,
+            protectedAccountKey: protectedAccountKey
+        )
+    }
+
+    private func performReclaimBytes(
+        bytesToFree: Int64,
+        protectedAccountKey: String?
+    ) -> ChatLogReclaimResult {
+        guard bytesToFree > 0 else { return ChatLogReclaimResult() }
+        let protectedDir = protectedAccountKey.map {
+            transcriptDirectory(accountKey: $0).standardizedFileURL.path
+        }
+        let candidates = discoverTranscriptFiles()
+            .filter {
+                $0.url.deletingLastPathComponent().standardizedFileURL.path != protectedDir
+            }
+            .sorted {
+                if $0.modifiedAt != $1.modifiedAt {
+                    return $0.modifiedAt < $1.modifiedAt
+                }
+                return $0.url.path < $1.url.path
+            }
+        var filesTrimmed = 0
+        var bytesFreed: Int64 = 0
+        for candidate in candidates {
+            if bytesFreed >= bytesToFree { break }
+            guard let text = try? String(contentsOf: candidate.url, encoding: .utf8)
+            else { continue }
+            let lines = Self.linesOf(text)
+            guard lines.count > 1 else { continue }
+            var dropCount = 0
+            var freedHere: Int64 = 0
+            while dropCount < lines.count - 1,
+                  bytesFreed + freedHere < bytesToFree {
+                freedHere += Int64(lines[dropCount].utf8.count) + 1
+                dropCount += 1
+            }
+            guard dropCount > 0 else { continue }
+            let kept = Array(lines.dropFirst(dropCount))
+            do {
+                try kept.joined(separator: "\n").appending("\n")
+                    .write(to: candidate.url, atomically: true, encoding: .utf8)
+            } catch {
+                continue
+            }
+            filesTrimmed += 1
+            bytesFreed += freedHere
+        }
+        return ChatLogReclaimResult(filesTrimmed: filesTrimmed, bytesFreed: bytesFreed)
     }
 
     // MARK: - Key + codec (verbatim from ChatLogStore.kt)
