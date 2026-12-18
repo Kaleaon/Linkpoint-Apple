@@ -45,6 +45,111 @@ public enum AreaSearchRangeFilter: String, CaseIterable, Identifiable, Equatable
     }
 }
 
+/// Optional custom minimum and maximum 3D distance bounds in metres, applied
+/// alongside `AreaSearchRangeFilter` presets.
+public struct AreaSearchDistanceBounds: Equatable, Hashable, Sendable {
+    public static let none = AreaSearchDistanceBounds()
+
+    public var minMetres: Double?
+    public var maxMetres: Double?
+
+    public init(minMetres: Double? = nil, maxMetres: Double? = nil) {
+        self.minMetres = minMetres
+        self.maxMetres = maxMetres
+    }
+
+    public var isActive: Bool {
+        minMetres != nil || maxMetres != nil
+    }
+}
+
+/// Inline row actions exposed in the Area Search row action menu.
+public enum AreaSearchRowActionKind: String, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case buy
+    case take
+    case takeCopy
+    case delete
+
+    public var id: String { rawValue }
+}
+
+/// Capability-gated availability for Area Search inline row actions.
+public struct AreaSearchRowActionAvailability: Equatable, Sendable {
+    public static let none = AreaSearchRowActionAvailability(
+        isConnected: false,
+        isAvatar: true,
+        isForSale: false,
+        canBuyCapability: false,
+        canTakeCapability: false,
+        canTakeCopyCapability: false,
+        canDeleteCapability: false
+    )
+
+    public let isConnected: Bool
+    public let isAvatar: Bool
+    public let isForSale: Bool
+    public let canBuyCapability: Bool
+    public let canTakeCapability: Bool
+    public let canTakeCopyCapability: Bool
+    public let canDeleteCapability: Bool
+
+    public init(
+        isConnected: Bool,
+        isAvatar: Bool,
+        isForSale: Bool,
+        canBuyCapability: Bool,
+        canTakeCapability: Bool,
+        canTakeCopyCapability: Bool,
+        canDeleteCapability: Bool
+    ) {
+        self.isConnected = isConnected
+        self.isAvatar = isAvatar
+        self.isForSale = isForSale
+        self.canBuyCapability = canBuyCapability
+        self.canTakeCapability = canTakeCapability
+        self.canTakeCopyCapability = canTakeCopyCapability
+        self.canDeleteCapability = canDeleteCapability
+    }
+
+    public var hasMenu: Bool {
+        !isAvatar
+    }
+
+    public func isEnabled(_ action: AreaSearchRowActionKind) -> Bool {
+        disabledReason(for: action) == nil
+    }
+
+    public func disabledReason(for action: AreaSearchRowActionKind) -> String? {
+        guard !isAvatar else {
+            return "Object actions are not available for avatars."
+        }
+        guard isConnected else {
+            return "Action unavailable: not connected to a session."
+        }
+        switch action {
+        case .buy:
+            guard isForSale else {
+                return "This object is not for sale."
+            }
+            return canBuyCapability
+                ? nil
+                : "Buy is unavailable in this build (object purchase capability not available)."
+        case .take:
+            return canTakeCapability
+                ? nil
+                : "Take is unavailable in this build (object take capability not available)."
+        case .takeCopy:
+            return canTakeCopyCapability
+                ? nil
+                : "Take Copy is unavailable in this build (object take-copy capability not available)."
+        case .delete:
+            return canDeleteCapability
+                ? nil
+                : "Delete is unavailable in this build (object delete capability not available)."
+        }
+    }
+}
+
 /// Availability verdict for the one-tap Teleport button on an Area Search row.
 public enum AreaSearchTeleportAvailability: Equatable, Sendable {
     case allowed
@@ -133,6 +238,31 @@ public enum AreaSearchRangeModel {
             return false
         }
         return distanceMetres <= filter.maxDistanceMetres
+    }
+
+    /// Return true when `distanceMetres` satisfies both the range preset `filter`
+    /// and any optional custom minimum/maximum distance bounds.
+    public static func matchesDistance(
+        _ distanceMetres: Double?,
+        filter: AreaSearchRangeFilter = defaultRangeFilter,
+        customBounds: AreaSearchDistanceBounds = .none
+    ) -> Bool {
+        guard matchesRange(distanceMetres, filter: filter) else {
+            return false
+        }
+        guard customBounds.isActive else {
+            return true
+        }
+        guard let distanceMetres, distanceMetres.isFinite, distanceMetres >= 0 else {
+            return false
+        }
+        if let minMetres = customBounds.minMetres, minMetres.isFinite, distanceMetres < minMetres {
+            return false
+        }
+        if let maxMetres = customBounds.maxMetres, maxMetres.isFinite, distanceMetres > maxMetres {
+            return false
+        }
+        return true
     }
 
     /// Compute 3D Euclidean distance in metres between `selfPosition` and a target.

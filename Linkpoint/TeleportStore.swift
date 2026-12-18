@@ -102,6 +102,18 @@ final class TeleportStore {
     /// and `friends` `StateFlow` emissions.
     private(set) var minimapSnapshot: MinimapSnapshot?
 
+    /// User-configurable radar range and young-avatar alert settings.
+    private(set) var radarAlertSettings: RadarAlertSettings = RadarAlertPreferences.load()
+
+    /// Most recent radar alert message for inline status banners.
+    private(set) var lastRadarAlertBanner: String?
+
+    /// Recent radar alerts emitted during the active session (newest last, capped at 20).
+    private(set) var recentRadarAlerts: [RadarAlertEvent] = []
+
+    @ObservationIgnored private var radarAlertEngine = RadarAlertEngine()
+    @ObservationIgnored var radarAlertClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+
     /// Live parcel metadata fed reactively from `session.parcel`.
     private(set) var currentParcel: ParcelSnapshot?
     /// Monotonically increasing revision counter for simulator parcel updates.
@@ -314,6 +326,52 @@ final class TeleportStore {
     @ObservationIgnored var onDispatchCoreTeleport: ((TeleportTarget, Int64) -> Void)?
     @ObservationIgnored var onCancelCoreTeleportRequested: (() -> Void)?
     @ObservationIgnored var onRegionNameChanged: ((String?) -> Void)?
+    @ObservationIgnored var drawDistanceProvider: (() -> Double)?
+    @ObservationIgnored var radarDisplayNameProvider: ((String?) -> String)?
+    @ObservationIgnored var onRadarAlert: ((RadarAlertEvent) -> Void)?
+    @ObservationIgnored var onNearbyResidentsForProfilePrefetch: (([UUID]) -> Void)?
+
+    // MARK: - Radar Alert Controls
+
+    func updateRadarAlertSettings(_ settings: RadarAlertSettings) {
+        var normalized = settings
+        normalized.ageAlertThresholdDays = RadarAlertSettings.clampedThresholdDays(settings.ageAlertThresholdDays)
+        radarAlertSettings = normalized
+        RadarAlertPreferences.save(normalized)
+    }
+
+    func dismissRadarAlertBanner() {
+        lastRadarAlertBanner = nil
+    }
+
+    func evaluateYoungAvatarAlert(
+        residentId: UUID,
+        residentName: String,
+        bornOn: String?,
+        referenceDate: Date = Date()
+    ) {
+        guard hasActiveSession else { return }
+        let resolvedName = radarDisplayNameProvider?(residentName) ?? residentName
+        guard let event = radarAlertEngine.evaluateYoungAvatarAlert(
+            residentId: residentId.uuidString,
+            residentName: resolvedName,
+            bornOn: bornOn,
+            settings: radarAlertSettings,
+            referenceDate: referenceDate
+        ) else {
+            return
+        }
+        recordRadarAlert(event)
+    }
+
+    private func recordRadarAlert(_ event: RadarAlertEvent) {
+        lastRadarAlertBanner = event.message
+        recentRadarAlerts.append(event)
+        if recentRadarAlerts.count > 20 {
+            recentRadarAlerts.removeFirst(recentRadarAlerts.count - 20)
+        }
+        onRadarAlert?(event)
+    }
 
     // MARK: - Session Binding
 
@@ -324,6 +382,9 @@ final class TeleportStore {
     ) {
         hasActiveSession = true
         _ = regionHandoff.reset()
+        radarAlertEngine.reset()
+        lastRadarAlertBanner = nil
+        recentRadarAlerts = []
         minimapAccount = (gridKey: gridKey, name: name)
         lastRecordedLoginRegion = nil
         waypoint = WaypointStore.load(gridKey: gridKey, name: name)
@@ -2512,6 +2573,26 @@ final class TeleportStore {
         if minimapSnapshot != nextSnapshot {
             minimapSnapshot = nextSnapshot
         }
+        let drawRange = drawDistanceProvider?() ?? RadarAlertEngine.defaultDrawRangeMetres
+        let alertEvents = radarAlertEngine.processSnapshot(
+            nextSnapshot,
+            settings: radarAlertSettings,
+            drawRangeMetres: drawRange,
+            now: radarAlertClock(),
+            displayNameTransform: radarDisplayNameProvider
+        )
+        for event in alertEvents {
+            recordRadarAlert(event)
+        }
+        let nearbyResidentIds = nextSnapshot.markers.compactMap { marker -> UUID? in
+            guard marker.kind == .friend || marker.kind == .other || marker.kind == .party else {
+                return nil
+            }
+            return UUID(uuidString: marker.id)
+        }
+        if !nearbyResidentIds.isEmpty {
+            onNearbyResidentsForProfilePrefetch?(nearbyResidentIds)
+        }
         // Seed current region in worldMapBlocks.
         if regionHandle != 0 {
             let grid = MinimapGeometry.regionGridXY(handle: regionHandle)
@@ -3243,6 +3324,9 @@ final class TeleportStore {
         latestMovementBodyYaw = 0
         hasVerifiedHeadingYaw = false
         minimapSnapshot = nil
+        radarAlertEngine.reset()
+        lastRadarAlertBanner = nil
+        recentRadarAlerts = []
         worldMapTileStore.clear()
         mapTileSessionHolder.resetAndInvalidate(policy: .publicOnly)
         worldMapBlocks = [:]
