@@ -467,9 +467,7 @@ struct LoadUrlCautionModalView: View {
     }
 
     private func copyToClipboard(_ text: String) {
-        #if canImport(UIKit)
-            UIPasteboard.general.string = text
-        #endif
+        PlatformBridge.copyToClipboard(text)
     }
 }
 

@@ -28,9 +28,9 @@
 //   ("75%", "15°", "256 MB", "64.0 mm", "4.5 m", "1.25x",
 //   integer) — same rounding, same en-US formatting.
 // - D90.4: the chat coalescer is a pure model over
-//   AccessibleChatEntry. No transcript host exists on iOS yet
-//   (no CHAT · 2010 screen; ChatComposerView is a send bar
-//   only) — wiring it to a live transcript is O90.1, spec-only.
+//   AccessibleChatEntry. Originally landed before the full chat
+//   transcript UI (`ChatScreenView` / `WorldChatBar`) — wiring
+//   it to a live transcript is O90.1, spec-only.
 // - D90.5: teleport milestone thresholds [15, 40, 65, 90] +
 //   labels Resolve / Contact / Prepare / Arrive are the trunk's
 //   TELEPORT_MILESTONES, verbatim; the resolver is transliterated
@@ -48,8 +48,8 @@
 // - D90.8: worldTextInputFocus (WASD / Space / E / C cleanup) has
 //   no iOS analogue — iOS has no keyboard-driven 3D movement.
 //   The translation is focus-clear on submit (LoginView
-//   .attemptLogin already nils focusedField; ChatComposerView
-//   clears on send).
+//   .attemptLogin already nils focusedField; the chat bar
+//   clears focus on send).
 // - D90.9: the trunk's "Save password (encrypted)" checkbox has
 //   no iOS host — iOS stores no password (LoginView
 //   .applyJoinPrefill); only Remember-name maps. The "Clear saved"

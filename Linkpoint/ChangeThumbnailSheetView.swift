@@ -137,7 +137,7 @@ struct ChangeThumbnailSheetView: View {
         private struct PendingThumbnailUpload {
             let sourceImage: UIImage
             let j2cBytes: Data
-            let quote: NewFileAgentInventoryQuoteResponse
+            let quote: NewFileAgentInventoryQuote
         }
 
         @State private var pendingUpload: PendingThumbnailUpload?

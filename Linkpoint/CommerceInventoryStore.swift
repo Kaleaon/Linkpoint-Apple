@@ -284,7 +284,6 @@ final class CommerceInventoryStore {
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
-    @ObservationIgnored var uploadClient: NewFileAgentInventoryClient
     @ObservationIgnored private let objectPropertiesGateway: any ObjectPropertiesGateway
     @ObservationIgnored private let objectCommerceGateway: any ObjectCommerceGateway
     @ObservationIgnored private let taskInventoryGateway: any TaskInventoryGateway
@@ -304,7 +303,6 @@ final class CommerceInventoryStore {
         shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
         aisLinkTransport: (any CapabilityHTTPTransport)? = nil,
         uploadTransport: (any CapabilityHTTPTransport)? = nil,
-        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient(),
         objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
         objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
         taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway(),
@@ -314,7 +312,6 @@ final class CommerceInventoryStore {
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
         self.uploadTransportOverride = uploadTransport
-        self.uploadClient = uploadClient
         self.objectPropertiesGateway = objectPropertiesGateway
         self.objectCommerceGateway = objectCommerceGateway
         self.taskInventoryGateway = taskInventoryGateway
@@ -420,6 +417,25 @@ final class CommerceInventoryStore {
     var hasUploadCapability: Bool {
         guard hasActiveSession else { return false }
         return uploadCapabilityUrl != nil
+    }
+
+    /// Profile Feed snapshot capability URL (`ProfileFeed`, `PostToProfileFeed`, or `SnapshotConfig`).
+    var profileFeedCapabilityUrl: String? {
+        for key in SnapshotPreviewPolicy.profileFeedCapabilities {
+            if let url = capabilities[key], !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return url
+            }
+        }
+        return nil
+    }
+
+    /// The `SendPostcard` capability URL from the reactive `capabilities` StateFlow.
+    var sendPostcardCapabilityUrl: String? {
+        guard let url = capabilities[SnapshotPreviewPolicy.sendPostcardCapability],
+              !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return url
     }
 
     /// The `ViewerAsset` capability URL from the reactive `capabilities` StateFlow.
@@ -547,6 +563,9 @@ final class CommerceInventoryStore {
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
         Int64(Date().timeIntervalSince1970 * 1_000)
     }
+
+    @ObservationIgnored private var paymentHistoryAccount: (gridKey: String, name: String)?
+    @ObservationIgnored var paymentHistoryFileStore: AccountFileStore = LindenPaymentHistoryStore.defaultFileStore
 
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
@@ -699,6 +718,15 @@ final class CommerceInventoryStore {
             nowMs: spendLedgerClockMs(),
             defaults: spendLedgerDefaults
         )
+        paymentHistoryAccount = (gridKey: gridKey, name: name)
+        latestTransactionRecords = []
+        nextLocalPaymentNoticeId = -1
+        paymentNotices = LindenPaymentHistoryStore.load(
+            gridKey: gridKey,
+            name: name,
+            nowMs: spendLedgerClockMs(),
+            fileStore: paymentHistoryFileStore
+        )
         outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
         landmarkFavoritesStore.bindGrid(gridKey)
         pendingInventoryReveal = nil
@@ -846,7 +874,11 @@ final class CommerceInventoryStore {
         if notices.isEmpty, !paymentNotices.isEmpty {
             return
         }
-        paymentNotices = Array(notices.prefix(100))
+        paymentNotices = LindenPaymentHistoryStore.reconcile(
+            existing: paymentNotices,
+            incoming: notices
+        )
+        persistPaymentHistory()
     }
 
     func applyTransactionHistoryRecords(_ records: [PaymentTransactionRecord]) {
@@ -987,6 +1019,17 @@ final class CommerceInventoryStore {
             name: account.name,
             nowMs: nowMs,
             defaults: spendLedgerDefaults
+        )
+    }
+
+    private func persistPaymentHistory(nowMs: Int64? = nil) {
+        guard let account = paymentHistoryAccount else { return }
+        LindenPaymentHistoryStore.save(
+            paymentNotices,
+            gridKey: account.gridKey,
+            name: account.name,
+            nowMs: nowMs ?? spendLedgerClockMs(),
+            fileStore: paymentHistoryFileStore
         )
     }
 
@@ -1381,10 +1424,8 @@ final class CommerceInventoryStore {
             balanceAfter: lindenBalance.map { $0 - validatedAmount },
             timestampMs: timestampMs
         )
-        paymentNotices.insert(notice, at: 0)
-        if paymentNotices.count > 100 {
-            paymentNotices = Array(paymentNotices.prefix(100))
-        }
+        paymentNotices = LindenPaymentHistoryStore.record(notice, into: paymentNotices)
+        persistPaymentHistory(nowMs: max(spendLedgerClockMs(), timestampMs))
         recordOutgoingSpend(
             id: noticeId,
             amount: validatedAmount,
@@ -2843,7 +2884,8 @@ final class CommerceInventoryStore {
             _ = try await capabilityUploadClient.uploadNewFileAgentInventory(
                 capUrl: capUrl,
                 request: request,
-                payload: encodedPayload
+                payload: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
         } catch let error as AssetUploadBridgeError {
             throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
@@ -2953,7 +2995,8 @@ final class CommerceInventoryStore {
             let completion = try await capabilityUploadClient.updateNotecardAgentInventory(
                 capUrl: capUrl,
                 itemId: itemId,
-                encodedNotecardData: encodedPayload
+                encodedNotecardData: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
             return completion.assetId
         } catch let error as AssetUploadBridgeError {
@@ -3869,6 +3912,7 @@ final class CommerceInventoryStore {
                 capUrl: capUrl,
                 request: request,
                 payload: payload,
+                endpointPolicy: endpointSecurityPolicy,
                 onQuote: onServerUploadPrice
             )
             await refreshFolderBestEffort(folderId)
@@ -3916,7 +3960,7 @@ final class CommerceInventoryStore {
     }
 
     /// Policy-enforced two-step `NewFileAgentInventory` upload routed through
-    /// `uploadClient` (`NewFileAgentInventoryClient`).
+    /// `capabilityUploadClient` (`InventoryCapabilityUploadClient`).
     func uploadNewFileAgentInventory(
         name: String,
         description: String,
@@ -3934,9 +3978,10 @@ final class CommerceInventoryStore {
         guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        let folderId = targetFolderId ?? inventorySnapshot.rootId
-            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
-        let quoteRequest = NewFileAgentInventoryQuoteRequest(
+        let folderId = targetFolderId
+            ?? inventorySnapshot.rootId
+            ?? InventoryUploadLlsdCodec.nullUuid
+        let request = NewFileAgentInventoryRequest(
             folderId: folderId,
             name: name,
             description: description,
@@ -3945,14 +3990,18 @@ final class CommerceInventoryStore {
             expectedUploadCost: expectedUploadCost,
             nextOwnerMask: nextOwnerMask
         )
-        let client = urlSession.map { NewFileAgentInventoryClient(urlSession: $0) } ?? uploadClient
-        let confirm = try await client.upload(
-            capabilityUrl: capUrl,
-            request: quoteRequest,
-            bytes: bytes,
+        let client = urlSession.map {
+            InventoryCapabilityUploadClient(
+                transport: URLSessionCapabilityHTTPTransport(session: $0)
+            )
+        } ?? capabilityUploadClient
+        let completion = try await client.uploadNewFileAgentInventory(
+            capUrl: capUrl,
+            request: request,
+            payload: bytes,
             endpointPolicy: endpointSecurityPolicy
         )
-        return confirm.assetId
+        return completion.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
@@ -4051,6 +4100,154 @@ final class CommerceInventoryStore {
             throw SnapshotUploadError.httpStatus(status)
         }
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+    }
+
+    /// Posts a filtered snapshot image to the resident's Second Life Profile Feed
+    /// when the region advertises a Profile Feed capability (`ProfileFeed`,
+    /// `PostToProfileFeed`, or `SnapshotConfig`).
+    func uploadSnapshotToProfileFeed(
+        caption: String,
+        description: String,
+        imageFormat: SnapshotPreviewPolicy.LocalFormat = .jpeg,
+        imageData: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotShareServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard let capUrlString = profileFeedCapabilityUrl, !capUrlString.isEmpty else {
+            throw SnapshotUploadError.missingProfileFeedCapability
+        }
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
+        let body = SnapshotLlsdCodec.encodeProfileFeedRequest(
+            caption: SnapshotCaptureLogic.resolvedUploadName(caption),
+            description: SnapshotCaptureLogic.resolvedUploadDescription(description),
+            imageFormat: imageFormat,
+            imageBytes: imageData
+        )
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        return try SnapshotLlsdCodec.parseProfileFeedResponse(data).get()
+    }
+
+    /// Sends a snapshot postcard by email via the region's `SendPostcard` capability.
+    /// Supports both direct LLSD completion and two-step one-time `uploader` POST.
+    func sendSnapshotPostcard(
+        to recipientEmail: String,
+        subject: String,
+        message: String,
+        senderName: String,
+        jpegData: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotShareServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard let capUrlString = sendPostcardCapabilityUrl, !capUrlString.isEmpty else {
+            throw SnapshotUploadError.missingSendPostcardCapability
+        }
+        guard SnapshotCaptureLogic.isValidEmail(recipientEmail) else {
+            throw SnapshotUploadError.invalidRecipientEmail
+        }
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
+        let body = SnapshotLlsdCodec.encodeSendPostcardRequest(
+            to: recipientEmail,
+            subject: SnapshotCaptureLogic.resolvedUploadName(subject),
+            message: SnapshotCaptureLogic.resolvedUploadDescription(message),
+            senderName: senderName.trimmingCharacters(in: .whitespacesAndNewlines),
+            imageBytes: jpegData
+        )
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal && capURL.scheme?.lowercased() == "http"
+        let parsed = try SnapshotLlsdCodec.parseSendPostcardResponse(
+            data,
+            allowInsecureLocalHttp: allowLocalHttp
+        ).get()
+        switch parsed {
+        case .completed(let shareResponse):
+            return shareResponse
+        case .requiresUpload(let uploaderURL):
+            guard let validatedUploaderURL = try? endpointSecurityPolicy.validateUrl(uploaderURL.absoluteString) else {
+                throw SnapshotUploadError.invalidUploaderURL
+            }
+            var uploadRequest = NotecardFetchSession.makeRequest(url: validatedUploaderURL)
+            uploadRequest.httpMethod = "POST"
+            uploadRequest.setValue(SnapshotPreviewPolicy.LocalFormat.jpeg.mimeType, forHTTPHeaderField: "Content-Type")
+            uploadRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+            uploadRequest.httpBody = jpegData
+
+            let (uploadData, uploadResponse): (Data, URLResponse)
+            if let urlSession {
+                (uploadData, uploadResponse) = try await urlSession.boundedData(
+                    for: uploadRequest,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            } else {
+                (uploadData, uploadResponse) = try await capabilityHttpSessionHolder.boundedData(
+                    for: uploadRequest,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            }
+            let uploadStatus = (uploadResponse as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(uploadStatus) else {
+                throw SnapshotUploadError.httpStatus(uploadStatus)
+            }
+            let finalParsed = try SnapshotLlsdCodec.parseSendPostcardResponse(
+                uploadData,
+                allowInsecureLocalHttp: allowLocalHttp
+            ).get()
+            switch finalParsed {
+            case .completed(let shareResponse):
+                return shareResponse
+            case .requiresUpload:
+                return SnapshotShareServerResponse(statusMessage: "Postcard sent.", referenceID: nil)
+            }
+        }
     }
 
     /// Step 1 for `AssetUploadView`: validates raw encoding support before any
@@ -4653,6 +4850,7 @@ final class CommerceInventoryStore {
         resolvedLandmarkDestinations = [:]
         spendLedgerAccount = nil
         persistedSpendLedger = []
+        paymentHistoryAccount = nil
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
         pendingInventoryReveal = nil
@@ -5200,47 +5398,33 @@ extension CommerceInventoryStore: WearablesTransport {
     /// is explicitly called after user confirmation.
     func requestThumbnailUploadQuote(
         targetName: String,
-        expectedUploadCost: Int = 10
-    ) async throws -> NewFileAgentInventoryQuoteResponse {
-        guard hasActiveSession else {
-            throw AssetUploadBridgeError.noSession
-        }
-        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
-            throw AssetUploadBridgeError.noUploadCapability
-        }
+        expectedUploadCost: Int = 10,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryQuote {
         let texturesFolderId = uploadFolderId(forTypeDefault: 0)
-        let quoteRequest = NewFileAgentInventoryQuoteRequest(
-            folderId: texturesFolderId,
+        return try await requestNewFileAgentInventoryQuote(
             name: InventoryThumbnailLogic.uploadTextureName(for: targetName),
             description: "",
             assetType: "texture",
             inventoryType: "texture",
             expectedUploadCost: expectedUploadCost,
-            nextOwnerMask: AssetUploadLogic.fullPermissionsMask
-        )
-        return try await uploadClient.requestQuote(
-            capabilityUrl: capUrl,
-            request: quoteRequest,
-            endpointPolicy: endpointSecurityPolicy
+            targetFolderId: texturesFolderId,
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask,
+            urlSession: urlSession
         )
     }
 
     /// Step 2 of uploading a new thumbnail image: uploads validated `.j2c` bytes
     /// to the confirmed one-time uploader URL and returns the created `assetId`.
     func completeThumbnailUpload(
-        quote: NewFileAgentInventoryQuoteResponse,
-        j2cBytes: Data
-    ) async throws -> NewFileAgentInventoryConfirmResponse {
-        guard hasActiveSession else {
-            throw AssetUploadBridgeError.noSession
-        }
-        guard !j2cBytes.isEmpty else {
-            throw AssetUploadBridgeError.invalidPayload("Encoded thumbnail codestream is empty.")
-        }
-        return try await uploadClient.uploadPayload(
-            uploaderURL: quote.uploaderURL,
-            bytes: j2cBytes,
-            endpointPolicy: endpointSecurityPolicy
+        quote: NewFileAgentInventoryQuote,
+        j2cBytes: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryCompletion {
+        try await confirmNewFileAgentInventoryUpload(
+            quote: quote,
+            payload: j2cBytes,
+            urlSession: urlSession
         )
     }
 
