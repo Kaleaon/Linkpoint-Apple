@@ -1,0 +1,313 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 9903e07..0b5fbb9 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -734,6 +734,11 @@ class ViewerSession(
+     @Volatile
+     private var parcelAccessSequence: Int = 1
+ 
++    private val estateCovenantWaits = SynchronizedMap<Int, CompletableDeferred<EstateCovenantInfo>>()
++
++    @Volatile
++    private var estateCovenantSequence: Int = 1
++
+     /** The macro engine's view of this session's action surface (D59.8). */
+     private val macroActions = object : MacroActions {
+         override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
+@@ -887,6 +892,7 @@ class ViewerSession(
+         }
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); rebindProbeBreakSignal = null
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
++        estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
+         _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
+         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
+         try {
+@@ -1175,6 +1181,7 @@ class ViewerSession(
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
+         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
++        estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
+ 
+         if (initialPosition != null) {
+             _region.update { it?.copy(position = initialPosition) }
+@@ -1966,6 +1973,7 @@ class ViewerSession(
+             }
+             is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
+             is Incoming.ParcelAccessListReply -> onParcelAccessListReply(m)
++            is Incoming.EstateCovenantReply -> onEstateCovenantReply(m)
+             is Incoming.AvatarAppearance -> {
+                 appearances.apply(m)
+                 attachments.applyAppearance(m.agentId, m.attachments)
+@@ -6847,6 +6855,7 @@ class ViewerSession(
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
+         rebindProbeBreakSignal?.complete(Unit); rebindProbeBreakSignal = null
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
++        estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
+         voice.onDisconnected()
+         gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
+         renderInfoLoop?.stop(); renderInfoLoop = null
+@@ -8647,6 +8656,123 @@ class ViewerSession(
+         return true
+     }
+ 
++    // ---- Parcel Land Transaction & Estate Covenant Verbs --------------------------------------------
++
++    /**
++     * Send `ParcelBuy` (Low 213) for [localId] for personal or group ownership.
++     * Exported Objective-C selector:
++     * `buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:`.
++     */
++    fun buyParcel(
++        localId: Int,
++        forGroup: Boolean,
++        groupId: Uuid?,
++        removeContribution: Boolean,
++        parcelArea: Int,
++        parcelPrice: Int,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        if (forGroup && (groupId == null || groupId == Uuid.ZERO)) return false
++        val targetGroupId = if (forGroup) (groupId ?: Uuid.ZERO) else Uuid.ZERO
++        c.send(
++            Messages.parcelBuy(
++                agentId = agentId,
++                sessionId = sessionId,
++                groupId = targetGroupId,
++                isGroupOwned = forGroup,
++                removeContribution = removeContribution,
++                localId = localId,
++                final = true,
++                price = parcelPrice.coerceAtLeast(0),
++                area = parcelArea.coerceAtLeast(0),
++            ),
++        )
++        return true
++    }
++
++    /**
++     * Send `ParcelDeedToGroup` (Low 207) to deed [localId] to [groupId].
++     * Exported Objective-C selector: `deedParcelToGroupLocalId:groupId:contributeWithDeed:`.
++     */
++    fun deedParcelToGroup(
++        localId: Int,
++        groupId: Uuid,
++        @Suppress("UNUSED_PARAMETER") contributeWithDeed: Boolean,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        if (groupId == Uuid.ZERO) return false
++        c.send(
++            Messages.parcelDeedToGroup(
++                agentId = agentId,
++                sessionId = sessionId,
++                groupId = groupId,
++                localId = localId,
++            ),
++        )
++        return true
++    }
++
++    /**
++     * Send `ParcelRelease` (Low 212) to abandon [localId] back to the estate.
++     * Exported Objective-C selector: `abandonParcelLocalId:`.
++     */
++    fun abandonParcel(
++        localId: Int,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        c.send(
++            Messages.parcelRelease(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++            ),
++        )
++        return true
++    }
++
++    /**
++     * Request the active region's estate covenant via `EstateCovenantRequest` (Low 203)
++     * and await `EstateCovenantReply` (Low 204) up to [timeoutMs].
++     * Exported Objective-C selector: `requestEstateCovenantTimeoutMs:completionHandler:`.
++     */
++    suspend fun requestEstateCovenant(
++        timeoutMs: Long = 8_000L,
++    ): EstateCovenantInfo? {
++        if (_state.value != ConnectionState.CONNECTED) return null
++        val c = circuit ?: return null
++        val seq = estateCovenantSequence++
++        val waiter = CompletableDeferred<EstateCovenantInfo>()
++        estateCovenantWaits[seq] = waiter
++        c.send(Messages.estateCovenantRequest(agentId, sessionId))
++        return try {
++            withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) { waiter.await() }
++        } catch (ce: CancellationException) {
++            if (!currentCoroutineContext().isActive) throw ce
++            null
++        } finally {
++            if (estateCovenantWaits[seq] === waiter) {
++                estateCovenantWaits.remove(seq)
++            }
++        }
++    }
++
++    private fun onEstateCovenantReply(reply: Incoming.EstateCovenantReply) {
++        val info = EstateCovenantInfo(
++            covenantId = reply.covenantId,
++            covenantTimestamp = reply.covenantTimestamp,
++            estateName = reply.estateName,
++            estateOwnerId = reply.estateOwnerId,
++            covenantText = "",
++            estateOwnerName = nameStore.nameOf(reply.estateOwnerId),
++        )
++        for ((seq, _) in estateCovenantWaits.entriesSnapshot()) {
++            estateCovenantWaits.remove(seq)?.complete(info)
++        }
++    }
++
+     /**
+      * Sends a GameControlData when one is due (U-55): only when connected,
+      * only when the region gate ([gameControlEnabled]) is open — the gate
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index 94c1757..7f99b1f 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -607,3 +607,13 @@ data class ParcelAccessLists(
+     val allowed: List<ParcelAccessEntryRecord>,
+     val banned: List<ParcelAccessEntryRecord>,
+ )
++
++/** Estate covenant metadata returned by [app.linkpoint.core.ViewerSession.requestEstateCovenant] (`EstateCovenantReply`, Low 204). */
++data class EstateCovenantInfo(
++    val covenantId: Uuid,
++    val covenantTimestamp: Long,
++    val estateName: String,
++    val estateOwnerId: Uuid,
++    val covenantText: String = "",
++    val estateOwnerName: String? = null,
++)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 4ad822a..ad5c09e 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -446,6 +446,13 @@ sealed class Incoming {
+         val flags: Long,
+         val entries: List<ParcelAccessEntryRecord>,
+     ) : Incoming()
++    /** Reply to EstateCovenantRequest (EstateCovenantReply, Low 204). */
++    data class EstateCovenantReply(
++        val covenantId: Uuid,
++        val covenantTimestamp: Long,
++        val estateName: String,
++        val estateOwnerId: Uuid,
++    ) : Incoming()
+     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
+     /** Reply to MapItemRequest (MapItemReply, Low 411). */
+     data class MapItemReply(val flags: Long, val itemType: Int, val items: List<MapItemInfo>) : Incoming()
+@@ -1551,6 +1558,67 @@ object Messages {
+         return Outgoing(Msg.ParcelReturnObjects, w.toByteArray(), true)
+     }
+ 
++    /**
++     * Purchase a parcel for personal or group ownership (`ParcelBuy`, Low 213, message_template.msg).
++     */
++    fun parcelBuy(
++        agentId: Uuid,
++        sessionId: Uuid,
++        groupId: Uuid,
++        isGroupOwned: Boolean,
++        removeContribution: Boolean,
++        localId: Int,
++        final: Boolean = true,
++        price: Int,
++        area: Int,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .uuid(groupId)
++            .bool(isGroupOwned)
++            .bool(removeContribution)
++            .s32(localId)
++            .bool(final)
++            .s32(price)
++            .s32(area)
++        return Outgoing(Msg.ParcelBuy, w.toByteArray(), true)
++    }
++
++    /**
++     * Deed an owned parcel to a group (`ParcelDeedToGroup`, Low 207, message_template.msg).
++     */
++    fun parcelDeedToGroup(
++        agentId: Uuid,
++        sessionId: Uuid,
++        groupId: Uuid,
++        localId: Int,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .uuid(groupId)
++            .s32(localId)
++        return Outgoing(Msg.ParcelDeedToGroup, w.toByteArray(), true)
++    }
++
++    /**
++     * Abandon/release an owned parcel back to the estate (`ParcelRelease`, Low 212, message_template.msg).
++     */
++    fun parcelRelease(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Int,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .s32(localId)
++        return Outgoing(Msg.ParcelRelease, w.toByteArray(), true)
++    }
++
++    /**
++     * Request the current region's estate covenant metadata (`EstateCovenantRequest`, Low 203).
++     */
++    fun estateCovenantRequest(
++        agentId: Uuid,
++        sessionId: Uuid,
++    ): Outgoing = Outgoing(Msg.EstateCovenantRequest, agentData(agentId, sessionId).toByteArray(), true)
++
+     fun moneyBalanceRequest(agentId: Uuid, sessionId: Uuid) =
+         Outgoing(Msg.MoneyBalanceRequest, agentData(agentId, sessionId).uuid(NULL_UUID).toByteArray(), true)
+ 
+@@ -2535,6 +2603,18 @@ object Messages {
+                 }
+                 Incoming.ParcelAccessListReply(localId, sequenceId, flags, entries)
+             }
++            Msg.EstateCovenantReply -> {
++                val covenantId = r.uuid()
++                val covenantTimestamp = r.u32()
++                val estateName = r.str1()
++                val estateOwnerId = r.uuid()
++                Incoming.EstateCovenantReply(
++                    covenantId = covenantId,
++                    covenantTimestamp = covenantTimestamp,
++                    estateName = estateName,
++                    estateOwnerId = estateOwnerId,
++                )
++            }
+             Msg.MapBlockReply -> {
+                 r.uuid(); r.u32()
+                 val n = r.u8()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 543d55c..7277158 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -153,9 +153,13 @@ object Msg {
+     val LoadURL = low(194)
+     val ParcelPropertiesUpdate = low(198)
+     val ParcelReturnObjects = low(199)
++    val EstateCovenantRequest = low(203)
++    val EstateCovenantReply = low(204)
+     val ParcelBuyPass = low(206)
++    val ParcelDeedToGroup = low(207)
+     val ParcelReclaim = low(208)
+     val ParcelDivide = low(211)
++    val ParcelRelease = low(212)
+     val ParcelBuy = low(213)
+     val ParcelAccessListRequest = low(215)
+     val ParcelAccessListReply = low(216)

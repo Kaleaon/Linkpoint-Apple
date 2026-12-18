@@ -472,6 +472,19 @@ if [ -f "$USER_REPORT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged parcel land-transactions patch (buyParcel, deedParcelToGroup,
+# abandonParcel, requestEstateCovenant, EstateCovenantInfo, plus ParcelBuy /
+# ParcelDeedToGroup / ParcelRelease / EstateCovenantRequest / EstateCovenantReply
+# wire codecs) if upstream linkpoint-base has not landed them yet (idempotent).
+PARCEL_LAND_TRANSACTIONS_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-land-transactions.patch"
+if [ -f "$PARCEL_LAND_TRANSACTIONS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun buyParcel(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged parcel land-transactions patch to $BASE"
+    git -C "$BASE" apply --check "$PARCEL_LAND_TRANSACTIONS_PATCH"
+    git -C "$BASE" apply "$PARCEL_LAND_TRANSACTIONS_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can
