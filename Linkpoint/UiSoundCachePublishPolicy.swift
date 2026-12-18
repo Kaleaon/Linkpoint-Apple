@@ -747,3 +747,183 @@ struct UiSoundEffectGate: Equatable {
         return true
     }
 }
+
+/// Bounded slot allocation for the player pool: at most
+/// `capacity` cues sound at once on the single-window
+/// shell; a cue arriving at a full pool evicts the
+/// oldest-started slot (ties: lowest index) rather than
+/// queueing stale feedback. Each acquisition carries a
+/// generation so a late finish callback from an evicted
+/// player can never release the slot's new occupant —
+/// the same duplicate-release hazard the c736 contract
+/// guards. Pure value state; the host owns the players.
+struct UiSoundPlayerPoolPolicy: Equatable {
+    struct Slot: Equatable {
+        var effect: UiSoundEffect
+        var startedMs: Int64
+        var generation: Int
+    }
+
+    struct Acquisition: Equatable {
+        var slot: Int
+        var generation: Int
+        var evicted: UiSoundEffect?
+    }
+
+    let capacity: Int
+    private(set) var slots: [Slot?]
+    private var nextGeneration = 0
+
+    init(capacity: Int = 4) {
+        self.capacity = max(1, capacity)
+        self.slots = Array(repeating: nil, count: self.capacity)
+    }
+
+    var activeCount: Int {
+        slots.reduce(0) { $0 + ($1 == nil ? 0 : 1) }
+    }
+
+    mutating func acquire(
+        _ effect: UiSoundEffect, nowMs: Int64
+    ) -> Acquisition {
+        nextGeneration += 1
+        let generation = nextGeneration
+        if let free = slots.firstIndex(where: { $0 == nil }) {
+            slots[free] = Slot(
+                effect: effect, startedMs: nowMs,
+                generation: generation
+            )
+            return Acquisition(
+                slot: free, generation: generation, evicted: nil
+            )
+        }
+        var oldest = 0
+        for index in slots.indices {
+            guard let slot = slots[index],
+                  let current = slots[oldest] else { continue }
+            if slot.startedMs < current.startedMs {
+                oldest = index
+            }
+        }
+        let evicted = slots[oldest]?.effect
+        slots[oldest] = Slot(
+            effect: effect, startedMs: nowMs,
+            generation: generation
+        )
+        return Acquisition(
+            slot: oldest, generation: generation, evicted: evicted
+        )
+    }
+
+    /// Release only the exact acquisition that finished;
+    /// a stale generation (evicted/stopped player) is a
+    /// no-op. Returns whether a slot was freed.
+    @discardableResult
+    mutating func release(slot: Int, generation: Int) -> Bool {
+        guard slots.indices.contains(slot),
+              slots[slot]?.generation == generation
+        else { return false }
+        slots[slot] = nil
+        return true
+    }
+
+    mutating func stopAll() {
+        slots = Array(repeating: nil, count: capacity)
+    }
+}
+
+#if canImport(AVFoundation)
+import AVFoundation
+
+/// Host player pool (mirror cycle 740): gate + cache
+/// store + bounded `AVAudioPlayer` slots. Playback gain
+/// is the settings UI gain applied to the unit-gain
+/// synthesis (Android bakes `volume * 0.45`; here the
+/// 0.45 is already in the WAV, so player volume is the
+/// UI gain itself, clamped to AVAudioPlayer's range).
+/// `stopAll` is the iOS lifecycle hook: backgrounding /
+/// audio interruption silences cues instead of letting
+/// them finish behind another app. Event call sites
+/// remain owed; nothing here invents protocol behaviour.
+final class UiSoundPlayer: NSObject, AVAudioPlayerDelegate,
+    @unchecked Sendable {
+    private let store: UiSoundCacheStore
+    private let lock = NSLock()
+    private var gate = UiSoundEffectGate()
+    private var policy: UiSoundPlayerPoolPolicy
+    private var players: [Int: AVAudioPlayer] = [:]
+    private var generations: [Int: Int] = [:]
+
+    init(
+        store: UiSoundCacheStore = UiSoundCacheStore(),
+        capacity: Int = 4
+    ) {
+        self.store = store
+        self.policy = UiSoundPlayerPoolPolicy(capacity: capacity)
+        super.init()
+    }
+
+    /// Play one cue if the gate allows it now. Returns
+    /// whether playback actually started; every failure
+    /// (gate, cache, decode, start) is silent, matching
+    /// Android's fire-and-forget cues.
+    @discardableResult
+    func play(
+        _ effect: UiSoundEffect,
+        settings: SoundAudioSettings,
+        nowMs: Int64
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard gate.shouldPlay(
+            effect, nowMs: nowMs, settings: settings
+        ) else { return false }
+        guard let url = try? store.url(for: effect),
+              let player = try? AVAudioPlayer(contentsOf: url)
+        else { return false }
+        let acquisition = policy.acquire(effect, nowMs: nowMs)
+        if acquisition.evicted != nil {
+            players[acquisition.slot]?.stop()
+        }
+        player.delegate = self
+        let gain = settings.effectiveUiGain
+        player.volume = gain.isFinite
+            ? min(max(gain, 0), 1) : 0
+        player.prepareToPlay()
+        guard player.play() else {
+            policy.release(
+                slot: acquisition.slot,
+                generation: acquisition.generation
+            )
+            return false
+        }
+        players[acquisition.slot] = player
+        generations[acquisition.slot] = acquisition.generation
+        return true
+    }
+
+    func stopAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        for player in players.values { player.stop() }
+        players.removeAll()
+        generations.removeAll()
+        policy.stopAll()
+    }
+
+    func audioPlayerDidFinishPlaying(
+        _ player: AVAudioPlayer, successfully flag: Bool
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let slot = players.first(
+            where: { $0.value === player }
+        )?.key, let generation = generations[slot]
+        else { return }
+        if policy.release(slot: slot, generation: generation) {
+            players[slot] = nil
+            generations[slot] = nil
+        }
+    }
+}
+#endif

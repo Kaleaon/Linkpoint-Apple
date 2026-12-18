@@ -367,4 +367,47 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             .payment, nowMs: 9000, settings: settings
         ))
     }
+
+    func testPlayerPoolEvictsOldestAndIgnoresStaleRelease() {
+        var pool = UiSoundPlayerPoolPolicy(capacity: 2)
+        let first = pool.acquire(.chatMessage, nowMs: 100)
+        let second = pool.acquire(.alert, nowMs: 200)
+        XCTAssertEqual(first.slot, 0)
+        XCTAssertEqual(second.slot, 1)
+        XCTAssertNil(first.evicted)
+        XCTAssertEqual(pool.activeCount, 2)
+        // Full pool: oldest-started slot is evicted.
+        let third = pool.acquire(.teleport, nowMs: 300)
+        XCTAssertEqual(third.slot, 0)
+        XCTAssertEqual(third.evicted, .chatMessage)
+        // The evicted player's late finish frees nothing.
+        XCTAssertFalse(pool.release(
+            slot: first.slot, generation: first.generation
+        ))
+        XCTAssertEqual(pool.activeCount, 2)
+        // The current occupant's finish frees its slot,
+        // and the next cue reuses the lowest free slot.
+        XCTAssertTrue(pool.release(
+            slot: third.slot, generation: third.generation
+        ))
+        let fourth = pool.acquire(.payment, nowMs: 400)
+        XCTAssertEqual(fourth.slot, 0)
+        XCTAssertNil(fourth.evicted)
+    }
+
+    func testPlayerPoolCapacityFloorAndStopAll() {
+        var pool = UiSoundPlayerPoolPolicy(capacity: 0)
+        XCTAssertEqual(pool.capacity, 1)
+        let only = pool.acquire(.alert, nowMs: 0)
+        let next = pool.acquire(.imReceived, nowMs: 10)
+        XCTAssertEqual(next.slot, only.slot)
+        XCTAssertEqual(next.evicted, .alert)
+        pool.stopAll()
+        XCTAssertEqual(pool.activeCount, 0)
+        XCTAssertFalse(pool.release(
+            slot: next.slot, generation: next.generation
+        ))
+        // Out-of-range release is a no-op, never a trap.
+        XCTAssertFalse(pool.release(slot: 99, generation: 1))
+    }
 }
