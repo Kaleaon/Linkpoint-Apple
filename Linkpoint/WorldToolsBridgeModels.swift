@@ -259,6 +259,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         "scriptQuestionEvents",
     ]
 
+    public static let simulatorAlertEventSelectors: [String] = [
+        "alertMessages",
+        "alertEvents",
+        "simulatorAlerts",
+        "agentAlerts",
+        "systemAlerts",
+    ]
+
     public static let scriptAnswerYesSelectors: [String] = [
         "answerScriptQuestionTaskId:itemId:questions:",
         "sendScriptAnswerYesTaskId:itemId:questions:",

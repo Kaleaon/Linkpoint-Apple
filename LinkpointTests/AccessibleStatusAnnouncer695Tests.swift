@@ -219,4 +219,55 @@ final class AccessibleStatusAnnouncer695Tests: XCTestCase {
         XCTAssertEqual(lifecycle.select(group), .keep)
         XCTAssertEqual(lifecycle.sessionEnded(), .stop(group))
     }
+
+    @MainActor
+    func testIngestAndSchedulePoliteAnnouncementImmediateAndCoalesced() async {
+        func entry(_ id: Int64, _ text: String) -> AccessibleChatEntry {
+            AccessibleChatEntry(
+                id: id, kind: .im, fromName: "Ada",
+                fromId: nil, text: text, outgoing: false, chatType: 1
+            )
+        }
+
+        let coalescer = ChatAnnouncementCoalescer(throttleMs: 30)
+        var announceTask: Task<Void, Never>?
+        var announced: [String] = []
+        var nowMs: Int64 = 1_000
+
+        // First call baselines scrollback silently.
+        coalescer.ingestAndSchedulePoliteAnnouncement(
+            [entry(1, "scrollback")],
+            announceTask: &announceTask,
+            nowProvider: { nowMs },
+            announce: { announced.append($0) }
+        )
+        XCTAssertTrue(announced.isEmpty)
+        XCTAssertNil(announceTask)
+
+        // First new message announces immediately.
+        coalescer.ingestAndSchedulePoliteAnnouncement(
+            [entry(1, "scrollback"), entry(2, "hello")],
+            announceTask: &announceTask,
+            nowProvider: { nowMs },
+            announce: { announced.append($0) }
+        )
+        XCTAssertEqual(announced.count, 1)
+        XCTAssertTrue(announced[0].contains("hello"))
+        XCTAssertNil(announceTask)
+
+        // Second message inside throttle window schedules a single delayed flush.
+        nowMs = 1_005
+        coalescer.ingestAndSchedulePoliteAnnouncement(
+            [entry(1, "scrollback"), entry(2, "hello"), entry(3, "burst")],
+            announceTask: &announceTask,
+            nowProvider: { nowMs },
+            announce: { announced.append($0) }
+        )
+        XCTAssertEqual(announced.count, 1)
+        XCTAssertNotNil(announceTask)
+
+        await announceTask?.value
+        XCTAssertEqual(announced.count, 2)
+        XCTAssertTrue(announced[1].contains("burst"))
+    }
 }

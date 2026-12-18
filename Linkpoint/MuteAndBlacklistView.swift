@@ -72,7 +72,7 @@ struct MuteAndBlacklistView: View {
                     accessibilityIdentifier: "mute_blacklist_search_field"
                 )
                 .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
+                .autocorrectionDisabled()
             }
 
             if selectedTab == .muted {
@@ -431,7 +431,7 @@ private struct AddMuteEntrySheetView: View {
                         prompt: "UUID (optional for name-only)"
                     )
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
                 }
             } header: {
                 Text(L10n.Shell.AssetBlacklist.muteEntry.key)
@@ -514,7 +514,7 @@ private struct AddBlacklistEntrySheetView: View {
             Section {
                 AccessibleLabeledTextField("Asset or Object UUID", text: $uuidText)
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
                 AccessibleLabeledTextField("Label", text: $name, prompt: "Label (optional)")
                 Picker(L10n.Shell.Ui.assetType.key, selection: $type) {
                     ForEach(AssetBlacklistType.allCases, id: \.self) { assetType in
