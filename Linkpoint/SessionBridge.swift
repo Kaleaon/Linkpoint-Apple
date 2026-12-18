@@ -9862,12 +9862,23 @@ final class SessionBridge {
 
     // MARK: - Alert Feedback & Connection-Guarded Notification Sync
 
-    /// Plays native iOS alert audio + haptic feedback when an alert toast,
+    /// Plays the alert event cue + haptic feedback when an alert toast,
     /// modal alert, or automatic `LoadURL` popup surfaces while Do Not Disturb
-    /// is off. Respects master mute and haptic preference settings.
+    /// is off. Respects master mute (policy decision), the UI sounds
+    /// toggle/gain/cooldown (player gate) and haptic preference settings.
+    /// Session 1509: the cue replaces the native system sound this used
+    /// to play, so an alert sounds like the Android `.alert` cue instead
+    /// of layering two sounds; a gated-off cue stays silent, no fallback.
     private func playAlertFeedback() {
-        if !voiceStore.soundAudioSettings.mainMuted {
-            AudioServicesPlaySystemSound(1007)
+        if let effect = UiSoundEventCuePolicy
+            .effectForAlertFeedback(
+                mainMuted: voiceStore
+                    .soundAudioSettings.mainMuted
+            ) {
+            UiInteractionCuePlayer.shared.playEffect(
+                effect,
+                settings: voiceStore.soundAudioSettings
+            )
         }
         #if os(iOS)
             if renderingSettingsStore.graphicsRenderPreferences.hapticFeedbackEnabled {

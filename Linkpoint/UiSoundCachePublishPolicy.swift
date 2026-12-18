@@ -737,6 +737,28 @@ enum UiSoundEventCuePolicy {
         }
         return .inventoryUnpacked
     }
+
+    /// Simulator-alert feedback (session 1509).
+    /// The alert cue replaces the native system
+    /// sound `SessionBridge.playAlertFeedback`
+    /// used to play for alert toasts, modal alerts
+    /// and automatic LoadURL popups (the haptic
+    /// half stays). Master mute still silences it:
+    /// the player's UI gate deliberately ignores
+    /// master mute (the mute toggle itself stays
+    /// audible, Android `effectiveUiOn`), so the
+    /// mute check lives in this decision, exactly
+    /// where the system-sound path had it. The UI
+    /// sounds toggle, gain and cooldown then apply
+    /// in the player, as for every other cue.
+    static func effectForAlertFeedback(
+        mainMuted: Bool
+    ) -> UiSoundEffect? {
+        guard !mainMuted else {
+            return nil
+        }
+        return .alert
+    }
 }
 
 /// Pure procedural synthesiser for the event effects:

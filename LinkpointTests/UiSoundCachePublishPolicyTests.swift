@@ -642,4 +642,20 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
                 ))
         }
     }
+
+    // MARK: - Alert cue policy (session 1509)
+
+    func testEventCuePolicyAlertFeedback() {
+        // Unmuted alert feedback cues .alert;
+        // master mute silences it (the player UI
+        // gate alone would not).
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForAlertFeedback(
+                mainMuted: false
+            ), .alert)
+        XCTAssertNil(UiSoundEventCuePolicy
+            .effectForAlertFeedback(
+                mainMuted: true
+            ))
+    }
 }
