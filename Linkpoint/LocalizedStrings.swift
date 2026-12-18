@@ -2750,11 +2750,12 @@ extension LocalizedStrings.Shell {
         public static let statusOnlyAutoReplyTexts = L10nKey(rawValue: "shell.quick_prefs.status_only_auto_reply_texts")
         public static let thisPresetIsRecordedFor = L10nKey(rawValue: "shell.quick_prefs.this_preset_is_recorded_for")
         public static let customBadge = L10nKey(rawValue: "shell.quick_prefs.custom_badge")
+        public static let disableCameraConstraints = L10nKey(rawValue: "shell.quick_prefs.disable_camera_constraints")
         public static let gyroSensitivity = L10nKey(rawValue: "shell.quick_prefs.gyro_sensitivity")
         public static let handheldGyroLook = L10nKey(rawValue: "shell.quick_prefs.handheld_gyro_look")
         public static let hudEdgePadding = L10nKey(rawValue: "shell.quick_prefs.hud_edge_padding")
         public static let hudScale = L10nKey(rawValue: "shell.quick_prefs.hud_scale")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
     }
 
     public enum Radar {

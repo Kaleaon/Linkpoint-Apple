@@ -938,6 +938,7 @@ protocol WorldRenderEngine: AnyObject {
     var hoverHeight: Float { get set }
     var isFlying: Bool { get set }
     var fovDegrees: Float { get set }
+    var disableCameraConstraints: Bool { get set }
 
     var hudLayout: WorldHudLayoutState { get }
     var hudVisibilityState: UnifiedHudPresentationPolicy.VisibilityState { get }
@@ -1075,7 +1076,8 @@ enum WorldCameraMath {
         cameraState: CameraRigCouplingState,
         avatarPosition: SIMD3<Float>,
         hoverHeight: Float,
-        fovDegrees: Float = 60.0
+        fovDegrees: Float = 60.0,
+        constraintsDisabled: Bool = false
     ) -> WorldEngineCameraPose {
         let clampedFov = min(max(fovDegrees, 25.0), 110.0)
         let headTarget = SIMD3<Float>(
@@ -1115,9 +1117,15 @@ enum WorldCameraMath {
             )
         }
 
+        let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
+            constraintsDisabled: constraintsDisabled
+        )
+        let safeDistance = cameraState.distance.isFinite
+            ? cameraState.distance
+            : CameraRigCouplingPolicy.defaultDistance
         let distance = min(
-            max(cameraState.distance, CameraRigCouplingPolicy.minDistance),
-            CameraRigCouplingPolicy.maxDistance
+            max(safeDistance, CameraRigCouplingPolicy.minDistance),
+            maxDistance
         )
         let eye = headTarget - forward * distance
         return WorldEngineCameraPose(
@@ -3163,6 +3171,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var hoverHeight: Float = 0
     var isFlying: Bool = false
     var fovDegrees: Float = 60.0
+    var disableCameraConstraints: Bool = false
 
     private(set) var hudLayout = WorldHudLayoutState()
     private(set) var hudVisibilityState = UnifiedHudPresentationPolicy.VisibilityState()
@@ -3743,7 +3752,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             cameraState: cameraState,
             avatarPosition: avatarPosition,
             hoverHeight: hoverHeight,
-            fovDegrees: fovDegrees
+            fovDegrees: fovDegrees,
+            constraintsDisabled: disableCameraConstraints
         )
     }
 
@@ -3970,7 +3980,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             let hadSitOverride = cameraState.sitOverride != nil
             let targetDistance = cameraState.distance / scaleFactor
             let delta = targetDistance - cameraState.distance
-            cameraState.zoom(deltaMeters: delta)
+            cameraState.zoom(deltaMeters: delta, constraintsDisabled: disableCameraConstraints)
             if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
                 onCameraAnnouncement?(announcement)
             }
@@ -3979,7 +3989,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func zoomCamera(deltaMeters: Float) {
         let hadSitOverride = cameraState.sitOverride != nil
-        cameraState.zoom(deltaMeters: deltaMeters)
+        cameraState.zoom(deltaMeters: deltaMeters, constraintsDisabled: disableCameraConstraints)
         if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
@@ -4020,7 +4030,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func snapCamera(preset: CameraSnapPreset) {
-        cameraState.snapToPreset(preset, avatarYaw: avatarYaw)
+        cameraState.snapToPreset(
+            preset,
+            avatarYaw: avatarYaw,
+            constraintsDisabled: disableCameraConstraints
+        )
         if let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
@@ -4321,6 +4335,7 @@ struct WorldOrbitCameraPose: Equatable {
 
     static let minDistanceMeters: Float = 1.5
     static let maxDistanceMeters: Float = 80.0
+    static let unconstrainedMaxDistanceMeters: Float = CameraRigCouplingPolicy.unconstrainedMaxDistance
     static let minPitchRadians: Float = -1.45
     static let maxPitchRadians: Float = 1.45
     static let defaultOrbitRadiansPerPoint: Float = 0.008
@@ -4369,11 +4384,18 @@ struct WorldOrbitCameraPose: Equatable {
     }
 
     /// Apply a two-finger pinch scale factor (>1 zooms in, <1 zooms out),
-    /// clamped to [1.5, 80.0] meters (WorldAccessibility D-WA-IOS-8 / S18).
-    mutating func applyPinchScale(_ scaleFactor: Float) {
-        guard scaleFactor.isFinite, scaleFactor > 0.001 else { return }
+    /// clamped to [1.5, maxDistanceMeters] meters (default 80.0 m per WorldAccessibility D-WA-IOS-8 / S18,
+    /// or 512.0 m when camera constraints are disabled).
+    mutating func applyPinchScale(
+        _ scaleFactor: Float,
+        maxDistanceMeters: Float = WorldOrbitCameraPose.maxDistanceMeters
+    ) {
+        guard scaleFactor.isFinite, scaleFactor > 0.001, distanceMeters.isFinite else { return }
+        let effectiveMax = maxDistanceMeters.isFinite
+            ? max(maxDistanceMeters, Self.minDistanceMeters)
+            : Self.maxDistanceMeters
         let next = distanceMeters / scaleFactor
-        distanceMeters = min(max(next, Self.minDistanceMeters), Self.maxDistanceMeters)
+        distanceMeters = min(max(next, Self.minDistanceMeters), effectiveMax)
     }
 }
 
