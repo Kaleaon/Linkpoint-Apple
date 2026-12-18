@@ -96,15 +96,33 @@ enum BiometricUnlockFeedbackPolicy {
                 shouldClearSavedPasswordAvailability: false,
                 shouldFocusPasswordField: true
             )
-        case .failed:
+        case .failed(let reason):
             return BiometricUnlockFeedback(
-                messageKey: L10n.Shell.Login.biometricUnlockFailed,
+                messageKey: messageKey(for: reason),
                 announcementPriority: .assertive,
                 bannerRole: .error,
                 canRetry: true,
                 shouldClearSavedPasswordAvailability: false,
                 shouldFocusPasswordField: true
             )
+        }
+    }
+
+    /// Localized message per failure category (session
+    /// 1489): lockout and mismatch get their own wording
+    /// instead of collapsing into the generic failure;
+    /// every category stays retryable because retrying a
+    /// lockout presents the device-passcode fallback.
+    static func messageKey(
+        for reason: BiometricUnlockFailureReason
+    ) -> L10nKey {
+        switch reason {
+        case .lockout:
+            return L10n.Shell.Login.biometricUnlockLockout
+        case .mismatch:
+            return L10n.Shell.Login.biometricUnlockMismatch
+        case .generic:
+            return L10n.Shell.Login.biometricUnlockFailed
         }
     }
 
@@ -118,7 +136,9 @@ enum BiometricUnlockFeedbackPolicy {
     ) -> BiometricUnlockFeedback? {
         guard let rawValue else { return nil }
         let outcomes: [BiometricUnlockOutcome] = [
-            .notFound, .cancelled, .unavailable, .failed,
+            .notFound, .cancelled, .unavailable,
+            .failed(.lockout), .failed(.mismatch),
+            .failed(.generic),
         ]
         return outcomes.lazy
             .compactMap { feedback(for: $0) }

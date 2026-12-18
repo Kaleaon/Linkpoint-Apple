@@ -64,7 +64,7 @@ final class BiometricUnlockFeedbackPolicyTests: XCTestCase {
     }
 
     func testFailedFeedbackIsAssertiveRetryableAndFocusesPassword() {
-        let feedback = BiometricUnlockFeedbackPolicy.feedback(for: .failed)
+        let feedback = BiometricUnlockFeedbackPolicy.feedback(for: .failed(.generic))
         XCTAssertEqual(
             feedback,
             BiometricUnlockFeedback(
@@ -79,15 +79,52 @@ final class BiometricUnlockFeedbackPolicyTests: XCTestCase {
         XCTAssertEqual(feedback?.bannerRole.priority, feedback?.announcementPriority)
     }
 
+    func testLockoutAndMismatchFeedbackUseOwnKeys() {
+        // Session 1489 (Android 3c2d6b85 categories, iOS
+        // terms): lockout/mismatch wording is distinct from
+        // the generic failure and from each other, stays
+        // assertive/retryable, and restores from its key.
+        let lockout = BiometricUnlockFeedbackPolicy.feedback(
+            for: .failed(.lockout)
+        )
+        XCTAssertEqual(
+            lockout?.messageKey,
+            L10n.Shell.Login.biometricUnlockLockout
+        )
+        let mismatch = BiometricUnlockFeedbackPolicy.feedback(
+            for: .failed(.mismatch)
+        )
+        XCTAssertEqual(
+            mismatch?.messageKey,
+            L10n.Shell.Login.biometricUnlockMismatch
+        )
+        for feedback in [lockout, mismatch] {
+            XCTAssertEqual(feedback?.announcementPriority, .assertive)
+            XCTAssertEqual(feedback?.bannerRole, .error)
+            XCTAssertEqual(feedback?.canRetry, true)
+            XCTAssertEqual(
+                feedback?.shouldClearSavedPasswordAvailability,
+                false
+            )
+            XCTAssertEqual(feedback?.shouldFocusPasswordField, true)
+            XCTAssertEqual(
+                BiometricUnlockFeedbackPolicy.feedback(
+                    forMessageKeyRawValue: feedback?.messageKey.rawValue
+                ),
+                feedback
+            )
+        }
+    }
+
     func testAllFailureOutcomesProduceDistinctKeys() {
-        let outcomes: [BiometricUnlockOutcome] = [.notFound, .cancelled, .unavailable, .failed]
+        let outcomes: [BiometricUnlockOutcome] = [.notFound, .cancelled, .unavailable, .failed(.lockout), .failed(.mismatch), .failed(.generic)]
         let keys = outcomes.compactMap { BiometricUnlockFeedbackPolicy.feedback(for: $0)?.messageKey }
         XCTAssertEqual(keys.count, outcomes.count)
         XCTAssertEqual(Set(keys).count, outcomes.count)
     }
 
     func testResetEventsClearStaleFeedback() {
-        let initial = BiometricUnlockFeedbackPolicy.feedback(for: .failed)
+        let initial = BiometricUnlockFeedbackPolicy.feedback(for: .failed(.generic))
         XCTAssertNotNil(initial)
 
         let events: [BiometricUnlockFeedbackResetEvent] = [
@@ -143,7 +180,7 @@ final class BiometricUnlockFeedbackPolicyTests: XCTestCase {
     func testFeedbackRestoresFromPersistedMessageKey() {
         // Mirror cycle 728 (Android 9924e50a vectors).
         let outcomes: [BiometricUnlockOutcome] = [
-            .notFound, .cancelled, .unavailable, .failed,
+            .notFound, .cancelled, .unavailable, .failed(.lockout), .failed(.mismatch), .failed(.generic),
         ]
         for outcome in outcomes {
             let feedback = BiometricUnlockFeedbackPolicy

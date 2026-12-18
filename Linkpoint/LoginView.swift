@@ -2255,7 +2255,7 @@ struct LoginView: View {
                 if canSubmitLogin {
                     attemptLogin()
                 }
-            case .notFound, .cancelled, .unavailable, .failed:
+            case .notFound, .cancelled, .unavailable, .failed(_):
                 if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
                     biometricUnlockToken = BiometricUnlockFeedbackPolicy
                         .nextAnnouncementToken(

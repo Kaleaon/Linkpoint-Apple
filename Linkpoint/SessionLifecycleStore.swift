@@ -1282,7 +1282,7 @@ final class SessionLifecycleStore {
         case .unavailable:
             fallbackSwitchToLoginForm(target)
             return .fallbackToLogin(reason: .biometricUnavailable)
-        case .failed:
+        case .failed(_):
             fallbackSwitchToLoginForm(target)
             return .fallbackToLogin(reason: .biometricFailed)
         }

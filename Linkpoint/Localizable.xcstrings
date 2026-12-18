@@ -164791,6 +164791,148 @@
         }
       }
     },
+    "shell.login.biometric_unlock_lockout": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم قفل فتح القفل البيومتري بعد محاولات فاشلة كثيرة. حاول مرة أخرى لإدخال رمز مرور الجهاز، أو أدخل كلمة المرور يدويًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das biometrische Entsperren ist nach zu vielen Fehlversuchen gesperrt. Versuchen Sie es erneut, um Ihren Gerätecode einzugeben, oder geben Sie Ihr Passwort manuell ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometric unlock is locked after too many failed attempts. Try again to enter your device passcode, or enter your password manually."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El desbloqueo biométrico está bloqueado tras demasiados intentos fallidos. Inténtalo de nuevo para introducir el código del dispositivo o introduce tu contraseña manualmente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le déverrouillage biométrique est verrouillé après trop d'échecs. Réessayez pour saisir le code de l'appareil, ou saisissez votre mot de passe manuellement."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo sblocco biometrico è bloccato dopo troppi tentativi falliti. Riprova per inserire il codice del dispositivo, oppure inserisci manualmente la password."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失敗が多すぎるため、生体認証によるロック解除がロックされています。もう一度試してデバイスのパスコードを入力するか、パスワードを手動で入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패 횟수가 너무 많아 생체 인증 잠금 해제가 잠겼습니다. 다시 시도해 기기 암호를 입력하거나 비밀번호를 직접 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O desbloqueio biométrico está bloqueado após muitas tentativas falhas. Tente novamente para inserir o código do dispositivo ou insira sua senha manualmente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Биометрическая разблокировка заблокирована после слишком многих неудачных попыток. Попробуйте ещё раз, чтобы ввести код-пароль устройства, или введите пароль вручную."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败次数过多，生物识别解锁已被锁定。请重试以输入设备密码，或手动输入密码。"
+          }
+        }
+      }
+    },
+    "shell.login.biometric_unlock_mismatch": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتطابق ذلك. حاول مرة أخرى أو أدخل كلمة المرور يدويًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht übereingestimmt. Versuchen Sie es erneut oder geben Sie Ihr Passwort manuell ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn't match. Try again or enter your password manually."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eso no coincidió. Inténtalo de nuevo o introduce tu contraseña manualmente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cela ne correspondait pas. Réessayez ou saisissez votre mot de passe manuellement."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non corrispondeva. Riprova o inserisci manualmente la password."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致しませんでした。もう一度試すか、パスワードを手動で入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치하지 않았습니다. 다시 시도하거나 비밀번호를 직접 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isso não correspondeu. Tente novamente ou insira sua senha manualmente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не совпало. Попробуйте ещё раз или введите пароль вручную."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不匹配。请重试或手动输入密码。"
+          }
+        }
+      }
+    },
     "shell.login.biometric_unlock_not_found": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {

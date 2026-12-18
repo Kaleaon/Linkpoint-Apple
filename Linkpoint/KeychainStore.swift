@@ -46,13 +46,32 @@ enum KeychainReadResult: Equatable {
     case failure(OSStatus)
 }
 
+/// Why a biometric unlock prompt failed, in iOS terms
+/// (Android 3c2d6b85 maps its prompt error code to
+/// lockout/timeout/hardware/generic categories and never
+/// shows the vendor error text; session 1489). Hardware
+/// absence stays `.unavailable` here, and LocalAuthentication
+/// has no timeout code -- interruptions arrive as
+/// `.systemCancel` and stay `.cancelled`.
+enum BiometricUnlockFailureReason: Equatable {
+    /// `LAError.biometryLockout`: too many failed attempts;
+    /// retrying presents the device-passcode fallback.
+    case lockout
+    /// `LAError.authenticationFailed`: the presented
+    /// biometric or passcode did not match.
+    case mismatch
+    /// Any other prompt or Keychain failure. The vendor
+    /// error text is never carried into the UI.
+    case generic
+}
+
 /// Outcome of a biometric-protected saved-password unlock attempt.
 enum BiometricUnlockOutcome: Equatable {
     case unlocked(String)
     case notFound
     case cancelled
     case unavailable
-    case failed
+    case failed(BiometricUnlockFailureReason)
 }
 
 /// Evaluates device owner authentication (Face ID, Touch ID, or device passcode)
@@ -93,15 +112,19 @@ struct LocalAuthenticationBiometricEvaluator: BiometricAuthEvaluating {
                 guard authenticated else { return .cancelled }
             } catch let error as LAError {
                 switch error.code {
-                case .userCancel, .appCancel, .systemCancel:
+                case .userCancel, .appCancel, .systemCancel, .userFallback:
                     return .cancelled
                 case .biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet:
                     return .unavailable
+                case .biometryLockout:
+                    return .failed(.lockout)
+                case .authenticationFailed:
+                    return .failed(.mismatch)
                 default:
-                    return .failed
+                    return .failed(.generic)
                 }
             } catch {
-                return .failed
+                return .failed(.generic)
             }
 
             switch keychain.readSavedPasswordResult(
@@ -116,7 +139,7 @@ struct LocalAuthenticationBiometricEvaluator: BiometricAuthEvaluating {
             case .failure(let status) where status == errSecUserCanceled || status == errSecAuthFailed:
                 return .cancelled
             case .failure:
-                return .failed
+                return .failed(.generic)
             }
         #else
             return .unavailable
