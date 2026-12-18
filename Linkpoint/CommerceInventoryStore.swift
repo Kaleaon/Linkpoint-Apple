@@ -1126,6 +1126,195 @@ final class CommerceInventoryStore {
         return result
     }
 
+    /// Requests Inventory navigation to reveal and highlight a specific link item in its parent folder.
+    func revealInventoryLink(_ link: InventoryItemInfo) {
+        let inLibrary = InventoryLinkScanner.isLibraryFolder(link.parentId, in: inventorySnapshot)
+        let request = InventoryRevealRequest(
+            targetId: link.id,
+            isFolder: false,
+            containerFolderId: link.parentId,
+            navigationPath: inventorySnapshot.navigationPathTo(link.parentId),
+            isInLibrary: inLibrary,
+            label: link.name
+        )
+        pendingInventoryReveal = request
+    }
+
+    /// True when bulk link replacement is available (requires AIS3 `InventoryAPIv3` capability).
+    var supportsBulkLinkReplacement: Bool {
+        hasActiveSession && inventoryApiV3CapUrl != nil
+    }
+
+    /// Crawls any unloaded inventory folders on demand using `fetchInventoryFolder(id:)` with
+    /// bounded concurrency and cancellation support.
+    @discardableResult
+    func crawlUnloadedInventoryFolders(
+        onProgress: @escaping @MainActor (InventoryLinkCrawlProgress) -> Void = { _ in }
+    ) async -> InventoryLinkCrawlProgress {
+        let initialQueue = InventoryDeepSearchLogic.unloadedFolderIds(in: inventorySnapshot)
+        if initialQueue.isEmpty {
+            let done = InventoryLinkCrawlProgress(
+                completedFolders: 0,
+                totalFolders: 0,
+                isCrawling: false,
+                isComplete: true,
+                errorCount: 0
+            )
+            onProgress(done)
+            return done
+        }
+
+        var attempted = Set<UUID>()
+        var completed = 0
+        var total = initialQueue.count
+        var errorCount = 0
+        let maxConcurrent = InventoryDeepSearchLogic.maxConcurrentFetches
+
+        onProgress(
+            InventoryLinkCrawlProgress(
+                completedFolders: 0,
+                totalFolders: total,
+                isCrawling: true,
+                isComplete: false,
+                errorCount: 0
+            )
+        )
+
+        while !Task.isCancelled {
+            let pending = InventoryDeepSearchLogic.unloadedFolderIds(
+                in: inventorySnapshot,
+                excluding: attempted
+            )
+            if pending.isEmpty { break }
+            total = max(total, completed + pending.count)
+            let batch = Array(pending.prefix(maxConcurrent))
+            for folderId in batch {
+                attempted.insert(folderId)
+            }
+
+            for folderId in batch {
+                if Task.isCancelled { break }
+                do {
+                    try await fetchInventoryFolder(id: folderId)
+                } catch is CancellationError {
+                    break
+                } catch {
+                    errorCount += 1
+                }
+                completed += 1
+                _ = await refreshInventorySnapshot()
+                onProgress(
+                    InventoryLinkCrawlProgress(
+                        completedFolders: completed,
+                        totalFolders: total,
+                        isCrawling: !Task.isCancelled,
+                        isComplete: false,
+                        errorCount: errorCount
+                    )
+                )
+            }
+        }
+
+        let isComplete = !Task.isCancelled
+            && errorCount == 0
+            && InventoryLinkScanner.isInventoryCrawlComplete(in: inventorySnapshot)
+        let finalProgress = InventoryLinkCrawlProgress(
+            completedFolders: completed,
+            totalFolders: total,
+            isCrawling: false,
+            isComplete: isComplete,
+            errorCount: errorCount
+        )
+        onProgress(finalProgress)
+        return finalProgress
+    }
+
+    /// Replaces `links` in bulk across their parent folders using `InventoryLinkManagerCoordinator`
+    /// with create-before-delete safety. Requires `InventoryAPIv3` (`inventoryApiV3CapUrl != nil`).
+    func replaceInventoryLinks(
+        links: [InventoryItemInfo],
+        replacementTarget: InventoryItemInfo,
+        onProgress: @escaping @Sendable (LinkBulkProgress) -> Void = { _ in }
+    ) async -> LinkBulkOperationResult {
+        guard supportsBulkLinkReplacement else {
+            return LinkBulkOperationResult(
+                succeededCount: 0,
+                skippedCount: 0,
+                failedCount: links.count,
+                cancelled: false,
+                affectedFolderIds: [],
+                errors: [
+                    LinkBulkOperationError(
+                        kind: .unexpectedReplaceFailed,
+                        detail: "Bulk link replacement requires InventoryAPIv3 capability."
+                    ),
+                ]
+            )
+        }
+
+        let snapshot = inventorySnapshot
+        let coordinator = InventoryLinkManagerCoordinator(
+            transport: ClosureInventoryLinkTransport(
+                createLinks: { [weak self] folderId, requests in
+                    guard let self else {
+                        throw InventoryBridgeError.noSession
+                    }
+                    return try await self.createInventoryLinks(
+                        folderId: folderId,
+                        requests: requests
+                    )
+                },
+                deleteItem: { [weak self] itemId, _ in
+                    guard let self else { return false }
+                    return await self.deleteInventoryItem(itemId: itemId)
+                }
+            )
+        )
+        let result = await coordinator.replaceLinks(
+            in: snapshot,
+            links: links,
+            replacementTarget: replacementTarget,
+            onProgress: onProgress
+        )
+        await refreshLinkManagerFolders(result.affectedFolderIds)
+        return result
+    }
+
+    /// Deletes `links` in bulk across their parent folders using `InventoryLinkManagerCoordinator`,
+    /// always skipping Current Outfit Folder and Library.
+    func deleteInventoryLinks(
+        links: [InventoryItemInfo],
+        onProgress: @escaping @Sendable (LinkBulkProgress) -> Void = { _ in }
+    ) async -> LinkBulkOperationResult {
+        let snapshot = inventorySnapshot
+        let coordinator = InventoryLinkManagerCoordinator(
+            transport: ClosureInventoryLinkTransport(
+                createLinks: { _, requests in
+                    Array(repeating: nil, count: requests.count)
+                },
+                deleteItem: { [weak self] itemId, _ in
+                    guard let self else { return false }
+                    return await self.deleteInventoryItem(itemId: itemId)
+                }
+            )
+        )
+        let result = await coordinator.deleteLinks(
+            in: snapshot,
+            links: links,
+            onProgress: onProgress
+        )
+        await refreshLinkManagerFolders(result.affectedFolderIds)
+        return result
+    }
+
+    private func refreshLinkManagerFolders(_ folderIds: Set<UUID>) async {
+        for folderId in folderIds {
+            if Task.isCancelled { break }
+            try? await fetchInventoryFolder(id: folderId)
+        }
+        _ = await refreshInventorySnapshot()
+    }
+
     func applyActiveGestureIds(_ ids: Set<UUID>) {
         activeGestureIds = ids
     }

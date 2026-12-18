@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1880,
+  "max_unwired_policy_symbols": 1878,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -852,7 +852,6 @@
       "InventoryBfsHydrationPlanner.nextWave"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
-      "InventoryFindOriginalPolicy.isLibraryFolder",
       "InventoryFindOriginalPolicy.isLibraryItem",
       "InventoryFindOriginalPolicy.resolveRevealTargetById",
       "InventoryFindOriginalPolicy.zeroUuid"
@@ -880,8 +879,7 @@
       "InventoryRecentTimeWindow.cutoffEpochSec"
     ],
     "Linkpoint/InventorySharePickerPolicy.swift": [
-      "InventorySharePickerPolicy.canOpenForRecipient",
-      "InventorySharePickerPolicy.isLibraryFolder"
+      "InventorySharePickerPolicy.canOpenForRecipient"
     ],
     "Linkpoint/InventoryStreamingPolicy.swift": [
       "InventoryStreaming.aisItemMetadata",

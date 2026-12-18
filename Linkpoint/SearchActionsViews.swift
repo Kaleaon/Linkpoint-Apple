@@ -313,7 +313,8 @@ struct AreaSearchRangeFilterBar: View {
 
 /// Area Search result row showing name, owner/ID, distance + rounded `(x, y, z)` coordinates,
 /// sale price or kind badge, an optional one-tap Focus camera button when coordinates are valid,
-/// and a one-tap Teleport button (omitted for the local avatar).
+/// a one-tap Teleport button (omitted for the local avatar), and a capability-gated row action menu
+/// (Buy, Take, Take Copy, Delete).
 struct AreaSearchResultRowView: View {
     let displayName: String
     let secondaryText: String?
@@ -321,9 +322,14 @@ struct AreaSearchResultRowView: View {
     let badgeText: String
     let isForSale: Bool
     let teleportAvailability: AreaSearchTeleportAvailability
+    var actionAvailability: AreaSearchRowActionAvailability = .none
     let onInspect: () -> Void
     let onFocus: (() -> Void)?
     let onTeleport: () -> Void
+    var onBuy: (() -> Void)?
+    var onTake: (() -> Void)?
+    var onTakeCopy: (() -> Void)?
+    var onDelete: (() -> Void)?
 
     init(
         displayName: String,
@@ -332,9 +338,14 @@ struct AreaSearchResultRowView: View {
         badgeText: String,
         isForSale: Bool,
         teleportAvailability: AreaSearchTeleportAvailability,
+        actionAvailability: AreaSearchRowActionAvailability = .none,
         onInspect: @escaping () -> Void,
         onFocus: (() -> Void)? = nil,
-        onTeleport: @escaping () -> Void
+        onTeleport: @escaping () -> Void,
+        onBuy: (() -> Void)? = nil,
+        onTake: (() -> Void)? = nil,
+        onTakeCopy: (() -> Void)? = nil,
+        onDelete: (() -> Void)? = nil
     ) {
         self.displayName = displayName
         self.secondaryText = secondaryText
@@ -342,13 +353,18 @@ struct AreaSearchResultRowView: View {
         self.badgeText = badgeText
         self.isForSale = isForSale
         self.teleportAvailability = teleportAvailability
+        self.actionAvailability = actionAvailability
         self.onInspect = onInspect
         self.onFocus = onFocus
         self.onTeleport = onTeleport
+        self.onBuy = onBuy
+        self.onTake = onTake
+        self.onTakeCopy = onTakeCopy
+        self.onDelete = onDelete
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             Button(action: onInspect) {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -412,6 +428,43 @@ struct AreaSearchResultRowView: View {
                 )
                 .accessibilityIdentifier("area_search_teleport_button")
             }
+
+            if actionAvailability.hasMenu {
+                rowActionMenu
+            }
         }
+    }
+
+    private var rowActionMenu: some View {
+        Menu {
+            if isForSale, let onBuy {
+                Button(action: onBuy) {
+                    Label(L10n.Shell.Docked.areaBuyAction.key, systemImage: "cart")
+                }
+            }
+            if let onTake {
+                Button(action: onTake) {
+                    Label(L10n.Shell.Docked.takeObject.key, systemImage: "tray.and.arrow.down")
+                }
+            }
+            if let onTakeCopy {
+                Button(action: onTakeCopy) {
+                    Label(L10n.Shell.Docked.takeObjectCopy.key, systemImage: "doc.on.doc")
+                }
+            }
+            if let onDelete {
+                Divider()
+                Button(role: .destructive, action: onDelete) {
+                    Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .linkpointFont(.body)
+                .frame(minWidth: SearchActionsPolicy.actionMinHeightPt, minHeight: SearchActionsPolicy.actionMinHeightPt)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(L10n.Shell.Docked.areaRowActions.localized(in: .current)): \(displayName)")
+        .accessibilityIdentifier("area_search_row_actions_menu")
     }
 }

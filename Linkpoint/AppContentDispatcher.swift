@@ -179,6 +179,7 @@ struct RadarScreenView: View {
         @State private var expandedObjectLocalId: Int64?
         @State private var nearbySceneObjects: [TextModeObject] = []
         @State private var pulseActive = false
+        @State private var showAlertSettings = false
 
         private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255) // linkpoint-theme-opt-out: 2D radar/map water surface rendering tint
 
@@ -215,9 +216,16 @@ struct RadarScreenView: View {
             // VoiceOver summary, and the action sheet all read
             // these values, so none can leak a real name while
             // ids (pay/follow/profile) stay intact.
+            let alertSettings = teleportStore.radarAlertSettings
             let residents = (snapshot.map(RadarScreenModel.residents(from:)) ?? [])
-                .map { resident in
-                    RadarResident(
+                .map { resident -> RadarResident in
+                    let bornOn = resident.uuid.flatMap { socialChatStore.cachedProfileDetails[$0]?.bornOn }
+                    let ageDays = RadarAvatarAgeParser.ageDays(from: bornOn)
+                    let isYoung = RadarAvatarAgeParser.isYoungAvatar(
+                        ageDays: ageDays,
+                        thresholdDays: alertSettings.ageAlertThresholdDays
+                    )
+                    return RadarResident(
                         id: resident.id,
                         name: RlvaUiGateDecision.displayResidentName(
                             resident.name,
@@ -229,7 +237,9 @@ struct RadarScreenView: View {
                         z: resident.z,
                         distanceMetres: resident.distanceMetres,
                         bearingDegrees: resident.bearingDegrees,
-                        altitudeMark: resident.altitudeMark
+                        altitudeMark: resident.altitudeMark,
+                        ageDays: ageDays,
+                        isYoungAvatarAlert: isYoung
                     )
                 }
             let polarObjects = RadarPolarScopeModel.polarObjects(
@@ -244,7 +254,8 @@ struct RadarScreenView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     navigationAutoPilotBanner
-                    if let statusBanner = statusBanner ?? navigation.lastNavigationNotice, !statusBanner.isEmpty {
+                    if let statusBanner = statusBanner ?? teleportStore.lastRadarAlertBanner ?? navigation.lastNavigationNotice,
+                       !statusBanner.isEmpty {
                         HStack(spacing: 8) {
                             Text(statusBanner)
                                 .linkpointFont(.footnote)
@@ -253,6 +264,7 @@ struct RadarScreenView: View {
                             Spacer(minLength: 8)
                             Button(L10n.Common.dismiss.key) {
                                 self.statusBanner = nil
+                                teleportStore.dismissRadarAlertBanner()
                                 navigation.lastNavigationNotice = nil
                             }
                             .linkpointFont(.footnote)
@@ -276,6 +288,7 @@ struct RadarScreenView: View {
                         isOn: $navigation.showRadarMapBackdrop,
                         accessibilityLabelOverride: L10n.Shell.Radar.mapBackdropA11y.localized(in: locale)
                     )
+                    radarAlertSettingsCard
                     residentList(snapshot: snapshot, residents: residents)
                     nearbyObjectsList(snapshot: snapshot, polarObjects: polarObjects)
                 }
@@ -367,7 +380,7 @@ struct RadarScreenView: View {
                                 locale: locale
                             )
                             ?? L10n.Shell.Radar.imSendFailed
-                                .localized(in: locale)
+                            .localized(in: locale)
                     )
                 },
                 onPay: {
@@ -903,6 +916,33 @@ struct RadarScreenView: View {
                                         .background(theme.scheme.tertiaryContainer.color, in: Capsule())
                                         .foregroundStyle(theme.scheme.onTertiaryContainer.color)
                                 }
+                                if let ageBadge = resident.ageBadgeText {
+                                    HStack(spacing: 3) {
+                                        if resident.isYoungAvatarAlert {
+                                            Image(systemName: "exclamationmark.triangle.fill")
+                                                .linkpointFont(.caption2)
+                                                .accessibilityHidden(true)
+                                        }
+                                        Text(ageBadge)
+                                            .linkpointFont(.caption2)
+                                            .fontWeight(.semibold)
+                                            .monospacedDigit()
+                                    }
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        resident.isYoungAvatarAlert
+                                            ? theme.scheme.errorContainer.color
+                                            : theme.scheme.surfaceContainerHigh.color,
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(
+                                        resident.isYoungAvatarAlert
+                                            ? theme.scheme.onErrorContainer.color
+                                            : theme.scheme.onSurfaceVariant.color
+                                    )
+                                    .accessibilityIdentifier("radar_resident_age_badge_\(resident.id)")
+                                }
                             }
                             if let rowSubtitleGridName {
                                 Text(verbatim: rowSubtitleGridName)
@@ -1405,6 +1445,109 @@ struct RadarScreenView: View {
                 ))
                 statusBanner = "\(RadarPolarScopeCopy.focusPrefix.localized(in: locale)) \(object.displayName)"
             }
+        }
+
+        private var radarAlertSettingsCard: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    showAlertSettings.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "bell.badge")
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .accessibilityHidden(true)
+                        Text(L10n.Shell.Radar.alertsTitle.key)
+                            .linkpointFont(.subheadline)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                        Spacer(minLength: 8)
+                        Image(systemName: showAlertSettings ? "chevron.up" : "chevron.down")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("radar_alert_settings_toggle")
+
+                if showAlertSettings {
+                    radarAlertToggleControls
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
+        }
+
+        private var radarAlertToggleControls: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Radar.alertChatEnter.localized(in: locale),
+                    isOn: radarAlertBinding(\.reportChatRangeEnter),
+                    accessibilityIdentifier: "radar_alert_chat_enter"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Radar.alertChatLeave.localized(in: locale),
+                    isOn: radarAlertBinding(\.reportChatRangeLeave),
+                    accessibilityIdentifier: "radar_alert_chat_leave"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Radar.alertDrawEnter.localized(in: locale),
+                    isOn: radarAlertBinding(\.reportDrawRangeEnter),
+                    accessibilityIdentifier: "radar_alert_draw_enter"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Radar.alertDrawLeave.localized(in: locale),
+                    isOn: radarAlertBinding(\.reportDrawRangeLeave),
+                    accessibilityIdentifier: "radar_alert_draw_leave"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Radar.alertRegionEnter.localized(in: locale),
+                    isOn: radarAlertBinding(\.reportRegionEnter),
+                    accessibilityIdentifier: "radar_alert_region_enter"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Radar.alertRegionLeave.localized(in: locale),
+                    isOn: radarAlertBinding(\.reportRegionLeave),
+                    accessibilityIdentifier: "radar_alert_region_leave"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Radar.alertYoungAvatar.localized(in: locale),
+                    isOn: radarAlertBinding(\.ageAlertEnabled),
+                    accessibilityIdentifier: "radar_alert_young_avatar"
+                )
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Radar.alertAgeThresholdDays.localized(in: locale),
+                    value: radarAgeThresholdBinding,
+                    range: Double(RadarAlertSettings.minAgeThresholdDays) ... Double(RadarAlertSettings.maxAgeThresholdDays),
+                    step: 1,
+                    unit: .integer,
+                    accessibilityIdentifier: "radar_alert_age_threshold_slider"
+                )
+            }
+        }
+
+        private func radarAlertBinding(_ keyPath: WritableKeyPath<RadarAlertSettings, Bool>) -> Binding<Bool> {
+            Binding(
+                get: { teleportStore.radarAlertSettings[keyPath: keyPath] },
+                set: { newValue in
+                    var updated = teleportStore.radarAlertSettings
+                    updated[keyPath: keyPath] = newValue
+                    teleportStore.updateRadarAlertSettings(updated)
+                }
+            )
+        }
+
+        private var radarAgeThresholdBinding: Binding<Double> {
+            Binding(
+                get: { Double(teleportStore.radarAlertSettings.ageAlertThresholdDays) },
+                set: { newValue in
+                    var updated = teleportStore.radarAlertSettings
+                    updated.ageAlertThresholdDays = RadarAlertSettings.clampedThresholdDays(Int(newValue.rounded()))
+                    teleportStore.updateRadarAlertSettings(updated)
+                }
+            )
         }
 
         private func startForegroundRadar() {
@@ -2365,9 +2508,9 @@ extension EnvironmentValues {
                             store: commerceInventoryStore.rlvaRestrictions
                         ).hideNames
                     )
-                        .opacity(activeTab == .chat ? 1 : 0)
-                        .allowsHitTesting(activeTab == .chat)
-                        .accessibilityHidden(activeTab != .chat)
+                    .opacity(activeTab == .chat ? 1 : 0)
+                    .allowsHitTesting(activeTab == .chat)
+                    .accessibilityHidden(activeTab != .chat)
                 }
                 if visitedTabs.contains(.people) {
                     FriendsScreenView()

@@ -363,6 +363,12 @@ final class SocialChatStore {
     @ObservationIgnored var residentProfileGateway: any ResidentProfileGateway = PendingBaseResidentProfileGateway()
     private(set) var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
     private(set) var profileLoadStates: [UUID: ResidentProfileLoadState] = [:]
+    @ObservationIgnored var onProfileDetailsCached: ((UUID, ResidentProfileDetails) -> Void)?
+    @ObservationIgnored private var inFlightRadarProfileLookups: Set<UUID> = []
+    @ObservationIgnored private var completedRadarProfileLookups: Set<UUID> = []
+    @ObservationIgnored private var pendingRadarProfileQueue: [UUID] = []
+    @ObservationIgnored private var pendingRadarProfileQueuedSet: Set<UUID> = []
+    static let maxConcurrentRadarProfileLookups = 3
 
     // Session action callbacks (wired by SessionBridge)
     @ObservationIgnored var onOpenGroupChat: ((UUID) -> Void)?
@@ -1218,6 +1224,10 @@ final class SocialChatStore {
         muteListLoaded = false
         cachedProfileDetails = [:]
         profileLoadStates = [:]
+        inFlightRadarProfileLookups = []
+        completedRadarProfileLookups = []
+        pendingRadarProfileQueue = []
+        pendingRadarProfileQueuedSet = []
         nearbyAvatarNames = []
         friendNames = []
         typingPeers = []
@@ -3271,10 +3281,13 @@ final class SocialChatStore {
                 guard let self else { return }
                 self.inFlightViewerUriAgentLookups.remove(id)
                 self.completedViewerUriAgentLookups.insert(id)
+                let wasRadarLookup = self.inFlightRadarProfileLookups.remove(id) != nil
+                self.completedRadarProfileLookups.insert(id)
                 switch outcome {
                 case .live(let details):
                     self.cachedProfileDetails[id] = details
                     self.profileLoadStates[id] = .loaded
+                    self.onProfileDetailsCached?(id, details)
                     if self.profileTarget?.id == id {
                         self.profileTarget = self.buildProfileTarget(
                             id: id,
@@ -3307,6 +3320,9 @@ final class SocialChatStore {
                             loadState: state
                         )
                     }
+                }
+                if wasRadarLookup {
+                    self.drainRadarProfilePrefetchQueue()
                 }
             }
         }
@@ -4118,6 +4134,41 @@ final class SocialChatStore {
             return nil
         }
         return resolved
+    }
+
+    /// Lazily and throttledly prefetches resident profiles for nearby radar
+    /// avatars so `bornOn` avatar age badges and young-avatar alerts hydrate
+    /// without flooding simulator capabilities in crowded regions.
+    func prefetchProfilesForRadar(ids: [UUID]) {
+        guard hasActiveSession else { return }
+        for id in ids {
+            guard id != ResidentProfile.nilUUID else { continue }
+            if cachedProfileDetails[id] != nil
+                || inFlightRadarProfileLookups.contains(id)
+                || completedRadarProfileLookups.contains(id)
+                || pendingRadarProfileQueuedSet.contains(id) {
+                continue
+            }
+            pendingRadarProfileQueue.append(id)
+            pendingRadarProfileQueuedSet.insert(id)
+        }
+        drainRadarProfilePrefetchQueue()
+    }
+
+    private func drainRadarProfilePrefetchQueue() {
+        guard hasActiveSession else { return }
+        while inFlightRadarProfileLookups.count < Self.maxConcurrentRadarProfileLookups,
+              !pendingRadarProfileQueue.isEmpty {
+            let nextId = pendingRadarProfileQueue.removeFirst()
+            pendingRadarProfileQueuedSet.remove(nextId)
+            if cachedProfileDetails[nextId] != nil
+                || inFlightRadarProfileLookups.contains(nextId)
+                || completedRadarProfileLookups.contains(nextId) {
+                continue
+            }
+            inFlightRadarProfileLookups.insert(nextId)
+            refreshProfile(id: nextId)
+        }
     }
 
     /// Deduplicates async `refreshProfile(id:)` lookups for unresolved agent

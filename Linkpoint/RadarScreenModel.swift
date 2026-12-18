@@ -42,6 +42,8 @@ struct RadarResident: Identifiable, Equatable {
     let distanceMetres: Double?
     let bearingDegrees: Double?
     let altitudeMark: MinimapAltitudeMark
+    let ageDays: Int?
+    let isYoungAvatarAlert: Bool
 
     init(
         id: String,
@@ -52,7 +54,9 @@ struct RadarResident: Identifiable, Equatable {
         z: Double,
         distanceMetres: Double?,
         bearingDegrees: Double?,
-        altitudeMark: MinimapAltitudeMark
+        altitudeMark: MinimapAltitudeMark,
+        ageDays: Int? = nil,
+        isYoungAvatarAlert: Bool = false
     ) {
         self.id = id
         self.uuid = UUID(uuidString: id)
@@ -64,9 +68,15 @@ struct RadarResident: Identifiable, Equatable {
         self.distanceMetres = distanceMetres
         self.bearingDegrees = bearingDegrees
         self.altitudeMark = altitudeMark
+        self.ageDays = ageDays
+        self.isYoungAvatarAlert = isYoungAvatarAlert
     }
 
-    init(marker: MinimapMarker) {
+    init(
+        marker: MinimapMarker,
+        ageDays: Int? = nil,
+        isYoungAvatarAlert: Bool = false
+    ) {
         self.init(
             id: marker.id,
             name: marker.name,
@@ -76,12 +86,19 @@ struct RadarResident: Identifiable, Equatable {
             z: marker.z,
             distanceMetres: marker.distanceMetres,
             bearingDegrees: marker.bearingDegrees,
-            altitudeMark: marker.altitudeMark
+            altitudeMark: marker.altitudeMark,
+            ageDays: ageDays,
+            isYoungAvatarAlert: isYoungAvatarAlert
         )
     }
 
     var isFriend: Bool { kind == .friend }
     var isParty: Bool { kind == .party }
+
+    /// Compact avatar age badge text (e.g. `"12d"`), or `nil` when not loaded.
+    var ageBadgeText: String? {
+        RadarAvatarAgeParser.ageBadgeText(ageDays: ageDays)
+    }
 
     /// Display name with a safe fallback when the grid has not
     /// resolved the resident's name yet.
@@ -117,13 +134,21 @@ struct RadarResident: Identifiable, Equatable {
     }
 
     /// Accessible button label for the resident row: name, friend/party
-    /// indicator, distance, bearing, and relative altitude.
+    /// indicator, avatar age warning, distance, bearing, and relative altitude.
     var accessibilityLabel: String {
         var parts: [String] = [displayName]
         if isFriend {
             parts.append("Friend")
         } else if isParty {
             parts.append("Party")
+        }
+        if let ageDays, ageDays >= 0 {
+            let unit = ageDays == 1 ? "day" : "days"
+            if isYoungAvatarAlert {
+                parts.append("young avatar warning, \(ageDays) \(unit) old")
+            } else {
+                parts.append("\(ageDays) \(unit) old")
+            }
         }
         if let distanceMetres, distanceMetres.isFinite, distanceMetres >= 0 {
             let meters = RadarScreenIntPolicy.rounded(distanceMetres)
@@ -319,7 +344,7 @@ enum RadarScreenModel {
     static func residents(from snapshot: MinimapSnapshot) -> [RadarResident] {
         snapshot.markers
             .filter { residentKinds.contains($0.kind) }
-            .map(RadarResident.init(marker:))
+            .map { RadarResident(marker: $0) }
             .sorted { lhs, rhs in
                 let ld = lhs.distanceMetres ?? .greatestFiniteMagnitude
                 let rd = rhs.distanceMetres ?? .greatestFiniteMagnitude

@@ -90,6 +90,7 @@
 		A1B2C3D4E5F6031A /* FeaturedDesignCombo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6031B /* FeaturedDesignCombo.swift */; };
 		A1B2C3D4E5F6031E /* AppContentDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6031F /* AppContentDispatcher.swift */; };
 		A1B2C3D4E5F603DC /* RadarScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000006 /* RadarScreenModel.swift */; };
+		F9A1B2C3D4E5000100000001 /* RadarAlertEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A1B2C3D4E5000100000002 /* RadarAlertEngine.swift */; };
 		A1B2C3D4E5F60324 /* LoginPackChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60325 /* LoginPackChrome.swift */; };
 		A1B2C3D4E5F60328 /* FilamentRenderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60329 /* FilamentRenderPolicy.swift */; };
 		A1B2C3D4E5F6032C /* SkyWorldDomainPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */; };
@@ -733,6 +734,8 @@
 		A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */; };
 		A1B2C3D4E5F6E805 /* RadarPolarScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E806 /* RadarPolarScopeTests.swift */; };
 		A1B2C3D4E5F6E807 /* AreaSearchRangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E808 /* AreaSearchRangeTests.swift */; };
+		F9A1B2C3D4E5000100000003 /* RadarAlertEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A1B2C3D4E5000100000004 /* RadarAlertEngineTests.swift */; };
+		F9A1B2C3D4E5000100000005 /* AreaSearchFilterAndSortTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A1B2C3D4E5000100000006 /* AreaSearchFilterAndSortTests.swift */; };
 		A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */; };
 		A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */; };
 		A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */; };
@@ -976,6 +979,10 @@
 		A1B2C3D4E5F69A0100000005 /* IosSpeechVoiceCaptionRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69A0100000006 /* IosSpeechVoiceCaptionRecognizer.swift */; };
 		A1B2C3D4E5F69A0100000007 /* VoiceLiveCaptionOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69A0100000008 /* VoiceLiveCaptionOverlayView.swift */; };
 		A1B2C3D4E5F69A0100000009 /* VoiceLiveCaptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */; };
+		F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */; };
+		F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000104 /* InventoryLinkManager.swift */; };
+		F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */; };
+		F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1088,6 +1095,7 @@
 		A1B2C3D4E5F6031B /* FeaturedDesignCombo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturedDesignCombo.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6031F /* AppContentDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppContentDispatcher.swift; sourceTree = "<group>"; };
 		D113100000000006 /* RadarScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScreenModel.swift; sourceTree = "<group>"; };
+		F9A1B2C3D4E5000100000002 /* RadarAlertEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarAlertEngine.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60325 /* LoginPackChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginPackChrome.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60329 /* FilamentRenderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentRenderPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyWorldDomainPolicy.swift; sourceTree = "<group>"; };
@@ -1731,6 +1739,8 @@
 		A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarScopeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6E806 /* RadarPolarScopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarPolarScopeTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6E808 /* AreaSearchRangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaSearchRangeTests.swift; sourceTree = "<group>"; };
+		F9A1B2C3D4E5000100000004 /* RadarAlertEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarAlertEngineTests.swift; sourceTree = "<group>"; };
+		F9A1B2C3D4E5000100000006 /* AreaSearchFilterAndSortTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaSearchFilterAndSortTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePreviewTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsThemeStyleTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedToolChromeTests.swift; sourceTree = "<group>"; };
@@ -1979,6 +1989,10 @@
 		A1B2C3D4E5F69A0100000006 /* IosSpeechVoiceCaptionRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosSpeechVoiceCaptionRecognizer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69A0100000008 /* VoiceLiveCaptionOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLiveCaptionOverlayView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLiveCaptionTests.swift; sourceTree = "<group>"; };
+		F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLayerOrderCodec.swift; sourceTree = "<group>"; };
+		F4A8C2D10000000000000104 /* InventoryLinkManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManager.swift; sourceTree = "<group>"; };
+		F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerSheetView.swift; sourceTree = "<group>"; };
+		F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2092,6 +2106,7 @@
 				A1B2C3D4E5F6031B /* FeaturedDesignCombo.swift */,
 				A1B2C3D4E5F6031F /* AppContentDispatcher.swift */,
 				D113100000000006 /* RadarScreenModel.swift */,
+				F9A1B2C3D4E5000100000002 /* RadarAlertEngine.swift */,
 				A1B2C3D4E5F60325 /* LoginPackChrome.swift */,
 				A1B2C3D4E5F60329 /* FilamentRenderPolicy.swift */,
 				A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */,
@@ -2612,6 +2627,9 @@
 				A1B2C3D4E5F69A0100000004 /* VoiceLiveCaptionController.swift */,
 				A1B2C3D4E5F69A0100000006 /* IosSpeechVoiceCaptionRecognizer.swift */,
 				A1B2C3D4E5F69A0100000008 /* VoiceLiveCaptionOverlayView.swift */,
+				F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */,
+				F4A8C2D10000000000000104 /* InventoryLinkManager.swift */,
+				F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -2943,6 +2961,8 @@
 				A1B2C3D4E5F6030B /* RadarScopeStyleTests.swift */,
 				A1B2C3D4E5F6E806 /* RadarPolarScopeTests.swift */,
 				A1B2C3D4E5F6E808 /* AreaSearchRangeTests.swift */,
+				F9A1B2C3D4E5000100000004 /* RadarAlertEngineTests.swift */,
+				F9A1B2C3D4E5000100000006 /* AreaSearchFilterAndSortTests.swift */,
 				A1B2C3D4E5F60307 /* AppearancePreviewTests.swift */,
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
@@ -2998,6 +3018,7 @@
 				F18100000000000000000013 /* FilamentPbrTerrainParticlesTests.swift */,
 				D8767E2BB3C8DB03CA923851 /* ChatAutoReplaceTests.swift */,
 				A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */,
+				F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3190,6 +3211,7 @@
 				A1B2C3D4E5F6031A /* FeaturedDesignCombo.swift in Sources */,
 				A1B2C3D4E5F6031E /* AppContentDispatcher.swift in Sources */,
 				A1B2C3D4E5F603DC /* RadarScreenModel.swift in Sources */,
+				F9A1B2C3D4E5000100000001 /* RadarAlertEngine.swift in Sources */,
 				A1B2C3D4E5F60324 /* LoginPackChrome.swift in Sources */,
 				A1B2C3D4E5F60328 /* FilamentRenderPolicy.swift in Sources */,
 				A1B2C3D4E5F6032C /* SkyWorldDomainPolicy.swift in Sources */,
@@ -3694,6 +3716,9 @@
 				A1B2C3D4E5F69A0100000003 /* VoiceLiveCaptionController.swift in Sources */,
 				A1B2C3D4E5F69A0100000005 /* IosSpeechVoiceCaptionRecognizer.swift in Sources */,
 				A1B2C3D4E5F69A0100000007 /* VoiceLiveCaptionOverlayView.swift in Sources */,
+				F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */,
+				F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */,
+				F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4015,6 +4040,8 @@
 				A1B2C3D4E5F6030A /* RadarScopeStyleTests.swift in Sources */,
 				A1B2C3D4E5F6E805 /* RadarPolarScopeTests.swift in Sources */,
 				A1B2C3D4E5F6E807 /* AreaSearchRangeTests.swift in Sources */,
+				F9A1B2C3D4E5000100000003 /* RadarAlertEngineTests.swift in Sources */,
+				F9A1B2C3D4E5000100000005 /* AreaSearchFilterAndSortTests.swift in Sources */,
 				A1B2C3D4E5F60306 /* AppearancePreviewTests.swift in Sources */,
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,
@@ -4071,6 +4098,7 @@
 				F18100000000000000000014 /* FilamentPbrTerrainParticlesTests.swift in Sources */,
 				3BE1FC618D9EFBEF44D185BE /* ChatAutoReplaceTests.swift in Sources */,
 				A1B2C3D4E5F69A0100000009 /* VoiceLiveCaptionTests.swift in Sources */,
+				F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
