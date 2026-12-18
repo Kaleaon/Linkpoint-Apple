@@ -3289,4 +3289,47 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(loaded.regionName, "Haven")
         XCTAssertEqual(loaded.connectionState, "connected")
     }
+
+    func testDeferredPreviousContextLoad741() throws {
+        // Exactly-once claim; consume blocks any late load.
+        var policy = PreviousRunContextLoadPolicy()
+        XCTAssertTrue(policy.claimLoad())
+        XCTAssertFalse(policy.claimLoad())
+        var consumedFirst = PreviousRunContextLoadPolicy()
+        consumedFirst.consume()
+        XCTAssertFalse(consumedFirst.claimLoad())
+
+        // A reporter over a directory holding a previous
+        // run's context returns it on first read even though
+        // init deferred the load to the IO queue, and a
+        // breadcrumb persist cannot overwrite it unread.
+        let savedAutoSend = DiagnosticsSettings.autoSend
+        DiagnosticsSettings.autoSend = false
+        defer { DiagnosticsSettings.autoSend = savedAutoSend }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("c741-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true
+        )
+        let previous = PersistedSessionContext(
+            savedAtMs: 1_700_000_000_000,
+            currentScreen: "WORLD"
+        )
+        try JSONEncoder().encode(previous).write(
+            to: directory.appendingPathComponent(
+                AutoBugReporter.sessionContextFileName
+            )
+        )
+        let reporter = AutoBugReporter(
+            reporter: .shared,
+            sessionContextDirectory: directory
+        )
+        reporter.noteCurrentScreen("tab:chat")
+        XCTAssertEqual(reporter.previousRunContext?.currentScreen, "WORLD")
+        // Second claim is a no-op: still the loaded value,
+        // never re-read from this run's overwritten file.
+        reporter.loadPreviousRunContextIfNeeded()
+        XCTAssertEqual(reporter.previousRunContext?.currentScreen, "WORLD")
+    }
 }

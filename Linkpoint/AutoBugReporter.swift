@@ -180,6 +180,29 @@ struct PersistedSessionContext: Codable, Equatable, Sendable {
     }
 }
 
+/// Exactly-once gate for the deferred previous-run context
+/// load (mirror cycle 741, Android 0eeddf93 init-IO deferral):
+/// the file read runs on the diagnostics IO queue, never in
+/// `init`, but any path that could overwrite or consume the
+/// context first claims the load synchronously. Once consumed
+/// (attached + rotated away) a late deferred load must never
+/// resurrect it.
+struct PreviousRunContextLoadPolicy: Equatable {
+    private(set) var loaded = false
+    private(set) var consumed = false
+
+    /// True only for the caller that must perform the load.
+    mutating func claimLoad() -> Bool {
+        guard !loaded, !consumed else { return false }
+        loaded = true
+        return true
+    }
+
+    mutating func consume() {
+        consumed = true
+    }
+}
+
 /// The automatic crash / error / user-report surface — the Swift
 /// mirror of Android's `AutoBugReporter`, built on the existing
 /// `DiagnosticsReporter` (schema v1). One instance per app
@@ -333,15 +356,35 @@ final class AutoBugReporter {
         return snapshot
     }
 
-    /// Previous run's persisted session context, loaded in
-    /// `init` before this run records any breadcrumb (which
-    /// overwrites the file). Attached to the unacknowledged
-    /// previous-run crash at the launch queue scan, then
-    /// rotated away so it is never attached twice.
+    /// Previous run's persisted session context. The load is
+    /// deferred off `init` onto the IO queue (cycle 741);
+    /// reading it before that lands claims the load here, so
+    /// the value is never a not-yet-loaded false nil. Attached
+    /// to the unacknowledged previous-run crash at the launch
+    /// queue scan, then rotated away so it is never attached
+    /// twice.
     var previousRunContext: PersistedSessionContext? {
-        lock.lock()
-        defer { lock.unlock() }
+        loadPreviousRunContextIfNeeded()
+        previousContextLock.lock()
+        defer { previousContextLock.unlock() }
         return _previousRunContext
+    }
+
+    /// Load the previous run's context exactly once. Called on
+    /// the IO queue from `init`, and synchronously before any
+    /// session-context write or consumption that could
+    /// otherwise overwrite or miss it — never from `init`
+    /// itself (Android `loadPreviousRunContextIfNeeded`).
+    /// The dedicated lock is held across the file read so a
+    /// concurrent persist waits for the load instead of
+    /// overwriting the file mid-read.
+    func loadPreviousRunContextIfNeeded() {
+        previousContextLock.lock()
+        defer { previousContextLock.unlock() }
+        guard previousContextLoadPolicy.claimLoad() else { return }
+        _previousRunContext = Self.loadPersistedSessionContext(
+            in: sessionContextDirectory
+        )
     }
 
     /// The visible screen/tab last noted via
@@ -353,6 +396,9 @@ final class AutoBugReporter {
     }
 
     private var _previousRunContext: PersistedSessionContext?
+    private var previousContextLoadPolicy =
+        PreviousRunContextLoadPolicy()
+    private let previousContextLock = NSLock()
     private var _currentScreen: String = "—"
     private var persistingSessionContext = false
     /// When this reporter (this run) started; only crashes
@@ -394,14 +440,26 @@ final class AutoBugReporter {
         self.initMs = Int64(Date().timeIntervalSince1970 * 1000)
         _reviewedReportIds = Self.loadIdList(key: Self.reviewedReportIdsKey)
         _sentReportIds = Self.loadIdList(key: Self.sentReportIdsKey)
-        // Load the previous run's context BEFORE the first
-        // breadcrumb below persists over the file.
-        _previousRunContext = Self.loadPersistedSessionContext(
-            in: sessionContextDirectory
+        // No disk work in init (cycle 741): the launch
+        // breadcrumb is ring-only here, and the previous-run
+        // load + first persist + auto-upload run in order on
+        // the serial IO queue. Any earlier breadcrumb,
+        // persist, read, or attach claims the load
+        // synchronously first (load-before-overwrite), so the
+        // previous context can neither be overwritten unread
+        // nor rotated away before it loads.
+        recordBreadcrumb(
+            category: "lifecycle",
+            message: "AutoBugReporter initialized",
+            persist: false
         )
-        recordBreadcrumb(category: "lifecycle", message: "AutoBugReporter initialized")
-        if Self.shouldAutoUpload() {
-            uploadPendingReports()
+        ioQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.loadPreviousRunContextIfNeeded()
+            self.persistSessionContext()
+            if Self.shouldAutoUpload() {
+                self.uploadPendingReports()
+            }
         }
     }
 
@@ -496,7 +554,11 @@ final class AutoBugReporter {
     /// kept in the 60-item ring (oldest dropped) AND mirrored
     /// into `DiagnosticsLog` so it lands in the report's
     /// `logTail`. The ring itself is what the sheet displays.
-    func recordBreadcrumb(category: String, message: String) {
+    func recordBreadcrumb(
+        category: String,
+        message: String,
+        persist: Bool = true
+    ) {
         let clean = String(ReportRedactor.redact(message).prefix(Self.breadcrumbMaxLength))
         let crumb = AutoBugBreadcrumb(
             timestampMs: Int64(Date().timeIntervalSince1970 * 1000),
@@ -508,7 +570,7 @@ final class AutoBugReporter {
         while breadcrumbRing.count > Self.maxBreadcrumbs { breadcrumbRing.removeFirst() }
         lock.unlock()
         DiagnosticsLog.i(tag: "crumb.\(category)", message: clean)
-        persistSessionContext()
+        if persist { persistSessionContext() }
     }
 
     /// Record the visible screen/tab; persisted so a
@@ -557,6 +619,9 @@ final class AutoBugReporter {
     /// provider that itself records a breadcrumb) is refused
     /// rather than recursed.
     func persistSessionContext() {
+        // Load-before-overwrite, serialized with the deferred
+        // init load (cycle 741).
+        loadPreviousRunContextIfNeeded()
         lock.lock()
         if persistingSessionContext {
             lock.unlock()
@@ -1080,9 +1145,16 @@ final class AutoBugReporter {
     /// and not already enriched. Returns the queue with any
     /// enriched reports replaced.
     private func attachPreviousRunContext(to reports: [BugReport]) -> [BugReport] {
-        lock.lock()
+        // Claim the deferred load before rotating the context
+        // away; consuming first would let the late IO-queue
+        // load resurrect it for a later, unrelated report.
+        loadPreviousRunContextIfNeeded()
+        previousContextLock.lock()
         let previous = _previousRunContext
         _previousRunContext = nil
+        previousContextLoadPolicy.consume()
+        previousContextLock.unlock()
+        lock.lock()
         let reviewed = Set(_reviewedReportIds)
         let sent = Set(_sentReportIds)
         lock.unlock()
@@ -1194,7 +1266,7 @@ final class AutoBugReporter {
         persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
 
         ioQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self = self else { return }
             if knownCrashIds == nil {
                 let queued = self.reporter.pendingReports()
                 self.lock.lock()
@@ -1231,7 +1303,7 @@ final class AutoBugReporter {
         persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
 
         ioQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self = self else { return }
             if report != nil {
                 _ = DiagnosticsStore.saveUnacknowledgedCrashId(reportId)
             } else if let target = self.reporter.pendingReport(id: reportId) {
@@ -1504,7 +1576,7 @@ final class AutoBugReporter {
         persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
 
         ioQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self = self else { return }
             if !additionalNotes.isEmpty {
                 _ = self.updateUserNotes(reportId: report.id, notes: additionalNotes)
             }
