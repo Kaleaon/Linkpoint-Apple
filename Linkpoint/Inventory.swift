@@ -1291,6 +1291,7 @@ struct InventoryActionSheetVisibility: Equatable {
         case .item(let item):
             let showsEditNotecard = item.assetType == InventoryActionLogic.assetNotecard
                 && supportsNotecardEditing
+                && item.canOwnerModify
             let showsUnpackBox = item.assetType == InventoryActionLogic.assetObject
                 && supportsBoxUnpacking
             let showsAddAttachment = capabilities.canWearOrAttach

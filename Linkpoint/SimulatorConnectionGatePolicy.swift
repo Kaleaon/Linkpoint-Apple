@@ -60,6 +60,7 @@ enum SimulatorConnectionGatePolicy {
         case balance
         case buildStudio
         case lslEditor
+        case notecardEditor
         case estateTools
         case worldLink
     }

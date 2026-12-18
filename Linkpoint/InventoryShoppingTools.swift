@@ -201,14 +201,29 @@ enum NotecardEditMode: Identifiable {
         case .edit(_, _, let context): return context
         }
     }
+
+    var canOwnerModify: Bool {
+        switch self {
+        case .create: return true
+        case .edit(let item, _, _): return item.canOwnerModify
+        }
+    }
+
+    var draftKey: NotecardDraftKey {
+        switch self {
+        case .create(let folderId): return .create(folderId: folderId)
+        case .edit(let item, _, _): return .edit(itemId: item.id)
+        }
+    }
 }
 
 /// The editor's pure rules, verbatim from Android:
 /// byte count is UTF-8; dirty is "create, or body changed";
 /// save needs a non-blank title when creating, no save in flight,
-/// and a body within Second Life's notecard size limit.
+/// modify permission when editing, a connected active session,
+/// and a serialized payload within Second Life's notecard size limit.
 enum NotecardEditorRules {
-    /// Second Life maximum UTF-8 byte length for a notecard body
+    /// Second Life maximum UTF-8 byte length for a notecard payload
     /// (`MAX_NOTECARD_TEXT_LENGTH` = 65,536; Android
     /// `NotecardParser.MAX_NOTECARD_BODY_BYTES`, mirror cycle 724).
     static let maxBodyBytes = 65_536
@@ -217,18 +232,50 @@ enum NotecardEditorRules {
         body.utf8.count
     }
 
-    /// True when the body exceeds `maxBodyBytes` UTF-8 bytes —
+    /// True when the raw body exceeds `maxBodyBytes` UTF-8 bytes —
     /// Android's `isOverLimit`, which blocks the save and turns
     /// the size counter into an error.
     static func isOverLimit(_ body: String) -> Bool {
         byteCount(body) > maxBodyBytes
     }
 
-    /// How many UTF-8 bytes the body is past `maxBodyBytes`
+    /// How many UTF-8 bytes the raw body is past `maxBodyBytes`
     /// (0 when within the limit) — the overage Android names in
     /// its too-large notice.
     static func overLimitBy(_ body: String) -> Int {
         max(0, byteCount(body) - maxBodyBytes)
+    }
+
+    /// Exact byte length of the serialized `Linden text version 2` payload
+    /// produced by `NotecardParser.encodeLindenNotecard(_:embeddedItemsBlock:)`,
+    /// including headers, `embeddedItemsBlock` (or empty `count 0` block),
+    /// `Text length`, body UTF-8 bytes, and closing delimiter.
+    static func serializedByteCount(
+        _ body: String,
+        embeddedItemsBlock: [UInt8]? = nil
+    ) -> Int {
+        NotecardParser.encodeLindenNotecard(
+            body,
+            embeddedItemsBlock: embeddedItemsBlock
+        ).count
+    }
+
+    /// True when the full serialized Linden text payload exceeds `maxBodyBytes`
+    /// (65,536 bytes).
+    static func isSerializedPayloadOverLimit(
+        _ body: String,
+        embeddedItemsBlock: [UInt8]? = nil
+    ) -> Bool {
+        serializedByteCount(body, embeddedItemsBlock: embeddedItemsBlock) > maxBodyBytes
+    }
+
+    /// How many bytes the full serialized Linden text payload exceeds
+    /// `maxBodyBytes` (0 when within the 65,536-byte limit).
+    static func serializedPayloadOverLimitBy(
+        _ body: String,
+        embeddedItemsBlock: [UInt8]? = nil
+    ) -> Int {
+        max(0, serializedByteCount(body, embeddedItemsBlock: embeddedItemsBlock) - maxBodyBytes)
     }
 
     static func isDirty(isCreate: Bool, body: String, initialBody: String) -> Bool {
@@ -244,6 +291,41 @@ enum NotecardEditorRules {
             && !isOverLimit(body)
     }
 
+    /// Full save guard enforcing `canOwnerModify` in edit mode, the 65,536-byte
+    /// serialized payload limit (including `embeddedItemsBlock`), and
+    /// `SimulatorConnectionGatePolicy` on `Surface.notecardEditor`.
+    static func canSave(
+        isCreate: Bool,
+        title: String,
+        saving: Bool,
+        body: String,
+        embeddedItemsBlock: [UInt8]?,
+        canOwnerModify: Bool = true,
+        connectionState: SimulatorConnectionGatePolicy.ConnectionState = .connected,
+        scene: SimulatorConnectionGatePolicy.SceneActivity = .active
+    ) -> Bool {
+        guard !saving else { return false }
+        if isCreate {
+            guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return false
+            }
+        } else {
+            guard canOwnerModify else { return false }
+        }
+        guard !isSerializedPayloadOverLimit(
+            body,
+            embeddedItemsBlock: embeddedItemsBlock
+        ) else {
+            return false
+        }
+        return SimulatorConnectionGatePolicy.isEnabled(
+            surface: .notecardEditor,
+            kind: .simulatorMutating,
+            state: connectionState,
+            scene: scene
+        )
+    }
+
     /// `ViewerSession.createNotecardAsync` title cleaning: trim,
     /// blank becomes "New Note", cap 63 characters.
     static func cleanedNewTitle(_ name: String) -> String {
@@ -252,15 +334,22 @@ enum NotecardEditorRules {
                 : name.trimmingCharacters(in: .whitespacesAndNewlines)).prefix(63))
     }
 
+    /// Whether the notecard reader may expose text selection/copying.
+    static func canCopyText(canOwnerCopy: Bool) -> Bool {
+        canOwnerCopy
+    }
+
     /// Whether the notecard reader may expose Edit and transition into
     /// `NotecardEditorView`. Requires the fetch to have finished without
-    /// error and notecard editing to be supported by the store.
+    /// error, notecard editing to be supported by the store, and owner
+    /// modify permission on the item.
     static func canOpenEditorFromReader(
         loading: Bool,
         error: String?,
-        supportsNotecardEditing: Bool
+        supportsNotecardEditing: Bool,
+        canOwnerModify: Bool = true
     ) -> Bool {
-        !loading && error == nil && supportsNotecardEditing
+        !loading && error == nil && supportsNotecardEditing && canOwnerModify
     }
 
     /// Whether cancelling `NotecardEditorView` should prompt for

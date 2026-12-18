@@ -2621,6 +2621,15 @@ final class CommerceInventoryStore {
 
     func createNotecard(folderId: UUID, name: String, body: String) async throws {
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
+        if NotecardEditorRules.isSerializedPayloadOverLimit(body, embeddedItemsBlock: nil) {
+            throw InventoryBridgeError.notecardPayloadTooLarge(
+                limit: NotecardEditorRules.maxBodyBytes,
+                overBy: NotecardEditorRules.serializedPayloadOverLimitBy(
+                    body,
+                    embeddedItemsBlock: nil
+                )
+            )
+        }
         let cleanedName = NotecardEditorRules.cleanedNewTitle(name)
         if let handler = onCreateNotecard {
             let created = try await handler(folderId, cleanedName, body)
@@ -2662,6 +2671,9 @@ final class CommerceInventoryStore {
         editContext: NotecardEmbeddedItemsPolicy.EditContext? = nil
     ) async throws {
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
+        guard item.canOwnerModify else {
+            throw InventoryBridgeError.notecardModifyPermissionDenied
+        }
         if let editContext, !editContext.applies(toItemId: item.id.uuidString) {
             throw InventoryBridgeError.notecardUploadFailed(
                 "Embedded items context does not match notecard item ID."
@@ -2677,6 +2689,18 @@ final class CommerceInventoryStore {
             editContext: editContext
         )
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
+        if NotecardEditorRules.isSerializedPayloadOverLimit(
+            body,
+            embeddedItemsBlock: resolvedBlock
+        ) {
+            throw InventoryBridgeError.notecardPayloadTooLarge(
+                limit: NotecardEditorRules.maxBodyBytes,
+                overBy: NotecardEditorRules.serializedPayloadOverLimitBy(
+                    body,
+                    embeddedItemsBlock: resolvedBlock
+                )
+            )
+        }
 
         if let handler = onSaveNotecardText {
             let newAssetId = try await handler(item.id, body, resolvedBlock)
@@ -2733,6 +2757,12 @@ final class CommerceInventoryStore {
                 embeddedItemsBlock: embeddedItemsBlock
             )
         )
+        if encodedPayload.count > NotecardEditorRules.maxBodyBytes {
+            throw InventoryBridgeError.notecardPayloadTooLarge(
+                limit: NotecardEditorRules.maxBodyBytes,
+                overBy: encodedPayload.count - NotecardEditorRules.maxBodyBytes
+            )
+        }
         do {
             let completion = try await capabilityUploadClient.updateNotecardAgentInventory(
                 capUrl: capUrl,

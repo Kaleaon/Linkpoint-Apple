@@ -300,9 +300,11 @@ struct InventoryTexturePreviewView: View {
 /// needs the base verbs, so the staged bridge reports the honest
 /// pending error through this dialog's error line.
 struct NotecardEditorView: View {
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     let mode: NotecardEditMode
+    let draftStore: NotecardDraftStore
     let onSave: (String, String) async throws -> Void
     let onSaved: (String) -> Void
     let onDismiss: () -> Void
@@ -313,21 +315,67 @@ struct NotecardEditorView: View {
     @State private var deferredSavePending = false
     @State private var error: String?
     @State private var confirmDiscardChanges = false
+    @State private var draftRestored = false
+    @State private var draftCleared = false
+    @State private var didCheckDraft = false
+    @State private var draftSaveTask: Task<Void, Never>?
 
     private static let maxVisibleEmbeddedNames = 5
+    private static let draftDebounceMilliseconds: Int = 500
 
     init(
         mode: NotecardEditMode,
+        draftStore: NotecardDraftStore = .shared,
         onSave: @escaping (String, String) async throws -> Void,
         onSaved: @escaping (String) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.mode = mode
+        self.draftStore = draftStore
         self.onSave = onSave
         self.onSaved = onSaved
         self.onDismiss = onDismiss
         _title = State(initialValue: mode.defaultTitle)
         _bodyText = State(initialValue: mode.initialBody)
+    }
+
+    private var connectionState: SimulatorConnectionGatePolicy.ConnectionState {
+        LSLEditorRules.connectionState(from: lifecycleStore.state)
+    }
+
+    private var sceneActivity: SimulatorConnectionGatePolicy.SceneActivity {
+        LSLEditorRules.sceneActivity(
+            isForegroundActive: lifecycleStore.isSceneForegroundActive && scenePhase == .active
+        )
+    }
+
+    private var connectionBanner: SimulatorConnectionGatePolicy.Banner? {
+        SimulatorConnectionGatePolicy.banner(state: connectionState, scene: sceneActivity)
+    }
+
+    private var embeddedItemsBlock: [UInt8]? {
+        mode.editContext?.embeddedItemsBlock
+    }
+
+    private var serializedByteCount: Int {
+        NotecardEditorRules.serializedByteCount(
+            bodyText,
+            embeddedItemsBlock: embeddedItemsBlock
+        )
+    }
+
+    private var isOverLimit: Bool {
+        NotecardEditorRules.isSerializedPayloadOverLimit(
+            bodyText,
+            embeddedItemsBlock: embeddedItemsBlock
+        )
+    }
+
+    private var overLimitBy: Int {
+        NotecardEditorRules.serializedPayloadOverLimitBy(
+            bodyText,
+            embeddedItemsBlock: embeddedItemsBlock
+        )
     }
 
     private var isDirty: Bool {
@@ -338,12 +386,49 @@ struct NotecardEditorView: View {
 
     private var canSave: Bool {
         NotecardEditorRules.canSave(
-            isCreate: mode.isCreate, title: title, saving: saving, body: bodyText
+            isCreate: mode.isCreate,
+            title: title,
+            saving: saving,
+            body: bodyText,
+            embeddedItemsBlock: embeddedItemsBlock,
+            canOwnerModify: mode.canOwnerModify,
+            connectionState: connectionState,
+            scene: sceneActivity
         )
     }
 
-    private var isOverLimit: Bool {
-        NotecardEditorRules.isOverLimit(bodyText)
+    private var editorTitle: String {
+        if mode.isCreate {
+            return L10n.Shell.Inventory.notecardNewTitle.localized(in: locale)
+        }
+        return L10n.Shell.Inventory.notecardEditTitle.formatted(
+            in: locale,
+            ["title": mode.defaultTitle]
+        )
+    }
+
+    private var saveDisabledHint: String? {
+        guard !canSave else { return nil }
+        if !mode.isCreate && !mode.canOwnerModify {
+            return L10n.Shell.Inventory.notecardNoModifyNotice.localized(in: locale)
+        }
+        if isOverLimit {
+            return L10n.Shell.Inventory.notecardPayloadOverLimit.formatted(
+                in: locale,
+                [
+                    "limit": "\(NotecardEditorRules.maxBodyBytes)",
+                    "overBy": "\(overLimitBy)",
+                ]
+            )
+        }
+        if let banner = connectionBanner {
+            return localizedBannerText(banner)
+        }
+        return SimulatorConnectionGatePolicy.disabledHint(
+            kind: .simulatorMutating,
+            state: connectionState,
+            scene: sceneActivity
+        )
     }
 
     private var embeddedItemsNotice: String? {
@@ -360,6 +445,104 @@ struct NotecardEditorView: View {
         )
     }
 
+    private func localizedBannerText(_ banner: SimulatorConnectionGatePolicy.Banner) -> String {
+        let localized = AppLocalization.string(banner.localizationKey, locale: locale)
+        if localized.isEmpty || localized == banner.localizationKey {
+            return banner.fallbackText
+        }
+        return localized
+    }
+
+    private func restoreDraftIfAvailable() {
+        guard !didCheckDraft else { return }
+        didCheckDraft = true
+        guard let account = lifecycleStore.activeDraftAccount,
+              let draft = draftStore.load(
+                  for: mode.draftKey,
+                  gridKey: account.gridKey,
+                  accountName: account.name
+              ),
+              draft.hasMeaningfulChanges(
+                  isCreate: mode.isCreate,
+                  defaultTitle: mode.defaultTitle,
+                  initialBody: mode.initialBody
+              )
+        else {
+            return
+        }
+        if mode.isCreate {
+            title = draft.title
+        }
+        bodyText = draft.bodyText
+        draftRestored = true
+    }
+
+    private func scheduleDraftSave() {
+        draftCleared = false
+        draftSaveTask?.cancel()
+        draftSaveTask = Task {
+            try? await Task.sleep(for: .milliseconds(Self.draftDebounceMilliseconds))
+            guard !Task.isCancelled else { return }
+            persistDraftIfNeeded()
+        }
+    }
+
+    private func persistDraftIfNeeded() {
+        guard !draftCleared, let account = lifecycleStore.activeDraftAccount else {
+            return
+        }
+        let draft = NotecardDraft(
+            key: mode.draftKey,
+            title: title,
+            bodyText: bodyText
+        )
+        if draft.hasMeaningfulChanges(
+            isCreate: mode.isCreate,
+            defaultTitle: mode.defaultTitle,
+            initialBody: mode.initialBody
+        ) {
+            draftStore.save(
+                draft,
+                for: mode.draftKey,
+                gridKey: account.gridKey,
+                accountName: account.name
+            )
+        } else {
+            draftStore.clear(
+                for: mode.draftKey,
+                gridKey: account.gridKey,
+                accountName: account.name
+            )
+        }
+    }
+
+    private func clearDraftAndMarkCleared() {
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        draftCleared = true
+        draftRestored = false
+        guard let account = lifecycleStore.activeDraftAccount else { return }
+        draftStore.clear(
+            for: mode.draftKey,
+            gridKey: account.gridKey,
+            accountName: account.name
+        )
+    }
+
+    private func discardRestoredDraft() {
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        title = mode.defaultTitle
+        bodyText = mode.initialBody
+        draftRestored = false
+        guard let account = lifecycleStore.activeDraftAccount else { return }
+        draftStore.clear(
+            for: mode.draftKey,
+            gridKey: account.gridKey,
+            accountName: account.name
+        )
+    }
+
     private func performSave() {
         Task {
             saving = true
@@ -367,6 +550,7 @@ struct NotecardEditorView: View {
             do {
                 try await onSave(title, bodyText)
                 saving = false
+                clearDraftAndMarkCleared()
                 onSaved(bodyText)
             } catch {
                 saving = false
@@ -375,8 +559,52 @@ struct NotecardEditorView: View {
         }
     }
 
+    private func statusNoticeBanner(_ text: String, tint: Color) -> some View {
+        Text(text)
+            .linkpointFont(.footnote)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .linkpointPoliteStatus(text)
+    }
+
     var body: some View {
         VStack(spacing: 8) {
+            if let banner = connectionBanner {
+                statusNoticeBanner(localizedBannerText(banner), tint: .orange)
+                    .accessibilityIdentifier("notecard_editor_connection_banner")
+            }
+            if !mode.isCreate && !mode.canOwnerModify {
+                statusNoticeBanner(
+                    L10n.Shell.Inventory.notecardNoModifyNotice.localized(in: locale),
+                    tint: .secondary
+                )
+                .accessibilityIdentifier("notecard_editor_readonly_banner")
+            }
+            if draftRestored {
+                let restoredMessage = L10n.Shell.Inventory.notecardDraftRestored.localized(in: locale)
+                HStack(spacing: 8) {
+                    Text(restoredMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(L10n.Shell.Inventory.notecardDiscardDraft.key, role: .destructive) {
+                        discardRestoredDraft()
+                    }
+                    .linkpointFont(.footnote)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+                    .disabled(saving)
+                    .accessibilityIdentifier("notecard_editor_discard_draft_button")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .linkpointPoliteStatus(restoredMessage)
+                .accessibilityIdentifier("notecard_editor_draft_restored_banner")
+            }
             if mode.isCreate {
                 AccessibleLabeledTextField(
                     L10n.Shell.Inventory.notecardTitle.key,
@@ -411,9 +639,9 @@ struct NotecardEditorView: View {
                             }
                             if overflowCount > 0 {
                                 Text(
-                                    L10n.Shell.Inventory.overflowMoreCount.formatted(
+                                    L10n.Shell.Inventory.notecardMoreEmbeddedItems.formatted(
                                         in: locale,
-                                        values: ["count": "\(overflowCount)"]
+                                        ["count": "\(overflowCount)"]
                                     )
                                 )
                                 .linkpointFont(.caption)
@@ -429,6 +657,7 @@ struct NotecardEditorView: View {
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
             TextEditor(text: $bodyText)
+                .linkpointFont(.body)
                 .frame(minHeight: 180)
                 .overlay {
                     RoundedRectangle(cornerRadius: 8)
@@ -438,39 +667,42 @@ struct NotecardEditorView: View {
                 .accessibilityIdentifier("notecard_editor_body_input")
             HStack {
                 Text(
-                    AppLocalization.string(
-                        "notecard.bytes_utf8", locale: locale,
-                        placeholders: [
-                            "count": "\(NotecardEditorRules.byteCount(bodyText))",
+                    L10n.Shell.Inventory.notecardBytesCounter.formatted(
+                        in: locale,
+                        [
+                            "count": "\(serializedByteCount)",
+                            "limit": "\(NotecardEditorRules.maxBodyBytes)",
                         ]
                     )
-                        + " / \(NotecardEditorRules.maxBodyBytes)"
                 )
                 .linkpointFont(.caption)
                 .foregroundStyle(isOverLimit ? .red : .secondary)
                 .accessibilityIdentifier("notecard_editor_size_counter")
                 Spacer()
                 if isDirty {
-                    Text(mode.isCreate ? "Ready to create" : "Unsaved changes")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.accentColor)
+                    Text(
+                        mode.isCreate
+                            ? L10n.Shell.Inventory.notecardReadyToCreate.key
+                            : L10n.Shell.Inventory.notecardUnsavedChanges.key
+                    )
+                    .linkpointFont(.caption)
+                    .foregroundStyle(Color.accentColor)
                 }
             }
             if isOverLimit {
-                Text(
-                    L10n.Shell.Inventory.notecardBodyOverLimit.formatted(
-                        in: locale,
-                        values: [
-                            "maxBytes": "\(NotecardEditorRules.maxBodyBytes)",
-                            "overBytes": "\(NotecardEditorRules.overLimitBy(bodyText))",
-                        ]
-                    )
+                let overLimitMessage = L10n.Shell.Inventory.notecardPayloadOverLimit.formatted(
+                    in: locale,
+                    [
+                        "limit": "\(NotecardEditorRules.maxBodyBytes)",
+                        "overBy": "\(overLimitBy)",
+                    ]
                 )
-                .linkpointFont(.subheadline)
-                .foregroundStyle(.red)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLiveRegion(.polite)
-                .accessibilityIdentifier("notecard_editor_too_large")
+                Text(overLimitMessage)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .linkpointPoliteStatus(overLimitMessage)
+                    .accessibilityIdentifier("notecard_editor_too_large")
             }
             if let error {
                 Text(error)
@@ -482,7 +714,7 @@ struct NotecardEditorView: View {
             Spacer()
         }
         .padding()
-        .navigationTitle(mode.isCreate ? "New Notecard" : "Edit: \(mode.defaultTitle)")
+        .navigationTitle(editorTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -496,13 +728,24 @@ struct NotecardEditorView: View {
                     ) {
                         confirmDiscardChanges = true
                     } else {
+                        clearDraftAndMarkCleared()
                         onDismiss()
                     }
                 }
+                .frame(
+                    minWidth: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt),
+                    minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt)
+                )
                 .disabled(saving)
+                .accessibilityIdentifier("notecard_editor_cancel_button")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(mode.isCreate ? "Create" : "Save") {
+                Button(
+                    mode.isCreate
+                        ? L10n.Shell.Inventory.notecardCreateAction.key
+                        : L10n.Common.save.key
+                ) {
+                    guard canSave else { return }
                     switch NotecardEmbeddedItemsPolicy.uploadTiming(
                         sceneActive: scenePhase == .active
                     ) {
@@ -513,19 +756,46 @@ struct NotecardEditorView: View {
                         deferredSavePending = true
                     }
                 }
+                .frame(
+                    minWidth: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt),
+                    minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt)
+                )
                 .disabled(!canSave)
+                .accessibilityHint(saveDisabledHint ?? "")
                 .accessibilityIdentifier("notecard_editor_save_button")
             }
         }
+        .onAppear {
+            restoreDraftIfAvailable()
+        }
+        .onChange(of: title) { _, _ in
+            scheduleDraftSave()
+        }
+        .onChange(of: bodyText) { _, _ in
+            scheduleDraftSave()
+        }
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase != .active {
+                draftSaveTask?.cancel()
+                draftSaveTask = nil
+                persistDraftIfNeeded()
+                return
+            }
             guard deferredSavePending,
-                  !saving,
+                  canSave,
                   NotecardEmbeddedItemsPolicy.uploadTiming(
                       sceneActive: newPhase == .active
                   ) == .uploadNow
             else { return }
             deferredSavePending = false
             performSave()
+        }
+        .onDisappear {
+            draftSaveTask?.cancel()
+            draftSaveTask = nil
+            if !draftCleared {
+                persistDraftIfNeeded()
+            }
         }
         .accessibilityIdentifier("notecard_editor_dialog")
         .interactiveDismissDisabled(
@@ -542,6 +812,7 @@ struct NotecardEditorView: View {
             titleVisibility: .visible
         ) {
             Button(L10n.Shell.ShapeStudio.discardChanges.key, role: .destructive) {
+                clearDraftAndMarkCleared()
                 onDismiss()
             }
             Button(L10n.Shell.Ui.keepEditing.key, role: .cancel) {}
@@ -549,7 +820,7 @@ struct NotecardEditorView: View {
             Text(LocalizedStringKey("inventory.notecard.discard_message"))
         }
         .linkpointSheetChrome(
-            verbatimTitle: mode.isCreate ? "New Notecard" : "Edit: \(mode.defaultTitle)",
+            verbatimTitle: editorTitle,
             showsDismissButton: false
         )
     }
