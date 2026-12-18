@@ -232,12 +232,29 @@ final class InventoryCapabilityUploadTests: XCTestCase {
             (
                 .animation,
                 "Wave.bvh",
-                Data("HIERARCHY\nROOT hip\n{\n}\nMOTION\nFrames: 10\nFrame Time: 0.033333\n".utf8),
+                Data("""
+                HIERARCHY
+                ROOT hip
+                {
+                    OFFSET 0.0 0.0 0.0
+                    CHANNELS 3 Zrotation Xrotation Yrotation
+                }
+                MOTION
+                Frames: 2
+                Frame Time: 0.033333
+                0.0 0.0 0.0
+                15.0 0.0 0.0
+                """.utf8),
                 nil,
                 "animation",
                 "animation",
                 10,
-                { XCTAssertTrue(String(decoding: $0, as: UTF8.self).hasPrefix("HIERARCHY")) }
+                { payload in
+                    let decoded = try? PoserAnimEncoder.decode(payload)
+                    XCTAssertEqual(decoded?.version, 1)
+                    XCTAssertEqual(decoded?.subVersion, 0)
+                    XCTAssertEqual(decoded?.joints.first?.jointName, "mPelvis")
+                }
             ),
             (
                 .sound,

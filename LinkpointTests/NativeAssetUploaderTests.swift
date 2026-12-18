@@ -677,21 +677,21 @@ final class NativeAssetUploaderTests: XCTestCase {
             return (self.makeHttpResponse(url: request.url!, statusCode: 200), Data())
         }
 
-        let bvhBytes = Data("HIERARCHY\nROOT hip\n{\n}\nMOTION\nFrames: 1\nFrame Time: 0.033\n".utf8)
+        let invalidBvhBytes = Data("HIERARCHY\nROOT hip\n{\n}\nMOTION\nFrames: 1\nFrame Time: 0.033\n".utf8)
         let bvhInspection = AssetInspection.animation(
-            AssetUploadLogic.inspectAnimation(bytes: bvhBytes, fileName: "dance.bvh")
+            AssetUploadLogic.inspectAnimation(bytes: invalidBvhBytes, fileName: "dance.bvh")
         )
         XCTAssertNotNil(AssetUploadLogic.unsupportedRawEncodingMessage(
             kind: .animation,
             fileName: "dance.bvh",
-            bytes: bvhBytes,
+            bytes: invalidBvhBytes,
             inspection: bvhInspection
         ))
         XCTAssertFalse(AssetUploadLogic.isReadyForGridUpload(
             kind: .animation,
             meshStage: .noFile,
             inspection: bvhInspection,
-            rawBytes: bvhBytes,
+            rawBytes: invalidBvhBytes,
             parseError: nil,
             fileName: "dance.bvh"
         ))
@@ -703,10 +703,10 @@ final class NativeAssetUploaderTests: XCTestCase {
                 description: "BVH test",
                 inspection: bvhInspection,
                 fileName: "dance.bvh",
-                rawBytes: bvhBytes,
+                rawBytes: invalidBvhBytes,
                 urlSession: session
             )
-            XCTFail("Expected unsupportedRawEncoding for .bvh")
+            XCTFail("Expected unsupportedRawEncoding for invalid .bvh")
         } catch let error as AssetUploadBridgeError {
             if case .unsupportedRawEncoding(let message) = error {
                 XCTAssertTrue(message.contains(".anim"))
