@@ -455,7 +455,7 @@ public enum SharedMediaTouchNoticePolicy {
     /// The reach limit worth showing, or `nil` when the limit is
     /// unknown / non-finite / negative. Negative zero normalizes
     /// to plain zero so it never renders as "-0.0 m".
-    public static func knownDistanceMeters(
+    private static func knownDistanceMeters(
         _ maxDistanceMeters: Float?
     ) -> Float? {
         guard let distance = maxDistanceMeters,

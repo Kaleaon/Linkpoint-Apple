@@ -785,7 +785,10 @@ struct InventoryView: View {
                         case .edit(let item, _, let originalContext):
                             let updatedContext: NotecardEmbeddedItemsPolicy.EditContext?
                             if let updatedBlock {
-                                let count = NotecardEmbeddedItemsPolicy.parseEmbeddedItems(from: updatedBlock).count
+                                let parsedCount = NotecardEmbeddedItemsPolicy.parseEmbeddedItems(from: updatedBlock).count
+                                let count = parsedCount > 0
+                                    ? parsedCount
+                                    : NotecardEmbeddedItemsPolicy.embeddedItemNames(from: updatedBlock).count
                                 updatedContext = NotecardEmbeddedItemsPolicy.EditContext(
                                     itemId: item.id.uuidString,
                                     embeddedItemsBlock: updatedBlock,

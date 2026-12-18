@@ -255,6 +255,10 @@ final class SocialChatStore {
     @ObservationIgnored var onLiveSimulatorAlertNotification: ((NotificationRecord, [String: String]) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
+    @ObservationIgnored private var busyDndState = PresenceBusyDndPolicy.State()
+    @ObservationIgnored private(set) var idleAutoAwayState = PresenceIdleAutoAwayPolicy.State()
+    @ObservationIgnored private var idleAutoAwayTask: Task<Void, Never>?
+    @ObservationIgnored private var lastIdleRescheduleMs: Int64 = 0
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
     @ObservationIgnored private var lastGroupUnreadChatId: Int64 = Int64.min
     @ObservationIgnored private var notificationAccountId: String?
@@ -353,6 +357,7 @@ final class SocialChatStore {
     @ObservationIgnored var onDismissGroupChatInvite: ((GroupChatInviteRow) -> Void)?
     @ObservationIgnored var onSendInstantMessage: ((UUID, String) -> Bool)?
     @ObservationIgnored var onSetPresenceStatus: ((PresenceStatus) -> Void)?
+    @ObservationIgnored var onSetNotificationDoNotDisturb: ((Bool) -> Void)?
     @ObservationIgnored var onClearFilterLog: (() -> Void)?
     @ObservationIgnored var onExportOmnifilterRuleSet: ((String) -> String?)?
     @ObservationIgnored var onOmnifilterSettingsText: (() -> String?)?
@@ -398,13 +403,9 @@ final class SocialChatStore {
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
-        let storedPresence = PresenceStore.load()
-        self.presenceConfig = PresenceConfig(
-            status: .online,
-            awayMessage: storedPresence.awayMessage,
-            busyMessage: storedPresence.busyMessage,
-            busyAutoDeclineTp: storedPresence.busyAutoDeclineTp
-        )
+        var initialPresence = PresenceStore.load()
+        initialPresence.status = .online
+        self.presenceConfig = initialPresence
     }
 
     // MARK: - Session Binding
@@ -416,6 +417,14 @@ final class SocialChatStore {
         displayName: String? = nil
     ) {
         hasActiveSession = true
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        if presenceConfig.status != .online {
+            applyPresenceStatus(.online, isAutomatic: true, nowMs: nowMs)
+        } else {
+            busyDndState = PresenceBusyDndPolicy.State()
+        }
+        PresenceIdleAutoAwayPolicy.recordSessionConnected(nowMs: nowMs, state: &idleAutoAwayState)
+        rescheduleIdleAutoAwayTimer(nowMs: nowMs)
         profileLoadStates = [:]
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
@@ -694,27 +703,147 @@ final class SocialChatStore {
         )
     }
 
-    // MARK: - Presence (mirror cycle 343)
+    // MARK: - Presence (mirror cycle 343 + shell sync / Busy DND / idle auto-away)
 
     func setPresenceStatus(_ status: PresenceStatus) {
-        presenceConfig = PresenceConfig(
-            status: status,
-            awayMessage: presenceConfig.awayMessage,
-            busyMessage: presenceConfig.busyMessage,
-            busyAutoDeclineTp: presenceConfig.busyAutoDeclineTp
+        applyPresenceStatus(status, isAutomatic: false)
+    }
+
+    private func applyPresenceStatus(
+        _ status: PresenceStatus,
+        isAutomatic: Bool,
+        nowMs: Int64? = nil
+    ) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let previousStatus = presenceConfig.status
+        var updated = presenceConfig
+        updated.status = status
+        presenceConfig = updated
+
+        let dndResult = PresenceBusyDndPolicy.handleStatusChange(
+            from: previousStatus,
+            to: status,
+            currentDoNotDisturb: notificationDoNotDisturb,
+            state: &busyDndState
         )
+        if let nextDnd = dndResult.nextDoNotDisturb {
+            notificationDoNotDisturb = nextDnd
+            persistNotifications()
+            onSetNotificationDoNotDisturb?(nextDnd)
+        }
+
+        if !isAutomatic {
+            PresenceIdleAutoAwayPolicy.recordManualStatusChange(
+                status,
+                nowMs: timestampMs,
+                state: &idleAutoAwayState
+            )
+        }
+        rescheduleIdleAutoAwayTimer(nowMs: timestampMs)
         onSetPresenceStatus?(status)
     }
 
-    func updatePresenceSettings(awayMessage: String, busyMessage: String, busyAutoDeclineTp: Bool) {
+    func updatePresenceSettings(
+        awayMessage: String,
+        busyMessage: String,
+        busyAutoDeclineTp: Bool,
+        busyAutoDeclineInventory: Bool? = nil,
+        busyAutoDeclineFriend: Bool? = nil,
+        busyAutoDeclineGroupInvite: Bool? = nil,
+        autoAwayTimeoutSeconds: Int? = nil
+    ) {
         let updated = PresenceConfig(
             status: presenceConfig.status,
             awayMessage: awayMessage,
             busyMessage: busyMessage,
-            busyAutoDeclineTp: busyAutoDeclineTp
+            busyAutoDeclineTp: busyAutoDeclineTp,
+            busyAutoDeclineInventory: busyAutoDeclineInventory ?? presenceConfig.busyAutoDeclineInventory,
+            busyAutoDeclineFriend: busyAutoDeclineFriend ?? presenceConfig.busyAutoDeclineFriend,
+            busyAutoDeclineGroupInvite: busyAutoDeclineGroupInvite ?? presenceConfig.busyAutoDeclineGroupInvite,
+            autoAwayTimeoutSeconds: autoAwayTimeoutSeconds ?? presenceConfig.autoAwayTimeoutSeconds
         )
         presenceConfig = updated
         PresenceStore.save(updated)
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        rescheduleIdleAutoAwayTimer(nowMs: nowMs)
+    }
+
+    func recordUserInteraction(nowMs: Int64? = nil) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let action = PresenceIdleAutoAwayPolicy.recordUserInteraction(
+            currentStatus: presenceConfig.status,
+            nowMs: timestampMs,
+            state: &idleAutoAwayState
+        )
+        if action == .restoreOnline {
+            applyPresenceStatus(.online, isAutomatic: true, nowMs: timestampMs)
+            return
+        }
+        guard idleAutoAwayState.isConnected,
+              idleAutoAwayState.isForegroundActive,
+              presenceConfig.status == .online,
+              presenceConfig.autoAwayTimeoutSeconds > 0
+        else {
+            return
+        }
+        if timestampMs - lastIdleRescheduleMs >= 1_000 || idleAutoAwayTask == nil {
+            rescheduleIdleAutoAwayTimer(nowMs: timestampMs)
+        }
+    }
+
+    func handleIdleScenePhaseChanged(isForegroundActive: Bool, nowMs: Int64? = nil) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        PresenceIdleAutoAwayPolicy.recordScenePhase(
+            isForegroundActive: isForegroundActive,
+            nowMs: timestampMs,
+            state: &idleAutoAwayState
+        )
+        if isForegroundActive {
+            rescheduleIdleAutoAwayTimer(nowMs: timestampMs)
+        } else {
+            cancelIdleAutoAwayTimer()
+        }
+    }
+
+    func evaluateIdleAutoAwayNow(nowMs: Int64? = nil) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let action = PresenceIdleAutoAwayPolicy.evaluateTimeout(
+            currentStatus: presenceConfig.status,
+            timeoutSeconds: presenceConfig.autoAwayTimeoutSeconds,
+            nowMs: timestampMs,
+            state: &idleAutoAwayState
+        )
+        if action == .setAutoAway {
+            applyPresenceStatus(.away, isAutomatic: true, nowMs: timestampMs)
+        }
+    }
+
+    private func cancelIdleAutoAwayTimer() {
+        idleAutoAwayTask?.cancel()
+        idleAutoAwayTask = nil
+    }
+
+    private func rescheduleIdleAutoAwayTimer(nowMs: Int64) {
+        cancelIdleAutoAwayTimer()
+        guard let remainingMs = PresenceIdleAutoAwayPolicy.remainingMilliseconds(
+            currentStatus: presenceConfig.status,
+            timeoutSeconds: presenceConfig.autoAwayTimeoutSeconds,
+            nowMs: nowMs,
+            state: idleAutoAwayState
+        ) else {
+            return
+        }
+        lastIdleRescheduleMs = nowMs
+        let sleepNs = UInt64(max(1, remainingMs)) * 1_000_000
+        idleAutoAwayTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: sleepNs)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.evaluateIdleAutoAwayNow()
+        }
     }
 
     // MARK: - Group Chat / Offers / Snooze Verbs
@@ -3063,7 +3192,9 @@ final class SocialChatStore {
         notificationAccountId = agentKey
         let restored = NotificationCenterStore.restoreForLogin(agentId: agentKey)
         notifications = restored.items
+        busyDndState = PresenceBusyDndPolicy.State()
         notificationDoNotDisturb = restored.doNotDisturb
+        onSetNotificationDoNotDisturb?(restored.doNotDisturb)
         showingNotificationDrawer = false
     }
 
@@ -3076,7 +3207,9 @@ final class SocialChatStore {
         }
         notificationAccountId = nil
         notifications = []
+        busyDndState = PresenceBusyDndPolicy.State()
         notificationDoNotDisturb = false
+        onSetNotificationDoNotDisturb?(false)
         showingNotificationDrawer = false
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
@@ -3141,6 +3274,82 @@ final class SocialChatStore {
             fromName: fromName,
             text: text,
             senderId: fromId
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
+    func recordBusyAutoDeclinedFriend(
+        offerId: String,
+        fromId: String,
+        fromName: String,
+        text: String,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .friend,
+            fromName: fromName,
+            text: text,
+            senderId: fromId
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
+    func recordBusyAutoDeclinedInventory(
+        offerId: String,
+        fromId: String,
+        fromName: String,
+        text: String,
+        assetType: Int,
+        fromTask: Bool,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .inventoryOffer,
+            fromName: fromName,
+            text: text,
+            senderId: fromId,
+            assetTypeLabel: assetTypeLabel(for: assetType),
+            isTaskOffer: fromTask
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
+    func recordBusyAutoDeclinedGroupInvite(
+        offerId: String,
+        groupId: UUID,
+        fromName: String,
+        text: String,
+        fee: Int,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .groupInvitation,
+            fromName: fromName,
+            text: text,
+            senderId: groupId.uuidString,
+            groupName: resolveGroupName(for: groupId, inviteText: text),
+            membershipFee: fee
         )
         resolvedRecord.status = .dismissed
         resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
@@ -3415,8 +3624,14 @@ final class SocialChatStore {
     }
 
     func setNotificationDoNotDisturb(_ enabled: Bool) {
+        PresenceBusyDndPolicy.handleManualDoNotDisturbChange(
+            enabled: enabled,
+            currentStatus: presenceConfig.status,
+            state: &busyDndState
+        )
         notificationDoNotDisturb = enabled
         persistNotifications()
+        onSetNotificationDoNotDisturb?(enabled)
     }
 
     func setNotificationsDoNotDisturb(_ enabled: Bool) {
@@ -4248,6 +4463,12 @@ final class SocialChatStore {
 
     func resetForLogout() {
         captureRetainedChatSnapshot()
+        cancelIdleAutoAwayTimer()
+        PresenceIdleAutoAwayPolicy.recordSessionDisconnected(state: &idleAutoAwayState)
+        busyDndState = PresenceBusyDndPolicy.State()
+        var resetPresence = presenceConfig
+        resetPresence.status = .online
+        presenceConfig = resetPresence
         hasActiveSession = false
         lastSocialActionMessage = nil
         signedInAgentId = nil

@@ -548,6 +548,7 @@
 		C599599599599460 /* CanonicalCatalogOrderPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599461 /* CanonicalCatalogOrderPolicy.swift */; };
 		C600600600600460 /* CheckedChipFlowErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600461 /* CheckedChipFlowErrorPolicy.swift */; };
 		C601601601601460 /* OfflinePresenceOrderingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601461 /* OfflinePresenceOrderingPolicy.swift */; };
+		A901901901901460 /* PresenceIdleAutoAwayPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A901901901901461 /* PresenceIdleAutoAwayPolicy.swift */; };
 		C602602602602460 /* ProjectorShadowMotionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C602602602602461 /* ProjectorShadowMotionPolicy.swift */; };
 		C603603603603460 /* SourceScrapingRatchetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C603603603603461 /* SourceScrapingRatchetPolicy.swift */; };
 		C619619619619460 /* LoginDraftRestorePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C619619619619461 /* LoginDraftRestorePolicy.swift */; };
@@ -645,6 +646,7 @@
 		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
 		C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */; };
 		C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */; };
+		A901901901901462 /* PresenceIdleAutoAwayPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A901901901901463 /* PresenceIdleAutoAwayPolicyTests.swift */; };
 		C602602602602462 /* ProjectorShadowMotionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C602602602602463 /* ProjectorShadowMotionPolicyTests.swift */; };
 		C603603603603462 /* SourceScrapingRatchetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C603603603603463 /* SourceScrapingRatchetPolicyTests.swift */; };
 		C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C619619619619463 /* LoginDraftRestorePolicyTests.swift */; };
@@ -1521,6 +1523,7 @@
 		C599599599599461 /* CanonicalCatalogOrderPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../LinkpointTestContracts/CanonicalCatalogOrderPolicy.swift"; sourceTree = "<group>"; };
 		C600600600600461 /* CheckedChipFlowErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicy.swift; sourceTree = "<group>"; };
 		C601601601601461 /* OfflinePresenceOrderingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicy.swift; sourceTree = "<group>"; };
+		A901901901901461 /* PresenceIdleAutoAwayPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceIdleAutoAwayPolicy.swift; sourceTree = "<group>"; };
 		C602602602602461 /* ProjectorShadowMotionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectorShadowMotionPolicy.swift; sourceTree = "<group>"; };
 		C603603603603461 /* SourceScrapingRatchetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../LinkpointTestContracts/SourceScrapingRatchetPolicy.swift"; sourceTree = "<group>"; };
 		C619619619619461 /* LoginDraftRestorePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDraftRestorePolicy.swift; sourceTree = "<group>"; };
@@ -1618,6 +1621,7 @@
 		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
 		C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicyTests.swift; sourceTree = "<group>"; };
+		A901901901901463 /* PresenceIdleAutoAwayPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceIdleAutoAwayPolicyTests.swift; sourceTree = "<group>"; };
 		C602602602602463 /* ProjectorShadowMotionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectorShadowMotionPolicyTests.swift; sourceTree = "<group>"; };
 		C603603603603463 /* SourceScrapingRatchetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceScrapingRatchetPolicyTests.swift; sourceTree = "<group>"; };
 		C619619619619463 /* LoginDraftRestorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDraftRestorePolicyTests.swift; sourceTree = "<group>"; };
@@ -2244,6 +2248,7 @@
 				C677677677677461 /* InventorySharePickerPolicy.swift */,
 				C600600600600461 /* CheckedChipFlowErrorPolicy.swift */,
 				C601601601601461 /* OfflinePresenceOrderingPolicy.swift */,
+				A901901901901461 /* PresenceIdleAutoAwayPolicy.swift */,
 				C602602602602461 /* ProjectorShadowMotionPolicy.swift */,
 				C619619619619461 /* LoginDraftRestorePolicy.swift */,
 				D9A101A101A10461 /* InventoryCapabilityUploadClient.swift */,
@@ -2789,6 +2794,7 @@
 				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
 				C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */,
 				C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */,
+				A901901901901463 /* PresenceIdleAutoAwayPolicyTests.swift */,
 				C602602602602463 /* ProjectorShadowMotionPolicyTests.swift */,
 				C603603603603463 /* SourceScrapingRatchetPolicyTests.swift */,
 				C619619619619463 /* LoginDraftRestorePolicyTests.swift */,
@@ -3317,6 +3323,7 @@
 				C677677677677460 /* InventorySharePickerPolicy.swift in Sources */,
 				C600600600600460 /* CheckedChipFlowErrorPolicy.swift in Sources */,
 				C601601601601460 /* OfflinePresenceOrderingPolicy.swift in Sources */,
+				A901901901901460 /* PresenceIdleAutoAwayPolicy.swift in Sources */,
 				C602602602602460 /* ProjectorShadowMotionPolicy.swift in Sources */,
 				C619619619619460 /* LoginDraftRestorePolicy.swift in Sources */,
 				D9A101A101A10460 /* InventoryCapabilityUploadClient.swift in Sources */,
@@ -3836,6 +3843,7 @@
 				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
 				C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */,
 				C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */,
+				A901901901901462 /* PresenceIdleAutoAwayPolicyTests.swift in Sources */,
 				C602602602602462 /* ProjectorShadowMotionPolicyTests.swift in Sources */,
 				C603603603603462 /* SourceScrapingRatchetPolicyTests.swift in Sources */,
 				C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */,
