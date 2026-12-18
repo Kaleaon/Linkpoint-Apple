@@ -393,6 +393,10 @@ final class SessionBridge {
         CustomGridStore.buyCurrencyURL(forGridKey: gridKey, in: defaults)
     }
 
+    static func marketplaceUrl(forGridKey gridKey: String, defaults: UserDefaults = .standard) -> String? {
+        CustomGridStore.marketplaceURL(forGridKey: gridKey, in: defaults)
+    }
+
     static var grids: [linkpoint_base.Grid] {
         builtInGrids + CustomGridStore.load().map {
             linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
@@ -2173,6 +2177,9 @@ final class SessionBridge {
             _ = session.activateGesture(itemId: item, active: active)
             completion(nil)
         }
+        commerceInventoryStore.onRefreshGestureTriggers = { [weak self] in
+            self?.session?.refreshActiveGestureTriggers()
+        }
         commerceInventoryStore.onHasLiveWearableCircuit = { [weak self] in
             self?.session != nil
         }
@@ -3211,9 +3218,18 @@ final class SessionBridge {
                     case .live(let profile):
                         completion(.success(profile))
                     case .unsupported:
-                        completion(.failure(DirectoryBridgeError(
-                            message: "Group profile details are not supported on this grid or base build."
-                        )))
+                        if let session = self.session,
+                           let coreGroupId = Uuid.companion.parse(text: groupId.uuidString),
+                           (session as NSObject).responds(to: NSSelectorFromString("requestGroupProfileGroupId:")) {
+                            session.requestGroupProfile(groupId: coreGroupId)
+                            if let cached = self.socialChatStore.groupProfilesByGroup[groupId] {
+                                completion(.success(cached))
+                            }
+                        } else {
+                            completion(.failure(DirectoryBridgeError(
+                                message: "Group profile details are not supported on this grid or base build."
+                            )))
+                        }
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
                     }
@@ -3229,7 +3245,16 @@ final class SessionBridge {
                 completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
                 return
             }
-            if Self.invokeGroupUuidSelector(
+            if (session as NSObject).responds(to: NSSelectorFromString("requestGroupMembersGroupId:completionHandler:")) {
+                Task { @MainActor in
+                    do {
+                        try await session.requestGroupMembers(groupId: coreGroupId)
+                        completion(.success([]))
+                    } catch {
+                        completion(.failure(error))
+                    }
+                }
+            } else if Self.invokeGroupUuidSelector(
                 on: session,
                 selectors: ["requestGroupMembersGroupId:", "requestGroupMemberDataGroupId:"],
                 uuid: coreGroupId
@@ -3304,6 +3329,39 @@ final class SessionBridge {
                 )))
             }
         }
+        socialChatStore.onUpdateGroupInfo = { [weak self] groupId, draft, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString(
+                "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:"
+            )
+            if (session as NSObject).responds(to: selector) {
+                let coreInsigniaId = draft.insigniaId
+                    .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+                    ?? Uuid.companion.ZERO
+                session.updateGroupInfo(
+                    groupId: coreGroupId,
+                    charter: draft.charter,
+                    showInList: draft.showInList,
+                    insigniaId: coreInsigniaId,
+                    membershipFee: Int32(draft.membershipFee),
+                    openEnrollment: draft.openEnrollment,
+                    allowPublish: draft.allowPublish,
+                    maturePublish: draft.maturePublish
+                )
+                completion(.success(()))
+            } else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Updating group settings is not supported on this grid or base build."
+                )))
+            }
+        }
         socialChatStore.onSetActiveGroupTitle = { [weak self] groupId, roleId, completion in
             guard let self, let session = self.session else {
                 completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
@@ -3314,7 +3372,10 @@ final class SessionBridge {
                 completion(.failure(DirectoryBridgeError(message: "Invalid group or role identifier.")))
                 return
             }
-            if Self.invokeGroupTwoUuidSelector(
+            if (session as NSObject).responds(to: NSSelectorFromString("setGroupTitleRoleGroupId:roleId:")) {
+                session.setGroupTitleRole(groupId: coreGroupId, roleId: coreRoleId)
+                completion(.success(()))
+            } else if Self.invokeGroupTwoUuidSelector(
                 on: session,
                 selectors: ["setGroupTitleGroupId:roleId:", "updateGroupTitleGroupId:roleId:"],
                 first: coreGroupId,
@@ -3349,6 +3410,11 @@ final class SessionBridge {
                 agentIds: coreAgentIds
             ) {
                 completion(.success(()))
+            } else if (session as NSObject).responds(to: NSSelectorFromString("inviteToGroupGroupId:inviteeId:roleId:")) {
+                for agentId in coreAgentIds {
+                    session.inviteToGroup(groupId: coreGroupId, inviteeId: agentId, roleId: coreRoleId)
+                }
+                completion(.success(()))
             } else {
                 completion(.failure(DirectoryBridgeError(
                     message: "Sending group invitations is not supported on this grid or base build."
@@ -3375,6 +3441,11 @@ final class SessionBridge {
                 groupId: coreGroupId,
                 agentIds: coreAgentIds
             ) {
+                completion(.success(()))
+            } else if (session as NSObject).responds(to: NSSelectorFromString("ejectGroupMemberGroupId:memberId:")) {
+                for agentId in coreAgentIds {
+                    session.ejectGroupMember(groupId: coreGroupId, memberId: agentId)
+                }
                 completion(.success(()))
             } else if (session as NSObject).responds(to: NSSelectorFromString("ejectGroupMemberGroupId:agentId:")) {
                 for agentId in coreAgentIds {
@@ -3411,6 +3482,26 @@ final class SessionBridge {
                 addRoleIds: coreAdd,
                 removeRoleIds: coreRemove
             ) {
+                completion(.success(()))
+            } else if (session as NSObject).responds(
+                to: NSSelectorFromString("setGroupRoleMembershipGroupId:roleId:memberId:add:")
+            ) {
+                for roleId in coreAdd {
+                    session.setGroupRoleMembership(
+                        groupId: coreGroupId,
+                        roleId: roleId,
+                        memberId: coreMemberId,
+                        add: true
+                    )
+                }
+                for roleId in coreRemove {
+                    session.setGroupRoleMembership(
+                        groupId: coreGroupId,
+                        roleId: roleId,
+                        memberId: coreMemberId,
+                        add: false
+                    )
+                }
                 completion(.success(()))
             } else {
                 completion(.failure(DirectoryBridgeError(
@@ -4784,8 +4875,10 @@ final class SessionBridge {
                         gridKey: grid.key,
                         name: name,
                         agentId: agentUuid,
+                        sessionId: UUID(uuidString: result.sessionId),
                         endpointSecurityPolicy: gridPolicy,
-                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
+                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key),
+                        marketplaceUrl: Self.marketplaceUrl(forGridKey: grid.key)
                     )
                     self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()
@@ -10784,13 +10877,68 @@ final class SessionBridge {
         socialChatStore: SocialChatStore?
     ) {
         let groupStoreObj = session.groupStore as NSObject
+        if groupStoreObj.responds(to: NSSelectorFromString("profiles")),
+           let flow = groupStoreObj.value(forKey: "profiles") as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore, weak session] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                let memberIds = Set((socialChatStore?.groupMemberships ?? []).map(\.id))
+                for (key, value) in dict {
+                    guard let obj = value as? NSObject,
+                          let groupId = Self.dynamicUuidProperty(obj, keys: ["id"]) ?? UUID(uuidString: "\(key)") else {
+                        continue
+                    }
+                    let name = Self.dynamicStringProperty(obj, keys: ["name"]) ?? ""
+                    let charter = Self.dynamicStringProperty(obj, keys: ["charter"]) ?? ""
+                    let memberCount = Self.dynamicIntProperty(obj, keys: ["memberCount"]) ?? 0
+                    let roleCount = Self.dynamicIntProperty(obj, keys: ["roleCount"]) ?? 0
+                    let openEnrollment = Self.dynamicBoolProperty(obj, keys: ["openEnrollment"])
+                    let membershipFee = Self.dynamicIntProperty(obj, keys: ["membershipFee"]) ?? 0
+                    let memberTitle = Self.dynamicStringProperty(obj, keys: ["memberTitle"]) ?? ""
+                    let showInList = obj.responds(to: NSSelectorFromString("showInList"))
+                        ? Self.dynamicBoolProperty(obj, keys: ["showInList"])
+                        : true
+                    let allowPublish = Self.dynamicBoolProperty(obj, keys: ["allowPublish"])
+                    let maturePublish = Self.dynamicBoolProperty(obj, keys: ["maturePublish"])
+                    let rawInsigniaId = Self.dynamicUuidProperty(obj, keys: ["insigniaId"])
+                    let insigniaId = rawInsigniaId == GroupAdminPowers.everyoneRoleId ? nil : rawInsigniaId
+                    let rawFounderId = Self.dynamicUuidProperty(obj, keys: ["founderId"])
+                    let founderId = rawFounderId == GroupAdminPowers.everyoneRoleId ? nil : rawFounderId
+                    let founderName: String? = founderId.flatMap { fid in
+                        guard let coreFounderId = Uuid.companion.parse(text: fid.uuidString) else { return nil }
+                        return session?.nameOf(id: coreFounderId)
+                    }
+                    let profile = GridSearchGroupResult(
+                        id: groupId,
+                        name: name,
+                        charter: charter,
+                        memberCount: memberCount,
+                        roleCount: roleCount,
+                        openEnrollment: openEnrollment,
+                        membershipFee: membershipFee,
+                        isMember: memberIds.contains(groupId),
+                        memberTitle: memberTitle,
+                        insigniaId: insigniaId,
+                        founderId: founderId,
+                        founderName: founderName,
+                        showInList: showInList,
+                        allowPublish: allowPublish,
+                        maturePublish: maturePublish
+                    )
+                    socialChatStore?.applyGroupProfile(profile)
+                }
+            }
+        }
         if groupStoreObj.responds(to: NSSelectorFromString("members")),
            let flow = groupStoreObj.value(forKey: "members") as? Kotlinx_coroutines_coreStateFlow {
             FlowBridge.collectStateFlow(
                 flow,
                 as: NSDictionary.self,
                 in: flowSubscriptions
-            ) { [weak socialChatStore] rawMap in
+            ) { [weak socialChatStore, weak session] rawMap in
                 guard let dict = rawMap as? [AnyHashable: Any] else { return }
                 for (key, value) in dict {
                     guard let groupId = UUID(uuidString: "\(key)"),
@@ -10800,7 +10948,10 @@ final class SessionBridge {
                               let memberId = Self.dynamicUuidProperty(obj, keys: ["agentId", "id"]) else {
                             return nil
                         }
-                        let name = Self.dynamicStringProperty(obj, keys: ["name", "displayName"]) ?? ""
+                        var name = Self.dynamicStringProperty(obj, keys: ["name", "displayName"]) ?? ""
+                        if name.isEmpty, let coreMemberId = Uuid.companion.parse(text: memberId.uuidString) {
+                            name = session?.nameOf(id: coreMemberId) ?? ""
+                        }
                         let title = Self.dynamicStringProperty(obj, keys: ["title", "roleTitle"]) ?? ""
                         let onlineStatus = Self.dynamicStringProperty(obj, keys: ["onlineStatus", "status"]) ?? ""
                         let isOnline = Self.dynamicBoolProperty(obj, keys: ["isOnline", "online"])
@@ -10818,7 +10969,7 @@ final class SessionBridge {
                             isOwner: isOwner
                         )
                     }
-                    socialChatStore?.applyGroupMembers(rows, for: groupId, append: true)
+                    socialChatStore?.applyGroupMembers(rows, for: groupId, append: false)
                 }
             }
         }
@@ -10860,8 +11011,11 @@ final class SessionBridge {
                 }
             }
         }
-        if groupStoreObj.responds(to: NSSelectorFromString("titles")),
-           let flow = groupStoreObj.value(forKey: "titles") as? Kotlinx_coroutines_coreStateFlow {
+        let titleChoicesKey: String? = ["titleChoices", "titles"].first {
+            groupStoreObj.responds(to: NSSelectorFromString($0))
+        }
+        if let titleChoicesKey,
+           let flow = groupStoreObj.value(forKey: titleChoicesKey) as? Kotlinx_coroutines_coreStateFlow {
             FlowBridge.collectStateFlow(
                 flow,
                 as: NSDictionary.self,
@@ -10886,6 +11040,25 @@ final class SessionBridge {
                         )
                     }
                     socialChatStore?.applyGroupTitles(titles, for: groupId)
+                }
+            }
+        }
+        if groupStoreObj.responds(to: NSSelectorFromString("ownTitles")),
+           let flow = groupStoreObj.value(forKey: "ownTitles") as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                var resolved: [UUID: String] = [:]
+                for (key, value) in dict {
+                    guard let groupId = UUID(uuidString: "\(key)"),
+                          let title = value as? String else { continue }
+                    resolved[groupId] = title
+                }
+                if !resolved.isEmpty {
+                    socialChatStore?.applyGroupOwnTitles(resolved)
                 }
             }
         }

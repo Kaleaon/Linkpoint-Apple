@@ -284,6 +284,14 @@ enum InventoryUploadLlsdCodec {
         return Data(xml.utf8)
     }
 
+    static func encodeUpdateGestureAgentInventoryRequest(itemId: UUID) -> Data {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            + "<llsd><map>"
+            + "<key>item_id</key><uuid>\(itemId.uuidString.lowercased())</uuid>"
+            + "</map></llsd>"
+        return Data(xml.utf8)
+    }
+
     /// Rejects non-HTTPS or untrusted uploader URLs using `endpointPolicy.validateUrl`
     /// unless the originating capability URL uses local HTTP for simulator testing
     /// under an `.allowLocal` policy.
@@ -526,6 +534,26 @@ final class InventoryCapabilityUploadClient: Sendable {
             endpointPolicy: endpointPolicy
         )
         return try await performStep2(uploaderURL: quote.uploaderURL, payload: encodedNotecardData)
+    }
+
+    /// Executes Step 1 + Step 2 of `UpdateGestureAgentInventory`.
+    func updateGestureAgentInventory(
+        capUrl: String,
+        itemId: UUID,
+        encodedGestureData: Data,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly
+    ) async throws -> CapabilityUploadCompletion {
+        guard !encodedGestureData.isEmpty else {
+            throw AssetUploadBridgeError.invalidPayload("Gesture payload is empty.")
+        }
+        let step1Url = try validateCapabilityURL(capUrl, endpointPolicy: endpointPolicy)
+        let step1Body = InventoryUploadLlsdCodec.encodeUpdateGestureAgentInventoryRequest(itemId: itemId)
+        let quote = try await performStep1(
+            capURL: step1Url,
+            body: step1Body,
+            endpointPolicy: endpointPolicy
+        )
+        return try await performStep2(uploaderURL: quote.uploaderURL, payload: encodedGestureData)
     }
 
     // MARK: - Private Two-Step Transport
