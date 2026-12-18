@@ -2289,7 +2289,11 @@ extension EnvironmentValues {
         private var activeContent: some View {
             ZStack {
                 if visitedTabs.contains(.chat) {
-                    ChatScreenView()
+                    ChatScreenView(
+                        hideResidentNames: RlvaUiGateDecision.decide(
+                            store: commerceInventoryStore.rlvaRestrictions
+                        ).hideNames
+                    )
                         .opacity(activeTab == .chat ? 1 : 0)
                         .allowsHitTesting(activeTab == .chat)
                         .accessibilityHidden(activeTab != .chat)

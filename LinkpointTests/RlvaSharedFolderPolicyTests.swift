@@ -820,6 +820,28 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertNil(RlvaUiGateDecision.worldMapBlockedNotice(store: s))
     }
 
+    func testChatSenderDisplayNameGate() {
+        let f = "Resident"
+        // Lock off: real names, empty keeps fallback.
+        XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
+            "Ada Resident", outgoing: false, isObject: false,
+            hideNames: false, fallback: f), "Ada Resident")
+        XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
+            "", outgoing: false, isObject: false,
+            hideNames: false, fallback: f), f)
+        // Lock on: other residents anonymised, self and
+        // object senders keep their names.
+        XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
+            "Ada Resident", outgoing: false, isObject: false,
+            hideNames: true, fallback: f), f)
+        XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
+            "Me Myself", outgoing: true, isObject: false,
+            hideNames: true, fallback: f), "Me Myself")
+        XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
+            "Greeter Object", outgoing: false, isObject: true,
+            hideNames: true, fallback: f), "Greeter Object")
+    }
+
     func testShowNamesAndShowLocDisplayGates() {
         var s = RlvaRestrictionStore()
         _ = s.handle(object: obj, behaviour: "shownames",

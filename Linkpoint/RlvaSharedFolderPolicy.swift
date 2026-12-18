@@ -991,6 +991,29 @@ struct RlvaUiGateDecision: Equatable {
         return nil
     }
 
+    /// Nearby-chat sender name as it may be displayed under
+    /// `@shownames=n` / `@shownametags=n` (session 1482 host
+    /// consumption; s1481 gated the radar, local chat still
+    /// rendered real sender names). Only other residents are
+    /// anonymised: the signed-in resident's own lines and
+    /// object senders keep their names, matching RLVa where
+    /// the lock hides avatar names, not objects or self.
+    /// Empty names keep the caller's fallback either way.
+    /// Display only — ids, profile resolution, and the stored
+    /// transcript keep the real name.
+    static func chatSenderDisplayName(
+        _ name: String,
+        outgoing: Bool,
+        isObject: Bool,
+        hideNames: Bool,
+        fallback: String
+    ) -> String {
+        if hideNames, !outgoing, !isObject {
+            return fallback
+        }
+        return name.isEmpty ? fallback : name
+    }
+
     /// Location (region/parcel) name as it may be displayed
     /// under `@showloc=n` (session 1481 host consumption;
     /// `hideLocation` had no host consumer before this).

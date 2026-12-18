@@ -33,6 +33,11 @@ enum ChatScreenSegment: String, CaseIterable, Identifiable {
 }
 
 struct ChatScreenView: View {
+    /// `@shownames=n` / `@shownametags=n` (session 1482):
+    /// anonymise other residents in nearby chat. Threaded as
+    /// a value from the dispatcher (which owns the restriction
+    /// store) so hosts without that environment stay safe.
+    var hideResidentNames: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var selectedSegment: ChatScreenSegment = .local
     @State private var showingPresenceSettings = false
@@ -55,7 +60,7 @@ struct ChatScreenView: View {
 
             switch selectedSegment {
             case .local:
-                LocalChatPaneView()
+                LocalChatPaneView(hideResidentNames: hideResidentNames)
             case .messages:
                 MessagesView()
             case .groups:
@@ -111,6 +116,7 @@ struct ChatScreenView: View {
 // MARK: - Local chat transcript + enhanced composer
 
 private struct LocalChatPaneView: View {
+    var hideResidentNames: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.locale) private var locale
@@ -123,6 +129,9 @@ private struct LocalChatPaneView: View {
     @FocusState private var composerFocused: Bool
 
     private var mentionCandidates: [String] {
+        // @shownames=n: completion would list the very names
+        // the lock hides (session 1482).
+        guard !hideResidentNames else { return [] }
         guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
             return []
         }
@@ -136,7 +145,10 @@ private struct LocalChatPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             PendingOffersBannerView()
-            LocalChatTranscriptView(lines: socialChatStore.localChatEntries)
+            LocalChatTranscriptView(
+                lines: socialChatStore.localChatEntries,
+                hideResidentNames: hideResidentNames
+            )
             Divider()
             composerArea
         }
@@ -419,6 +431,7 @@ private struct LocalChatTranscriptView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
+    var hideResidentNames: Bool = false
 
     /// Chat-failure notices routed inline (G-689-1): rendered
     /// after the live lines, persisted until dismissed.
@@ -444,6 +457,7 @@ private struct LocalChatTranscriptView: View {
                     ForEach(lines) { line in
                         LocalChatRowView(
                             line: line,
+                            hideResidentNames: hideResidentNames,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             linkLabelProvider: { span in
                                 viewerUriRouter.cachedEntityLabel(
@@ -490,7 +504,7 @@ private struct LocalChatTranscriptView: View {
                 case .keep, .stop:
                     break
                 }
-                _ = coalescer.ingest(lines.map(\.accessibleEntry))
+                _ = coalescer.ingest(lines.map { announcedEntry(for: $0) })
                 if let last = lines.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
                 }
@@ -523,10 +537,37 @@ private struct LocalChatTranscriptView: View {
         }
     }
 
+    /// VoiceOver announcements read the sender name, so they
+    /// get the same @shownames anonymisation as the rows
+    /// (session 1482); ids and text are untouched.
+    private func announcedEntry(for line: LocalChatEntry) -> AccessibleChatEntry {
+        LocalChatEntry(
+            id: line.id,
+            kind: line.kind,
+            fromId: line.fromId,
+            fromName: RlvaUiGateDecision.chatSenderDisplayName(
+                line.fromName,
+                outgoing: line.outgoing,
+                isObject: line.kind == .objectIm,
+                hideNames: hideResidentNames,
+                fallback: "Resident"
+            ),
+            text: line.text,
+            outgoing: line.outgoing,
+            timestampMs: line.timestampMs,
+            history: line.history,
+            isMention: line.isMention,
+            chatType: line.chatType
+        ).accessibleEntry
+    }
+
     private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
         viewerUriRouter.openInlineLink(
             span,
-            senderName: line.fromName.isEmpty ? nil : line.fromName,
+            senderName: (line.fromName.isEmpty
+                || (hideResidentNames && !line.outgoing
+                    && line.kind != .objectIm))
+                ? nil : line.fromName,
             body: line.text,
             socialChatStore: socialChatStore,
             teleportStore: teleportStore,
@@ -535,7 +576,7 @@ private struct LocalChatTranscriptView: View {
     }
 
     private func ingestAndScheduleAnnouncement() {
-        let added = coalescer.ingest(lines.map(\.accessibleEntry))
+        let added = coalescer.ingest(lines.map { announcedEntry(for: $0) })
         guard added || coalescer.hasPending else { return }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
@@ -600,13 +641,20 @@ private struct LocalChatRowView: View {
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
+    var hideResidentNames: Bool = false
     let links: [InlineChatLinkSpan]
     var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
     var isLinkLoadingProvider: ((InlineChatLinkSpan) -> Bool)?
     let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var senderDisplayName: String {
-        line.fromName.isEmpty ? L10n.Shell.Chat.residentFallback.localized(in: locale) : line.fromName
+        RlvaUiGateDecision.chatSenderDisplayName(
+            line.fromName,
+            outgoing: line.outgoing,
+            isObject: line.kind == .objectIm,
+            hideNames: hideResidentNames,
+            fallback: L10n.Shell.Chat.residentFallback.localized(in: locale)
+        )
     }
 
     private var effectiveHighContrast: Bool {
@@ -725,13 +773,13 @@ private struct LocalChatRowView: View {
                     Button {
                         openProfile(for: line)
                     } label: {
-                        Text(L10n.Shell.Chat.mentionedYou.formatted(in: locale, values: ["name": line.fromName]))
+                        Text(L10n.Shell.Chat.mentionedYou.formatted(in: locale, values: ["name": senderDisplayName]))
                             .linkpointFont(.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(Color.accentColor)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.Shell.Chat.mentionedYouA11y.formatted(in: locale, values: ["name": line.fromName]))
+                    .accessibilityLabel(L10n.Shell.Chat.mentionedYouA11y.formatted(in: locale, values: ["name": senderDisplayName]))
                 }
 
                 if !links.isEmpty {
@@ -754,7 +802,15 @@ private struct LocalChatRowView: View {
 
     private func openProfile(for line: LocalChatEntry) {
         guard line.kind != .system else { return }
-        let displayName = line.fromName.isEmpty ? "Resident" : line.fromName
+        // Profile sheet title is gated too; id resolution
+        // below still uses the real name internally.
+        let displayName = RlvaUiGateDecision.chatSenderDisplayName(
+            line.fromName,
+            outgoing: line.outgoing,
+            isObject: line.kind == .objectIm,
+            hideNames: hideResidentNames,
+            fallback: "Resident"
+        )
         if line.outgoing {
             if let fromId = line.fromId {
                 socialChatStore.openProfile(id: fromId, name: displayName)
