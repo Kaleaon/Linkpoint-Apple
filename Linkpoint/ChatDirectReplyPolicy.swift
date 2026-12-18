@@ -166,6 +166,12 @@ public enum ChatDirectReplyOutcome: Equatable {
     case sent(ChatDirectReplyRequest)
     case disconnected(ChatDirectReplyRequest)
     case unresolved(ChatDirectReplyRequest)
+    /// Session 1479: a 1:1 reply refused by RLVa
+    /// `@sendim=n`. Distinct from `.disconnected` so the
+    /// failure update reports the restriction instead of
+    /// "while disconnected / tap to reconnect" — reconnect
+    /// cannot lift an RLVa lock.
+    case blocked(ChatDirectReplyRequest, notice: String)
     case ignored
 }
 
@@ -485,6 +491,39 @@ public enum ChatDirectReplyPolicy {
         )
     }
 
+    /// Blocked update (session 1479): body is the RLVa
+    /// `@sendim` notice verbatim (already a final string,
+    /// so no localization key), the conversation category
+    /// is kept (retrying after the lock lifts works, and
+    /// a still-blocked retry re-posts this notice), and
+    /// the deep link carries reconnect=false — tapping
+    /// opens the conversation, never a pointless reconnect.
+    public static func blockedUpdatePlan(
+        request: ChatDirectReplyRequest,
+        residentFallback: String, groupFallback: String,
+        notice: String
+    ) -> ChatDirectReplyUpdatePlan {
+        ChatDirectReplyUpdatePlan(
+            notificationId: request.notificationId,
+            threadIdentifier: request.target.conversationKey,
+            categoryIdentifier: categoryIdentifier(
+                for: request.target
+            ),
+            title: request.target.conversationTitle(
+                residentFallback: residentFallback,
+                groupFallback: groupFallback
+            ),
+            body: notice,
+            onlyAlertOnce: true,
+            deepLink: request.deepLink(
+                reconnect: false,
+                residentFallback: residentFallback,
+                groupFallback: groupFallback
+            ),
+            bodyLocalizationKey: nil
+        )
+    }
+
     public static func parseReconnectFlag(
         _ raw: String?
     ) -> Bool {
@@ -577,6 +616,14 @@ public struct ChatDirectReplyDispatcher {
         (ChatDirectReplyRequest) -> Void
     public var onReplyUnresolved:
         (ChatDirectReplyRequest) -> Void
+    /// RLVa `@sendim=n` blocked-send notice for a peer, or
+    /// nil when the IM may be sent (session 1479).
+    /// Consulted only for 1:1 IM after peer resolution,
+    /// so a per-target `@sendim:<uuid>=add` exception
+    /// (nil) sends normally and group chat is never gated.
+    public var imSendBlockedNotice: (UUID) -> String?
+    public var onReplyBlocked:
+        (ChatDirectReplyRequest, String) -> Void
 
     public init(
         isConnected: @escaping () -> Bool,
@@ -585,7 +632,9 @@ public struct ChatDirectReplyDispatcher {
         sendGroupChat: @escaping (UUID, String) throws -> Void,
         onReplySent: @escaping (ChatDirectReplyRequest) -> Void,
         onReplyDisconnected: @escaping (ChatDirectReplyRequest) -> Void,
-        onReplyUnresolved: @escaping (ChatDirectReplyRequest) -> Void
+        onReplyUnresolved: @escaping (ChatDirectReplyRequest) -> Void,
+        imSendBlockedNotice: @escaping (UUID) -> String? = { _ in nil },
+        onReplyBlocked: @escaping (ChatDirectReplyRequest, String) -> Void = { _, _ in }
     ) {
         self.isConnected = isConnected
         self.resolvePeerIdForSession = resolvePeerIdForSession
@@ -594,6 +643,8 @@ public struct ChatDirectReplyDispatcher {
         self.onReplySent = onReplySent
         self.onReplyDisconnected = onReplyDisconnected
         self.onReplyUnresolved = onReplyUnresolved
+        self.imSendBlockedNotice = imSendBlockedNotice
+        self.onReplyBlocked = onReplyBlocked
     }
 
     public func dispatch(
@@ -613,6 +664,12 @@ public struct ChatDirectReplyDispatcher {
                 guard let resolvedPeer = resolved else {
                     onReplyUnresolved(request)
                     return .unresolved(request)
+                }
+                if let notice = imSendBlockedNotice(
+                    resolvedPeer
+                ) {
+                    onReplyBlocked(request, notice)
+                    return .blocked(request, notice: notice)
                 }
                 let cleanName = peerName.trimmingCharacters(
                     in: .whitespacesAndNewlines

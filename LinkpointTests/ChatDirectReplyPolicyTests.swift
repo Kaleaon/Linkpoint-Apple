@@ -265,6 +265,8 @@ final class ChatDirectReplyPolicyTests: XCTestCase {
             -> Void = { _, _, _ in },
         sendGroup: @escaping (UUID, String) throws -> Void
             = { _, _ in },
+        blockedNotice: @escaping (UUID) -> String?
+            = { _ in nil },
         log: LogBox
     ) -> ChatDirectReplyDispatcher {
         ChatDirectReplyDispatcher(
@@ -278,6 +280,10 @@ final class ChatDirectReplyPolicyTests: XCTestCase {
             },
             onReplyUnresolved: { _ in
                 log.entries.append("unresolved")
+            },
+            imSendBlockedNotice: blockedNotice,
+            onReplyBlocked: { _, notice in
+                log.entries.append("blocked:" + notice)
             }
         )
     }
@@ -349,6 +355,65 @@ final class ChatDirectReplyPolicyTests: XCTestCase {
         XCTAssertEqual(log.entries, ["disconnected", "disconnected"])
         XCTAssertEqual(offline.dispatch(nil), .ignored)
         XCTAssertEqual(log.entries.count, 2)
+    }
+
+    func testDispatchBlockedImNoticeAndGroupUngated() {
+        // Session 1479: a 1:1 reply under `@sendim=n` is a
+        // blocked outcome carrying the restriction notice
+        // (never disconnected wording), the send is not
+        // attempted, a per-target exception (nil notice)
+        // sends normally, and group chat is never gated.
+        let notice = "Sending IMs is blocked by an RLVa "
+            + "restriction (@sendim)."
+        let log = LogBox()
+        var sendCount = 0
+        let blocked = dispatcher(
+            sendIm: { _, _, _ in sendCount += 1 },
+            blockedNotice: { id in
+                id == self.peer ? notice : nil
+            },
+            log: log
+        )
+        let req = imRequest(peerId: peer)
+        XCTAssertEqual(
+            blocked.dispatch(req),
+            .blocked(req, notice: notice)
+        )
+        XCTAssertEqual(sendCount, 0)
+        XCTAssertEqual(log.entries, ["blocked:" + notice])
+        let excepted = dispatcher(
+            sendIm: { _, _, _ in sendCount += 1 },
+            blockedNotice: { _ in nil },
+            log: log
+        )
+        XCTAssertEqual(excepted.dispatch(req), .sent(req))
+        XCTAssertEqual(sendCount, 1)
+        let groupReq = ChatDirectReplyRequest(
+            target: .groupChat(
+                groupId: group, groupName: "Builders"
+            ),
+            replyText: "hi all", notificationId: 2101,
+            channelId: "group_chat", groupKey: "g"
+        )
+        let groupDispatcher = dispatcher(
+            blockedNotice: { _ in notice },
+            log: log
+        )
+        XCTAssertEqual(
+            groupDispatcher.dispatch(groupReq),
+            .sent(groupReq)
+        )
+        let plan = ChatDirectReplyPolicy.blockedUpdatePlan(
+            request: req, residentFallback: "Resident",
+            groupFallback: "Group", notice: notice
+        )
+        XCTAssertEqual(plan.body, notice)
+        XCTAssertNil(plan.bodyLocalizationKey)
+        XCTAssertFalse(plan.deepLink.reconnect)
+        XCTAssertEqual(
+            plan.categoryIdentifier,
+            ChatDirectReplyPolicy.categoryPrivateIm
+        )
     }
 
     func testOutgoingReplyDoesNotInflateUnread() {

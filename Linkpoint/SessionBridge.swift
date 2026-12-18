@@ -6572,6 +6572,28 @@ final class SessionBridge {
                             failureBody: failureBody
                         )
                         self.postDirectReplyUpdatePlan(plan, originalRequest: failedRequest)
+                    },
+                    imSendBlockedNotice: { [weak self] peerId in
+                        // Session 1479: a reply refused by
+                        // `@sendim=n` reports the restriction,
+                        // not the disconnected failure body.
+                        guard let self else { return nil }
+                        return RlvaUiGateDecision
+                            .sendImBlockedNotice(
+                                store: self.commerceInventoryStore
+                                    .rlvaRestrictions,
+                                targetId: peerId
+                            )
+                    },
+                    onReplyBlocked: { [weak self] blockedRequest, notice in
+                        guard let self else { return }
+                        let plan = ChatDirectReplyPolicy.blockedUpdatePlan(
+                            request: blockedRequest,
+                            residentFallback: "Resident",
+                            groupFallback: "Group",
+                            notice: notice
+                        )
+                        self.postDirectReplyUpdatePlan(plan, originalRequest: blockedRequest)
                     }
                 )
                 _ = dispatcher.dispatch(request)
