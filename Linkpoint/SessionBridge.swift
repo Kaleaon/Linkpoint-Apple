@@ -2210,6 +2210,33 @@ final class SessionBridge {
                 completion(parsed?.bodyText, error)
             }
         }
+        commerceInventoryStore.onCopyInventoryFromNotecard = { [weak self] notecardItemId, objectId, itemId, targetFolderId, completion in
+            guard let self,
+                  let session = self.session,
+                  let notecardUuid = Uuid.companion.parse(text: notecardItemId.uuidString),
+                  let objectUuid = Uuid.companion.parse(text: objectId.uuidString),
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString),
+                  let folderUuid = Uuid.companion.parse(text: targetFolderId.uuidString) else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            if Self.invokeCopyInventoryFromNotecard(
+                on: session,
+                notecardItemId: notecardUuid,
+                objectId: objectUuid,
+                itemId: itemUuid,
+                targetFolderId: folderUuid,
+                agentId: self.commerceInventoryStore.selfId,
+                rawNotecardItemId: notecardItemId,
+                rawObjectId: objectId,
+                rawItemId: itemId,
+                rawTargetFolderId: targetFolderId
+            ) {
+                completion(nil)
+            } else {
+                completion(InventoryBridgeError.unsupportedVerb)
+            }
+        }
         commerceInventoryStore.onPlayGesture = { [weak self] itemId in
             guard let self else { return false }
             guard let session = self.session, let id = Uuid.companion.parse(text: itemId) else {
@@ -9583,6 +9610,98 @@ final class SessionBridge {
                 }
             }
         }
+        return false
+    }
+
+    private static func invokeCopyInventoryFromNotecard(
+        on session: ViewerSession,
+        notecardItemId: AnyObject,
+        objectId: AnyObject,
+        itemId: AnyObject,
+        targetFolderId: AnyObject,
+        agentId: UUID?,
+        rawNotecardItemId: UUID,
+        rawObjectId: UUID,
+        rawItemId: UUID,
+        rawTargetFolderId: UUID
+    ) -> Bool {
+        let obj = session as NSObject
+
+        let fourArgCandidates: [(String, AnyObject, AnyObject, AnyObject, AnyObject)] = [
+            (
+                "copyInventoryFromNotecardNotecardItemId:objectId:itemId:folderId:",
+                notecardItemId, objectId, itemId, targetFolderId
+            ),
+            (
+                "copyInventoryFromNotecardNotecardItemId:objectId:itemId:targetFolderId:",
+                notecardItemId, objectId, itemId, targetFolderId
+            ),
+            (
+                "copyInventoryFromNotecardObjectId:notecardItemId:itemId:folderId:",
+                objectId, notecardItemId, itemId, targetFolderId
+            ),
+            (
+                "copyInventoryFromNotecardObjectId:notecardItemId:itemId:targetFolderId:",
+                objectId, notecardItemId, itemId, targetFolderId
+            ),
+            (
+                "copyInventoryFromNotecardItemId:notecardItemId:objectId:folderId:",
+                itemId, notecardItemId, objectId, targetFolderId
+            ),
+        ]
+
+        for (selectorName, arg1, arg2, arg3, arg4) in fourArgCandidates {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias CopyNotecardBoolIMP = @convention(c) (
+                    AnyObject, Selector, AnyObject, AnyObject, AnyObject, AnyObject
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: CopyNotecardBoolIMP.self)
+                return function(obj, selector, arg1, arg2, arg3, arg4).boolValue
+            } else {
+                typealias CopyNotecardVoidIMP = @convention(c) (
+                    AnyObject, Selector, AnyObject, AnyObject, AnyObject, AnyObject
+                ) -> Void
+                let function = unsafeBitCast(imp, to: CopyNotecardVoidIMP.self)
+                function(obj, selector, arg1, arg2, arg3, arg4)
+                return true
+            }
+        }
+
+        // Fallback: probe raw UDP dispatch selector if exposed by linkpoint_base.
+        let rawUdpSelector = NSSelectorFromString("sendRawUdpMessageId:body:reliable:zerocoded:")
+        if obj.responds(to: rawUdpSelector), let agentId {
+            let packet = InventoryStreaming.copyInventoryFromNotecardMessage(
+                agentId: agentId,
+                sessionId: InventoryStreaming.nullUuid,
+                notecardItemId: rawNotecardItemId,
+                objectId: rawObjectId,
+                items: [(itemId: rawItemId, folderId: rawTargetFolderId)]
+            )
+            let imp = obj.method(for: rawUdpSelector)
+            typealias SendRawUdpIMP = @convention(c) (
+                AnyObject, Selector, UInt32, NSData, ObjCBool, ObjCBool
+            ) -> ObjCBool
+            let function = unsafeBitCast(imp, to: SendRawUdpIMP.self)
+            return function(
+                obj,
+                rawUdpSelector,
+                packet.id,
+                packet.body as NSData,
+                ObjCBool(packet.reliable),
+                ObjCBool(packet.zerocoded)
+            ).boolValue
+        }
+
         return false
     }
 
