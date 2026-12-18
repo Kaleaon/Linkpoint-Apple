@@ -1606,8 +1606,32 @@ final class CommerceInventoryStore {
         return item
     }
 
+    /// Records metadata from a fetched gesture asset, guarded by
+    /// item+asset (session 1527): if the item was replaced with a
+    /// new asset or removed while the fetch was in flight, the stale
+    /// metadata is dropped instead of overwriting the current
+    /// entry. Returns whether the metadata was cached.
+    @discardableResult
+    func cacheGestureMetadata(
+        itemId: UUID,
+        fetchedAssetId: UUID,
+        from asset: GestureAsset
+    ) -> Bool {
+        guard GestureLoadedMetadataPolicy.shouldCacheLoadedMetadata(
+            fetchedAssetId: fetchedAssetId,
+            currentAssetId: inventoryItemForGesture(id: itemId)?.assetId
+        ) else {
+            return false
+        }
+        cacheGestureMetadata(itemId: itemId, from: asset)
+        return true
+    }
+
     /// Records parsed trigger/shortcut metadata for a gesture item so the list
     /// displays badges immediately after loading or saving in the editor.
+    /// Unguarded: for authored documents (create/save/initial draft),
+    /// which are the newest state. Fetched assets use the
+    /// `fetchedAssetId` overload above.
     func cacheGestureMetadata(itemId: UUID, from asset: GestureAsset) {
         let trimmedTrigger = asset.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedReplace = asset.replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
