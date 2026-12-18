@@ -257,4 +257,76 @@ final class WearableLinkFetchPolicyTests: XCTestCase {
             appliedWearableCount: 0, unresolvedCount: 2
         ))
     }
+
+    func testOutfitMutationAdmissionQueuesUnloadedLink() {
+        // Android 99550b9d: invType-6 unloaded hat link queues
+        // behind the active operation; resolved item and
+        // loaded link still fail fast; idle proceeds.
+        let queuedLink = item(id1, 24, inv: 6, assetId: id9)
+        let empty = W.Inventory()
+        XCTAssertTrue(P.isUnloadedLink(queuedLink, inventory: empty))
+        XCTAssertEqual(
+            P.outfitMutationAdmission(
+                isBusy: true, item: queuedLink, inventory: empty
+            ),
+            .queuePrefetch
+        )
+        XCTAssertEqual(
+            P.outfitMutationAdmission(
+                isBusy: false, item: queuedLink, inventory: empty
+            ),
+            .proceed
+        )
+        let resolved = item(id2, 6, inv: 6, assetId: id9)
+        XCTAssertEqual(
+            P.outfitMutationAdmission(
+                isBusy: true, item: resolved, inventory: empty
+            ),
+            .failFastBusy
+        )
+        let loaded = W.Inventory(items: [item(id9, 6, inv: 6)])
+        XCTAssertFalse(P.isUnloadedLink(queuedLink, inventory: loaded))
+        XCTAssertEqual(
+            P.outfitMutationAdmission(
+                isBusy: true, item: queuedLink, inventory: loaded
+            ),
+            .failFastBusy
+        )
+        let nullTarget = item(id1, 24, inv: 6, assetId: P.nullUuid)
+        XCTAssertEqual(
+            P.outfitMutationAdmission(
+                isBusy: true, item: nullTarget, inventory: empty
+            ),
+            .failFastBusy
+        )
+        XCTAssertTrue(P.outfitBusyNotice.contains("in progress"))
+    }
+
+    func testPrefetchWearQueueFifoDedupeAndBusyGate() {
+        var queue = P.PrefetchWearQueue()
+        let first = P.QueuedPrefetchWear(
+            itemId: id1, targetId: id9, replace: false
+        )
+        let second = P.QueuedPrefetchWear(
+            itemId: id2, targetId: id9, replace: true
+        )
+        XCTAssertTrue(queue.enqueue(first))
+        XCTAssertTrue(queue.enqueue(second))
+        // Duplicate tap coalesces; first replace flag wins.
+        XCTAssertFalse(queue.enqueue(P.QueuedPrefetchWear(
+            itemId: id1, targetId: id9, replace: true
+        )))
+        XCTAssertEqual(queue.count, 2)
+        // Nothing drains (rezzes) while the guard is held.
+        XCTAssertNil(queue.dequeueNext(isBusy: true))
+        XCTAssertEqual(queue.count, 2)
+        XCTAssertEqual(queue.dequeueNext(isBusy: false), first)
+        XCTAssertEqual(queue.dequeueNext(isBusy: false), second)
+        XCTAssertTrue(queue.isEmpty)
+        XCTAssertNil(queue.dequeueNext(isBusy: false))
+        // Session boundary drops queued wears.
+        XCTAssertTrue(queue.enqueue(first))
+        queue.clear()
+        XCTAssertTrue(queue.isEmpty)
+    }
 }

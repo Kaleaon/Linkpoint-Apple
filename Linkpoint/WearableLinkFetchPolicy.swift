@@ -400,4 +400,102 @@ enum WearableLinkFetchPolicy {
     ) -> Bool {
         unresolvedCount > 0 && appliedWearableCount == 0
     }
+
+    // MARK: Queue unloaded-link prefetch behind busy operation
+
+    /// Android 99550b9d ("Queue unloaded-link outfit prefetch
+    /// behind active operation"): an unloaded link only needs
+    /// a background prefetch, so its wear serializes behind
+    /// the active outfit operation instead of failing busy;
+    /// nothing is rezzed while the guard is held, and the
+    /// queued completion runs once the operation finishes.
+    /// A resolved item would mutate immediately, so it still
+    /// fails fast. Broader than needsLinkTargetFetch: object
+    /// links (invType 6) queue too (Android's queued test
+    /// item is an invType-6 hat link).
+    static func isUnloadedLink(
+        _ item: Item, inventory: Inventory
+    ) -> Bool {
+        if item.assetType != WearableResolutionPolicy.assetLink {
+            return false
+        }
+        guard let targetId = item.assetId, targetId != nullUuid
+        else { return false }
+        return inventory.findItem(targetId) == nil
+    }
+
+    enum OutfitMutationAdmission: Equatable {
+        /// No operation in flight: run now.
+        case proceed
+        /// Busy, but only a prefetch is needed: accept and
+        /// queue behind the active operation (reported as
+        /// success-queued, never as already worn/rezzed).
+        case queuePrefetch
+        /// Busy and the item would mutate immediately:
+        /// fail fast with outfitBusyNotice.
+        case failFastBusy
+    }
+
+    /// Android's busy reason contains "in progress".
+    static let outfitBusyNotice =
+        "Another outfit change is in progress."
+
+    static func outfitMutationAdmission(
+        isBusy: Bool, item: Item, inventory: Inventory
+    ) -> OutfitMutationAdmission {
+        if !isBusy { return .proceed }
+        if isUnloadedLink(item, inventory: inventory) {
+            return .queuePrefetch
+        }
+        return .failFastBusy
+    }
+
+    /// One queued unloaded-link wear. Ids only: the shell
+    /// re-resolves against the live snapshot at drain time
+    /// (strict iOS lifecycle: re-check connected first, a
+    /// backgrounded app must not rez on stale state).
+    struct QueuedPrefetchWear: Equatable {
+        let itemId: UUID
+        let targetId: UUID
+        let replace: Bool
+    }
+
+    /// FIFO of queued prefetch wears. Duplicate taps on the
+    /// same link coalesce (first entry wins, including its
+    /// replace flag); draining is refused while busy so
+    /// nothing rezzes under the active operation's guard.
+    struct PrefetchWearQueue: Equatable {
+        private(set) var pending: [QueuedPrefetchWear] = []
+
+        var isEmpty: Bool { pending.isEmpty }
+        var count: Int { pending.count }
+
+        /// Returns false when the link is already queued.
+        @discardableResult
+        mutating func enqueue(
+            _ entry: QueuedPrefetchWear
+        ) -> Bool {
+            if pending.contains(where: {
+                $0.itemId == entry.itemId
+            }) {
+                return false
+            }
+            pending.append(entry)
+            return true
+        }
+
+        /// Next entry to run, only once the guard is free.
+        mutating func dequeueNext(
+            isBusy: Bool
+        ) -> QueuedPrefetchWear? {
+            if isBusy || pending.isEmpty { return nil }
+            return pending.removeFirst()
+        }
+
+        /// Login/disconnect: queued wears never survive a
+        /// session boundary.
+        mutating func clear() {
+            pending.removeAll()
+        }
+    }
 }
