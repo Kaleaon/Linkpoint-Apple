@@ -91,6 +91,7 @@ struct InventoryView: View {
     @State private var moveSearchQuery = ""
     @State private var confirmPermanentDelete: InventoryTarget?
     @State private var confirmEmptyTrashFolder: InventoryFolderInfo?
+    @State private var linkManagerRequest: LinkManagerLaunchRequest?
     // Multi-select bulk edit mode state (InventoryMultiSelectBulkPolicy).
     @State private var multiSelectState = InventoryMultiSelectState()
     @State private var bulkTask: Task<Void, Never>?
@@ -440,6 +441,22 @@ struct InventoryView: View {
                         activeSheetTarget = nil
                         handleFindOriginal(for: item)
                     },
+                    onFindAllLinks: { target in
+                        activeSheetTarget = nil
+                        deferModalPresentation {
+                            let source: LinkManagerSource
+                            switch target {
+                            case .item(let item):
+                                source = InventoryLinkScanner.linkManagerSource(for: item, in: snapshot)
+                            case .folder(let folder):
+                                source = InventoryLinkScanner.linkManagerSource(forFolderId: folder.id, in: snapshot)
+                            }
+                            linkManagerRequest = LinkManagerLaunchRequest(
+                                initialTab: .findLinks,
+                                source: source
+                            )
+                        }
+                    },
                     onCopy: { item in
                         activeSheetTarget = nil
                         commerceInventoryStore.copyToInventoryClipboard(item)
@@ -479,6 +496,18 @@ struct InventoryView: View {
                     nearbyResidents: socialChatStore.nearbyResidents,
                     onDismiss: { giveTargetItem = nil }
                 )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $linkManagerRequest) { request in
+                InventoryLinkManagerSheetView(
+                    request: request,
+                    onRevealLink: { link in
+                        linkManagerRequest = nil
+                        commerceInventoryStore.revealInventoryLink(link)
+                    }
+                )
+                .environment(commerceInventoryStore)
                 .linkpointScreenSurface()
                 .presentationDetents([.medium, .large])
             }
@@ -1041,6 +1070,19 @@ struct InventoryView: View {
                     )
                     .accessibilityIdentifier("inventory_toolbar_paste_as_link")
                 }
+            }
+            if !multiSelectState.isMultiSelectMode {
+                Button {
+                    linkManagerRequest = LinkManagerLaunchRequest(
+                        initialTab: .brokenLinks,
+                        initialBrokenScope: .allInventory
+                    )
+                } label: {
+                    Image(systemName: "link")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(L10n.Shell.LinkManager.auditBrokenLinksA11y.key)
+                .accessibilityIdentifier("inventory_toolbar_broken_links")
             }
             if !isTrash && !multiSelectState.isMultiSelectMode {
                 Button {
@@ -2553,6 +2595,7 @@ private struct InventoryActionSheetView: View {
     /// Mirror cycle 676: reveal a link's original (Android
     /// PR #1086 sheet row; shown only for AT_LINK items).
     let onFindOriginal: (InventoryItemInfo) -> Void
+    let onFindAllLinks: (InventoryTarget) -> Void
     let onCopy: (InventoryItemInfo) -> Void
     let onPaste: (UUID) -> Void
     let onPasteAsLink: (UUID) -> Void
@@ -2824,6 +2867,16 @@ private struct InventoryActionSheetView: View {
                         .accessibilityIdentifier("inventory_sheet_copy")
                     }
                 }
+                Button {
+                    onFindAllLinks(target)
+                } label: {
+                    Label(L10n.Shell.LinkManager.findAllLinksAction.key, systemImage: "link")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityLabel(
+                    L10n.Shell.LinkManager.findAllLinksA11y.formatted(in: locale, values: ["name": target.name])
+                )
+                .accessibilityIdentifier("inventory_sheet_find_all_links")
                 let baseVisibility = sheetVisibility(showsWearableAttachRow: false)
                 if case .folder(let folder) = target {
                     if baseVisibility.showsPaste {

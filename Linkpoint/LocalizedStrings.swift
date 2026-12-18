@@ -4176,6 +4176,69 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [addEntry, addEntryDialogTitle, bannerSummary, cancel, create, deleteConfirm, deleteEntry, deleteListA11y, deleteListMessage, deleteListTitle, editEntryA11y, editEntryDialogTitle, enableSubtitle, enableTitle, entriesInList, entryCountOne, entryCountOther, exportFailed, exportList, exportSuccess, importEmpty, importInvalidSchema, importList, importMalformed, importNoLists, importReadError, importSuccessOne, importSuccessOther, importTooLarge, keywordEmptyError, keywordLabel, listNameDuplicateError, listNameEmptyError, listNameLabel, listsHeader, moveDownA11y, moveUpA11y, newList, newListDialogTitle, noEntries, noLists, replacementEmptyError, replacementLabel, rowTitle, save, screenTitle, undo]
     }
 
+    public enum LinkManager {
+        public static let ais3UnavailableMessage = L10nKey(rawValue: "shell.link_manager.ais3_unavailable_message")
+        public static let ais3UnavailableTitle = L10nKey(rawValue: "shell.link_manager.ais3_unavailable_title")
+        public static let auditBrokenLinksA11y = L10nKey(rawValue: "shell.link_manager.audit_broken_links_a11y")
+        public static let auditBrokenLinksAction = L10nKey(rawValue: "shell.link_manager.audit_broken_links_action")
+        public static let brokenReasonCycle = L10nKey(rawValue: "shell.link_manager.broken_reason_cycle")
+        public static let brokenReasonMissing = L10nKey(rawValue: "shell.link_manager.broken_reason_missing")
+        public static let brokenReasonNull = L10nKey(rawValue: "shell.link_manager.broken_reason_null")
+        public static let brokenSourceBadge = L10nKey(rawValue: "shell.link_manager.broken_source_badge")
+        public static let bulkProgressCounts = L10nKey(rawValue: "shell.link_manager.bulk_progress_counts")
+        public static let bulkProgressTitle = L10nKey(rawValue: "shell.link_manager.bulk_progress_title")
+        public static let cancelOperation = L10nKey(rawValue: "shell.link_manager.cancel_operation")
+        public static let cancelScan = L10nKey(rawValue: "shell.link_manager.cancel_scan")
+        public static let changeReplacement = L10nKey(rawValue: "shell.link_manager.change_replacement")
+        public static let changeSource = L10nKey(rawValue: "shell.link_manager.change_source")
+        public static let chooseReplacement = L10nKey(rawValue: "shell.link_manager.choose_replacement")
+        public static let chooseSource = L10nKey(rawValue: "shell.link_manager.choose_source")
+        public static let crawlIncompleteBrokenWarning = L10nKey(rawValue: "shell.link_manager.crawl_incomplete_broken_warning")
+        public static let crawlingProgress = L10nKey(rawValue: "shell.link_manager.crawling_progress")
+        public static let deleteBrokenActionCount = L10nKey(rawValue: "shell.link_manager.delete_broken_action_count")
+        public static let deleteBrokenConfirmButton = L10nKey(rawValue: "shell.link_manager.delete_broken_confirm_button")
+        public static let deleteBrokenConfirmMessage = L10nKey(rawValue: "shell.link_manager.delete_broken_confirm_message")
+        public static let deleteBrokenConfirmTitle = L10nKey(rawValue: "shell.link_manager.delete_broken_confirm_title")
+        public static let dismissResult = L10nKey(rawValue: "shell.link_manager.dismiss_result")
+        public static let findAllLinksA11y = L10nKey(rawValue: "shell.link_manager.find_all_links_a11y")
+        public static let findAllLinksAction = L10nKey(rawValue: "shell.link_manager.find_all_links_action")
+        public static let folderReplaceUnsupported = L10nKey(rawValue: "shell.link_manager.folder_replace_unsupported")
+        public static let layerOrderPreserved = L10nKey(rawValue: "shell.link_manager.layer_order_preserved")
+        public static let matchesSummary = L10nKey(rawValue: "shell.link_manager.matches_summary")
+        public static let noBrokenLinksFound = L10nKey(rawValue: "shell.link_manager.no_broken_links_found")
+        public static let noLinksFound = L10nKey(rawValue: "shell.link_manager.no_links_found")
+        public static let noReplacementSelected = L10nKey(rawValue: "shell.link_manager.no_replacement_selected")
+        public static let noSourceSelected = L10nKey(rawValue: "shell.link_manager.no_source_selected")
+        public static let pickerNoResults = L10nKey(rawValue: "shell.link_manager.picker_no_results")
+        public static let pickerReplacementTitle = L10nKey(rawValue: "shell.link_manager.picker_replacement_title")
+        public static let pickerSearchLabel = L10nKey(rawValue: "shell.link_manager.picker_search_label")
+        public static let pickerSearchPrompt = L10nKey(rawValue: "shell.link_manager.picker_search_prompt")
+        public static let pickerSourceTitle = L10nKey(rawValue: "shell.link_manager.picker_source_title")
+        public static let protectedCurrentOutfit = L10nKey(rawValue: "shell.link_manager.protected_current_outfit")
+        public static let protectedLibrary = L10nKey(rawValue: "shell.link_manager.protected_library")
+        public static let replaceActionCount = L10nKey(rawValue: "shell.link_manager.replace_action_count")
+        public static let replaceConfirmButton = L10nKey(rawValue: "shell.link_manager.replace_confirm_button")
+        public static let replaceConfirmMessage = L10nKey(rawValue: "shell.link_manager.replace_confirm_message")
+        public static let replaceConfirmTitle = L10nKey(rawValue: "shell.link_manager.replace_confirm_title")
+        public static let replaceLinksAction = L10nKey(rawValue: "shell.link_manager.replace_links_action")
+        public static let replaceSummary = L10nKey(rawValue: "shell.link_manager.replace_summary")
+        public static let replacementSectionTitle = L10nKey(rawValue: "shell.link_manager.replacement_section_title")
+        public static let resultCancelledTitle = L10nKey(rawValue: "shell.link_manager.result_cancelled_title")
+        public static let resultCompleteTitle = L10nKey(rawValue: "shell.link_manager.result_complete_title")
+        public static let revealInInventory = L10nKey(rawValue: "shell.link_manager.reveal_in_inventory")
+        public static let revealInInventoryA11y = L10nKey(rawValue: "shell.link_manager.reveal_in_inventory_a11y")
+        public static let scanRemainingFolders = L10nKey(rawValue: "shell.link_manager.scan_remaining_folders")
+        public static let scopeAllInventory = L10nKey(rawValue: "shell.link_manager.scope_all_inventory")
+        public static let scopeMyOutfits = L10nKey(rawValue: "shell.link_manager.scope_my_outfits")
+        public static let sourceSectionTitle = L10nKey(rawValue: "shell.link_manager.source_section_title")
+        public static let tabBrokenLinks = L10nKey(rawValue: "shell.link_manager.tab_broken_links")
+        public static let tabFindLinks = L10nKey(rawValue: "shell.link_manager.tab_find_links")
+        public static let tabReplace = L10nKey(rawValue: "shell.link_manager.tab_replace")
+        public static let title = L10nKey(rawValue: "shell.link_manager.title")
+        public static let unloadedFoldersWarning = L10nKey(rawValue: "shell.link_manager.unloaded_folders_warning")
+        public static let allKeys: [L10nKey] = [ais3UnavailableMessage, ais3UnavailableTitle, auditBrokenLinksA11y, auditBrokenLinksAction, brokenReasonCycle, brokenReasonMissing, brokenReasonNull, brokenSourceBadge, bulkProgressCounts, bulkProgressTitle, cancelOperation, cancelScan, changeReplacement, changeSource, chooseReplacement, chooseSource, crawlIncompleteBrokenWarning, crawlingProgress, deleteBrokenActionCount, deleteBrokenConfirmButton, deleteBrokenConfirmMessage, deleteBrokenConfirmTitle, dismissResult, findAllLinksA11y, findAllLinksAction, folderReplaceUnsupported, layerOrderPreserved, matchesSummary, noBrokenLinksFound, noLinksFound, noReplacementSelected, noSourceSelected, pickerNoResults, pickerReplacementTitle, pickerSearchLabel, pickerSearchPrompt, pickerSourceTitle, protectedCurrentOutfit, protectedLibrary, replaceActionCount, replaceConfirmButton, replaceConfirmMessage, replaceConfirmTitle, replaceLinksAction, replaceSummary, replacementSectionTitle, resultCancelledTitle, resultCompleteTitle, revealInInventory, revealInInventoryA11y, scanRemainingFolders, scopeAllInventory, scopeMyOutfits, sourceSectionTitle, tabBrokenLinks, tabFindLinks, tabReplace, title, unloadedFoldersWarning]
+    }
+
     public enum RegionRestart {
         public static let countdown = L10nKey(rawValue: "region_restart.countdown")
         public static let countdownUnknown = L10nKey(rawValue: "region_restart.countdown_unknown")
@@ -4187,7 +4250,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [countdown, countdownUnknown, teleportLandmark, teleportHome, stay, dismiss, cancelled]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, RegionRestart.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {
