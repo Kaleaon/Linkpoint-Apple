@@ -460,6 +460,18 @@ if [ -f "$BUILD_GENERAL_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged Trust & Safety UserReport patch (Messages.userReport Low 133 +
+# ViewerSession.sendUserReport) if upstream linkpoint-base has not landed it
+# yet (idempotent).
+USER_REPORT_PATCH="$REPO_ROOT/docs/linkpoint-base-user-report.patch"
+if [ -f "$USER_REPORT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun sendUserReport(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged UserReport patch to $BASE"
+    git -C "$BASE" apply --check "$USER_REPORT_PATCH"
+    git -C "$BASE" apply "$USER_REPORT_PATCH"
+  fi
+fi
+
 # Apply staged script revocation & control-release patch
 # (Msg.RevokePermissions Low 193, Msg.ForceScriptControlRelease Low 192,
 # ViewerSession.revokePermissions, ViewerSession.forceScriptControlRelease)
@@ -684,11 +696,11 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
       if [ "$xtarget" = "xrosSimulatorArm64" ]; then
         SRC_FW="$(find_framework "$BASE/build/bin/iosSimulatorArm64")"
         DST_FW="$XROS_STAGE_DIR/xrosSimulatorArm64/linkpoint_base.framework"
-        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xrossimulator" "XRSimulator"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "visionossimulator" "XRSimulator"
       else
         SRC_FW="$(find_framework "$BASE/build/bin/iosArm64")"
         DST_FW="$XROS_STAGE_DIR/xrosArm64/linkpoint_base.framework"
-        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xros" "XROS"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "visionos" "XROS"
       fi
       echo "Synthesized visionOS framework ($xtarget): $DST_FW"
       set -- "$@" -framework "$DST_FW"

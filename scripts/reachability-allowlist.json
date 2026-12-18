@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 22,
+  "max_deferred_files": 17,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -21,11 +21,6 @@
       "owner_wave": "wave-3-networking",
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base EventQueue backoff and watchdog liveness loop"
-    },
-    "Linkpoint/FilamentHandleLifecyclePolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Filament Metal handle lifecycle ownership wiring in the live render engine (cycle 557)"
     },
     "Linkpoint/FilamentUploadGradingPolicy.swift": {
       "owner_wave": "wave-3-rendering",
@@ -62,35 +57,15 @@
       "reason_category": "ffi_blocked",
       "dependency": "Native Filament Metal renderer lifecycle crash guard"
     },
-    "Linkpoint/RendererSceneResidualPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Native Filament Metal scene teardown residual check"
-    },
-    "Linkpoint/ScaledSceneMetalTargetPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Metal/Filament renderer scaled-scene target allocation/composite, frame governor thermal/GPU caps, graphics settings dynamic-resolution capability and applied-scale telemetry consume scaled scene policy (cycle 594)"
-    },
     "Linkpoint/SceneDirtyMotionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Native Filament Metal dirty-object transform sync loop"
     },
-    "Linkpoint/StaticInstancingBatchPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "world pipeline consumes static-instancing eligibility, bound radius, union AABB, refresh/eviction and lifecycle decisions for Filament instanced batches (cycle 589)"
-    },
     "Linkpoint/SurfaceInfoTouchPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
-    },
-    "Linkpoint/ProjectorShadowMotionPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ui_wiring_pending",
-      "dependency": "Render host owns projector shadow motion tracker, feeds static-pool/Drawn motion spheres and frustum answers, drives offscreen depth pass redraw cadence on Metal (cycle 602)"
     },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
