@@ -23,8 +23,10 @@ Enforces:
    (`Android`, `Android Keystore`, `OpenGL ES`, `GLES`) outside the explicit
    3-key explanatory allowlist.
 7. No SwiftUI view file outside `scripts/localization-view-allowlist.json`
-   contains hardcoded English UI literals, and the allowlist contains no
-   stale entries.
+   contains hardcoded English UI literals beyond its exact per-file ceiling in
+   `scripts/localization-literal-ceilings.txt`. Ceilings are fail-closed,
+   zero-slack, and downward-only (pass `--previous-ceilings` with the
+   merge-base copy to reject new entries or raised ceilings).
 """
 
 from __future__ import annotations
@@ -140,6 +142,8 @@ PLATFORM_TERMINOLOGY_ALLOWLIST = frozenset(
         "shell.local_region.hosting_runs_only_while_the",
     }
 )
+
+LITERAL_CEILINGS_REL_PATH = Path("scripts/localization-literal-ceilings.txt")
 
 UI_LITERAL_RE = re.compile(
     r"""(?:\b(?:Text|Button|Label|Section|TextField|SecureField|Picker|Toggle|LabeledContent|GroupBox|NavigationLink|Stepper|Menu|DisclosureGroup|CommandMenu|AccessibleSwitchRow|AccessibleInlineToggle|AccessibleLabeledSlider|UnavailableCapabilityRow)\s*\(\s*|\.(?:navigationTitle|accessibilityLabel|accessibilityHint|alert|confirmationDialog|help)\s*\(\s*)(?:(?:title|label|prompt)\s*:\s*)?"((?:[^"\\]|\\.)+)" """.strip(),
@@ -300,7 +304,41 @@ def find_hardcoded_ui_literals(source: str) -> list[tuple[int, str]]:
     return hits
 
 
-def lint(repo_root: Path) -> list[str]:
+def parse_literal_ceilings(ceilings_path: Path) -> tuple[dict[str, int], list[str]]:
+    """Parse scripts/localization-literal-ceilings.txt in fail-closed strict mode."""
+    errors: list[str] = []
+    entries: dict[str, int] = {}
+    ordered: list[str] = []
+    if not ceilings_path.is_file():
+        return entries, [f"literal ceilings file '{LITERAL_CEILINGS_REL_PATH.as_posix()}' is missing."]
+    for line_no, raw in enumerate(ceilings_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) != 2:
+            errors.append(
+                f"{ceilings_path.name}:{line_no}: expected '<path> <ceiling>', got {raw!r}"
+            )
+            continue
+        rel_path, raw_ceiling = parts
+        if not raw_ceiling.isdigit() or int(raw_ceiling) <= 0:
+            errors.append(
+                f"{ceilings_path.name}:{line_no}: ceiling for '{rel_path}' must be a positive integer, "
+                f"got {raw_ceiling!r}"
+            )
+            continue
+        if rel_path in entries:
+            errors.append(f"{ceilings_path.name}:{line_no}: duplicate ceiling entry '{rel_path}'")
+            continue
+        entries[rel_path] = int(raw_ceiling)
+        ordered.append(rel_path)
+    if ordered != sorted(ordered):
+        errors.append(f"{ceilings_path.name}: entries must be sorted.")
+    return entries, errors
+
+
+def lint(repo_root: Path, previous_ceilings: dict[str, int] | None = None) -> list[str]:
     errors: list[str] = []
     linkpoint_dir = repo_root / "Linkpoint"
     xcstrings_path = linkpoint_dir / "Localizable.xcstrings"
@@ -616,8 +654,12 @@ def lint(repo_root: Path) -> list[str]:
                     f"unknown localization constant 'L10n.{ref_path}'"
                 )
 
-    # 4. Ratchet check: reject hardcoded English UI literals in migrated or new SwiftUI views.
+    # 4. Ratchet check: reject hardcoded English UI literals in SwiftUI views
+    #    using the fail-closed, zero-slack, downward-only per-file ceiling file
+    #    (`scripts/localization-literal-ceilings.txt`) while keeping the legacy
+    #    `scripts/localization-view-allowlist.json` fail-closed and free of stale entries.
     allowlist_path = repo_root / "scripts" / "localization-view-allowlist.json"
+    allowlisted_views: set[str] = set()
     if not allowlist_path.is_file():
         errors.append(f"Missing SwiftUI view allowlist: {allowlist_path}")
     else:
@@ -630,43 +672,100 @@ def lint(repo_root: Path) -> list[str]:
                 errors.append(
                     f"Invalid 'allowlistedViews' array in {allowlist_path.relative_to(repo_root)}"
                 )
-                allowlisted_views: set[str] = set()
             else:
                 allowlisted_views = set(allowlisted_list)
         except json.JSONDecodeError as exc:
             errors.append(f"Invalid JSON in {allowlist_path.relative_to(repo_root)}: {exc}")
-            allowlisted_views = set()
 
-        swift_files_by_name = {p.name: p for p in swift_files}
-        for fname in sorted(allowlisted_views):
-            if fname not in swift_files_by_name:
+    ceilings_path = repo_root / LITERAL_CEILINGS_REL_PATH
+    literal_ceilings, ceiling_format_errors = parse_literal_ceilings(ceilings_path)
+    errors.extend(ceiling_format_errors)
+
+    swift_files_by_name = {p.name: p for p in swift_files}
+    for fname in sorted(allowlisted_views):
+        if fname not in swift_files_by_name:
+            errors.append(
+                f"{allowlist_path.relative_to(repo_root)}: stale entry '{fname}' "
+                "(file does not exist in Linkpoint/)"
+            )
+
+    view_hits_by_rel_path: dict[str, list[tuple[int, str]]] = {}
+    for swift_path in swift_files:
+        source = swift_path.read_text(encoding="utf-8")
+        if ": View" not in source and "import SwiftUI" not in source:
+            continue
+        rel_path = swift_path.relative_to(repo_root).as_posix()
+        hits = find_hardcoded_ui_literals(source)
+        view_hits_by_rel_path[rel_path] = hits
+
+        if swift_path.name in allowlisted_views and rel_path in literal_ceilings:
+            errors.append(
+                f"{LITERAL_CEILINGS_REL_PATH.as_posix()}: '{rel_path}' is also listed in "
+                f"{allowlist_path.relative_to(repo_root)}; remove it from localization-view-allowlist.json"
+            )
+            continue
+
+        if swift_path.name in allowlisted_views:
+            if not hits:
                 errors.append(
-                    f"{allowlist_path.relative_to(repo_root)}: stale entry '{fname}' "
-                    "(file does not exist in Linkpoint/)"
+                    f"{allowlist_path.relative_to(repo_root)}: stale entry '{swift_path.name}' "
+                    "(view has 0 hardcoded English UI literals — remove it from the allowlist)"
                 )
-
-        for swift_path in swift_files:
-            source = swift_path.read_text(encoding="utf-8")
-            if ": View" not in source and "import SwiftUI" not in source:
-                continue
-            hits = find_hardcoded_ui_literals(source)
-            if swift_path.name in allowlisted_views:
-                if not hits:
-                    errors.append(
-                        f"{allowlist_path.relative_to(repo_root)}: stale entry '{swift_path.name}' "
-                        "(view has 0 hardcoded English UI literals — remove it from the allowlist)"
-                    )
-            else:
+        elif rel_path in literal_ceilings:
+            ceiling = literal_ceilings[rel_path]
+            count = len(hits)
+            if count == 0:
+                errors.append(
+                    f"{LITERAL_CEILINGS_REL_PATH.as_posix()}: stale ceiling entry '{rel_path}' "
+                    "(view has 0 hardcoded English UI literals — remove the entry; the ratchet only tightens)"
+                )
+            elif count > ceiling:
+                errors.append(
+                    f"{rel_path}: hardcoded English UI literal count increased from ceiling {ceiling} to {count}. "
+                    "Migrate new literals to L10n.<Key> instead of raising the ceiling."
+                )
                 for line_no, literal in hits:
                     errors.append(
-                        f"{swift_path.relative_to(repo_root)}:{line_no}: "
+                        f"{rel_path}:{line_no}: "
                         f"hardcoded English UI literal \"{literal}\" — migrate to L10n.<Key>"
                     )
+            elif count < ceiling:
+                errors.append(
+                    f"{rel_path}: hardcoded English UI literal count is now {count}, below ceiling {ceiling}. "
+                    f"Lower the ceiling to {count} in {LITERAL_CEILINGS_REL_PATH.as_posix()} (ceilings never carry slack)."
+                )
+        else:
+            for line_no, literal in hits:
+                errors.append(
+                    f"{rel_path}:{line_no}: "
+                    f"hardcoded English UI literal \"{literal}\" — migrate to L10n.<Key>"
+                )
+
+    for rel_path in sorted(literal_ceilings):
+        if rel_path not in view_hits_by_rel_path:
+            errors.append(
+                f"{LITERAL_CEILINGS_REL_PATH.as_posix()}: stale ceiling entry '{rel_path}' "
+                "(file does not exist or is not a SwiftUI view in Linkpoint/ — remove the entry)"
+            )
+
+    if previous_ceilings is not None:
+        for rel_path, ceiling in sorted(literal_ceilings.items()):
+            old = previous_ceilings.get(rel_path)
+            if old is None:
+                errors.append(
+                    f"{LITERAL_CEILINGS_REL_PATH.as_posix()}: new ceiling entry '{rel_path}' is an "
+                    "upward re-baseline. New hardcoded English UI literals are not allowlistable."
+                )
+            elif ceiling > old:
+                errors.append(
+                    f"{LITERAL_CEILINGS_REL_PATH.as_posix()}: ceiling for '{rel_path}' rose from "
+                    f"{old} to {ceiling} (upward re-baseline). Ceilings only move down."
+                )
 
     return errors
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Lint Linkpoint localization catalogue and SwiftUI views.")
     parser.add_argument(
         "--repo-root",
@@ -674,9 +773,27 @@ def main() -> int:
         default=Path(__file__).resolve().parent.parent,
         help="Path to the Linkpoint-Apple repository root.",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--previous-ceilings",
+        type=Path,
+        default=None,
+        help="Per-file literal ceilings file at the merge base; new entries or raised ceilings fail.",
+    )
+    args = parser.parse_args(argv)
 
-    errors = lint(args.repo_root)
+    previous_ceilings: dict[str, int] | None = None
+    if args.previous_ceilings is not None:
+        previous_ceilings, prev_errors = parse_literal_ceilings(args.previous_ceilings)
+        if prev_errors:
+            print(
+                f"Localization lint FAILED with {len(prev_errors)} error(s) in --previous-ceilings:",
+                file=sys.stderr,
+            )
+            for err in prev_errors:
+                print(f"  - {err}", file=sys.stderr)
+            return 1
+
+    errors = lint(args.repo_root, previous_ceilings=previous_ceilings)
     if errors:
         print(f"Localization lint FAILED with {len(errors)} error(s):", file=sys.stderr)
         for err in errors:
