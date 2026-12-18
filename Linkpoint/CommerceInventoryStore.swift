@@ -5873,4 +5873,3 @@ extension CommerceInventoryStore: WearablesTransport {
         return nil
     }
 }
-
