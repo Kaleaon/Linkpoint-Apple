@@ -323,6 +323,9 @@ final class SessionBridge {
     /// seeds this silently so a login backlog stays quiet.
     private var seenOfferCueIds: Set<String> = []
     private var hasSeededOfferCueIds = false
+    /// Currently active built-in presence posture animation (`awayAnimId` or
+    /// `busyAnimId`) started on the live simulator session.
+    private var activePresenceAnimationId: UUID?
     /// Compiled keyword-alert matcher cache (session
     /// 1512): recompiled only when the persisted
     /// config or the signed-in avatar name changes,
@@ -3418,6 +3421,12 @@ final class SessionBridge {
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
             session.voice.setPeerMuted(agentId: id, muted: muted)
         }
+        socialChatStore.onSetPresenceStatus = { [weak self] status in
+            self?.syncPresenceToSimulator(status: status)
+        }
+        socialChatStore.onSetNotificationDoNotDisturb = { [weak self] enabled in
+            self?.lifecycleStore.setDoNotDisturb(enabled)
+        }
         teleportStore.onRequestResidentProfile = { [weak self] agentId, name in
             guard let self else {
                 return .disabled(reason: "Not connected to a session.")
@@ -4830,6 +4839,7 @@ final class SessionBridge {
         suppressedRecvimChatEntryIds.removeAll()
         seenOfferCueIds.removeAll()
         hasSeededOfferCueIds = false
+        activePresenceAnimationId = nil
         cachedKeywordMatcher = nil
         cachedKeywordAvatarName = nil
         lastKnownFriendOnline.removeAll()
@@ -6079,6 +6089,7 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: false)
             localRegionRuntime.handleScenePhaseChanged(
                 .background,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6134,6 +6145,7 @@ final class SessionBridge {
             mcpBridgeCoordinator.handleScenePhaseChanged(.active)
             isSceneInBackground = false
             currentScenePhase = .active
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: true)
             localRegionRuntime.handleScenePhaseChanged(
                 .active,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6170,6 +6182,7 @@ final class SessionBridge {
             resumeDeferredIceRestartIfNeeded(trigger: .sceneBecameActive)
         case .inactive:
             currentScenePhase = .inactive
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: false)
             localRegionRuntime.handleScenePhaseChanged(
                 .inactive,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6764,7 +6777,8 @@ final class SessionBridge {
         backgroundController.evaluateIncomingMessages(
             chatEntries: nonGroupInputs,
             groupEntriesByGroup: groupedInputs,
-            groupNames: membershipNames
+            groupNames: membershipNames,
+            doNotDisturb: lifecycleStore.doNotDisturb || socialChatStore.notificationDoNotDisturb
         )
     }
 
@@ -8302,7 +8316,10 @@ final class SessionBridge {
                 let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
                 if offer is linkpoint_base.PendingOffer.Lure {
                     if let store = socialChatStore,
-                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .lure,
+                           config: store.presenceConfig
+                       ) {
                         self?.session?.declineOffer(offer: offer)
                         store.recordBusyAutoDeclinedLure(
                             offerId: idString,
@@ -8316,7 +8333,10 @@ final class SessionBridge {
                     offerRows.append(.lure(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.TeleportRequest {
                     if let store = socialChatStore,
-                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .teleportRequest,
+                           config: store.presenceConfig
+                       ) {
                         self?.session?.declineOffer(offer: offer)
                         store.recordBusyAutoDeclinedTeleportRequest(
                             offerId: idString,
@@ -8329,8 +8349,40 @@ final class SessionBridge {
                     }
                     offerRows.append(.teleportRequest(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.Friend {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .friend,
+                           config: store.presenceConfig
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedFriend(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.friend(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .inventory,
+                           config: store.presenceConfig
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedInventory(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            assetType: Int(inventory.assetType),
+                            fromTask: inventory.fromTask,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.inventory(
                         id: uuid,
                         fromId: fromId,
@@ -8341,6 +8393,23 @@ final class SessionBridge {
                         fromTask: inventory.fromTask
                     ))
                 } else if let invite = offer as? linkpoint_base.PendingOffer.GroupInvite {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .groupInvite,
+                           config: store.presenceConfig,
+                           isHistoricalOffline: invite.offline
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedGroupInvite(
+                            offerId: idString,
+                            groupId: fromId,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            fee: Int(invite.fee),
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.groupInvite(
                         id: uuid,
                         fromId: fromId,
@@ -10776,6 +10845,74 @@ final class SessionBridge {
                 generator.notificationOccurred(.warning)
             }
         #endif
+    }
+
+    /// Syncs Away/Busy posture animations (`PresenceStatus.awayAnimId` and
+    /// `PresenceStatus.busyAnimId`) to the active simulator session and probes
+    /// `linkpoint_base` for an optional presence / `AgentControl.AWAY` selector.
+    private func syncPresenceToSimulator(status: PresenceStatus) {
+        guard let session else { return }
+        let step = PresenceAnimationTransition.transition(
+            activeAnimId: activePresenceAnimationId,
+            to: status
+        )
+        if let stopId = step.stopAnimId,
+           let stopUuid = Uuid.companion.parse(text: stopId.uuidString) {
+            session.stopAnimation(animId: stopUuid)
+        }
+        if let startId = step.startAnimId,
+           let startUuid = Uuid.companion.parse(text: startId.uuidString) {
+            session.startAnimation(animId: startUuid)
+        }
+        activePresenceAnimationId = step.nextActiveAnimId
+        syncOptionalBasePresenceControl(session: session, status: status)
+    }
+
+    private func syncOptionalBasePresenceControl(session: ViewerSession, status: PresenceStatus) {
+        let sessionObj = session as NSObject
+        let isAwayControl = status != .online
+        let boolAwaySelectors = [
+            "setAgentControlAway:",
+            "setAwayEnabled:",
+            "setAway:",
+            "setPresenceAway:",
+        ]
+        for selectorName in boolAwaySelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard sessionObj.responds(to: selector),
+                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
+            else {
+                continue
+            }
+            var argType = [CChar](repeating: 0, count: 16)
+            method_getArgumentType(method, 2, &argType, argType.count)
+            let encoding = String(cString: argType)
+            guard encoding.hasPrefix("B") || encoding.hasPrefix("c") else { continue }
+            let imp = sessionObj.method(for: selector)
+            typealias SetAwayIMP = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
+            let function = unsafeBitCast(imp, to: SetAwayIMP.self)
+            function(sessionObj, selector, ObjCBool(isAwayControl))
+            return
+        }
+
+        let stringStatusSelectors = [
+            "setPresenceStatus:",
+            "setAgentPresence:",
+        ]
+        for selectorName in stringStatusSelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard sessionObj.responds(to: selector),
+                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
+            else {
+                continue
+            }
+            var argType = [CChar](repeating: 0, count: 16)
+            method_getArgumentType(method, 2, &argType, argType.count)
+            let encoding = String(cString: argType)
+            guard encoding.hasPrefix("@") else { continue }
+            _ = sessionObj.perform(selector, with: status.rawValue as NSString)
+            return
+        }
     }
 
     /// Guards `ViewerSession` notification-read synchronization by live

@@ -2440,6 +2440,11 @@ struct SessionShellContainer<Content: View>: View {
                         onOpenGroupTarget()
                     }
                 }
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        socialChatStore.recordUserInteraction()
+                    }
+                )
         )
         .notificationPresentationOverlay()
     }

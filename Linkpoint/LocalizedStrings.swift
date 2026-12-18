@@ -2724,15 +2724,30 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Presence {
+        public static let autoAway10Min = L10nKey(rawValue: "shell.presence.auto_away_10_min")
+        public static let autoAway15Min = L10nKey(rawValue: "shell.presence.auto_away_15_min")
+        public static let autoAway1Min = L10nKey(rawValue: "shell.presence.auto_away_1_min")
+        public static let autoAway5Min = L10nKey(rawValue: "shell.presence.auto_away_5_min")
+        public static let autoAwayFooter = L10nKey(rawValue: "shell.presence.auto_away_footer")
+        public static let autoAwayOff = L10nKey(rawValue: "shell.presence.auto_away_off")
+        public static let autoAwayTimeout = L10nKey(rawValue: "shell.presence.auto_away_timeout")
+        public static let autoDeclineFriendsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_friends_when_busy")
+        public static let autoDeclineGroupInvitesWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_group_invites_when_busy")
+        public static let autoDeclineInventoryWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_inventory_when_busy")
         public static let autoDeclineTeleportsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_teleports_when_busy")
         public static let autoReplyMessages = L10nKey(rawValue: "shell.presence.auto_reply_messages")
+        public static let automaticallyRefusesIncomingFriendRequests = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_friend_requests")
+        public static let automaticallyRefusesIncomingGroupInvites = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_group_invites")
+        public static let automaticallyRefusesIncomingInventoryOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_inventory_offers")
         public static let automaticallyRefusesIncomingTeleportOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_teleport_offers")
         public static let awayAndBusyTriggerSimulator = L10nKey(rawValue: "shell.presence.away_and_busy_trigger_simulator")
         public static let awayAutoReply = L10nKey(rawValue: "shell.presence.away_auto_reply")
+        public static let busyAutoDeclineSection = L10nKey(rawValue: "shell.presence.busy_auto_decline_section")
         public static let busyAutoReply = L10nKey(rawValue: "shell.presence.busy_auto_reply")
         public static let currentStatus = L10nKey(rawValue: "shell.presence.current_status")
+        public static let idleAutoAwaySection = L10nKey(rawValue: "shell.presence.idle_auto_away_section")
         public static let presenceStatus = L10nKey(rawValue: "shell.presence.presence_status")
-        public static let allKeys: [L10nKey] = [autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoReply, currentStatus, presenceStatus]
+        public static let allKeys: [L10nKey] = [autoAway10Min, autoAway15Min, autoAway1Min, autoAway5Min, autoAwayFooter, autoAwayOff, autoAwayTimeout, autoDeclineFriendsWhenBusy, autoDeclineGroupInvitesWhenBusy, autoDeclineInventoryWhenBusy, autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingFriendRequests, automaticallyRefusesIncomingGroupInvites, automaticallyRefusesIncomingInventoryOffers, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoDeclineSection, busyAutoReply, currentStatus, idleAutoAwaySection, presenceStatus]
     }
 
     public enum QuickPrefs {
