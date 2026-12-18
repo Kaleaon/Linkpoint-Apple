@@ -262,6 +262,31 @@ enum JoystickHorizontalMode: String, CaseIterable, Hashable {
     }
 }
 
+/// Behavior when double-tapping (iOS) or double-clicking (macOS) open terrain
+/// or a non-interactive static object in the 3D world viewport.
+enum DoubleTapMovementMode: String, CaseIterable, Hashable, Codable {
+    case off = "OFF"
+    case teleport = "TELEPORT"
+    case walk = "WALK"
+
+    var label: String {
+        switch self {
+        case .off: return "Off"
+        case .teleport: return "Teleport"
+        case .walk: return "Auto-Pilot Walk"
+        }
+    }
+
+    /// Case-insensitive, whitespace-tolerant; null/unknown → `.off` (default).
+    static func fromKey(_ raw: String?) -> DoubleTapMovementMode {
+        guard let key = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !key.isEmpty else {
+            return .off
+        }
+        return allCases.first { $0.rawValue.caseInsensitiveCompare(key) == .orderedSame } ?? .off
+    }
+}
+
 /// Viewer-wide movement-preference store (Android `Prefs.kt`:
 /// `movement_control_style` / `joystick_horizontal_mode`, stored as
 /// the enum name string). Viewer-wide, not per-account — the same
@@ -271,6 +296,7 @@ enum JoystickHorizontalMode: String, CaseIterable, Hashable {
 enum MovementPreferences {
     static let controlStyleKey = "movement_control_style"
     static let horizontalModeKey = "joystick_horizontal_mode"
+    static let doubleTapMovementModeKey = "double_tap_movement_mode"
 
     static func controlStyle(in defaults: UserDefaults = .standard) -> MovementControlStyle {
         MovementControlStyle.fromKey(defaults.string(forKey: controlStyleKey))
@@ -286,6 +312,14 @@ enum MovementPreferences {
 
     static func setHorizontalMode(_ mode: JoystickHorizontalMode, in defaults: UserDefaults = .standard) {
         defaults.set(mode.rawValue, forKey: horizontalModeKey)
+    }
+
+    static func doubleTapMovementMode(in defaults: UserDefaults = .standard) -> DoubleTapMovementMode {
+        DoubleTapMovementMode.fromKey(defaults.string(forKey: doubleTapMovementModeKey))
+    }
+
+    static func setDoubleTapMovementMode(_ mode: DoubleTapMovementMode, in defaults: UserDefaults = .standard) {
+        defaults.set(mode.rawValue, forKey: doubleTapMovementModeKey)
     }
 }
 

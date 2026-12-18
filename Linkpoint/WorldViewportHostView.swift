@@ -67,7 +67,28 @@ final class WorldViewportHostController {
 
     var pendingRezPreset: PrimCreationPreset?
     var buildStatusMessage: String?
+    var buildStatusIsError: Bool = true
+    @ObservationIgnored private var buildStatusDismissTask: Task<Void, Never>?
     @ObservationIgnored private var gizmoThrottle = BuildStudioGizmoThrottlePolicy()
+
+    func showTransientStatusMessage(
+        _ message: String,
+        isError: Bool = false,
+        durationSeconds: TimeInterval = 3.0
+    ) {
+        buildStatusDismissTask?.cancel()
+        buildStatusIsError = isError
+        buildStatusMessage = message
+        let delayNs = UInt64(max(durationSeconds, 0.5) * 1_000_000_000)
+        buildStatusDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNs)
+            guard !Task.isCancelled else { return }
+            if self?.buildStatusMessage == message {
+                self?.buildStatusMessage = nil
+                self?.buildStatusIsError = true
+            }
+        }
+    }
 
     var initErrorMessage: String?
     private(set) var lifecycleState: ViewportLifecycleState = .initializing
@@ -722,6 +743,7 @@ struct WorldViewportHostView: View {
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
+    @Environment(NavigationCoordinator.self) private var navigation: NavigationCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -1482,6 +1504,9 @@ struct WorldViewportHostView: View {
                             }
                             return false
                         },
+                        onSurfaceDoubleTap: { pick, terrainPoint in
+                            handleSurfaceDoubleTap(pick: pick, terrainPoint: terrainPoint)
+                        },
                         onSecondaryPick: { pick, point, sourceView in
                             presentDesktopObjectContextMenu(
                                 for: pick,
@@ -1533,6 +1558,9 @@ struct WorldViewportHostView: View {
                                 return true
                             }
                             return false
+                        },
+                        onSurfaceDoubleTap: { pick, terrainPoint in
+                            handleSurfaceDoubleTap(pick: pick, terrainPoint: terrainPoint)
                         }
                     )
                     .ignoresSafeArea()
@@ -1744,7 +1772,12 @@ struct WorldViewportHostView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(theme.scheme.error.color.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
+                        .background(
+                            controller.buildStatusIsError
+                                ? theme.scheme.error.color.opacity(0.85)
+                                : theme.scheme.primary.color.opacity(0.88),
+                            in: RoundedRectangle(cornerRadius: 10)
+                        )
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
                 }
@@ -2303,6 +2336,7 @@ struct WorldViewportHostView: View {
 
     private func activateHudPrim(_ pick: WorldPickResult) {
         if let notice = touchBlockedNotice(for: pick) {
+            controller.buildStatusIsError = true
             controller.buildStatusMessage = notice
             return
         }
@@ -2312,6 +2346,95 @@ struct WorldViewportHostView: View {
             uv: (pick.uv.x, pick.uv.y),
             st: (pick.st.x, pick.st.y)
         )
+    }
+
+    private func handleSurfaceDoubleTap(
+        pick: WorldPickResult?,
+        terrainPoint: SIMD3<Float>
+    ) -> Bool {
+        let mode = MovementPreferences.doubleTapMovementMode()
+        let isRlvaTplocRestricted = commerceInventoryStore.rlvaRestrictions.isRestricted("tploc")
+        let decision = DoubleTapMovementPolicy.evaluate(
+            mode: mode,
+            pick: pick,
+            terrainPoint: terrainPoint,
+            hasPendingRezPreset: controller.pendingRezPreset != nil,
+            isBlockingOverlayOpen: controller.isBlockingOverlayOpen,
+            isRlvaTeleportLocationRestricted: isRlvaTplocRestricted,
+            rlvaBlockedNotice: DoubleTapMovementPolicy.rlvaTeleportLocationBlockedNotice
+        )
+        switch decision {
+        case .ignore:
+            return false
+        case .blockedByRlva(let notice):
+            controller.showTransientStatusMessage(notice, isError: true)
+            return true
+        case .teleport(let position, let label):
+            guard let navigation else { return false }
+            let regionName = currentDoubleTapRegionName
+            if !regionName.isEmpty {
+                navigation.teleport(
+                    to: .namedRegion(
+                        regionName: regionName,
+                        x: position.x,
+                        y: position.y,
+                        z: position.z,
+                        gridHost: nil
+                    )
+                )
+            } else if let handle = teleportStore.minimapSnapshot?.regionHandle, handle != 0 {
+                navigation.teleport(
+                    to: .regionHandle(
+                        handle: UInt64(bitPattern: handle),
+                        x: position.x,
+                        y: position.y,
+                        z: position.z,
+                        label: label
+                    )
+                )
+            } else {
+                controller.showTransientStatusMessage(
+                    "Current region is unavailable.",
+                    isError: true
+                )
+                return true
+            }
+            controller.showTransientStatusMessage(
+                DoubleTapMovementPolicy.teleportStatusMessage(for: position),
+                isError: false
+            )
+            return true
+        case .walk(let position, let label):
+            guard let navigation else { return false }
+            guard navigation.walkToPosition(
+                x: position.x,
+                y: position.y,
+                z: position.z,
+                label: label
+            ) else {
+                return false
+            }
+            controller.showTransientStatusMessage(
+                DoubleTapMovementPolicy.walkStatusMessage(for: position),
+                isError: false
+            )
+            return true
+        }
+    }
+
+    private var currentDoubleTapRegionName: String {
+        if let name = teleportStore.minimapSnapshot?.regionName
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+        if case .connected(let session) = lifecycleStore.state,
+           let name = session.regionName?
+               .trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+        return ""
     }
 
     private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
