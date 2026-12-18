@@ -58,49 +58,9 @@ jobs:
       - name: Run actionlint on workflows
         run: actionlint -color -shellcheck shellcheck
 
-      - name: Verify Swift file reachability from LinkpointApp
-        run: python3 scripts/check-reachability.py
-
-      - name: Verify policy file reachability
-        run: python3 scripts/check-policy-reachability.py
-
-      - name: Run reachability ratchet unit tests
-        run: python3 -m unittest scripts/test_reachability_ratchet.py
-
-      - name: Verify Xcode project manifest parity
-        run: python3 scripts/check-pbxproj-manifest.py
-
-      - name: Enforce Swift source-scraping test ratchet
+      - name: Run static guardrails
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          if [ "${EVENT_NAME}" = "pull_request" ]; then
-            MERGE_BASE="$(git merge-base "${BASE_SHA}" "${HEAD_SHA}")"
-            if git grep -q 'check_source_scraping_tests\.py' "${MERGE_BASE}" -- .github/workflows/lint.yml; then
-              PREV_ALLOWLIST="${RUNNER_TEMP}/previous_source_scraping_test_allowlist.txt"
-              git show "${MERGE_BASE}:tools/ci/source_scraping_test_allowlist.txt" > "${PREV_ALLOWLIST}"
-              python3 tools/ci/check_source_scraping_tests.py --previous-allowlist "${PREV_ALLOWLIST}"
-            else
-              python3 tools/ci/check_source_scraping_tests.py
-            fi
-          else
-            python3 tools/ci/check_source_scraping_tests.py
-          fi
-
-      - name: Audit SwiftUI focus rings (WCAG F78)
-        run: sh scripts/check-focus-rings.sh
-
-      - name: Verify typed localization, RTL icons, and xcstrings parity
-        run: python3 tools/ci/check_l10n_and_rtl_guardrails.py
-
-      - name: Run localization and RTL guardrail unit tests
-        run: python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
-
-      - name: Lint localization catalogue and SwiftUI views
-        run: python3 scripts/lint_localization.py
-
-      - name: Run localization lint unit tests
-        run: python3 -m unittest scripts/test_lint_localization.py
+        run: sh scripts/run-static-guardrails.sh
