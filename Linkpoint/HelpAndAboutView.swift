@@ -17,6 +17,7 @@ struct HelpAndAboutView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale
 
@@ -35,8 +36,22 @@ struct HelpAndAboutView: View {
     private static let githubRepoURL = URL(string: "https://github.com/Kaleaon/Linkpoint-Apple")
     private static let githubIssuesURL = URL(string: "https://github.com/Kaleaon/Linkpoint-Apple/issues")
 
+    /// Region as help/telemetry may show/export it: hidden
+    /// under `@showloc=n` (session 1487), matching the
+    /// diagnostics summary this view links to.
+    private var gatedRegionName: String {
+        RlvaUiGateDecision.telemetryRegionName(
+            regionName,
+            hideLocation: RlvaUiGateDecision.decide(
+                store: commerceInventoryStore.rlvaRestrictions
+            ).hideLocation
+        )
+    }
+
     private var resolvedRegionLabel: String {
-        regionName.isEmpty ? L10n.Shell.Help.notConnected.localized(in: locale) : regionName
+        gatedRegionName.isEmpty
+            ? L10n.Shell.Help.notConnected.localized(in: locale)
+            : gatedRegionName
     }
 
     private var sanitizedSystemInfoText: String {
@@ -45,7 +60,7 @@ struct HelpAndAboutView: View {
             "Device: \(GitHubBugReportBuilder.currentDeviceDescription())",
             "Renderer: \(renderingSettingsStore.renderBackendStatus.statusLine)",
             "Grid: \(lifecycleStore.lastGridKey)",
-            "Region: \(regionName.isEmpty ? "not connected" : regionName)",
+            "Region: \(gatedRegionName.isEmpty ? "not connected" : gatedRegionName)",
             "Queued bug reports: \(lifecycleStore.diagnosticsPendingCount) (crash reports: \(lifecycleStore.diagnosticsCrashCount))",
         ]
         return ReportRedactor.redact(lines.joined(separator: "\n"))

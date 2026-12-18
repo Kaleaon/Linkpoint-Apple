@@ -1034,6 +1034,29 @@ struct RlvaUiGateDecision: Equatable {
         return trimmed.isEmpty ? fallback : trimmed
     }
 
+    /// Region name as it may appear on telemetry surfaces
+    /// (diagnostics summary, telemetry snapshot export, help
+    /// system info) under `@showloc=n` (session 1487: those
+    /// surfaces printed the real region, and their copy/share
+    /// exports carried it off-device, while the minimap and
+    /// docked panel already hid it). A blank name stays blank
+    /// so callers keep their honest "not connected" line; a
+    /// real name under the lock becomes an explicit hidden
+    /// marker, never a false "not connected". Display/export
+    /// only — session state and bug-report context keep the
+    /// real region for support.
+    static func telemetryRegionName(
+        _ name: String,
+        hideLocation: Bool
+    ) -> String {
+        let trimmed = name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return "" }
+        return hideLocation
+            ? "hidden by an RLVa restriction (@showloc)"
+            : trimmed
+    }
+
     /// `@fartouch` touch gate: HUD/self-attached exempt;
     /// unknown positions never block (Android behaviour).
     static func touchAllowed(maxTouchMeters: Float?,

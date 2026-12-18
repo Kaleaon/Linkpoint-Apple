@@ -886,4 +886,22 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
             nil, store: s, fallback: "Unknown"), "Unknown")
     }
+
+    func testTelemetryRegionNameShowlocGate() {
+        // Session 1487: diagnostics/help telemetry surfaces
+        // printed and exported the real region under
+        // @showloc=n. Blank stays blank (callers keep their
+        // "not connected" line); a real name under the lock
+        // becomes the explicit hidden marker; unlocked names
+        // pass through trimmed.
+        XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
+            "  Beta  ", hideLocation: false), "Beta")
+        XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
+            "Beta", hideLocation: true),
+            "hidden by an RLVa restriction (@showloc)")
+        XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
+            "   ", hideLocation: true), "")
+        XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
+            "", hideLocation: false), "")
+    }
 }

@@ -42,12 +42,26 @@ import SwiftUI
 /// clipboard / share-sheet export actions.
 struct DiagnosticsSummaryView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     let regionName: String
     var embeddedInNavigationStack: Bool = false
     @State private var showingShareSheet = false
+
+    /// Region as telemetry may show/export it: hidden under
+    /// `@showloc=n` (session 1487), so the summary lines, the
+    /// telemetry snapshot, and their copy/share exports never
+    /// carry the real region past the lock.
+    private var gatedRegionName: String {
+        RlvaUiGateDecision.telemetryRegionName(
+            regionName,
+            hideLocation: RlvaUiGateDecision.decide(
+                store: commerceInventoryStore.rlvaRestrictions
+            ).hideLocation
+        )
+    }
     @State private var copyConfirmation: String?
 
     private func summaryLines(nowMs: Int64) -> [String] {
@@ -58,7 +72,7 @@ struct DiagnosticsSummaryView: View {
         return diagnosticsSummaryLines(
             version: installedAppVersion(),
             gridKey: lifecycleStore.lastGridKey,
-            regionName: regionName,
+            regionName: gatedRegionName,
             pendingReports: lifecycleStore.diagnosticsPendingCount,
             pendingCrashes: lifecycleStore.diagnosticsCrashCount,
             cacheLimitMb: renderingSettingsStore.cachePreferences.totalLimitMb,
@@ -99,7 +113,7 @@ struct DiagnosticsSummaryView: View {
         }
         return diagnosticsTelemetrySnapshotExportText(
             snapshot: snapshot,
-            regionName: regionName,
+            regionName: gatedRegionName,
             nowMs: nowMs,
             lastUpdateText: lastUpdateText
         )
