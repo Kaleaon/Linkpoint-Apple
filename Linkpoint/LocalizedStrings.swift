@@ -1769,9 +1769,106 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Gestures {
+        public static let activate = L10nKey(rawValue: "shell.gestures.activate")
+        public static let activateGestureA11y = L10nKey(rawValue: "shell.gestures.activate_gesture_a11y")
+        public static let activeToggleLabel = L10nKey(rawValue: "shell.gestures.active_toggle_label")
+        public static let activeToggleSummary = L10nKey(rawValue: "shell.gestures.active_toggle_summary")
+        public static let addStep = L10nKey(rawValue: "shell.gestures.add_step")
+        public static let deactivate = L10nKey(rawValue: "shell.gestures.deactivate")
+        public static let deactivateGestureA11y = L10nKey(rawValue: "shell.gestures.deactivate_gesture_a11y")
+        public static let deleteStepA11y = L10nKey(rawValue: "shell.gestures.delete_step_a11y")
+        public static let detailsSection = L10nKey(rawValue: "shell.gestures.details_section")
+        public static let editGestureA11y = L10nKey(rawValue: "shell.gestures.edit_gesture_a11y")
+        public static let editGestureTitle = L10nKey(rawValue: "shell.gestures.edit_gesture_title")
+        public static let filterActive = L10nKey(rawValue: "shell.gestures.filter_active")
+        public static let filterAll = L10nKey(rawValue: "shell.gestures.filter_all")
+        public static let filterLabel = L10nKey(rawValue: "shell.gestures.filter_label")
+        public static let gestureNamePlaceholder = L10nKey(rawValue: "shell.gestures.gesture_name_placeholder")
         public static let gesturePlayNeedsTheAsset = L10nKey(rawValue: "shell.gestures.gesture_play_needs_the_asset")
+        public static let inspectGestureA11y = L10nKey(rawValue: "shell.gestures.inspect_gesture_a11y")
+        public static let inspectGestureTitle = L10nKey(rawValue: "shell.gestures.inspect_gesture_title")
+        public static let loadingGesture = L10nKey(rawValue: "shell.gestures.loading_gesture")
+        public static let missingCreateCapNotice = L10nKey(rawValue: "shell.gestures.missing_create_cap_notice")
+        public static let missingUpdateCapNotice = L10nKey(rawValue: "shell.gestures.missing_update_cap_notice")
+        public static let missingViewerAssetNotice = L10nKey(rawValue: "shell.gestures.missing_viewer_asset_notice")
+        public static let moveStepDownA11y = L10nKey(rawValue: "shell.gestures.move_step_down_a11y")
+        public static let moveStepUpA11y = L10nKey(rawValue: "shell.gestures.move_step_up_a11y")
+        public static let newGesture = L10nKey(rawValue: "shell.gestures.new_gesture")
+        public static let noAssetFetchLoadNotice = L10nKey(rawValue: "shell.gestures.no_asset_fetch_load_notice")
         public static let noGesturesInTheLoaded = L10nKey(rawValue: "shell.gestures.no_gestures_in_the_loaded")
-        public static let allKeys: [L10nKey] = [gesturePlayNeedsTheAsset, noGesturesInTheLoaded]
+        public static let noMatchingGestures = L10nKey(rawValue: "shell.gestures.no_matching_gestures")
+        public static let noStepsMessage = L10nKey(rawValue: "shell.gestures.no_steps_message")
+        public static let preview = L10nKey(rawValue: "shell.gestures.preview")
+        public static let readOnlyNotice = L10nKey(rawValue: "shell.gestures.read_only_notice")
+        public static let replaceLabel = L10nKey(rawValue: "shell.gestures.replace_label")
+        public static let replacePlaceholder = L10nKey(rawValue: "shell.gestures.replace_placeholder")
+        public static let savingGesture = L10nKey(rawValue: "shell.gestures.saving_gesture")
+        public static let searchPrompt = L10nKey(rawValue: "shell.gestures.search_prompt")
+        public static let stepAnimation = L10nKey(rawValue: "shell.gestures.step_animation")
+        public static let stepAnimationName = L10nKey(rawValue: "shell.gestures.step_animation_name")
+        public static let stepAnimationStop = L10nKey(rawValue: "shell.gestures.step_animation_stop")
+        public static let stepAssetId = L10nKey(rawValue: "shell.gestures.step_asset_id")
+        public static let stepChat = L10nKey(rawValue: "shell.gestures.step_chat")
+        public static let stepChatPlaceholder = L10nKey(rawValue: "shell.gestures.step_chat_placeholder")
+        public static let stepSound = L10nKey(rawValue: "shell.gestures.step_sound")
+        public static let stepSoundName = L10nKey(rawValue: "shell.gestures.step_sound_name")
+        public static let stepWait = L10nKey(rawValue: "shell.gestures.step_wait")
+        public static let stepWaitForAnims = L10nKey(rawValue: "shell.gestures.step_wait_for_anims")
+        public static let stepWaitSeconds = L10nKey(rawValue: "shell.gestures.step_wait_seconds")
+        public static let stepsSection = L10nKey(rawValue: "shell.gestures.steps_section")
+        public static let triggerLabel = L10nKey(rawValue: "shell.gestures.trigger_label")
+        public static let triggerPlaceholder = L10nKey(rawValue: "shell.gestures.trigger_placeholder")
+        public static let allKeys: [L10nKey] = [
+            activate,
+            activateGestureA11y,
+            activeToggleLabel,
+            activeToggleSummary,
+            addStep,
+            deactivate,
+            deactivateGestureA11y,
+            deleteStepA11y,
+            detailsSection,
+            editGestureA11y,
+            editGestureTitle,
+            filterActive,
+            filterAll,
+            filterLabel,
+            gestureNamePlaceholder,
+            gesturePlayNeedsTheAsset,
+            inspectGestureA11y,
+            inspectGestureTitle,
+            loadingGesture,
+            missingCreateCapNotice,
+            missingUpdateCapNotice,
+            missingViewerAssetNotice,
+            moveStepDownA11y,
+            moveStepUpA11y,
+            newGesture,
+            noAssetFetchLoadNotice,
+            noGesturesInTheLoaded,
+            noMatchingGestures,
+            noStepsMessage,
+            preview,
+            readOnlyNotice,
+            replaceLabel,
+            replacePlaceholder,
+            savingGesture,
+            searchPrompt,
+            stepAnimation,
+            stepAnimationName,
+            stepAnimationStop,
+            stepAssetId,
+            stepChat,
+            stepChatPlaceholder,
+            stepSound,
+            stepSoundName,
+            stepWait,
+            stepWaitForAnims,
+            stepWaitSeconds,
+            stepsSection,
+            triggerLabel,
+            triggerPlaceholder,
+        ]
     }
 
     public enum Glow {

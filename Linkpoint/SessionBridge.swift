@@ -2180,6 +2180,47 @@ final class SessionBridge {
                 completion(parsed?.bodyText, error)
             }
         }
+        commerceInventoryStore.onFetchGestureAsset = { [weak self] assetId, capUrl, assetSession, completion in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl) else {
+                completion(nil, InventoryBridgeError.badCapUrl)
+                return
+            }
+            var items = components.queryItems ?? []
+            items.append(URLQueryItem(name: "gesture_id", value: assetId.uuidString.lowercased()))
+            components.queryItems = items
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil else {
+                completion(nil, InventoryBridgeError.badCapUrl)
+                return
+            }
+            let request = NotecardFetchSession.makeRequest(url: url)
+            Task {
+                do {
+                    let (data, response) = try await assetSession.boundedData(
+                        for: request,
+                        maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    )
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200 ..< 300).contains(status) else {
+                        await MainActor.run { completion(nil, InventoryBridgeError.gestureFetchFailed(status)) }
+                        return
+                    }
+                    await MainActor.run { completion(data, nil) }
+                } catch {
+                    await MainActor.run { completion(nil, error) }
+                }
+            }
+        }
+        commerceInventoryStore.onRefreshGestureTriggers = { [weak self] in
+            guard let self,
+                  let session = self.session,
+                  !self.socialChatStore.textModePreferences.noAssetFetch else {
+                return
+            }
+            session.refreshActiveGestureTriggers()
+        }
         commerceInventoryStore.onPlayGesture = { [weak self] itemId in
             guard let self else { return false }
             guard let session = self.session, let id = Uuid.companion.parse(text: itemId) else {

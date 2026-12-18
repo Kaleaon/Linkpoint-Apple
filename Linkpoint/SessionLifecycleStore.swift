@@ -178,10 +178,39 @@ struct TextModeLandmark: Identifiable {
     let name: String
 }
 
-/// One gesture as the text-mode view sees it (U-60).
-struct TextModeGesture: Identifiable {
+/// One gesture as the gestures manager and text-mode view see it.
+struct TextModeGesture: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
+    let itemId: UUID?
+    let assetId: UUID?
+    let parentId: UUID?
+    let isActive: Bool
+    let trigger: String
+    let replaceText: String
+    let canOwnerModify: Bool
+
+    init(
+        id: String,
+        name: String,
+        itemId: UUID? = nil,
+        assetId: UUID? = nil,
+        parentId: UUID? = nil,
+        isActive: Bool = false,
+        trigger: String = "",
+        replaceText: String = "",
+        canOwnerModify: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.itemId = itemId ?? UUID(uuidString: id)
+        self.assetId = assetId
+        self.parentId = parentId
+        self.isActive = isActive
+        self.trigger = trigger
+        self.replaceText = replaceText
+        self.canOwnerModify = canOwnerModify
+    }
 }
 
 /// One animation as the text-mode view sees it (U-60).
@@ -214,11 +243,16 @@ enum InventoryBridgeError: LocalizedError, Equatable {
     case noViewerAssetCap
     case noNewFileAgentInventoryCap
     case noUpdateNotecardCap
+    case noUpdateGestureCap
     case badCapUrl
     case notecardFetchFailed(Int)
     case notecardUploadFailed(String)
     case notecardModifyPermissionDenied
     case notecardPayloadTooLarge(limit: Int, overBy: Int)
+    case gestureFetchFailed(Int)
+    case gestureUploadFailed(String)
+    case gestureModifyPermissionDenied
+    case gestureDecodeFailed(String)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
     case unsupportedVerb
@@ -232,9 +266,11 @@ enum InventoryBridgeError: LocalizedError, Equatable {
         case .noViewerAssetCap:
             return "This region does not offer the ViewerAsset capability."
         case .noNewFileAgentInventoryCap:
-            return "This region does not advertise the NewFileAgentInventory capability required to create notecards."
+            return "This region does not advertise the NewFileAgentInventory capability required to create inventory items."
         case .noUpdateNotecardCap:
             return "This region does not advertise the UpdateNotecardAgentInventory capability required to save notecard edits."
+        case .noUpdateGestureCap:
+            return "This region does not advertise the UpdateGestureAgentInventory capability required to save gesture edits."
         case .badCapUrl:
             return "The ViewerAsset capability URL is not usable."
         case .notecardFetchFailed(let status):
@@ -245,6 +281,14 @@ enum InventoryBridgeError: LocalizedError, Equatable {
             return "You do not have modify permission to edit this notecard."
         case .notecardPayloadTooLarge(let limit, let overBy):
             return "Notecard payload exceeds the \(limit)-byte Second Life limit by \(overBy) bytes."
+        case .gestureFetchFailed(let status):
+            return "Could not download gesture (HTTP \(status))."
+        case .gestureUploadFailed(let reason):
+            return reason
+        case .gestureModifyPermissionDenied:
+            return "You do not have modify permission to edit this gesture."
+        case .gestureDecodeFailed(let reason):
+            return reason
         case .invalidCreatedFolderId:
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:

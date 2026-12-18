@@ -53,6 +53,7 @@ struct TextModeView: View {
     @State private var moveZ: Double = 0
     @State private var landmarkName = ""
     @State private var landmarkDescription = ""
+    @State private var togglingGestureId: UUID?
     @State private var status: String?
 
     var body: some View {
@@ -108,6 +109,12 @@ struct TextModeView: View {
             }
         }
         .onAppear { refresh() }
+        .onChange(of: commerceInventoryStore.activeGestureIds) { _, _ in
+            gestures = commerceInventoryStore.gestures(triggers: socialChatStore.gestureTriggers)
+        }
+        .onChange(of: socialChatStore.gestureTriggers) { _, _ in
+            gestures = commerceInventoryStore.gestures(triggers: socialChatStore.gestureTriggers)
+        }
         // Confirmed L$ payment (mirror cycle 77): the sheet is
         // presented from inside Text Mode, not from
         // ConnectedView — iOS shows one modal at a time, and a
@@ -484,28 +491,96 @@ struct TextModeView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(gestures) { gesture in
-                HStack {
-                    Text(gesture.name)
-                        .linkpointFont(.body)
-                    Spacer()
-                    Button(L10n.Shell.Common.play.key) {
-                        let played = commerceInventoryStore.playGesture(itemId: gesture.id)
-                        if played {
-                            lifecycleStore.dismissViewerNotices(in: .textMode)
-                            status = "Playing gesture “\(gesture.name)”."
-                        } else {
-                            status = ViewerNoticeKey.gestureFetchFailed.localizedMessage(locale: locale)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(gesture.name)
+                            .linkpointFont(.body)
+                        if gesture.isActive {
+                            AccessibleStatusBadge(
+                                label: L10n.Shell.Common.active.localized(in: locale),
+                                tone: .positive
+                            )
+                        }
+                        Spacer(minLength: 8)
+                    }
+                    if !gesture.trigger.isEmpty || !gesture.replaceText.isEmpty {
+                        HStack(spacing: 6) {
+                            if !gesture.trigger.isEmpty {
+                                Text(gesture.trigger)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !gesture.replaceText.isEmpty {
+                                Text("→ \(gesture.replaceText)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .linkpointTouchTarget()
-                    .accessibilityLabel(L10n.Shell.Ui.playGesture.formatted(in: locale, ["v1": "\(gesture.name)"]))
+                    HStack(spacing: 8) {
+                        Button(
+                            gesture.isActive
+                                ? L10n.Shell.Gestures.deactivate.key
+                                : L10n.Shell.Gestures.activate.key
+                        ) {
+                            toggleGestureActive(gesture)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .linkpointTouchTarget()
+                        .disabled(gesture.itemId == nil || togglingGestureId == gesture.itemId)
+                        .accessibilityLabel(
+                            gesture.isActive
+                                ? L10n.Shell.Gestures.deactivateGestureA11y.formatted(in: locale, ["v1": gesture.name])
+                                : L10n.Shell.Gestures.activateGestureA11y.formatted(in: locale, ["v1": gesture.name])
+                        )
+
+                        Button(L10n.Shell.Common.play.key) {
+                            let played = commerceInventoryStore.playGesture(itemId: gesture.id)
+                            if played {
+                                lifecycleStore.dismissViewerNotices(in: .textMode)
+                                status = "Playing gesture “\(gesture.name)”."
+                            } else {
+                                status = ViewerNoticeKey.gestureFetchFailed.localizedMessage(locale: locale)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .linkpointTouchTarget()
+                        .accessibilityLabel(L10n.Shell.Ui.playGesture.formatted(in: locale, ["v1": "\(gesture.name)"]))
+                    }
                 }
+                .padding(.vertical, 2)
             }
         } header: {
             Text(L10n.Shell.Connected.gestures.key)
                 .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func toggleGestureActive(_ gesture: TextModeGesture) {
+        guard let itemId = gesture.itemId else { return }
+        let targetActive = !gesture.isActive
+        togglingGestureId = itemId
+        commerceInventoryStore.setGestureActive(itemId: itemId, active: targetActive) { error in
+            togglingGestureId = nil
+            if let error {
+                status = error.localizedDescription
+                return
+            }
+            if !targetActive {
+                socialChatStore.upsertGestureTrigger(
+                    itemId: itemId,
+                    trigger: "",
+                    replaceWith: "",
+                    active: false
+                )
+            }
+            status = targetActive
+                ? "Activated gesture “\(gesture.name)”."
+                : "Deactivated gesture “\(gesture.name)”."
+            gestures = commerceInventoryStore.gestures(triggers: socialChatStore.gestureTriggers)
         }
     }
 
@@ -585,7 +660,10 @@ struct TextModeView: View {
     private func refresh() {
         objects = commerceInventoryStore.nearbyObjects()
         landmarks = commerceInventoryStore.landmarks()
-        gestures = commerceInventoryStore.gestures()
+        if !socialChatStore.textModePreferences.noAssetFetch {
+            commerceInventoryStore.refreshGestureTriggers()
+        }
+        gestures = commerceInventoryStore.gestures(triggers: socialChatStore.gestureTriggers)
         animations = commerceInventoryStore.animations()
         if selectedLocalId != nil && !objects.contains(where: { $0.localId == selectedLocalId }) {
             selectedLocalId = nil

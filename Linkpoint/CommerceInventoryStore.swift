@@ -439,6 +439,20 @@ final class CommerceInventoryStore {
         return updateNotecardAgentInventoryCapUrl != nil
     }
 
+    /// The `UpdateGestureAgentInventory` capability URL from the reactive `capabilities` StateFlow.
+    var updateGestureAgentInventoryCapUrl: String? {
+        guard let url = capabilities["UpdateGestureAgentInventory"], !url.isEmpty else {
+            return nil
+        }
+        return url
+    }
+
+    /// True when connected and the region advertises `UpdateGestureAgentInventory`.
+    var hasUpdateGestureCapability: Bool {
+        guard hasActiveSession else { return false }
+        return updateGestureAgentInventoryCapUrl != nil
+    }
+
     /// True when the region advertises a non-empty `UpdateAvatarAppearance` SSA capability.
     var hasUpdateAvatarAppearanceCapability: Bool {
         guard let url = capabilities[SsaShapeSaveBakePolicy.ssaCap] else { return false }
@@ -578,6 +592,8 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateInventoryFolderReturningId: ((UUID, String, @escaping (UUID?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecard: ((UUID, String, URLSession, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecardText: ((UUID, String, URLSession, @escaping (String?, Error?) -> Void) -> Void)?
+    @ObservationIgnored var onFetchGestureAsset: ((UUID, String, URLSession, @escaping (Data?, Error?) -> Void) -> Void)?
+    @ObservationIgnored var onRefreshGestureTriggers: (() -> Void)?
     @ObservationIgnored var onPlayGesture: ((String) -> Bool)?
     @ObservationIgnored var onPlayGestureAsset: ((String) -> Bool)?
     @ObservationIgnored var onStartAnimation: ((String) -> Void)?
@@ -1397,7 +1413,7 @@ final class CommerceInventoryStore {
         )
     }
 
-    private func inventoryItem(id: UUID) -> InventoryItemInfo? {
+    func inventoryItem(id: UUID) -> InventoryItemInfo? {
         for items in inventorySnapshot.items.values {
             if let match = items.first(where: { $0.id == id }) {
                 return match
@@ -1442,11 +1458,28 @@ final class CommerceInventoryStore {
         }
     }
 
-    func gestures() -> [TextModeGesture] {
+    func gestures(triggers: [LocalChatGestureTrigger] = []) -> [TextModeGesture] {
+        let triggersByItemId: [UUID: LocalChatGestureTrigger] = Dictionary(
+            triggers.map { ($0.itemId, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
         let allItems: [InventoryItemInfo] = inventorySnapshot.items.values.flatMap { $0 }
         return allItems
             .filter { $0.assetType == 21 }
-            .map { TextModeGesture(id: $0.id.uuidString, name: $0.name) }
+            .map { item in
+                let triggerEntry = triggersByItemId[item.id]
+                return TextModeGesture(
+                    id: item.id.uuidString,
+                    name: item.name,
+                    itemId: item.id,
+                    assetId: item.assetId,
+                    parentId: item.parentId,
+                    isActive: activeGestureIds.contains(item.id),
+                    trigger: triggerEntry?.trigger ?? "",
+                    replaceText: triggerEntry?.replaceWith ?? "",
+                    canOwnerModify: item.canOwnerModify
+                )
+            }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
@@ -3533,7 +3566,188 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(itemId, active, completion)
+        handler(itemId, active) { [weak self] error in
+            if error == nil, let self {
+                if active {
+                    self.activeGestureIds.insert(itemId)
+                } else {
+                    self.activeGestureIds.remove(itemId)
+                }
+                self.onRefreshGestureTriggers?()
+            }
+            completion(error)
+        }
+    }
+
+    func gesturesFolderId() -> UUID {
+        uploadFolderId(forTypeDefault: 21)
+    }
+
+    func refreshGestureTriggers() {
+        guard hasActiveSession else { return }
+        onRefreshGestureTriggers?()
+    }
+
+    func fetchGestureDocument(assetId: UUID) async throws -> GestureAssetDocument {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = viewerAssetCapUrl else {
+            throw InventoryBridgeError.noViewerAssetCap
+        }
+        guard (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        guard let handler = onFetchGestureAsset else {
+            throw InventoryBridgeError.noSession
+        }
+        let rawData: Data = try await withCheckedThrowingContinuation { continuation in
+            handler(assetId, capUrl, notecardSessionHolder.currentSession) { data, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let data {
+                    continuation.resume(returning: data)
+                } else {
+                    continuation.resume(throwing: InventoryBridgeError.gestureFetchFailed(0))
+                }
+            }
+        }
+        do {
+            return try GestureAssetCodec.decode(rawData)
+        } catch {
+            throw InventoryBridgeError.gestureDecodeFailed(error.localizedDescription)
+        }
+    }
+
+    @discardableResult
+    func createGesture(
+        name: String,
+        document: GestureAssetDocument,
+        activate: Bool
+    ) async throws -> UUID? {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl else {
+            throw InventoryBridgeError.noNewFileAgentInventoryCap
+        }
+        let folderId = gesturesFolderId()
+        let cleanedName = GestureManagerLogic.sanitizedGestureName(name)
+        let encodedPayload = GestureAssetCodec.encode(document)
+        let request = NewFileAgentInventoryRequest(
+            folderId: folderId,
+            name: cleanedName,
+            description: "",
+            assetType: "gesture",
+            inventoryType: "gesture",
+            expectedUploadCost: 0,
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask
+        )
+        let completion: CapabilityUploadCompletion
+        do {
+            completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
+                capUrl: capUrl,
+                request: request,
+                payload: encodedPayload
+            )
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.gestureUploadFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        if let createdItemId = completion.inventoryItemId {
+            let newItem = InventoryItemInfo(
+                id: createdItemId,
+                parentId: folderId,
+                name: cleanedName,
+                assetType: 21,
+                description: "",
+                assetId: completion.assetId,
+                invType: 20
+            )
+            upsertLocalInventoryItem(newItem)
+            if activate {
+                try? await setGestureActiveAsync(itemId: createdItemId, active: true)
+            }
+        }
+        await refreshFolderBestEffort(folderId)
+        refreshGestureTriggers()
+        return completion.inventoryItemId
+    }
+
+    func saveGesture(
+        item: InventoryItemInfo,
+        document: GestureAssetDocument,
+        active: Bool? = nil
+    ) async throws {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard item.canOwnerModify else {
+            throw InventoryBridgeError.gestureModifyPermissionDenied
+        }
+        guard let capUrl = updateGestureAgentInventoryCapUrl else {
+            throw InventoryBridgeError.noUpdateGestureCap
+        }
+        let encodedPayload = GestureAssetCodec.encode(document)
+        let completion: CapabilityUploadCompletion
+        do {
+            completion = try await capabilityUploadClient.updateGestureAgentInventory(
+                capUrl: capUrl,
+                itemId: item.id,
+                encodedGestureData: encodedPayload
+            )
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.gestureUploadFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        if completion.assetId != InventoryStreaming.nullUuid {
+            let updated = InventoryItemInfo(
+                id: item.id,
+                parentId: item.parentId,
+                name: item.name,
+                assetType: item.assetType,
+                description: item.description,
+                assetId: completion.assetId,
+                invType: item.invType,
+                flags: item.flags,
+                creatorId: item.creatorId,
+                ownerId: item.ownerId,
+                lastOwnerId: item.lastOwnerId,
+                groupId: item.groupId,
+                groupOwned: item.groupOwned,
+                baseMask: item.baseMask,
+                ownerMask: item.ownerMask,
+                groupMask: item.groupMask,
+                everyoneMask: item.everyoneMask,
+                nextOwnerMask: item.nextOwnerMask,
+                saleType: item.saleType,
+                salePrice: item.salePrice,
+                creationDate: item.creationDate,
+                crc32: item.crc32
+            )
+            upsertLocalInventoryItem(updated)
+        }
+        if let active, active != isGestureActive(itemId: item.id) {
+            try await setGestureActiveAsync(itemId: item.id, active: active)
+        }
+        await refreshFolderBestEffort(item.parentId)
+        refreshGestureTriggers()
+    }
+
+    private func setGestureActiveAsync(itemId: UUID, active: Bool) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            setGestureActive(itemId: itemId, active: active) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
     }
 
     func fetchNotecard(

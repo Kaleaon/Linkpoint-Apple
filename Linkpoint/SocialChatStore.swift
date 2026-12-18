@@ -1042,6 +1042,26 @@ final class SocialChatStore {
         gestureTriggers = triggers
     }
 
+    func upsertGestureTrigger(
+        itemId: UUID,
+        trigger: String,
+        replaceWith: String,
+        active: Bool
+    ) {
+        let trimmedTrigger = trigger.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReplace = replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
+        gestureTriggers.removeAll { $0.itemId == itemId }
+        if active && !trimmedTrigger.isEmpty {
+            gestureTriggers.append(
+                LocalChatGestureTrigger(
+                    itemId: itemId,
+                    trigger: trimmedTrigger,
+                    replaceWith: trimmedReplace
+                )
+            )
+        }
+    }
+
     @discardableResult
     func sendGroupChat(groupId: UUID, text: String) -> Bool {
         onSendGroupChat?(groupId, text) ?? false
