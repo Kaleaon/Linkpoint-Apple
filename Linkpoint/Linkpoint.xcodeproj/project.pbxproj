@@ -285,6 +285,8 @@
 		A1B2C3D4E5F60265 /* AdaptiveQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60266 /* AdaptiveQuality.swift */; };
 		A1B2C3D4E5F60267 /* UiFontScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60268 /* UiFontScale.swift */; };
 		A1B2C3D4E5F60269 /* GesturesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6026A /* GesturesSheet.swift */; };
+		F1E2A3B4C5D60003 /* GestureEditorSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2A3B4C5D60004 /* GestureEditorSheetView.swift */; };
+		F1E2A3B4C5D60001 /* GestureAssetCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2A3B4C5D60002 /* GestureAssetCodec.swift */; };
 		A1B2C3D4E5F6026B /* TextureEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6026C /* TextureEntry.swift */; };
 		A1B2C3D4E5F6026E /* AnimConstraints.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6026D /* AnimConstraints.swift */; };
 		A1B2C3D4E5F60270 /* AnimConstraintsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */; };
@@ -642,6 +644,7 @@
 		C603603603603462 /* SourceScrapingRatchetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C603603603603463 /* SourceScrapingRatchetPolicyTests.swift */; };
 		C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C619619619619463 /* LoginDraftRestorePolicyTests.swift */; };
 		D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */; };
+		F1E2A3B4C5D60005 /* GestureManagerAndCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2A3B4C5D60006 /* GestureManagerAndCodecTests.swift */; };
 		C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */; };
 		C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */; };
 		C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C511511511511463 /* HoldJoystickAccessibilityTests.swift */; };
@@ -1243,6 +1246,8 @@
 		A1B2C3D4E5F60266 /* AdaptiveQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveQuality.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60268 /* UiFontScale.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiFontScale.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6026A /* GesturesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GesturesSheet.swift; sourceTree = "<group>"; };
+		F1E2A3B4C5D60004 /* GestureEditorSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GestureEditorSheetView.swift; sourceTree = "<group>"; };
+		F1E2A3B4C5D60002 /* GestureAssetCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GestureAssetCodec.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6026C /* TextureEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureEntry.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6026D /* AnimConstraints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimConstraints.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimConstraintsTests.swift; sourceTree = "<group>"; };
@@ -1600,6 +1605,7 @@
 		C603603603603463 /* SourceScrapingRatchetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceScrapingRatchetPolicyTests.swift; sourceTree = "<group>"; };
 		C619619619619463 /* LoginDraftRestorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDraftRestorePolicyTests.swift; sourceTree = "<group>"; };
 		D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryCapabilityUploadTests.swift; sourceTree = "<group>"; };
+		F1E2A3B4C5D60006 /* GestureManagerAndCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GestureManagerAndCodecTests.swift; sourceTree = "<group>"; };
 		C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLandCovenantPurchaseErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RebindDialogInputForwardingPolicyTests.swift; sourceTree = "<group>"; };
 		C511511511511463 /* HoldJoystickAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldJoystickAccessibilityTests.swift; sourceTree = "<group>"; };
@@ -2374,6 +2380,8 @@
 				A1B2C3D4E5F60266 /* AdaptiveQuality.swift */,
 				A1B2C3D4E5F60268 /* UiFontScale.swift */,
 				A1B2C3D4E5F6026A /* GesturesSheet.swift */,
+				F1E2A3B4C5D60004 /* GestureEditorSheetView.swift */,
+				F1E2A3B4C5D60002 /* GestureAssetCodec.swift */,
 				A1B2C3D4E5F6026C /* TextureEntry.swift */,
 				A1B2C3D4E5F6026D /* AnimConstraints.swift */,
 				A1B2C3D4E5F60271 /* RenderBackendSelector.swift */,
@@ -2751,6 +2759,7 @@
 				C603603603603463 /* SourceScrapingRatchetPolicyTests.swift */,
 				C619619619619463 /* LoginDraftRestorePolicyTests.swift */,
 				D9A101A101A10463 /* InventoryCapabilityUploadTests.swift */,
+				F1E2A3B4C5D60006 /* GestureManagerAndCodecTests.swift */,
 				C522522522522463 /* BuyLandCovenantPurchaseErrorPolicyTests.swift */,
 				C521521521521463 /* RebindDialogInputForwardingPolicyTests.swift */,
 				C511511511511463 /* HoldJoystickAccessibilityTests.swift */,
@@ -3431,6 +3440,8 @@
 				A1B2C3D4E5F60265 /* AdaptiveQuality.swift in Sources */,
 				A1B2C3D4E5F60267 /* UiFontScale.swift in Sources */,
 				A1B2C3D4E5F60269 /* GesturesSheet.swift in Sources */,
+				F1E2A3B4C5D60003 /* GestureEditorSheetView.swift in Sources */,
+				F1E2A3B4C5D60001 /* GestureAssetCodec.swift in Sources */,
 				A1B2C3D4E5F6026B /* TextureEntry.swift in Sources */,
 				A1B2C3D4E5F6026E /* AnimConstraints.swift in Sources */,
 				A1B2C3D4E5F60272 /* RenderBackendSelector.swift in Sources */,
@@ -3783,6 +3794,7 @@
 				C603603603603462 /* SourceScrapingRatchetPolicyTests.swift in Sources */,
 				C619619619619462 /* LoginDraftRestorePolicyTests.swift in Sources */,
 				D9A101A101A10462 /* InventoryCapabilityUploadTests.swift in Sources */,
+				F1E2A3B4C5D60005 /* GestureManagerAndCodecTests.swift in Sources */,
 				C522522522522462 /* BuyLandCovenantPurchaseErrorPolicyTests.swift in Sources */,
 				C521521521521462 /* RebindDialogInputForwardingPolicyTests.swift in Sources */,
 				C511511511511462 /* HoldJoystickAccessibilityTests.swift in Sources */,
