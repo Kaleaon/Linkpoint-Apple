@@ -1397,6 +1397,9 @@ extension LocalizedStrings.Shell {
         public static let clearBinding = L10nKey(rawValue: "shell.controls.clear_binding")
         public static let controlStyle = L10nKey(rawValue: "shell.controls.control_style")
         public static let controllerMapping = L10nKey(rawValue: "shell.controls.controller_mapping")
+        public static let doubleTapMovement = L10nKey(rawValue: "shell.controls.double_tap_movement")
+        public static let doubleTapMovementFooter = L10nKey(rawValue: "shell.controls.double_tap_movement_footer")
+        public static let doubleTapMovementHint = L10nKey(rawValue: "shell.controls.double_tap_movement_hint")
         public static let gamepadCaptureHasNoEsc = L10nKey(rawValue: "shell.controls.gamepad_capture_has_no_esc")
         public static let joystickDirection = L10nKey(rawValue: "shell.controls.joystick_direction")
         public static let keyBindings = L10nKey(rawValue: "shell.controls.key_bindings")
@@ -1409,7 +1412,7 @@ extension LocalizedStrings.Shell {
         public static let theTouchJoystickIsThe = L10nKey(rawValue: "shell.controls.the_touch_joystick_is_the")
         public static let touchJoystick = L10nKey(rawValue: "shell.controls.touch_joystick")
         public static let visualControllerMapping = L10nKey(rawValue: "shell.controls.visual_controller_mapping")
-        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
+        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, doubleTapMovement, doubleTapMovementFooter, doubleTapMovementHint, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
     }
 
     public enum Crash {
@@ -1797,9 +1800,58 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Gestures {
+        public static let activeOnlyFilter = L10nKey(rawValue: "shell.gestures.active_only_filter")
+        public static let createCapabilityMissing = L10nKey(rawValue: "shell.gestures.create_capability_missing")
+        public static let editGesture = L10nKey(rawValue: "shell.gestures.edit_gesture")
+        public static let editGestureA11y = L10nKey(rawValue: "shell.gestures.edit_gesture_a11y")
+        public static let editorActiveToggle = L10nKey(rawValue: "shell.gestures.editor_active_toggle")
+        public static let editorAddStep = L10nKey(rawValue: "shell.gestures.editor_add_step")
+        public static let editorAnimationStop = L10nKey(rawValue: "shell.gestures.editor_animation_stop")
+        public static let editorAssetIdLabel = L10nKey(rawValue: "shell.gestures.editor_asset_id_label")
+        public static let editorAssetNameLabel = L10nKey(rawValue: "shell.gestures.editor_asset_name_label")
+        public static let editorChatMessageLabel = L10nKey(rawValue: "shell.gestures.editor_chat_message_label")
+        public static let editorDeleteStep = L10nKey(rawValue: "shell.gestures.editor_delete_step")
+        public static let editorDescriptionLabel = L10nKey(rawValue: "shell.gestures.editor_description_label")
+        public static let editorDetailsSection = L10nKey(rawValue: "shell.gestures.editor_details_section")
+        public static let editorLoadingAsset = L10nKey(rawValue: "shell.gestures.editor_loading_asset")
+        public static let editorMoveDown = L10nKey(rawValue: "shell.gestures.editor_move_down")
+        public static let editorMoveUp = L10nKey(rawValue: "shell.gestures.editor_move_up")
+        public static let editorNoSteps = L10nKey(rawValue: "shell.gestures.editor_no_steps")
+        public static let editorPreview = L10nKey(rawValue: "shell.gestures.editor_preview")
+        public static let editorReadOnlyNotice = L10nKey(rawValue: "shell.gestures.editor_read_only_notice")
+        public static let editorReplaceWithLabel = L10nKey(rawValue: "shell.gestures.editor_replace_with_label")
+        public static let editorSave = L10nKey(rawValue: "shell.gestures.editor_save")
+        public static let editorShortcutLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_label")
+        public static let editorStepAnimation = L10nKey(rawValue: "shell.gestures.editor_step_animation")
+        public static let editorStepChat = L10nKey(rawValue: "shell.gestures.editor_step_chat")
+        public static let editorStepSound = L10nKey(rawValue: "shell.gestures.editor_step_sound")
+        public static let editorStepWait = L10nKey(rawValue: "shell.gestures.editor_step_wait")
+        public static let editorStepsSection = L10nKey(rawValue: "shell.gestures.editor_steps_section")
+        public static let editorTriggerLabel = L10nKey(rawValue: "shell.gestures.editor_trigger_label")
+        public static let editorWaitForAnimations = L10nKey(rawValue: "shell.gestures.editor_wait_for_animations")
+        public static let editorWaitForTime = L10nKey(rawValue: "shell.gestures.editor_wait_for_time")
+        public static let editorWaitSecondsLabel = L10nKey(rawValue: "shell.gestures.editor_wait_seconds_label")
         public static let gesturePlayNeedsTheAsset = L10nKey(rawValue: "shell.gestures.gesture_play_needs_the_asset")
+        public static let newGesture = L10nKey(rawValue: "shell.gestures.new_gesture")
         public static let noGesturesInTheLoaded = L10nKey(rawValue: "shell.gestures.no_gestures_in_the_loaded")
-        public static let allKeys: [L10nKey] = [gesturePlayNeedsTheAsset, noGesturesInTheLoaded]
+        public static let noMatchingGestures = L10nKey(rawValue: "shell.gestures.no_matching_gestures")
+        public static let saveCapabilityMissing = L10nKey(rawValue: "shell.gestures.save_capability_missing")
+        public static let searchPrompt = L10nKey(rawValue: "shell.gestures.search_prompt")
+        public static let toggleActiveA11y = L10nKey(rawValue: "shell.gestures.toggle_active_a11y")
+        public static let allKeys: [L10nKey] = [
+            activeOnlyFilter, createCapabilityMissing, editGesture, editGestureA11y,
+            editorActiveToggle, editorAddStep, editorAnimationStop, editorAssetIdLabel,
+            editorAssetNameLabel, editorChatMessageLabel, editorDeleteStep,
+            editorDescriptionLabel, editorDetailsSection, editorLoadingAsset,
+            editorMoveDown, editorMoveUp, editorNoSteps, editorPreview,
+            editorReadOnlyNotice, editorReplaceWithLabel, editorSave,
+            editorShortcutLabel, editorStepAnimation, editorStepChat,
+            editorStepSound, editorStepWait, editorStepsSection,
+            editorTriggerLabel, editorWaitForAnimations, editorWaitForTime,
+            editorWaitSecondsLabel, gesturePlayNeedsTheAsset, newGesture,
+            noGesturesInTheLoaded, noMatchingGestures, saveCapabilityMissing,
+            searchPrompt, toggleActiveA11y,
+        ]
     }
 
     public enum Glow {
@@ -2769,15 +2821,30 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Presence {
+        public static let autoAway10Min = L10nKey(rawValue: "shell.presence.auto_away_10_min")
+        public static let autoAway15Min = L10nKey(rawValue: "shell.presence.auto_away_15_min")
+        public static let autoAway1Min = L10nKey(rawValue: "shell.presence.auto_away_1_min")
+        public static let autoAway5Min = L10nKey(rawValue: "shell.presence.auto_away_5_min")
+        public static let autoAwayFooter = L10nKey(rawValue: "shell.presence.auto_away_footer")
+        public static let autoAwayOff = L10nKey(rawValue: "shell.presence.auto_away_off")
+        public static let autoAwayTimeout = L10nKey(rawValue: "shell.presence.auto_away_timeout")
+        public static let autoDeclineFriendsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_friends_when_busy")
+        public static let autoDeclineGroupInvitesWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_group_invites_when_busy")
+        public static let autoDeclineInventoryWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_inventory_when_busy")
         public static let autoDeclineTeleportsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_teleports_when_busy")
         public static let autoReplyMessages = L10nKey(rawValue: "shell.presence.auto_reply_messages")
+        public static let automaticallyRefusesIncomingFriendRequests = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_friend_requests")
+        public static let automaticallyRefusesIncomingGroupInvites = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_group_invites")
+        public static let automaticallyRefusesIncomingInventoryOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_inventory_offers")
         public static let automaticallyRefusesIncomingTeleportOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_teleport_offers")
         public static let awayAndBusyTriggerSimulator = L10nKey(rawValue: "shell.presence.away_and_busy_trigger_simulator")
         public static let awayAutoReply = L10nKey(rawValue: "shell.presence.away_auto_reply")
+        public static let busyAutoDeclineSection = L10nKey(rawValue: "shell.presence.busy_auto_decline_section")
         public static let busyAutoReply = L10nKey(rawValue: "shell.presence.busy_auto_reply")
         public static let currentStatus = L10nKey(rawValue: "shell.presence.current_status")
+        public static let idleAutoAwaySection = L10nKey(rawValue: "shell.presence.idle_auto_away_section")
         public static let presenceStatus = L10nKey(rawValue: "shell.presence.presence_status")
-        public static let allKeys: [L10nKey] = [autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoReply, currentStatus, presenceStatus]
+        public static let allKeys: [L10nKey] = [autoAway10Min, autoAway15Min, autoAway1Min, autoAway5Min, autoAwayFooter, autoAwayOff, autoAwayTimeout, autoDeclineFriendsWhenBusy, autoDeclineGroupInvitesWhenBusy, autoDeclineInventoryWhenBusy, autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingFriendRequests, automaticallyRefusesIncomingGroupInvites, automaticallyRefusesIncomingInventoryOffers, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoDeclineSection, busyAutoReply, currentStatus, idleAutoAwaySection, presenceStatus]
     }
 
     public enum QuickPrefs {
@@ -3950,6 +4017,9 @@ extension LocalizedStrings.Shell {
 
     public enum Places {
         public static let areaSqmLabel = L10nKey(rawValue: "shell.places.area_sqm_label")
+        public static let clearHistoryConfirm = L10nKey(rawValue: "shell.places.clear_history_confirm")
+        public static let clearHistoryMessage = L10nKey(rawValue: "shell.places.clear_history_message")
+        public static let clearHistoryTitle = L10nKey(rawValue: "shell.places.clear_history_title")
         public static let clearPlacesSearchA11y = L10nKey(rawValue: "shell.places.clear_places_search_a11y")
         public static let clearSlurlInputA11y = L10nKey(rawValue: "shell.places.clear_slurl_input_a11y")
         public static let deleteLandmarkPermanentlyMessage = L10nKey(rawValue: "shell.places.delete_landmark_permanently_message")
@@ -3982,7 +4052,58 @@ extension LocalizedStrings.Shell {
         public static let teleportToFavoriteA11y = L10nKey(rawValue: "shell.places.teleport_to_favorite_a11y")
         public static let teleportToNameA11y = L10nKey(rawValue: "shell.places.teleport_to_name_a11y")
         public static let teleportToSlurlA11y = L10nKey(rawValue: "shell.places.teleport_to_slurl_a11y")
-        public static let allKeys: [L10nKey] = [areaSqmLabel, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
+        public static let allKeys: [L10nKey] = [areaSqmLabel, clearHistoryConfirm, clearHistoryMessage, clearHistoryTitle, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
+    }
+
+    public enum AutoReplace {
+        public static let addEntry = L10nKey(rawValue: "shell.auto_replace.add_entry")
+        public static let addEntryDialogTitle = L10nKey(rawValue: "shell.auto_replace.add_entry_dialog_title")
+        public static let bannerSummary = L10nKey(rawValue: "shell.auto_replace.banner_summary")
+        public static let cancel = L10nKey(rawValue: "shell.auto_replace.cancel")
+        public static let create = L10nKey(rawValue: "shell.auto_replace.create")
+        public static let deleteConfirm = L10nKey(rawValue: "shell.auto_replace.delete_confirm")
+        public static let deleteEntry = L10nKey(rawValue: "shell.auto_replace.delete_entry")
+        public static let deleteListA11y = L10nKey(rawValue: "shell.auto_replace.delete_list_a11y")
+        public static let deleteListMessage = L10nKey(rawValue: "shell.auto_replace.delete_list_message")
+        public static let deleteListTitle = L10nKey(rawValue: "shell.auto_replace.delete_list_title")
+        public static let editEntryA11y = L10nKey(rawValue: "shell.auto_replace.edit_entry_a11y")
+        public static let editEntryDialogTitle = L10nKey(rawValue: "shell.auto_replace.edit_entry_dialog_title")
+        public static let enableSubtitle = L10nKey(rawValue: "shell.auto_replace.enable_subtitle")
+        public static let enableTitle = L10nKey(rawValue: "shell.auto_replace.enable_title")
+        public static let entriesInList = L10nKey(rawValue: "shell.auto_replace.entries_in_list")
+        public static let entryCountOne = L10nKey(rawValue: "shell.auto_replace.entry_count_one")
+        public static let entryCountOther = L10nKey(rawValue: "shell.auto_replace.entry_count_other")
+        public static let exportFailed = L10nKey(rawValue: "shell.auto_replace.export_failed")
+        public static let exportList = L10nKey(rawValue: "shell.auto_replace.export_list")
+        public static let exportSuccess = L10nKey(rawValue: "shell.auto_replace.export_success")
+        public static let importEmpty = L10nKey(rawValue: "shell.auto_replace.import_empty")
+        public static let importInvalidSchema = L10nKey(rawValue: "shell.auto_replace.import_invalid_schema")
+        public static let importList = L10nKey(rawValue: "shell.auto_replace.import_list")
+        public static let importMalformed = L10nKey(rawValue: "shell.auto_replace.import_malformed")
+        public static let importNoLists = L10nKey(rawValue: "shell.auto_replace.import_no_lists")
+        public static let importReadError = L10nKey(rawValue: "shell.auto_replace.import_read_error")
+        public static let importSuccessOne = L10nKey(rawValue: "shell.auto_replace.import_success_one")
+        public static let importSuccessOther = L10nKey(rawValue: "shell.auto_replace.import_success_other")
+        public static let importTooLarge = L10nKey(rawValue: "shell.auto_replace.import_too_large")
+        public static let keywordEmptyError = L10nKey(rawValue: "shell.auto_replace.keyword_empty_error")
+        public static let keywordLabel = L10nKey(rawValue: "shell.auto_replace.keyword_label")
+        public static let listNameDuplicateError = L10nKey(rawValue: "shell.auto_replace.list_name_duplicate_error")
+        public static let listNameEmptyError = L10nKey(rawValue: "shell.auto_replace.list_name_empty_error")
+        public static let listNameLabel = L10nKey(rawValue: "shell.auto_replace.list_name_label")
+        public static let listsHeader = L10nKey(rawValue: "shell.auto_replace.lists_header")
+        public static let moveDownA11y = L10nKey(rawValue: "shell.auto_replace.move_down_a11y")
+        public static let moveUpA11y = L10nKey(rawValue: "shell.auto_replace.move_up_a11y")
+        public static let newList = L10nKey(rawValue: "shell.auto_replace.new_list")
+        public static let newListDialogTitle = L10nKey(rawValue: "shell.auto_replace.new_list_dialog_title")
+        public static let noEntries = L10nKey(rawValue: "shell.auto_replace.no_entries")
+        public static let noLists = L10nKey(rawValue: "shell.auto_replace.no_lists")
+        public static let replacementEmptyError = L10nKey(rawValue: "shell.auto_replace.replacement_empty_error")
+        public static let replacementLabel = L10nKey(rawValue: "shell.auto_replace.replacement_label")
+        public static let rowTitle = L10nKey(rawValue: "shell.auto_replace.row_title")
+        public static let save = L10nKey(rawValue: "shell.auto_replace.save")
+        public static let screenTitle = L10nKey(rawValue: "shell.auto_replace.screen_title")
+        public static let undo = L10nKey(rawValue: "shell.auto_replace.undo")
+        public static let allKeys: [L10nKey] = [addEntry, addEntryDialogTitle, bannerSummary, cancel, create, deleteConfirm, deleteEntry, deleteListA11y, deleteListMessage, deleteListTitle, editEntryA11y, editEntryDialogTitle, enableSubtitle, enableTitle, entriesInList, entryCountOne, entryCountOther, exportFailed, exportList, exportSuccess, importEmpty, importInvalidSchema, importList, importMalformed, importNoLists, importReadError, importSuccessOne, importSuccessOther, importTooLarge, keywordEmptyError, keywordLabel, listNameDuplicateError, listNameEmptyError, listNameLabel, listsHeader, moveDownA11y, moveUpA11y, newList, newListDialogTitle, noEntries, noLists, replacementEmptyError, replacementLabel, rowTitle, save, screenTitle, undo]
     }
 
     public enum RegionRestart {
@@ -3996,7 +4117,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [countdown, countdownUnknown, teleportLandmark, teleportHome, stay, dismiss, cancelled]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Places.allKeys, RegionRestart.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, RegionRestart.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

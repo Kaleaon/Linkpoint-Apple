@@ -107,6 +107,7 @@ struct LinkpointApp: App {
     @State private var contactSetsStore = ContactSetsStore()
     @State private var automationCoordinator = AutomationCoordinator()
     @State private var sharedMediaStore = SharedMediaStore()
+    @State private var chatAutoReplaceStore = ChatAutoReplaceStore.shared
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -148,6 +149,7 @@ struct LinkpointApp: App {
                 .environment(contactSetsStore)
                 .environment(automationCoordinator)
                 .environment(sharedMediaStore)
+                .environment(chatAutoReplaceStore)
                 // U-63 live switch (D-LANG-4): the root injects
                 // `.environment(\.locale, bridge.renderingSettingsStore.appLocale)`
                 // and `.environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)`
@@ -360,6 +362,10 @@ struct LinkpointApp: App {
                                 ?? bridge.lifecycleStore.signedInDisplayName
                                 ?? "default"
                             bridge.socialChatStore.restoreNotificationsForAccount(agentKey: notifAgent)
+                            navigationCoordinator.bindTeleportHistoryAccount(
+                                gridKey: bridge.lifecycleStore.lastGridKey,
+                                accountName: bridge.lifecycleStore.signedInDisplayName
+                            )
                             navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                             navigationCoordinator.syncFromDriver()
                         } else {
@@ -2448,6 +2454,11 @@ struct SessionShellContainer<Content: View>: View {
                         onOpenGroupTarget()
                     }
                 }
+                .simultaneousGesture(
+                    TapGesture().onEnded {
+                        socialChatStore.recordUserInteraction()
+                    }
+                )
         )
         .notificationPresentationOverlay()
     }
@@ -2706,6 +2717,8 @@ struct SessionShellContainer<Content: View>: View {
             if socialChatStore.profileTarget == target {
                 socialChatStore.dismissProfile()
             }
+        case .marketplace:
+            commerceInventoryStore.refreshAfterMarketplaceDismissal()
         case .viewerUriGroupProfile(let presentation):
             if viewerUriRouter.presentedGroupProfile?.id == presentation.id {
                 viewerUriRouter.dismissPresentedGroupProfile()
@@ -2815,6 +2828,8 @@ struct SessionShellContainer<Content: View>: View {
         case .outfits:
             OutfitsView()
                 .linkpointScreenSurface()
+        case .marketplace(let url):
+            MarketplaceSafariSheetContainer(url: url)
         case .voiceControls(let plan):
             VoiceMixerView()
                 .padding(.horizontal, CGFloat(plan.sheetHorizontalPadding))
@@ -2954,6 +2969,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case paymentSecurity
     case spendGuardrails
     case messageRules
+    case chatAutoReplace
     case savedAccounts
     case presence
     case cache
@@ -3179,6 +3195,14 @@ struct UnifiedSettingsHubView: View {
                         systemImage: "line.3.horizontal.decrease.circle",
                         role: .controls,
                         destination: .messageRules
+                    ),
+                    SettingsRowDescriptor(
+                        title: L10n.Shell.AutoReplace.rowTitle.localized(in: locale),
+                        subtitle: L10n.Shell.AutoReplace.enableSubtitle.localized(in: locale),
+                        systemImage: "text.badge.checkmark",
+                        role: .controls,
+                        destination: .chatAutoReplace,
+                        accessibilityId: "settings_destination_chatAutoReplace"
                     ),
                 ]
             ),
@@ -3446,6 +3470,8 @@ struct UnifiedSettingsHubView: View {
             LindenSpendGuardrailsSettingsView(embeddedInNavigationStack: true)
         case .messageRules:
             OmnifilterSettingsView(embeddedInNavigationStack: true)
+        case .chatAutoReplace:
+            ChatAutoReplaceSettingsView(embeddedInNavigationStack: true)
         case .savedAccounts:
             SavedAccountsSheet(embeddedInNavigationStack: true)
         case .presence:
@@ -4227,6 +4253,16 @@ struct SessionShellHost: View {
             modalCoordinator.present(.tool(.blocked))
         case .calendar:
             modalCoordinator.present(.tool(.calendarComposer))
+        case .marketplace:
+            if case .present(let url) = MarketplacePolicy.launchDecision(
+                url: commerceInventoryStore.marketplaceUrl,
+                sheetPresented: {
+                    if case .marketplace = modalCoordinator.activeModal { return true }
+                    return false
+                }()
+            ) {
+                modalCoordinator.present(.marketplace(url))
+            }
         case .settings:
             modalCoordinator.present(.hub(.settings))
         case .diagnostics:

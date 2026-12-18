@@ -1,32 +1,50 @@
-// Region terrain: a composition texture (R = value / 3) picks and blends four detail textures,
-// with a flat fallback colour per layer until its texture arrives. Port of
-// TERRAIN_VERTEX_SHADER / TERRAIN_FRAGMENT_SHADER in src/linkpoint/terrain.ts, including the
-// per vertex normal and the single point light plus ambient term.
+// Region terrain (LIT, Filament metallic-roughness): a composition texture (R = value / 3) picks
+// and blends four detail layers, supporting both glTF 2.0 PBR terrain materials (base color,
+// tangent-space normal, metallic-roughness-AO, scalar factors, and KHR_texture_transform) and
+// legacy four-layer diffuse splatting with flat fallback colours until textures arrive.
+//
+// All terrain texture arrays (uDetailArray, uNormalArray, uMrArray) are uploaded as linear RGBA8
+// on iOS Metal; uDetailArray is decoded from sRGB to linear in-shader (matching prim_lit.mat)
+// while uNormalArray and uMrArray (R = AO, G = roughness, B = metallic) remain linear.
+// Receives Filament directional sun lighting, dynamic-sky IBL, and projector shadow-map PCF.
 //
 // Detail textures should use REPEAT wrapping (uTileScale repeats across the whole region).
 material {
     name : terrain,
-    shadingModel : unlit,
+    shadingModel : lit,
     blending : opaque,
-    variables : [
-        worldPos,
-        worldNrm
-    ],
     parameters : [
         { type : sampler2d, name : uComposition, precision : high },
-        { type : sampler2d, name : uDetail0 },
-        { type : sampler2d, name : uDetail1 },
-        { type : sampler2d, name : uDetail2 },
-        { type : sampler2d, name : uDetail3 },
+        { type : sampler2dArray, name : uDetailArray },
+        { type : sampler2dArray, name : uNormalArray },
+        { type : sampler2dArray, name : uMrArray },
         { type : float4, name : uDetailUse },
+        { type : float4, name : uNormalUse },
+        { type : float4, name : uMrUse },
         { type : float3, name : uFallback0 },
         { type : float3, name : uFallback1 },
         { type : float3, name : uFallback2 },
         { type : float3, name : uFallback3 },
-        { type : float3, name : uLightPos },
-        { type : float3, name : uLightColor },
-        { type : float3, name : uAmbientColor },
+        { type : float4, name : uRoughnessFactors },
+        { type : float4, name : uMetallicFactors },
+        // Per-layer KHR_texture_transform: xform = (offsetU, offsetV, scaleU, scaleV), rot = radians.
+        { type : float4, name : uBaseXform0 },
+        { type : float4, name : uBaseXform1 },
+        { type : float4, name : uBaseXform2 },
+        { type : float4, name : uBaseXform3 },
+        { type : float4, name : uBaseRot },
+        { type : float4, name : uNormalXform0 },
+        { type : float4, name : uNormalXform1 },
+        { type : float4, name : uNormalXform2 },
+        { type : float4, name : uNormalXform3 },
+        { type : float4, name : uNormalRot },
+        { type : float4, name : uMrXform0 },
+        { type : float4, name : uMrXform1 },
+        { type : float4, name : uMrXform2 },
+        { type : float4, name : uMrXform3 },
+        { type : float4, name : uMrRot },
         { type : float,  name : uTileScale },
+        // Projector shadow-map parameters (TerrainProjectorShadowPolicy, mirror cycle 576 / Android PR #582).
         { type : float,  name : uProjShadow },
         { type : float,  name : uUseProjShadowMap },
         { type : mat4,   name : uProjLightSpaceMatrix },
@@ -35,32 +53,113 @@ material {
     requires : [ uv0, tangents ]
 }
 
-vertex {
-    void materialVertex(inout MaterialVertexInputs material) {
-        material.worldPos = vec4(material.worldPosition.xyz, 1.0);
-        // the built-in worldNormal is already transformed by the model normal matrix
-        material.worldNrm = vec4(normalize(material.worldNormal), 0.0);
-    }
-}
-
 fragment {
+    // sRGB -> linear EOTF (matching prim_lit.mat:L129-L133).
+    vec3 srgbToLinear(vec3 c) {
+        vec3 low = c / vec3(12.92);
+        vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
+        return mix(high, low, lessThanEqual(c, vec3(0.04045)));
+    }
+
+    // glTF KHR_texture_transform: scale (xform.zw), then rotate, then offset (xform.xy).
+    vec2 khrUv(vec2 uv, vec4 xform, float rotation) {
+        vec2 kuv = uv * xform.zw;
+        float kcs = cos(rotation);
+        float ksn = sin(rotation);
+        return vec2(kuv.x * kcs - kuv.y * ksn, kuv.x * ksn + kuv.y * kcs) + xform.xy;
+    }
+
+    vec3 safeNormalize(vec3 v, vec3 fallback) {
+        float lenSq = dot(v, v);
+        return lenSq > 1e-8 ? v * inversesqrt(lenSq) : fallback;
+    }
+
+    vec3 sampleLayerDetail(float layer, vec2 tiled, float useFlag, vec4 xform, float rot, vec3 fallbackRgb) {
+        if (useFlag <= 0.5) {
+            return fallbackRgb;
+        }
+        vec2 uv = khrUv(tiled, xform, rot);
+        vec3 sampled = texture(materialParams_uDetailArray, vec3(uv, layer)).rgb;
+        return srgbToLinear(sampled);
+    }
+
+    vec3 sampleLayerNormal(float layer, vec2 tiled, float useFlag, vec4 xform, float rot) {
+        if (useFlag <= 0.5) {
+            return vec3(0.0, 0.0, 1.0);
+        }
+        vec2 uv = khrUv(tiled, xform, rot);
+        vec3 n = texture(materialParams_uNormalArray, vec3(uv, layer)).rgb * 2.0 - 1.0;
+        return safeNormalize(n, vec3(0.0, 0.0, 1.0));
+    }
+
+    // Returns vec3(roughness, metallic, ambientOcclusion) for one terrain layer.
+    vec3 sampleLayerMr(float layer, vec2 tiled, float useFlag, vec4 xform, float rot, float roughFactor, float metalFactor) {
+        if (useFlag <= 0.5) {
+            return vec3(roughFactor, metalFactor, 1.0);
+        }
+        vec2 uv = khrUv(tiled, xform, rot);
+        vec4 mr = texture(materialParams_uMrArray, vec3(uv, layer));
+        return vec3(mr.g * roughFactor, mr.b * metalFactor, mr.r);
+    }
+
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         vec2 vTexCoord = getUV0();
         float value = clamp(texture(materialParams_uComposition, vTexCoord).r * 3.0, 0.0, 3.0);
         float base = min(floor(value), 2.0);
         float f = value - base;
         vec2 tiled = vTexCoord * materialParams.uTileScale;
-        vec3 c0 = mix(materialParams.uFallback0, texture(materialParams_uDetail0, tiled).rgb, materialParams.uDetailUse.x);
-        vec3 c1 = mix(materialParams.uFallback1, texture(materialParams_uDetail1, tiled).rgb, materialParams.uDetailUse.y);
-        vec3 c2 = mix(materialParams.uFallback2, texture(materialParams_uDetail2, tiled).rgb, materialParams.uDetailUse.z);
-        vec3 c3 = mix(materialParams.uFallback3, texture(materialParams_uDetail3, tiled).rgb, materialParams.uDetailUse.w);
-        vec3 lower = base < 0.5 ? c0 : (base < 1.5 ? c1 : c2);
-        vec3 upper = base < 0.5 ? c1 : (base < 1.5 ? c2 : c3);
-        vec3 albedo = mix(lower, upper, f);
-        vec3 normal = normalize(variable_worldNrm.xyz);
-        vec3 lightDir = normalize(materialParams.uLightPos - variable_worldPos.xyz);
-        float diff = max(dot(normal, lightDir), 0.0);
+
+        // Blend tangent-space normal maps BEFORE prepareMaterial so Filament transforms
+        // material.normal into world space for directional sun + IBL lighting.
+        bool anyNormal = false;
+        vec3 lowerNormal = vec3(0.0, 0.0, 1.0);
+        vec3 upperNormal = vec3(0.0, 0.0, 1.0);
+        if (base < 0.5) {
+            anyNormal = materialParams.uNormalUse.x > 0.5 || materialParams.uNormalUse.y > 0.5;
+            if (anyNormal) {
+                lowerNormal = sampleLayerNormal(0.0, tiled, materialParams.uNormalUse.x, materialParams.uNormalXform0, materialParams.uNormalRot.x);
+                upperNormal = sampleLayerNormal(1.0, tiled, materialParams.uNormalUse.y, materialParams.uNormalXform1, materialParams.uNormalRot.y);
+            }
+        } else if (base < 1.5) {
+            anyNormal = materialParams.uNormalUse.y > 0.5 || materialParams.uNormalUse.z > 0.5;
+            if (anyNormal) {
+                lowerNormal = sampleLayerNormal(1.0, tiled, materialParams.uNormalUse.y, materialParams.uNormalXform1, materialParams.uNormalRot.y);
+                upperNormal = sampleLayerNormal(2.0, tiled, materialParams.uNormalUse.z, materialParams.uNormalXform2, materialParams.uNormalRot.z);
+            }
+        } else {
+            anyNormal = materialParams.uNormalUse.z > 0.5 || materialParams.uNormalUse.w > 0.5;
+            if (anyNormal) {
+                lowerNormal = sampleLayerNormal(2.0, tiled, materialParams.uNormalUse.z, materialParams.uNormalXform2, materialParams.uNormalRot.z);
+                upperNormal = sampleLayerNormal(3.0, tiled, materialParams.uNormalUse.w, materialParams.uNormalXform3, materialParams.uNormalRot.w);
+            }
+        }
+        if (anyNormal) {
+            material.normal = safeNormalize(mix(lowerNormal, upperNormal, f), vec3(0.0, 0.0, 1.0));
+        }
+
+        prepareMaterial(material);
+
+        vec3 lowerAlbedo;
+        vec3 upperAlbedo;
+        vec3 lowerMrAo;
+        vec3 upperMrAo;
+        if (base < 0.5) {
+            lowerAlbedo = sampleLayerDetail(0.0, tiled, materialParams.uDetailUse.x, materialParams.uBaseXform0, materialParams.uBaseRot.x, materialParams.uFallback0);
+            upperAlbedo = sampleLayerDetail(1.0, tiled, materialParams.uDetailUse.y, materialParams.uBaseXform1, materialParams.uBaseRot.y, materialParams.uFallback1);
+            lowerMrAo = sampleLayerMr(0.0, tiled, materialParams.uMrUse.x, materialParams.uMrXform0, materialParams.uMrRot.x, materialParams.uRoughnessFactors.x, materialParams.uMetallicFactors.x);
+            upperMrAo = sampleLayerMr(1.0, tiled, materialParams.uMrUse.y, materialParams.uMrXform1, materialParams.uMrRot.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y);
+        } else if (base < 1.5) {
+            lowerAlbedo = sampleLayerDetail(1.0, tiled, materialParams.uDetailUse.y, materialParams.uBaseXform1, materialParams.uBaseRot.y, materialParams.uFallback1);
+            upperAlbedo = sampleLayerDetail(2.0, tiled, materialParams.uDetailUse.z, materialParams.uBaseXform2, materialParams.uBaseRot.z, materialParams.uFallback2);
+            lowerMrAo = sampleLayerMr(1.0, tiled, materialParams.uMrUse.y, materialParams.uMrXform1, materialParams.uMrRot.y, materialParams.uRoughnessFactors.y, materialParams.uMetallicFactors.y);
+            upperMrAo = sampleLayerMr(2.0, tiled, materialParams.uMrUse.z, materialParams.uMrXform2, materialParams.uMrRot.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z);
+        } else {
+            lowerAlbedo = sampleLayerDetail(2.0, tiled, materialParams.uDetailUse.z, materialParams.uBaseXform2, materialParams.uBaseRot.z, materialParams.uFallback2);
+            upperAlbedo = sampleLayerDetail(3.0, tiled, materialParams.uDetailUse.w, materialParams.uBaseXform3, materialParams.uBaseRot.w, materialParams.uFallback3);
+            lowerMrAo = sampleLayerMr(2.0, tiled, materialParams.uMrUse.z, materialParams.uMrXform2, materialParams.uMrRot.z, materialParams.uRoughnessFactors.z, materialParams.uMetallicFactors.z);
+            upperMrAo = sampleLayerMr(3.0, tiled, materialParams.uMrUse.w, materialParams.uMrXform3, materialParams.uMrRot.w, materialParams.uRoughnessFactors.w, materialParams.uMetallicFactors.w);
+        }
+
         // Projector shadow-map factor (mirror cycle 576, Android PR #582):
         // dedicated 512x512 reversed-Z depth map, 2x2 PCF; uProjShadow is
         // the fallback when the shadow map is disabled, and an unbound
@@ -68,15 +167,15 @@ fragment {
         float projShadow = materialParams.uProjShadow > 0.0
             ? clamp(materialParams.uProjShadow, 0.0, 1.0) : 1.0;
         if (materialParams.uUseProjShadowMap > 0.5) {
-            vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(variable_worldPos.xyz, 1.0);
+            vec3 worldPos = getWorldPosition();
+            vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(worldPos, 1.0);
             if (projClip.w > 0.0) {
                 vec3 projNdc = projClip.xyz / projClip.w;
                 vec2 projShadowUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
                 if (all(greaterThanEqual(projShadowUv, vec2(0.0)))
                         && all(lessThanEqual(projShadowUv, vec2(1.0)))
                         && projNdc.z >= 0.0 && projNdc.z <= 1.0) {
-                    float projBias = max(0.005 * (1.0 - diff), 0.001)
-                        * clamp(projNdc.z, 0.0, 1.0);
+                    float projBias = 0.002 * clamp(projNdc.z, 0.0, 1.0);
                     float projRefDepth = projNdc.z + projBias;
                     vec2 projTexel = vec2(1.0 / 512.0);
                     float projPcf = 0.0;
@@ -88,7 +187,12 @@ fragment {
                 }
             }
         }
-        vec3 light = pow(min(materialParams.uAmbientColor + diff * projShadow * materialParams.uLightColor, vec3(1.0)), vec3(1.0 / 2.2));
-        material.baseColor = vec4(albedo * light, 1.0);
+
+        vec3 albedo = mix(lowerAlbedo, upperAlbedo, f);
+        vec3 mrAo = mix(lowerMrAo, upperMrAo, f);
+        material.baseColor = vec4(albedo, 1.0);
+        material.roughness = clamp(mrAo.x, 0.04, 1.0);
+        material.metallic = clamp(mrAo.y, 0.0, 1.0);
+        material.ambientOcclusion = clamp(mrAo.z * mix(0.45, 1.0, projShadow), 0.0, 1.0);
     }
 }
