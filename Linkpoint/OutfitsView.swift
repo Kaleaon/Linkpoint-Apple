@@ -339,7 +339,7 @@ private struct OutfitsContentView: View {
                                                             .fill(theme.scheme.primary.color)
                                                     )
                                                 if entry.hasUnsavedChanges {
-                                                    Text(L10n.Shell.Outfits.unsaved.key)
+                                                    Text(L10n.Shell.Outfits.unsavedBadge.key)
                                                         .linkpointFont(.caption2, weight: .semibold)
                                                         .foregroundStyle(theme.scheme.onTertiaryContainer.color)
                                                         .padding(.horizontal, 6)
@@ -348,7 +348,7 @@ private struct OutfitsContentView: View {
                                                             Capsule()
                                                                 .fill(theme.scheme.tertiaryContainer.color)
                                                         )
-                                                        .accessibilityLabel(L10n.Shell.Outfits.unsavedChangesA11y.key)
+                                                        .accessibilityLabel(L10n.Shell.Outfits.unsavedBadgeA11y.key)
                                                         .accessibilityIdentifier("outfits_active_dirty_badge")
                                                 }
                                             }
@@ -622,7 +622,7 @@ private struct OutfitsContentView: View {
         ) {
             if let folder = overwritingOutfitFolder {
                 Button(
-                    L10n.Shell.Outfits.overwriteFolder.formatted(in: locale, values: ["name": folder.name]),
+                    L10n.Shell.Outfits.overwriteOutfitAction.formatted(in: locale, values: ["name": folder.name]),
                     role: .destructive
                 ) {
                     overwritingOutfitFolder = nil
@@ -632,7 +632,7 @@ private struct OutfitsContentView: View {
             Button(L10n.Common.cancel.key, role: .cancel) { overwritingOutfitFolder = nil }
         } message: {
             if let folder = overwritingOutfitFolder {
-                Text(L10n.Shell.Outfits.overwriteFolderMessage.formatted(in: locale, values: ["name": folder.name]))
+                Text(L10n.Shell.Outfits.overwriteOutfitMessage.formatted(in: locale, values: ["name": folder.name]))
             }
         }
         .alert(L10n.Shell.Outfits.saveCurrentOutfit.key, isPresented: $showingSaveOutfitAlert) {
@@ -1109,7 +1109,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                             .accessibilityLabel(L10n.Shell.Outfits.currentlyActiveOutfitA11y.key)
 
                         if entry.hasUnsavedChanges {
-                            Text(L10n.Shell.Outfits.unsaved.key)
+                            Text(L10n.Shell.Outfits.unsavedBadge.key)
                                 .linkpointFont(.caption2, weight: .semibold)
                                 .foregroundStyle(theme.scheme.onTertiaryContainer.color)
                                 .padding(.horizontal, 6)
@@ -1118,7 +1118,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                                     Capsule()
                                         .fill(theme.scheme.tertiaryContainer.color)
                                 )
-                                .accessibilityLabel(L10n.Shell.Outfits.unsavedChangesA11y.key)
+                                .accessibilityLabel(L10n.Shell.Outfits.unsavedBadgeA11y.key)
                                 .accessibilityIdentifier("outfits_active_dirty_badge")
                         }
                     }
@@ -1456,7 +1456,7 @@ private struct OutfitActionSheetView: View {
                                 .accessibilityLabel(
                                     L10n.Shell.Outfits.removeItemFromOutfitA11y.formatted(
                                         in: locale,
-                                        values: ["item": item.name, "folder": folder.name]
+                                        values: ["item": item.name, "outfit": folder.name]
                                     )
                                 )
                                 .accessibilityIdentifier("outfits_sheet_remove_item_\(item.id.uuidString)")
@@ -1583,7 +1583,7 @@ private struct OutfitItemPickerSheetView: View {
                                 .accessibilityLabel(
                                     L10n.Shell.Outfits.addItemToOutfitA11y.formatted(
                                         in: locale,
-                                        values: ["item": item.name, "folder": folder.name]
+                                        values: ["item": item.name, "outfit": folder.name]
                                     )
                                 )
                                 .accessibilityIdentifier("outfits_picker_add_\(item.id.uuidString)")

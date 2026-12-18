@@ -9,10 +9,45 @@ struct GridSearchView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedTab: GridSearchTab = .places
     @State private var queryText = ""
     @State private var activeInspector: GridSearchInspectorSelection?
+    @State private var searchSnapshot = GridSearchSnapshot571(tab: .places)
+    @State private var searchQueryCounter = 0
+
+    private var policyTab: GridSearchTab571 {
+        switch selectedTab {
+        case .places: return .places
+        case .people: return .people
+        case .events: return .events
+        case .groups: return .groups
+        }
+    }
+
+    private var containerIdentifierPrefix: String {
+        switch selectedTab {
+        case .places: return "grid_search_places"
+        case .people: return "grid_search_people"
+        case .events: return "grid_search_events"
+        case .groups: return "grid_search_groups"
+        }
+    }
+
+    private func triggerSearch(tab: GridSearchTab, query: String) {
+        searchQueryCounter += 1
+        let tab571: GridSearchTab571
+        switch tab {
+        case .places: tab571 = .places
+        case .people: tab571 = .people
+        case .events: tab571 = .events
+        case .groups: tab571 = .groups
+        }
+        searchSnapshot = GridSearchSnapshot571(tab: tab571).startingSearch(queryID: searchQueryCounter)
+        teleportStore.performGridSearch(tab: tab, query: query)
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -32,10 +67,15 @@ struct GridSearchView: View {
             GridSearchInspectorSheet(selection: selection)
         }
         .onAppear {
-            teleportStore.performGridSearch(tab: selectedTab, query: queryText)
+            triggerSearch(tab: selectedTab, query: queryText)
         }
         .onChange(of: selectedTab) { _, nextTab in
-            teleportStore.performGridSearch(tab: nextTab, query: queryText)
+            triggerSearch(tab: nextTab, query: queryText)
+        }
+        .onChange(of: teleportStore.gridSearchLoading) { _, isLoading in
+            if !isLoading {
+                searchSnapshot = searchSnapshot.applyingReply()
+            }
         }
         .linkpointSheetChrome(
             verbatimTitle: AppLocalization.string(.searchTitle, locale: locale),
@@ -71,17 +111,17 @@ struct GridSearchView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit {
-                    teleportStore.performGridSearch(tab: selectedTab, query: queryText)
+                    triggerSearch(tab: selectedTab, query: queryText)
                 }
                 .padding(.horizontal, 12)
-                .frame(minHeight: 44)
+                .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel(selectedTab.placeholder)
 
             if !queryText.isEmpty {
                 Button {
                     queryText = ""
-                    teleportStore.performGridSearch(tab: selectedTab, query: "")
+                    triggerSearch(tab: selectedTab, query: "")
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .frame(width: 44, height: 44)
@@ -91,7 +131,7 @@ struct GridSearchView: View {
             }
 
             Button(AppLocalization.string(.commonSearch, locale: locale)) {
-                teleportStore.performGridSearch(tab: selectedTab, query: queryText)
+                triggerSearch(tab: selectedTab, query: queryText)
             }
             .buttonStyle(.borderedProminent)
             .frame(minWidth: 44, minHeight: 44)
@@ -110,7 +150,38 @@ struct GridSearchView: View {
 
     @ViewBuilder
     private var resultsContent: some View {
-        if teleportStore.gridSearchLoading {
+        let effectiveSnapshot = GridSearchSnapshot571(
+            tab: policyTab,
+            searching: teleportStore.gridSearchLoading,
+            hasSearched: searchSnapshot.hasSearched,
+            timedOut: searchSnapshot.timedOut,
+            queryID: searchSnapshot.queryID
+        )
+        let currentItemCount: Int = {
+            switch selectedTab {
+            case .places: return teleportStore.gridSearchResults.places.count
+            case .people: return teleportStore.gridSearchResults.people.count
+            case .events: return teleportStore.gridSearchResults.events.count
+            case .groups: return teleportStore.gridSearchResults.groups.count
+            }
+        }()
+        let loadState = resolveGridSearchLoadState571(
+            snapshot: effectiveSnapshot,
+            tab: policyTab,
+            items: Array(repeating: 0, count: currentItemCount)
+        )
+        let presentationPlan = asyncLoadPresentationPlan571(
+            kind: loadState.kind,
+            hasRetryHandler: true,
+            sceneIsActive: scenePhase == .active,
+            reduceMotion: reduceMotion
+        )
+        let containerId = AsyncStateFeedbackPolicy.containerIdentifier(
+            prefix: containerIdentifierPrefix,
+            kind: loadState.kind
+        )
+
+        if case .loading = loadState {
             AccessibleLoadingStateView(
                 AppLocalization.string(
                     .searchSearchingProgress,
@@ -119,6 +190,35 @@ struct GridSearchView: View {
                 )
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier(containerId ?? "\(containerIdentifierPrefix)_loading")
+        } else if case .timedOut(let msg) = loadState {
+            VStack(spacing: 12) {
+                if let symbol = presentationPlan.symbolName {
+                    Image(systemName: symbol)
+                        .linkpointFont(.title2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                Text(AsyncStateFeedbackPolicy.resolveMessage(
+                    primary: msg,
+                    override: nil,
+                    fallback: AsyncStateFeedbackPolicy.englishDefaults["grid_search_timed_out"] ?? ""
+                ))
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                if presentationPlan.showsRetry {
+                    Button(L10n.Common.retry.key) {
+                        triggerSearch(tab: selectedTab, query: queryText)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: presentationPlan.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("\(containerIdentifierPrefix)_retry")
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier(containerId ?? "\(containerIdentifierPrefix)_timeout")
         } else {
             List {
                 switch selectedTab {

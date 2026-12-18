@@ -29,6 +29,17 @@ enum ViewerAssetTextureURL {
     }
 }
 
+/// Builds the `ViewerAsset` EEP settings request plan (`?settings_id=<uuid>`,
+/// `Accept: application/llsd+xml`, 30 s timeout) via `EepSettingsPolicy`.
+enum ViewerAssetSettingsURL {
+    static func plan(
+        capabilityUrl: String?,
+        assetId: UUID?
+    ) -> EepFetchPlanResult {
+        EepSettingsPolicy.fetchPlan(capability: capabilityUrl, assetID: assetId)
+    }
+}
+
 /// Errors produced while fetching or decoding a texture over `ViewerAsset`.
 enum ViewerAssetTextureError: LocalizedError, Equatable {
     case assetFetchDisabled

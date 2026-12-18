@@ -244,4 +244,48 @@ final class SimulatorConnectionGatePolicyTests: XCTestCase {
     func testTouchTargetFloor() {
         XCTAssertEqual(P.minTouchTargetPt, 44)
     }
+
+    func testNotecardEditorSurfaceGatesSaveButKeepsEditingAndDismissalLive() {
+        XCTAssertTrue(P.Surface.allCases.contains(.notecardEditor))
+        XCTAssertTrue(
+            P.isEnabled(
+                surface: .notecardEditor,
+                kind: .simulatorMutating,
+                state: .connected,
+                scene: .active
+            )
+        )
+        XCTAssertFalse(
+            P.isEnabled(
+                surface: .notecardEditor,
+                kind: .simulatorMutating,
+                state: .reconnecting,
+                scene: .active
+            )
+        )
+        XCTAssertFalse(
+            P.isEnabled(
+                surface: .notecardEditor,
+                kind: .simulatorMutating,
+                state: .connected,
+                scene: .background
+            )
+        )
+        XCTAssertTrue(
+            P.isEnabled(
+                surface: .notecardEditor,
+                kind: .localInput,
+                state: .disconnected,
+                scene: .background
+            )
+        )
+        XCTAssertTrue(
+            P.isEnabled(
+                surface: .notecardEditor,
+                kind: .dismissal,
+                state: .disconnected,
+                scene: .background
+            )
+        )
+    }
 }

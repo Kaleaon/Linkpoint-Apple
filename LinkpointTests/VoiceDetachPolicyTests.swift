@@ -190,4 +190,40 @@ final class VoiceDetachPolicyTests: XCTestCase {
         ))
         XCTAssertTrue(gate2.currentSnapshot().isIdle)
     }
+
+    func testVoiceParityCoordinatorDetachHostIntegration() {
+        let coordinator = VoiceParityCoordinator()
+        _ = coordinator.beginJoin(spec: .local(parcelLocalId: 42), gridKey: "secondlife")
+        guard let firstId = coordinator.activeDetachIdentity else {
+            XCTFail("Expected beginJoin to attach a detach identity")
+            return
+        }
+        XCTAssertFalse(coordinator.detachGate.currentSnapshot().isIdle)
+
+        // Stale identity disconnect must be refused without clearing the active session.
+        let staleId = VoiceMirrorIdentity(sessionId: "stale", spec: "local")
+        let refused = coordinator.detachForDisconnect(preserveIntent: false, expected: staleId)
+        XCTAssertTrue(refused.refusedStale)
+        XCTAssertEqual(coordinator.activeDetachIdentity, firstId)
+        XCTAssertNotNil(coordinator.activeSpec)
+
+        // Matching identity disconnect detaches synchronously and clears active spec.
+        let detached = coordinator.detachForDisconnect(preserveIntent: true, expected: firstId)
+        XCTAssertFalse(detached.refusedStale)
+        XCTAssertEqual(detached.detached, firstId)
+        XCTAssertNil(coordinator.activeDetachIdentity)
+        XCTAssertNil(coordinator.activeSpec)
+        XCTAssertTrue(coordinator.detachGate.currentSnapshot().isIdle)
+
+        // Rejoining and calling onUserLeave clears spatial intent and detaches cleanly.
+        _ = coordinator.beginJoin(spec: .local(parcelLocalId: 42), gridKey: "secondlife")
+        XCTAssertNotNil(coordinator.activeDetachIdentity)
+        coordinator.onUserLeave()
+        XCTAssertNil(coordinator.activeDetachIdentity)
+        XCTAssertFalse(coordinator.spatialJoinDesired)
+        XCTAssertTrue(coordinator.detachGate.currentSnapshot().isIdle)
+        XCTAssertFalse(coordinator.finishDetachedLeave(
+            staleId, clearSpatialIntent: true, result: .succeeded
+        ))
+    }
 }

@@ -109,6 +109,16 @@ struct LinkpointApp: App {
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    static func loginHeaderAccessibilityIdentifier(forPack pack: String) -> String? {
+        LayeredTestStartupPolicy.loginHeaderIdentifier(pack: pack)
+    }
+
+    static func shouldPromptNotificationAuthorization(
+        _ status: LayeredTestStartupPolicy.NotificationAuthorization
+    ) -> Bool {
+        LayeredTestStartupPolicy.shouldPromptForNotifications(status)
+    }
+
     @ViewBuilder
     private func sharedSceneContent<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         LinkpointAccessibilityEnvironmentBridge(
@@ -298,6 +308,9 @@ struct LinkpointApp: App {
                         if xrSessionController.state == .idle {
                             xrSessionController.probeRuntime()
                         }
+                        if LayeredTestStartupPolicy.seamIsValid(LayeredTestStartupPolicy.hostTestSeam) {
+                            _ = LayeredTestStartupPolicy.failureMode(for: .hostConstruction)
+                        }
                     }
                     // SLurl deep links (mirror cycle 74): the app
                     // opens secondlife://, sl:// and hop:// URLs
@@ -305,15 +318,23 @@ struct LinkpointApp: App {
                     // returns false from the store and is ignored.
                     .onOpenURL { url in
                         let raw = url.absoluteString
-                        if !bridge.lifecycleStore.handleExternalSlurl(raw),
-                           let viewerUri = SlurlParser.parseViewerUri(raw) {
-                            _ = viewerUriRouter.open(
-                                viewerUri,
-                                rawUrl: raw,
-                                socialChatStore: bridge.socialChatStore,
-                                teleportStore: bridge.teleportStore,
-                                lifecycleStore: bridge.lifecycleStore
-                            )
+                        if !bridge.lifecycleStore.handleExternalSlurl(raw) {
+                            if let viewerUri = SlurlParser.parseViewerUri(raw) {
+                                _ = viewerUriRouter.open(
+                                    viewerUri,
+                                    rawUrl: raw,
+                                    socialChatStore: bridge.socialChatStore,
+                                    teleportStore: bridge.teleportStore,
+                                    lifecycleStore: bridge.lifecycleStore
+                                )
+                            } else {
+                                switch LayeredTestStartupPolicy.route(urlString: raw) {
+                                case .pendingLoginStartLocation(let startLocation):
+                                    _ = bridge.lifecycleStore.handleExternalSlurl(startLocation)
+                                case .peopleFriends, .world, .ignored:
+                                    break
+                                }
+                            }
                         }
                     }
                     // D261 login follow: point the AO store at the

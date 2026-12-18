@@ -164639,6 +164639,787 @@
         }
       }
     },
+    "shell.inventory.notecard_bytes_counter": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} بايت UTF-8"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} Bytes UTF-8"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} bytes UTF-8"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} bytes UTF-8"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} octets UTF-8"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} byte UTF-8"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} バイト (UTF-8)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit}바이트 UTF-8"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} bytes UTF-8"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} байт UTF-8"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} / {limit} 字节 UTF-8"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_create_action": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "만들기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_discard_draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجاهل المسودة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwurf verwerfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Draft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar borrador"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le brouillon"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina bozza"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下書きを破棄"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초안 삭제"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar rascunho"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить черновик"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "丢弃草稿"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_draft_restored": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمت استعادة مسودة غير محفوظة لهذا الحساب."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungespeicherter Entwurf für dieses Konto wiederhergestellt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved draft restored for this account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se restauró un borrador sin guardar para esta cuenta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brouillon non enregistré restauré pour ce compte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bozza non salvata ripristinata per questo account."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントの未保存の下書きを復元しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정의 저장되지 않은 초안을 복원했습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rascunho não salvo restaurado para esta conta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановлен несохранённый черновик для этой учётной записи."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为此账号恢复未保存的草稿。"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_edit_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحرير: {title}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten: {title}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit: {title}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar: {title}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier : {title}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifica: {title}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集: {title}"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집: {title}"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar: {title}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить: {title}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑：{title}"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_more_embedded_items": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count} أخرى"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count} weitere"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count} more"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count} más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count} de plus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count} altri"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか {count} 件"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count}개 더"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+{count} mais"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ещё +{count}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另有 {count} 项"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_new_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بطاقة ملاحظات جديدة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Notizkarte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Notecard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva nota"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle note"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova notecard"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規ノートカード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 노트카드"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova nota"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая заметка"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建记事卡"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_no_copy_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "النسخ معطل لهذه البطاقة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren ist für diese Notizkarte deaktiviert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy is disabled for this notecard."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copia está deshabilitada para esta nota."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copie est désactivée pour cette note."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copia è disabilitata per questa notecard."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このノートカードはコピーが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노트카드는 복사가 비활성화되어 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cópia está desativada para esta nota."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копирование для этой заметки отключено."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此记事卡已禁用复制。"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_no_modify_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بطاقة للقراءة فقط: ليس لديك إذن التعديل لحفظ التغييرات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibgeschützte Notizkarte: Du hast keine Änderungsberechtigung zum Speichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only notecard: you do not have modify permission to save changes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota de solo lectura: no tienes permiso de modificación para guardar cambios."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note en lecture seule : vous n'avez pas l'autorisation de modifier pour enregistrer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notecard di sola lettura: non hai il permesso di modifica per salvare le modifiche."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取り専用のノートカードです。変更を保存する編集権限がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽기 전용 노트카드: 변경 사항을 저장할 수정 권한이 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota somente leitura: você não tem permissão de modificação para salvar alterações."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметка только для чтения: у вас нет прав на изменение для сохранения."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读记事卡：您没有修改权限，无法保存更改。"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_payload_over_limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتجاوز محتوى البطاقة حد Second Life البالغ {limit} بايت بمقدار {overBy} بايت. اختصره قبل الحفظ."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Notizkarten-Nutzlast überschreitet das Second-Life-Limit von {limit} Bytes um {overBy} Bytes. Kürze sie vor dem Speichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notecard payload exceeds the {limit}-byte Second Life limit by {overBy} bytes. Shorten it before saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El contenido de la nota supera el límite de {limit} bytes de Second Life en {overBy} bytes. Acórtalo antes de guardar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le contenu de la note dépasse la limite Second Life de {limit} octets de {overBy} octets. Raccourcissez-le avant d'enregistrer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il payload della notecard supera il limite di {limit} byte di Second Life di {overBy} byte. Accorcialo prima di salvare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ノートカードのデータが Second Life の上限（{limit} バイト）を {overBy} バイト超過しています。保存前に短くしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노트카드 페이로드가 Second Life 제한({limit}바이트)을 {overBy}바이트 초과했습니다. 저장하기 전에 줄여주세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O conteúdo da nota excede o limite de {limit} bytes do Second Life em {overBy} bytes. Encurte-o antes de salvar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер заметки превышает лимит Second Life ({limit} байт) на {overBy} байт. Сократите текст перед сохранением."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记事卡负载超出 Second Life 的 {limit} 字节限制 {overBy} 字节。请在保存前缩短内容。"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_ready_to_create": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جاهز للإنشاء"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit zum Erstellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to create"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo para crear"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prêt à créer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pronto per la creazione"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成の準備完了"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "생성 준비 완료"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pronto para criar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово к созданию"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备创建"
+          }
+        }
+      }
+    },
     "shell.inventory.notecard_title": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -164706,6 +165487,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "记事卡 title"
+          }
+        }
+      }
+    },
+    "shell.inventory.notecard_unsaved_changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغييرات غير محفوظة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungespeicherte Änderungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios sin guardar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifications non enregistrées"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifiche non salvate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未保存の変更"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장되지 않은 변경 사항"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterações não salvas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несохранённые изменения"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未保存的更改"
           }
         }
       }
@@ -202110,7 +202962,6 @@
       }
     },
     "shell.outfits.add_item_to_outfit": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -202121,7 +202972,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Element zum Outfit hinzufügen"
+            "value": "Objekt zum Outfit hinzufügen"
           }
         },
         "en": {
@@ -202133,7 +202984,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir elemento al atuendo"
+            "value": "Añadir artículo al atuendo"
           }
         },
         "fr": {
@@ -202145,7 +202996,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aggiungi elemento all'outfit"
+            "value": "Aggiungi elemento all'abito"
           }
         },
         "ja": {
@@ -202163,90 +203014,89 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adicionar item ao traje"
+            "value": "Adicionar item ao visual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добавить предмет в образ"
+            "value": "Добавить предмет в наряд"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "向装扮添加项目"
+            "value": "将物品添加到装扮"
           }
         }
       }
     },
     "shell.outfits.add_item_to_outfit_a11y": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إضافة {item} إلى {folder}"
+            "value": "إضافة {item} إلى {outfit}"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "{item} zu {folder} hinzufügen"
+            "value": "{item} zu {outfit} hinzufügen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add {item} to {folder}"
+            "value": "Add {item} to {outfit}"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir {item} a {folder}"
+            "value": "Añadir {item} a {outfit}"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter {item} à {folder}"
+            "value": "Ajouter {item} à {outfit}"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aggiungi {item} a {folder}"
+            "value": "Aggiungi {item} a {outfit}"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "{item}を{folder}に追加"
+            "value": "{item}を{outfit}に追加"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "{item}을(를) {folder}에 추가"
+            "value": "{outfit}에 {item} 추가"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adicionar {item} a {folder}"
+            "value": "Adicionar {item} a {outfit}"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добавить {item} в {folder}"
+            "value": "Добавить {item} в {outfit}"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将{item}添加到{folder}"
+            "value": "将{item}添加到{outfit}"
           }
         }
       }
@@ -204224,7 +205074,6 @@
       }
     },
     "shell.outfits.in_outfit": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -204259,7 +205108,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nell'outfit"
+            "value": "Nell'abito"
           }
         },
         "ja": {
@@ -204277,13 +205126,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No traje"
+            "value": "No visual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В образе"
+            "value": "В наряде"
           }
         },
         "zh-Hans": {
@@ -205070,7 +205919,6 @@
       }
     },
     "shell.outfits.no_items_in_outfit": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -205081,7 +205929,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Elemente in diesem Outfit."
+            "value": "Noch keine Objekte in diesem Outfit."
           }
         },
         "en": {
@@ -205093,19 +205941,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aún no hay elementos en este atuendo."
+            "value": "Aún no hay artículos en este atuendo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucun élément dans cette tenue pour le moment."
+            "value": "Aucun élément dans cette tenue pour l'instant."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessun elemento in questo outfit al momento."
+            "value": "Nessun elemento in questo abito."
           }
         },
         "ja": {
@@ -205117,25 +205965,25 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 의상에는 아직 항목이 없습니다."
+            "value": "이 의상에 아직 항목이 없습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ainda não há itens neste traje."
+            "value": "Ainda não há itens neste visual."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В этом образе пока нет предметов."
+            "value": "В этом наряде пока нет предметов."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此装扮中尚无项目。"
+            "value": "此装扮中还没有物品。"
           }
         }
       }
@@ -205492,8 +206340,7 @@
         }
       }
     },
-    "shell.outfits.overwrite_folder": {
-      "extractionState": "manual",
+    "shell.outfits.overwrite_outfit_action": {
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -205563,19 +206410,18 @@
         }
       }
     },
-    "shell.outfits.overwrite_folder_message": {
-      "extractionState": "manual",
+    "shell.outfits.overwrite_outfit_message": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هل تريد استبدال العناصر في \"{name}\" بمظهرك المرتدى حالياً؟"
+            "value": "هل تريد استبدال العناصر في \"{name}\" بمظهرك الحالي؟"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elemente in „{name}“ durch dein aktuell getragenes Aussehen ersetzen?"
+            "value": "Die Objekte in „{name}“ durch dein aktuell getragenes Aussehen ersetzen?"
           }
         },
         "en": {
@@ -205587,13 +206433,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Reemplazar los elementos de \"{name}\" con tu apariencia actual?"
+            "value": "¿Reemplazar los artículos de \"{name}\" con tu apariencia actual?"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remplacer les éléments de « {name} » par votre tenue actuelle ?"
+            "value": "Remplacer les éléments de « {name} » par votre apparence actuelle ?"
           }
         },
         "it": {
@@ -205605,7 +206451,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「{name}」のアイテムを現在着用中の装いで置き換えますか？"
+            "value": "「{name}」のアイテムを現在着用している姿で置き換えますか？"
           }
         },
         "ko": {
@@ -205617,7 +206463,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Substituir os itens em \"{name}\" pelo visual vestido atualmente?"
+            "value": "Substituir os itens em \"{name}\" pelo visual que você está usando agora?"
           }
         },
         "ru": {
@@ -205629,7 +206475,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要用当前穿戴的外观替换“{name}”中的项目吗？"
+            "value": "要将“{name}”中的物品替换为您当前穿戴的装扮吗？"
           }
         }
       }
@@ -205917,72 +206763,71 @@
       }
     },
     "shell.outfits.remove_item_from_outfit_a11y": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إزالة {item} من {folder}"
+            "value": "إزالة {item} من {outfit}"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "{item} aus {folder} entfernen"
+            "value": "{item} aus {outfit} entfernen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove {item} from {folder}"
+            "value": "Remove {item} from {outfit}"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar {item} de {folder}"
+            "value": "Quitar {item} de {outfit}"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retirer {item} de {folder}"
+            "value": "Retirer {item} de {outfit}"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rimuovi {item} da {folder}"
+            "value": "Rimuovi {item} da {outfit}"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "{folder}から{item}を削除"
+            "value": "{outfit}から{item}を削除"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "{folder}에서 {item} 제거"
+            "value": "{outfit}에서 {item} 제거"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remover {item} de {folder}"
+            "value": "Remover {item} de {outfit}"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Удалить {item} из {folder}"
+            "value": "Удалить {item} из {outfit}"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从{folder}移除{item}"
+            "value": "从{outfit}中移除{item}"
           }
         }
       }
@@ -206690,7 +207535,6 @@
       }
     },
     "shell.outfits.save_as_new_outfit": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -206713,7 +207557,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guardar como atuendo nuevo"
+            "value": "Guardar como nuevo atuendo"
           }
         },
         "fr": {
@@ -206725,7 +207569,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Salva come nuovo outfit"
+            "value": "Salva come nuovo abito"
           }
         },
         "ja": {
@@ -206743,13 +207587,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Salvar como novo traje"
+            "value": "Salvar como novo visual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранить как новый образ"
+            "value": "Сохранить как новый наряд"
           }
         },
         "zh-Hans": {
@@ -206761,7 +207605,6 @@
       }
     },
     "shell.outfits.save_current_look_here": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -206790,7 +207633,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrer la tenue actuelle ici"
+            "value": "Enregistrer l'apparence actuelle ici"
           }
         },
         "it": {
@@ -206802,7 +207645,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在の装いをここに保存"
+            "value": "現在の姿をここに保存"
           }
         },
         "ko": {
@@ -206820,13 +207663,13 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранить текущий образ сюда"
+            "value": "Сохранить текущий образ здесь"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将当前外观保存到此处"
+            "value": "将当前装扮保存到此处"
           }
         }
       }
@@ -206972,18 +207815,17 @@
       }
     },
     "shell.outfits.save_to_active_outfit": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "حفظ في الزي النشط"
+            "value": "الحفظ في الزي النشط"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In aktivem Outfit speichern"
+            "value": "Im aktiven Outfit speichern"
           }
         },
         "en": {
@@ -207007,13 +207849,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Salva nell'outfit attivo"
+            "value": "Salva nell'abito attivo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在のアウトフィットに保存"
+            "value": "アクティブなアウトフィットに保存"
           }
         },
         "ko": {
@@ -207025,13 +207867,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Salvar no traje ativo"
+            "value": "Salvar no visual ativo"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранить в активный образ"
+            "value": "Сохранить в активный наряд"
           }
         },
         "zh-Hans": {
@@ -207183,7 +208025,6 @@
       }
     },
     "shell.outfits.take_off_outfit": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -207194,7 +208035,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Outfit ablegen"
+            "value": "Outfit ausziehen"
           }
         },
         "en": {
@@ -207206,7 +208047,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitarse el atuendo"
+            "value": "Quitar atuendo"
           }
         },
         "fr": {
@@ -207218,7 +208059,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Togli outfit"
+            "value": "Togli abito"
           }
         },
         "ja": {
@@ -207236,13 +208077,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tirar traje"
+            "value": "Tirar visual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Снять образ"
+            "value": "Снять наряд"
           }
         },
         "zh-Hans": {
@@ -207254,7 +208095,6 @@
       }
     },
     "shell.outfits.take_off_outfit_description": {
-      "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -207277,7 +208117,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar las prendas y accesorios coincidentes de tu avatar"
+            "value": "Quitar prendas y adjuntos coincidentes de tu avatar"
           }
         },
         "fr": {
@@ -207289,19 +208129,19 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rimuovi capi e accessori corrispondenti dal tuo avatar"
+            "value": "Rimuovi capi e allegati corrispondenti dal tuo avatar"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アバターから一致するウェアラブルとアタッチメントを外します"
+            "value": "一致するウェアラブルとアタッチメントをアバターから外します"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아바타에서 일치하는 착용품과 부착물을 제거합니다"
+            "value": "아바타에서 일치하는 의류 및 부착물을 제거합니다"
           }
         },
         "pt-BR": {
@@ -207313,13 +208153,13 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Снять совпадающую одежду и вложения с аватара"
+            "value": "Снять соответствующие элементы одежды и вложения с аватара"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从虚拟化身移除匹配的穿戴物和附件"
+            "value": "从虚拟形象上移除匹配的穿戴物和附件"
           }
         }
       }
@@ -207606,8 +208446,7 @@
         }
       }
     },
-    "shell.outfits.unsaved": {
-      "extractionState": "manual",
+    "shell.outfits.unsaved_badge": {
       "localizations": {
         "ar": {
           "stringUnit": {
@@ -207677,19 +208516,18 @@
         }
       }
     },
-    "shell.outfits.unsaved_changes_a11y": {
-      "extractionState": "manual",
+    "shell.outfits.unsaved_badge_a11y": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الزي النشط يحتوي على تغييرات غير محفوظة"
+            "value": "يحتوي الزي النشط على تغييرات غير محفوظة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktives Outfit enthält ungespeicherte Änderungen"
+            "value": "Aktives Outfit hat ungespeicherte Änderungen"
           }
         },
         "en": {
@@ -207713,13 +208551,13 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L'outfit attivo ha modifiche non salvate"
+            "value": "L'abito attivo presenta modifiche non salvate"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "現在のアウトフィットに未保存の変更があります"
+            "value": "アクティブなアウトフィットに未保存の変更があります"
           }
         },
         "ko": {
@@ -207731,13 +208569,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O traje ativo tem alterações não salvas"
+            "value": "O visual ativo tem alterações não salvas"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В активном образе есть несохранённые изменения"
+            "value": "В активном наряде есть несохранённые изменения"
           }
         },
         "zh-Hans": {
@@ -267238,6 +268076,219 @@
         }
       }
     },
+    "shell_connecting_simulator_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ الاتصال بالمحاكي. تتوقف إجراءات المحاكي مؤقتًا حتى يتم الاتصال."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung zum Simulator wird hergestellt. Simulatoraktionen pausieren bis zur Verbindung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to simulator. Simulator actions pause until connected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectando al simulador. Las acciones del simulador se pausan hasta conectar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion au simulateur. Les actions du simulateur sont en pause jusqu'à la connexion."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connessione al simulatore in corso. Le azioni del simulatore sono in pausa fino alla connessione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターへ接続中です。接続されるまでシミュレーター操作は一時停止されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터에 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectando ao simulador. As ações do simulador pausam até conectar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключение к симулятору. Действия симулятора приостановлены до подключения."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接模拟器。连接完成前模拟器操作将暂停。"
+          }
+        }
+      }
+    },
+    "shell_disconnected_simulator_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "غير متصل بمحاكي. إجراءات المحاكي غير متاحة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mit einem Simulator verbunden. Simulatoraktionen sind nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected to a simulator. Simulator actions are unavailable."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión con un simulador. Las acciones del simulador no están disponibles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non connecté à un simulateur. Les actions du simulateur sont indisponibles."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non connesso a un simulatore. Le azioni del simulatore non sono disponibili."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターに接続されていません。シミュレーター操作は利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터에 연결되어 있지 않습니다. 시뮬레이터 작업을 사용할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não conectado a um simulador. As ações do simulador estão indisponíveis."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет подключения к симулятору. Действия симулятора недоступны."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连接到模拟器。模拟器操作不可用。"
+          }
+        }
+      }
+    },
+    "shell_logging_out_simulator_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تسجيل الخروج. إجراءات المحاكي غير متاحة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abmeldung läuft. Simulatoraktionen sind nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logging out. Simulator actions are unavailable."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrando sesión. Las acciones del simulador no están disponibles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déconnexion en cours. Les actions du simulateur sont indisponibles."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnessione in corso. Le azioni del simulatore non sono disponibili."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウト中です。シミュレーター操作は利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃하는 중입니다. 시뮬레이터 작업을 사용할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saindo da sessão. As ações do simulador estão indisponíveis."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выход из системы. Действия симулятора недоступны."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在注销。模拟器操作不可用。"
+          }
+        }
+      }
+    },
     "shell_login_expressive_viewer": {
       "localizations": {
         "ar": {
@@ -267794,6 +268845,148 @@
           "stringUnit": {
             "state": "translated",
             "value": "此 link 将 打开 在 您的 设备 browser outside Linkpoint. Verify host before continuing."
+          }
+        }
+      }
+    },
+    "shell_paused_not_foreground_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتوقف إجراءات المحاكي مؤقتًا عندما لا يكون التطبيق نشطًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulatoraktionen pausieren, solange die App nicht aktiv ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator actions pause while the app is not active."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las acciones del simulador se pausan mientras la app no está activa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les actions du simulateur sont mises en pause lorsque l'app n'est pas active."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le azioni del simulatore sono in pausa mentre l'app non è attiva."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリが非アクティブの間、シミュレーター操作は一時停止されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱이 비활성 상태인 동안 시뮬레이터 작업이 일시 중지됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As ações do simulador pausam enquanto o app não está ativo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действия симулятора приостановлены, пока приложение неактивно."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用处于非活跃状态时，模拟器操作将暂停。"
+          }
+        }
+      }
+    },
+    "shell_reconnecting_simulator_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ إعادة الاتصال بالمحاكي. تتوقف إجراءات المحاكي مؤقتًا حتى يتم الاتصال."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung zum Simulator wird wiederhergestellt. Simulatoraktionen pausieren bis zur Verbindung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting to simulator. Simulator actions pause until connected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando al simulador. Las acciones del simulador se pausan hasta conectar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnexion au simulateur. Les actions du simulateur sont en pause jusqu'à la connexion."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconnessione al simulatore in corso. Le azioni del simulatore sono in pausa fino alla connessione."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターへ再接続中です。接続されるまでシミュレーター操作は一時停止されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터에 다시 연결하는 중입니다. 연결될 때까지 시뮬레이터 작업이 일시 중지됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando ao simulador. As ações do simulador pausam até conectar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переподключение к симулятору. Действия симулятора приостановлены до подключения."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接模拟器。连接恢复前模拟器操作将暂停。"
           }
         }
       }

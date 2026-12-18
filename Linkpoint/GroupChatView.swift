@@ -134,9 +134,17 @@ private struct GroupConversationListView: View {
         let name: String
     }
 
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pendingDestructiveAction: PendingDestructiveAction?
-    @State private var feedbackBanner: (message: String, isError: Bool)?
+    @State private var actionFeedback: AsyncActionFeedback = .idle
     @State private var groupInfoTarget: GroupInfoTarget?
+
+    private func recordActionFeedback(ok: Bool, message: String) {
+        let running = actionFeedback.transitioned(to: .running(label: nil)) ?? .running(label: nil)
+        let terminal: AsyncActionFeedback = ok ? .success(message: message) : .error(message: message)
+        actionFeedback = running.transitioned(to: terminal) ?? terminal
+    }
 
     private var conversations: [GroupConversationRow] {
         let sessionNames = Dictionary(
@@ -155,12 +163,21 @@ private struct GroupConversationListView: View {
 
     var body: some View {
         List {
-            if let feedbackBanner {
+            if actionFeedback.isTerminalBanner,
+               let resolvedMessage = resolvedFeedbackMessage571(actionFeedback) {
+                let plan = asyncFeedbackPresentationPlan571(
+                    feedback: actionFeedback,
+                    hasRetryHandler: false,
+                    hasDismissHandler: true,
+                    sceneIsActive: scenePhase == .active,
+                    reduceMotion: reduceMotion
+                )
                 Section {
                     AccessibleStatusBanner(
-                        feedbackBanner.message,
-                        role: feedbackBanner.isError ? .error : .status
+                        resolvedMessage,
+                        role: plan.kind == .error ? .error : .status
                     )
+                    .frame(minHeight: plan.minimumTouchTargetPoints)
                     .accessibilityIdentifier("group_list_feedback_banner")
                 }
             }
@@ -203,7 +220,7 @@ private struct GroupConversationListView: View {
                                 groupId: conversation.id,
                                 name: conversation.name
                             ) { ok, message in
-                                feedbackBanner = (message, !ok)
+                                recordActionFeedback(ok: ok, message: message)
                             }
                         } : nil,
                         onLeaveGroup: conversation.isMember ? {
@@ -214,7 +231,7 @@ private struct GroupConversationListView: View {
                                 confirmAccessibilityLabel: "Leave group \(groupDisplayName) permanently",
                                 onConfirm: {
                                     socialChatStore.leaveGroup(groupId: conversation.id) { ok, message in
-                                        feedbackBanner = (message, !ok)
+                                        recordActionFeedback(ok: ok, message: message)
                                     }
                                 }
                             )

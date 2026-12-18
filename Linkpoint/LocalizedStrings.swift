@@ -2020,7 +2020,19 @@ extension LocalizedStrings.Shell {
         public static let newFolder = L10nKey(rawValue: "shell.inventory.new_folder")
         public static let newName = L10nKey(rawValue: "shell.inventory.new_name")
         public static let noMatchingDestinationFolders = L10nKey(rawValue: "shell.inventory.no_matching_destination_folders")
+        public static let notecardBytesCounter = L10nKey(rawValue: "shell.inventory.notecard_bytes_counter")
+        public static let notecardCreateAction = L10nKey(rawValue: "shell.inventory.notecard_create_action")
+        public static let notecardDiscardDraft = L10nKey(rawValue: "shell.inventory.notecard_discard_draft")
+        public static let notecardDraftRestored = L10nKey(rawValue: "shell.inventory.notecard_draft_restored")
+        public static let notecardEditTitle = L10nKey(rawValue: "shell.inventory.notecard_edit_title")
+        public static let notecardMoreEmbeddedItems = L10nKey(rawValue: "shell.inventory.notecard_more_embedded_items")
+        public static let notecardNewTitle = L10nKey(rawValue: "shell.inventory.notecard_new_title")
+        public static let notecardNoCopyHint = L10nKey(rawValue: "shell.inventory.notecard_no_copy_hint")
+        public static let notecardNoModifyNotice = L10nKey(rawValue: "shell.inventory.notecard_no_modify_notice")
+        public static let notecardPayloadOverLimit = L10nKey(rawValue: "shell.inventory.notecard_payload_over_limit")
+        public static let notecardReadyToCreate = L10nKey(rawValue: "shell.inventory.notecard_ready_to_create")
         public static let notecardTitle = L10nKey(rawValue: "shell.inventory.notecard_title")
+        public static let notecardUnsavedChanges = L10nKey(rawValue: "shell.inventory.notecard_unsaved_changes")
         public static let playGesture = L10nKey(rawValue: "shell.inventory.play_gesture")
         public static let protectedSystemFoldersCannotBe = L10nKey(rawValue: "shell.inventory.protected_system_folders_cannot_be")
         public static let readNotecard = L10nKey(rawValue: "shell.inventory.read_notecard")
@@ -2032,7 +2044,7 @@ extension LocalizedStrings.Shell {
         public static let unpackBoxRezCopyContents = L10nKey(rawValue: "shell.inventory.unpack_box_rez_copy_contents")
         public static let notecardBodyOverLimit = L10nKey(rawValue: "shell.inventory.notecard_body_over_limit")
         public static let overflowMoreCount = L10nKey(rawValue: "shell.inventory.overflow_more_count")
-        public static let allKeys: [L10nKey] = [alpha, confirmToStartTeleportingTo, deletePermanently, deletePermanently2, editNotecard, embeddedSlurlDestinations, filterDestinationFolders, findOriginal, findOriginalItemA11y, folderName, moveToFolder, moveToTrash, newFolder, newName, noMatchingDestinationFolders, notecardTitle, playGesture, protectedSystemFoldersCannotBe, readNotecard, rename, rezzesBoxCopiesContentsInto, searchLoadedFoldersItems, teleportToLandmark, thisLandmarkHasNoDestination, unpackBoxRezCopyContents, notecardBodyOverLimit, overflowMoreCount]
+        public static let allKeys: [L10nKey] = [alpha, confirmToStartTeleportingTo, deletePermanently, deletePermanently2, editNotecard, embeddedSlurlDestinations, filterDestinationFolders, findOriginal, findOriginalItemA11y, folderName, moveToFolder, moveToTrash, newFolder, newName, noMatchingDestinationFolders, notecardBodyOverLimit, notecardBytesCounter, notecardCreateAction, notecardDiscardDraft, notecardDraftRestored, notecardEditTitle, notecardMoreEmbeddedItems, notecardNewTitle, notecardNoCopyHint, notecardNoModifyNotice, notecardPayloadOverLimit, notecardReadyToCreate, notecardTitle, notecardUnsavedChanges, overflowMoreCount, playGesture, protectedSystemFoldersCannotBe, readNotecard, rename, rezzesBoxCopiesContentsInto, searchLoadedFoldersItems, teleportToLandmark, thisLandmarkHasNoDestination, unpackBoxRezCopyContents]
     }
 
     public enum InventoryExt {
@@ -2562,8 +2574,8 @@ extension LocalizedStrings.Shell {
         public static let openActionsA11y = L10nKey(rawValue: "shell.outfits.open_actions_a11y")
         public static let outfitItemsCount = L10nKey(rawValue: "shell.outfits.outfit_items_count")
         public static let outfitName = L10nKey(rawValue: "shell.outfits.outfit_name")
-        public static let overwriteFolder = L10nKey(rawValue: "shell.outfits.overwrite_folder")
-        public static let overwriteFolderMessage = L10nKey(rawValue: "shell.outfits.overwrite_folder_message")
+        public static let overwriteOutfitAction = L10nKey(rawValue: "shell.outfits.overwrite_outfit_action")
+        public static let overwriteOutfitMessage = L10nKey(rawValue: "shell.outfits.overwrite_outfit_message")
         public static let pinnedCount = L10nKey(rawValue: "shell.outfits.pinned_count")
         public static let refreshOutfits = L10nKey(rawValue: "shell.outfits.refresh_outfits")
         public static let refreshThumbnail = L10nKey(rawValue: "shell.outfits.refresh_thumbnail")
@@ -2592,14 +2604,14 @@ extension LocalizedStrings.Shell {
         public static let thumbnailForA11y = L10nKey(rawValue: "shell.outfits.thumbnail_for_a11y")
         public static let thumbnailPlaceholderA11y = L10nKey(rawValue: "shell.outfits.thumbnail_placeholder_a11y")
         public static let title = L10nKey(rawValue: "shell.outfits.title")
-        public static let unsaved = L10nKey(rawValue: "shell.outfits.unsaved")
-        public static let unsavedChangesA11y = L10nKey(rawValue: "shell.outfits.unsaved_changes_a11y")
+        public static let unsavedBadge = L10nKey(rawValue: "shell.outfits.unsaved_badge")
+        public static let unsavedBadgeA11y = L10nKey(rawValue: "shell.outfits.unsaved_badge_a11y")
         public static let updatingOutfit = L10nKey(rawValue: "shell.outfits.updating_outfit")
         public static let wear = L10nKey(rawValue: "shell.outfits.wear")
         public static let wearA11y = L10nKey(rawValue: "shell.outfits.wear_a11y")
         public static let wearHintA11y = L10nKey(rawValue: "shell.outfits.wear_hint_a11y")
         public static let wearReplace = L10nKey(rawValue: "shell.outfits.wear_replace")
-        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noItemsInOutfit, noSavedOutfits, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteFolder, overwriteFolderMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsaved, unsavedChangesA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace]
+        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noItemsInOutfit, noSavedOutfits, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace]
     }
 
     public enum Payment {

@@ -217,6 +217,8 @@ enum InventoryBridgeError: LocalizedError, Equatable {
     case badCapUrl
     case notecardFetchFailed(Int)
     case notecardUploadFailed(String)
+    case notecardModifyPermissionDenied
+    case notecardPayloadTooLarge(limit: Int, overBy: Int)
     case invalidCreatedFolderId
     case notecardSaveUnavailable
     case unsupportedVerb
@@ -239,6 +241,10 @@ enum InventoryBridgeError: LocalizedError, Equatable {
             return "Could not download notecard (HTTP \(status))."
         case .notecardUploadFailed(let reason):
             return reason
+        case .notecardModifyPermissionDenied:
+            return "You do not have modify permission to edit this notecard."
+        case .notecardPayloadTooLarge(let limit, let overBy):
+            return "Notecard payload exceeds the \(limit)-byte Second Life limit by \(overBy) bytes."
         case .invalidCreatedFolderId:
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
@@ -576,6 +582,18 @@ final class SessionLifecycleStore {
         let trimmed = rememberedName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         return (gridKey: lastGridKey, name: trimmed)
+    }
+
+    /// Active account tuple for per-account local draft persistence, preferring
+    /// the live or recoverable shell session and falling back to `rememberedAccount`.
+    var activeDraftAccount: (gridKey: String, name: String)? {
+        if let session = activeShellSession {
+            let trimmed = session.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return (gridKey: lastGridKey, name: trimmed)
+            }
+        }
+        return rememberedAccount
     }
 
     static func migratedGridKey(_ key: String) -> String {

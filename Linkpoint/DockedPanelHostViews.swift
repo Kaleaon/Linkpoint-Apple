@@ -34,6 +34,10 @@ struct DockedClientAoPanelHost: View {
                 commerceInventoryStore.stopAllAnimations()
             }
         )
+        .linkpointNonModalPanelFocus(
+            panelId: "docked_animation_override",
+            focusKey: "animation_override"
+        )
     }
 }
 
@@ -245,6 +249,11 @@ struct DockedNoticesPanelHost: View {
             title: L10n.Shell.Docked.noticesTitle,
             presentationContext: .dockedPanel
         )
+        .linkpointNonModalPanelFocus(
+            panelId: "docked_notices",
+            focusKey: "notices:\(mergedNotices.count)"
+        )
+        .linkpointTransitionPoliteStatus(socialChatStore.globalNoticeStatus?.message ?? "")
     }
 }
 
