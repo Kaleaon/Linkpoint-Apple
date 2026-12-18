@@ -455,6 +455,44 @@ struct MinimapMarker: Identifiable, Equatable {
     }
 }
 
+/// Numeric metre labels for the minimap canvas (session 1524):
+/// the edge-arrow distance label and the waypoint flag label.
+/// These were the last verbatim canvas strings — a bare
+/// `\(n) m` in every locale. With a locale the unit symbol
+/// localizes (Arabic/Russian/Chinese differ; the Latin `m`
+/// locales are audited passthroughs on the localization
+/// allowlist, like the waypoint-row formats). Nil locale keeps
+/// the shipped English exactly.
+enum MinimapDistanceLabel {
+    static func text(
+        metres: Double, locale: Locale? = nil
+    ) -> String {
+        let rounded = Int(metres.rounded())
+        guard let locale else { return "\(rounded) m" }
+        return L10n.Shell.Minimap.distanceMeters.formatted(
+            in: locale, values: ["distance": "\(rounded)"]
+        )
+    }
+
+    static func waypointFlagLabel(
+        distanceMetres: Double, bearingDegrees: Double,
+        locale: Locale? = nil
+    ) -> String {
+        let distance = Int(distanceMetres.rounded())
+        let bearing = Int(bearingDegrees.rounded())
+        guard let locale else {
+            return "\(distance) m \u{00B7} \(bearing)\u{00B0}"
+        }
+        return L10n.Shell.Minimap.waypointFlagLabel.formatted(
+            in: locale,
+            values: [
+                "distance": "\(distance)",
+                "bearing": "\(bearing)",
+            ]
+        )
+    }
+}
+
 // MARK: - Geometry (spec §4.1)
 
 /// Pure minimap geometry. Survey F353.6 / T1–T3, carried, not

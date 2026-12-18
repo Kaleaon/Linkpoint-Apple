@@ -40,7 +40,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     static let renderAttemptMarkerDefaultsKey = "linkpoint.renderAttemptMarker"
     /// Optional Avatar Health preference to reset the local skeleton automatically after standing up.
     static let autoResetSkeletonAfterStandUpDefaultsKey = "linkpoint.avatarHealth.autoResetSkeletonAfterStandUp"
-    /// Optional camera preference to lift the 64-meter camera zoom ceiling up to 512 meters.
+    /// Optional Camera preference (Firestorm parity: DisableCameraConstraints) lifting the 64 m / 80 m distance limits to 512 m.
     static let disableCameraConstraintsDefaultsKey = "linkpoint.camera.disableCameraConstraints"
     /// The interrupted-start check runs once per process: a later
     /// bindSession must not mistake this process's live attempt
@@ -58,8 +58,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         UserDefaults.standard.set(enabled, forKey: Self.autoResetSkeletonAfterStandUpDefaultsKey)
     }
 
-    /// Optional camera preference: when enabled, lifts the 64-meter camera zoom
-    /// ceiling up to 512 meters (bounded by `WorldCameraMath.farPlaneMeters`).
+    /// Optional Camera preference: when enabled, lifts camera distance clamps from 64 m / 80 m to 512 m.
     private(set) var disableCameraConstraints: Bool = UserDefaults.standard.bool(
         forKey: RenderingSettingsStore.disableCameraConstraintsDefaultsKey
     )

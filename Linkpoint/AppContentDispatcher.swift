@@ -164,13 +164,17 @@ struct RadarScreenView: View {
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(NavigationCoordinator.self) private var navigation
+        @Environment(ContactSetsStore.self) private var contactSetsStore
         @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+        @Environment(\.linkpointHighContrast) private var highContrast
         @Environment(\.scenePhase) private var scenePhase
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var pollTimer: Timer?
         @State private var activeModal: RadarScreenModal?
         @State private var statusBanner: String?
         @State private var expandedResidentId: String?
+        @State private var selectedContactSetId: UUID?
         @State private var moderationBarResidentIds: Set<String> = []
         @State private var expandedObjectLocalId: Int64?
         @State private var nearbySceneObjects: [TextModeObject] = []
@@ -741,13 +745,24 @@ struct RadarScreenView: View {
                 return nil
             }()
             let selfZ = snapshot?.selfPosition?.z
+            let activeSet = selectedContactSetId.flatMap { contactSetsStore.set(id: $0) }
+            let filteredResidents: [RadarResident]
+            if let activeSet {
+                let memberSet = Set(activeSet.memberIds)
+                filteredResidents = residents.filter { resident in
+                    guard let uuid = resident.uuid else { return false }
+                    return memberSet.contains(uuid)
+                }
+            } else {
+                filteredResidents = residents
+            }
 
             return VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(
                         L10n.Shell.Radar.nearbyResidentsCount.formatted(
                             in: locale,
-                            values: ["count": "\(residents.count)"]
+                            values: ["count": "\(filteredResidents.count)"]
                         )
                     )
                     .linkpointFont(.headline)
@@ -760,17 +775,25 @@ struct RadarScreenView: View {
                     }
                 }
 
+                if !contactSetsStore.sets.isEmpty {
+                    ContactSetFilterBar(
+                        sets: contactSetsStore.sets,
+                        selectedSetId: $selectedContactSetId,
+                        showsCreateButton: false
+                    )
+                }
+
                 if snapshot == nil {
                     Text(L10n.Shell.Radar.notConnectedRadarHint.key)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
-                } else if residents.isEmpty {
+                } else if filteredResidents.isEmpty {
                     Text(L10n.Shell.Radar.noOtherResidentsNearby.key)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                 } else {
                     LazyVStack(spacing: 8) {
-                        ForEach(residents) { resident in
+                        ForEach(filteredResidents) { resident in
                             let isFollowing = followingId != nil && resident.uuid == followingId
                             let isExpanded = expandedResidentId == resident.id
                             let isBlocked = resident.uuid.map {
@@ -805,6 +828,39 @@ struct RadarScreenView: View {
                 isBlocked: isBlocked
             )
             let showingModeration = moderationBarResidentIds.contains(resident.id)
+            let hideNames = !commerceInventoryStore.rlvaRestrictions.canShowNames()
+            let effectiveHighContrast = highContrast || theme.highContrast
+            let memberSets: [ContactSet] = resident.uuid.map { contactSetsStore.sets(for: $0) } ?? []
+            let resolvedSetColor: Color? = {
+                guard !isBlocked, let uuid = resident.uuid else { return nil }
+                return contactSetsStore.resolvedColorRGB(
+                    for: uuid,
+                    against: theme.scheme.surface,
+                    colourblindPreset: colourblindPreset,
+                    highContrast: effectiveHighContrast
+                )?.color
+            }()
+            let rowDisplayName: String = {
+                guard let uuid = resident.uuid else { return resident.displayName }
+                return contactSetsStore.displayName(
+                    for: uuid,
+                    gridName: resident.displayName,
+                    hideResidentNames: hideNames
+                )
+            }()
+            let rowSubtitleGridName: String? = resident.uuid.flatMap {
+                contactSetsStore.secondaryGridName(
+                    for: $0,
+                    gridName: resident.displayName,
+                    hideResidentNames: hideNames
+                )
+            }
+            let markerColor: Color = isBlocked
+                ? theme.scheme.error.color
+                : (resolvedSetColor ?? (resident.isFriend ? theme.scheme.primary.color : theme.scheme.secondary.color))
+            let nameColor: Color = isBlocked
+                ? theme.scheme.error.color
+                : (resolvedSetColor ?? theme.scheme.onSurface.color)
 
             return VStack(alignment: .leading, spacing: 8) {
                 Button {
@@ -812,14 +868,14 @@ struct RadarScreenView: View {
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: isBlocked ? "xmark.square" : (resident.isFriend ? "diamond.fill" : "circle.fill"))
-                            .foregroundStyle(isBlocked ? theme.scheme.error.color : (resident.isFriend ? theme.scheme.primary.color : theme.scheme.secondary.color))
+                            .foregroundStyle(markerColor)
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(resident.displayName)
+                                Text(rowDisplayName)
                                     .linkpointFont(.body)
-                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                    .foregroundStyle(nameColor)
                                     .multilineTextAlignment(.leading)
                                 if resident.isFriend {
                                     Text(L10n.Shell.Radar.friend.key)
@@ -847,6 +903,15 @@ struct RadarScreenView: View {
                                         .background(theme.scheme.tertiaryContainer.color, in: Capsule())
                                         .foregroundStyle(theme.scheme.onTertiaryContainer.color)
                                 }
+                            }
+                            if let rowSubtitleGridName {
+                                Text(verbatim: rowSubtitleGridName)
+                                    .linkpointFont(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            if !isBlocked && !memberSets.isEmpty {
+                                ContactSetBadgesRow(sets: memberSets)
                             }
                             HStack(spacing: 6) {
                                 if let bearing = resident.bearingWord {

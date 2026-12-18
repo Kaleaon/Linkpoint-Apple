@@ -2241,45 +2241,98 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(showAllHit?.isHudPrim, true)
     }
 
-    func testResolveCameraPoseAndOrbitPinchRespectDisableCameraConstraints() {
-        let avatarPos = SIMD3<Float>(128, 128, 25)
-        var rig = CameraRigCouplingState(mode: .freeOrbit, yaw: 0, pitch: 0, distance: 300)
+    // MARK: - Disable Camera Constraints (Firestorm parity)
 
+    func testDisableCameraConstraintsLiftsPoseZoomAndOrbitPinchTo512Meters() {
+        var state = CameraRigCouplingState(mode: .freeOrbit, yaw: 0, pitch: 0, distance: 250)
+        let avatarPos = SIMD3<Float>(128, 128, 22)
+
+        // Default resolveCameraPose clamps at 64 m.
         let constrainedPose = WorldCameraMath.resolveCameraPose(
-            cameraState: rig,
+            cameraState: state,
             avatarPosition: avatarPos,
-            hoverHeight: 0
+            hoverHeight: 0,
+            fovDegrees: 60
         )
-        let constrainedDist = simd_length(constrainedPose.center - constrainedPose.eye)
-        XCTAssertEqual(constrainedDist, 64, accuracy: 1e-3)
+        XCTAssertEqual(simd_distance(constrainedPose.eye, constrainedPose.center), 64, accuracy: 1e-3)
 
-        rig.disableCameraConstraints = true
+        // Unconstrained resolveCameraPose honors 250 m and caps at 512 m.
         let unconstrainedPose = WorldCameraMath.resolveCameraPose(
-            cameraState: rig,
+            cameraState: state,
             avatarPosition: avatarPos,
-            hoverHeight: 0
+            hoverHeight: 0,
+            fovDegrees: 60,
+            constraintsDisabled: true
         )
-        let unconstrainedDist = simd_length(unconstrainedPose.center - unconstrainedPose.eye)
-        XCTAssertEqual(unconstrainedDist, 300, accuracy: 1e-3)
+        XCTAssertEqual(simd_distance(unconstrainedPose.eye, unconstrainedPose.center), 250, accuracy: 1e-3)
 
-        rig.distance = 2000
-        let ceilingPose = WorldCameraMath.resolveCameraPose(
-            cameraState: rig,
+        state.distance = 900
+        let cappedPose = WorldCameraMath.resolveCameraPose(
+            cameraState: state,
             avatarPosition: avatarPos,
-            hoverHeight: 0
+            hoverHeight: 0,
+            fovDegrees: 60,
+            constraintsDisabled: true
         )
-        let ceilingDist = simd_length(ceilingPose.center - ceilingPose.eye)
-        XCTAssertEqual(ceilingDist, 512, accuracy: 1e-3)
-        XCTAssertLessThanOrEqual(ceilingDist, WorldCameraMath.farPlaneMeters)
+        XCTAssertEqual(simd_distance(cappedPose.eye, cappedPose.center), 512, accuracy: 1e-3)
 
-        var constrainedOrbit = WorldOrbitCameraPose.default
-        constrainedOrbit.applyPinchScale(0.01)
-        XCTAssertEqual(constrainedOrbit.distanceMeters, 64, accuracy: 1e-4)
+        // Non-finite distance falls back cleanly without NaN.
+        state.distance = .nan
+        let safePose = WorldCameraMath.resolveCameraPose(
+            cameraState: state,
+            avatarPosition: avatarPos,
+            hoverHeight: 0,
+            fovDegrees: 60,
+            constraintsDisabled: true
+        )
+        XCTAssertTrue(safePose.eye.x.isFinite && safePose.eye.y.isFinite && safePose.eye.z.isFinite)
+        XCTAssertEqual(
+            simd_distance(safePose.eye, safePose.center),
+            CameraRigCouplingPolicy.defaultDistance,
+            accuracy: 1e-3
+        )
 
-        var unconstrainedOrbit = WorldOrbitCameraPose.default
-        unconstrainedOrbit.applyPinchScale(0.01, disableCameraConstraints: true)
-        XCTAssertEqual(unconstrainedOrbit.distanceMeters, 512, accuracy: 1e-4)
-        XCTAssertLessThanOrEqual(unconstrainedOrbit.distanceMeters, WorldCameraMath.farPlaneMeters)
+        // Engine zoomCamera, handlePinchScale, re-enabling constraints, and resetCamera.
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        XCTAssertFalse(engine.disableCameraConstraints)
+        engine.zoomCamera(deltaMeters: 200)
+        XCTAssertEqual(engine.cameraState.distance, 64, accuracy: 1e-4)
+
+        engine.disableCameraConstraints = true
+        engine.zoomCamera(deltaMeters: 200)
+        XCTAssertEqual(engine.cameraState.distance, 264, accuracy: 1e-4)
+        XCTAssertEqual(simd_distance(engine.cameraPose.eye, engine.cameraPose.center), 264, accuracy: 1e-3)
+
+        engine.handlePinchScale(0.25)
+        XCTAssertEqual(engine.cameraState.distance, 512, accuracy: 1e-4)
+        XCTAssertEqual(simd_distance(engine.cameraPose.eye, engine.cameraPose.center), 512, accuracy: 1e-3)
+
+        // Re-enabling constraints clamps pose immediately and clamps state on next zoom step.
+        engine.disableCameraConstraints = false
+        XCTAssertEqual(simd_distance(engine.cameraPose.eye, engine.cameraPose.center), 64, accuracy: 1e-3)
+        engine.zoomCamera(deltaMeters: 0)
+        XCTAssertEqual(engine.cameraState.distance, 64, accuracy: 1e-4)
+
+        // resetCamera always returns to defaultDistance (7.5 m) even when constraints are disabled.
+        engine.disableCameraConstraints = true
+        engine.zoomCamera(deltaMeters: 300)
+        engine.resetCamera()
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertEqual(engine.cameraState.distance, CameraRigCouplingPolicy.defaultDistance, accuracy: 1e-4)
+
+        // WorldOrbitCameraPose.applyPinchScale defaults to 80 m and allows 512 m when unconstrained.
+        var orbitPose = WorldOrbitCameraPose.default
+        orbitPose.applyPinchScale(0.01)
+        XCTAssertEqual(orbitPose.distanceMeters, WorldOrbitCameraPose.maxDistanceMeters, accuracy: 1e-4)
+
+        orbitPose.applyPinchScale(0.1, maxDistanceMeters: WorldOrbitCameraPose.unconstrainedMaxDistanceMeters)
+        XCTAssertEqual(orbitPose.distanceMeters, 512, accuracy: 1e-4)
+
+        orbitPose.applyPinchScale(.nan, maxDistanceMeters: WorldOrbitCameraPose.unconstrainedMaxDistanceMeters)
+        XCTAssertEqual(orbitPose.distanceMeters, 512, accuracy: 1e-4)
+
+        orbitPose.applyPinchScale(1.0, maxDistanceMeters: .nan)
+        XCTAssertEqual(orbitPose.distanceMeters, WorldOrbitCameraPose.maxDistanceMeters, accuracy: 1e-4)
     }
 
     func testFocusOnWorldPointCentersCameraAndClearsOnMovementResetAndRegionChange() {
@@ -2325,5 +2378,33 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(engine.cameraState.mode, .follow)
         XCTAssertFalse(engine.cameraState.hasFocusTarget)
         XCTAssertEqual(engine.cameraState.freeOffset, .zero)
+    }
+
+    @MainActor
+    func testRenderingSettingsStorePersistsDisableCameraConstraints() {
+        let key = RenderingSettingsStore.disableCameraConstraintsDefaultsKey
+        let previousValue = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let previousValue {
+                UserDefaults.standard.set(previousValue, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+
+        UserDefaults.standard.removeObject(forKey: key)
+        let store = RenderingSettingsStore()
+        XCTAssertFalse(store.disableCameraConstraints)
+
+        store.setDisableCameraConstraints(true)
+        XCTAssertTrue(store.disableCameraConstraints)
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: key))
+
+        let reloaded = RenderingSettingsStore()
+        XCTAssertTrue(reloaded.disableCameraConstraints)
+
+        store.setDisableCameraConstraints(false)
+        XCTAssertFalse(store.disableCameraConstraints)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: key))
     }
 }

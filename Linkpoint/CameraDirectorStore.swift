@@ -738,9 +738,12 @@ final class CameraDirectorStore {
         from defaults: UserDefaults = .standard,
         disableCameraConstraints: Bool = false
     ) {
+        let maxDistance = CameraBookmarkPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints
+        )
         cameraBookmarks = CameraBookmarkPolicy.load(
             from: defaults,
-            disableCameraConstraints: disableCameraConstraints
+            maxDistance: maxDistance
         )
     }
 
@@ -749,14 +752,17 @@ final class CameraDirectorStore {
         to defaults: UserDefaults = .standard,
         disableCameraConstraints: Bool = false
     ) {
+        let maxDistance = CameraBookmarkPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints
+        )
         let sanitized = CameraBookmarkPolicy.sanitize(
             bookmarks,
-            disableCameraConstraints: disableCameraConstraints
+            maxDistance: maxDistance
         )
         CameraBookmarkPolicy.save(
             sanitized,
             to: defaults,
-            disableCameraConstraints: disableCameraConstraints
+            maxDistance: maxDistance
         )
         cameraBookmarks = sanitized
     }
