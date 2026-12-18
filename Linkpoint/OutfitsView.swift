@@ -35,6 +35,7 @@ private struct OutfitsContentView: View {
     @State private var deletingOutfitFolder: InventoryFolderInfo?
     @State private var overwritingOutfitFolder: InventoryFolderInfo?
     @State private var addingItemToOutfitFolder: InventoryFolderInfo?
+    @State private var editingThumbnailOutfitFolder: InventoryFolderInfo?
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
     @State private var showingAvatarHealthSheet = false
@@ -288,12 +289,10 @@ private struct OutfitsContentView: View {
                                             systemImage: entry.isPinned ? "pin.slash" : "pin.fill"
                                         )
                                     }
-                                    if canCaptureViewportThumbnail {
-                                        Button {
-                                            refreshOutfitThumbnail(for: entry.folder)
-                                        } label: {
-                                            Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
-                                        }
+                                    Button {
+                                        editingThumbnailOutfitFolder = entry.folder
+                                    } label: {
+                                        Label(L10n.Shell.Thumbnail.changeThumbnail.key, systemImage: "photo.badge.plus")
                                     }
                                     Button {
                                         renameOutfitText = entry.folder.name
@@ -417,12 +416,10 @@ private struct OutfitsContentView: View {
                             } label: {
                                 Label(entry.isPinned ? L10n.Shell.Outfits.unpin.key : L10n.Shell.Outfits.pinToTop.key, systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
                             }
-                            if canCaptureViewportThumbnail {
-                                Button {
-                                    refreshOutfitThumbnail(for: folder)
-                                } label: {
-                                    Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
-                                }
+                            Button {
+                                editingThumbnailOutfitFolder = folder
+                            } label: {
+                                Label(L10n.Shell.Thumbnail.changeThumbnail.key, systemImage: "photo.badge.plus")
                             }
                             Button {
                                 renameOutfitText = folder.name
@@ -520,6 +517,9 @@ private struct OutfitsContentView: View {
             _ = commerceInventoryStore.planOutfitScreenFolderIds()
             _ = await controller.requestWearablesIfNeeded()
             await controller.refreshOutfitsInventory()
+            if let myOutfitsId = commerceInventoryStore.inventorySnapshot.myOutfitsFolderId() {
+                await commerceInventoryStore.hydrateCategoryThumbnails(folderId: myOutfitsId)
+            }
         }
         .task(id: activeOutfitId) {
             if let activeOutfitId,
@@ -542,7 +542,7 @@ private struct OutfitsContentView: View {
                 folderItems: folderItems,
                 isActive: isFolderActive,
                 isPinned: commerceInventoryStore.outfitLookbookStore.isPinned(folder.id),
-                canRefreshThumbnail: canCaptureViewportThumbnail,
+                canRefreshThumbnail: true,
                 livePacketsAvailable: controller.supportsLiveWearablePackets,
                 folderGateSummary: folderOutcomeSummary(replaceOutcome),
                 onReplace: {
@@ -575,7 +575,7 @@ private struct OutfitsContentView: View {
                 },
                 onRefreshThumbnail: {
                     selectedOutfitFolder = nil
-                    refreshOutfitThumbnail(for: folder)
+                    editingThumbnailOutfitFolder = folder
                 },
                 onFindOriginalItem: { item in
                     selectedOutfitFolder = nil
@@ -611,6 +611,16 @@ private struct OutfitsContentView: View {
         .sheet(isPresented: $showingShapeStudio) {
             ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
                 .environment(commerceInventoryStore)
+        }
+        .sheet(item: $editingThumbnailOutfitFolder) { folder in
+            ChangeThumbnailSheetView(
+                target: .folder(folder),
+                isOutfitFolder: true,
+                onCompleted: { notice in
+                    controller.recordNotice(notice)
+                }
+            )
+            .environment(commerceInventoryStore)
         }
         .confirmationDialog(
             L10n.Shell.Outfits.saveCurrentLookHere.key,
@@ -751,31 +761,6 @@ private struct OutfitsContentView: View {
             title: L10n.Shell.Outfits.title,
             showsDismissButton: false
         )
-    }
-
-    private var canCaptureViewportThumbnail: Bool {
-        #if canImport(UIKit)
-            return commerceInventoryStore.onCaptureViewportThumbnail != nil
-        #else
-            return false
-        #endif
-    }
-
-    private func refreshOutfitThumbnail(for folder: InventoryFolderInfo) {
-        #if canImport(UIKit)
-            guard let capture = commerceInventoryStore.onCaptureViewportThumbnail else {
-                controller.recordNotice(L10n.Shell.Outfits.openWorldViewportForThumbnail.localized(in: locale))
-                return
-            }
-            Task { @MainActor in
-                if let image = await capture(),
-                   commerceInventoryStore.outfitLookbookStore.saveThumbnail(image: image, for: folder.id) {
-                    controller.recordNotice("Updated lookbook thumbnail for \"\(folder.name)\".")
-                } else {
-                    controller.recordNotice("Could not capture viewport thumbnail for \"\(folder.name)\".")
-                }
-            }
-        #endif
     }
 
     private func handleSaveCurrentLookHere(_ folder: InventoryFolderInfo, isActive: Bool) {
@@ -1387,9 +1372,10 @@ private struct OutfitActionSheetView: View {
                     Button {
                         onRefreshThumbnail()
                     } label: {
-                        Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
+                        Label(L10n.Shell.Thumbnail.changeThumbnail.key, systemImage: "photo.badge.plus")
                             .frame(minHeight: 48)
                     }
+                    .accessibilityHint(L10n.Shell.Thumbnail.changeThumbnailHint.key)
                     .accessibilityIdentifier("outfits_sheet_refresh_thumbnail")
                 }
 

@@ -113,6 +113,162 @@ enum LlsdXmlCodec {
         return Data(xml.utf8)
     }
 
+    /// Canonical Second Life nil UUID (`00000000-0000-0000-0000-000000000000`).
+    static let nilUuid = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    /// Parsed AISv3 `GET /category/{folderId}` thumbnail metadata for the
+    /// requested category, its direct child folders, and its direct items.
+    struct AisCategoryThumbnails: Equatable, Sendable {
+        let categoryId: UUID?
+        let hasCategoryThumbnail: Bool
+        let categoryThumbnailId: UUID?
+        let childFolderThumbnails: [UUID: UUID?]
+        let itemThumbnails: [UUID: UUID?]
+    }
+
+    /// Normalizes a thumbnail UUID, mapping `nil` and `nilUuid` to `nil`.
+    static func normalizeThumbnailId(_ uuid: UUID?) -> UUID? {
+        guard let uuid, uuid != nilUuid else { return nil }
+        return uuid
+    }
+
+    /// Parses an AISv3 / LLSD inventory `thumbnail` value into a non-nil `UUID`,
+    /// or `nil` when absent, empty, malformed, or equal to `nilUuid`.
+    ///
+    /// Official Second Life Viewer encodes thumbnails as a map
+    /// `{"asset_id": <uuid>}` (or an empty map `{}` when cleared). Direct
+    /// UUID/string values are also tolerated for interoperability (matching
+    /// `Linkpoint-Android`'s `InventoryThumbnailParsing.kt`).
+    static func parseThumbnailId(fromRawValue raw: Any?) -> UUID? {
+        let candidate: Any?
+        if let map = raw as? [String: Any] {
+            candidate = map["asset_id"]
+        } else if let map = raw as? [String: Any?] {
+            candidate = map["asset_id"] ?? nil
+        } else {
+            candidate = raw
+        }
+        guard let candidate else { return nil }
+        let parsed: UUID?
+        if let uuid = candidate as? UUID {
+            parsed = uuid
+        } else if let str = candidate as? String {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            parsed = trimmed.isEmpty ? nil : UUID(uuidString: trimmed)
+        } else {
+            parsed = nil
+        }
+        return normalizeThumbnailId(parsed)
+    }
+
+    /// Encodes an AISv3 `PATCH /category/{id}` or `PATCH /item/{id}` thumbnail
+    /// payload as LLSD XML:
+    /// - non-nil UUID: `{"thumbnail": {"asset_id": <uuid>}}`
+    /// - nil or nil UUID: `{"thumbnail": {}}`
+    static func encodeThumbnailPatch(thumbnailId: UUID?) -> Data {
+        let xml: String
+        if let effective = normalizeThumbnailId(thumbnailId) {
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map><key>thumbnail</key><map><key>asset_id</key><uuid>\(effective.uuidString.lowercased())</uuid></map></map></llsd>
+            """
+        } else {
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map><key>thumbnail</key><map></map></map></llsd>
+            """
+        }
+        return Data(xml.utf8)
+    }
+
+    /// Parses an AISv3 `GET /category/{folderId}` LLSD XML or LLSD JSON
+    /// response, extracting `thumbnail.asset_id` metadata for the category,
+    /// its child categories, and its items.
+    static func parseAisCategoryThumbnails(_ data: Data) -> AisCategoryThumbnails? {
+        if let rootMap = parseLlsdXmlRootMap(data) {
+            return extractAisCategoryThumbnails(from: rootMap)
+        }
+        if let jsonObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            return extractAisCategoryThumbnails(from: jsonObj)
+        }
+        return nil
+    }
+
+    private static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
+        let delegate = LlsdTreeParserDelegate()
+        let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = delegate
+        guard parser.parse(), let root = delegate.rootValue as? [String: Any] else {
+            return nil
+        }
+        return root
+    }
+
+    private static func extractAisCategoryThumbnails(from root: [String: Any]) -> AisCategoryThumbnails {
+        let categoryId = firstNonNilUuid(in: root, keys: ["category_id", "folder_id", "id"])
+        let hasCategoryThumbnail = root["thumbnail"] != nil
+        let categoryThumbnailId = parseThumbnailId(fromRawValue: root["thumbnail"])
+
+        var childFolderThumbnails: [UUID: UUID?] = [:]
+        var itemThumbnails: [UUID: UUID?] = [:]
+
+        let embedded = root["_embedded"] as? [String: Any]
+        let rawCategories = embedded?["categories"] ?? root["categories"]
+        for (keyId, catMap) in collectRecordMaps(from: rawCategories) {
+            guard let fid = firstNonNilUuid(in: catMap, keys: ["category_id", "folder_id", "id"]) ?? keyId else {
+                continue
+            }
+            if catMap["thumbnail"] != nil {
+                childFolderThumbnails[fid] = parseThumbnailId(fromRawValue: catMap["thumbnail"])
+            }
+        }
+
+        let rawItems = embedded?["items"] ?? root["items"]
+        for (keyId, itemMap) in collectRecordMaps(from: rawItems) {
+            guard let itemId = firstNonNilUuid(in: itemMap, keys: ["item_id", "id"]) ?? keyId else {
+                continue
+            }
+            if itemMap["thumbnail"] != nil {
+                itemThumbnails[itemId] = parseThumbnailId(fromRawValue: itemMap["thumbnail"])
+            }
+        }
+
+        return AisCategoryThumbnails(
+            categoryId: categoryId,
+            hasCategoryThumbnail: hasCategoryThumbnail,
+            categoryThumbnailId: categoryThumbnailId,
+            childFolderThumbnails: childFolderThumbnails,
+            itemThumbnails: itemThumbnails
+        )
+    }
+
+    private static func collectRecordMaps(from raw: Any?) -> [(UUID?, [String: Any])] {
+        if let array = raw as? [Any] {
+            return array.compactMap { element in
+                guard let dict = element as? [String: Any] else { return nil }
+                return (nil, dict)
+            }
+        }
+        if let dict = raw as? [String: Any] {
+            return dict.compactMap { key, value in
+                guard let record = value as? [String: Any] else { return nil }
+                let parsedKey = normalizeThumbnailId(UUID(uuidString: key.trimmingCharacters(in: .whitespacesAndNewlines)))
+                return (parsedKey, record)
+            }
+        }
+        return []
+    }
+
+    private static func firstNonNilUuid(in map: [String: Any], keys: [String]) -> UUID? {
+        for key in keys {
+            if let uuid = parseThumbnailId(fromRawValue: map[key]) {
+                return uuid
+            }
+        }
+        return nil
+    }
+
     /// Parses the top-level `<llsd><map>...</map></llsd>` into a flat
     /// `[key: value]` dictionary with external entity resolution disabled.
     static func parseTopLevelMap(
@@ -304,6 +460,108 @@ private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
                 currentNestedKey = nil
                 buffer = ""
             }
+        }
+    }
+}
+
+/// Recursive LLSD XML parser supporting nested `<map>` and `<array>` containers
+/// for AISv3 `GET /category/{folderId}` responses.
+private final class LlsdTreeParserDelegate: NSObject, XMLParserDelegate {
+    private enum Container {
+        case map([String: Any], pendingKey: String?)
+        case array([Any])
+    }
+
+    private static let scalarTags: Set<String> = [
+        "string", "integer", "real", "uuid", "uri", "boolean", "date", "binary",
+    ]
+
+    var rootValue: Any?
+
+    private var stack: [Container] = []
+    private var capturingKey = false
+    private var capturingScalar = false
+    private var buffer = ""
+
+    func parser(
+        _ parser: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?,
+        attributes attributeDict: [String: String] = [:]
+    ) {
+        let tag = elementName.lowercased()
+        switch tag {
+        case "map":
+            stack.append(.map([:], pendingKey: nil))
+        case "array":
+            stack.append(.array([]))
+        case "key":
+            capturingKey = true
+            buffer = ""
+        case "undef":
+            commitValue(NSNull())
+        default:
+            if Self.scalarTags.contains(tag) {
+                capturingScalar = true
+                buffer = ""
+            }
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if capturingKey || capturingScalar {
+            buffer.append(string)
+        }
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didEndElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?
+    ) {
+        let tag = elementName.lowercased()
+        switch tag {
+        case "map":
+            if case .map(let dict, _) = stack.popLast() {
+                commitValue(dict)
+            }
+        case "array":
+            if case .array(let arr) = stack.popLast() {
+                commitValue(arr)
+            }
+        case "key":
+            let key = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+            capturingKey = false
+            buffer = ""
+            if case .map(let dict, _) = stack.last {
+                stack[stack.count - 1] = .map(dict, pendingKey: key)
+            }
+        default:
+            if capturingScalar, Self.scalarTags.contains(tag) {
+                let value = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+                capturingScalar = false
+                buffer = ""
+                commitValue(value)
+            }
+        }
+    }
+
+    private func commitValue(_ value: Any) {
+        guard let top = stack.last else {
+            rootValue = value
+            return
+        }
+        switch top {
+        case .map(var dict, let pendingKey):
+            if let key = pendingKey {
+                dict[key] = value
+            }
+            stack[stack.count - 1] = .map(dict, pendingKey: nil)
+        case .array(var arr):
+            arr.append(value)
+            stack[stack.count - 1] = .array(arr)
         }
     }
 }

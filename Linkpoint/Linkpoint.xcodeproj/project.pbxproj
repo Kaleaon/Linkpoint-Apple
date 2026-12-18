@@ -936,6 +936,9 @@
 		D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000004 /* DesktopShellControlsTests.swift */; };
 		F44F349B6E86B994100317AC /* LoginDestinationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */; };
 		91FC19FFFD4D505D09CCF9A3 /* LoginDestinationStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */; };
+		A1B2C3D4E5F91000 /* InventoryThumbnailLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F92000 /* InventoryThumbnailLogic.swift */; };
+		A1B2C3D4E5F91001 /* ChangeThumbnailSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F92001 /* ChangeThumbnailSheetView.swift */; };
+		A1B2C3D4E5F91002 /* InventoryThumbnailSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F92002 /* InventoryThumbnailSyncTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1899,6 +1902,9 @@
 		D35000000000000000000004 /* DesktopShellControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopShellControlsTests.swift; sourceTree = "<group>"; };
 		7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStore.swift; sourceTree = "<group>"; };
 		18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStoreTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F92000 /* InventoryThumbnailLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryThumbnailLogic.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F92001 /* ChangeThumbnailSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeThumbnailSheetView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F92002 /* InventoryThumbnailSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryThumbnailSyncTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2507,6 +2513,8 @@
 				A1B2C3D4E5F6F925 /* BiometricUnlockFeedbackPolicy.swift */,
 				D35000000000000000000002 /* DesktopShellControls.swift */,
 				7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */,
+				A1B2C3D4E5F92000 /* InventoryThumbnailLogic.swift */,
+				A1B2C3D4E5F92001 /* ChangeThumbnailSheetView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -2878,6 +2886,7 @@
 				A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */,
 				D35000000000000000000004 /* DesktopShellControlsTests.swift */,
 				18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */,
+				A1B2C3D4E5F92002 /* InventoryThumbnailSyncTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3549,6 +3558,8 @@
 				A1B2C3D4E5F6F924 /* BiometricUnlockFeedbackPolicy.swift in Sources */,
 				D35000000000000000000001 /* DesktopShellControls.swift in Sources */,
 				F44F349B6E86B994100317AC /* LoginDestinationStore.swift in Sources */,
+				A1B2C3D4E5F91000 /* InventoryThumbnailLogic.swift in Sources */,
+				A1B2C3D4E5F91001 /* ChangeThumbnailSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3911,6 +3922,7 @@
 				A1B2C3D4E5F6F926 /* BiometricUnlockFeedbackPolicyTests.swift in Sources */,
 				D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */,
 				91FC19FFFD4D505D09CCF9A3 /* LoginDestinationStoreTests.swift in Sources */,
+				A1B2C3D4E5F91002 /* InventoryThumbnailSyncTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

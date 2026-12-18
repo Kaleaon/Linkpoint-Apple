@@ -32,6 +32,7 @@ struct OutfitLookbookSheetView: View {
     @State private var captureThumbnailOnSave = true
     @State private var isCapturingThumbnail = false
     @State private var statusBanner: String?
+    @State private var editingThumbnailOutfitFolder: InventoryFolderInfo?
     #if canImport(UIKit)
         @State private var saveAsPreviewImage: UIImage?
     #endif
@@ -120,9 +121,34 @@ struct OutfitLookbookSheetView: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .task {
             await wearables.refreshOutfitsInventory()
+            if let myOutfitsId = commerceInventoryStore.inventorySnapshot.myOutfitsFolderId() {
+                await commerceInventoryStore.hydrateCategoryThumbnails(folderId: myOutfitsId)
+            }
         }
         .sheet(isPresented: $showingSaveAsSheet) {
             saveAsSheetContent
+        }
+        .sheet(item: $editingThumbnailOutfitFolder) { folder in
+            #if canImport(UIKit)
+                ChangeThumbnailSheetView(
+                    target: .folder(folder),
+                    isOutfitFolder: true,
+                    onCaptureViewportThumbnail: onCaptureViewportThumbnail,
+                    onCompleted: { notice in
+                        statusBanner = notice
+                    }
+                )
+                .environment(commerceInventoryStore)
+            #else
+                ChangeThumbnailSheetView(
+                    target: .folder(folder),
+                    isOutfitFolder: true,
+                    onCompleted: { notice in
+                        statusBanner = notice
+                    }
+                )
+                .environment(commerceInventoryStore)
+            #endif
         }
         .accessibilityIdentifier("outfit_lookbook_sheet")
     }
@@ -432,12 +458,10 @@ struct OutfitLookbookSheetView: View {
                                     Label(entry.isPinned ? "Unpin" : "Pin to Top", systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
                                 }
 
-                                if canCaptureThumbnail {
-                                    Button {
-                                        refreshThumbnail(for: entry.folder)
-                                    } label: {
-                                        Label(L10n.Shell.Outfits.refreshThumbnail.key, systemImage: "camera.fill")
-                                    }
+                                Button {
+                                    editingThumbnailOutfitFolder = entry.folder
+                                } label: {
+                                    Label(L10n.Shell.Thumbnail.changeThumbnail.key, systemImage: "photo.badge.plus")
                                 }
                             }
                         )
@@ -484,18 +508,6 @@ struct OutfitLookbookSheetView: View {
             }
         #endif
         showingSaveAsSheet = true
-    }
-
-    private func refreshThumbnail(for folder: InventoryFolderInfo) {
-        #if canImport(UIKit)
-            guard let capture = onCaptureViewportThumbnail else { return }
-            Task { @MainActor in
-                if let image = await capture(),
-                   lookbookStore.saveThumbnail(image: image, for: folder.id) {
-                    statusBanner = "Updated thumbnail for \(folder.name)"
-                }
-            }
-        #endif
     }
 
     private var saveAsSheetContent: some View {
