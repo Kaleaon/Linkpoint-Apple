@@ -19,7 +19,7 @@ import Foundation
 // Wiring (session 1536): `startPlayer(for:)` applies
 // `streamMetadata = streamMetadata.droppingTrackForReopen()` after
 // `tearDownPlayer(deactivateFocus: false)`, before the new item.
- First start is a no-op (`.empty` maps to `.empty`); pause / failure /
+// First start is a no-op (`.empty` maps to `.empty`); pause / failure /
 // data-saver / parcel-video paths already cleared metadata, so this
 // only changes genuine same-endpoint reopens. Background resume with a
 // live player does not call `startPlayer`, so its track is kept —

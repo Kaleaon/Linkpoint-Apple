@@ -30,6 +30,8 @@ public struct FloatingToastItem: Equatable, Identifiable, Sendable {
     public let subtitle: String
     public let body: String
     public let timestampMs: Int64
+    /// Arrivals folded into this card by coalescing (1 = single).
+    public let messageCount: Int
     public let target: FloatingToastTarget
 
     public init(
@@ -38,6 +40,7 @@ public struct FloatingToastItem: Equatable, Identifiable, Sendable {
         subtitle: String = "",
         body: String,
         timestampMs: Int64,
+        messageCount: Int = 1,
         target: FloatingToastTarget
     ) {
         self.id = id
@@ -45,6 +48,7 @@ public struct FloatingToastItem: Equatable, Identifiable, Sendable {
         self.subtitle = subtitle
         self.body = body
         self.timestampMs = timestampMs
+        self.messageCount = max(1, messageCount)
         self.target = target
     }
 
@@ -54,6 +58,7 @@ public struct FloatingToastItem: Equatable, Identifiable, Sendable {
         self.subtitle = record.subtitle
         self.body = record.body
         self.timestampMs = record.timestampMs
+        self.messageCount = 1
         self.target = .simulatorAlert(record: record)
     }
 
@@ -628,21 +633,51 @@ public final class NotificationPresentationCoordinator {
                 duplicates.append(toast.id)
                 coalescedToastIds[visibleMatchId] = duplicates
             }
+            // Android QuickReplyToastController fold parity: the
+            // latest arrival wins on the visible card, the count
+            // increments, the card moves to the end, and expiry
+            // refreshes (scheduleToastAutoDismiss no-ops while
+            // paused, so a being-answered card keeps its pause).
+            // Identity (id/target) stays with the visible card so
+            // reply state and mark-read bookkeeping are preserved.
+            if let index = activeToasts.firstIndex(where: { $0.id == visibleMatchId }) {
+                let existing = activeToasts.remove(at: index)
+                let foldedTitle = toast.title
+                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? existing.title : toast.title
+                activeToasts.append(FloatingToastItem(
+                    id: existing.id,
+                    title: foldedTitle,
+                    subtitle: toast.subtitle,
+                    body: toast.body,
+                    timestampMs: toast.timestampMs,
+                    messageCount: existing.messageCount + 1,
+                    target: existing.target
+                ))
+                lastToastAtByKey[key] = now
+                scheduleToastAutoDismiss(id: existing.id)
+            }
             return
         case .present:
             break
         }
 
-        lastToastAtByKey[key] = now
         var current = activeToasts
         while current.count >= Self.maxVisibleToasts {
-            let evictIndex = current.firstIndex(where: { !pausedToastIds.contains($0.id) }) ?? 0
+            // Protected cap (Android droppedForProtectedCap parity):
+            // never evict a paused, being-answered toast to make
+            // room; drop the new arrival instead. The message
+            // itself is unaffected, only its toast is lost.
+            guard let evictIndex = current.firstIndex(
+                where: { !pausedToastIds.contains($0.id) }
+            ) else { return }
             let evicted = current.remove(at: evictIndex)
             cancelToastTimer(id: evicted.id)
             pausedToastIds.remove(evicted.id)
             coalescedToastIds.removeValue(forKey: evicted.id)
             toastKeyById.removeValue(forKey: evicted.id)
         }
+        lastToastAtByKey[key] = now
         current.append(toast)
         toastKeyById[toast.id] = key
         activeToasts = current

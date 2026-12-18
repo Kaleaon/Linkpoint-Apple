@@ -135,6 +135,9 @@ struct AlertToastHostView: View {
             if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 parts.append(item.body)
             }
+            if item.messageCount > 1 {
+                parts.append("\u{00D7}\u{2009}\(item.messageCount)")
+            }
             UIAccessibility.post(notification: .announcement, argument: parts.joined(separator: ". "))
         #endif
     }
@@ -203,6 +206,13 @@ private struct AlertToastCardView: View {
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                             .lineLimit(4)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if item.messageCount > 1 {
+                        Text("\u{00D7}\u{2009}\(item.messageCount)")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -171,13 +171,17 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
 
         // Within 3-second window: coalesced into single visible toast and single feedback cue.
         XCTAssertEqual(coordinator.activeAlertToasts.map(\.id), ["a1"])
+        XCTAssertEqual(coordinator.activeToasts.first?.messageCount, 2)
         XCTAssertEqual(feedbackCount, 1)
-        XCTAssertEqual(scheduler.timers.count, 1)
+        // Fold refreshes expiry: original timer cancelled, one live.
+        XCTAssertEqual(scheduler.timers.count, 2)
+        XCTAssertTrue(scheduler.timers[0].cancelled)
+        XCTAssertEqual(scheduler.activeCount, 1)
 
         // Manual dismiss cancels timer and marks both original and coalesced duplicate read.
         coordinator.dismissAlertToast(id: "a1")
         XCTAssertTrue(coordinator.activeAlertToasts.isEmpty)
-        XCTAssertTrue(scheduler.timers[0].cancelled, "Manual dismiss must cancel auto-dismiss timer")
+        XCTAssertTrue(scheduler.timers[1].cancelled, "Manual dismiss must cancel auto-dismiss timer")
         XCTAssertEqual(markedRead, ["a1", "a2"])
 
         // After 3-second coalescing window expires, identical message displays again.
@@ -682,6 +686,54 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
                 timestampMs: 0, nowMs: 100_000
             )
         )
+    }
+
+    func testCoalesceFoldMovesCardToEndAndRefreshesExpiry() {
+        let scheduler = FakeTimerScheduler()
+        var now: Int64 = 10_000
+        let coordinator = NotificationPresentationCoordinator(
+            clockMs: { now },
+            timerScheduler: scheduler.schedule
+        )
+        coordinator.onLiveNotification(alertRecord(id: "a1", body: "Script ping"))
+        coordinator.onLiveNotification(alertRecord(id: "b1", body: "Other alert"))
+        now += 1_000
+        coordinator.onLiveNotification(alertRecord(id: "a2", body: "Script ping"))
+
+        // Folded card moves behind the newer card with count 2; its
+        // refreshed timer is the only extra one scheduled.
+        XCTAssertEqual(coordinator.activeToasts.map(\.id), ["b1", "a1"])
+        XCTAssertEqual(coordinator.activeToasts.last?.messageCount, 2)
+        XCTAssertEqual(scheduler.activeCount, 2)
+    }
+
+    func testProtectedCapDropsNewToastInsteadOfEvictingPaused() {
+        let scheduler = FakeTimerScheduler()
+        let coordinator = NotificationPresentationCoordinator(
+            clockMs: { 10_000 },
+            timerScheduler: scheduler.schedule
+        )
+        let aliceId = UUID()
+        let bobId = UUID()
+        let carolId = UUID()
+        coordinator.onLiveDirectMessage(
+            id: "im-alice", partnerId: aliceId, partnerName: "Alice",
+            body: "Hey!", timestampMs: 1_000
+        )
+        coordinator.onLiveDirectMessage(
+            id: "im-bob", partnerId: bobId, partnerName: "Bob",
+            body: "Hello!", timestampMs: 1_100
+        )
+        coordinator.pauseToastAutoDismiss(id: "im-alice")
+        coordinator.pauseToastAutoDismiss(id: "im-bob")
+
+        // Both visible toasts are being answered: Carol's toast is
+        // dropped rather than evicting a paused card.
+        coordinator.onLiveDirectMessage(
+            id: "im-carol", partnerId: carolId, partnerName: "Carol",
+            body: "Check this out", timestampMs: 1_200
+        )
+        XCTAssertEqual(coordinator.activeToasts.map(\.id), ["im-alice", "im-bob"])
     }
 
     func testQuickReplyPauseStopsAutoDismissAndProtectsToastFromEviction() {
