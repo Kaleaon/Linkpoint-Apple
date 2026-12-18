@@ -105,7 +105,7 @@
       "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   },
-  "max_unwired_policy_symbols": 1922,
+  "max_unwired_policy_symbols": 1919,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -520,7 +520,6 @@
     ],
     "Linkpoint/EndpointSecurityPolicy.swift": [
       "EndpointPolicyRedirectDelegate.resolveRedirect",
-      "EndpointSecurityPolicy.allowLocal",
       "EndpointSecurityPolicy.atsAllowsArbitraryLoads",
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
       "EndpointSecurityPolicy.isDisallowedIpv4",
@@ -892,8 +891,6 @@
       "LindenSpendGuardrailConfig.maxDuplicateWindowSeconds",
       "LindenSpendGuardrailConfig.toJson",
       "LindenSpendGuardrailEvaluator.findRecentDuplicate",
-      "LindenSpendLedgerStore.reconciliationWindowMs",
-      "LindenSpendLedgerStore.retentionCalendarDays",
       "SpendGuardrailMode.fromWireName"
     ],
     "Linkpoint/LitBlendMaterialPolicy.swift": [
