@@ -916,4 +916,64 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
         XCTAssertEqual(loaded.rawKeywords, "")
         XCTAssertFalse(loaded.includeAvatarName)
     }
+
+    func testKeywordChatEntryCueDecision() {
+        // Scope mapping: local chat, private vs group
+        // IM; object IMs and system lines unwatched.
+        XCTAssertEqual(
+            UiSoundEventCuePolicy.keywordAlertScope(
+                forChat: .local, isGroupSession: false
+            ),
+            .localChat
+        )
+        XCTAssertEqual(
+            UiSoundEventCuePolicy.keywordAlertScope(
+                forChat: .im, isGroupSession: false
+            ),
+            .privateIm
+        )
+        XCTAssertEqual(
+            UiSoundEventCuePolicy.keywordAlertScope(
+                forChat: .im, isGroupSession: true
+            ),
+            .groupChat
+        )
+        XCTAssertNil(
+            UiSoundEventCuePolicy.keywordAlertScope(
+                forChat: .objectIm, isGroupSession: false
+            )
+        )
+        XCTAssertNil(
+            UiSoundEventCuePolicy.keywordAlertScope(
+                forChat: .system, isGroupSession: true
+            )
+        )
+        // Entry decision: matched incoming live entry
+        // cues; every exclusion silences it.
+        XCTAssertEqual(
+            UiSoundEventCuePolicy.effectForKeywordChatEntry(
+                matched: true,
+                outgoing: false,
+                history: false,
+                suppressed: false
+            ),
+            .keywordAlert
+        )
+        for (matched, outgoing, history, suppressed) in [
+            (false, false, false, false),
+            (true, true, false, false),
+            (true, false, true, false),
+            (true, false, false, true),
+        ] {
+            XCTAssertNil(
+                UiSoundEventCuePolicy
+                    .effectForKeywordChatEntry(
+                        matched: matched,
+                        outgoing: outgoing,
+                        history: history,
+                        suppressed: suppressed
+                    )
+            )
+        }
+    }
 }

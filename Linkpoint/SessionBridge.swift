@@ -323,6 +323,12 @@ final class SessionBridge {
     /// seeds this silently so a login backlog stays quiet.
     private var seenOfferCueIds: Set<String> = []
     private var hasSeededOfferCueIds = false
+    /// Compiled keyword-alert matcher cache (session
+    /// 1512): recompiled only when the persisted
+    /// config or the signed-in avatar name changes,
+    /// never per chat entry.
+    private var cachedKeywordMatcher: KeywordAlertMatcher?
+    private var cachedKeywordAvatarName: String?
     /// Last known online state per friend (session
     /// 1504): only a known offline -> online transition
     /// plays the friendOnline cue. Unknown presence
@@ -4432,6 +4438,8 @@ final class SessionBridge {
         suppressedRecvimChatEntryIds.removeAll()
         seenOfferCueIds.removeAll()
         hasSeededOfferCueIds = false
+        cachedKeywordMatcher = nil
+        cachedKeywordAvatarName = nil
         lastKnownFriendOnline.removeAll()
         previousTeleportWasCompleted = nil
         seenPaymentCueKeys.removeAll()
@@ -7629,15 +7637,67 @@ final class SessionBridge {
                     } else {
                         cueEvent = .system
                     }
-                    if let effect = UiSoundEventCuePolicy.effect(
-                        forChat: cueEvent,
-                        outgoing: entry.outgoing,
-                        history: entry.history,
-                        suppressed: self.suppressedRlvaChatEntryIds
+                    let cueSuppressed =
+                        self.suppressedRlvaChatEntryIds
                             .contains(entry.id)
-                            || self.suppressedRecvimChatEntryIds
+                        || self.suppressedRecvimChatEntryIds
                             .contains(entry.id)
-                    ) {
+                    // Keyword alert (session 1512): a
+                    // matched incoming entry cues
+                    // `.keywordAlert` instead of the
+                    // plain chat/IM cue. The matcher is
+                    // compiled once per config/avatar
+                    // change; disabled config matches
+                    // nothing, so this is inert until
+                    // the settings UI enables it.
+                    var keywordEffect: UiSoundEffect?
+                    let isGroupSession = entry.sessionId
+                        .flatMap { UUID(uuidString: "\($0)") }
+                        .map { recvimGroupIds.contains($0) }
+                        ?? false
+                    if let scope = UiSoundEventCuePolicy
+                        .keywordAlertScope(
+                            forChat: cueEvent,
+                            isGroupSession: isGroupSession
+                        ) {
+                        let config =
+                            self.voiceStore.keywordAlertConfig
+                        let avatarName =
+                            self.lifecycleStore
+                                .signedInDisplayName
+                        if self.cachedKeywordMatcher?.config
+                            != config
+                            || self.cachedKeywordAvatarName
+                                != avatarName {
+                            self.cachedKeywordMatcher =
+                                KeywordAlertMatcher.compile(
+                                    config: config,
+                                    avatarName: avatarName
+                                )
+                            self.cachedKeywordAvatarName =
+                                avatarName
+                        }
+                        if let matcher =
+                            self.cachedKeywordMatcher {
+                            keywordEffect = UiSoundEventCuePolicy
+                                .effectForKeywordChatEntry(
+                                    matched: matcher.matches(
+                                        entry.text,
+                                        scope: scope
+                                    ),
+                                    outgoing: entry.outgoing,
+                                    history: entry.history,
+                                    suppressed: cueSuppressed
+                                )
+                        }
+                    }
+                    if let effect = keywordEffect
+                        ?? UiSoundEventCuePolicy.effect(
+                            forChat: cueEvent,
+                            outgoing: entry.outgoing,
+                            history: entry.history,
+                            suppressed: cueSuppressed
+                        ) {
                         UiInteractionCuePlayer.shared.playEffect(
                             effect,
                             settings: self.voiceStore.soundAudioSettings

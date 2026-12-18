@@ -773,6 +773,51 @@ enum UiSoundEventCuePolicy {
     ) -> UiSoundEffect? {
         matched ? .keywordAlert : nil
     }
+
+    /// Which keyword-alert scope a chat entry belongs
+    /// to (session 1512, chat-router wiring): nearby
+    /// chat is `.localChat`; an IM entry is
+    /// `.groupChat` when its session is a group
+    /// session, `.privateIm` otherwise. Object IMs
+    /// and system lines are not watched -- scripted
+    /// objects must not be able to trigger a user's
+    /// keyword alert, and system text is not a
+    /// sender's message.
+    static func keywordAlertScope(
+        forChat event: UiSoundChatEvent,
+        isGroupSession: Bool
+    ) -> KeywordAlertScope? {
+        switch event {
+        case .local:
+            return .localChat
+        case .im:
+            return isGroupSession ? .groupChat : .privateIm
+        case .objectIm, .system:
+            return nil
+        }
+    }
+
+    /// Keyword cue for one first-seen chat entry
+    /// (session 1512): only a matched, incoming,
+    /// non-history, unsuppressed entry cues -- the
+    /// same exclusions as the plain chat cue, so a
+    /// blocked sender or owner-say command cannot
+    /// sound the alert either. When this returns an
+    /// effect it replaces the plain chat/IM cue for
+    /// that entry (one cue per message, the keyword
+    /// sound is the more specific signal); the
+    /// matcher itself owns enabled/scope/whole-word.
+    static func effectForKeywordChatEntry(
+        matched: Bool,
+        outgoing: Bool,
+        history: Bool,
+        suppressed: Bool
+    ) -> UiSoundEffect? {
+        guard matched, !outgoing, !history, !suppressed else {
+            return nil
+        }
+        return .keywordAlert
+    }
 }
 
 // MARK: - Keyword alerts (session 1510)
