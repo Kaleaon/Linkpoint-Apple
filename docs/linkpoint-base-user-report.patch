@@ -1,0 +1,291 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 9903e07..ab65e22 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -141,6 +141,7 @@ class ViewerSession(
+     val nearby: StateFlow<List<NearbyAvatar>> = _nearby
+     private val _region = MutableStateFlow<RegionInfo?>(null)
+     val region: StateFlow<RegionInfo?> = _region
++    private var currentRegionId: Uuid = Uuid.ZERO
+     private val _balance = MutableStateFlow<Int?>(null)
+     val balance: StateFlow<Int?> = _balance
+     private val _moneyTransactions = MutableSharedFlow<MoneyTransaction>(extraBufferCapacity = 32)
+@@ -1762,6 +1763,7 @@ class ViewerSession(
+             is Incoming.RegionHandshake -> {
+                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
+                 circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode, throttleList()))
++                currentRegionId = m.regionId ?: Uuid.ZERO
+                 _region.update {
+                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
+                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, it?.position, m.waterHeight, t, m.simOwner, m.isEstateManager ?: false)
+@@ -7444,6 +7446,64 @@ class ViewerSession(
+         return true
+     }
+ 
++    // ---- Trust & Safety: Abuse Report (UserReport, Low 133) ----------------------------------------
++
++    /**
++     * Submit an in-world abuse report to Second Life Governance via `UserReport` (Low 133).
++     *
++     * Exported Objective-C selector:
++     * `sendUserReportCategory:abuserId:objectId:regionName:positionX:positionY:positionZ:summary:details:screenshotId:completionHandler:`
++     *
++     * Returns `true` only when the session is connected, the summary is non-blank, and the
++     * active UDP circuit accepts the reliable `UserReport` packet via [Circuit.sendConfirmed].
++     */
++    suspend fun sendUserReport(
++        category: Int,
++        abuserId: Uuid? = null,
++        objectId: Uuid? = null,
++        regionName: String = "",
++        positionX: Float = 0f,
++        positionY: Float = 0f,
++        positionZ: Float = 0f,
++        summary: String,
++        details: String,
++        screenshotId: Uuid? = null,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        val trimmedSummary = summary.trim()
++        if (trimmedSummary.isEmpty()) return false
++
++        val currentRegionName = _region.value?.name.orEmpty()
++        val trimmedRegionName = regionName.trim()
++        val effectiveRegionName = trimmedRegionName.ifEmpty { currentRegionName }
++        val effectiveRegionId = if (trimmedRegionName.isEmpty() || trimmedRegionName == currentRegionName) {
++            currentRegionId
++        } else {
++            Uuid.ZERO
++        }
++        val safeX = if (positionX.isFinite()) positionX else 0f
++        val safeY = if (positionY.isFinite()) positionY else 0f
++        val safeZ = if (positionZ.isFinite()) positionZ else 0f
++
++        val packet = Messages.userReport(
++            agentId = agentId,
++            sessionId = sessionId,
++            category = category,
++            abuserId = abuserId,
++            objectId = objectId,
++            regionName = effectiveRegionName,
++            regionId = effectiveRegionId,
++            positionX = safeX,
++            positionY = safeY,
++            positionZ = safeZ,
++            summary = trimmedSummary,
++            details = details,
++            screenshotId = screenshotId,
++        )
++        return c.sendConfirmed(packet)
++    }
++
+     // ---- Tier 3: Capability Verbs (B8.17 RecordingConsent, U-68 Motion, U-69 Streaming) ------------
+ 
+     /** Sets the session-scoped recording-consent flag (`lp_set_recording_consent`, B8.17). */
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 4ad822a..ad2a320 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -1618,6 +1618,72 @@ object Messages {
+             true,
+         )
+ 
++    /** Second Life `UserReport` `ReportType` U8: bug report (`BUG_REPORT`). */
++    const val USER_REPORT_TYPE_BUG = 2
++
++    /** Second Life `UserReport` `ReportType` U8: abuse/complaint report (`COMPLAINT_REPORT`). */
++    const val USER_REPORT_TYPE_COMPLAINT = 3
++
++    /** Second Life `UserReport` `ReportType` U8: customer-support request (`CS_REQUEST_REPORT`). */
++    const val USER_REPORT_TYPE_CS_REQUEST = 4
++
++    /** Maximum UTF-8 byte length for `UserReport` `Summary` (`Variable 1`, NUL-terminated). */
++    const val USER_REPORT_MAX_SUMMARY_BYTES = 128
++
++    /** Maximum UTF-8 byte length for `UserReport` `Details` (`Variable 2`, NUL-terminated). */
++    const val USER_REPORT_MAX_DETAILS_BYTES = 1023
++
++    /** Default `VersionString` transmitted in `UserReport` when the caller omits one. */
++    const val USER_REPORT_DEFAULT_VERSION = "Linkpoint"
++
++    /**
++     * Build a Second Life `UserReport` packet (`Low 133`, `NotTrusted`, `Zerocoded` in
++     * `message_template.msg`; sent unencoded and reliable, matching every builder here).
++     *
++     * Wire layout:
++     * - `AgentData`: `AgentID` (UUID), `SessionID` (UUID)
++     * - `ReportData`: `ReportType` (U8), `Category` (U8), `Position` (LLVector3),
++     *   `CheckFlags` (U8), `ScreenshotID` (UUID), `ObjectID` (UUID), `AbuserID` (UUID),
++     *   `AbuseRegionName` (Var 1), `AbuseRegionID` (UUID), `Summary` (Var 1),
++     *   `Details` (Var 2), `VersionString` (Var 1).
++     */
++    fun userReport(
++        agentId: Uuid,
++        sessionId: Uuid,
++        category: Int,
++        abuserId: Uuid? = null,
++        objectId: Uuid? = null,
++        regionName: String = "",
++        regionId: Uuid = NULL_UUID,
++        positionX: Float = 0f,
++        positionY: Float = 0f,
++        positionZ: Float = 0f,
++        summary: String,
++        details: String,
++        screenshotId: Uuid? = null,
++        reportType: Int = USER_REPORT_TYPE_COMPLAINT,
++        checkFlags: Int = 0,
++        versionString: String = USER_REPORT_DEFAULT_VERSION,
++    ): Outgoing =
++        Outgoing(
++            Msg.UserReport,
++            agentData(agentId, sessionId)
++                .u8(reportType and 0xFF)
++                .u8(category and 0xFF)
++                .vec3(positionX, positionY, positionZ)
++                .u8(checkFlags and 0xFF)
++                .uuid(screenshotId ?: NULL_UUID)
++                .uuid(objectId ?: NULL_UUID)
++                .uuid(abuserId ?: NULL_UUID)
++                .str1(clampUtf8(regionName, 254))
++                .uuid(regionId)
++                .str1(clampUtf8(summary, USER_REPORT_MAX_SUMMARY_BYTES))
++                .str2(clampUtf8(details, USER_REPORT_MAX_DETAILS_BYTES))
++                .str1(clampUtf8(versionString, 254))
++                .toByteArray(),
++            true,
++        )
++
+     fun teleportLocationRequest(agentId: Uuid, sessionId: Uuid, regionHandle: Long, x: Float, y: Float, z: Float) =
+         Outgoing(
+             Msg.TeleportLocationRequest,
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 543d55c..894a6af 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -125,6 +125,8 @@ object Msg {
+     val ObjectGrabUpdate = low(118)
+     val ObjectDeGrab = low(119)
+     val ScriptAnswerYes = low(132)
++    /** Submit an in-world abuse or bug report (UserReport, Low 133, NotTrusted, Zerocoded). */
++    val UserReport = low(133)
+     val ChatFromSimulator = low(139)
+     val RegionHandshake = low(148)
+     val RequestXfer = low(156)
+diff --git a/src/jvmTest/kotlin/app/linkpoint/core/UserReportTest.kt b/src/jvmTest/kotlin/app/linkpoint/core/UserReportTest.kt
+new file mode 100644
+index 0000000..d2de138
+--- /dev/null
++++ b/src/jvmTest/kotlin/app/linkpoint/core/UserReportTest.kt
+@@ -0,0 +1,110 @@
++package app.linkpoint.core
++
++import app.linkpoint.base.Uuid
++import app.linkpoint.core.net.Messages
++import app.linkpoint.core.net.Msg
++import app.linkpoint.core.net.WireReader
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/**
++ * Contract tests for Second Life `UserReport` (Low 133) UDP packet encoding
++ * (`Messages.userReport`), matching `message_template.msg` field order and
++ * UTF-8 length limits.
++ */
++class UserReportTest {
++
++    @Test
++    fun userReportEncodesAllFieldsInTemplateOrder() {
++        val agentId = Uuid(1L, 10L)
++        val sessionId = Uuid(2L, 20L)
++        val abuserId = Uuid(3L, 30L)
++        val objectId = Uuid(4L, 40L)
++        val screenshotId = Uuid(5L, 50L)
++        val regionId = Uuid(6L, 60L)
++
++        val packet = Messages.userReport(
++            agentId = agentId,
++            sessionId = sessionId,
++            category = 35,
++            abuserId = abuserId,
++            objectId = objectId,
++            regionName = "Ahern",
++            regionId = regionId,
++            positionX = 128.5f,
++            positionY = 64.25f,
++            positionZ = 25.0f,
++            summary = "Repeated harassment in public sandbox",
++            details = "Location: https://maps.secondlife.com/secondlife/Ahern/129/64/25\n\nFollowed resident",
++            screenshotId = screenshotId,
++        )
++
++        assertEquals(Msg.UserReport, packet.id)
++        assertTrue(packet.reliable)
++
++        val reader = WireReader(packet.body)
++        assertEquals(agentId, reader.uuid())
++        assertEquals(sessionId, reader.uuid())
++        assertEquals(Messages.USER_REPORT_TYPE_COMPLAINT, reader.u8())
++        assertEquals(35, reader.u8())
++        val pos = reader.vec3()
++        assertEquals(128.5f, pos[0], 0.0001f)
++        assertEquals(64.25f, pos[1], 0.0001f)
++        assertEquals(25.0f, pos[2], 0.0001f)
++        assertEquals(0, reader.u8())
++        assertEquals(screenshotId, reader.uuid())
++        assertEquals(objectId, reader.uuid())
++        assertEquals(abuserId, reader.uuid())
++        assertEquals("Ahern", reader.str1())
++        assertEquals(regionId, reader.uuid())
++        assertEquals("Repeated harassment in public sandbox", reader.str1())
++        assertEquals(
++            "Location: https://maps.secondlife.com/secondlife/Ahern/129/64/25\n\nFollowed resident",
++            reader.str2(),
++        )
++        assertEquals(Messages.USER_REPORT_DEFAULT_VERSION, reader.str1())
++        assertEquals(0, reader.remaining)
++    }
++
++    @Test
++    fun userReportDefaultsNullUuidsToZeroAndClampsOversizedUtf8Fields() {
++        val agentId = Uuid(11L, 12L)
++        val sessionId = Uuid(13L, 14L)
++        val longSummary = "A".repeat(200)
++        val longDetails = "B".repeat(1500)
++        val longRegion = "R".repeat(300)
++
++        val packet = Messages.userReport(
++            agentId = agentId,
++            sessionId = sessionId,
++            category = 33,
++            abuserId = null,
++            objectId = null,
++            regionName = longRegion,
++            summary = longSummary,
++            details = longDetails,
++            screenshotId = null,
++        )
++
++        val reader = WireReader(packet.body)
++        assertEquals(agentId, reader.uuid())
++        assertEquals(sessionId, reader.uuid())
++        assertEquals(Messages.USER_REPORT_TYPE_COMPLAINT, reader.u8())
++        assertEquals(33, reader.u8())
++        val pos = reader.vec3()
++        assertEquals(0f, pos[0], 0.0001f)
++        assertEquals(0f, pos[1], 0.0001f)
++        assertEquals(0f, pos[2], 0.0001f)
++        assertEquals(0, reader.u8())
++        assertEquals(Uuid.ZERO, reader.uuid())
++        assertEquals(Uuid.ZERO, reader.uuid())
++        assertEquals(Uuid.ZERO, reader.uuid())
++        assertEquals(254, reader.str1().encodeToByteArray().size)
++        assertEquals(Uuid.ZERO, reader.uuid())
++        assertEquals(Messages.USER_REPORT_MAX_SUMMARY_BYTES, reader.str1().encodeToByteArray().size)
++        assertEquals(Messages.USER_REPORT_MAX_DETAILS_BYTES, reader.str2().encodeToByteArray().size)
++        assertEquals(Messages.USER_REPORT_DEFAULT_VERSION, reader.str1())
++        assertEquals(0, reader.remaining)
++    }
++}
