@@ -1736,6 +1736,7 @@ struct DockedAreaSearchPanelHost: View {
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
@@ -1979,7 +1980,14 @@ struct DockedAreaSearchPanelHost: View {
         let badgeText = isForSale
             ? ObjectBuySheetLogic.priceFormatted(price: salePrice)
             : kindText(for: object)
-        let hasCoords = object.x != nil && object.y != nil && object.z != nil
+        let validFocusCoords: (x: Double, y: Double, z: Double)? = {
+            guard let x = object.x, let y = object.y, let z = object.z,
+                  x.isFinite, y.isFinite, z.isFinite else {
+                return nil
+            }
+            return (x: x, y: y, z: z)
+        }()
+        let hasCoords = validFocusCoords != nil
         let isLocal = AreaSearchRangeModel.isLocalAvatar(
             object: object,
             localAgentId: lifecycleStore.selfId
@@ -1999,6 +2007,24 @@ struct DockedAreaSearchPanelHost: View {
             teleportAvailability: availability,
             onInspect: {
                 inspectedObject = object
+            },
+            onFocus: validFocusCoords.map { coords in
+                {
+                    _ = renderingSettingsStore.focusCameraOnWorldPoint(
+                        x: coords.x,
+                        y: coords.y,
+                        z: coords.z
+                    )
+                    let formatted = AreaSearchRangeModel.formatAreaSearchCoordinates(
+                        x: coords.x,
+                        y: coords.y,
+                        z: coords.z
+                    )
+                    teleportStatusBanner = AreaSearchRangeModel.focusStartedStatus(
+                        for: displayName,
+                        coordinates: formatted
+                    )
+                }
             },
             onTeleport: {
                 handleAreaSearchTeleport(
@@ -2683,6 +2709,7 @@ struct DockedPhotoToolsPanelHost: View {
         @State private var showingSnapshotSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
     #endif
 
     private var isSessionConnected: Bool {
@@ -3026,9 +3053,12 @@ struct DockedPhotoToolsPanelHost: View {
             SnapshotPreviewSheetView(
                 capturedImage: $capturedSnapshotImage,
                 hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
                 isConnected: isSessionConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                onRetake: { _ in
+                profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
+                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                onRetake: { _, _ in
                     let frame = captureActiveWindowImage()
                     if UiSoundEventCuePolicy
                         .effectForSnapshotCapture(

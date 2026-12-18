@@ -186,4 +186,16 @@ final class AreaSearchRangeTests: XCTestCase {
         XCTAssertFalse(AreaSearchRangeModel.isLocalAvatar(object: nonAvatarWithSameId, localAgentId: selfId))
         XCTAssertFalse(AreaSearchRangeModel.isLocalAvatar(object: selfObj, localAgentId: nil))
     }
+
+    func testFocusButtonLabelsAndStatusFormatting() {
+        XCTAssertEqual(AreaSearchRangeModel.focusButtonLabel, "Focus")
+        XCTAssertEqual(
+            AreaSearchRangeModel.focusButtonAccessibilityLabel(for: "Vendor Booth"),
+            "Focus camera on Vendor Booth"
+        )
+        XCTAssertEqual(
+            AreaSearchRangeModel.focusStartedStatus(for: "Vendor Booth", coordinates: "(128, 64, 30)"),
+            "Focusing camera on Vendor Booth at (128, 64, 30)."
+        )
+    }
 }
