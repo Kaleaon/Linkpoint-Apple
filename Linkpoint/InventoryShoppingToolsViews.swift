@@ -964,6 +964,14 @@ struct NotecardEditorView: View {
             if let attachmentPickerSheet {
                 attachmentPickerSheet(
                     { selectedItem in
+                        let isEmbeddable = NotecardEmbeddedItemsPolicy.embeddableAssetTypes.contains(selectedItem.assetType)
+                        let mask = NotecardEmbeddedItemsPolicy.unrestrictedNextOwnerMask
+                        let hasUnrestrictedNextOwner = (selectedItem.nextOwnerMask & mask) == mask
+                        let isEligible = NotecardEmbeddedItemsPolicy.isEligibleForNotecardAttachment(selectedItem)
+                        guard isEmbeddable, hasUnrestrictedNextOwner, isEligible else {
+                            showAttachmentPicker = false
+                            return
+                        }
                         let nextIndex = (embeddedItems.map(\.extCharIndex).max() ?? -1) + 1
                         embeddedItems.append(
                             NotecardEmbeddedItemsPolicy.EmbeddedItem(

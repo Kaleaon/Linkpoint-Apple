@@ -1,5 +1,5 @@
-// GridSearchView.swift — Grid directory search (Places, People, Events, Groups)
-// and inspector sheets with MapSearchTeleportPolicy teleport & group join fee confirmation.
+// GridSearchView.swift — Grid directory search (Places, People, Events, Groups, Classifieds, Land Sales)
+// with maturity chips, per-tab filters & sort sheet, pagination, and inspector sheets.
 
 import SwiftUI
 
@@ -12,11 +12,16 @@ struct GridSearchView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var selectedTab: GridSearchTab = .places
+    @State private var searchRequest = GridSearchRequest(tab: .places)
     @State private var queryText = ""
+    @State private var showFilterSheet = false
     @State private var activeInspector: GridSearchInspectorSelection?
     @State private var searchSnapshot = GridSearchSnapshot571(tab: .places)
     @State private var searchQueryCounter = 0
+
+    private var selectedTab: GridSearchTab {
+        searchRequest.tab
+    }
 
     private var policyTab: GridSearchTab571 {
         switch selectedTab {
@@ -24,6 +29,8 @@ struct GridSearchView: View {
         case .people: return .people
         case .events: return .events
         case .groups: return .groups
+        case .classifieds: return .classifieds
+        case .landSales: return .landSales
         }
     }
 
@@ -33,26 +40,45 @@ struct GridSearchView: View {
         case .people: return "grid_search_people"
         case .events: return "grid_search_events"
         case .groups: return "grid_search_groups"
+        case .classifieds: return "grid_search_classifieds"
+        case .landSales: return "grid_search_land_sales"
         }
     }
 
-    private func triggerSearch(tab: GridSearchTab, query: String) {
-        searchQueryCounter += 1
-        let tab571: GridSearchTab571
+    private func policyTab(for tab: GridSearchTab) -> GridSearchTab571 {
         switch tab {
-        case .places: tab571 = .places
-        case .people: tab571 = .people
-        case .events: tab571 = .events
-        case .groups: tab571 = .groups
+        case .places: return .places
+        case .people: return .people
+        case .events: return .events
+        case .groups: return .groups
+        case .classifieds: return .classifieds
+        case .landSales: return .landSales
         }
-        searchSnapshot = GridSearchSnapshot571(tab: tab571).startingSearch(queryID: searchQueryCounter)
-        teleportStore.performGridSearch(tab: tab, query: query)
+    }
+
+    private func triggerSearch(_ request: GridSearchRequest) {
+        var resolved = request
+        resolved.accountMaturity = teleportStore.accountMaturity
+        searchRequest = resolved
+        searchQueryCounter += 1
+        searchSnapshot = GridSearchSnapshot571(tab: policyTab(for: resolved.tab))
+            .startingSearch(queryID: searchQueryCounter)
+        teleportStore.performGridSearch(request: resolved)
+    }
+
+    private func submitQuerySearch(_ query: String) {
+        var updated = searchRequest.resettingPagination()
+        updated.query = query
+        triggerSearch(updated)
     }
 
     var body: some View {
         VStack(spacing: 12) {
             tabPicker
             searchBar
+            if selectedTab.supportsMaturityFilter || selectedTab.supportsFilterSheet {
+                filterControlsBar
+            }
             if let status = teleportStore.gridSearchStatusMessage, !status.isEmpty {
                 Text(status)
                     .linkpointFont(.footnote)
@@ -66,11 +92,24 @@ struct GridSearchView: View {
         .sheet(item: $activeInspector) { selection in
             GridSearchInspectorSheet(selection: selection)
         }
-        .onAppear {
-            triggerSearch(tab: selectedTab, query: queryText)
+        .sheet(isPresented: $showFilterSheet) {
+            GridSearchFilterSheet(request: searchRequest) { updated in
+                var next = updated.resettingPagination()
+                next.query = queryText
+                triggerSearch(next)
+            }
         }
-        .onChange(of: selectedTab) { _, nextTab in
-            triggerSearch(tab: nextTab, query: queryText)
+        .onAppear {
+            var initial = searchRequest
+            initial.accountMaturity = teleportStore.accountMaturity
+            initial.query = queryText
+            triggerSearch(initial)
+        }
+        .onChange(of: teleportStore.accountMaturity) { _, newMaturity in
+            guard searchRequest.accountMaturity != newMaturity else { return }
+            var updated = searchRequest.resettingPagination()
+            updated.accountMaturity = newMaturity
+            triggerSearch(updated)
         }
         .onChange(of: teleportStore.gridSearchLoading) { _, isLoading in
             if !isLoading {
@@ -83,7 +122,7 @@ struct GridSearchView: View {
         )
     }
 
-    // MARK: - Tabs & search input
+    // MARK: - Tabs, search input & filter chips
 
     private var tabPicker: some View {
         ThemedSegmentedSubViewBar(
@@ -92,8 +131,11 @@ struct GridSearchView: View {
             },
             selectedId: selectedTab.rawValue,
             onSelect: { id in
-                if let next = GridSearchTab(rawValue: id) {
-                    selectedTab = next
+                if let next = GridSearchTab(rawValue: id), next != selectedTab {
+                    var updated = searchRequest.resettingPagination()
+                    updated.tab = next
+                    updated.query = queryText
+                    triggerSearch(updated)
                 }
             },
             hideOnLcars: true,
@@ -111,7 +153,7 @@ struct GridSearchView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit {
-                    triggerSearch(tab: selectedTab, query: queryText)
+                    submitQuerySearch(queryText)
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
@@ -121,7 +163,7 @@ struct GridSearchView: View {
             if !queryText.isEmpty {
                 Button {
                     queryText = ""
-                    triggerSearch(tab: selectedTab, query: "")
+                    submitQuerySearch("")
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .frame(width: 44, height: 44)
@@ -131,7 +173,7 @@ struct GridSearchView: View {
             }
 
             Button(AppLocalization.string(.commonSearch, locale: locale)) {
-                triggerSearch(tab: selectedTab, query: queryText)
+                submitQuerySearch(queryText)
             }
             .buttonStyle(.borderedProminent)
             .frame(minWidth: 44, minHeight: 44)
@@ -144,6 +186,116 @@ struct GridSearchView: View {
             )
         }
         .padding(.horizontal, 16)
+    }
+
+    private var filterControlsBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if selectedTab.supportsMaturityFilter {
+                    ForEach(DestinationGuideMaturity.allCases) { maturity in
+                        maturityChip(maturity)
+                    }
+                }
+                if selectedTab.supportsFilterSheet {
+                    filterSheetButton
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder
+    private func maturityChip(_ maturity: DestinationGuideMaturity) -> some View {
+        let title = maturityTitle(maturity)
+        let allowed = GridSearchRequest.isMaturityAllowed(maturity, for: searchRequest.accountMaturity)
+        let isSelected = searchRequest.effectiveMaturities.contains(maturity)
+        let a11yLabel = allowed
+            ? L10n.Shell.WorldMap.destinationGuideMaturityA11y.formatted(
+                in: locale,
+                values: ["maturity": title]
+            )
+            : AppLocalization.string(
+                .searchMaturityRestrictedA11y,
+                locale: locale,
+                placeholders: ["maturity": title]
+            )
+
+        if isSelected {
+            Button(title) {
+                var updated = searchRequest.togglingMaturity(maturity).resettingPagination()
+                updated.query = queryText
+                triggerSearch(updated)
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+            .disabled(!allowed)
+            .accessibilityLabel(a11yLabel)
+            .accessibilityAddTraits(.isSelected)
+            .accessibilityIdentifier("grid_search_maturity_\(maturity.rawValue)")
+        } else {
+            Button(title) {
+                var updated = searchRequest.togglingMaturity(maturity).resettingPagination()
+                updated.query = queryText
+                triggerSearch(updated)
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+            .disabled(!allowed)
+            .accessibilityLabel(a11yLabel)
+            .accessibilityIdentifier("grid_search_maturity_\(maturity.rawValue)")
+        }
+    }
+
+    private func maturityTitle(_ maturity: DestinationGuideMaturity) -> String {
+        switch maturity {
+        case .general:
+            return L10n.Shell.WorldMap.destinationGuideMaturityGeneral.localized(in: locale)
+        case .moderate:
+            return L10n.Shell.WorldMap.destinationGuideMaturityModerate.localized(in: locale)
+        case .adult:
+            return L10n.Shell.WorldMap.destinationGuideMaturityAdult.localized(in: locale)
+        }
+    }
+
+    @ViewBuilder
+    private var filterSheetButton: some View {
+        let activeCount = searchRequest.activeFilterCount
+        let labelText = activeCount > 0
+            ? AppLocalization.string(
+                .searchFiltersButtonActive,
+                locale: locale,
+                placeholders: ["count": "\(activeCount)"]
+            )
+            : AppLocalization.string(.searchFiltersButton, locale: locale)
+        let a11yLabel = activeCount > 0
+            ? AppLocalization.string(
+                .searchFiltersButtonActiveA11y,
+                locale: locale,
+                placeholders: ["count": "\(activeCount)"]
+            )
+            : AppLocalization.string(.searchFiltersButtonA11y, locale: locale)
+
+        if activeCount > 0 {
+            Button {
+                showFilterSheet = true
+            } label: {
+                Label(labelText, systemImage: "slider.horizontal.3")
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+            .accessibilityLabel(a11yLabel)
+            .accessibilityIdentifier("grid_search_filters_button")
+        } else {
+            Button {
+                showFilterSheet = true
+            } label: {
+                Label(labelText, systemImage: "slider.horizontal.3")
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+            .accessibilityLabel(a11yLabel)
+            .accessibilityIdentifier("grid_search_filters_button")
+        }
     }
 
     // MARK: - Results list
@@ -163,6 +315,8 @@ struct GridSearchView: View {
             case .people: return teleportStore.gridSearchResults.people.count
             case .events: return teleportStore.gridSearchResults.events.count
             case .groups: return teleportStore.gridSearchResults.groups.count
+            case .classifieds: return teleportStore.gridSearchResults.classifieds.count
+            case .landSales: return teleportStore.gridSearchResults.landSales.count
             }
         }()
         let loadState = resolveGridSearchLoadState571(
@@ -209,7 +363,7 @@ struct GridSearchView: View {
                 .multilineTextAlignment(.center)
                 if presentationPlan.showsRetry {
                     Button(L10n.Common.retry.key) {
-                        triggerSearch(tab: selectedTab, query: queryText)
+                        triggerSearch(searchRequest)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: presentationPlan.minimumTouchTargetPoints)
@@ -365,10 +519,119 @@ struct GridSearchView: View {
                             .accessibilityLabel(GridSearchAccessibility.groupLabel(group))
                         }
                     }
+
+                case .classifieds:
+                    if teleportStore.gridSearchResults.classifieds.isEmpty {
+                        emptyStateRow(AppLocalization.string(.searchEmptyClassifieds, locale: locale))
+                    } else {
+                        ForEach(teleportStore.gridSearchResults.classifieds) { classified in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(classified.name)
+                                        .linkpointFont(.headline)
+                                    Text(classified.rowSubtitle)
+                                        .linkpointFont(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                SearchResultActionButton(label: AppLocalization.string(.commonDetails, locale: locale)) {
+                                    activeInspector = .classified(classified)
+                                }
+                            }
+                            .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                            .contentShape(Rectangle())
+                            .onTapGesture { activeInspector = .classified(classified) }
+                            .accessibilityLabel(GridSearchAccessibility.classifiedLabel(classified))
+                        }
+                    }
+
+                case .landSales:
+                    if teleportStore.gridSearchResults.landSales.isEmpty {
+                        emptyStateRow(AppLocalization.string(.searchEmptyLandSales, locale: locale))
+                    } else {
+                        ForEach(teleportStore.gridSearchResults.landSales) { land in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(land.name)
+                                        .linkpointFont(.headline)
+                                    Text(land.rowSubtitle)
+                                        .linkpointFont(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                SearchResultActionButton(label: AppLocalization.string(.commonDetails, locale: locale)) {
+                                    activeInspector = .landSale(land)
+                                }
+                            }
+                            .frame(minHeight: SearchActionsPolicy.actionMinHeightPt)
+                            .contentShape(Rectangle())
+                            .onTapGesture { activeInspector = .landSale(land) }
+                            .accessibilityLabel(GridSearchAccessibility.landSaleLabel(land))
+                        }
+                    }
+                }
+
+                if currentItemCount > 0 || searchRequest.queryStart > 0 {
+                    Section {
+                        paginationControlsRow
+                    }
                 }
             }
             .listStyle(.insetGrouped)
             .linkpointFormSurface()
+        }
+    }
+
+    private var paginationControlsRow: some View {
+        let canGoPrevious = searchRequest.queryStart > 0
+        let canGoNext = teleportStore.gridSearchResults.hasMorePages
+        return HStack(spacing: 12) {
+            Button {
+                var prev = searchRequest.previousPage()
+                prev.query = queryText
+                triggerSearch(prev)
+            } label: {
+                Label(
+                    AppLocalization.string(.searchPaginationPrevious, locale: locale),
+                    systemImage: "chevron.backward"
+                )
+            }
+            .buttonStyle(.bordered)
+            .frame(minWidth: 44, minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+            .disabled(!canGoPrevious)
+            .accessibilityLabel(AppLocalization.string(.searchPaginationPreviousA11y, locale: locale))
+            .accessibilityIdentifier("grid_search_pagination_previous")
+
+            Spacer()
+
+            Text(
+                AppLocalization.string(
+                    .searchPaginationPageIndicator,
+                    locale: locale,
+                    placeholders: ["page": "\(searchRequest.pageNumber)"]
+                )
+            )
+            .linkpointFont(.subheadline)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("grid_search_pagination_indicator")
+
+            Spacer()
+
+            Button {
+                var next = searchRequest.nextPage()
+                next.query = queryText
+                triggerSearch(next)
+            } label: {
+                Label(
+                    AppLocalization.string(.searchPaginationNext, locale: locale),
+                    systemImage: "chevron.forward"
+                )
+            }
+            .buttonStyle(.bordered)
+            .frame(minWidth: 44, minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+            .disabled(!canGoNext)
+            .accessibilityLabel(AppLocalization.string(.searchPaginationNextA11y, locale: locale))
+            .accessibilityIdentifier("grid_search_pagination_next")
         }
     }
 
@@ -380,9 +643,199 @@ struct GridSearchView: View {
     }
 }
 
+// MARK: - Filters & Sort sheet
+
+/// Per-tab filters and sort sheet for Places, Events, Classifieds, and Land Sales.
+struct GridSearchFilterSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+
+    let onApply: (GridSearchRequest) -> Void
+
+    @State private var draft: GridSearchRequest
+    @State private var maxPriceText: String
+    @State private var minAreaText: String
+
+    init(request: GridSearchRequest, onApply: @escaping (GridSearchRequest) -> Void) {
+        self.onApply = onApply
+        self._draft = State(initialValue: request)
+        self._maxPriceText = State(initialValue: request.landMaxPrice.map(String.init) ?? "")
+        self._minAreaText = State(initialValue: request.landMinArea.map(String.init) ?? "")
+    }
+
+    var body: some View {
+        Form {
+            switch draft.tab {
+            case .places:
+                Section {
+                    Picker(
+                        AppLocalization.string(.searchFiltersCategory, locale: locale),
+                        selection: $draft.parcelCategory
+                    ) {
+                        ForEach(GridSearchParcelCategory.allCases) { category in
+                            Text(category.title).tag(category)
+                        }
+                    }
+                    .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_parcel_category")
+                }
+
+            case .classifieds:
+                Section {
+                    Picker(
+                        AppLocalization.string(.searchFiltersCategory, locale: locale),
+                        selection: $draft.classifiedCategory
+                    ) {
+                        ForEach(GridSearchClassifiedCategory.allCases) { category in
+                            Text(category.title).tag(category)
+                        }
+                    }
+                    .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_classified_category")
+                }
+
+            case .events:
+                Section {
+                    Picker(
+                        AppLocalization.string(.searchFiltersCategory, locale: locale),
+                        selection: $draft.eventCategory
+                    ) {
+                        ForEach(GridSearchEventCategory.allCases) { category in
+                            Text(category.title).tag(category)
+                        }
+                    }
+                    .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_event_category")
+
+                    Picker(
+                        AppLocalization.string(.searchFiltersDate, locale: locale),
+                        selection: $draft.eventDay
+                    ) {
+                        ForEach(GridSearchEventDayFilter.allCases) { day in
+                            Text(day.title).tag(day)
+                        }
+                    }
+                    .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_event_day")
+                }
+
+            case .landSales:
+                Section {
+                    Picker(
+                        AppLocalization.string(.searchFiltersLandType, locale: locale),
+                        selection: $draft.landType
+                    ) {
+                        ForEach(GridSearchLandType.allCases) { landType in
+                            Text(landType.title).tag(landType)
+                        }
+                    }
+                    .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_land_type")
+
+                    Picker(
+                        AppLocalization.string(.searchFiltersSortBy, locale: locale),
+                        selection: $draft.landSortKey
+                    ) {
+                        ForEach(GridSearchLandSortKey.allCases) { sortKey in
+                            Text(sortKey.title).tag(sortKey)
+                        }
+                    }
+                    .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_land_sort_key")
+
+                    AccessibleInlineToggle(
+                        title: AppLocalization.string(.searchFiltersSortAscending, locale: locale),
+                        isOn: $draft.landSortAscending,
+                        accessibilityLabel: AppLocalization.string(.searchFiltersSortAscending, locale: locale),
+                        accessibilityIdentifier: "grid_search_filter_sort_ascending"
+                    )
+                }
+
+                Section {
+                    priceAndAreaFields
+                }
+
+            case .people, .groups:
+                EmptyView()
+            }
+
+            Section {
+                HStack(spacing: 12) {
+                    Button(AppLocalization.string(.searchFiltersReset, locale: locale)) {
+                        draft = draft.resettingFiltersForCurrentTab()
+                        maxPriceText = ""
+                        minAreaText = ""
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity, minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_reset")
+
+                    Button(AppLocalization.string(.searchFiltersApply, locale: locale)) {
+                        var applied = draft
+                        applied.landMaxPrice = parsePositiveInt(maxPriceText)
+                        applied.landMinArea = parsePositiveInt(minAreaText)
+                        onApply(applied)
+                        dismiss()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity, minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+                    .accessibilityIdentifier("grid_search_filter_apply")
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointSheetChrome(
+            verbatimTitle: AppLocalization.string(.searchFiltersTitle, locale: locale),
+            dismissLabel: L10n.Common.cancel
+        )
+        .accessibilityIdentifier("grid_search_filter_sheet")
+    }
+
+    @ViewBuilder
+    private var priceAndAreaFields: some View {
+        #if os(iOS)
+            AccessibleLabeledTextField(
+                AppLocalization.string(.searchFiltersMaxPrice, locale: locale),
+                text: $maxPriceText,
+                prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
+                accessibilityIdentifier: "grid_search_filter_max_price"
+            )
+            .keyboardType(.numberPad)
+
+            AccessibleLabeledTextField(
+                AppLocalization.string(.searchFiltersMinArea, locale: locale),
+                text: $minAreaText,
+                prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
+                accessibilityIdentifier: "grid_search_filter_min_area"
+            )
+            .keyboardType(.numberPad)
+        #else
+            AccessibleLabeledTextField(
+                AppLocalization.string(.searchFiltersMaxPrice, locale: locale),
+                text: $maxPriceText,
+                prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
+                accessibilityIdentifier: "grid_search_filter_max_price"
+            )
+
+            AccessibleLabeledTextField(
+                AppLocalization.string(.searchFiltersMinArea, locale: locale),
+                text: $minAreaText,
+                prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
+                accessibilityIdentifier: "grid_search_filter_min_area"
+            )
+        #endif
+    }
+
+    private func parsePositiveInt(_ raw: String) -> Int? {
+        let digits = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !digits.isEmpty, let value = Int(digits), value > 0 else { return nil }
+        return value
+    }
+}
+
 // MARK: - Inspector sheet
 
-/// Detail inspector sheet for a Place, Person, Event, or Group search result.
+/// Detail inspector sheet for a Place, Person, Event, Group, Classified, or Land Sale search result.
 struct GridSearchInspectorSheet: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -403,6 +856,8 @@ struct GridSearchInspectorSheet: View {
     @State private var hydratedPlace: GridSearchPlaceResult?
     @State private var hydratedEvent: GridSearchEventResult?
     @State private var hydratedGroup: GridSearchGroupResult?
+    @State private var hydratedClassified: GridSearchClassifiedResult?
+    @State private var hydratedLandSale: GridSearchLandSaleResult?
     @State private var isHydratingDetails = false
     @State private var hydrationErrorMessage: String?
     @State private var hasHydratedGroupProfile = false
@@ -412,7 +867,7 @@ struct GridSearchInspectorSheet: View {
             switch selection {
             case .group(let group):
                 groupModalView(hydratedGroup ?? group)
-            case .place, .person, .event:
+            case .place, .person, .event, .classified, .landSale:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         switch selection {
@@ -422,6 +877,10 @@ struct GridSearchInspectorSheet: View {
                             personInspector(person)
                         case .event(let event):
                             eventInspector(hydratedEvent ?? event)
+                        case .classified(let classified):
+                            classifiedInspector(hydratedClassified ?? classified)
+                        case .landSale(let land):
+                            landSaleInspector(hydratedLandSale ?? land)
                         case .group:
                             EmptyView()
                         }
@@ -492,6 +951,8 @@ struct GridSearchInspectorSheet: View {
         case .person: return AppLocalization.string(.searchInspectorPersonTitle, locale: locale)
         case .event: return AppLocalization.string(.searchInspectorEventTitle, locale: locale)
         case .group: return AppLocalization.string(.searchInspectorGroupTitle, locale: locale)
+        case .classified: return AppLocalization.string(.searchInspectorClassifiedTitle, locale: locale)
+        case .landSale: return AppLocalization.string(.searchInspectorLandTitle, locale: locale)
         }
     }
 
@@ -501,6 +962,8 @@ struct GridSearchInspectorSheet: View {
         case .event: return SearchActionsPolicy.eventDialogTag
         case .group: return SearchActionsPolicy.groupDialogTag
         case .person: return "grid_search_person_dialog"
+        case .classified: return "grid_search_classified_dialog"
+        case .landSale: return "grid_search_land_dialog"
         }
     }
 
@@ -559,6 +1022,36 @@ struct GridSearchInspectorSheet: View {
                 case .success(let resolved):
                     hydratedGroup = resolved
                     hasHydratedGroupProfile = true
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .classified(let classified):
+            guard forceRefresh || classified.needsDetailHydration else { return }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydrateClassifiedDetail(classified, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedClassified = resolved
+                    hydrationErrorMessage = nil
+                case .failure(let error):
+                    hydrationErrorMessage = error.localizedDescription
+                }
+            }
+
+        case .landSale(let land):
+            guard forceRefresh || land.needsDetailHydration else { return }
+            isHydratingDetails = true
+            hydrationErrorMessage = nil
+            teleportStore.hydrateLandSaleDetail(land, forceRefresh: forceRefresh) { result in
+                isHydratingDetails = false
+                switch result {
+                case .success(let resolved):
+                    hydratedLandSale = resolved
                     hydrationErrorMessage = nil
                 case .failure(let error):
                     hydrationErrorMessage = error.localizedDescription
@@ -937,6 +1430,173 @@ struct GridSearchInspectorSheet: View {
                 joinedGroupIds.insert(group.id)
             }
             feedbackMessage = message ?? SearchActionsPolicy.joinResultMessage(profile, ok: success)
+        }
+    }
+
+    // MARK: - Classified inspector
+
+    private func classifiedInspector(_ classified: GridSearchClassifiedResult) -> some View {
+        let coords = classified.directoryCoords
+        let route = SearchActionsPolicy.dialogTeleportRoute(
+            name: classified.name,
+            simName: classified.simName,
+            coords: coords
+        )
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(classified.name)
+                .linkpointFont(.title2, weight: .semibold)
+                .linkpointHeading(.h2)
+            hydrationStatusSection {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
+            }
+            if !classified.description.isEmpty {
+                Text(classified.description)
+                    .linkpointFont(.body)
+            }
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRegion, locale: locale),
+                value: classified.simName.isEmpty
+                    ? AppLocalization.string(.commonUnknown, locale: locale)
+                    : classified.simName
+            )
+            if !classified.parcelName.isEmpty {
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorParcel, locale: locale),
+                    value: classified.parcelName
+                )
+            }
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRating, locale: locale),
+                value: coords.maturityLabel
+            )
+            if classified.globalX > 0 || classified.globalY > 0 {
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorLandingPoint, locale: locale),
+                    value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+                )
+            }
+            if classified.priceForListing > 0 {
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorListingFee, locale: locale),
+                    value: "L$ \(classified.priceForListing)"
+                )
+            }
+
+            Button(AppLocalization.string(.searchActionTeleportToClassified, locale: locale)) {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: classified.name,
+                    simName: classified.simName,
+                    coords: coords
+                ) {
+                    feedbackMessage = failure
+                } else {
+                    dismiss()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            .disabled(isHydratingDetails || teleportStore.inspectorDetailLoading || route == .none || !teleportStore.isSessionConnected)
+            .accessibilityIdentifier("grid_search_classified_teleport")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .searchActionTeleportToClassifiedA11y,
+                    locale: locale,
+                    placeholders: [
+                        "name": classified.name,
+                        "destination": classified.simName,
+                    ]
+                )
+            )
+        }
+    }
+
+    // MARK: - Land Sale inspector
+
+    private func landSaleInspector(_ land: GridSearchLandSaleResult) -> some View {
+        let coords = land.directoryCoords
+        let route = SearchActionsPolicy.dialogTeleportRoute(
+            name: land.name,
+            simName: land.simName,
+            coords: coords
+        )
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(land.name)
+                .linkpointFont(.title2, weight: .semibold)
+                .linkpointHeading(.h2)
+            hydrationStatusSection {
+                hydrateSelectedDetailsIfNeeded(forceRefresh: true)
+            }
+            if !land.description.isEmpty {
+                Text(land.description)
+                    .linkpointFont(.body)
+            }
+            LabeledContent(
+                AppLocalization.string(.searchInspectorSaleType, locale: locale),
+                value: AppLocalization.string(
+                    land.isAuction ? .searchInspectorAuction : .searchInspectorForSale,
+                    locale: locale
+                )
+            )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorPrice, locale: locale),
+                value: "L$ \(land.salePrice)"
+            )
+            if land.area > 0 {
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorArea, locale: locale),
+                    value: "\(land.area) m²"
+                )
+            }
+            if land.pricePerSquareMeter > 0 {
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorPricePerSqm, locale: locale),
+                    value: String(format: "L$ %.1f", land.pricePerSquareMeter)
+                )
+            }
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRegion, locale: locale),
+                value: land.simName.isEmpty
+                    ? AppLocalization.string(.commonUnknown, locale: locale)
+                    : land.simName
+            )
+            LabeledContent(
+                AppLocalization.string(.searchInspectorRating, locale: locale),
+                value: coords.maturityLabel
+            )
+            if land.globalX > 0 || land.globalY > 0 {
+                LabeledContent(
+                    AppLocalization.string(.searchInspectorLandingPoint, locale: locale),
+                    value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+                )
+            }
+
+            Button(AppLocalization.string(.searchActionTeleportToLand, locale: locale)) {
+                if let failure = teleportStore.teleportFromInspector(
+                    name: land.name,
+                    simName: land.simName,
+                    coords: coords
+                ) {
+                    feedbackMessage = failure
+                } else {
+                    dismiss()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
+            .disabled(isHydratingDetails || teleportStore.inspectorDetailLoading || route == .none || !teleportStore.isSessionConnected)
+            .accessibilityIdentifier("grid_search_land_teleport")
+            .accessibilityLabel(
+                AppLocalization.string(
+                    .searchActionTeleportToLandA11y,
+                    locale: locale,
+                    placeholders: [
+                        "name": land.name,
+                        "destination": land.simName,
+                    ]
+                )
+            )
         }
     }
 }

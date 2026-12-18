@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1901,
+  "max_unwired_policy_symbols": 1889,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -889,8 +889,6 @@
       "InventoryStreaming.bulkUpdateInventoryId",
       "InventoryStreaming.buyObjectAsyncPlan",
       "InventoryStreaming.buyObjectPlan",
-      "InventoryStreaming.copyInventoryFromNotecardBody",
-      "InventoryStreaming.copyInventoryFromNotecardId",
       "InventoryStreaming.decodeBulkUpdateInventory",
       "InventoryStreaming.deliveryBufferCapacity",
       "InventoryStreaming.mergeLiveInventoryUpdate",
@@ -1259,7 +1257,6 @@
       "TeleportHistoryDropdownPolicy.chevronExpandedDegrees",
       "TeleportHistoryDropdownPolicy.chevronMillis",
       "TeleportHistoryDropdownPolicy.clearAllLabel",
-      "TeleportHistoryDropdownPolicy.clearAllTag",
       "TeleportHistoryDropdownPolicy.closeLabel",
       "TeleportHistoryDropdownPolicy.defaultPanelTag",
       "TeleportHistoryDropdownPolicy.defaultTriggerTag",
@@ -1374,13 +1371,6 @@
       "NetworkHandoverRecoveryPolicy.teleportProgressAccepted",
       "NetworkHandoverRecoveryPolicy.teleportTimeoutMs",
       "NetworkHandoverRecoveryPolicy.watchdogAction"
-    ],
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": [
-      "NotecardEmbeddedItemsPolicy.embeddableAssetTypes",
-      "NotecardEmbeddedItemsPolicy.embeddedItemNames",
-      "NotecardEmbeddedItemsPolicy.isEligibleForNotecardAttachment",
-      "NotecardEmbeddedItemsPolicy.serializeEmbeddedItemEntry",
-      "NotecardEmbeddedItemsPolicy.unrestrictedNextOwnerMask"
     ],
     "Linkpoint/NotificationCenterPolicy.swift": [
       "NotificationCenterPolicy.agentAlertMessageLow",
@@ -1994,9 +1984,6 @@
     ],
     "Linkpoint/SnapshotPreviewPolicy.swift": [
       "SnapshotPreviewPolicy.aspectEpsilon",
-      "SnapshotPreviewPolicy.estimatedSizePrefix",
-      "SnapshotPreviewPolicy.hideHudLabel",
-      "SnapshotPreviewPolicy.offlineDestinationMessage",
       "SnapshotPreviewPolicy.uploadCapability"
     ],
     "Linkpoint/SplitCockpitHeaderPolicy.swift": [
@@ -2258,7 +2245,6 @@
       "WaterMaterialDriverPolicy.unbindBeforeUninstall",
       "WaterMaterialDriverPolicy.underwaterSyncUniforms",
       "WaterMaterialDriverPolicy.underwaterUniformCount",
-      "WaterMaterialDriverPolicy.waterFogSyncUniforms",
       "WaterMaterialDriverPolicy.worldBindForwarding"
     ],
     "Linkpoint/WearableCodecPolicy.swift": [

@@ -193,6 +193,8 @@ struct CameraRigCouplingState: Equatable {
     var freeOffset = CameraRigOffset.zero
     /// Relative yaw kept in coupled follow (0 = directly behind head).
     var lockedYawOffset: Float = 0
+    /// When true, lifts the camera distance ceiling from 64 m to 512 m.
+    var disableCameraConstraints = false
     /// Session-only simulator sit camera override (cycle 549, PR #403).
     var sitOverride: SitCameraTransitionPolicy.Override?
     /// Active RLVa `@camdistmin`/`@camzoommin` floor in meters (`nil` = unrestricted).
@@ -211,6 +213,7 @@ struct CameraRigCouplingState: Equatable {
             && lhs.focusTarget == rhs.focusTarget
             && lhs.freeOffset == rhs.freeOffset
             && lhs.lockedYawOffset == rhs.lockedYawOffset
+            && lhs.disableCameraConstraints == rhs.disableCameraConstraints
             && lhs.sitOverride == rhs.sitOverride
             && lhs.rlvaMinDistanceMeters == rhs.rlvaMinDistanceMeters
             && lhs.rlvaMaxDistanceMeters == rhs.rlvaMaxDistanceMeters
@@ -225,6 +228,7 @@ struct CameraRigCouplingState: Equatable {
          focusTarget: CameraVec3? = nil,
          freeOffset: CameraRigOffset = .zero,
          lockedYawOffset: Float = 0,
+         disableCameraConstraints: Bool = false,
          sitOverride: SitCameraTransitionPolicy.Override? = nil,
          rlvaMinDistanceMeters: Float? = nil,
          rlvaMaxDistanceMeters: Float? = nil) {
@@ -236,6 +240,7 @@ struct CameraRigCouplingState: Equatable {
         self.focusTarget = focusTarget
         self.freeOffset = freeOffset
         self.lockedYawOffset = lockedYawOffset
+        self.disableCameraConstraints = disableCameraConstraints
         self.sitOverride = sitOverride
         self.rlvaMinDistanceMeters = rlvaMinDistanceMeters
         self.rlvaMaxDistanceMeters = rlvaMaxDistanceMeters
@@ -275,14 +280,17 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
-    private func clampDistance(_ candidate: Float, constraintsDisabled: Bool = false) -> Float {
+    private func clampDistance(
+        _ candidate: Float,
+        constraintsDisabled: Bool? = nil
+    ) -> Float {
         RlvaCameraClampPolicy.clamp(
             candidate,
             minLimit: rlvaMinDistanceMeters,
             maxLimit: rlvaMaxDistanceMeters,
             rigMin: CameraRigCouplingPolicy.minDistance,
             rigMax: CameraRigCouplingPolicy.effectiveMaxDistance(
-                constraintsDisabled: constraintsDisabled
+                constraintsDisabled: constraintsDisabled ?? disableCameraConstraints
             )
         )
     }
@@ -390,7 +398,7 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
-    mutating func zoom(deltaMeters: Float, constraintsDisabled: Bool = false) {
+    mutating func zoom(deltaMeters: Float, constraintsDisabled: Bool? = nil) {
         guard deltaMeters.isFinite else { return }
         clearSitOverride(for: .pinchZoom)
         if mode == .mouselook {
@@ -402,7 +410,7 @@ struct CameraRigCouplingState: Equatable {
             return
         }
         let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
-            constraintsDisabled: constraintsDisabled
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
         )
         let baseDistance = distance.isFinite ? distance : CameraRigCouplingPolicy.defaultDistance
         distance = clampDistance(baseDistance + deltaMeters, constraintsDisabled: constraintsDisabled)
@@ -419,6 +427,60 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
+    /// Focuses the camera rig on an arbitrary world-space target point in `.freeOrbit` mode.
+    /// Computes `freeOffset` relative to the avatar's head reference point so
+    /// `WorldCameraMath.resolveCameraPose` centers on `(targetX, targetY, targetZ)`.
+    mutating func focusOnWorldPoint(
+        targetX: Float,
+        targetY: Float,
+        targetZ: Float,
+        avatarX: Float,
+        avatarY: Float,
+        avatarZ: Float,
+        avatarHeadHeight: Float = CameraRigCouplingPolicy.defaultAvatarHeadHeight,
+        viewingDistance: Float = CameraRigCouplingPolicy.defaultFocusDistance,
+        constraintsDisabled: Bool? = nil
+    ) {
+        guard targetX.isFinite, targetY.isFinite, targetZ.isFinite,
+              avatarX.isFinite, avatarY.isFinite, avatarZ.isFinite,
+              avatarHeadHeight.isFinite, viewingDistance.isFinite else { return }
+        clearSitOverride(for: .focusOn)
+        mode = .freeOrbit
+        hasFocusTarget = true
+        focusTarget = nil
+        lockedYawOffset = 0
+        let dx = targetX - avatarX
+        let dy = targetY - avatarY
+        freeOffset = CameraRigOffset(
+            x: dx,
+            y: dy,
+            z: targetZ - (avatarZ + avatarHeadHeight)
+        )
+        if hypot(dx, dy) > 1e-3 {
+            yaw = CameraRigCouplingPolicy.wrapAngle(atan2(dy, dx))
+        }
+        pitch = CameraRigCouplingPolicy.defaultPitch
+        let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
+        )
+        distance = min(max(viewingDistance, CameraRigCouplingPolicy.minDistance), maxDistance)
+    }
+
+    /// Clears any active focus target and resets `freeOffset` (used on region switch).
+    mutating func clearFocusTarget(avatarYaw: Float? = nil) {
+        let wasFocused = hasFocusTarget
+        hasFocusTarget = false
+        focusTarget = nil
+        freeOffset = .zero
+        if wasFocused {
+            mode = .follow
+            lockedYawOffset = 0
+            if let avatarYaw {
+                yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw)
+            }
+        }
+    }
+
     mutating func focusOn(
         target: CameraVec3,
         distance: Float = CameraRigCouplingPolicy.defaultFocusDistance
@@ -431,9 +493,12 @@ struct CameraRigCouplingState: Equatable {
         freeOffset = .zero
         lockedYawOffset = 0
         if distance.isFinite {
+            let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
+                constraintsDisabled: disableCameraConstraints
+            )
             self.distance = min(
                 max(distance, CameraRigCouplingPolicy.minDistance),
-                CameraRigCouplingPolicy.maxDistance
+                maxDistance
             )
         }
     }
@@ -535,7 +600,7 @@ struct CameraRigCouplingState: Equatable {
     mutating func snapToPreset(
         _ preset: CameraSnapPreset,
         avatarYaw: Float,
-        constraintsDisabled: Bool = false
+        constraintsDisabled: Bool? = nil
     ) {
         clearSitOverride(for: .snapToPreset(preset))
         if mode == .mouselook, mouselookExitDistance == nil {
@@ -559,7 +624,7 @@ struct CameraRigCouplingState: Equatable {
     mutating func snapToCustomAngle(
         _ angle: CameraSnapAngle,
         avatarYaw: Float,
-        constraintsDisabled: Bool = false
+        constraintsDisabled: Bool? = nil
     ) {
         clearSitOverride(for: .snapToCustomAngle(angle))
         if mode == .mouselook, mouselookExitDistance == nil {
@@ -585,13 +650,13 @@ struct CameraRigCouplingState: Equatable {
 
     func captureCustomAngle(
         avatarYaw: Float,
-        constraintsDisabled: Bool = false
+        constraintsDisabled: Bool? = nil
     ) -> CameraSnapAngle {
         // Snap angles live in orbit space; negate mouselook pitch
         // so snapToCustomAngle restores the same look direction.
         let orbitPitch = mode == .mouselook ? -pitch : pitch
         let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
-            constraintsDisabled: constraintsDisabled
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
         )
         let safeDistance = distance.isFinite ? distance : CameraRigCouplingPolicy.defaultDistance
         return CameraSnapAngle(
@@ -631,6 +696,7 @@ struct CameraRigCouplingState: Equatable {
         focusTarget = other.focusTarget
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
+        disableCameraConstraints = other.disableCameraConstraints
         sitOverride = other.sitOverride
         rlvaMinDistanceMeters = other.rlvaMinDistanceMeters
         rlvaMaxDistanceMeters = other.rlvaMaxDistanceMeters
@@ -688,6 +754,7 @@ enum CameraRigCouplingPolicy {
     static let unconstrainedMaxDistance: Float = 512
     static let defaultDistance: Float = 7.5
     static let defaultFocusDistance: Float = 2.6
+    static let defaultAvatarHeadHeight: Float = 1.65
     static let defaultPitch: Float = 0.32
 
     static func effectiveMaxDistance(constraintsDisabled: Bool) -> Float {

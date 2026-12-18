@@ -3747,8 +3747,16 @@
             // uFogDensity; write the same waterState pair the
             // underwater instance gets below, every sync, so the
             // surface never runs on black/zero .mat defaults.
-            bridge.setFloat3(waterState.fogColor, forParameter: "uFogColor", on: waterMi)
-            bridge.setFloat(waterState.fogDensity, forParameter: "uFogDensity", on: waterMi)
+            bridge.setFloat3(
+                waterState.fogColor,
+                forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[0],
+                on: waterMi
+            )
+            bridge.setFloat(
+                waterState.fogDensity,
+                forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[1],
+                on: waterMi
+            )
 
             // Write all 9 underwater uniforms every sync per WaterMaterialDriverPolicy.
             bridge.setFloat3(waterState.fogColor, forParameter: "uFogColor", on: underwaterMi)

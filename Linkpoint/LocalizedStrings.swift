@@ -1397,6 +1397,9 @@ extension LocalizedStrings.Shell {
         public static let clearBinding = L10nKey(rawValue: "shell.controls.clear_binding")
         public static let controlStyle = L10nKey(rawValue: "shell.controls.control_style")
         public static let controllerMapping = L10nKey(rawValue: "shell.controls.controller_mapping")
+        public static let doubleTapMovement = L10nKey(rawValue: "shell.controls.double_tap_movement")
+        public static let doubleTapMovementFooter = L10nKey(rawValue: "shell.controls.double_tap_movement_footer")
+        public static let doubleTapMovementHint = L10nKey(rawValue: "shell.controls.double_tap_movement_hint")
         public static let gamepadCaptureHasNoEsc = L10nKey(rawValue: "shell.controls.gamepad_capture_has_no_esc")
         public static let joystickDirection = L10nKey(rawValue: "shell.controls.joystick_direction")
         public static let keyBindings = L10nKey(rawValue: "shell.controls.key_bindings")
@@ -1409,7 +1412,7 @@ extension LocalizedStrings.Shell {
         public static let theTouchJoystickIsThe = L10nKey(rawValue: "shell.controls.the_touch_joystick_is_the")
         public static let touchJoystick = L10nKey(rawValue: "shell.controls.touch_joystick")
         public static let visualControllerMapping = L10nKey(rawValue: "shell.controls.visual_controller_mapping")
-        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
+        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, doubleTapMovement, doubleTapMovementFooter, doubleTapMovementHint, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
     }
 
     public enum Crash {
@@ -2770,15 +2773,30 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Presence {
+        public static let autoAway10Min = L10nKey(rawValue: "shell.presence.auto_away_10_min")
+        public static let autoAway15Min = L10nKey(rawValue: "shell.presence.auto_away_15_min")
+        public static let autoAway1Min = L10nKey(rawValue: "shell.presence.auto_away_1_min")
+        public static let autoAway5Min = L10nKey(rawValue: "shell.presence.auto_away_5_min")
+        public static let autoAwayFooter = L10nKey(rawValue: "shell.presence.auto_away_footer")
+        public static let autoAwayOff = L10nKey(rawValue: "shell.presence.auto_away_off")
+        public static let autoAwayTimeout = L10nKey(rawValue: "shell.presence.auto_away_timeout")
+        public static let autoDeclineFriendsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_friends_when_busy")
+        public static let autoDeclineGroupInvitesWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_group_invites_when_busy")
+        public static let autoDeclineInventoryWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_inventory_when_busy")
         public static let autoDeclineTeleportsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_teleports_when_busy")
         public static let autoReplyMessages = L10nKey(rawValue: "shell.presence.auto_reply_messages")
+        public static let automaticallyRefusesIncomingFriendRequests = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_friend_requests")
+        public static let automaticallyRefusesIncomingGroupInvites = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_group_invites")
+        public static let automaticallyRefusesIncomingInventoryOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_inventory_offers")
         public static let automaticallyRefusesIncomingTeleportOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_teleport_offers")
         public static let awayAndBusyTriggerSimulator = L10nKey(rawValue: "shell.presence.away_and_busy_trigger_simulator")
         public static let awayAutoReply = L10nKey(rawValue: "shell.presence.away_auto_reply")
+        public static let busyAutoDeclineSection = L10nKey(rawValue: "shell.presence.busy_auto_decline_section")
         public static let busyAutoReply = L10nKey(rawValue: "shell.presence.busy_auto_reply")
         public static let currentStatus = L10nKey(rawValue: "shell.presence.current_status")
+        public static let idleAutoAwaySection = L10nKey(rawValue: "shell.presence.idle_auto_away_section")
         public static let presenceStatus = L10nKey(rawValue: "shell.presence.presence_status")
-        public static let allKeys: [L10nKey] = [autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoReply, currentStatus, presenceStatus]
+        public static let allKeys: [L10nKey] = [autoAway10Min, autoAway15Min, autoAway1Min, autoAway5Min, autoAwayFooter, autoAwayOff, autoAwayTimeout, autoDeclineFriendsWhenBusy, autoDeclineGroupInvitesWhenBusy, autoDeclineInventoryWhenBusy, autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingFriendRequests, automaticallyRefusesIncomingGroupInvites, automaticallyRefusesIncomingInventoryOffers, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoDeclineSection, busyAutoReply, currentStatus, idleAutoAwaySection, presenceStatus]
     }
 
     public enum QuickPrefs {
@@ -3951,6 +3969,9 @@ extension LocalizedStrings.Shell {
 
     public enum Places {
         public static let areaSqmLabel = L10nKey(rawValue: "shell.places.area_sqm_label")
+        public static let clearHistoryConfirm = L10nKey(rawValue: "shell.places.clear_history_confirm")
+        public static let clearHistoryMessage = L10nKey(rawValue: "shell.places.clear_history_message")
+        public static let clearHistoryTitle = L10nKey(rawValue: "shell.places.clear_history_title")
         public static let clearPlacesSearchA11y = L10nKey(rawValue: "shell.places.clear_places_search_a11y")
         public static let clearSlurlInputA11y = L10nKey(rawValue: "shell.places.clear_slurl_input_a11y")
         public static let deleteLandmarkPermanentlyMessage = L10nKey(rawValue: "shell.places.delete_landmark_permanently_message")
@@ -3983,7 +4004,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToFavoriteA11y = L10nKey(rawValue: "shell.places.teleport_to_favorite_a11y")
         public static let teleportToNameA11y = L10nKey(rawValue: "shell.places.teleport_to_name_a11y")
         public static let teleportToSlurlA11y = L10nKey(rawValue: "shell.places.teleport_to_slurl_a11y")
-        public static let allKeys: [L10nKey] = [areaSqmLabel, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
+        public static let allKeys: [L10nKey] = [areaSqmLabel, clearHistoryConfirm, clearHistoryMessage, clearHistoryTitle, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
     }
 
     public enum RegionRestart {
