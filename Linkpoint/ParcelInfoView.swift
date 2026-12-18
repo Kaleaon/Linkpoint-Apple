@@ -32,6 +32,7 @@ struct ParcelInfoView: View {
     @State private var statusMessage: String?
     @State private var showingAccessSheet = false
     @State private var buyLandPresentation: BuyLandPresentation?
+    @State private var sellLandPresentation: SellLandPresentation?
     @State private var showingDeedSheet = false
     @State private var showingAbandonConfirm = false
     @State private var refreshingCovenant = false
@@ -148,9 +149,13 @@ struct ParcelInfoView: View {
         capabilities.abandonParcel && canPerform(.abandonLand)
     }
 
+    private var canSellLand: Bool {
+        capabilities.sellParcel && canPerform(.sellLand)
+    }
+
     private var canManageAnyLive: Bool {
         canEditIdentity || canEditMedia || canEditFlags || canManageAccessLists
-            || canReturnOthers || canReturnGroup || canDeedToGroup || canAbandonLand
+            || canReturnOthers || canReturnGroup || canDeedToGroup || canAbandonLand || canSellLand
     }
 
     private var controlState: ParcelAdminControlState {
@@ -324,6 +329,45 @@ struct ParcelInfoView: View {
                         .buttonStyle(.bordered)
                         .disabled(!canBuyForGroup)
                         .accessibilityIdentifier("parcel_buy_for_group_button")
+                    }
+
+                    if canPerform(.sellLand) {
+                        Button {
+                            sellLandPresentation = SellLandPresentation(mode: .configureSale)
+                        } label: {
+                            let labelKey: L10nKey
+                            if !canSellLand {
+                                labelKey = L10n.Parcel.sellLandUnavailable
+                            } else if parcel.isForSale {
+                                labelKey = L10n.Parcel.editLandSale
+                            } else {
+                                labelKey = L10n.Parcel.sellLand
+                            }
+                            Label(
+                                labelKey.localized(in: locale),
+                                systemImage: "tag.fill"
+                            )
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!canSellLand)
+                        .accessibilityIdentifier("parcel_sell_land_button")
+
+                        if parcel.isForSale {
+                            Button(role: .destructive) {
+                                sellLandPresentation = SellLandPresentation(mode: .cancelSale)
+                            } label: {
+                                Label(
+                                    (canSellLand ? L10n.Parcel.cancelSale : L10n.Parcel.cancelSaleUnavailable)
+                                        .localized(in: locale),
+                                    systemImage: "xmark.circle.fill"
+                                )
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!canSellLand)
+                            .accessibilityIdentifier("parcel_cancel_sale_button")
+                        }
                     }
 
                     if !parcel.isGroupOwned && canPerform(.deedToGroup) {
@@ -594,6 +638,18 @@ struct ParcelInfoView: View {
                     parcel: parcel,
                     initialForGroup: presentation.forGroup,
                     eligibleGroups: eligibleDeedGroups,
+                    adminGroups: adminGroups,
+                    onStatus: { message in
+                        statusMessage = message
+                    }
+                )
+            }
+        }
+        .sheet(item: $sellLandPresentation) { presentation in
+            if let parcel {
+                SellLandSheetView(
+                    parcel: parcel,
+                    initialMode: presentation.mode,
                     adminGroups: adminGroups,
                     onStatus: { message in
                         statusMessage = message
@@ -1354,6 +1410,354 @@ private enum LandCommerceCopy {
 private struct BuyLandPresentation: Identifiable {
     let id = UUID()
     let forGroup: Bool
+}
+
+private enum SellLandPresentationMode: Equatable {
+    case configureSale
+    case cancelSale
+}
+
+private struct SellLandPresentation: Identifiable {
+    let id = UUID()
+    let mode: SellLandPresentationMode
+}
+
+/// Commerce-confirmed sheet for listing a parcel for sale or cancelling an active sale.
+/// Enforces `CommerceConfirmationPolicy` (2pt warning top border, locked swipe/backdrop
+/// dismissal on confirmation, Escape routing, and 440pt regular-width layout cap) and
+/// awaits simulator confirmation via `ParcelSaveSyncWait`.
+private struct SellLandSheetView: View {
+    let parcel: ParcelSnapshot
+    let initialMode: SellLandPresentationMode
+    let adminGroups: [ParcelAdminGroup]
+    let onStatus: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    @State private var priceText: String
+    @State private var authorizedBuyerText: String
+    @State private var includeObjects: Bool
+    @State private var isConfirmStep: Bool
+    @State private var isCancellingSale: Bool
+    @State private var submitting = false
+    @State private var validationError: String?
+    @State private var statusBanner: String?
+
+    init(
+        parcel: ParcelSnapshot,
+        initialMode: SellLandPresentationMode,
+        adminGroups: [ParcelAdminGroup],
+        onStatus: @escaping (String) -> Void
+    ) {
+        self.parcel = parcel
+        self.initialMode = initialMode
+        self.adminGroups = adminGroups
+        self.onStatus = onStatus
+        let existingPrice = max(0, parcel.salePrice ?? 0)
+        _priceText = State(initialValue: "\(existingPrice)")
+        let existingBuyer = parcel.authorizedBuyerId.flatMap { id in
+            id.uuidString == "00000000-0000-0000-0000-000000000000" ? nil : id.uuidString
+        } ?? ""
+        _authorizedBuyerText = State(initialValue: existingBuyer)
+        _includeObjects = State(initialValue: parcel.includesObjectsInSale)
+        _isCancellingSale = State(initialValue: initialMode == .cancelSale)
+        _isConfirmStep = State(initialValue: initialMode == .cancelSale)
+    }
+
+    private var dismissalPolicy: CommerceConfirmationPolicy.Dismissal {
+        CommerceConfirmationPolicy.dismissal(
+            canDismiss: !submitting,
+            submitting: submitting,
+            isConfirmation: isConfirmStep
+        )
+    }
+
+    private var parsedPrice: Int? {
+        if case .success(let value) = ParcelSaleDraftPolicy.parseSalePrice(priceText) {
+            return value
+        }
+        return nil
+    }
+
+    private var parsedBuyer: Result<UUID?, ParcelSaleValidationError> {
+        ParcelSaleDraftPolicy.parseAuthorizedBuyerInput(authorizedBuyerText)
+    }
+
+    private var formattedPrice: String {
+        CommerceConfirmationPolicy.formatSignedLinden(parsedPrice ?? 0)
+    }
+
+    var body: some View {
+        List {
+            if isConfirmStep {
+                confirmationSection
+            } else {
+                configurationSection
+            }
+
+            if let feedback = validationError ?? statusBanner {
+                Section {
+                    Text(feedback)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(validationError != nil ? theme.scheme.error.color : .secondary)
+                        .linkpointPoliteStatus(feedback)
+                        .accessibilityIdentifier("sell_land_feedback_banner")
+                }
+            }
+
+            actionSection
+        }
+        .frame(
+            maxWidth: horizontalSizeClass == .regular
+                ? CommerceConfirmationPolicy.regularMaxWidth
+                : nil
+        )
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: isCancellingSale ? L10n.Parcel.sellLandCancelTitle : L10n.Parcel.sellLandTitle,
+            showsDismissButton: false
+        )
+        .linkpointCommerceConfirmation(
+            canDismiss: !submitting,
+            submitting: submitting,
+            isConfirmation: isConfirmStep,
+            onDismissBlocked: {
+                statusBanner = L10n.Parcel.sellLandDismissBlocked.localized(in: locale)
+            }
+        )
+        .accessibilityIdentifier("sell_land_sheet")
+    }
+
+    @ViewBuilder
+    private var configurationSection: some View {
+        Section {
+            LabeledContent(L10n.Shell.Docked.parcelTitle.key, value: parcel.displayName)
+                .frame(minHeight: 44)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.Parcel.sellLandPriceLabel.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                TextField("0", text: $priceText)
+                    .linkpointFont(.body)
+                    #if canImport(UIKit)
+                        .keyboardType(.numberPad)
+                    #endif
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(L10n.Parcel.sellLandPriceLabel.localized(in: locale))
+                    .accessibilityIdentifier("sell_land_price_field")
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.Parcel.sellLandBuyerLabel.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                TextField(
+                    L10n.Parcel.sellLandBuyerPlaceholder.localized(in: locale),
+                    text: $authorizedBuyerText
+                )
+                .linkpointFont(.body)
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+                .frame(minHeight: 44)
+                .accessibilityLabel(L10n.Parcel.sellLandBuyerLabel.localized(in: locale))
+                .accessibilityIdentifier("sell_land_buyer_field")
+            }
+
+            AccessibleSwitchRow(
+                title: L10n.Parcel.sellLandIncludeObjects.localized(in: locale),
+                isOn: $includeObjects,
+                accessibilityIdentifier: "sell_land_include_objects_toggle"
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var confirmationSection: some View {
+        Section {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(theme.extra.warn.color)
+                    .accessibilityHidden(true)
+                Text(
+                    isCancellingSale
+                        ? L10n.Parcel.sellLandCancelWarning.key
+                        : L10n.Parcel.sellLandConfirmWarning.key
+                )
+                .linkpointFont(.footnote)
+            }
+            .padding(.vertical, 4)
+
+            LabeledContent(L10n.Shell.Docked.parcelTitle.key, value: parcel.displayName)
+                .frame(minHeight: 44)
+
+            if !isCancellingSale {
+                LabeledContent(L10n.Parcel.sellLandPriceLabel.key, value: formattedPrice)
+                    .frame(minHeight: 44)
+                LabeledContent(
+                    L10n.Parcel.sellLandBuyerLabel.key,
+                    value: authorizedBuyerSummary
+                )
+                .frame(minHeight: 44)
+                LabeledContent(
+                    L10n.Parcel.sellLandIncludeObjects.key,
+                    value: (includeObjects ? L10n.Parcel.sellLandObjectsYes : L10n.Parcel.sellLandObjectsNo)
+                        .localized(in: locale)
+                )
+                .frame(minHeight: 44)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var actionSection: some View {
+        Section {
+            if isConfirmStep {
+                Button {
+                    submitSaleUpdate()
+                } label: {
+                    HStack(spacing: 8) {
+                        if submitting {
+                            ProgressView()
+                        }
+                        Text(confirmButtonLabel)
+                            .linkpointFont(.headline)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(submitting || !teleportStore.parcelCapabilities.sellParcel)
+                .accessibilityIdentifier("sell_land_confirm_button")
+
+                if !isCancellingSale {
+                    Button(L10n.Parcel.sellLandBackToEdit.key) {
+                        validationError = nil
+                        isConfirmStep = false
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .disabled(!dismissalPolicy.allowsExplicitDismiss)
+                    .accessibilityIdentifier("sell_land_back_button")
+                }
+            } else {
+                Button {
+                    advanceToConfirmation()
+                } label: {
+                    Text(L10n.Parcel.sellLandReviewButton.key)
+                        .linkpointFont(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(submitting)
+                .accessibilityIdentifier("sell_land_review_button")
+            }
+
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                dismiss()
+            }
+            .buttonStyle(.bordered)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .disabled(!dismissalPolicy.allowsExplicitDismiss)
+            .accessibilityIdentifier("sell_land_cancel_button")
+        }
+    }
+
+    private var authorizedBuyerSummary: String {
+        if case .success(let buyerId) = parsedBuyer, let buyerId {
+            return buyerId.uuidString
+        }
+        return L10n.Parcel.sellLandBuyerAnyone.localized(in: locale)
+    }
+
+    private var confirmButtonLabel: String {
+        if submitting {
+            return L10n.Parcel.sellLandSubmitting.localized(in: locale)
+        }
+        if isCancellingSale {
+            return L10n.Parcel.sellLandConfirmCancelButton.localized(in: locale)
+        }
+        return L10n.Parcel.sellLandConfirmButton.formatted(
+            in: locale,
+            ["price": formattedPrice]
+        )
+    }
+
+    private func advanceToConfirmation() {
+        validationError = nil
+        switch ParcelSaleDraftPolicy.parseSalePrice(priceText) {
+        case .failure:
+            validationError = L10n.Parcel.sellLandInvalidPrice.localized(in: locale)
+            return
+        case .success:
+            break
+        }
+        if case .failure = parsedBuyer {
+            validationError = L10n.Parcel.sellLandInvalidBuyer.localized(in: locale)
+            return
+        }
+        isConfirmStep = true
+    }
+
+    private func submitSaleUpdate() {
+        guard !submitting else { return }
+        validationError = nil
+        let targetPrice: Int
+        let targetBuyer: UUID?
+        if isCancellingSale {
+            targetPrice = 0
+            targetBuyer = nil
+        } else {
+            switch ParcelSaleDraftPolicy.parseSalePrice(priceText) {
+            case .failure:
+                validationError = L10n.Parcel.sellLandInvalidPrice.localized(in: locale)
+                return
+            case .success(let value):
+                targetPrice = value
+            }
+            switch parsedBuyer {
+            case .failure:
+                validationError = L10n.Parcel.sellLandInvalidBuyer.localized(in: locale)
+                return
+            case .success(let uuid):
+                targetBuyer = uuid
+            }
+        }
+
+        submitting = true
+        statusBanner = ParcelAdminGatingPolicy.savingMessage
+        Task {
+            let outcome = await teleportStore.updateParcelSale(
+                isForSale: !isCancellingSale,
+                salePrice: targetPrice,
+                includeObjects: isCancellingSale ? false : includeObjects,
+                authorizedBuyerId: targetBuyer,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+            submitting = false
+            let confirmedCopy = (isCancellingSale ? L10n.Parcel.sellLandCancelConfirmed : L10n.Parcel.sellLandConfirmed)
+                .localized(in: locale)
+            let message = outcome == .confirmed
+                ? confirmedCopy
+                : (teleportStore.parcelAdminStatusMessage ?? ParcelSaveSyncWait.message(
+                    for: outcome,
+                    confirmedMessage: confirmedCopy
+                ))
+            statusBanner = message
+            onStatus(message)
+            if outcome == .confirmed || outcome == .timedOut {
+                dismiss()
+            }
+        }
+    }
 }
 
 /// Sheet for buying a parcel personally or for an active group.
