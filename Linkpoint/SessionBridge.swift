@@ -4448,7 +4448,25 @@ final class SessionBridge {
         hasSeededGroupNoticeCueIds = false
     }
 
-    // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
+    // MARK: - Thin Teleport & MapItem Transport (driven by SessionBridgeNavigationDriver)
+
+    /// Callback registered by `SessionBridgeNavigationDriver` to forward incoming
+    /// `MapItemReply` batches into `NavigationCoordinator`.
+    var onMapItemsReceived: ((Int, [MapOverlayItem]) -> Void)?
+
+    /// Active account maturity ceiling reported by login (`agent_access_max` / `agent_access`).
+    var accountMaturityLevel: MapAccountMaturity {
+        MapAccountMaturity.parse(session?.accountMaturityAccess)
+    }
+
+    func transportRequestMapItems(itemType: Int, regionHandle: UInt64) -> Bool {
+        guard case .connected = lifecycleStore.state, let session else { return false }
+        return session.requestMapItems(
+            itemType: Int32(itemType),
+            regionHandle: Int64(bitPattern: regionHandle),
+            flags: 0
+        )
+    }
 
     func transportTeleportHome() -> Bool {
         guard case .connected = lifecycleStore.state, let session else { return false }
@@ -7049,6 +7067,31 @@ final class SessionBridge {
         ) { [weak self] event in
             guard let self, self.session === session else { return }
             self.handleCoreSoundEvent(event, session: session)
+        }
+
+        // 1c. World Map MapItemReply SharedFlow (People, Infohubs, Land for Sale, Rated Events)
+        FlowBridge.collectSharedFlow(
+            session.mapItems,
+            as: linkpoint_base.MapItemBatch.self,
+            in: flowSubscriptions
+        ) { [weak self] batch in
+            guard let self, self.session === session else { return }
+            let wireType = Int(batch.itemType)
+            guard let category = MapItemOverlayCategory.fromWireItemType(wireType) else { return }
+            let mapped: [MapOverlayItem] = batch.items.map { item in
+                let parsedUuid = UUID(uuidString: "\(item.id)")
+                return MapOverlayItem(
+                    category: category,
+                    globalX: UInt32(truncatingIfNeeded: item.x),
+                    globalY: UInt32(truncatingIfNeeded: item.y),
+                    itemId: parsedUuid,
+                    extra: item.extra,
+                    extra2: item.extra2,
+                    name: item.name,
+                    wireItemType: wireType
+                )
+            }
+            self.onMapItemsReceived?(wireType, mapped)
         }
 
         // 2. Voice availability, call state, failure, parcelVoice & participants (StateFlows)

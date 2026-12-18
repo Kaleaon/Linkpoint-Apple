@@ -40,6 +40,7 @@
     "shell.ui.x",
     "shell.ui.y",
     "shell.ui.z",
+    "shell.world_map.overlay_land_price_area",
     "typed.enum_label.director_format_16_9",
     "typed.enum_label.director_format_185_1",
     "typed.enum_label.director_format_1_1",

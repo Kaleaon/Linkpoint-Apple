@@ -2844,6 +2844,11 @@ extension LocalizedStrings.Shell {
         public static let landmarkDescriptionA11y = L10nKey(rawValue: "shell.world_map.landmark_description_a11y")
         public static let landmarkNameA11y = L10nKey(rawValue: "shell.world_map.landmark_name_a11y")
         public static let landmarkNamePlaceholder = L10nKey(rawValue: "shell.world_map.landmark_name_placeholder")
+        public static let legend = L10nKey(rawValue: "shell.world_map.legend")
+        public static let legendA11y = L10nKey(rawValue: "shell.world_map.legend_a11y")
+        public static let legendMaturityNotice = L10nKey(rawValue: "shell.world_map.legend_maturity_notice")
+        public static let legendOverlaysSection = L10nKey(rawValue: "shell.world_map.legend_overlays_section")
+        public static let legendTitle = L10nKey(rawValue: "shell.world_map.legend_title")
         public static let mapSummaryBase = L10nKey(rawValue: "shell.world_map.map_summary_base")
         public static let mapSummaryOffline = L10nKey(rawValue: "shell.world_map.map_summary_offline")
         public static let mapSummaryOnline = L10nKey(rawValue: "shell.world_map.map_summary_online")
@@ -2859,6 +2864,21 @@ extension LocalizedStrings.Shell {
         public static let noTeleportHistory = L10nKey(rawValue: "shell.world_map.no_teleport_history")
         public static let noTeleportHistoryHint = L10nKey(rawValue: "shell.world_map.no_teleport_history_hint")
         public static let offlineWater = L10nKey(rawValue: "shell.world_map.offline_water")
+        public static let overlayAdultEvents = L10nKey(rawValue: "shell.world_map.overlay_adult_events")
+        public static let overlayAdultEventsSummary = L10nKey(rawValue: "shell.world_map.overlay_adult_events_summary")
+        public static let overlayGeneralEvents = L10nKey(rawValue: "shell.world_map.overlay_general_events")
+        public static let overlayGeneralEventsSummary = L10nKey(rawValue: "shell.world_map.overlay_general_events_summary")
+        public static let overlayInfohubs = L10nKey(rawValue: "shell.world_map.overlay_infohubs")
+        public static let overlayInfohubsSummary = L10nKey(rawValue: "shell.world_map.overlay_infohubs_summary")
+        public static let overlayLandForSale = L10nKey(rawValue: "shell.world_map.overlay_land_for_sale")
+        public static let overlayLandForSaleSummary = L10nKey(rawValue: "shell.world_map.overlay_land_for_sale_summary")
+        public static let overlayLandPriceArea = L10nKey(rawValue: "shell.world_map.overlay_land_price_area")
+        public static let overlayModerateEvents = L10nKey(rawValue: "shell.world_map.overlay_moderate_events")
+        public static let overlayModerateEventsSummary = L10nKey(rawValue: "shell.world_map.overlay_moderate_events_summary")
+        public static let overlayPeople = L10nKey(rawValue: "shell.world_map.overlay_people")
+        public static let overlayPeopleSummary = L10nKey(rawValue: "shell.world_map.overlay_people_summary")
+        public static let overlaySummaryCounts = L10nKey(rawValue: "shell.world_map.overlay_summary_counts")
+        public static let overlayTelehub = L10nKey(rawValue: "shell.world_map.overlay_telehub")
         public static let quickNavigation = L10nKey(rawValue: "shell.world_map.quick_navigation")
         public static let savedLandmarksCount = L10nKey(rawValue: "shell.world_map.saved_landmarks_count")
         public static let search = L10nKey(rawValue: "shell.world_map.search")
@@ -2873,7 +2893,7 @@ extension LocalizedStrings.Shell {
         public static let visitedLocations = L10nKey(rawValue: "shell.world_map.visited_locations")
         public static let zoomInA11y = L10nKey(rawValue: "shell.world_map.zoom_in_a11y")
         public static let zoomOutA11y = L10nKey(rawValue: "shell.world_map.zoom_out_a11y")
-        public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideClearSearchA11y, destinationGuideLoading, destinationGuideMaturityA11y, destinationGuideMaturityAdult, destinationGuideMaturityGeneral, destinationGuideMaturityModerate, destinationGuideNoMatchesDetail, destinationGuideNoMatchesTitle, destinationGuideSearchLabel, destinationGuideSearchPlaceholder, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, destinationGuideVisitorsA11y, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
+        public static let allKeys: [L10nKey] = [agentsOnline, categoryA11y, categoryAll, center, centerA11y, createLandmarkA11y, createLandmarkFailed, createLandmarkHere, createdLandmark, currentLocation, descriptionOptional, destinationGuideClearSearchA11y, destinationGuideLoading, destinationGuideMaturityA11y, destinationGuideMaturityAdult, destinationGuideMaturityGeneral, destinationGuideMaturityModerate, destinationGuideNoMatchesDetail, destinationGuideNoMatchesTitle, destinationGuideSearchLabel, destinationGuideSearchPlaceholder, destinationGuideUnavailableDetail, destinationGuideUnavailableTitle, destinationGuideVisitorsA11y, directory, directoryA11y, go, gridCoords, landmarkDescriptionA11y, landmarkNameA11y, landmarkNamePlaceholder, legend, legendA11y, legendMaturityNotice, legendOverlaysSection, legendTitle, mapSummaryBase, mapSummaryOffline, mapSummaryOnline, mapSummaryRegion, modeDestinations, modeHistory, modeLandmarks, modeMinimap, modeViewA11y, modeWorldMap, noLandmarksHint, noLandmarksSaved, noTeleportHistory, noTeleportHistoryHint, offlineWater, overlayAdultEvents, overlayAdultEventsSummary, overlayGeneralEvents, overlayGeneralEventsSummary, overlayInfohubs, overlayInfohubsSummary, overlayLandForSale, overlayLandForSaleSummary, overlayLandPriceArea, overlayModerateEvents, overlayModerateEventsSummary, overlayPeople, overlayPeopleSummary, overlaySummaryCounts, overlayTelehub, quickNavigation, savedLandmarksCount, search, searchA11y, slurlA11y, slurlPlaceholder, teleportBackA11y, teleportBackShortA11y, teleportForwardA11y, teleportForwardShortA11y, teleportToRegionCoordsA11y, visitedLocations, zoomInA11y, zoomOutA11y]
     }
 
     public enum Ui {

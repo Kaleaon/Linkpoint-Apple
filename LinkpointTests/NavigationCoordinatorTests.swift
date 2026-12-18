@@ -20,6 +20,7 @@ private final class MockNavigationDriver: NavigationSessionDriver {
     var mapServerURL: String? = "https://map.secondlife.com"
     var nearbyAvatars: [RadarNearbyAvatar] = []
     var luaCommandPrefix: String = "/lua"
+    var accountMaturity: MapAccountMaturity = .adult
 
     var homeCalls = 0
     var landmarkCalls: [String] = []
@@ -33,6 +34,8 @@ private final class MockNavigationDriver: NavigationSessionDriver {
     var setHomeCalls: [String] = []
     var createdLandmarks: [(String, String)] = []
     var joinedGroups: [(UUID, String)] = []
+    var mapItemRequests: [(itemType: Int, regionHandle: UInt64)] = []
+    var mapItemsHandler: ((Int, [MapOverlayItem]) -> Void)?
 
     var namedRegionResult: Result<Void, NavigationTeleportError> = .success(())
     var regionHandleResult: Result<Void, NavigationTeleportError> = .success(())
@@ -98,6 +101,15 @@ private final class MockNavigationDriver: NavigationSessionDriver {
     func dispatchJoinGroup(groupId: UUID, name: String) -> Bool {
         joinedGroups.append((groupId, name))
         return true
+    }
+
+    func dispatchRequestMapItems(itemType: Int, regionHandle: UInt64) -> Bool {
+        mapItemRequests.append((itemType: itemType, regionHandle: regionHandle))
+        return true
+    }
+
+    func setMapItemsHandler(_ handler: ((Int, [MapOverlayItem]) -> Void)?) {
+        mapItemsHandler = handler
     }
 
     func notifyTeleportCompleted() {
@@ -1230,6 +1242,121 @@ final class NavigationCoordinatorTests: XCTestCase {
             NavigationCoordinateIntPolicy.clampedRounded(128.6, minimum: 0, maximum: 255),
             129
         )
+    }
+
+    // MARK: - World Map MapItem Overlays, Maturity Gating, Hit-Testing & Reset
+
+    func testMapItemOverlayRequestsOnlyOnlineVisibleRegionsAndRespectsPauseGuards() {
+        let suiteName = "NavigationCoordinatorOverlayTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let driver = MockNavigationDriver()
+        driver.accountMaturity = .moderate
+        let prefs = MapOverlayLegendPreferences(defaults: defaults)
+        prefs.setEnabled(true, for: .people)
+        prefs.setEnabled(false, for: .infohubs)
+        prefs.setEnabled(false, for: .generalEvents)
+        prefs.setEnabled(true, for: .adultEvents) // Should be gated out by .moderate maturity
+
+        let coordinator = NavigationCoordinator(
+            driver: driver,
+            overlayLegendPreferences: prefs
+        )
+        coordinator.worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5, tileSize: 100)
+        coordinator.mergeMapBlock(.init(x: 1001, y: 1000, name: "OnlineEast", access: 13, waterHeight: 20, agents: 2))
+        coordinator.mergeMapBlock(.init(x: 999, y: 1000, name: "OfflineWest", access: 254, waterHeight: 20, agents: 0))
+
+        // While map is hidden, zero MapItemRequest packets are dispatched.
+        coordinator.setMapOrRadarVisible(false)
+        coordinator.requestVisibleMapItems(width: 400, height: 400)
+        XCTAssertTrue(driver.mapItemRequests.isEmpty)
+
+        // While backgrounded, zero MapItemRequest packets are dispatched.
+        coordinator.setMapOrRadarVisible(true)
+        coordinator.setForegroundActive(false)
+        coordinator.requestVisibleMapItems(width: 400, height: 400)
+        XCTAssertTrue(driver.mapItemRequests.isEmpty)
+
+        // Foreground + visible: requests People only for online visible regions (1000,1000 and 1001,1000),
+        // skipping OfflineWest (access 254) and skipping Adult Events (gated by .moderate).
+        coordinator.setForegroundActive(true)
+        coordinator.requestVisibleMapItems(width: 400, height: 400)
+        let requestedHandles = Set(driver.mapItemRequests.map(\.regionHandle))
+        let requestedTypes = Set(driver.mapItemRequests.map(\.itemType))
+        XCTAssertEqual(requestedTypes, [MapSearchTeleportPolicy.mapItemTypeAgentLocations])
+        XCTAssertTrue(requestedHandles.contains(MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000)))
+        XCTAssertTrue(requestedHandles.contains(MapSearchTeleportPolicy.regionHandle(gridX: 1001, gridY: 1000)))
+        XCTAssertFalse(requestedHandles.contains(MapSearchTeleportPolicy.regionHandle(gridX: 999, gridY: 1000)))
+
+        // Disabling People stops future requests and hides markers immediately.
+        let parcel = MapOverlayItem(
+            category: .people,
+            globalX: 1000 * 256 + 128,
+            globalY: 1000 * 256 + 128,
+            extra: 4
+        )
+        driver.mapItemsHandler?(MapSearchTeleportPolicy.mapItemTypeAgentLocations, [parcel])
+        let bounds = coordinator.worldMapViewport.visibleGridBounds(width: 400, height: 400)
+        XCTAssertEqual(coordinator.visibleMapOverlayItems(in: bounds).count, 1)
+
+        coordinator.setOverlayCategory(.people, enabled: false)
+        XCTAssertTrue(coordinator.visibleMapOverlayItems(in: bounds).isEmpty)
+        driver.mapItemRequests.removeAll()
+        coordinator.requestVisibleMapItems(width: 400, height: 400)
+        XCTAssertTrue(driver.mapItemRequests.isEmpty)
+    }
+
+    func testMapItemOverlayTapSelectsItemAndResetForDisconnectClearsCache() {
+        let suiteName = "NavigationCoordinatorOverlayTapTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let driver = MockNavigationDriver()
+        let prefs = MapOverlayLegendPreferences(defaults: defaults)
+        prefs.setEnabled(true, for: .landForSale)
+
+        let coordinator = NavigationCoordinator(
+            driver: driver,
+            overlayLegendPreferences: prefs
+        )
+        coordinator.worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5, tileSize: 100)
+        coordinator.mergeMapBlock(.init(x: 1000, y: 1000, name: "Ahern", access: 13, waterHeight: 20, agents: 5))
+
+        let parcel = MapOverlayItem(
+            category: .landForSale,
+            globalX: 1000 * 256 + 128,
+            globalY: 1000 * 256 + 128,
+            extra: 512,
+            extra2: 2000,
+            name: "Mainland Corner"
+        )
+        driver.mapItemsHandler?(MapSearchTeleportPolicy.mapItemTypeLandForSale, [parcel])
+
+        // Tap at viewport center (200, 200) hits the Land for Sale marker at (1000.5, 1000.5).
+        coordinator.handleWorldMapTap(tapX: 200, tapY: 200, width: 400, height: 400)
+        XCTAssertEqual(coordinator.selectedMapOverlayItem, parcel)
+        if case .onlineRegion(let gx, let gy, let lx, let ly, let regionName, _, _) = coordinator.selectedMapTap {
+            XCTAssertEqual(gx, 1000)
+            XCTAssertEqual(gy, 1000)
+            XCTAssertEqual(lx, 128, accuracy: 0.5)
+            XCTAssertEqual(ly, 128, accuracy: 0.5)
+            XCTAssertEqual(regionName, "Ahern")
+        } else {
+            XCTFail("Expected onlineRegion tap aligned to overlay item")
+        }
+
+        // Session reset clears cached overlay items and selected overlay callout.
+        coordinator.resetForDisconnect()
+        XCTAssertNil(coordinator.selectedMapOverlayItem)
+        let bounds = coordinator.worldMapViewport.visibleGridBounds(width: 400, height: 400)
+        XCTAssertTrue(coordinator.visibleMapOverlayItems(in: bounds).isEmpty)
     }
 }
 

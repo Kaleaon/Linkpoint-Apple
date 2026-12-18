@@ -423,6 +423,18 @@ if [ -f "$DEREZ_OBJECT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged World Map MapItemRequest/MapItemReply overlay patch
+# (requestMapItems, mapItems SharedFlow, accountMaturityAccess) if upstream
+# linkpoint-base has not landed it yet (idempotent).
+MAP_ITEM_OVERLAYS_PATCH="$REPO_ROOT/docs/linkpoint-base-map-item-overlays.patch"
+if [ -f "$MAP_ITEM_OVERLAYS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestMapItems(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged MapItemRequest/MapItemReply overlays patch to $BASE"
+    git -C "$BASE" apply --check "$MAP_ITEM_OVERLAYS_PATCH"
+    git -C "$BASE" apply "$MAP_ITEM_OVERLAYS_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can
