@@ -105,7 +105,7 @@
       "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   },
-  "max_unwired_policy_symbols": 1922,
+  "max_unwired_policy_symbols": 1921,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -324,7 +324,6 @@
       "CameraBookmarkPolicy.v1Key"
     ],
     "Linkpoint/CameraRigCouplingPolicy.swift": [
-      "CameraRigCouplingPolicy.defaultDistance",
       "CameraRigCouplingPolicy.defaultPitch",
       "CameraRigCouplingPolicy.resolveMovementStep",
       "CameraRigCouplingState.applySitCamera",

@@ -4741,6 +4741,11 @@ final class CommerceInventoryStore {
                 throw AssetUploadBridgeError.emptyPayload
             }
             payload = try AssetUploadLogic.prepareSoundPayload(bytes: bytes)
+        } else if kind == .animation {
+            guard !bytes.isEmpty else {
+                throw AssetUploadBridgeError.emptyPayload
+            }
+            payload = try AssetUploadLogic.prepareAnimationPayload(bytes: bytes, fileName: fileName)
         } else {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload

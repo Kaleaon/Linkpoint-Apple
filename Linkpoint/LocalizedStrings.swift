@@ -2468,6 +2468,8 @@ extension LocalizedStrings.Shell {
         public static let residentName = L10nKey(rawValue: "shell.minimap.resident_name")
         public static let unknownName = L10nKey(rawValue: "shell.minimap.unknown_name")
         public static let unknownRegion = L10nKey(rawValue: "shell.minimap.unknown_region")
+        public static let distanceMeters = L10nKey(rawValue: "shell.minimap.distance_meters")
+        public static let waypointFlagLabel = L10nKey(rawValue: "shell.minimap.waypoint_flag_label")
         public static let clearWaypoint = L10nKey(rawValue: "shell.minimap.clear_waypoint")
         public static let goToRegionOrSlurl = L10nKey(rawValue: "shell.minimap.go_to_region_or_slurl")
         public static let markers = L10nKey(rawValue: "shell.minimap.markers")
@@ -2485,7 +2487,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToWaypointArrivesWith = L10nKey(rawValue: "shell.minimap.teleport_to_waypoint_arrives_with")
         public static let theMinimapIsLiveOnly = L10nKey(rawValue: "shell.minimap.the_minimap_is_live_only")
         public static let you = L10nKey(rawValue: "shell.minimap.you")
-        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you]
+        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you, distanceMeters, waypointFlagLabel]
     }
 
     public enum More {
@@ -2849,11 +2851,12 @@ extension LocalizedStrings.Shell {
         public static let statusOnlyAutoReplyTexts = L10nKey(rawValue: "shell.quick_prefs.status_only_auto_reply_texts")
         public static let thisPresetIsRecordedFor = L10nKey(rawValue: "shell.quick_prefs.this_preset_is_recorded_for")
         public static let customBadge = L10nKey(rawValue: "shell.quick_prefs.custom_badge")
+        public static let disableCameraConstraints = L10nKey(rawValue: "shell.quick_prefs.disable_camera_constraints")
         public static let gyroSensitivity = L10nKey(rawValue: "shell.quick_prefs.gyro_sensitivity")
         public static let handheldGyroLook = L10nKey(rawValue: "shell.quick_prefs.handheld_gyro_look")
         public static let hudEdgePadding = L10nKey(rawValue: "shell.quick_prefs.hud_edge_padding")
         public static let hudScale = L10nKey(rawValue: "shell.quick_prefs.hud_scale")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
     }
 
     public enum Radar {
@@ -3154,11 +3157,14 @@ extension LocalizedStrings.Shell {
 
     public enum Upload {
         public static let alphaMode = L10nKey(rawValue: "shell.upload.alpha_mode")
+        public static let animationSettings = L10nKey(rawValue: "shell.upload.animation_settings")
         public static let applyUnitScale = L10nKey(rawValue: "shell.upload.apply_unit_scale")
         public static let baseColor = L10nKey(rawValue: "shell.upload.base_color")
         public static let bitDepth = L10nKey(rawValue: "shell.upload.bit_depth")
+        public static let cancelRemaining = L10nKey(rawValue: "shell.upload.cancel_remaining")
         public static let channels = L10nKey(rawValue: "shell.upload.channels")
         public static let characters = L10nKey(rawValue: "shell.upload.characters")
+        public static let clearQueue = L10nKey(rawValue: "shell.upload.clear_queue")
         public static let conversion = L10nKey(rawValue: "shell.upload.conversion")
         public static let convertToYUp = L10nKey(rawValue: "shell.upload.convert_to_y_up")
         public static let convertedFromCollada = L10nKey(rawValue: "shell.upload.converted_from_collada")
@@ -3167,22 +3173,34 @@ extension LocalizedStrings.Shell {
         public static let destinationFolder = L10nKey(rawValue: "shell.upload.destination_folder")
         public static let dimensions = L10nKey(rawValue: "shell.upload.dimensions")
         public static let dimensionsAreNotPowerOf = L10nKey(rawValue: "shell.upload.dimensions_are_not_power_of")
+        public static let easeIn = L10nKey(rawValue: "shell.upload.ease_in")
+        public static let easeOut = L10nKey(rawValue: "shell.upload.ease_out")
+        public static let facialExpression = L10nKey(rawValue: "shell.upload.facial_expression")
         public static let file = L10nKey(rawValue: "shell.upload.file")
         public static let frames = L10nKey(rawValue: "shell.upload.frames")
         public static let geometry = L10nKey(rawValue: "shell.upload.geometry")
         public static let gltfBinary = L10nKey(rawValue: "shell.upload.gltf_binary")
+        public static let handPose = L10nKey(rawValue: "shell.upload.hand_pose")
         public static let joints = L10nKey(rawValue: "shell.upload.joints")
         public static let kind = L10nKey(rawValue: "shell.upload.kind")
         public static let lines = L10nKey(rawValue: "shell.upload.lines")
         public static let llmeshPayload = L10nKey(rawValue: "shell.upload.llmesh_payload")
+        public static let loopAnimation = L10nKey(rawValue: "shell.upload.loop_animation")
+        public static let loopIn = L10nKey(rawValue: "shell.upload.loop_in")
+        public static let loopOut = L10nKey(rawValue: "shell.upload.loop_out")
         public static let materials = L10nKey(rawValue: "shell.upload.materials")
         public static let metallic = L10nKey(rawValue: "shell.upload.metallic")
         public static let modify = L10nKey(rawValue: "shell.upload.modify")
         public static let nameIsLimitedTo63 = L10nKey(rawValue: "shell.upload.name_is_limited_to_63")
         public static let nextOwnerPermissions = L10nKey(rawValue: "shell.upload.next_owner_permissions")
+        public static let pickFiles = L10nKey(rawValue: "shell.upload.pick_files")
         public static let pickPhoto = L10nKey(rawValue: "shell.upload.pick_photo")
+        public static let pickPhotos = L10nKey(rawValue: "shell.upload.pick_photos")
         public static let preFlight = L10nKey(rawValue: "shell.upload.pre_flight")
         public static let priority = L10nKey(rawValue: "shell.upload.priority")
+        public static let queueTitle = L10nKey(rawValue: "shell.upload.queue_title")
+        public static let removeItem = L10nKey(rawValue: "shell.upload.remove_item")
+        public static let retryRemaining = L10nKey(rawValue: "shell.upload.retry_remaining")
         public static let roughness = L10nKey(rawValue: "shell.upload.roughness")
         public static let sampleRate = L10nKey(rawValue: "shell.upload.sample_rate")
         public static let saveGlb = L10nKey(rawValue: "shell.upload.save_glb")
@@ -3191,7 +3209,7 @@ extension LocalizedStrings.Shell {
         public static let transfer = L10nKey(rawValue: "shell.upload.transfer")
         public static let uploadReceipts = L10nKey(rawValue: "shell.upload.upload_receipts")
         public static let useCurrentFolder = L10nKey(rawValue: "shell.upload.use_current_folder")
-        public static let allKeys: [L10nKey] = [alphaMode, applyUnitScale, baseColor, bitDepth, channels, characters, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, file, frames, geometry, gltfBinary, joints, kind, lines, llmeshPayload, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickPhoto, preFlight, priority, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder]
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lines, llmeshPayload, loopAnimation, loopIn, loopOut, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder]
     }
 
     public enum Voice {
