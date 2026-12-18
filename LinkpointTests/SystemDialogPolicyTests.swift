@@ -247,6 +247,49 @@ final class SystemDialogPolicyTests: XCTestCase {
         XCTAssertEqual(
             RegionRestartStateMachine.disconnect(current: active),
             .cleared(notificationId: "n1", reason: .disconnected))
+        // Mirror c743 (Android 17b7da91): handshake into
+        // the restarting region keeps the warning even
+        // when the previous region differs, any case.
+        XCTAssertEqual(
+            RegionRestartStateMachine.handshake(
+                current: active, regionName: " ALPHA ",
+                previousRegionName: "Testville",
+                newRegionId: "id-a",
+                previousRegionId: "id-a"), .none)
+        // Blank restart name: vs-previous still clears
+        // on a genuine move, keeps on a re-handshake.
+        let unnamed = RegionRestartState(
+            regionName: " ", restartAtMs: nil,
+            rawMessage: "restart", notificationId: "n9")
+        XCTAssertEqual(
+            RegionRestartStateMachine.handshake(
+                current: unnamed, regionName: "Beta",
+                previousRegionName: "Alpha",
+                newRegionId: nil, previousRegionId: nil),
+            .cleared(notificationId: "n9",
+                     reason: .leftRegion))
+        XCTAssertEqual(
+            RegionRestartStateMachine.handshake(
+                current: unnamed, regionName: "alpha",
+                previousRegionName: "Alpha",
+                newRegionId: nil, previousRegionId: nil),
+            .none)
+        // Blank handshake name is no evidence of a move;
+        // a changed region id clears even same-named.
+        XCTAssertEqual(
+            RegionRestartStateMachine.handshake(
+                current: active, regionName: "  ",
+                previousRegionName: "Testville",
+                newRegionId: nil, previousRegionId: nil),
+            .none)
+        XCTAssertEqual(
+            RegionRestartStateMachine.handshake(
+                current: active, regionName: "Alpha",
+                previousRegionName: "Alpha",
+                newRegionId: "ID-B",
+                previousRegionId: "id-a"),
+            .cleared(notificationId: "n1",
+                     reason: .leftRegion))
         // Countdown ceil / unknown / format.
         XCTAssertEqual(RegionRestartCountdownPolicy
             .remainingSeconds(restartAtMs: 301_000, nowMs: 1_500), 300)

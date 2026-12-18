@@ -418,16 +418,67 @@ public enum RegionRestartStateMachine {
     public static func handshake(
         current: RegionRestartState?, regionName: String?
     ) -> RegionRestartTransition {
+        handshake(current: current, regionName: regionName,
+                  previousRegionName: nil,
+                  newRegionId: nil, previousRegionId: nil)
+    }
+
+    /// Full handshake rule (mirror c743, Android
+    /// 17b7da91): entering or re-handshaking with the
+    /// restarting region itself is not leaving it, so a
+    /// name matching the active restart (case-insensitive,
+    /// both non-blank) suppresses the vs-previous check --
+    /// the previous region may legitimately differ when
+    /// the warning arrived before the handshake confirmed
+    /// where we are. The vs-previous check still covers a
+    /// blank/unnamed restart, where vs-restart cannot
+    /// fire. A changed region id clears regardless (a
+    /// same-named region with a new id is a new region
+    /// instance). Blank names/ids never clear on their
+    /// own: an unnamed handshake is no evidence of a move.
+    public static func handshake(
+        current: RegionRestartState?,
+        regionName: String?,
+        previousRegionName: String?,
+        newRegionId: String?,
+        previousRegionId: String?
+    ) -> RegionRestartTransition {
         guard let current else { return .none }
-        if let regionName, let active = current.regionName,
-           sameRegion(regionName, active) {
-            return .none
-        }
-        if regionName == nil && current.regionName == nil {
+        let newId = normalizedId(newRegionId)
+        let previousId = normalizedId(previousRegionId)
+        let regionIdChanged = newId != nil
+            && previousId != nil && newId != previousId
+        let matchesRestartRegion = isNonBlank(regionName)
+            && isNonBlank(current.regionName)
+            && sameRegion(regionName ?? "",
+                          current.regionName ?? "")
+        let regionNameChangedVsRestart = isNonBlank(regionName)
+            && isNonBlank(current.regionName)
+            && !matchesRestartRegion
+        let regionNameChangedVsPrevious = !matchesRestartRegion
+            && isNonBlank(regionName)
+            && isNonBlank(previousRegionName)
+            && !sameRegion(regionName ?? "",
+                           previousRegionName ?? "")
+        guard regionIdChanged || regionNameChangedVsRestart
+            || regionNameChangedVsPrevious else {
             return .none
         }
         return .cleared(notificationId: current.notificationId,
                         reason: .leftRegion)
+    }
+
+    private static func isNonBlank(_ value: String?) -> Bool {
+        !(value ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func normalizedId(
+        _ value: String?
+    ) -> String? {
+        let trimmed = (value ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     public static func disconnect(
@@ -439,8 +490,10 @@ public enum RegionRestartStateMachine {
     }
 
     static func sameRegion(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.trimmingCharacters(in: .whitespaces).lowercased()
-            == rhs.trimmingCharacters(in: .whitespaces).lowercased()
+        lhs.trimmingCharacters(
+            in: .whitespacesAndNewlines).lowercased()
+            == rhs.trimmingCharacters(
+                in: .whitespacesAndNewlines).lowercased()
     }
 }
 
