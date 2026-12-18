@@ -190,6 +190,7 @@ struct WorldMapView: View {
     @State private var dragStartViewport: WorldMapViewport?
     @State private var zoomStartTileSize: Float?
     @State private var slurlInput = ""
+    @State private var showingLegend = false
 
     private var isGestureActive: Bool {
         dragStartViewport != nil || zoomStartTileSize != nil
@@ -232,6 +233,11 @@ struct WorldMapView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             navigation.setMapOrRadarVisible(phase == .active)
+        }
+        .sheet(isPresented: $showingLegend) {
+            WorldMapLegendSheet()
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -286,6 +292,16 @@ struct WorldMapView: View {
                 .accessibilityLabel(L10n.Shell.WorldMap.zoomInA11y.key)
 
                 Button {
+                    showingLegend = true
+                } label: {
+                    Label(L10n.Shell.WorldMap.legend.key, systemImage: "line.3.horizontal.decrease.circle")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(L10n.Shell.WorldMap.legendA11y.key)
+                .accessibilityIdentifier("world_map_legend_button")
+
+                Button {
                     onOpenSearch()
                 } label: {
                     Label(L10n.Shell.WorldMap.directory.key, systemImage: "list.bullet.rectangle")
@@ -301,6 +317,7 @@ struct WorldMapView: View {
 
     private var mapCanvas: some View {
         _ = navigation.tileLoader.revision
+        _ = navigation.mapOverlayRevision
         return GeometryReader { proxy in
             let width = Float(max(proxy.size.width, 1))
             let height = Float(max(proxy.size.height, 1))
@@ -308,10 +325,13 @@ struct WorldMapView: View {
             let visible = viewport.visibleGridBounds(width: width, height: height)
             let render = viewport.renderGridBounds(visible: visible)
             let tileSize = CGFloat(viewport.tileSize)
+            let visibleOverlayItems = navigation.visibleMapOverlayItems(in: visible)
+            let visibleOverlayCounts = navigation.overlayCounts(in: visible)
 
             ZStack {
                 theme.mapCartographicPalette.waterRGB.color
                 tileGrid(viewport: viewport, render: render, tileSize: tileSize, width: width, height: height)
+                mapItemOverlays(viewport: viewport, items: visibleOverlayItems, width: width, height: height)
                 selfPin(viewport: viewport, width: width, height: height)
                 tapPin(viewport: viewport, width: width, height: height)
             }
@@ -372,7 +392,7 @@ struct WorldMapView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(worldMapAccessibilitySummary)
+            .accessibilityLabel(worldMapAccessibilitySummary(overlayCounts: visibleOverlayCounts))
             .accessibilityAction(named: "Pan North") {
                 LinkpointAccessibilityAnnouncer.announcePolite(panWorldMap(.north))
             }
@@ -495,6 +515,119 @@ struct WorldMapView: View {
     }
 
     @ViewBuilder
+    private func mapItemOverlays(
+        viewport: WorldMapViewport,
+        items: [MapOverlayItem],
+        width: Float,
+        height: Float
+    ) -> some View {
+        let peopleItems = items.filter { $0.category == .people }
+        let symbolItems = items.filter { $0.category != .people }
+        let selectedId = navigation.selectedMapOverlayItem?.id
+        let mapPalette = theme.mapCartographicPalette
+        let peopleFill = mapPalette.waterChromeAccent(theme.extra.ok).color
+
+        ForEach(peopleItems) { item in
+            let pos = viewport.gridToScreen(
+                worldX: item.worldX,
+                worldY: item.worldY,
+                width: width,
+                height: height
+            )
+            let diameter: CGFloat = item.agentCount > 4 ? 10 : 8
+            Circle()
+                .fill(peopleFill)
+                .frame(width: diameter, height: diameter)
+                .overlay {
+                    Circle().stroke(
+                        selectedId == item.id ? theme.scheme.error.color : mapPalette.overlayInk.color,
+                        lineWidth: selectedId == item.id ? 2 : 1
+                    )
+                }
+                .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
+                .accessibilityHidden(true)
+        }
+
+        ForEach(symbolItems) { item in
+            let pos = viewport.gridToScreen(
+                worldX: item.worldX,
+                worldY: item.worldY,
+                width: width,
+                height: height
+            )
+            let isSelected = selectedId == item.id
+            Image(systemName: overlaySymbolName(for: item.category))
+                .linkpointFont(.caption)
+                .foregroundStyle(overlayAccentColor(for: item.category))
+                .padding(3)
+                .background(mapPalette.overlayScrimRGB.color.opacity(MapCartographicPalette.labelScrimAlpha), in: Circle())
+                .overlay {
+                    Circle().stroke(
+                        isSelected ? theme.scheme.error.color : mapPalette.overlayInk.color.opacity(0.8),
+                        lineWidth: isSelected ? 2 : 1
+                    )
+                }
+                .position(x: CGFloat(pos.0), y: CGFloat(pos.1))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func overlaySymbolName(for category: MapItemOverlayCategory) -> String {
+        switch category {
+        case .people:
+            return "person.fill"
+        case .infohubs:
+            return "info.circle.fill"
+        case .landForSale:
+            return "dollarsign.circle.fill"
+        case .generalEvents:
+            return "star.circle.fill"
+        case .moderateEvents:
+            return "calendar.circle.fill"
+        case .adultEvents:
+            return "flame.circle.fill"
+        }
+    }
+
+    private func overlayAccentColor(for category: MapItemOverlayCategory) -> Color {
+        let mapPalette = theme.mapCartographicPalette
+        switch category {
+        case .people:
+            return mapPalette.waterChromeAccent(theme.extra.ok).color
+        case .infohubs:
+            return mapPalette.waterChromeAccent(theme.extra.info).color
+        case .landForSale:
+            return mapPalette.waterChromeAccent(theme.extra.badge).color
+        case .generalEvents:
+            return mapPalette.waterChromeAccent(theme.extra.info).color
+        case .moderateEvents:
+            return mapPalette.waterChromeAccent(theme.extra.warn).color
+        case .adultEvents:
+            return mapPalette.waterChromeAccent(theme.scheme.error).color
+        }
+    }
+
+    private func overlayCategoryTitle(for category: MapItemOverlayCategory, item: MapOverlayItem? = nil) -> String {
+        switch category {
+        case .people:
+            return L10n.Shell.WorldMap.overlayPeople.localized(in: locale)
+        case .infohubs:
+            if let item, !item.isInfohub {
+                return L10n.Shell.WorldMap.overlayTelehub.localized(in: locale)
+            }
+            return L10n.Shell.WorldMap.overlayInfohubs.localized(in: locale)
+        case .landForSale:
+            return L10n.Shell.WorldMap.overlayLandForSale.localized(in: locale)
+        case .generalEvents:
+            return L10n.Shell.WorldMap.overlayGeneralEvents.localized(in: locale)
+        case .moderateEvents:
+            return L10n.Shell.WorldMap.overlayModerateEvents.localized(in: locale)
+        case .adultEvents:
+            return L10n.Shell.WorldMap.overlayAdultEvents.localized(in: locale)
+        }
+    }
+
+    @ViewBuilder
     private func selfPin(viewport: WorldMapViewport, width: Float, height: Float) -> some View {
         if let snapshot = teleportStore.minimapSnapshot,
            snapshot.regionHandle != 0,
@@ -543,12 +676,25 @@ struct WorldMapView: View {
         }
     }
 
-    private var worldMapAccessibilitySummary: String {
+    private func worldMapAccessibilitySummary(overlayCounts: [MapItemOverlayCategory: Int]) -> String {
         var parts = [L10n.Shell.WorldMap.mapSummaryBase.localized(in: locale)]
         if let region = teleportStore.minimapSnapshot?.regionName {
             parts.append(
                 L10n.Shell.WorldMap.mapSummaryRegion.formatted(in: locale, values: ["region": region])
             )
+        }
+        let overlaySummary = WorldMapAccessibility.overlayCountsSummary(overlayCounts)
+        if !overlaySummary.isEmpty {
+            parts.append(
+                L10n.Shell.WorldMap.overlaySummaryCounts.formatted(
+                    in: locale,
+                    values: ["summary": overlaySummary]
+                )
+            )
+        }
+        if let overlayItem = navigation.selectedMapOverlayItem {
+            let categoryTitle = overlayCategoryTitle(for: overlayItem.category, item: overlayItem)
+            parts.append("\(overlayItem.displayTitle), \(categoryTitle)")
         }
         if let tap = navigation.selectedMapTap {
             switch tap {
@@ -576,6 +722,7 @@ struct WorldMapView: View {
     }
 
     private func selectedRegionCard(_ tap: MapTapResult) -> some View {
+        let overlayItem = navigation.selectedMapOverlayItem
         let regionName: String
         let coordsText: String
         let rating: String?
@@ -585,8 +732,10 @@ struct WorldMapView: View {
         case .onlineRegion(let gx, let gy, let localX, let localY, let name, let access, let handle):
             regionName = name
             coordsText = "(\(Int(localX)), \(Int(localY)), 25)"
-            rating = MapSearchTeleportPolicy.ratingName(access: access)
-            agents = navigation.mapBlocks["\(gx),\(gy)"]?.agents
+            rating = overlayItem?.maturityLabel ?? MapSearchTeleportPolicy.ratingName(access: access)
+            agents = overlayItem?.category == .people
+                ? overlayItem?.agentCount
+                : navigation.mapBlocks["\(gx),\(gy)"]?.agents
             teleportTarget = name.isEmpty
                 ? TeleportTarget.regionHandle(
                     handle: handle, x: localX, y: localY, z: 25,
@@ -602,12 +751,41 @@ struct WorldMapView: View {
             agents = nil
             teleportTarget = nil
         }
+        let cardTitle = overlayItem?.displayTitle ?? regionName
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(regionName)
+                    Text(cardTitle)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
+                    if let overlayItem {
+                        HStack(spacing: 6) {
+                            Text(overlayCategoryTitle(for: overlayItem.category, item: overlayItem))
+                                .linkpointFont(.caption)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(theme.scheme.surfaceContainer.color, in: Capsule())
+                            if overlayItem.category == .landForSale {
+                                Text(
+                                    L10n.Shell.WorldMap.overlayLandPriceArea.formatted(
+                                        in: locale,
+                                        values: [
+                                            "price": "\(overlayItem.parcelPriceLinden)",
+                                            "area": "\(overlayItem.parcelAreaSqm)",
+                                        ]
+                                    )
+                                )
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                            }
+                            if !regionName.isEmpty && regionName != cardTitle {
+                                Text(regionName)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
                     HStack(spacing: 8) {
                         Text(coordsText)
                             .linkpointFont(.caption)
@@ -642,7 +820,7 @@ struct WorldMapView: View {
                 .frame(minHeight: 44)
                 .disabled(teleportTarget == nil)
                 .accessibilityLabel(
-                    L10n.Shell.Docked.teleportToNameA11y.formatted(in: locale, values: ["name": regionName])
+                    L10n.Shell.Docked.teleportToNameA11y.formatted(in: locale, values: ["name": cardTitle])
                 )
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
@@ -681,6 +859,129 @@ struct WorldMapView: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
+    }
+}
+
+/// Compact World Map Legend sheet exposing persistent overlay toggles gated by
+/// the active account's maturity level with 44 pt accessible switch rows.
+private struct WorldMapLegendSheet: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(\.locale) private var locale
+
+    private var allowedCategories: [MapItemOverlayCategory] {
+        MapItemOverlayCategory.allCases.filter { navigation.isOverlayCategoryAllowed($0) }
+    }
+
+    private var hasMaturityHiddenCategories: Bool {
+        allowedCategories.count < MapItemOverlayCategory.allCases.count
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(allowedCategories) { category in
+                    HStack(spacing: 12) {
+                        legendSwatch(for: category)
+                        AccessibleSwitchRow(
+                            title: title(for: category),
+                            isOn: Binding(
+                                get: { navigation.isOverlayCategoryEnabled(category) },
+                                set: { navigation.setOverlayCategory(category, enabled: $0) }
+                            ),
+                            summary: summary(for: category),
+                            accessibilityIdentifier: "world_map_legend_toggle_\(category.rawValue)"
+                        )
+                    }
+                }
+            } header: {
+                Text(L10n.Shell.WorldMap.legendOverlaysSection.key)
+                    .linkpointFont(.caption)
+            } footer: {
+                if hasMaturityHiddenCategories {
+                    Text(L10n.Shell.WorldMap.legendMaturityNotice.key)
+                        .linkpointFont(.caption)
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointSheetChrome(
+            title: L10n.Shell.WorldMap.legendTitle,
+            showsDismissButton: true
+        )
+    }
+
+    @ViewBuilder
+    private func legendSwatch(for category: MapItemOverlayCategory) -> some View {
+        switch category {
+        case .people:
+            Circle()
+                .fill(theme.extra.ok.color)
+                .frame(width: 14, height: 14)
+                .overlay {
+                    Circle().stroke(theme.scheme.outline.color, lineWidth: 1)
+                }
+                .accessibilityHidden(true)
+        case .infohubs:
+            Image(systemName: "info.circle.fill")
+                .linkpointFont(.body)
+                .foregroundStyle(theme.extra.info.color)
+                .accessibilityHidden(true)
+        case .landForSale:
+            Image(systemName: "dollarsign.circle.fill")
+                .linkpointFont(.body)
+                .foregroundStyle(theme.extra.badge.color)
+                .accessibilityHidden(true)
+        case .generalEvents:
+            Image(systemName: "star.circle.fill")
+                .linkpointFont(.body)
+                .foregroundStyle(theme.extra.info.color)
+                .accessibilityHidden(true)
+        case .moderateEvents:
+            Image(systemName: "calendar.circle.fill")
+                .linkpointFont(.body)
+                .foregroundStyle(theme.extra.warn.color)
+                .accessibilityHidden(true)
+        case .adultEvents:
+            Image(systemName: "flame.circle.fill")
+                .linkpointFont(.body)
+                .foregroundStyle(theme.scheme.error.color)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func title(for category: MapItemOverlayCategory) -> String {
+        switch category {
+        case .people:
+            return L10n.Shell.WorldMap.overlayPeople.localized(in: locale)
+        case .infohubs:
+            return L10n.Shell.WorldMap.overlayInfohubs.localized(in: locale)
+        case .landForSale:
+            return L10n.Shell.WorldMap.overlayLandForSale.localized(in: locale)
+        case .generalEvents:
+            return L10n.Shell.WorldMap.overlayGeneralEvents.localized(in: locale)
+        case .moderateEvents:
+            return L10n.Shell.WorldMap.overlayModerateEvents.localized(in: locale)
+        case .adultEvents:
+            return L10n.Shell.WorldMap.overlayAdultEvents.localized(in: locale)
+        }
+    }
+
+    private func summary(for category: MapItemOverlayCategory) -> String {
+        switch category {
+        case .people:
+            return L10n.Shell.WorldMap.overlayPeopleSummary.localized(in: locale)
+        case .infohubs:
+            return L10n.Shell.WorldMap.overlayInfohubsSummary.localized(in: locale)
+        case .landForSale:
+            return L10n.Shell.WorldMap.overlayLandForSaleSummary.localized(in: locale)
+        case .generalEvents:
+            return L10n.Shell.WorldMap.overlayGeneralEventsSummary.localized(in: locale)
+        case .moderateEvents:
+            return L10n.Shell.WorldMap.overlayModerateEventsSummary.localized(in: locale)
+        case .adultEvents:
+            return L10n.Shell.WorldMap.overlayAdultEventsSummary.localized(in: locale)
+        }
     }
 }
 

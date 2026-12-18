@@ -107,8 +107,25 @@ struct OutfitLookbookEntry: Identifiable, Equatable, Sendable {
     let isPinned: Bool
     let isActive: Bool
     let hasThumbnail: Bool
+    let hasUnsavedChanges: Bool
 
     var id: UUID { folder.id }
+
+    init(
+        folder: InventoryFolderInfo,
+        itemCount: Int,
+        isPinned: Bool,
+        isActive: Bool,
+        hasThumbnail: Bool,
+        hasUnsavedChanges: Bool = false
+    ) {
+        self.folder = folder
+        self.itemCount = itemCount
+        self.isPinned = isPinned
+        self.isActive = isActive
+        self.hasThumbnail = hasThumbnail
+        self.hasUnsavedChanges = hasUnsavedChanges
+    }
 }
 
 /// Outcome of an `OutfitLookbookStore.reclaimBytes` pass (Android
@@ -677,11 +694,52 @@ final class OutfitLookbookStore {
         return baseLink.assetId
     }
 
+    /// Returns `true` when both the Current Outfit Folder and the active base outfit
+    /// folder are loaded and their deduplicated target item ID sets differ (matching
+    /// Firestorm's `LLAppearanceMgr::isOutfitDirty()`).
+    /// Returns `false` when no active outfit is set or either folder has not loaded yet
+    /// so unloaded folders never surface a false dirty badge.
+    static func isActiveOutfitDirty(in snapshot: InventorySnapshot) -> Bool {
+        guard let cofId = snapshot.currentOutfitFolderId(),
+              let activeFolderId = activeOutfitFolderId(in: snapshot),
+              snapshot.loaded.contains(cofId),
+              snapshot.loaded.contains(activeFolderId) else {
+            return false
+        }
+        let cofTargets = deduplicatedOutfitTargetIds(
+            items: snapshot.items[cofId] ?? [],
+            in: snapshot
+        )
+        let activeTargets = deduplicatedOutfitTargetIds(
+            items: snapshot.items[activeFolderId] ?? [],
+            in: snapshot
+        )
+        return cofTargets != activeTargets
+    }
+
+    /// Deduplicates target item UUIDs for an outfit folder or COF, skipping
+    /// `AT_LINK_FOLDER` (25) base-outfit pointer links.
+    static func deduplicatedOutfitTargetIds(
+        items: [InventoryItemInfo],
+        in snapshot: InventorySnapshot
+    ) -> Set<UUID> {
+        var targets = Set<UUID>()
+        targets.reserveCapacity(items.count)
+        for item in items {
+            if item.assetType == InventoryFindOriginalLogic.assetLinkFolder {
+                continue
+            }
+            targets.insert(snapshot.linkTargetId(item))
+        }
+        return targets
+    }
+
     /// Produces pinned-first sorted lookbook entries filtered by `filter` and search `query`.
     func sortedEntries(
         folders: [InventoryFolderInfo],
         itemCounts: [UUID: Int] = [:],
         activeFolderId: UUID? = nil,
+        isActiveDirty: Bool = false,
         filter: OutfitLookbookFilter = .all,
         query: String = ""
     ) -> [OutfitLookbookEntry] {
@@ -714,12 +772,14 @@ final class OutfitLookbookStore {
         }
 
         return sorted.map { folder in
-            OutfitLookbookEntry(
+            let isActive = activeFolderId == folder.id
+            return OutfitLookbookEntry(
                 folder: folder,
                 itemCount: itemCounts[folder.id] ?? 0,
                 isPinned: pinnedFolderIds.contains(folder.id),
-                isActive: activeFolderId == folder.id,
-                hasThumbnail: hasThumbnail(for: folder.id)
+                isActive: isActive,
+                hasThumbnail: hasThumbnail(for: folder.id),
+                hasUnsavedChanges: isActive && isActiveDirty
             )
         }
     }

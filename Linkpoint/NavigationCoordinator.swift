@@ -115,6 +115,7 @@ protocol NavigationSessionDriver: AnyObject {
     var endpointSecurityPolicy: EndpointSecurityPolicy { get }
     var nearbyAvatars: [RadarNearbyAvatar] { get }
     var luaCommandPrefix: String { get }
+    var accountMaturity: MapAccountMaturity { get }
 
     func currentTeleportSession() -> TeleportSessionState?
     func refreshCoreTeleportSession() -> TeleportSessionState?
@@ -128,12 +129,24 @@ protocol NavigationSessionDriver: AnyObject {
     func dispatchAutoPilotMovement(_ movement: AutoPilotMovement)
     func dispatchLookAt(yaw: Float)
     func dispatchJoinGroup(groupId: UUID, name: String) -> Bool
+    func dispatchRequestMapItems(itemType: Int, regionHandle: UInt64) -> Bool
+    func setMapItemsHandler(_ handler: ((Int, [MapOverlayItem]) -> Void)?)
     func notifyTeleportCompleted()
     func notifyTeleportCompleted(target: TeleportTarget?)
 }
 
 extension NavigationSessionDriver {
     var endpointSecurityPolicy: EndpointSecurityPolicy { .publicOnly }
+    var accountMaturity: MapAccountMaturity { .adult }
+    func dispatchRequestMapItems(itemType: Int, regionHandle: UInt64) -> Bool {
+        _ = (itemType, regionHandle)
+        return false
+    }
+
+    func setMapItemsHandler(_ handler: ((Int, [MapOverlayItem]) -> Void)?) {
+        _ = handler
+    }
+
     func notifyTeleportCompleted() {}
     func notifyTeleportCompleted(target: TeleportTarget?) {
         _ = target
@@ -166,6 +179,9 @@ final class NavigationCoordinator {
     var worldMapViewport = WorldMapViewport(centerGridX: 1000.5, centerGridY: 1000.5)
     private(set) var mapBlocks: [String: MapSearchTeleportPolicy.MapBlock] = [:]
     var selectedMapTap: MapTapResult?
+    var selectedMapOverlayItem: MapOverlayItem?
+    private(set) var enabledOverlayCategories: Set<MapItemOverlayCategory>
+    private(set) var mapOverlayRevision: Int = 0
     private(set) var hasPendingWorldMapFocus = false
     private(set) var mapServerURL: String?
     let tileLoader: MapTileLoader
@@ -190,12 +206,15 @@ final class NavigationCoordinator {
     // MARK: Internal state
 
     @ObservationIgnored private let teleportStore: TeleportSessionStore
+    @ObservationIgnored private let overlayLegendPreferences: MapOverlayLegendPreferences
+    @ObservationIgnored private let mapItemOverlayCache: MapItemOverlayCache
     @ObservationIgnored private let worldMapTileDebounceNanoseconds: UInt64
     @ObservationIgnored private var driver: NavigationSessionDriver?
     @ObservationIgnored private var pendingHistoryTransition: TeleportHistoryTransition?
     @ObservationIgnored private var teleportObservationTask: Task<Void, Never>?
     @ObservationIgnored private var autoPilotTask: Task<Void, Never>?
     @ObservationIgnored private var worldMapTileDebounceTask: Task<Void, Never>?
+    @ObservationIgnored private var lastWorldMapCanvasSize: (width: Float, height: Float)?
     @ObservationIgnored private(set) var isForegroundActive: Bool = true
     @ObservationIgnored private var isMapOrRadarVisible: Bool = false
 
@@ -205,11 +224,16 @@ final class NavigationCoordinator {
         tileLoader: MapTileLoader? = nil,
         destinationGuideStore: DestinationGuideStore? = nil,
         destinationThumbnailLoader: DestinationThumbnailLoader? = nil,
+        overlayLegendPreferences: MapOverlayLegendPreferences = MapOverlayLegendPreferences(),
+        mapItemOverlayCache: MapItemOverlayCache = MapItemOverlayCache(),
         worldMapTileDebounceNanoseconds: UInt64 = UInt64(MapSearchTeleportPolicy.mapBlockDebounceMs) * 1_000_000
     ) {
         let policy = driver?.endpointSecurityPolicy ?? .publicOnly
         self.driver = driver
         self.teleportStore = teleportStore
+        self.overlayLegendPreferences = overlayLegendPreferences
+        self.mapItemOverlayCache = mapItemOverlayCache
+        self.enabledOverlayCategories = overlayLegendPreferences.enabledCategories
         self.tileLoader = tileLoader ?? MapTileLoader(endpointSecurityPolicy: policy)
         self.destinationGuideStore = destinationGuideStore ?? DestinationGuideStore(endpointSecurityPolicy: policy)
         self.destinationThumbnailLoader = destinationThumbnailLoader ?? DestinationThumbnailLoader(endpointSecurityPolicy: policy)
@@ -218,10 +242,16 @@ final class NavigationCoordinator {
             driver?.mapServerURL,
             policy: policy
         )
+        driver?.setMapItemsHandler { [weak self] wireType, items in
+            self?.receiveMapItems(wireItemType: wireType, items: items)
+        }
     }
 
     func attach(driver: NavigationSessionDriver) {
         self.driver = driver
+        driver.setMapItemsHandler { [weak self] wireType, items in
+            self?.receiveMapItems(wireItemType: wireType, items: items)
+        }
         syncFromDriver()
     }
 
@@ -290,7 +320,11 @@ final class NavigationCoordinator {
         teleportSession = nil
         pendingHistoryTransition = nil
         mapBlocks.removeAll()
+        mapItemOverlayCache.removeAll()
         selectedMapTap = nil
+        selectedMapOverlayItem = nil
+        lastWorldMapCanvasSize = nil
+        mapOverlayRevision += 1
         hasPendingWorldMapFocus = false
         inspectorError = nil
         mapServerURL = nil
@@ -674,6 +708,41 @@ final class NavigationCoordinator {
         } else {
             currentGrid = (-1, -1)
         }
+        let visible = worldMapViewport.visibleGridBounds(width: width, height: height, paddingTiles: 0)
+        let visibleItems = visibleMapOverlayItems(in: visible)
+        if let hitItem = MapSearchTeleportPolicy.hitTestOverlayItem(
+            tapX: tapX,
+            tapY: tapY,
+            width: width,
+            height: height,
+            viewport: worldMapViewport,
+            items: visibleItems
+        ) {
+            selectedMapOverlayItem = hitItem
+            let gx = hitItem.gridX
+            let gy = hitItem.gridY
+            let isCurrent = gx == currentGrid.x && gy == currentGrid.y
+            let block = mapBlocks["\(gx),\(gy)"]
+            var regionName = "Region \(gx), \(gy)"
+            if let block, !block.name.trimmingCharacters(in: .whitespaces).isEmpty {
+                regionName = block.name
+            } else if isCurrent, let cur = driver?.currentRegionName,
+                      !cur.trimmingCharacters(in: .whitespaces).isEmpty {
+                regionName = cur
+            }
+            let access = block?.access ?? (isCurrent ? 13 : nil)
+            selectedMapTap = .onlineRegion(
+                gridX: gx,
+                gridY: gy,
+                localX: hitItem.localX,
+                localY: hitItem.localY,
+                regionName: regionName,
+                access: access,
+                regionHandle: hitItem.regionHandle
+            )
+            return
+        }
+        selectedMapOverlayItem = nil
         let result = worldMapViewport.resolveTap(
             tapX: tapX,
             tapY: tapY,
@@ -688,8 +757,111 @@ final class NavigationCoordinator {
         selectedMapTap = result
     }
 
+    // MARK: - World map item overlays (MapItemRequest / MapItemReply)
+
+    var accountMaturity: MapAccountMaturity {
+        driver?.accountMaturity ?? .adult
+    }
+
+    func isOverlayCategoryAllowed(_ category: MapItemOverlayCategory) -> Bool {
+        category.isAllowed(for: accountMaturity)
+    }
+
+    var effectiveEnabledOverlayCategories: Set<MapItemOverlayCategory> {
+        enabledOverlayCategories.filter { $0.isAllowed(for: accountMaturity) }
+    }
+
+    func isOverlayCategoryEnabled(_ category: MapItemOverlayCategory) -> Bool {
+        enabledOverlayCategories.contains(category) && isOverlayCategoryAllowed(category)
+    }
+
+    func setOverlayCategory(_ category: MapItemOverlayCategory, enabled: Bool) {
+        if enabled && !isOverlayCategoryAllowed(category) {
+            return
+        }
+        overlayLegendPreferences.setEnabled(enabled, for: category)
+        enabledOverlayCategories = overlayLegendPreferences.enabledCategories
+        if !enabled, selectedMapOverlayItem?.category == category {
+            selectedMapOverlayItem = nil
+        }
+        mapOverlayRevision += 1
+        if enabled, let size = lastWorldMapCanvasSize {
+            requestVisibleMapItems(width: size.width, height: size.height)
+        }
+    }
+
+    @discardableResult
+    func toggleOverlayCategory(_ category: MapItemOverlayCategory) -> Bool {
+        let next = !isOverlayCategoryEnabled(category)
+        setOverlayCategory(category, enabled: next)
+        return isOverlayCategoryEnabled(category)
+    }
+
+    func receiveMapItems(wireItemType: Int, items: [MapOverlayItem]) {
+        guard mapItemOverlayCache.storeBatch(
+            wireItemType: wireItemType,
+            items: items,
+            accountMaturity: accountMaturity
+        ) else {
+            return
+        }
+        mapOverlayRevision += 1
+    }
+
+    func visibleMapOverlayItems(in bounds: GridBounds) -> [MapOverlayItem] {
+        _ = mapOverlayRevision
+        return mapItemOverlayCache.freshItems(
+            in: bounds,
+            categories: effectiveEnabledOverlayCategories
+        )
+    }
+
+    func overlayCounts(in bounds: GridBounds) -> [MapItemOverlayCategory: Int] {
+        let items = visibleMapOverlayItems(in: bounds)
+        var counts: [MapItemOverlayCategory: Int] = [:]
+        for item in items {
+            if item.category == .people {
+                counts[.people, default: 0] += item.agentCount
+            } else {
+                counts[item.category, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
+    func requestVisibleMapItems(width: Float, height: Float) {
+        lastWorldMapCanvasSize = (width, height)
+        guard isForegroundActive, isMapOrRadarVisible, let driver, driver.isConnected else { return }
+        let activeCategories = effectiveEnabledOverlayCategories
+        guard !activeCategories.isEmpty else { return }
+        let visible = worldMapViewport.visibleGridBounds(width: width, height: height, paddingTiles: 0)
+        let currentGrid: (x: Int, y: Int)? = driver.currentRegionHandle != 0
+            ? MinimapGeometry.regionGridXY(handle: driver.currentRegionHandle)
+            : nil
+        let planned = MapSearchTeleportPolicy.planMapItemRequests(
+            visibleBounds: visible,
+            blocks: mapBlocks,
+            currentGrid: currentGrid,
+            enabledCategories: activeCategories,
+            accountMaturity: accountMaturity,
+            viewportCenter: (x: worldMapViewport.centerGridX, y: worldMapViewport.centerGridY),
+            cache: mapItemOverlayCache
+        )
+        for req in planned {
+            if driver.dispatchRequestMapItems(itemType: req.wireItemType, regionHandle: req.regionHandle) {
+                mapItemOverlayCache.markRequested(
+                    regionHandle: req.regionHandle,
+                    wireItemType: req.wireItemType
+                )
+            }
+        }
+    }
+
     func scheduleVisibleWorldMapTiles(width: Float, height: Float) {
-        guard isForegroundActive, isMapOrRadarVisible, mapServerURL != nil else { return }
+        lastWorldMapCanvasSize = (width, height)
+        guard isForegroundActive, isMapOrRadarVisible else { return }
+        let hasMapItemsWork = !effectiveEnabledOverlayCategories.isEmpty && (driver?.isConnected ?? false)
+        guard mapServerURL != nil || hasMapItemsWork else { return }
         worldMapTileDebounceTask?.cancel()
         let debounceNs = worldMapTileDebounceNanoseconds
         worldMapTileDebounceTask = Task { @MainActor [weak self] in
@@ -709,22 +881,26 @@ final class NavigationCoordinator {
 
     func requestVisibleWorldMapTiles(width: Float, height: Float) {
         cancelPendingWorldMapTileSync()
-        guard isForegroundActive, isMapOrRadarVisible, let server = mapServerURL else { return }
-        let visible = worldMapViewport.visibleGridBounds(width: width, height: height)
-        let render = worldMapViewport.renderGridBounds(visible: visible)
-        var coordinates: [(x: Int, y: Int)] = []
-        coordinates.reserveCapacity((render.maxX - render.minX + 1) * (render.maxY - render.minY + 1))
-        for gx in render.minX ... render.maxX {
-            for gy in render.minY ... render.maxY {
-                coordinates.append((x: gx, y: gy))
+        lastWorldMapCanvasSize = (width, height)
+        guard isForegroundActive, isMapOrRadarVisible else { return }
+        if let server = mapServerURL {
+            let visible = worldMapViewport.visibleGridBounds(width: width, height: height)
+            let render = worldMapViewport.renderGridBounds(visible: visible)
+            var coordinates: [(x: Int, y: Int)] = []
+            coordinates.reserveCapacity((render.maxX - render.minX + 1) * (render.maxY - render.minY + 1))
+            for gx in render.minX ... render.maxX {
+                for gy in render.minY ... render.maxY {
+                    coordinates.append((x: gx, y: gy))
+                }
             }
+            tileLoader.syncVisibleTiles(
+                coordinates: coordinates,
+                center: (x: worldMapViewport.centerGridX, y: worldMapViewport.centerGridY),
+                mapServerURL: server,
+                zoomLevel: 1
+            )
         }
-        tileLoader.syncVisibleTiles(
-            coordinates: coordinates,
-            center: (x: worldMapViewport.centerGridX, y: worldMapViewport.centerGridY),
-            mapServerURL: server,
-            zoomLevel: 1
-        )
+        requestVisibleMapItems(width: width, height: height)
     }
 
     // MARK: - Group join
@@ -1099,6 +1275,10 @@ final class NavigationCoordinator {
             bridge?.socialChatStore.macroPreferences.commandPrefix ?? "/lua"
         }
 
+        var accountMaturity: MapAccountMaturity {
+            bridge?.accountMaturityLevel ?? .adult
+        }
+
         func currentTeleportSession() -> TeleportSessionState? {
             bridge?.latestCoreTeleportSession
         }
@@ -1254,6 +1434,15 @@ final class NavigationCoordinator {
             }
             bridge.teleportStore.joinDirectoryGroup(groupId: groupId, name: name) { _, _ in }
             return true
+        }
+
+        func dispatchRequestMapItems(itemType: Int, regionHandle: UInt64) -> Bool {
+            guard let bridge, isConnected else { return false }
+            return bridge.transportRequestMapItems(itemType: itemType, regionHandle: regionHandle)
+        }
+
+        func setMapItemsHandler(_ handler: ((Int, [MapOverlayItem]) -> Void)?) {
+            bridge?.onMapItemsReceived = handler
         }
     }
 #endif

@@ -634,6 +634,7 @@
 		C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C675675675675463 /* InventoryFindOriginalPolicyTests.swift */; };
 		C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677677677677465 /* InventorySharePickerPolicyTests.swift */; };
 		D82040000000000000000001 /* GroupNoticeHistoryAndComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */; };
+		D82050000000000000000003 /* GroupInfoAdminHubTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82050000000000000000004 /* GroupInfoAdminHubTests.swift */; };
 		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
 		C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */; };
 		C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */; };
@@ -762,6 +763,7 @@
 		A1B2C3D4E5F60155 /* MapRadarLogoAccessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60156 /* MapRadarLogoAccessibility.swift */; };
 		A1B2C3D4E5F60157 /* GroupChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60158 /* GroupChat.swift */; };
 		A1B2C3D4E5F60159 /* GroupChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6015A /* GroupChatView.swift */; };
+		D82050000000000000000001 /* GroupInfoHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82050000000000000000002 /* GroupInfoHubView.swift */; };
 		A1B2C3D4E5F6015B /* Inventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6015C /* Inventory.swift */; };
 		A1B2C3D4E5F6015D /* InventoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6015E /* InventoryView.swift */; };
 		A1B2C3D4E5F6015F /* CrashReportPopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60160 /* CrashReportPopup.swift */; };
@@ -1588,6 +1590,7 @@
 		C675675675675463 /* InventoryFindOriginalPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalPolicyTests.swift; sourceTree = "<group>"; };
 		C677677677677465 /* InventorySharePickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventorySharePickerPolicyTests.swift; sourceTree = "<group>"; };
 		D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupNoticeHistoryAndComposerTests.swift; sourceTree = "<group>"; };
+		D82050000000000000000004 /* GroupInfoAdminHubTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupInfoAdminHubTests.swift; sourceTree = "<group>"; };
 		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
 		C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicyTests.swift; sourceTree = "<group>"; };
@@ -1716,6 +1719,7 @@
 		A1B2C3D4E5F60156 /* MapRadarLogoAccessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapRadarLogoAccessibility.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60158 /* GroupChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupChat.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6015A /* GroupChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupChatView.swift; sourceTree = "<group>"; };
+		D82050000000000000000002 /* GroupInfoHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupInfoHubView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6015C /* Inventory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inventory.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6015E /* InventoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60160 /* CrashReportPopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReportPopup.swift; sourceTree = "<group>"; };
@@ -2314,6 +2318,7 @@
 				A1B2C3D4E5F60156 /* MapRadarLogoAccessibility.swift */,
 				A1B2C3D4E5F60158 /* GroupChat.swift */,
 				A1B2C3D4E5F6015A /* GroupChatView.swift */,
+				D82050000000000000000002 /* GroupInfoHubView.swift */,
 				A1B2C3D4E5F6015C /* Inventory.swift */,
 				A1B2C3D4E5F6015E /* InventoryView.swift */,
 				A1B2C3D4E5F60160 /* CrashReportPopup.swift */,
@@ -2733,6 +2738,7 @@
 				C675675675675463 /* InventoryFindOriginalPolicyTests.swift */,
 				C677677677677465 /* InventorySharePickerPolicyTests.swift */,
 				D82040000000000000000002 /* GroupNoticeHistoryAndComposerTests.swift */,
+				D82050000000000000000004 /* GroupInfoAdminHubTests.swift */,
 				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
 				C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */,
 				C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */,
@@ -3367,6 +3373,7 @@
 				A1B2C3D4E5F60155 /* MapRadarLogoAccessibility.swift in Sources */,
 				A1B2C3D4E5F60157 /* GroupChat.swift in Sources */,
 				A1B2C3D4E5F60159 /* GroupChatView.swift in Sources */,
+				D82050000000000000000001 /* GroupInfoHubView.swift in Sources */,
 				A1B2C3D4E5F6015B /* Inventory.swift in Sources */,
 				A1B2C3D4E5F6015D /* InventoryView.swift in Sources */,
 				A1B2C3D4E5F6015F /* CrashReportPopup.swift in Sources */,
@@ -3761,6 +3768,7 @@
 				C675675675675462 /* InventoryFindOriginalPolicyTests.swift in Sources */,
 				C677677677677464 /* InventorySharePickerPolicyTests.swift in Sources */,
 				D82040000000000000000001 /* GroupNoticeHistoryAndComposerTests.swift in Sources */,
+				D82050000000000000000003 /* GroupInfoAdminHubTests.swift in Sources */,
 				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
 				C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */,
 				C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */,

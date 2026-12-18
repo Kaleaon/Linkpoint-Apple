@@ -376,11 +376,9 @@ struct SoundSettingsView: View {
         }
     }
 
-    // Keyword-alert settings (session 1513). Labels
-    // are verbatim English for now, following the
-    // shared-media domain fields below: the string
-    // catalog has no keyword keys yet, and adding
-    // them across all locales is its own slice.
+    // Keyword-alert settings (session 1513; catalog
+    // keys completed session 1516, machine-quality
+    // translations, native review owed).
     private var keywordAlertSection: some View {
         Section(L10n.Shell.Sound.keywordAlerts.key) {
             AccessibleSwitchRow(
@@ -393,9 +391,9 @@ struct SoundSettingsView: View {
             )
 
             AccessibleLabeledTextField(
-                "Keywords",
+                L10n.Shell.Sound.keywordList.key,
                 text: keywordBinding(\.rawKeywords),
-                prompt: "Comma or line separated",
+                prompt: L10n.Shell.Sound.keywordListPrompt.key,
                 axis: .vertical,
                 accessibilityIdentifier: "sound_settings_keyword_alerts_list"
             )
@@ -454,7 +452,7 @@ struct SoundSettingsView: View {
                     KeywordHighlightStyle.allCases,
                     id: \.self
                 ) { style in
-                    Text(keywordStyleLabel(style))
+                    Text(keywordStyleLabel(style).key)
                         .tag(style)
                 }
             }
@@ -464,9 +462,9 @@ struct SoundSettingsView: View {
             .disabled(!voiceStore.keywordAlertConfig.enabled)
 
             AccessibleLabeledTextField(
-                "Preview message",
+                L10n.Shell.Sound.keywordPreviewMessage.key,
                 text: $keywordPreviewSample,
-                prompt: "Type a sample message",
+                prompt: L10n.Shell.Sound.keywordPreviewPrompt.key,
                 accessibilityIdentifier: "sound_settings_keyword_alerts_preview_input"
             )
 
@@ -506,12 +504,12 @@ struct SoundSettingsView: View {
 
     private func keywordStyleLabel(
         _ style: KeywordHighlightStyle
-    ) -> String {
+    ) -> L10nKey {
         switch style {
-        case .amber: return "Amber"
-        case .primary: return "Primary"
-        case .tertiary: return "Tertiary"
-        case .error: return "Error"
+        case .amber: return L10n.Shell.Sound.keywordStyleAmber
+        case .primary: return L10n.Shell.Sound.keywordStylePrimary
+        case .tertiary: return L10n.Shell.Sound.keywordStyleTertiary
+        case .error: return L10n.Shell.Sound.keywordStyleError
         }
     }
 

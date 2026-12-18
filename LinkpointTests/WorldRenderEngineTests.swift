@@ -347,10 +347,10 @@ final class WorldRenderEngineTests: XCTestCase {
     func testAll13RequiredMaterialNamesArePinned() {
         let expected: Set<String> = [
             "clouds", "flat", "particle", "particle_add", "prim", "prim_blend",
-            "prim_lit", "prim_lit_mask", "sky", "stars", "terrain", "underwater", "water",
+            "prim_lit", "prim_lit_blend", "prim_lit_mask", "sky", "stars", "terrain", "underwater", "water",
         ]
         XCTAssertEqual(Set(FilamentMaterialPackageValidator.requiredMaterialNames), expected)
-        XCTAssertEqual(FilamentMaterialPackageValidator.requiredMaterialNames.count, 13)
+        XCTAssertEqual(FilamentMaterialPackageValidator.requiredMaterialNames.count, 14)
     }
 
     func testBundled13MetalFilamatFilesAreAllVersion81() throws {

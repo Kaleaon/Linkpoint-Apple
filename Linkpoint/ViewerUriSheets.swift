@@ -25,77 +25,20 @@ struct ViewerUriGroupProfileSheet: View {
         let presentation = activePresentation
         let group = presentation.group
         let titleText = group.name.isEmpty ? group.id.uuidString : group.name
-        let memberCountText = "\(group.memberCount)"
-        let roleCountText = "\(group.roleCount)"
-        let feeText = group.membershipFee > 0 ? "L$\(group.membershipFee)" : "Free"
-        let enrollmentText = group.openEnrollment ? "Open" : "Closed"
-        let memberLabel = "Members"
-        let roleLabel = "Roles"
-        let enrollmentLabel = "Enrollment"
-        let feeLabel = "Fee"
-        let uuidLabel = "UUID"
-        let founderLabel = "Founder"
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(titleText)
-                    .linkpointFont(.title2, weight: .semibold)
-                    .linkpointHeading(.h2)
-
-                if presentation.isLoading {
-                    AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
-                        .padding(.vertical, 8)
-                } else if let errorMessage = presentation.errorMessage, !errorMessage.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(errorMessage)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                        Button(L10n.Common.retry.key) {
-                            viewerUriRouter.retryGroupProfileHydration(using: teleportStore)
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
-                        .accessibilityIdentifier("viewer_uri_group_retry")
-                    }
-                }
-
-                if !group.charter.isEmpty {
-                    Text(group.charter)
-                        .linkpointFont(.body)
-                }
-
-                LabeledContent(uuidLabel, value: group.id.uuidString)
-                    .linkpointFont(.footnote)
-                LabeledContent(memberLabel, value: memberCountText)
-                    .linkpointFont(.body)
-                LabeledContent(roleLabel, value: roleCountText)
-                    .linkpointFont(.body)
-                LabeledContent(enrollmentLabel, value: enrollmentText)
-                    .linkpointFont(.body)
-                LabeledContent(feeLabel, value: feeText)
-                    .linkpointFont(.body)
-                if let founderName = group.founderName, !founderName.isEmpty {
-                    LabeledContent(founderLabel, value: founderName)
-                        .linkpointFont(.body)
-                }
+        GroupInfoHubSheet(
+            groupId: group.id,
+            groupName: titleText,
+            initialProfile: group,
+            isLoadingExternalProfile: presentation.isLoading,
+            externalProfileError: presentation.errorMessage,
+            onRetryExternalProfile: {
+                viewerUriRouter.retryGroupProfileHydration(using: teleportStore)
+            },
+            onDismissOverride: {
+                viewerUriRouter.dismissPresentedGroupProfile()
+                dismiss()
             }
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .linkpointFormSurface()
-        .linkpointFont(.body)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.Common.close.key) {
-                    viewerUriRouter.dismissPresentedGroupProfile()
-                    dismiss()
-                }
-                .frame(minHeight: CGFloat(InlineChatLinkParser.minimumTapTargetPoints))
-            }
-        }
-        .linkpointSheetChrome(
-            verbatimTitle: titleText,
-            showsDismissButton: false
         )
         .accessibilityIdentifier("viewer_uri_group_profile_sheet")
     }

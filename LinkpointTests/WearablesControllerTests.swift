@@ -43,6 +43,8 @@ final class WearablesControllerTests: XCTestCase {
         var singleCreateLinkCallCount = 0
         var batchCreateLinkCalls: [(folderId: UUID, requests: [AisLinkRequest])] = []
         var deletedItemIds: [UUID] = []
+        var operationLog: [String] = []
+        var createLinksError: Error?
         var cofDeleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential
         var fetchFolderDelayNs: UInt64 = 0
         var createFolderDelayNs: UInt64 = 0
@@ -156,9 +158,14 @@ final class WearablesControllerTests: XCTestCase {
             requests: [AisLinkRequest]
         ) async throws -> [UUID?] {
             try Task.checkCancellation()
+            if let error = createLinksError {
+                operationLog.append("createLinksError")
+                throw error
+            }
             if createLinksDelayNs > 0 {
                 try await Task.sleep(nanoseconds: createLinksDelayNs)
             }
+            operationLog.append("createLinks:\(requests.count)")
             batchCreateLinkCalls.append((folderId: folderId, requests: requests))
             return requests.map { req in
                 let targetUUID = UUID(uuidString: req.targetId) ?? UUID()
@@ -183,6 +190,7 @@ final class WearablesControllerTests: XCTestCase {
             if deleteDelayNs > 0 {
                 try? await Task.sleep(nanoseconds: deleteDelayNs)
             }
+            operationLog.append("deleteItem:\(itemId.uuidString.lowercased())")
             deletedItemIds.append(itemId)
             return true
         }
@@ -1369,5 +1377,382 @@ final class WearablesControllerTests: XCTestCase {
         // Session boundary drops anything still queued.
         controller.resetForDisconnect()
         XCTAssertEqual(controller.queuedPrefetchCount, 0)
+    }
+
+    // MARK: - Saved Outfit Overwrite, Item Editing & Take-Off
+
+    func testOverwriteOutfitFolderAddsMissingLinksBeforeDeletingStaleLinks() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Everyday", typeDefault: -1, version: 1
+        )
+
+        let shapeOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "My Shape",
+            assetType: 13, description: "", assetId: UUID(), invType: 18, flags: 0
+        )
+        let oldJacketOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Old Jacket",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 8
+        )
+        let newShirtOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "New Shirt",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4
+        )
+        let directNonLinkInFolder = InventoryItemInfo(
+            id: UUID(), parentId: outfitFolder.id, name: "Original Note",
+            assetType: 7, description: "", assetId: UUID(), invType: 7, flags: 0
+        )
+
+        let existingShapeLink = InventoryItemInfo(
+            id: UUID(), parentId: outfitFolder.id, name: "My Shape",
+            assetType: 24, description: "", assetId: shapeOriginal.id, invType: 18, flags: 0
+        )
+        let staleJacketLink = InventoryItemInfo(
+            id: UUID(), parentId: outfitFolder.id, name: "Old Jacket",
+            assetType: 24, description: "", assetId: oldJacketOriginal.id, invType: 18, flags: 8
+        )
+        let cofBaseLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Everyday",
+            assetType: 25, description: "", assetId: outfitFolder.id, invType: 8
+        )
+        let cofShapeLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "My Shape",
+            assetType: 24, description: "", assetId: shapeOriginal.id, invType: 18, flags: 0
+        )
+        let cofShirtLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "New Shirt",
+            assetType: 24, description: "", assetId: newShirtOriginal.id, invType: 18, flags: 4
+        )
+
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            cofId: cofId,
+            myOutfitsId: myOutfitsId,
+            extraFolders: [outfitFolder],
+            items: [
+                rootId: [shapeOriginal, oldJacketOriginal, newShirtOriginal],
+                cofId: [cofBaseLink, cofShapeLink, cofShirtLink],
+                outfitFolder.id: [existingShapeLink, staleJacketLink, directNonLinkInFolder],
+            ],
+            loaded: [outfitFolder.id]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        let result = await controller.overwriteOutfitFolder(outfitFolder)
+        XCTAssertTrue(result.succeeded)
+        XCTAssertEqual(result.folderId, outfitFolder.id)
+        XCTAssertTrue(transport.createdFolders.isEmpty, "Overwrite must not create a duplicate folder")
+
+        // Only the missing link (New Shirt) is created; existing Shape link is kept.
+        XCTAssertEqual(transport.createdLinks.count, 1)
+        XCTAssertEqual(transport.createdLinks.first?.folderId, outfitFolder.id)
+        XCTAssertEqual(transport.createdLinks.first?.targetId, newShirtOriginal.id)
+
+        // Only the stale AT_LINK (Old Jacket) is deleted; non-link original item is never deleted.
+        XCTAssertEqual(transport.deletedItemIds, [staleJacketLink.id])
+        XCTAssertFalse(transport.deletedItemIds.contains(directNonLinkInFolder.id))
+
+        // Safe overwrite ordering: createInventoryLinks MUST execute before deleteInventoryItem.
+        XCTAssertEqual(
+            transport.operationLog,
+            ["createLinks:1", "deleteItem:\(staleJacketLink.id.uuidString.lowercased())"]
+        )
+    }
+
+    func testOverwriteOutfitFolderDoesNotDeleteStaleLinksWhenCreateFails() async {
+        struct SimulatedNetworkError: Error {}
+
+        let transport = MockWearablesTransport()
+        transport.createLinksError = SimulatedNetworkError()
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Party", typeDefault: -1, version: 1
+        )
+        let staleTarget = UUID()
+        let newTarget = UUID()
+        let staleLink = InventoryItemInfo(
+            id: UUID(), parentId: outfitFolder.id, name: "Stale Link",
+            assetType: 24, description: "", assetId: staleTarget, invType: 18, flags: 4
+        )
+        let cofNewLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "New Link",
+            assetType: 24, description: "", assetId: newTarget, invType: 18, flags: 4
+        )
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            cofId: cofId,
+            myOutfitsId: myOutfitsId,
+            extraFolders: [outfitFolder],
+            items: [
+                cofId: [cofNewLink],
+                outfitFolder.id: [staleLink],
+            ],
+            loaded: [outfitFolder.id]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        let result = await controller.overwriteOutfitFolder(outfitFolder)
+        XCTAssertFalse(result.succeeded)
+        XCTAssertTrue(
+            transport.deletedItemIds.isEmpty,
+            "Mid-flight create failure must not delete existing links and empty the outfit"
+        )
+    }
+
+    func testRemoveItemFromOutfitFolderProtectsOriginalsAndOtherFolders() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID()
+        let myOutfitsId = UUID()
+        let folderA = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Outfit A", typeDefault: -1, version: 1
+        )
+        let folderB = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Outfit B", typeDefault: -1, version: 1
+        )
+        let originalShirt = InventoryItemInfo(
+            id: UUID(), parentId: folderA.id, name: "Original Shirt",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4
+        )
+        let linkInA = InventoryItemInfo(
+            id: UUID(), parentId: folderA.id, name: "Shirt Link",
+            assetType: 24, description: "", assetId: originalShirt.id, invType: 18, flags: 4
+        )
+        let linkInB = InventoryItemInfo(
+            id: UUID(), parentId: folderB.id, name: "Other Link",
+            assetType: 24, description: "", assetId: originalShirt.id, invType: 18, flags: 4
+        )
+
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            myOutfitsId: myOutfitsId,
+            extraFolders: [folderA, folderB],
+            items: [
+                folderA.id: [originalShirt, linkInA],
+                folderB.id: [linkInB],
+            ],
+            loaded: [folderA.id, folderB.id]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        // Non-link original inside outfit folder must NOT be deleted.
+        let removedOriginal = await controller.removeItemFromOutfitFolder(originalShirt, folder: folderA)
+        XCTAssertFalse(removedOriginal)
+        XCTAssertTrue(transport.deletedItemIds.isEmpty)
+
+        // Link from another folder must NOT be deleted when removing from folderA.
+        let removedWrongFolder = await controller.removeItemFromOutfitFolder(linkInB, folder: folderA)
+        XCTAssertFalse(removedWrongFolder)
+        XCTAssertTrue(transport.deletedItemIds.isEmpty)
+
+        // Valid AT_LINK inside folderA deletes ONLY the link item ID, never the original target.
+        let removedLink = await controller.removeItemFromOutfitFolder(linkInA, folder: folderA)
+        XCTAssertTrue(removedLink)
+        XCTAssertEqual(transport.deletedItemIds, [linkInA.id])
+        XCTAssertFalse(transport.deletedItemIds.contains(originalShirt.id))
+    }
+
+    func testAddItemToOutfitFolderCreatesLinkAndRejectsDuplicates() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID()
+        let myOutfitsId = UUID()
+        let trashId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Work", typeDefault: -1, version: 1
+        )
+        let trashFolder = InventoryFolderInfo(
+            id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1
+        )
+        let existingShirt = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Blue Shirt",
+            assetType: 5, description: "Cotton", assetId: UUID(), invType: 18, flags: 4
+        )
+        let newBoots = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Mesh Boots",
+            assetType: 49, description: "Rigged", assetId: UUID(), invType: 22, flags: 0
+        )
+        let notecard = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Readme Note",
+            assetType: 7, description: "", assetId: UUID(), invType: 7, flags: 0
+        )
+        let trashedHat = InventoryItemInfo(
+            id: UUID(), parentId: trashId, name: "Trashed Hat",
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let existingLink = InventoryItemInfo(
+            id: UUID(), parentId: outfitFolder.id, name: "Blue Shirt",
+            assetType: 24, description: "", assetId: existingShirt.id, invType: 18, flags: 4
+        )
+
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            myOutfitsId: myOutfitsId,
+            extraFolders: [outfitFolder, trashFolder],
+            items: [
+                rootId: [existingShirt, newBoots, notecard],
+                trashId: [trashedHat],
+                outfitFolder.id: [existingLink],
+            ],
+            loaded: [outfitFolder.id, trashId]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        // Picker eligibility filters to non-link wearables/attachments outside Trash.
+        let eligibleAll = OutfitActionPolicy.eligibleItemsToAddToOutfit(snapshot: snap)
+        XCTAssertEqual(eligibleAll.map(\.id), [existingShirt.id, newBoots.id])
+        let eligibleFiltered = OutfitActionPolicy.eligibleItemsToAddToOutfit(snapshot: snap, query: "boots")
+        XCTAssertEqual(eligibleFiltered.map(\.id), [newBoots.id])
+
+        // Duplicate target is rejected.
+        let duplicateResult = await controller.addItemToOutfitFolder(existingShirt, folder: outfitFolder)
+        XCTAssertFalse(duplicateResult)
+        XCTAssertEqual(transport.singleCreateLinkCallCount, 0)
+
+        // Unsupported non-wearable/non-attachable item is rejected.
+        let unsupportedResult = await controller.addItemToOutfitFolder(notecard, folder: outfitFolder)
+        XCTAssertFalse(unsupportedResult)
+        XCTAssertEqual(transport.singleCreateLinkCallCount, 0)
+
+        // Eligible mesh attachment creates an AT_LINK in the target outfit folder.
+        let addedResult = await controller.addItemToOutfitFolder(newBoots, folder: outfitFolder)
+        XCTAssertTrue(addedResult)
+        XCTAssertEqual(transport.singleCreateLinkCallCount, 1)
+        XCTAssertEqual(transport.createdLinks.first?.folderId, outfitFolder.id)
+        XCTAssertEqual(transport.createdLinks.first?.targetId, newBoots.id)
+        XCTAssertEqual(transport.createdLinks.first?.assetType, AgentWearablesCofSyncPolicy.assetLink)
+    }
+
+    func testTakeOffOutfitFolderRespectsMandatoryBodyPartsAndRlvaLocks() async {
+        let transport = MockWearablesTransport()
+        transport.blockedRemoveLayers = ["pants"]
+
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Layered Set", typeDefault: -1, version: 1
+        )
+
+        let shapeOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Base Shape",
+            assetType: 13, description: "", assetId: UUID(), invType: 18, flags: 0
+        )
+        let shirtOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "T-Shirt",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 4
+        )
+        let pantsOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Locked Jeans",
+            assetType: 5, description: "", assetId: UUID(), invType: 18, flags: 5
+        )
+        let hatOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Sun Hat",
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let lockedRingOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "RLVa Ring",
+            assetType: 6, description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        transport.blockedDetachIds = [lockedRingOriginal.id]
+
+        let cofShapeLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Base Shape",
+            assetType: 24, description: "", assetId: shapeOriginal.id, invType: 18, flags: 0
+        )
+        let cofShirtLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "T-Shirt",
+            assetType: 24, description: "", assetId: shirtOriginal.id, invType: 18, flags: 4
+        )
+        let cofPantsLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Locked Jeans",
+            assetType: 24, description: "", assetId: pantsOriginal.id, invType: 18, flags: 5
+        )
+        let cofHatLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Sun Hat",
+            assetType: 24, description: "", assetId: hatOriginal.id, invType: 6, flags: 0
+        )
+        let cofRingLink = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "RLVa Ring",
+            assetType: 24, description: "", assetId: lockedRingOriginal.id, invType: 6, flags: 0
+        )
+
+        let folderLinks: [InventoryItemInfo] = [
+            InventoryItemInfo(id: UUID(), parentId: outfitFolder.id, name: "Base Shape", assetType: 24, description: "", assetId: shapeOriginal.id, invType: 18, flags: 0),
+            InventoryItemInfo(id: UUID(), parentId: outfitFolder.id, name: "T-Shirt", assetType: 24, description: "", assetId: shirtOriginal.id, invType: 18, flags: 4),
+            InventoryItemInfo(id: UUID(), parentId: outfitFolder.id, name: "Locked Jeans", assetType: 24, description: "", assetId: pantsOriginal.id, invType: 18, flags: 5),
+            InventoryItemInfo(id: UUID(), parentId: outfitFolder.id, name: "Sun Hat", assetType: 24, description: "", assetId: hatOriginal.id, invType: 6, flags: 0),
+            InventoryItemInfo(id: UUID(), parentId: outfitFolder.id, name: "RLVa Ring", assetType: 24, description: "", assetId: lockedRingOriginal.id, invType: 6, flags: 0),
+        ]
+
+        // Intentionally leave outfitFolder.id unloaded to verify takeOffOutfitFolder fetches it.
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            cofId: cofId,
+            myOutfitsId: myOutfitsId,
+            extraFolders: [outfitFolder],
+            items: [
+                rootId: [shapeOriginal, shirtOriginal, pantsOriginal, hatOriginal, lockedRingOriginal],
+                cofId: [cofShapeLink, cofShirtLink, cofPantsLink, cofHatLink, cofRingLink],
+                outfitFolder.id: folderLinks,
+            ]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .matches,
+            serial: 2,
+            entries: [
+                InboundWearableEntry(slotCode: 0, itemId: shapeOriginal.id, assetId: shapeOriginal.assetId!, name: shapeOriginal.name),
+                InboundWearableEntry(slotCode: 4, itemId: shirtOriginal.id, assetId: shirtOriginal.assetId!, name: shirtOriginal.name),
+                InboundWearableEntry(slotCode: 5, itemId: pantsOriginal.id, assetId: pantsOriginal.assetId!, name: pantsOriginal.name),
+            ],
+            inventory: snap
+        )
+
+        let ok = await controller.takeOffOutfitFolder(outfitFolder)
+        XCTAssertTrue(ok)
+        XCTAssertTrue(transport.fetchedFolderIds.contains(outfitFolder.id))
+
+        // Shirt removed; Shape (mandatory) and Pants (RLVa-blocked) remain worn.
+        XCTAssertNil(controller.wornBySlot[.shirt])
+        XCTAssertEqual(controller.wornBySlot[.shape]?.itemId, shapeOriginal.id)
+        XCTAssertEqual(controller.wornBySlot[.pants]?.itemId, pantsOriginal.id)
+
+        // Unlocked Hat detached; RLVa-locked Ring stays attached.
+        XCTAssertEqual(transport.detachedObjectIds, [hatOriginal.id])
+
+        // COF links cleaned up only for removed Shirt and detached Hat.
+        XCTAssertEqual(Set(transport.deletedItemIds), Set([cofShirtLink.id, cofHatLink.id]))
+
+        // Wearables transmitted and appearance synced.
+        XCTAssertEqual(transport.isNowWearingCalls.count, 1)
+        XCTAssertEqual(transport.appearanceSyncCount, 1)
+    }
+
+    func testTakeOffOutfitFolderRespectsSupportsLiveWearablePackets() async {
+        let transport = MockWearablesTransport()
+        transport.supportsLiveWearablePackets = false
+        let myOutfitsId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Blocked", typeDefault: -1, version: 1
+        )
+        let (snap, _, _, _) = makeBaseSnapshot(myOutfitsId: myOutfitsId, extraFolders: [outfitFolder])
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        let ok = await controller.takeOffOutfitFolder(outfitFolder)
+        XCTAssertFalse(ok)
+        XCTAssertEqual(controller.lastNotice, WearablesController.liveWearablesUnavailableNotice)
+        XCTAssertTrue(transport.detachedObjectIds.isEmpty)
+        XCTAssertTrue(transport.deletedItemIds.isEmpty)
     }
 }

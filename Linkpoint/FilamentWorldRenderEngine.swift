@@ -227,6 +227,8 @@
         let faceIndex: Int
         let isSkinned: Bool
         let isUnlit: Bool
+        var isBlend: Bool = false
+        var vertexBuffer: LPFilamentVertexBuffer?
         var textureId: UUID?
         var boundTextureId: UUID?
     }
@@ -351,6 +353,15 @@
         private lazy var reflectionsEngine = makeReflectionsEngine()
         private lazy var refractionPassEngine = makeRefractionPassEngine()
         private var flexibleElapsedSeconds: Float = 0
+        private var frameIndex: Int64 = 0
+        private let flexiScratchBuffers = FlexiScratchBuffers()
+        private var warmedMaterialMasks: [String: UInt32] = [:]
+        private var appliedViewFogPlan: FilamentViewFogPlan?
+        private var appliedColorGradingKey: ColorGradingBuildKey?
+        private var lastGradingInputChangeNanos: Int64?
+        private var appliedSunShadowActive: Bool?
+        private var appliedSunShadowMapSize: Int = 0
+        private var sculptRebuildNeeded: Bool = false
 
         // SwapChain lifecycle & display link
         private weak var metalLayerView: FilamentMetalLayerView?
@@ -540,7 +551,6 @@
                 on: createdMainView
             )
             createdBridge.setShadowingEnabled(true, on: createdMainView)
-            createdBridge.configureLinearColorGrading(on: createdMainView)
             createdBridge.setPostProcessingEnabled(true, on: createdMainView)
             createdBridge.setBloomEnabled(
                 true,
@@ -677,6 +687,8 @@
             // 6. Initialize shared material instances, scene entities, refraction pass, and sun light
             setupSharedSceneEntities()
             applyGraphicsSettings(appliedGraphicsSettings)
+            applyColorGradingIfNeeded(nowNanos: Int64(CACurrentMediaTime() * 1_000_000_000.0))
+            warmUpCoreMaterialsIfForeground()
             pipeline.installRefractionPass(engine: refractionPassEngine, scene: createdScene, camera: createdCamera)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
@@ -808,6 +820,7 @@
                 }
                 startDisplayLink()
             }
+            warmUpCoreMaterialsIfForeground()
         }
 
         override func tearDown() {
@@ -1005,10 +1018,11 @@
             let clamped = appliedGraphicsSettings
 
             pipeline.drawDistanceMeters = clamped.drawDistanceMeters
-            pipeline.shadowDetail = clamped.shadowDetail
+            let effectiveShadowDetail = GltfPbrShadowPolicy.effectiveSelectedDetail(clamped.shadowDetail)
+            pipeline.shadowDetail = effectiveShadowDetail
             pipeline.glowEnabled = clamped.glowOn
 
-            bridge.setShadowingEnabled(clamped.shadowDetail > 0, on: mainView)
+            bridge.setShadowingEnabled(effectiveShadowDetail > 0 && !currentLowPowerMode(), on: mainView)
             bridge.setBloomEnabled(
                 clamped.glowOn,
                 strength: min(0.18, FilamentRenderPolicy.maxFilamentBloomStrength),
@@ -1042,11 +1056,13 @@
             }
             bridge.setAntiAliasingMode(aaMode, on: mainView)
             applyDepthOfFieldToView()
+            applyColorGradingIfNeeded(nowNanos: Int64(CACurrentMediaTime() * 1_000_000_000.0))
         }
 
         override func onCinematicLookDidChange() {
             super.onCinematicLookDidChange()
             applyDepthOfFieldToView()
+            applyColorGradingIfNeeded(nowNanos: Int64(CACurrentMediaTime() * 1_000_000_000.0))
         }
 
         private func applyDepthOfFieldToView() {
@@ -1098,43 +1114,376 @@
             isForegroundActive ? .active : .background
         }
 
+        private func currentThermalHeadroomTier() -> ThermalHeadroomTier {
+            if let override = thermalTierOverride {
+                return override
+            }
+            switch ProcessInfo.processInfo.thermalState {
+            case .nominal: return .normal
+            case .fair: return .preThrottle
+            case .serious, .critical: return .throttled
+            @unknown default: return .normal
+            }
+        }
+
+        private func currentLowPowerMode() -> Bool {
+            batterySaverOverride ?? ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+
+        private func currentAdaptiveBudgetTier() -> AdaptiveBudgetTier {
+            if currentLowPowerMode() || currentThermalHeadroomTier() == .throttled {
+                return .conserve
+            }
+            if currentThermalHeadroomTier() == .preThrottle {
+                return .balanced
+            }
+            return .full
+        }
+
         private func isConserveThermalOrPowerActive() -> Bool {
             !PbrMaterialUnifyPolicy.allowLitBlend(
-                lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                lowPowerMode: currentLowPowerMode(),
                 thermalState: currentPbrThermalState()
             )
         }
 
         private func resolveCanonicalPrimMaterial(
             appearance: WorldPrimFaceAppearance
-        ) -> (material: LPFilamentMaterial, isUnlit: Bool)? {
-            let allowLitBlend = !isConserveThermalOrPowerActive()
-            let alpha = Double(appearance.color.w)
-            let alphaMode: PbrAlphaMode = alpha < 0.99 ? .blend : .opaque
-            let routingInput = PbrMaterialUnifyPolicy.FaceRoutingInput(
-                fullbright: appearance.fullbright,
-                alphaMode: alphaMode,
-                blendedPool: alpha < 0.99,
-                faceAlpha: alpha,
-                glow: 0.0
+        ) -> (material: LPFilamentMaterial, isUnlit: Bool, isBlend: Bool)? {
+            let thermalTier = currentThermalHeadroomTier()
+            let budgetTier = currentAdaptiveBudgetTier()
+            let blendDecision = LitBlendMaterialPolicy.allowLitBlend(
+                lowPowerMode: currentLowPowerMode(),
+                conserveTier: budgetTier == .conserve,
+                thermalThrottled: thermalTier == .throttled
             )
-            let core: PbrCoreMaterial
-            switch PbrMaterialUnifyPolicy.litVariant(routingInput, allowLitBlend: allowLitBlend) {
-            case .success(let variant):
-                core = variant.coreMaterial
-            case .failure:
-                core = appearance.fullbright ? .prim : .primLit
+            let allowLitBlend = blendDecision.allowed && !isConserveThermalOrPowerActive()
+            let alpha = Double(appearance.color.w)
+            let isBlended = alpha < 0.99
+            let resolvedAlpha: LitBlendMaterialPolicy.ResolvedAlphaKind = isBlended ? .blend : .opaque
+            let faceShader = LitBlendMaterialPolicy.selectFaceShader(
+                resolvedAlpha: resolvedAlpha,
+                fullbright: appearance.fullbright,
+                glow: 0,
+                hud: false,
+                allowLitBlend: allowLitBlend
+            )
+            let litVariant = LitBlendMaterialPolicy.litVariant(
+                fullbright: appearance.fullbright,
+                blend: isBlended,
+                alphaMode: isBlended ? .blend : .opaque,
+                colorAlpha: appearance.color.w,
+                glow: 0,
+                allowLitBlend: allowLitBlend
+            )
+            let materialName: String
+            switch litVariant {
+            case .blend:
+                materialName = faceShader == .blendLit ? LitBlendMaterialPolicy.FaceShader.blendLit.rawValue : LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue
+            case .masked:
+                materialName = LitBlendMaterialPolicy.FaceShader.maskedLit.rawValue
+            case .opaque:
+                materialName = LitBlendMaterialPolicy.FaceShader.opaqueLit.rawValue
+            case .unlit:
+                materialName = isBlended ? LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue : LitBlendMaterialPolicy.FaceShader.unlitOpaque.rawValue
             }
-            if let mat = loadedMaterials[core.rawValue] {
-                return (mat, !core.isLit)
+            if let mat = loadedMaterials[materialName] {
+                let isUnlit = (materialName == LitBlendMaterialPolicy.FaceShader.unlitOpaque.rawValue
+                    || materialName == LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue)
+                return (mat, isUnlit, faceShader.isTransparent)
             }
-            if core == .primLitBlend, let blendFallback = loadedMaterials[PbrCoreMaterial.primBlend.rawValue] {
-                return (blendFallback, true)
+            if materialName == LitBlendMaterialPolicy.FaceShader.blendLit.rawValue,
+               let blendFallback = loadedMaterials[LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue] {
+                return (blendFallback, true, true)
             }
             if let fallback = loadedMaterials[PbrCoreMaterial.primLit.rawValue] ?? loadedMaterials[PbrCoreMaterial.prim.rawValue] {
-                return (fallback, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil)
+                return (fallback, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil, false)
             }
             return nil
+        }
+
+        private func warmUpMaterial(
+            _ material: LPFilamentMaterial,
+            name: String,
+            highPriority: Bool
+        ) {
+            let lifecyclePlan = PbrMaterialUnifyPolicy.lifecyclePlan(
+                phase: currentPbrScenePhase(),
+                memoryWarning: false
+            )
+            guard !isDestroyed, isForegroundActive, lifecyclePlan.mayWarmUp else { return }
+            let mask = MaterialVariantWarmupPolicy.variantMask(
+                for: name,
+                ssrEnabled: appliedGraphicsSettings.ssrEnabled,
+                vsmEnabled: GltfPbrShadowPolicy.effectiveSelectedDetail(appliedGraphicsSettings.shadowDetail) > 0
+            )
+            guard warmedMaterialMasks[name] != mask else { return }
+            warmedMaterialMasks[name] = mask
+            bridge.compileMaterial(material, variantMask: mask, highPriority: highPriority)
+        }
+
+        private func warmUpCoreMaterialsIfForeground() {
+            let lifecyclePlan = PbrMaterialUnifyPolicy.lifecyclePlan(
+                phase: currentPbrScenePhase(),
+                memoryWarning: false
+            )
+            guard !isDestroyed, isForegroundActive, lifecyclePlan.mayWarmUp else { return }
+            for name in StagedMaterialCatalog.coreNames {
+                guard let material = loadedMaterials[name] else { continue }
+                warmUpMaterial(material, name: name, highPriority: true)
+            }
+        }
+
+        private func applyColorGradingIfNeeded(nowNanos: Int64) {
+            guard !isDestroyed else { return }
+            let requestedQuality: ColorGradingLutQuality = (cinematicLook.gradeActive && !currentLowPowerMode())
+                ? .ultra
+                : .medium
+            let requestedKey = ColorGradingBuildKey(
+                toneMapperRawValue: cinematicLook.toneMapper.rawValue,
+                exposureEv: cinematicLook.exposure,
+                contrast: cinematicLook.contrast,
+                saturation: cinematicLook.saturation,
+                temperature: cinematicLook.temperature,
+                tint: 0.0,
+                shadowsBalance: 0.0,
+                midtonesBalance: 0.0,
+                highlightsBalance: 0.0,
+                lutQuality: requestedQuality,
+                wideColorGamutEnabled: false
+            )
+            if ColorGradingDirtyKeyPolicy.gradingInputsChanged(applied: appliedColorGradingKey, next: requestedKey),
+               appliedColorGradingKey != nil {
+                lastGradingInputChangeNanos = nowNanos
+            }
+            let effectiveQuality = ColorGradingDirtyKeyPolicy.resolveInteractiveLutQuality(
+                requested: requestedQuality,
+                hasAppliedColorGrading: appliedColorGradingKey != nil,
+                nowNanos: nowNanos,
+                lastGradingInputChangeNanos: lastGradingInputChangeNanos
+            )
+            let resolvedKey = ColorGradingBuildKey(
+                toneMapperRawValue: requestedKey.toneMapperRawValue,
+                exposureEv: requestedKey.exposureEv,
+                contrast: requestedKey.contrast,
+                saturation: requestedKey.saturation,
+                temperature: requestedKey.temperature,
+                tint: requestedKey.tint,
+                shadowsBalance: requestedKey.shadowsBalance,
+                midtonesBalance: requestedKey.midtonesBalance,
+                highlightsBalance: requestedKey.highlightsBalance,
+                lutQuality: effectiveQuality,
+                wideColorGamutEnabled: requestedKey.wideColorGamutEnabled
+            )
+            guard ColorGradingDirtyKeyPolicy.shouldRebuildGrading(
+                applied: appliedColorGradingKey,
+                next: resolvedKey
+            ) else { return }
+
+            let bridgeToneMapper: LPFilamentToneMapper
+            switch cinematicLook.toneMapper {
+            case .neutral: bridgeToneMapper = .neutral
+            case .aces: bridgeToneMapper = .ACES
+            case .filmic: bridgeToneMapper = .filmic
+            case .linear: bridgeToneMapper = .linear
+            }
+            let bridgeQuality: LPFilamentColorGradingQuality
+            switch effectiveQuality {
+            case .medium: bridgeQuality = .medium
+            case .high: bridgeQuality = .high
+            case .ultra: bridgeQuality = .ultra
+            }
+            bridge.configureColorGrading(
+                withToneMapper: bridgeToneMapper,
+                exposureEv: Float(resolvedKey.exposureEv),
+                contrast: Float(resolvedKey.contrast),
+                saturation: Float(resolvedKey.saturation),
+                temperature: Float(resolvedKey.temperature),
+                tint: Float(resolvedKey.tint),
+                shadowsBalance: Float(resolvedKey.shadowsBalance),
+                midtonesBalance: Float(resolvedKey.midtonesBalance),
+                highlightsBalance: Float(resolvedKey.highlightsBalance),
+                lutQuality: bridgeQuality,
+                gamutMapping: resolvedKey.wideColorGamutEnabled,
+                on: mainView
+            )
+            appliedColorGradingKey = resolvedKey
+        }
+
+        private func applyViewFog(pose: WorldCameraPose) {
+            guard !isDestroyed else { return }
+            let isUnderwater = pose.eye.z < waterState.waterHeight
+            let horizonColor = SIMD3<Float>(
+                skyConfig.horizonColor.x,
+                skyConfig.horizonColor.y,
+                skyConfig.horizonColor.z
+            )
+            let auroraFrame = AuroraAtmosphereFrame(
+                godRaysStrength: 0,
+                sunScreenU: 0.5,
+                sunScreenV: 0.5,
+                godRaysColor: skyConfig.sunColor,
+                lightIsSun: skyConfig.sunDirection.z >= 0,
+                sunAlignment: 0,
+                auroraStrength: 0,
+                auroraPhase: 0,
+                auroraPrimaryColor: SIMD3<Float>(0, 0, 0),
+                auroraSecondaryColor: SIMD3<Float>(0, 0, 0),
+                fogDensity: max(waterState.fogDensity * 0.04, 0.002),
+                fogHeightFalloff: 0,
+                fogHorizonColor: horizonColor,
+                fogInscatterColor: skyConfig.sunColor,
+                fogInscatterPower: 1,
+                underwater: isUnderwater,
+                bloomEnabled: appliedGraphicsSettings.glowOn,
+                bloomStrength: 0.18,
+                bloomThreshold: 1.0,
+                exposure: Float(cinematicLook.exposure)
+            )
+            let plan = FilamentRenderPolicy.resolveViewFog(
+                auroraFrame: auroraFrame,
+                drawDistanceMeters: appliedGraphicsSettings.drawDistanceMeters,
+                cameraFar: WorldCameraMath.farPlaneMeters
+            )
+            guard plan != appliedViewFogPlan else { return }
+            appliedViewFogPlan = plan
+            bridge.setFogEnabled(
+                plan.enabled,
+                distance: plan.distance,
+                cutOffDistance: plan.cutOffDistance,
+                maximumOpacity: plan.maximumOpacity,
+                density: plan.density,
+                height: plan.height,
+                heightFalloff: plan.heightFalloff,
+                inScatteringStart: plan.inScatteringStart,
+                inScatteringSize: plan.inScatteringSize,
+                fogColorFromIbl: plan.fogColorFromIbl,
+                color: SIMD3<Float>(plan.colorR, plan.colorG, plan.colorB),
+                on: mainView
+            )
+        }
+
+        private func pumpSculptTextureDecodes() {
+            guard !isDestroyed, isForegroundActive,
+                  let supply = meshSupply,
+                  let fetcher = textureFetchSource else { return }
+            for prim in scenePrims where prim.sculptKind == .other {
+                guard let assetId = prim.sculptAssetId,
+                      supply.peek(assetId: assetId) == nil,
+                      !supply.hasFailed(assetId: assetId) else {
+                    continue
+                }
+                if let cachedTex = fetcher.peek(id: assetId) {
+                    if supply.supplySculptTexture(
+                        assetId: assetId,
+                        textureData: cachedTex,
+                        sculptType: prim.sculptType
+                    ) {
+                        sculptRebuildNeeded = true
+                    }
+                    continue
+                }
+                if supply.request(assetId: assetId) {
+                    let sculptType = prim.sculptType
+                    fetcher.observeFullAsync(
+                        id: assetId,
+                        targetMaxDimension: 128,
+                        highPriority: true,
+                        onReady: { [weak self] data in
+                            DispatchQueue.main.async {
+                                guard let self, !self.isDestroyed,
+                                      let supply = self.meshSupply else { return }
+                                if supply.supplySculptTexture(
+                                    assetId: assetId,
+                                    textureData: data,
+                                    sculptType: sculptType
+                                ) {
+                                    self.sculptRebuildNeeded = true
+                                }
+                            }
+                        },
+                        onFailed: { [weak self] in
+                            DispatchQueue.main.async {
+                                self?.meshSupply?.noteFailed(assetId: assetId)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        private func updateFlexiblePrims(pose: WorldCameraPose) {
+            guard !isDestroyed else { return }
+            let stepDivisor = FlexiblePrimUpdatePolicy.resolveStepDivisor(
+                tier: currentAdaptiveBudgetTier(),
+                batterySaverEnabled: currentLowPowerMode(),
+                thermalTier: currentThermalHeadroomTier()
+            )
+            let cameraPos = CameraVec3(x: pose.eye.x, y: pose.eye.y, z: pose.eye.z)
+            for prim in scenePrims {
+                guard let flex = prim.flexibleParams,
+                      let record = primEntities[prim.localId],
+                      !record.isAvatar else {
+                    continue
+                }
+                let worldCenter = CameraVec3(x: prim.position.x, y: prim.position.y, z: prim.position.z)
+                let halfExtents = CameraVec3(
+                    x: abs(prim.scale.x) * 0.5,
+                    y: abs(prim.scale.y) * 0.5,
+                    z: abs(prim.scale.z) * 0.5
+                )
+                let scaleVec = CameraVec3(x: prim.scale.x, y: prim.scale.y, z: prim.scale.z)
+                guard FlexiblePrimUpdatePolicy.shouldUpdateFlexiPrim(
+                    localId: prim.localId,
+                    worldCenterPos: worldCenter,
+                    worldHalfExtents: halfExtents,
+                    scale: scaleVec,
+                    flex: flex,
+                    cameraPos: cameraPos,
+                    frustumCuller: nil,
+                    frameIndex: frameIndex,
+                    stepDivisor: stepDivisor
+                ) else {
+                    continue
+                }
+                let baseMesh: PrimMesh
+                if let assetId = prim.sculptAssetId,
+                   let cached = meshSupply?.peek(assetId: assetId) {
+                    baseMesh = cached
+                } else {
+                    baseMesh = PrimVolume.build(params: prim.primParams)
+                }
+                let deformedFaces = baseMesh.faces.map { face in
+                    flex.deformFace(face, timeSeconds: flexibleElapsedSeconds)
+                }
+                let builtSubmeshes = WorldPrimGeometryBuilder.submeshes(from: PrimMesh(faces: deformedFaces))
+                for built in builtSubmeshes {
+                    guard let subRecord = record.submeshes.first(where: { $0.faceIndex == built.faceIndex }),
+                          let vb = subRecord.vertexBuffer,
+                          Int(vb.vertexCount) == built.vertices.count,
+                          !built.vertices.isEmpty else {
+                        continue
+                    }
+                    flexiScratchBuffers.ensureCapacity(vertexCount: built.vertices.count)
+                    let (bMin, bMax) = Self.computeBounds(for: built.vertices)
+                    flexiScratchBuffers.boundsMinMax[0] = bMin.x
+                    flexiScratchBuffers.boundsMinMax[1] = bMin.y
+                    flexiScratchBuffers.boundsMinMax[2] = bMin.z
+                    flexiScratchBuffers.boundsMinMax[3] = bMax.x
+                    flexiScratchBuffers.boundsMinMax[4] = bMax.y
+                    flexiScratchBuffers.boundsMinMax[5] = bMax.z
+                    var bytes = Data()
+                    bytes.reserveCapacity(built.vertices.count * 36)
+                    for v in built.vertices {
+                        Self.appendFloat3(&bytes, v.position)
+                        let q = Self.tangentQuat(fromNormal: v.normal)
+                        Self.appendFloat4(&bytes, SIMD4<Float>(q.imag.x, q.imag.y, q.imag.z, q.real))
+                        Self.appendFloat2(&bytes, v.uv)
+                    }
+                    bridge.updateRigidVertexBuffer(vb, with: bytes)
+                    bridge.setAxisAlignedBoundingBoxMin(bMin, max: bMax, on: subRecord.entity)
+                }
+            }
         }
 
         /// Deferred optional-material staging (cycle 644): after
@@ -1172,10 +1521,13 @@
                     )
                 },
                 attach: { name, pkg in
-                    self.loadedMaterials[name] =
-                        try self.bridge.createMaterial(
-                            withPackageData: pkg.data
-                        )
+                    let createdMaterial = try self.bridge.createMaterial(
+                        withPackageData: pkg.data
+                    )
+                    self.loadedMaterials[name] = createdMaterial
+                    if let createdMaterial {
+                        self.warmUpMaterial(createdMaterial, name: name, highPriority: false)
+                    }
                     return true
                 }
             )
@@ -1259,14 +1611,25 @@
             let dt = SwapChainFrameGate.windowFrameDt(lastFrameNs: lastFrameTimestampNs, frameNs: nowNs)
             lastFrameTimestampNs = nowNs
             flexibleElapsedSeconds += max(dt, 0)
+            frameIndex &+= 1
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
+
+            // Pump sculpt-map texture decoding into WaterPrimMeshSupply
+            pumpSculptTextureDecodes()
+            if sculptRebuildNeeded {
+                sculptRebuildNeeded = false
+                rebuildPrimEntities(from: scenePrims)
+            }
 
             // Stage deferred optional materials between frames
             // (never inside beginFrame/endFrame), at most the
             // per-frame budget per tick after first frame.
             pumpOptionalMaterialStaging()
+
+            // Promote settled interactive color-grading LUT quality (HIGH -> ULTRA after 200 ms)
+            applyColorGradingIfNeeded(nowNanos: nowNs)
 
             // Refresh local self-avatar preview/poser buffers between frames
             syncCustomSelfAvatarBuffersIfNeeded()
@@ -1310,6 +1673,12 @@
             // Step per-avatar poses and CPU-reskin rigged meshes within 48m when poseRevision changes
             stepAvatarPoses(dt: Float(dt), cameraPosition: pose.eye)
             reskinActiveRiggedEntitiesIfNeeded(cameraPosition: pose.eye)
+
+            // Update culled/staggered flexible prims using FlexiScratchBuffers
+            updateFlexiblePrims(pose: pose)
+
+            // Apply Z-up-safe atmospheric view fog
+            applyViewFog(pose: pose)
 
             let mergedLights = effectivePunctualLights(worldLights: punctualLights)
 
@@ -2360,7 +2729,8 @@
                             on: existing.submeshes[idx].materialInstance,
                             appearance: appearance,
                             texture: tex,
-                            isUnlit: existing.submeshes[idx].isUnlit
+                            isUnlit: existing.submeshes[idx].isUnlit,
+                            isBlend: existing.submeshes[idx].isBlend
                         )
                     }
                     primEntities[prim.localId] = existing
@@ -2382,6 +2752,7 @@
                         continue
                     }
                     let useUnlit = resolved.isUnlit
+                    let useBlend = resolved.isBlend
                     let tex = resolveGpuTexture(
                         id: appearance.textureId,
                         priorityTier: priorityTier,
@@ -2391,7 +2762,8 @@
                         on: mi,
                         appearance: appearance,
                         texture: tex,
-                        isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil)
+                        isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
+                        isBlend: useBlend
                     )
 
                     let entity = bridge.createEntity()
@@ -2404,8 +2776,8 @@
                         boundsMax: sub.boundsMax,
                         layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
                         layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
-                        culling: true,
-                        castShadows: !useUnlit,
+                        culling: GltfPbrShadowPolicy.cullBackFaces(doubleSided: false),
+                        castShadows: !useUnlit && !useBlend,
                         receiveShadows: true,
                         boneCount: 0
                     )
@@ -2418,6 +2790,8 @@
                         faceIndex: sub.faceIndex,
                         isSkinned: false,
                         isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
+                        isBlend: useBlend,
+                        vertexBuffer: sub.vertexBuffer,
                         textureId: appearance.textureId,
                         boundTextureId: tex != nil ? appearance.textureId : nil
                     ))
@@ -2441,7 +2815,8 @@
             appearance: WorldPrimFaceAppearance,
             texture: LPFilamentTexture?,
             isUnlit: Bool,
-            metallic: Float = 0.0
+            isBlend: Bool = false,
+            metallic: Float = Float(GltfPbrShadowPolicy.defaultMetallic)
         ) {
             bridge.setFloat4(appearance.color, forParameter: "uColor", on: mi)
             bridge.setFloat4(
@@ -2460,8 +2835,10 @@
                 bridge.setFloat3(SIMD3<Float>(0.35, 0.38, 0.44), forParameter: "uAmbientColor", on: mi)
                 bridge.setFloat(appearance.fullbright ? 1.0 : 0.0, forParameter: "uFullbright", on: mi)
             } else {
-                bridge.setFloat(0.85, forParameter: "uRoughness", on: mi)
-                bridge.setFloat(metallic, forParameter: "uMetallic", on: mi)
+                let clampedRoughness = Float(GltfPbrShadowPolicy.clampRoughness(GltfPbrShadowPolicy.defaultRoughness))
+                let clampedMetallic = Float(GltfPbrShadowPolicy.clampMetallic(Double(metallic)))
+                bridge.setFloat(clampedRoughness, forParameter: "uRoughness", on: mi)
+                bridge.setFloat(clampedMetallic, forParameter: "uMetallic", on: mi)
                 bridge.setFloat3(SIMD3<Float>(0, 0, 0), forParameter: "uEmissive", on: mi)
                 bridge.setFloat4(SIMD4<Float>(1, 1, 0, 0), forParameter: "uKhrXform", on: mi)
                 bridge.setFloat(0.0, forParameter: "uKhrRotation", on: mi)
@@ -2472,6 +2849,14 @@
                 bridge.setFloat(0.0, forParameter: "uUseEmissiveMap", on: mi)
                 bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uEmissiveMap", on: mi)
                 bridge.setFloat(0.0, forParameter: "uUseProjector", on: mi)
+            }
+
+            if isBlend {
+                let sunZ = max(skyConfig.sunDirection.z, 0.3)
+                bridge.setFloat3(waterState.fogColor, forParameter: "uWaterFogColor", on: mi)
+                bridge.setFloat(waterState.fogDensity, forParameter: "uWaterFogDensity", on: mi)
+                bridge.setFloat(1.0 / sunZ, forParameter: "uWaterFogKS", on: mi)
+                bridge.setFloat(waterState.waterHeight, forParameter: "uWaterHeight", on: mi)
             }
         }
 
@@ -2687,12 +3072,45 @@
         }
 
         private func applyLighting(step: FilamentFrameStepOutput) {
-            bridge.updateLightIntensity(
-                skyConfig.sunIntensityLux,
-                direction: -skyConfig.sunDirection,
-                color: skyConfig.sunColor,
-                on: sunEntity
+            let sunDir = skyConfig.sunDirection
+            let effectiveShadowDetail = GltfPbrShadowPolicy.effectiveSelectedDetail(appliedGraphicsSettings.shadowDetail)
+            let sunShadowsActive = GltfPbrShadowPolicy.shadowActive(
+                detail: effectiveShadowDetail,
+                lowPowerMode: currentLowPowerMode(),
+                appActive: isForegroundActive,
+                lightDirZ: Double(sunDir.z),
+                lightDirLength: Double(simd_length(sunDir))
             )
+            let shadowMapSize = GltfPbrShadowPolicy.shadowMapSize(
+                viewportWidth: Int(viewportDrawableSize.width),
+                viewportHeight: Int(viewportDrawableSize.height),
+                resolutionScale: GltfPbrShadowPolicy.defaultShadowResolutionScale
+            )
+            if appliedSunShadowActive != sunShadowsActive || appliedSunShadowMapSize != shadowMapSize {
+                appliedSunShadowActive = sunShadowsActive
+                appliedSunShadowMapSize = shadowMapSize
+                bridge.setShadowingEnabled(sunShadowsActive, on: mainView)
+                bridge.destroyLightComponent(on: sunEntity)
+                bridge.buildSunLight(
+                    on: sunEntity,
+                    direction: -sunDir,
+                    color: skyConfig.sunColor,
+                    intensity: skyConfig.sunIntensityLux,
+                    castShadows: sunShadowsActive,
+                    shadowMapSize: UInt32(shadowMapSize),
+                    shadowCascades: UInt8(sunCascades),
+                    split0: 0.125,
+                    split1: 0.25,
+                    split2: 0.50
+                )
+            } else {
+                bridge.updateLightIntensity(
+                    skyConfig.sunIntensityLux,
+                    direction: -sunDir,
+                    color: skyConfig.sunColor,
+                    on: sunEntity
+                )
+            }
             if let terrainMi = sharedInstances["terrain"] {
                 bridge.setFloat3(skyConfig.sunDirection * 500.0 + SIMD3<Float>(128, 128, 128), forParameter: "uLightPos", on: terrainMi)
                 bridge.setFloat3(skyConfig.sunColor, forParameter: "uLightColor", on: terrainMi)

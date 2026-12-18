@@ -33,6 +33,8 @@ private struct OutfitsContentView: View {
     @State private var renamingOutfitFolder: InventoryFolderInfo?
     @State private var renameOutfitText = ""
     @State private var deletingOutfitFolder: InventoryFolderInfo?
+    @State private var overwritingOutfitFolder: InventoryFolderInfo?
+    @State private var addingItemToOutfitFolder: InventoryFolderInfo?
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
     @State private var showingAvatarHealthSheet = false
@@ -51,6 +53,10 @@ private struct OutfitsContentView: View {
         let attachments = controller.wornAttachments(in: snapshot)
         let outfits = controller.myOutfitFolders(in: snapshot)
         let activeOutfitId = OutfitLookbookStore.activeOutfitFolderId(in: snapshot)
+        let activeOutfitFolder = activeOutfitId.flatMap { id in
+            outfits.first(where: { $0.id == id })
+        }
+        let isActiveOutfitDirty = OutfitLookbookStore.isActiveOutfitDirty(in: snapshot)
         let folderItemCounts = Dictionary(
             uniqueKeysWithValues: outfits.map { ($0.id, (snapshot.items[$0.id] ?? []).count) }
         )
@@ -58,6 +64,7 @@ private struct OutfitsContentView: View {
             folders: outfits,
             itemCounts: folderItemCounts,
             activeFolderId: activeOutfitId,
+            isActiveDirty: isActiveOutfitDirty,
             filter: lookbookFilter
         )
         let pinnedOutfitCount = lookbookStore.pinnedCount(in: outfits)
@@ -264,6 +271,16 @@ private struct OutfitsContentView: View {
                                 },
                                 contextMenuContent: {
                                     Button {
+                                        handleSaveCurrentLookHere(entry.folder, isActive: entry.isActive)
+                                    } label: {
+                                        Label("Save Current Look Here", systemImage: "square.and.arrow.down.on.square")
+                                    }
+                                    Button {
+                                        Task { _ = await controller.takeOffOutfitFolder(entry.folder) }
+                                    } label: {
+                                        Label("Take Off Outfit", systemImage: "minus.circle")
+                                    }
+                                    Button {
                                         lookbookStore.togglePin(entry.id)
                                     } label: {
                                         Label(
@@ -321,6 +338,19 @@ private struct OutfitsContentView: View {
                                                         Capsule()
                                                             .fill(theme.scheme.primary.color)
                                                     )
+                                                if entry.hasUnsavedChanges {
+                                                    Text("Unsaved")
+                                                        .linkpointFont(.caption2, weight: .semibold)
+                                                        .foregroundStyle(theme.scheme.onTertiaryContainer.color)
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 2)
+                                                        .background(
+                                                            Capsule()
+                                                                .fill(theme.scheme.tertiaryContainer.color)
+                                                        )
+                                                        .accessibilityLabel("Active outfit has unsaved changes")
+                                                        .accessibilityIdentifier("outfits_active_dirty_badge")
+                                                }
                                             }
                                         }
                                         Text(
@@ -372,6 +402,16 @@ private struct OutfitsContentView: View {
                             .tint(.accentColor)
                         }
                         .contextMenu {
+                            Button {
+                                handleSaveCurrentLookHere(folder, isActive: entry.isActive)
+                            } label: {
+                                Label("Save Current Look Here", systemImage: "square.and.arrow.down.on.square")
+                            }
+                            Button {
+                                Task { _ = await controller.takeOffOutfitFolder(folder) }
+                            } label: {
+                                Label("Take Off Outfit", systemImage: "minus.circle")
+                            }
                             Button {
                                 lookbookStore.togglePin(folder.id)
                             } label: {
@@ -449,9 +489,25 @@ private struct OutfitsContentView: View {
                 .accessibilityLabel(L10n.Shell.Outfits.refreshOutfits.key)
                 .accessibilityIdentifier("outfits_refresh_button")
 
-                Button {
-                    newOutfitName = ""
-                    showingSaveOutfitAlert = true
+                Menu {
+                    Button {
+                        if let activeOutfitFolder {
+                            Task { _ = await controller.overwriteOutfitFolder(activeOutfitFolder) }
+                        }
+                    } label: {
+                        Label("Save to Active Outfit", systemImage: "square.and.arrow.down.on.square")
+                    }
+                    .disabled(activeOutfitFolder == nil || controller.isBusy)
+                    .accessibilityIdentifier("outfits_save_to_active_button")
+
+                    Button {
+                        newOutfitName = ""
+                        showingSaveOutfitAlert = true
+                    } label: {
+                        Label("Save As New Outfit", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(controller.isBusy)
+                    .accessibilityIdentifier("outfits_save_as_new_button")
                 } label: {
                     Label(L10n.Common.save.key, systemImage: "square.and.arrow.down")
                         .frame(minHeight: 44)
@@ -465,6 +521,12 @@ private struct OutfitsContentView: View {
             _ = await controller.requestWearablesIfNeeded()
             await controller.refreshOutfitsInventory()
         }
+        .task(id: activeOutfitId) {
+            if let activeOutfitId,
+               !commerceInventoryStore.inventorySnapshot.loaded.contains(activeOutfitId) {
+                try? await commerceInventoryStore.fetchInventoryFolder(id: activeOutfitId)
+            }
+        }
         .sheet(isPresented: $showingAvatarHealthSheet) {
             AvatarHealthSheetView()
         }
@@ -474,9 +536,11 @@ private struct OutfitsContentView: View {
                 mode: .replace
             )
             let folderItems = commerceInventoryStore.inventorySnapshot.items[folder.id] ?? []
+            let isFolderActive = activeOutfitId == folder.id
             OutfitActionSheetView(
                 folder: folder,
                 folderItems: folderItems,
+                isActive: isFolderActive,
                 isPinned: commerceInventoryStore.outfitLookbookStore.isPinned(folder.id),
                 canRefreshThumbnail: canCaptureViewportThumbnail,
                 livePacketsAvailable: controller.supportsLiveWearablePackets,
@@ -490,6 +554,21 @@ private struct OutfitsContentView: View {
                     selectedOutfitFolder = nil
                     _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
                     Task { _ = await controller.wearOutfitFolder(folder, replace: false) }
+                },
+                onTakeOffOutfit: {
+                    selectedOutfitFolder = nil
+                    Task { _ = await controller.takeOffOutfitFolder(folder) }
+                },
+                onSaveCurrentLookHere: {
+                    selectedOutfitFolder = nil
+                    handleSaveCurrentLookHere(folder, isActive: isFolderActive)
+                },
+                onAddItemToOutfit: {
+                    selectedOutfitFolder = nil
+                    addingItemToOutfitFolder = folder
+                },
+                onRemoveItemFromOutfit: { item in
+                    Task { _ = await controller.removeItemFromOutfitFolder(item, folder: folder) }
                 },
                 onTogglePin: {
                     commerceInventoryStore.outfitLookbookStore.togglePin(folder.id)
@@ -520,9 +599,38 @@ private struct OutfitsContentView: View {
                 }
             }
         }
+        .sheet(item: $addingItemToOutfitFolder) { folder in
+            OutfitItemPickerSheetView(
+                folder: folder,
+                controller: controller
+            )
+            .environment(commerceInventoryStore)
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showingShapeStudio) {
             ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
                 .environment(commerceInventoryStore)
+        }
+        .confirmationDialog(
+            "Save Current Look Here",
+            isPresented: Binding(
+                get: { overwritingOutfitFolder != nil },
+                set: { if !$0 { overwritingOutfitFolder = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let folder = overwritingOutfitFolder {
+                Button("Overwrite \"\(folder.name)\"", role: .destructive) {
+                    overwritingOutfitFolder = nil
+                    Task { _ = await controller.overwriteOutfitFolder(folder) }
+                }
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) { overwritingOutfitFolder = nil }
+        } message: {
+            if let folder = overwritingOutfitFolder {
+                Text("Replace the items in \"\(folder.name)\" with your currently worn look?")
+            }
         }
         .alert(L10n.Shell.Outfits.saveCurrentOutfit.key, isPresented: $showingSaveOutfitAlert) {
             TextField(L10n.Shell.Outfits.outfitName.key, text: $newOutfitName)
@@ -665,6 +773,14 @@ private struct OutfitsContentView: View {
                 }
             }
         #endif
+    }
+
+    private func handleSaveCurrentLookHere(_ folder: InventoryFolderInfo, isActive: Bool) {
+        if isActive {
+            Task { _ = await controller.overwriteOutfitFolder(folder) }
+        } else {
+            overwritingOutfitFolder = folder
+        }
     }
 
     private func handleFindOriginalItem(_ item: InventoryItemInfo) {
@@ -988,6 +1104,20 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                                     .fill(theme.scheme.primary.color)
                             )
                             .accessibilityLabel(L10n.Shell.Outfits.currentlyActiveOutfitA11y.key)
+
+                        if entry.hasUnsavedChanges {
+                            Text("Unsaved")
+                                .linkpointFont(.caption2, weight: .semibold)
+                                .foregroundStyle(theme.scheme.onTertiaryContainer.color)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 4)
+                                .background(
+                                    Capsule()
+                                        .fill(theme.scheme.tertiaryContainer.color)
+                                )
+                                .accessibilityLabel("Active outfit has unsaved changes")
+                                .accessibilityIdentifier("outfits_active_dirty_badge")
+                        }
                     }
 
                     Spacer(minLength: 4)
@@ -1119,12 +1249,17 @@ private extension View {
 private struct OutfitActionSheetView: View {
     let folder: InventoryFolderInfo
     let folderItems: [InventoryItemInfo]
+    let isActive: Bool
     let isPinned: Bool
     let canRefreshThumbnail: Bool
     let livePacketsAvailable: Bool
     let folderGateSummary: String?
     let onReplace: () -> Void
     let onAdd: () -> Void
+    let onTakeOffOutfit: () -> Void
+    let onSaveCurrentLookHere: () -> Void
+    let onAddItemToOutfit: () -> Void
+    let onRemoveItemFromOutfit: (InventoryItemInfo) -> Void
     let onTogglePin: () -> Void
     let onRefreshThumbnail: () -> Void
     let onFindOriginalItem: (InventoryItemInfo) -> Void
@@ -1188,9 +1323,52 @@ private struct OutfitActionSheetView: View {
                         : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
                 )
                 .accessibilityIdentifier("outfits_sheet_add")
+
+                Button {
+                    onTakeOffOutfit()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Take Off Outfit")
+                            Text("Remove matching wearables and attachments from your avatar")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .frame(minHeight: 44)
+                }
+                .opacity(
+                    livePacketsAvailable
+                        ? 1.0
+                        : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                )
+                .accessibilityIdentifier("outfits_sheet_take_off")
             }
 
             Section(L10n.Shell.Outfits.manageFolder.key) {
+                Button {
+                    onSaveCurrentLookHere()
+                } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Save Current Look Here")
+                            Text(
+                                isActive
+                                    ? "Update this active outfit in place"
+                                    : "Replace this outfit's items with what you wear now"
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "square.and.arrow.down.on.square")
+                    }
+                    .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("outfits_sheet_save_current_look_here")
+
                 Button {
                     onTogglePin()
                 } label: {
@@ -1229,8 +1407,21 @@ private struct OutfitActionSheetView: View {
                 .accessibilityIdentifier("outfits_sheet_delete")
             }
 
-            if !folderItems.isEmpty {
-                Section(L10n.Shell.Outfits.outfitItemsCount.formatted(in: locale, values: ["count": "\(folderItems.count)"])) {
+            Section(L10n.Shell.Outfits.outfitItemsCount.formatted(in: locale, values: ["count": "\(folderItems.count)"])) {
+                Button {
+                    onAddItemToOutfit()
+                } label: {
+                    Label("Add Item to Outfit", systemImage: "plus.circle")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("outfits_sheet_add_item")
+
+                if folderItems.isEmpty {
+                    Text("No items in this outfit yet.")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
+                } else {
                     ForEach(folderItems) { item in
                         HStack(spacing: 8) {
                             Text(item.name)
@@ -1248,6 +1439,20 @@ private struct OutfitActionSheetView: View {
                             .buttonStyle(.bordered)
                             .accessibilityLabel(L10n.Shell.Outfits.findOriginalA11y.formatted(in: locale, values: ["name": item.name]))
                             .accessibilityIdentifier("outfits_sheet_find_original_\(item.id.uuidString)")
+
+                            if item.assetType == OutfitActionPolicy.assetLink, item.parentId == folder.id {
+                                Button(role: .destructive) {
+                                    onRemoveItemFromOutfit(item)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .linkpointFont(.body)
+                                        .frame(minWidth: 44, minHeight: 48)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel("Remove \(item.name) from \(folder.name)")
+                                .accessibilityIdentifier("outfits_sheet_remove_item_\(item.id.uuidString)")
+                            }
                         }
                     }
                 }
@@ -1263,6 +1468,128 @@ private struct OutfitActionSheetView: View {
         }
         .linkpointSheetChrome(
             verbatimTitle: folder.name,
+            showsDismissButton: false
+        )
+    }
+}
+
+private struct OutfitItemPickerSheetView: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+
+    let folder: InventoryFolderInfo
+    var controller: WearablesController
+
+    @State private var searchQuery = ""
+
+    var body: some View {
+        let snapshot = commerceInventoryStore.inventorySnapshot
+        let existingTargets = OutfitActionPolicy.linkedTargetIds(in: snapshot, folderId: folder.id)
+        let candidates = OutfitActionPolicy.eligibleItemsToAddToOutfit(
+            snapshot: snapshot,
+            query: searchQuery
+        )
+
+        List {
+            Section {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .accessibilityHidden(true)
+
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Outfits.filterByName.key,
+                        text: $searchQuery,
+                        accessibilityIdentifier: "outfits_add_item_search_field"
+                    )
+                    .linkpointFont(.body)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+
+                    if !searchQuery.isEmpty {
+                        Button {
+                            searchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.Shell.Outfits.clearSearchA11y.key)
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+
+            Section {
+                if candidates.isEmpty {
+                    Text(searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "No wearable or attachable items loaded in inventory yet."
+                        : "No matching wearables or attachments found.")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
+                } else {
+                    ForEach(candidates) { item in
+                        let alreadyInOutfit = existingTargets.contains(snapshot.linkTargetId(item))
+                        let typeLabel = OutfitActionPolicy.outfitContentLabel(snapshot: snapshot, item: item)
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name)
+                                    .linkpointFont(.body)
+                                    .lineLimit(1)
+                                Text(typeLabel)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if alreadyInOutfit {
+                                Text("In Outfit")
+                                    .linkpointFont(.caption, weight: .semibold)
+                                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Capsule()
+                                            .fill(theme.scheme.surfaceContainerHigh.color)
+                                    )
+                            } else {
+                                Button {
+                                    Task {
+                                        _ = await controller.addItemToOutfitFolder(item, folder: folder)
+                                    }
+                                } label: {
+                                    Text(L10n.Shell.Outfits.addToOutfit.key)
+                                        .linkpointFont(.subheadline)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .padding(.horizontal, 8)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(controller.isBusy)
+                                .accessibilityLabel("Add \(item.name) to \(folder.name)")
+                                .accessibilityIdentifier("outfits_picker_add_\(item.id.uuidString)")
+                            }
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: "Add Item to \(folder.name)",
             showsDismissButton: false
         )
     }
