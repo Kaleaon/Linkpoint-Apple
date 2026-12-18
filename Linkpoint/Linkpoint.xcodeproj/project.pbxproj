@@ -178,6 +178,8 @@
 		B30600000000000000000011 /* ModifyMaterialParamsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000012 /* ModifyMaterialParamsClient.swift */; };
 		F10B00000000000000000001 /* OutfitLookbookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000002 /* OutfitLookbookStore.swift */; };
 		F10C00000000000000000001 /* LandmarkFavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C00000000000000000002 /* LandmarkFavoritesStore.swift */; };
+		F20D00000000000000000001 /* TeleportHistoryPersistenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20D00000000000000000002 /* TeleportHistoryPersistenceStore.swift */; };
+		F20D00000000000000000003 /* DoubleTapMovementPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20D00000000000000000004 /* DoubleTapMovementPolicy.swift */; };
 		F10C00000000000000000003 /* PlacesDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C00000000000000000004 /* PlacesDrawerView.swift */; };
 		F10B00000000000000000003 /* InventoryFindOriginalLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000004 /* InventoryFindOriginalLogic.swift */; };
 		F10B00000000000000000005 /* OutfitLookbookSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000006 /* OutfitLookbookSheetView.swift */; };
@@ -433,6 +435,7 @@
 		F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */; };
 		A4A700000000000000000003 /* AvatarHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A700000000000000000004 /* AvatarHealthTests.swift */; };
 		F10C00000000000000000005 /* LandmarkFavoritesStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C00000000000000000006 /* LandmarkFavoritesStoreTests.swift */; };
+		F20D00000000000000000005 /* TeleportHistoryAndDoubleTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20D00000000000000000006 /* TeleportHistoryAndDoubleTapTests.swift */; };
 		F10B00000000000000000009 /* InventoryFindOriginalLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B0000000000000000000A /* InventoryFindOriginalLogicTests.swift */; };
 		B30700000000000000000007 /* WorldViewportInteractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30700000000000000000008 /* WorldViewportInteractionTests.swift */; };
 		B30800000000000000000003 /* LlsdXmlCodecTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30800000000000000000004 /* LlsdXmlCodecTests.swift */; };
@@ -1136,6 +1139,8 @@
 		B30600000000000000000012 /* ModifyMaterialParamsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModifyMaterialParamsClient.swift; sourceTree = "<group>"; };
 		F10B00000000000000000002 /* OutfitLookbookStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStore.swift; sourceTree = "<group>"; };
 		F10C00000000000000000002 /* LandmarkFavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkFavoritesStore.swift; sourceTree = "<group>"; };
+		F20D00000000000000000002 /* TeleportHistoryPersistenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportHistoryPersistenceStore.swift; sourceTree = "<group>"; };
+		F20D00000000000000000004 /* DoubleTapMovementPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubleTapMovementPolicy.swift; sourceTree = "<group>"; };
 		F10C00000000000000000004 /* PlacesDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacesDrawerView.swift; sourceTree = "<group>"; };
 		F10B00000000000000000004 /* InventoryFindOriginalLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalLogic.swift; sourceTree = "<group>"; };
 		F10B00000000000000000006 /* OutfitLookbookSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookSheetView.swift; sourceTree = "<group>"; };
@@ -1391,6 +1396,7 @@
 		F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStoreTests.swift; sourceTree = "<group>"; };
 		A4A700000000000000000004 /* AvatarHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarHealthTests.swift; sourceTree = "<group>"; };
 		F10C00000000000000000006 /* LandmarkFavoritesStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkFavoritesStoreTests.swift; sourceTree = "<group>"; };
+		F20D00000000000000000006 /* TeleportHistoryAndDoubleTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportHistoryAndDoubleTapTests.swift; sourceTree = "<group>"; };
 		F10B0000000000000000000A /* InventoryFindOriginalLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalLogicTests.swift; sourceTree = "<group>"; };
 		B30700000000000000000008 /* WorldViewportInteractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldViewportInteractionTests.swift; sourceTree = "<group>"; };
 		B30800000000000000000004 /* LlsdXmlCodecTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LlsdXmlCodecTests.swift; sourceTree = "<group>"; };
@@ -2099,6 +2105,8 @@
 				B30600000000000000000012 /* ModifyMaterialParamsClient.swift */,
 				F10B00000000000000000002 /* OutfitLookbookStore.swift */,
 				F10C00000000000000000002 /* LandmarkFavoritesStore.swift */,
+				F20D00000000000000000002 /* TeleportHistoryPersistenceStore.swift */,
+				F20D00000000000000000004 /* DoubleTapMovementPolicy.swift */,
 				F10C00000000000000000004 /* PlacesDrawerView.swift */,
 				F10B00000000000000000004 /* InventoryFindOriginalLogic.swift */,
 				F10B00000000000000000006 /* OutfitLookbookSheetView.swift */,
@@ -2634,6 +2642,7 @@
 				F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */,
 				A4A700000000000000000004 /* AvatarHealthTests.swift */,
 				F10C00000000000000000006 /* LandmarkFavoritesStoreTests.swift */,
+				F20D00000000000000000006 /* TeleportHistoryAndDoubleTapTests.swift */,
 				F10B0000000000000000000A /* InventoryFindOriginalLogicTests.swift */,
 				B30700000000000000000008 /* WorldViewportInteractionTests.swift */,
 				B30800000000000000000004 /* LlsdXmlCodecTests.swift */,
@@ -3157,6 +3166,8 @@
 				B30600000000000000000011 /* ModifyMaterialParamsClient.swift in Sources */,
 				F10B00000000000000000001 /* OutfitLookbookStore.swift in Sources */,
 				F10C00000000000000000001 /* LandmarkFavoritesStore.swift in Sources */,
+				F20D00000000000000000001 /* TeleportHistoryPersistenceStore.swift in Sources */,
+				F20D00000000000000000003 /* DoubleTapMovementPolicy.swift in Sources */,
 				F10C00000000000000000003 /* PlacesDrawerView.swift in Sources */,
 				F10B00000000000000000003 /* InventoryFindOriginalLogic.swift in Sources */,
 				F10B00000000000000000005 /* OutfitLookbookSheetView.swift in Sources */,
@@ -3666,6 +3677,7 @@
 				F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */,
 				A4A700000000000000000003 /* AvatarHealthTests.swift in Sources */,
 				F10C00000000000000000005 /* LandmarkFavoritesStoreTests.swift in Sources */,
+				F20D00000000000000000005 /* TeleportHistoryAndDoubleTapTests.swift in Sources */,
 				F10B00000000000000000009 /* InventoryFindOriginalLogicTests.swift in Sources */,
 				B30700000000000000000007 /* WorldViewportInteractionTests.swift in Sources */,
 				B30800000000000000000003 /* LlsdXmlCodecTests.swift in Sources */,

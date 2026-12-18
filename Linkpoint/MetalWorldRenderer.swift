@@ -2186,6 +2186,7 @@
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
 
             final class GizmoDragSession {
                 var axis: WorldGizmoAxis?
@@ -2310,6 +2311,14 @@
                     onPickResult(hit)
                     return hit != nil
                 }
+                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
+                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                    return onSurfaceDoubleTap(hit, terrainPos)
+                }
                 surface.virtualNodesProvider = { [weak engine] size in
                     engine?.buildVirtualNodes(for: size) ?? []
                 }
@@ -2384,6 +2393,7 @@
                 uiView.surfaceView.onWorldDragDelta = nil
                 uiView.surfaceView.onPinchScale = nil
                 uiView.surfaceView.onSurfaceTap = nil
+                uiView.surfaceView.onSurfaceDoubleTap = nil
                 uiView.surfaceView.virtualNodesProvider = nil
                 uiView.surfaceView.virtualNodeClickHandler = nil
             }
@@ -2492,6 +2502,7 @@
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
             var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: NSView) -> Void)?
 
             final class GizmoDragSession {
@@ -2623,6 +2634,14 @@
                     onPickResult(hit)
                     return hit != nil
                 }
+                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
+                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                    return onSurfaceDoubleTap(hit, terrainPos)
+                }
                 surface.onSecondaryClick = { [weak engine, weak surface] point in
                     guard let engine, let surface else { return false }
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
@@ -2716,6 +2735,7 @@
                 nsView.surfaceView.onCameraPanDelta = nil
                 nsView.surfaceView.onPinchScale = nil
                 nsView.surfaceView.onSurfaceTap = nil
+                nsView.surfaceView.onSurfaceDoubleTap = nil
                 nsView.surfaceView.onSecondaryClick = nil
                 nsView.surfaceView.virtualNodesProvider = nil
                 nsView.surfaceView.virtualNodeClickHandler = nil

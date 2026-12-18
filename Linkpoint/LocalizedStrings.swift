@@ -1369,6 +1369,9 @@ extension LocalizedStrings.Shell {
         public static let clearBinding = L10nKey(rawValue: "shell.controls.clear_binding")
         public static let controlStyle = L10nKey(rawValue: "shell.controls.control_style")
         public static let controllerMapping = L10nKey(rawValue: "shell.controls.controller_mapping")
+        public static let doubleTapMovement = L10nKey(rawValue: "shell.controls.double_tap_movement")
+        public static let doubleTapMovementFooter = L10nKey(rawValue: "shell.controls.double_tap_movement_footer")
+        public static let doubleTapMovementHint = L10nKey(rawValue: "shell.controls.double_tap_movement_hint")
         public static let gamepadCaptureHasNoEsc = L10nKey(rawValue: "shell.controls.gamepad_capture_has_no_esc")
         public static let joystickDirection = L10nKey(rawValue: "shell.controls.joystick_direction")
         public static let keyBindings = L10nKey(rawValue: "shell.controls.key_bindings")
@@ -1381,7 +1384,7 @@ extension LocalizedStrings.Shell {
         public static let theTouchJoystickIsThe = L10nKey(rawValue: "shell.controls.the_touch_joystick_is_the")
         public static let touchJoystick = L10nKey(rawValue: "shell.controls.touch_joystick")
         public static let visualControllerMapping = L10nKey(rawValue: "shell.controls.visual_controller_mapping")
-        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
+        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, doubleTapMovement, doubleTapMovementFooter, doubleTapMovementHint, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
     }
 
     public enum Crash {
@@ -3876,6 +3879,9 @@ extension LocalizedStrings.Shell {
 
     public enum Places {
         public static let areaSqmLabel = L10nKey(rawValue: "shell.places.area_sqm_label")
+        public static let clearHistoryConfirm = L10nKey(rawValue: "shell.places.clear_history_confirm")
+        public static let clearHistoryMessage = L10nKey(rawValue: "shell.places.clear_history_message")
+        public static let clearHistoryTitle = L10nKey(rawValue: "shell.places.clear_history_title")
         public static let clearPlacesSearchA11y = L10nKey(rawValue: "shell.places.clear_places_search_a11y")
         public static let clearSlurlInputA11y = L10nKey(rawValue: "shell.places.clear_slurl_input_a11y")
         public static let deleteLandmarkPermanentlyMessage = L10nKey(rawValue: "shell.places.delete_landmark_permanently_message")
@@ -3908,7 +3914,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToFavoriteA11y = L10nKey(rawValue: "shell.places.teleport_to_favorite_a11y")
         public static let teleportToNameA11y = L10nKey(rawValue: "shell.places.teleport_to_name_a11y")
         public static let teleportToSlurlA11y = L10nKey(rawValue: "shell.places.teleport_to_slurl_a11y")
-        public static let allKeys: [L10nKey] = [areaSqmLabel, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
+        public static let allKeys: [L10nKey] = [areaSqmLabel, clearHistoryConfirm, clearHistoryMessage, clearHistoryTitle, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
     }
 
     public static var allKeys: [L10nKey] { [Accessibility.allKeys, Places.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
