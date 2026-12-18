@@ -348,6 +348,15 @@ struct LinkpointApp: App {
                             shellCommandRouter.selectBuildStudioTarget(nil)
                             navigationCoordinator.resetForDisconnect()
                             viewerUriRouter.reset()
+                            #if os(iOS)
+                                // Mirror cycle 742: session cues
+                                // must not sound over login.
+                                if UiSoundLifecyclePolicy
+                                    .shouldStopEffectsOnDisconnect() {
+                                    UiInteractionCuePlayer.shared
+                                        .stopEffects()
+                                }
+                            #endif
                         }
                     }
                     .onChange(of: bridge.lifecycleStore.lastGridKey) { _, nextGridKey in
@@ -393,6 +402,27 @@ struct LinkpointApp: App {
         .onChange(of: scenePhase) { _, phase in
             bridge.lifecycleStore.scenePhaseChanged(phase)
             navigationCoordinator.setForegroundActive(phase == .active)
+            #if os(iOS)
+                // Mirror cycle 742: pooled UI-sound effects
+                // fall silent on backgrounding (iOS suspends
+                // the single-window app shortly after), never
+                // on transient inactive. Desktop shells keep
+                // their own parameters — no stop here.
+                let soundPhase: UiSoundScenePhase
+                switch phase {
+                case .background:
+                    soundPhase = .background
+                case .inactive:
+                    soundPhase = .inactive
+                default:
+                    soundPhase = .active
+                }
+                if UiSoundLifecyclePolicy.shouldStopEffects(
+                    on: soundPhase
+                ) {
+                    UiInteractionCuePlayer.shared.stopEffects()
+                }
+            #endif
             if phase == .background {
                 automationCoordinator.updateAppForeground(false)
                 let webActions = sharedMediaStore.handleSceneDidEnterBackground()

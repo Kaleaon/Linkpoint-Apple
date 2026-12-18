@@ -172,4 +172,22 @@ final class UiInteractionCuePolicyTests: XCTestCase {
             XCTAssertTrue((400.0 ... 2000.0).contains(tone.endHz))
         }
     }
+
+    func testLifecycleStopOnlyOnBackgroundAndDisconnect() {
+        // Backgrounding silences pooled effects before iOS
+        // suspension; transient inactive (Control Centre,
+        // shade, switcher peek) and active never do.
+        XCTAssertTrue(UiSoundLifecyclePolicy.shouldStopEffects(
+            on: .background
+        ))
+        XCTAssertFalse(UiSoundLifecyclePolicy.shouldStopEffects(
+            on: .inactive
+        ))
+        XCTAssertFalse(UiSoundLifecyclePolicy.shouldStopEffects(
+            on: .active
+        ))
+        XCTAssertTrue(
+            UiSoundLifecyclePolicy.shouldStopEffectsOnDisconnect()
+        )
+    }
 }

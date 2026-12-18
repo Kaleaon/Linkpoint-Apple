@@ -89,11 +89,19 @@ final class UiInteractionCuePlayer {
         #endif
     }
 
-    /// Silence pooled event cues (backgrounding /
-    /// disconnect lifecycle hook for `UiSoundPlayer`).
+    /// Silence pooled event cues and any sounding
+    /// interaction tone (backgrounding / disconnect
+    /// lifecycle hook, wired mirror cycle 742; the
+    /// decision of WHEN lives in
+    /// `UiSoundLifecyclePolicy`). The tone node is
+    /// stopped, not detached, so the next foreground
+    /// cue replays through the same graph.
     func stopEffects() {
         #if canImport(AVFoundation)
             effectPlayer.stopAll()
+            if isAttached {
+                node.stop()
+            }
         #endif
     }
 

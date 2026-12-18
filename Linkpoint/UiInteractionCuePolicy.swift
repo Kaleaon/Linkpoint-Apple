@@ -179,3 +179,42 @@ enum UiInteractionCuePolicy {
         }
     }
 }
+
+/// iOS scene phase, mirrored as a pure value so the
+/// lifecycle decision below stays Foundation-only and
+/// testable without SwiftUI. The app shell maps
+/// `ScenePhase` onto this at the call site.
+enum UiSoundScenePhase: Equatable {
+    case active
+    case inactive
+    case background
+}
+
+/// When pooled UI-sound effects must fall silent
+/// (mirror cycle 742, queued scenePhase stopAll wiring).
+///
+/// iOS parameters, translated — never copied from a
+/// desktop shell: the single-window app is suspended
+/// shortly after `.background`, so a cue left playing
+/// would finish behind another app or be cut mid-tone
+/// by suspension; backgrounding stops every pooled
+/// effect. `.inactive` is transient on iOS (Control
+/// Centre, notification shade, app-switcher peek,
+/// incoming-call banner) and the user is still looking
+/// at the app, so it never silences a cue. Disconnect /
+/// logout also stops effects: chat/offer cues belong to
+/// the signed-in session and must not sound over the
+/// login screen. Cooldown state deliberately survives
+/// the stop (the gate lives in the player), so returning
+/// to the foreground cannot replay a burst.
+enum UiSoundLifecyclePolicy {
+    static func shouldStopEffects(
+        on phase: UiSoundScenePhase
+    ) -> Bool {
+        phase == .background
+    }
+
+    static func shouldStopEffectsOnDisconnect() -> Bool {
+        true
+    }
+}
