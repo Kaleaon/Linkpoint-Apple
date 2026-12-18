@@ -1257,7 +1257,22 @@ struct WorldViewportHostView: View {
                     isConnected: isSessionConnected,
                     uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
                     onRetake: { hideHud in
-                        await captureFrozenViewportFrame(hideHud: hideHud)
+                        let frame =
+                            await captureFrozenViewportFrame(
+                                hideHud: hideHud
+                            )
+                        if UiSoundEventCuePolicy
+                            .effectForSnapshotCapture(
+                                capturedFrame: frame != nil
+                            ) != nil {
+                            UiInteractionCuePlayer.shared
+                                .playEffect(
+                                    .snapshotShutter,
+                                    settings: voiceStore
+                                        .soundAudioSettings
+                                )
+                        }
+                        return frame
                     },
                     onTextInputFocusChanged: { focused in
                         controller.focusController?.textInputFocused = focused
@@ -2248,6 +2263,17 @@ struct WorldViewportHostView: View {
                     capturedSnapshotImage = await captureFrozenViewportFrame(
                         hideHud: hideHudBeforeSnapshotCapture
                     )
+                    if UiSoundEventCuePolicy
+                        .effectForSnapshotCapture(
+                            capturedFrame: capturedSnapshotImage != nil
+                        ) != nil {
+                        UiInteractionCuePlayer.shared
+                            .playEffect(
+                                .snapshotShutter,
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
+                    }
                     showingSnapshotPreviewSheet = true
                 }
             #else

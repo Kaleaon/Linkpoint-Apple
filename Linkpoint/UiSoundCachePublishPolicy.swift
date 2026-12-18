@@ -699,6 +699,24 @@ enum UiSoundEventCuePolicy {
         }
         return .groupNotice
     }
+
+    /// A snapshot frame just captured (session
+    /// 1507). The shutter cues only when a frame
+    /// actually came back: a failed capture (no
+    /// window, zero-size viewport) opens the
+    /// preview sheet empty and must not sound
+    /// like a photo was taken. Save/upload/retake
+    /// outcomes do not re-cue here -- retake is a
+    /// fresh capture and cues through this same
+    /// decision at its own capture site.
+    static func effectForSnapshotCapture(
+        capturedFrame: Bool
+    ) -> UiSoundEffect? {
+        guard capturedFrame else {
+            return nil
+        }
+        return .snapshotShutter
+    }
 }
 
 /// Pure procedural synthesiser for the event effects:

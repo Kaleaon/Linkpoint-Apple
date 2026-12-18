@@ -603,4 +603,19 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
                 ))
         }
     }
+
+    // MARK: - Snapshot-shutter cue policy (session 1507)
+
+    func testEventCuePolicySnapshotCapture() {
+        // A captured frame cues the shutter; a
+        // failed capture (empty preview) is silent.
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForSnapshotCapture(
+                capturedFrame: true
+            ), .snapshotShutter)
+        XCTAssertNil(UiSoundEventCuePolicy
+            .effectForSnapshotCapture(
+                capturedFrame: false
+            ))
+    }
 }

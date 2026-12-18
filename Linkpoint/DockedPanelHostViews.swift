@@ -2292,6 +2292,7 @@ struct DockedPhotoToolsPanelHost: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -2498,6 +2499,17 @@ struct DockedPhotoToolsPanelHost: View {
                             if !renderingSettingsStore.requestCaptureViewportSnapshot() {
                                 #if canImport(UIKit)
                                     capturedSnapshotImage = captureActiveWindowImage()
+                                    if UiSoundEventCuePolicy
+                                        .effectForSnapshotCapture(
+                                            capturedFrame: capturedSnapshotImage != nil
+                                        ) != nil {
+                                        UiInteractionCuePlayer.shared
+                                            .playEffect(
+                                                .snapshotShutter,
+                                                settings: voiceStore
+                                                    .soundAudioSettings
+                                            )
+                                    }
                                     showingSnapshotSheet = true
                                 #endif
                             }
@@ -2505,6 +2517,17 @@ struct DockedPhotoToolsPanelHost: View {
                     } else {
                         #if canImport(UIKit)
                             capturedSnapshotImage = captureActiveWindowImage()
+                            if UiSoundEventCuePolicy
+                                .effectForSnapshotCapture(
+                                    capturedFrame: capturedSnapshotImage != nil
+                                ) != nil {
+                                UiInteractionCuePlayer.shared
+                                    .playEffect(
+                                        .snapshotShutter,
+                                        settings: voiceStore
+                                            .soundAudioSettings
+                                    )
+                            }
                             showingSnapshotSheet = true
                         #endif
                     }
@@ -2702,7 +2725,19 @@ struct DockedPhotoToolsPanelHost: View {
                 isConnected: isSessionConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
                 onRetake: { _ in
-                    captureActiveWindowImage()
+                    let frame = captureActiveWindowImage()
+                    if UiSoundEventCuePolicy
+                        .effectForSnapshotCapture(
+                            capturedFrame: frame != nil
+                        ) != nil {
+                        UiInteractionCuePlayer.shared
+                            .playEffect(
+                                .snapshotShutter,
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
+                    }
+                    return frame
                 }
             )
         }
