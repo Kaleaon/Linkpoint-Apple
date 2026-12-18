@@ -212,7 +212,7 @@ struct OutfitLookbookSheetView: View {
             .linkpointFont(.body)
             .foregroundStyle(theme.scheme.onSurface.color)
             .textInputAutocapitalization(.never)
-            .disableAutocorrection(true)
+            .autocorrectionDisabled()
 
             if !searchQuery.isEmpty {
                 Button {

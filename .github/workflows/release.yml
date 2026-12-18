@@ -1166,6 +1166,8 @@ jobs:
         if: ${{ !inputs.skip_testflight }}
         working-directory: Linkpoint-Apple
         env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_NAME: ${{ steps.signing.outputs.profile_name }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
           APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64 }}
@@ -1182,11 +1184,43 @@ jobs:
           printf '%s' "$APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64" | base64 --decode > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
 
-          xcrun altool --upload-app \
-            --type xros \
-            --file build-release-visionos/Linkpoint-visionOS.ipa \
-            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
-            --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID"
+          cat > build-release-visionos/ExportOptionsUpload.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>upload</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>app.linkpoint.viewer</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+            <key>uploadSymbols</key>
+            <true/>
+            <key>stripSwiftSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+          if ! xcodebuild -exportArchive \
+            -archivePath build-release-visionos/Linkpoint-visionOS.xcarchive \
+            -exportOptionsPlist build-release-visionos/ExportOptionsUpload.plist \
+            -authenticationKeyPath "$KEY_FILE" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" 2>&1 | tee /tmp/xcodebuild-upload-visionos.log; then
+            grep -E "error:|FAIL:|fatal error:" /tmp/xcodebuild-upload-visionos.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Upload visionOS release artifacts to workflow run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1216,7 +1250,8 @@ jobs:
                 "$RUNNER_TEMP/visionos-profile.plist" \
                 "${INSTALLED_PROFILE_PATH:-}" \
                 "${ASC_KEY_FILE:-}" \
-                Linkpoint-Apple/build-release-visionos/ExportOptions.plist || true
+                Linkpoint-Apple/build-release-visionos/ExportOptions.plist \
+                Linkpoint-Apple/build-release-visionos/ExportOptionsUpload.plist || true
 
   publish-release:
     name: Verify checksums and publish GitHub Release

@@ -237,6 +237,23 @@ final class GestureManagerAndCodecTests: XCTestCase {
                 itemId: itemId,
                 encodedGestureData: GestureAssetCodec.serialize(.empty)
             )
+            XCTFail("Expected blockedBySecurityPolicy error")
+        } catch let error as AssetUploadBridgeError {
+            if case .blockedBySecurityPolicy = error {
+                // Expected.
+            } else {
+                XCTFail("Unexpected error: \(error)")
+            }
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await client.updateGestureAgentInventory(
+                capUrl: "   ",
+                itemId: itemId,
+                encodedGestureData: GestureAssetCodec.serialize(.empty)
+            )
             XCTFail("Expected invalidCapabilityUrl error")
         } catch let error as AssetUploadBridgeError {
             XCTAssertEqual(error, .invalidCapabilityUrl)

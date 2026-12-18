@@ -1799,7 +1799,7 @@ struct DockedAreaSearchPanelHost: View {
                 accessibilityIdentifier: "area_search_query_field"
             )
             .textInputAutocapitalization(.never)
-            .disableAutocorrection(true)
+            .autocorrectionDisabled()
 
             AreaSearchRangeFilterBar(selection: $rangeFilter)
 
@@ -2038,7 +2038,7 @@ struct DockedParcelPanelHost: View {
 
 /// Docked host for `poser`: interactive client-side local self-avatar poser
 /// with joint selection, Pitch/Yaw/Roll sliders, pose presets, reset controls,
-/// live binary `.anim` v1.0 publishing via `NewFileAgentInventoryClient`, and
+/// live binary `.anim` v1.0 publishing via `InventoryCapabilityUploadClient`, and
 /// live animation playback/stop via `SessionBridge`.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -3408,7 +3408,7 @@ struct DockedGridConsolePanelHost: View {
                 HStack(spacing: 8) {
                     TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .submitLabel(.send)
                         .onSubmit { runCommand() }
                         .frame(minHeight: 44)

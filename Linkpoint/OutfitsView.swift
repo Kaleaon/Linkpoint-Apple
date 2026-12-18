@@ -1515,7 +1515,7 @@ private struct OutfitItemPickerSheetView: View {
                     )
                     .linkpointFont(.body)
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
 
                     if !searchQuery.isEmpty {
                         Button {

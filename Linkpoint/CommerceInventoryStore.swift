@@ -282,7 +282,6 @@ final class CommerceInventoryStore {
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
-    @ObservationIgnored var uploadClient: NewFileAgentInventoryClient
     @ObservationIgnored private let objectPropertiesGateway: any ObjectPropertiesGateway
     @ObservationIgnored private let objectCommerceGateway: any ObjectCommerceGateway
     @ObservationIgnored private let taskInventoryGateway: any TaskInventoryGateway
@@ -302,7 +301,6 @@ final class CommerceInventoryStore {
         shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
         aisLinkTransport: (any CapabilityHTTPTransport)? = nil,
         uploadTransport: (any CapabilityHTTPTransport)? = nil,
-        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient(),
         objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
         objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
         taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway(),
@@ -312,7 +310,6 @@ final class CommerceInventoryStore {
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
         self.uploadTransportOverride = uploadTransport
-        self.uploadClient = uploadClient
         self.objectPropertiesGateway = objectPropertiesGateway
         self.objectCommerceGateway = objectCommerceGateway
         self.taskInventoryGateway = taskInventoryGateway
@@ -1604,7 +1601,8 @@ final class CommerceInventoryStore {
             completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
                 capUrl: capUrl,
                 request: request,
-                payload: encodedPayload
+                payload: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
         } catch let error as AssetUploadBridgeError {
             throw InventoryBridgeError.gestureUploadFailed(error.localizedDescription)
@@ -1678,7 +1676,8 @@ final class CommerceInventoryStore {
             completion = try await capabilityUploadClient.updateGestureAgentInventory(
                 capUrl: capUrl,
                 itemId: item.id,
-                encodedGestureData: encodedPayload
+                encodedGestureData: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
         } catch let error as AssetUploadBridgeError {
             throw InventoryBridgeError.gestureUploadFailed(error.localizedDescription)
@@ -3061,7 +3060,8 @@ final class CommerceInventoryStore {
             _ = try await capabilityUploadClient.uploadNewFileAgentInventory(
                 capUrl: capUrl,
                 request: request,
-                payload: encodedPayload
+                payload: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
         } catch let error as AssetUploadBridgeError {
             throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
@@ -3171,7 +3171,8 @@ final class CommerceInventoryStore {
             let completion = try await capabilityUploadClient.updateNotecardAgentInventory(
                 capUrl: capUrl,
                 itemId: itemId,
-                encodedNotecardData: encodedPayload
+                encodedNotecardData: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
             return completion.assetId
         } catch let error as AssetUploadBridgeError {
@@ -4087,6 +4088,7 @@ final class CommerceInventoryStore {
                 capUrl: capUrl,
                 request: request,
                 payload: payload,
+                endpointPolicy: endpointSecurityPolicy,
                 onQuote: onServerUploadPrice
             )
             await refreshFolderBestEffort(folderId)
@@ -4134,7 +4136,7 @@ final class CommerceInventoryStore {
     }
 
     /// Policy-enforced two-step `NewFileAgentInventory` upload routed through
-    /// `uploadClient` (`NewFileAgentInventoryClient`).
+    /// `capabilityUploadClient` (`InventoryCapabilityUploadClient`).
     func uploadNewFileAgentInventory(
         name: String,
         description: String,
@@ -4152,9 +4154,10 @@ final class CommerceInventoryStore {
         guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        let folderId = targetFolderId ?? inventorySnapshot.rootId
-            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
-        let quoteRequest = NewFileAgentInventoryQuoteRequest(
+        let folderId = targetFolderId
+            ?? inventorySnapshot.rootId
+            ?? InventoryUploadLlsdCodec.nullUuid
+        let request = NewFileAgentInventoryRequest(
             folderId: folderId,
             name: name,
             description: description,
@@ -4163,14 +4166,18 @@ final class CommerceInventoryStore {
             expectedUploadCost: expectedUploadCost,
             nextOwnerMask: nextOwnerMask
         )
-        let client = urlSession.map { NewFileAgentInventoryClient(urlSession: $0) } ?? uploadClient
-        let confirm = try await client.upload(
-            capabilityUrl: capUrl,
-            request: quoteRequest,
-            bytes: bytes,
+        let client = urlSession.map {
+            InventoryCapabilityUploadClient(
+                transport: URLSessionCapabilityHTTPTransport(session: $0)
+            )
+        } ?? capabilityUploadClient
+        let completion = try await client.uploadNewFileAgentInventory(
+            capUrl: capUrl,
+            request: request,
+            payload: bytes,
             endpointPolicy: endpointSecurityPolicy
         )
-        return confirm.assetId
+        return completion.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
