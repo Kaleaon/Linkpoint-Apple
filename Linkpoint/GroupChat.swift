@@ -804,9 +804,31 @@ func mergeGroupConversations(
 /// The list row's preview line, verbatim from the trunk's
 /// `GroupsChat`: the last message ("from: text"), else the
 /// live-session line, else the join-on-demand line.
-func groupChatPreview(lastMessage: GroupChatEntry?, isActive: Bool) -> String {
+/// Sender name as it may be shown under `@shownames=n` /
+/// `@shownametags=n` (session 1484): other residents
+/// anonymise to "Resident"; lock off keeps the name, or
+/// `emptyFallback` when the sender name is empty. Callers
+/// exempt object senders and outgoing lines themselves.
+func shownamesDisplaySender(
+    _ name: String,
+    hideResidentNames: Bool,
+    emptyFallback: String
+) -> String {
+    if hideResidentNames {
+        return "Resident"
+    }
+    return name.isEmpty ? emptyFallback : name
+}
+
+func groupChatPreview(
+    lastMessage: GroupChatEntry?,
+    isActive: Bool,
+    hideResidentNames: Bool = false
+) -> String {
     if let last = lastMessage {
-        return "\(last.fromName): \(last.text)"
+        let sender = hideResidentNames && !last.outgoing
+            ? "Resident" : last.fromName
+        return "\(sender): \(last.text)"
     }
     if isActive {
         return "Session active — tap to send a message"

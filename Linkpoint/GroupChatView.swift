@@ -117,8 +117,17 @@ struct GroupChatView: View {
 /// conversations. Empty state mirrors the trunk's wording.
 private struct GroupConversationListView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     let onOpen: (UUID, String) -> Void
+
+    /// `@shownames=n` live value (session 1484); the app
+    /// root provides the commerce store to this sheet.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
+    }
 
     @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var feedbackBanner: (message: String, isError: Bool)?
@@ -152,7 +161,7 @@ private struct GroupConversationListView: View {
             if !socialChatStore.groupChatInvites.isEmpty {
                 Section {
                     ForEach(socialChatStore.groupChatInvites) { invite in
-                        GroupChatInviteRowView(invite: invite)
+                        GroupChatInviteRowView(invite: invite, hideResidentNames: hideResidentNames)
                     }
                 } header: {
                     Text(L10n.Shell.Groups.sessionInvitations.key)
@@ -167,6 +176,7 @@ private struct GroupConversationListView: View {
                 ForEach(conversations) { conversation in
                     let groupDisplayName = conversation.name.isEmpty ? "this group" : conversation.name
                     GroupConversationRowView(
+                        hideResidentNames: hideResidentNames,
                         conversation: conversation,
                         lastMessage: socialChatStore.groupChatEntries
                             .filter { $0.groupId == conversation.id }.last,
@@ -220,6 +230,7 @@ private struct GroupConversationListView: View {
 private struct GroupConversationRowView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    var hideResidentNames: Bool = false
     let conversation: GroupConversationRow
     let lastMessage: GroupChatEntry?
     let isActive: Bool
@@ -254,7 +265,11 @@ private struct GroupConversationRowView: View {
                         .linkpointFont(.body)
                         .fontWeight(.semibold)
                         .lineLimit(2)
-                    Text(groupChatPreview(lastMessage: lastMessage, isActive: isActive))
+                    Text(groupChatPreview(
+                        lastMessage: lastMessage,
+                        isActive: isActive,
+                        hideResidentNames: hideResidentNames
+                    ))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -373,15 +388,18 @@ private struct GroupConversationRowView: View {
 private struct GroupChatInviteRowView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     let invite: GroupChatInviteRow
+    var hideResidentNames: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.Shell.Groups.groupChatInvitation.key)
                 .linkpointFont(.body)
                 .fontWeight(.semibold)
-            Text(invite.fromName.isEmpty
-                ? "From an unknown resident"
-                : "From \(invite.fromName)")
+            Text(hideResidentNames
+                ? "From Resident"
+                : (invite.fromName.isEmpty
+                    ? "From an unknown resident"
+                    : "From \(invite.fromName)"))
                 .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
             if !invite.text.isEmpty {
@@ -995,7 +1013,16 @@ private struct GroupSessionNoticeListView: View {
 /// subject, sender, date, and per-row detail-fetch loading state.
 struct GroupNoticeSummaryRowView: View {
     @Environment(\.locale) private var locale
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let summary: GroupNoticeSummaryRow
+
+    /// `@shownames=n` (session 1484), read live so every
+    /// host (session panel, docked notices) gates alike.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
+    }
     var showGroupName: Bool = true
     var minTouchHeight: CGFloat = 48
     let isLoading: Bool
@@ -1012,7 +1039,11 @@ struct GroupNoticeSummaryRowView: View {
         if showGroupName {
             parts += (summary.groupName.isEmpty ? "—" : summary.groupName) + " · "
         }
-        parts += "From " + (summary.fromName.isEmpty ? "—" : summary.fromName)
+        parts += "From " + shownamesDisplaySender(
+            summary.fromName,
+            hideResidentNames: hideResidentNames,
+            emptyFallback: "—"
+        )
         return parts
     }
 
@@ -1379,6 +1410,15 @@ struct GroupNoticeCardView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+
+    /// `@shownames=n` (session 1484), read live so every
+    /// host (session panel, docked notices) gates alike.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
+    }
 
     let notice: GroupNoticeRow
     var showGroupName: Bool = true
@@ -1404,7 +1444,11 @@ struct GroupNoticeCardView: View {
         if showGroupName {
             parts += (notice.groupName.isEmpty ? "—" : notice.groupName) + " · "
         }
-        parts += "From " + (notice.fromName.isEmpty ? "—" : notice.fromName)
+        parts += "From " + shownamesDisplaySender(
+            notice.fromName,
+            hideResidentNames: hideResidentNames,
+            emptyFallback: "—"
+        )
         return parts
     }
 
@@ -1440,7 +1484,8 @@ struct GroupNoticeCardView: View {
                         onTapLink: { span in
                             viewerUriRouter.openInlineLink(
                                 span,
-                                senderName: notice.fromName.isEmpty ? nil : notice.fromName,
+                                senderName: hideResidentNames || notice.fromName.isEmpty
+                                ? nil : notice.fromName,
                                 body: notice.body,
                                 socialChatStore: socialChatStore,
                                 teleportStore: teleportStore,
@@ -1667,6 +1712,25 @@ struct PendingOffersBannerView: View {
     @Environment(\.locale) private var locale
     @Environment(\.hudMeasuredTopSlots) private var hudMeasuredTopSlots
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+
+    /// `@shownames=n` (session 1484): offer senders
+    /// anonymise in the banner body and its VoiceOver
+    /// announcement; a scripted-object inventory sender
+    /// keeps its object name, as in local chat.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
+    }
+
+    private func displaySender(_ name: String, fromTask: Bool = false) -> String {
+        shownamesDisplaySender(
+            name,
+            hideResidentNames: hideResidentNames && !fromTask,
+            emptyFallback: "Unknown"
+        )
+    }
 
     /// Measured top-center banner slot width (G-528-1, mirror
     /// cycle 661): the dispatcher solves it from the viewport
@@ -1713,7 +1777,7 @@ struct PendingOffersBannerView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                PendingOfferBodyView(offer: first)
+                PendingOfferBodyView(offer: first, hideResidentNames: hideResidentNames)
                 HStack(spacing: 10) {
                     Button(first.acceptLabel) {
                         socialChatStore.requestAcceptPendingOffer(first)
@@ -1743,26 +1807,26 @@ struct PendingOffersBannerView: View {
 
     private func offerAnnouncement(for offer: PendingOfferRow) -> String {
         switch offer {
-        case .inventory(_, _, let fromName, let text, let assetType, _, _):
-            let sender = fromName.isEmpty ? "Unknown" : fromName
+        case .inventory(_, _, let fromName, let text, let assetType, _, let fromTask):
+            let sender = displaySender(fromName, fromTask: fromTask)
             let item = text.isEmpty ? assetTypeLabel(for: assetType) : text
             return "\(offer.badgeTitle) from \(sender): \(item)"
         case .groupInvite(_, let groupId, let fromName, let text, _, _, _, _):
             let groupName = socialChatStore.resolveGroupName(for: groupId, inviteText: text)
-            let sender = fromName.isEmpty ? "Unknown" : fromName
+            let sender = displaySender(fromName)
             return "\(offer.badgeTitle) to \(groupName) from \(sender)"
         case .lure(_, _, let fromName, let text):
-            let sender = fromName.isEmpty ? "Unknown" : fromName
+            let sender = displaySender(fromName)
             return text.isEmpty
                 ? "\(offer.badgeTitle) from \(sender)"
                 : "\(offer.badgeTitle) from \(sender): \(text)"
         case .teleportRequest(_, _, let fromName, let text):
-            let sender = fromName.isEmpty ? "Unknown" : fromName
+            let sender = displaySender(fromName)
             return text.isEmpty
                 ? "\(offer.badgeTitle) from \(sender)"
                 : "\(offer.badgeTitle) from \(sender): \(text)"
         case .friend(_, _, let fromName, let text):
-            let sender = fromName.isEmpty ? "Unknown" : fromName
+            let sender = displaySender(fromName)
             return text.isEmpty
                 ? "\(offer.badgeTitle) from \(sender)"
                 : "\(offer.badgeTitle) from \(sender): \(text)"
@@ -1778,11 +1842,20 @@ private struct PendingOfferBodyView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     let offer: PendingOfferRow
+    var hideResidentNames: Bool = false
+
+    private func displaySender(_ name: String, fromTask: Bool = false) -> String {
+        shownamesDisplaySender(
+            name,
+            hideResidentNames: hideResidentNames && !fromTask,
+            emptyFallback: "—"
+        )
+    }
 
     var body: some View {
         switch offer {
         case .inventory(_, _, let fromName, let text, let assetType, _, let fromTask):
-            Text(AppLocalization.string("offers.from_sender", locale: locale, placeholders: ["name": (fromName.isEmpty ? "—" : fromName) + (fromTask ? " (scripted object)" : "")]))
+            Text(AppLocalization.string("offers.from_sender", locale: locale, placeholders: ["name": displaySender(fromName, fromTask: fromTask) + (fromTask ? " (scripted object)" : "")]))
                 .linkpointFont(.subheadline)
             Text(text.isEmpty ? assetTypeLabel(for: assetType) : text)
                 .linkpointFont(.subheadline)
@@ -1797,7 +1870,7 @@ private struct PendingOfferBodyView: View {
                 .linkpointFont(.headline)
                 .fontWeight(.bold)
                 .linkpointHeading(.h3)
-            Text(AppLocalization.string("offers.invited_by", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName]))
+            Text(AppLocalization.string("offers.invited_by", locale: locale, placeholders: ["name": displaySender(fromName)]))
                 .linkpointFont(.body)
             if let fee = offer.feeBadgeText {
                 Text(fee)
@@ -1815,13 +1888,13 @@ private struct PendingOfferBodyView: View {
                     .lineLimit(3)
             }
         case .lure(_, _, let fromName, let text):
-            Text(AppLocalization.string("offers.teleport_offer_from", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName, "suffix": text.isEmpty ? "" : " — \(text)"]))
+            Text(AppLocalization.string("offers.teleport_offer_from", locale: locale, placeholders: ["name": displaySender(fromName), "suffix": text.isEmpty ? "" : " — \(text)"]))
                 .linkpointFont(.body)
         case .teleportRequest(_, _, let fromName, let text):
-            Text(AppLocalization.string("offers.teleport_request_from", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName, "suffix": text.isEmpty ? "" : " — \(text)"]))
+            Text(AppLocalization.string("offers.teleport_request_from", locale: locale, placeholders: ["name": displaySender(fromName), "suffix": text.isEmpty ? "" : " — \(text)"]))
                 .linkpointFont(.body)
         case .friend(_, _, let fromName, let text):
-            Text(AppLocalization.string("offers.friend_request_from", locale: locale, placeholders: ["name": fromName.isEmpty ? "—" : fromName, "suffix": text.isEmpty ? "" : " — \(text)"]))
+            Text(AppLocalization.string("offers.friend_request_from", locale: locale, placeholders: ["name": displaySender(fromName), "suffix": text.isEmpty ? "" : " — \(text)"]))
                 .linkpointFont(.body)
         }
     }

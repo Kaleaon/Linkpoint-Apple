@@ -159,6 +159,24 @@ final class AccessibleStatusAnnouncer695Tests: XCTestCase {
         )
     }
 
+    func testShownamesDisplaySender1484() {
+        // Lock off: real name, empty keeps the fallback.
+        XCTAssertEqual(shownamesDisplaySender(
+            "Ada Resident", hideResidentNames: false,
+            emptyFallback: "—"), "Ada Resident")
+        XCTAssertEqual(shownamesDisplaySender(
+            "", hideResidentNames: false,
+            emptyFallback: "Unknown"), "Unknown")
+        // Lock on: anonymised, empty or not; the fallback
+        // is never consulted while held.
+        XCTAssertEqual(shownamesDisplaySender(
+            "Ada Resident", hideResidentNames: true,
+            emptyFallback: "—"), "Resident")
+        XCTAssertEqual(shownamesDisplaySender(
+            "", hideResidentNames: true,
+            emptyFallback: "Unknown"), "Resident")
+    }
+
     func testTranscriptSenderNameGate1483() {
         typealias Transcript = ChatTranscriptView<ImChatEntry>
         // Lock off: real name, empty keeps fallback.
