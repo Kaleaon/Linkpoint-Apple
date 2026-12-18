@@ -567,9 +567,24 @@ private struct OutfitsContentView: View {
             )
             let folderItems = commerceInventoryStore.inventorySnapshot.items[folder.id] ?? []
             let isFolderActive = activeOutfitId == folder.id
+            let wornWearables = wornEntries.map { entry in
+                WornWearableInfo(
+                    slotCode: entry.slot.code,
+                    slotLabel: entry.slot.label,
+                    itemId: entry.itemId,
+                    assetId: entry.assetId,
+                    name: entry.name,
+                    isBodyPart: entry.slot.isBodyPart,
+                    isMandatoryBodyPart: entry.isMandatoryBodyPart
+                )
+            }
+            let wornAttachmentIds = Set(attachments.map { snapshot.linkTargetId($0) })
             OutfitActionSheetView(
                 folder: folder,
                 folderItems: folderItems,
+                inventorySnapshot: snapshot,
+                wornWearables: wornWearables,
+                wornAttachmentIds: wornAttachmentIds,
                 isActive: isFolderActive,
                 isPinned: commerceInventoryStore.outfitLookbookStore.isPinned(folder.id),
                 canRefreshThumbnail: canCaptureViewportThumbnail,
@@ -596,6 +611,18 @@ private struct OutfitsContentView: View {
                 onAddItemToOutfit: {
                     selectedOutfitFolder = nil
                     addingItemToOutfitFolder = folder
+                },
+                onWearOrAddItem: { item, isAttachment, addLayer in
+                    Task {
+                        if isAttachment {
+                            _ = await controller.attachItem(item, pointId: 0, add: addLayer)
+                        } else {
+                            _ = await controller.wearItem(item)
+                        }
+                    }
+                },
+                onTakeOffOrDetachItem: { item in
+                    Task { _ = await controller.takeOffOrDetachItem(item) }
                 },
                 onRemoveItemFromOutfit: { item in
                     Task { _ = await controller.removeItemFromOutfitFolder(item, folder: folder) }
@@ -1352,6 +1379,9 @@ private extension View {
 private struct OutfitActionSheetView: View {
     let folder: InventoryFolderInfo
     let folderItems: [InventoryItemInfo]
+    let inventorySnapshot: InventorySnapshot
+    let wornWearables: [WornWearableInfo]
+    let wornAttachmentIds: Set<UUID>
     let isActive: Bool
     let isPinned: Bool
     let canRefreshThumbnail: Bool
@@ -1362,6 +1392,8 @@ private struct OutfitActionSheetView: View {
     let onTakeOffOutfit: () -> Void
     let onSaveCurrentLookHere: () -> Void
     let onAddItemToOutfit: () -> Void
+    let onWearOrAddItem: (InventoryItemInfo, Bool, Bool) -> Void
+    let onTakeOffOrDetachItem: (InventoryItemInfo) -> Void
     let onRemoveItemFromOutfit: (InventoryItemInfo) -> Void
     let onTogglePin: () -> Void
     let onRefreshThumbnail: () -> Void
@@ -1371,6 +1403,7 @@ private struct OutfitActionSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
         List {
@@ -1526,11 +1559,64 @@ private struct OutfitActionSheetView: View {
                         .frame(minHeight: 44)
                 } else {
                     ForEach(folderItems) { item in
+                        let actionState = OutfitActionPolicy.resolveSavedOutfitItemActions(
+                            snapshot: inventorySnapshot,
+                            item: item,
+                            worn: wornWearables,
+                            wornAttachmentIds: wornAttachmentIds
+                        )
                         HStack(spacing: 8) {
-                            Text(item.name)
-                                .linkpointFont(.body)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(actionState.resolvedName)
+                                        .linkpointFont(.body)
+                                        .lineLimit(1)
+                                    if actionState.isWorn {
+                                        Text(L10n.Shell.Common.active.key)
+                                            .linkpointFont(.caption2, weight: .semibold)
+                                            .foregroundStyle(theme.scheme.onPrimaryContainer.color)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(
+                                                Capsule()
+                                                    .fill(theme.scheme.primaryContainer.color)
+                                            )
+                                    }
+                                }
+                                Text(actionState.typeLabel)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            if actionState.primaryAction != .none {
+                                Button {
+                                    switch actionState.primaryAction {
+                                    case .takeOff, .detach:
+                                        onTakeOffOrDetachItem(item)
+                                    case .add:
+                                        onWearOrAddItem(item, actionState.isAttachment, true)
+                                    case .wear:
+                                        onWearOrAddItem(item, actionState.isAttachment, false)
+                                    case .none:
+                                        break
+                                    }
+                                } label: {
+                                    Text(primaryActionLabel(for: actionState.primaryAction))
+                                        .linkpointFont(.footnote, weight: .medium)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .padding(.horizontal, 6)
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(!isPrimaryActionEnabled(for: actionState))
+                                .opacity(
+                                    (!isPrimaryActionEnabled(for: actionState) || !livePacketsAvailable)
+                                        ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                                        : 1.0
+                                )
+                                .accessibilityIdentifier("outfits_sheet_item_action_\(item.id.uuidString)")
+                            }
 
                             Button {
                                 onFindOriginalItem(item)
@@ -1540,10 +1626,10 @@ private struct OutfitActionSheetView: View {
                                     .frame(minHeight: 48)
                             }
                             .buttonStyle(.bordered)
-                            .accessibilityLabel(L10n.Shell.Outfits.findOriginalA11y.formatted(in: locale, values: ["name": item.name]))
+                            .accessibilityLabel(L10n.Shell.Outfits.findOriginalA11y.formatted(in: locale, values: ["name": actionState.resolvedName]))
                             .accessibilityIdentifier("outfits_sheet_find_original_\(item.id.uuidString)")
 
-                            if item.assetType == OutfitActionPolicy.assetLink, item.parentId == folder.id {
+                            if actionState.canRemoveFromOutfit, item.parentId == folder.id {
                                 Button(role: .destructive) {
                                     onRemoveItemFromOutfit(item)
                                 } label: {
@@ -1556,7 +1642,7 @@ private struct OutfitActionSheetView: View {
                                 .accessibilityLabel(
                                     L10n.Shell.Outfits.removeItemFromOutfitA11y.formatted(
                                         in: locale,
-                                        values: ["item": item.name, "outfit": folder.name]
+                                        values: ["item": actionState.resolvedName, "outfit": folder.name]
                                     )
                                 )
                                 .accessibilityIdentifier("outfits_sheet_remove_item_\(item.id.uuidString)")
@@ -1578,6 +1664,34 @@ private struct OutfitActionSheetView: View {
             verbatimTitle: folder.name,
             showsDismissButton: false
         )
+    }
+
+    private func primaryActionLabel(for action: SavedOutfitItemPrimaryAction) -> LocalizedStringKey {
+        switch action {
+        case .wear:
+            return L10n.Shell.Outfits.wear.key
+        case .add:
+            return L10n.Shell.Common.add.key
+        case .takeOff:
+            return L10n.Shell.Outfits.takeOff.key
+        case .detach:
+            return L10n.Shell.Outfits.detach.key
+        case .none:
+            return L10n.Shell.Outfits.wear.key
+        }
+    }
+
+    private func isPrimaryActionEnabled(for state: SavedOutfitItemActionState) -> Bool {
+        switch state.primaryAction {
+        case .takeOff, .detach:
+            return state.canTakeOffOrDetach
+        case .add:
+            return state.canAdd
+        case .wear:
+            return state.canWearReplace
+        case .none:
+            return false
+        }
     }
 }
 
@@ -1615,7 +1729,7 @@ private struct OutfitItemPickerSheetView: View {
                     )
                     .linkpointFont(.body)
                     .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                    .autocorrectionDisabled()
 
                     if !searchQuery.isEmpty {
                         Button {

@@ -197,6 +197,190 @@ class ReachabilityRatchetTests(unittest.TestCase):
             self.assertEqual(len(errs_bad), 1)
             self.assertIn("NewPolicy.swift", errs_bad[0])
 
+    def test_extract_policy_member_symbols_filters_private_and_protocol_helpers(self) -> None:
+        source = """
+        protocol SomeProtocol {
+            func protocolRequirement()
+        }
+
+        private enum HiddenPolicy {
+            static func invisibleHelper() {}
+        }
+
+        enum SamplePolicy {
+            static let threshold = 10
+            static var mutableFlag = false
+            let instanceStoredProp = 1
+            var instanceComputedProp: Int { 2 }
+            static func resolveAction() -> Int { 0 }
+            public func instanceEntry() {}
+            mutating func updateState() {}
+            private static func internalHelper() {}
+            fileprivate func fileHelper() {}
+            static func == (lhs: SamplePolicy, rhs: SamplePolicy) -> Bool { true }
+            func hash(into hasher: inout Hasher) {}
+            func encode(to encoder: Encoder) throws {}
+        }
+
+        extension SamplePolicy {
+            static func extendedHelper() {}
+        }
+        """
+        stripped = check_policy.strip_comments_and_strings(source)
+        extracted = check_policy.extract_policy_member_symbols(stripped)
+        qualified = [q for q, _ in extracted]
+        self.assertEqual(
+            qualified,
+            [
+                "SamplePolicy.extendedHelper",
+                "SamplePolicy.instanceEntry",
+                "SamplePolicy.mutableFlag",
+                "SamplePolicy.resolveAction",
+                "SamplePolicy.threshold",
+                "SamplePolicy.updateState",
+            ],
+        )
+
+    def test_compute_policy_symbol_reachability_detects_and_clears_uncalled_symbol(self) -> None:
+        policy_src = """
+        enum OutfitActionPolicy {
+            static func existingCaller() {}
+            static func uncalledHelper() {}
+        }
+        """
+        view_without_caller = """
+        struct OutfitsView {
+            func run() { OutfitActionPolicy.existingCaller() }
+        }
+        """
+        view_with_caller = """
+        struct OutfitsView {
+            func run() {
+                OutfitActionPolicy.existingCaller()
+                OutfitActionPolicy.uncalledHelper()
+            }
+        }
+        """
+        wired = {"Linkpoint/OutfitActionPolicy.swift"}
+        non_policy = {"Linkpoint/OutfitsView.swift"}
+
+        _, unwired_before = check_policy.compute_policy_symbol_reachability(
+            wired,
+            {
+                "Linkpoint/OutfitActionPolicy.swift": check_policy.strip_comments_and_strings(policy_src),
+                "Linkpoint/OutfitsView.swift": check_policy.strip_comments_and_strings(view_without_caller),
+            },
+            non_policy,
+        )
+        self.assertEqual(
+            unwired_before,
+            {"Linkpoint/OutfitActionPolicy.swift": ["OutfitActionPolicy.uncalledHelper"]},
+        )
+
+        _, unwired_after = check_policy.compute_policy_symbol_reachability(
+            wired,
+            {
+                "Linkpoint/OutfitActionPolicy.swift": check_policy.strip_comments_and_strings(policy_src),
+                "Linkpoint/OutfitsView.swift": check_policy.strip_comments_and_strings(view_with_caller),
+            },
+            non_policy,
+        )
+        self.assertEqual(unwired_after, {})
+
+    def test_validate_unwired_policy_symbols_enforces_ceiling_slack_and_stale(self) -> None:
+        wired = {"Linkpoint/APolicy.swift"}
+        actual = {"Linkpoint/APolicy.swift": ["APolicy.foo"]}
+
+        # Exact zero-slack match passes
+        ok_baseline = {
+            "max_unwired_policy_symbols": 1,
+            "unwired_policy_symbols": {"Linkpoint/APolicy.swift": ["APolicy.foo"]},
+        }
+        self.assertEqual(
+            check_policy.validate_unwired_policy_symbols(ok_baseline, wired, actual),
+            [],
+        )
+
+        # Unlisted new uncalled symbol fails
+        actual_with_new = {"Linkpoint/APolicy.swift": ["APolicy.foo", "APolicy.bar"]}
+        errs_new = check_policy.validate_unwired_policy_symbols(ok_baseline, wired, actual_with_new)
+        self.assertTrue(any("APolicy.bar" in e for e in errs_new))
+        self.assertTrue(any("exceeds" in e for e in errs_new))
+
+        # Stale wired symbol + ceiling slack fails
+        errs_stale = check_policy.validate_unwired_policy_symbols(ok_baseline, wired, {})
+        self.assertTrue(any("Stale unwired_policy_symbols" in e for e in errs_stale))
+        self.assertTrue(any("exceeds actual unwired" in e for e in errs_stale))
+
+        # Duplicate symbol in list fails
+        dup_baseline = {
+            "max_unwired_policy_symbols": 1,
+            "unwired_policy_symbols": {"Linkpoint/APolicy.swift": ["APolicy.foo", "APolicy.foo"]},
+        }
+        errs_dup = check_policy.validate_unwired_policy_symbols(dup_baseline, wired, actual)
+        self.assertTrue(any("Duplicate symbol" in e for e in errs_dup))
+
+    def test_no_new_baseline_entries_forbids_new_symbols_and_ceiling_increases(self) -> None:
+        base_json = json.dumps(
+            {
+                "max_unwired_policies": 1,
+                "unwired_policies": {"Linkpoint/OldPolicy.swift": {}},
+                "max_unwired_policy_symbols": 2,
+                "unwired_policy_symbols": {
+                    "Linkpoint/APolicy.swift": ["APolicy.oldOne", "APolicy.oldTwo"],
+                },
+            }
+        )
+        fake_proc = mock.Mock(returncode=0, stdout=base_json, stderr="")
+        with mock.patch.object(check_policy.subprocess, "run", return_value=fake_proc):
+            # Removing a symbol and lowering ceiling is allowed
+            errs_ok = check_policy.check_no_new_baseline_entries(
+                {"Linkpoint/OldPolicy.swift": {}},
+                1,
+                "origin/main",
+                "scripts/policy-reachability-baseline.json",
+                current_unwired_symbols={"Linkpoint/APolicy.swift": ["APolicy.oldOne"]},
+                current_max_symbols=1,
+            )
+            self.assertEqual(errs_ok, [])
+
+            # Adding a new uncalled symbol and raising ceiling is forbidden
+            errs_bad = check_policy.check_no_new_baseline_entries(
+                {"Linkpoint/OldPolicy.swift": {}},
+                1,
+                "origin/main",
+                "scripts/policy-reachability-baseline.json",
+                current_unwired_symbols={
+                    "Linkpoint/APolicy.swift": ["APolicy.oldOne", "APolicy.oldTwo", "APolicy.newDead"],
+                },
+                current_max_symbols=3,
+            )
+            self.assertEqual(len(errs_bad), 2)
+            self.assertIn("APolicy.newDead", errs_bad[0])
+            self.assertIn("max_unwired_policy_symbols increased from 2", errs_bad[1])
+
+        # Base ref predating unwired_policy_symbols does not fail on initial introduction
+        legacy_base_json = json.dumps(
+            {
+                "max_unwired_policies": 2,
+                "unwired_policies": {
+                    "Linkpoint/OldPolicy.swift": {},
+                    "Linkpoint/WiredNowPolicy.swift": {},
+                },
+            }
+        )
+        legacy_proc = mock.Mock(returncode=0, stdout=legacy_base_json, stderr="")
+        with mock.patch.object(check_policy.subprocess, "run", return_value=legacy_proc):
+            errs_legacy = check_policy.check_no_new_baseline_entries(
+                {"Linkpoint/OldPolicy.swift": {}},
+                1,
+                "origin/main",
+                "scripts/policy-reachability-baseline.json",
+                current_unwired_symbols={"Linkpoint/APolicy.swift": ["APolicy.oldOne"]},
+                current_max_symbols=1,
+            )
+            self.assertEqual(errs_legacy, [])
+
 
 if __name__ == "__main__":
     unittest.main()

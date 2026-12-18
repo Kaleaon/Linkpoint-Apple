@@ -103,9 +103,6 @@
     import CryptoKit
 #endif
 import Foundation
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 /// One breadcrumb, the Android `BugBreadcrumb` shape
 /// (`timestampMs` / `category` / `message`) — named
@@ -1550,9 +1547,7 @@ final class AutoBugReporter {
             additionalNotes: additionalNotes,
             deviceDescription: nil
         )
-        #if canImport(UIKit)
-            UIPasteboard.general.string = payload.fullMarkdown
-        #endif
+        PlatformBridge.copyToClipboard(payload.fullMarkdown)
         var launched = false
         if let urlOpener, let url = URL(string: payload.issueUrl) {
             urlOpener(url)

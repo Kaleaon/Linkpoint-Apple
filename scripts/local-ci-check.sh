@@ -1,13 +1,16 @@
 #!/bin/sh
-# Run strict local CI parity checks mirroring .github/workflows/appetize.yml
-# and .github/workflows/swift-lint.yml.
+# Run strict local CI parity checks mirroring .github/workflows/lint.yml,
+# .github/workflows/appetize.yml, .github/workflows/release.yml, and
+# .github/workflows/swift-lint.yml.
 #
 # Default checks (Linux and macOS):
 #   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
-#   3. Static guardrails (`sh scripts/run-static-guardrails.sh`: localization, accessible controls,
-#      material freshness, Swift/policy reachability, source-scraping ratchet, Xcode manifest parity,
-#      theme/typography, focus rings)
+#   3. Static guardrails (`sh scripts/run-static-guardrails.sh`: all 13 checks —
+#      localization lint + unit tests, accessible controls, material freshness,
+#      Swift/policy reachability + ratchet unit tests, source-scraping ratchet,
+#      Xcode manifest parity, theme/typography, focus rings, typed l10n/RTL
+#      guardrails + unit tests)
 #   4. Swift formatting check (`swiftformat --lint .` — mirrors .github/workflows/swift-lint.yml)
 #   5. Strict SwiftLint check (`swiftlint lint --strict` — mirrors .github/workflows/swift-lint.yml)
 #   6. `swift build` (LinkpointCore)
