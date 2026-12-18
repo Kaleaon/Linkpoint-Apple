@@ -1039,18 +1039,36 @@ struct MoreSectionTitleView: View {
 /// `UnifiedSettingsHubView` (live `.searchable` filtering).
 struct SettingsSearchItem: Identifiable, Hashable {
     let destinationId: String
+    /// English title/section: the search fallback that keeps an
+    /// English query working in any locale (mirrors
+    /// `MoreHubSearch.matches(screen:)`), and the catalog `en`
+    /// value the keys below must carry.
     let title: String
     let subtitle: String
     let sectionTitle: String
+    let titleKey: L10nKey
+    let sectionTitleKey: L10nKey
     let systemImage: String
     let keywords: [String]
 
     var id: String { destinationId }
 
+    func localizedTitle(in locale: Locale) -> String {
+        titleKey.localized(in: locale)
+    }
+
+    func localizedSectionTitle(in locale: Locale) -> String {
+        sectionTitleKey.localized(in: locale)
+    }
+
     func matches(query: String, locale: Locale = .current) -> Bool {
         MoreHubSearch.matchesTokens(
             query: query,
-            fields: [title, subtitle, sectionTitle] + keywords,
+            fields: [
+                title, subtitle, sectionTitle,
+                localizedTitle(in: locale),
+                localizedSectionTitle(in: locale),
+            ] + keywords,
             locale: locale
         )
     }
@@ -1059,13 +1077,15 @@ struct SettingsSearchItem: Identifiable, Hashable {
 /// Pure, testable search catalog and filter helpers for `MoreHubView`
 /// and `UnifiedSettingsHubView`.
 enum MoreHubSearch {
-    /// Canonical searchable catalog for all 24 `SettingsDestination` entries.
+    /// Canonical searchable catalog for all 25 `SettingsDestination` entries.
     static let allSettingsItems: [SettingsSearchItem] = [
         SettingsSearchItem(
             destinationId: "appearance",
             title: "Appearance",
             subtitle: "Themes, palettes & layout packs",
             sectionTitle: "Appearance & Interface",
+            titleKey: L10n.Shell.AppShell.appearance,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAppearanceInterface,
             systemImage: "paintpalette.fill",
             keywords: ["theme", "palette", "color", "colour", "layout", "pack", "dark", "light", "pipboy", "lcars"]
         ),
@@ -1074,6 +1094,8 @@ enum MoreHubSearch {
             title: "Docked layout",
             subtitle: "Opt-in multi-panel workspace on next login",
             sectionTitle: "Appearance & Interface",
+            titleKey: L10n.Shell.AppShell.dockedLayout,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAppearanceInterface,
             systemImage: "rectangle.split.3x1",
             keywords: ["dock", "workspace", "panels", "multi-panel", "tabs", "desktop"]
         ),
@@ -1082,6 +1104,8 @@ enum MoreHubSearch {
             title: "Language",
             subtitle: "App language & script sharing",
             sectionTitle: "Appearance & Interface",
+            titleKey: L10n.Shell.AppShell.language,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAppearanceInterface,
             systemImage: "globe",
             keywords: ["locale", "translation", "english", "french", "japanese", "i18n"]
         ),
@@ -1090,6 +1114,8 @@ enum MoreHubSearch {
             title: "Accessibility",
             subtitle: "Text scale, reduce motion & remaps",
             sectionTitle: "Appearance & Interface",
+            titleKey: L10n.Shell.AppShell.accessibility,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAppearanceInterface,
             systemImage: "accessibility",
             keywords: ["a11y", "voiceover", "font", "text size", "colourblind", "colorblind", "motion", "captions", "fov"]
         ),
@@ -1098,6 +1124,8 @@ enum MoreHubSearch {
             title: "Notifications",
             subtitle: "Alerts, IM badges & quiet hours",
             sectionTitle: "Notifications",
+            titleKey: L10n.Shell.AppShell.notificationsTitle,
+            sectionTitleKey: L10n.Shell.AppShell.notificationsTitle,
             systemImage: "bell.badge.fill",
             keywords: ["alerts", "bell", "dnd", "do not disturb", "im", "push", "badges"]
         ),
@@ -1106,6 +1134,8 @@ enum MoreHubSearch {
             title: "Connection & Background",
             subtitle: "Auto-reconnect, background keep-alive & power",
             sectionTitle: "Connection & Background",
+            titleKey: L10n.Shell.AppShell.sectionConnectionBackground,
+            sectionTitleKey: L10n.Shell.AppShell.sectionConnectionBackground,
             systemImage: "wifi",
             keywords: ["network", "reconnect", "background", "battery", "power", "disconnect", "wifi"]
         ),
@@ -1114,6 +1144,8 @@ enum MoreHubSearch {
             title: "Graphics",
             subtitle: "Render backend, LOD, shadows, glow & motion",
             sectionTitle: "Graphics & Rendering",
+            titleKey: L10n.Shell.AppShell.graphics,
+            sectionTitleKey: L10n.Shell.AppShell.sectionGraphicsRendering,
             systemImage: "sparkles",
             keywords: ["render", "metal", "filament", "lod", "shadows", "glow", "bloom", "draw distance", "fps", "water", "sky"]
         ),
@@ -1122,6 +1154,8 @@ enum MoreHubSearch {
             title: "Quick-Prefs",
             subtitle: "Fast render & complexity adjustments",
             sectionTitle: "Graphics & Rendering",
+            titleKey: L10n.Shell.AppShell.quickPrefs,
+            sectionTitleKey: L10n.Shell.AppShell.sectionGraphicsRendering,
             systemImage: "slider.horizontal.3",
             keywords: ["quick", "complexity", "render", "sliders", "fast", "draw distance", "avatar"]
         ),
@@ -1130,6 +1164,8 @@ enum MoreHubSearch {
             title: "Asset streaming",
             subtitle: "Priority streaming & diagnostics",
             sectionTitle: "Graphics & Rendering",
+            titleKey: L10n.Shell.AppShell.assetStreaming,
+            sectionTitleKey: L10n.Shell.AppShell.sectionGraphicsRendering,
             systemImage: "arrow.down.circle",
             keywords: ["textures", "mesh", "bandwidth", "download", "streaming", "assets"]
         ),
@@ -1138,6 +1174,8 @@ enum MoreHubSearch {
             title: "Controls",
             subtitle: "Movement pad, joystick & input settings",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AppShell.controls,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "gamecontroller.fill",
             keywords: ["movement", "joystick", "gamepad", "controller", "keybindings", "keyboard", "input", "walk", "fly"]
         ),
@@ -1146,6 +1184,8 @@ enum MoreHubSearch {
             title: "Sound, voice & media",
             subtitle: "Master volume, spatial audio & voice processing",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AppShell.soundVoiceMedia,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "speaker.wave.3.fill",
             keywords: ["audio", "volume", "mute", "music", "parcel stream", "webrtc", "microphone", "ears", "sound", "voice", "media"]
         ),
@@ -1154,6 +1194,8 @@ enum MoreHubSearch {
             title: "Voice moderation",
             subtitle: "Parcel voice moderation & audio processing",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AppShell.voiceModeration,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "speaker.wave.2.fill",
             keywords: ["voice", "moderation", "parcel", "mute", "audio"]
         ),
@@ -1162,6 +1204,8 @@ enum MoreHubSearch {
             title: "Privacy",
             subtitle: "Nearby recording consent settings",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AppShell.privacy,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "hand.raised.fill",
             keywords: ["recording", "consent", "safety", "block", "mute"]
         ),
@@ -1170,6 +1214,8 @@ enum MoreHubSearch {
             title: "Payment security",
             subtitle: "Biometric confirmation for L$ payments",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AppShell.paymentSecurity,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "faceid",
             keywords: ["biometric", "face id", "touch id", "passcode", "payment", "confirm", "security", "linden"]
         ),
@@ -1178,6 +1224,8 @@ enum MoreHubSearch {
             title: "Spend guardrails",
             subtitle: "Daily L$ cap, single-payment limit & alerts",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AppShell.spendGuardrails,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "shield.lefthalf.filled",
             keywords: ["spend", "guardrails", "limit", "cap", "daily", "linden", "payment", "budget", "duplicate"]
         ),
@@ -1186,6 +1234,8 @@ enum MoreHubSearch {
             title: "Message rules",
             subtitle: "Omnifilter chat & alert rules",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AppShell.messageRules,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "line.3.horizontal.decrease.circle",
             keywords: ["omnifilter", "filter", "spam", "chat", "auto-reply", "rules", "triggers"]
         ),
@@ -1194,6 +1244,8 @@ enum MoreHubSearch {
             title: "Auto-Replace chat keywords",
             subtitle: "Expand chat keywords automatically as you type",
             sectionTitle: "Controls, Voice & Privacy",
+            titleKey: L10n.Shell.AutoReplace.rowTitle,
+            sectionTitleKey: L10n.Shell.AppShell.sectionControlsVoicePrivacy,
             systemImage: "text.badge.checkmark",
             keywords: ["autoreplace", "auto-replace", "abbreviations", "spelling", "chat", "firestorm", "xml", "keywords"]
         ),
@@ -1202,6 +1254,8 @@ enum MoreHubSearch {
             title: "Saved accounts",
             subtitle: "Switch or remove saved logins",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.savedAccounts,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "person.2.fill",
             keywords: ["alts", "accounts", "login", "profiles", "switch", "credentials"]
         ),
@@ -1210,6 +1264,8 @@ enum MoreHubSearch {
             title: "Presence & auto-reply",
             subtitle: "Online, Away & Busy messages",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.presenceAutoReply,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "person.crop.circle.badge.checkmark",
             keywords: ["status", "away", "busy", "online", "auto-response", "auto-reply", "teleport", "decline"]
         ),
@@ -1218,6 +1274,8 @@ enum MoreHubSearch {
             title: "Cache",
             subtitle: "Storage usage & cache clearing",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.cache,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "internaldrive",
             keywords: ["storage", "disk", "clear", "textures", "space", "cleanup"]
         ),
@@ -1226,6 +1284,8 @@ enum MoreHubSearch {
             title: "Diagnostics",
             subtitle: "Live session metrics & health",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.diagnostics,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "waveform.path.ecg",
             keywords: ["health", "metrics", "ping", "fps", "connection", "session", "stats"]
         ),
@@ -1234,6 +1294,8 @@ enum MoreHubSearch {
             title: "Bug reports",
             subtitle: "Crash logs & issue submission",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.bugReports,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "ladybug.fill",
             keywords: ["crash", "issue", "feedback", "report", "logs"]
         ),
@@ -1242,6 +1304,8 @@ enum MoreHubSearch {
             title: "Help & About",
             subtitle: "Version, renderer info & support links",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.helpAndAbout,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "questionmark.circle",
             keywords: ["version", "about", "support", "docs", "credits", "license"]
         ),
@@ -1250,6 +1314,8 @@ enum MoreHubSearch {
             title: "Updates",
             subtitle: "App version & update checks",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.updates,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "arrow.triangle.2.circlepath",
             keywords: ["upgrade", "release", "version", "check"]
         ),
@@ -1258,6 +1324,8 @@ enum MoreHubSearch {
             title: "Developer settings",
             subtitle: "Performance monitor HUD & render stats",
             sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.developerSettings,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "wrench.and.screwdriver",
             keywords: ["dev", "debug", "hud", "performance", "monitor", "render stats", "fps", "overlay"]
         ),
@@ -1398,7 +1466,7 @@ struct MoreHubView: View {
     @State private var searchQuery: String = ""
 
     private var isSearching: Bool {
-        !MoreHubSearch.normalizedTokens(from: searchQuery).isEmpty
+        !MoreHubSearch.normalizedTokens(from: searchQuery, locale: locale).isEmpty
     }
 
     private var filteredQuickTiles: [MoreScreen] {
@@ -1816,7 +1884,7 @@ struct MoreHubView: View {
                     .linkpointFont(MoreHubStyle.rowIconSize)
                     .foregroundStyle(theme.scheme.primary.color)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.title)
+                    Text(item.localizedTitle(in: locale))
                         .linkpointFont(.body)
                         .lineLimit(1)
                     Text(item.subtitle)

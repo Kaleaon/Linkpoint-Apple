@@ -318,6 +318,27 @@ enum LocalRegion {
         let sizeX: Float
         let sizeY: Float
         let sizeZ: Float
+        let clickAction: UInt8
+
+        init(
+            localID: Int,
+            x: Float,
+            y: Float,
+            z: Float,
+            sizeX: Float,
+            sizeY: Float,
+            sizeZ: Float,
+            clickAction: UInt8 = 0
+        ) {
+            self.localID = localID
+            self.x = x
+            self.y = y
+            self.z = z
+            self.sizeX = sizeX
+            self.sizeY = sizeY
+            self.sizeZ = sizeZ
+            self.clickAction = clickAction
+        }
     }
 
     static let sceneObjects: [SceneObject] = [

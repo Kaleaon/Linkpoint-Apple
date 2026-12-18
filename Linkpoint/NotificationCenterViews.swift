@@ -600,12 +600,31 @@ struct ScriptDebitCautionModalView: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("script_caution_grant_button")
+
+                if !(socialChatStore.scriptPermissionErrorMessage ?? "").isEmpty {
+                    Button {
+                        socialChatStore.dismissScriptPermissionLocally(prompt)
+                        dismiss()
+                    } label: {
+                        Text(L10n.Common.dismiss.key)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("script_caution_dismiss_button")
+                }
             }
         }
         .padding(16)
         .linkpointSheetChrome(
             title: L10n.Shell.Notifications.securityWarningTitle,
-            showsDismissButton: false
+            dismissLabel: L10n.Common.dismiss,
+            showsDismissButton: !(socialChatStore.scriptPermissionErrorMessage ?? "").isEmpty,
+            onDismiss: !(socialChatStore.scriptPermissionErrorMessage ?? "").isEmpty
+                ? {
+                    socialChatStore.dismissScriptPermissionLocally(prompt)
+                    dismiss()
+                }
+                : nil
         )
         .presentationDetents([.medium])
         .accessibilityIdentifier("script_debit_caution_modal")
@@ -677,35 +696,56 @@ struct ScriptPermissionModalView: View {
 
             Spacer()
 
-            HStack(spacing: 12) {
-                Button {
-                    if case .sent = socialChatStore.answerScriptPermission(prompt, grant: false) {
-                        dismiss()
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    Button {
+                        if case .sent = socialChatStore.answerScriptPermission(prompt, grant: false) {
+                            dismiss()
+                        }
+                    } label: {
+                        Text(L10n.Shell.Notifications.deny.key)
+                            .frame(maxWidth: .infinity, minHeight: 48)
                     }
-                } label: {
-                    Text(L10n.Shell.Notifications.deny.key)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("script_permission_deny_button")
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("script_permission_deny_button")
 
-                Button {
-                    if case .sent = socialChatStore.answerScriptPermission(prompt, grant: true) {
-                        dismiss()
+                    Button {
+                        if case .sent = socialChatStore.answerScriptPermission(prompt, grant: true) {
+                            dismiss()
+                        }
+                    } label: {
+                        Text(L10n.Shell.Notifications.grant.key)
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity, minHeight: 48)
                     }
-                } label: {
-                    Text(L10n.Shell.Notifications.grant.key)
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("script_permission_grant_button")
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("script_permission_grant_button")
+
+                if !(socialChatStore.scriptPermissionErrorMessage ?? "").isEmpty {
+                    Button {
+                        socialChatStore.dismissScriptPermissionLocally(prompt)
+                        dismiss()
+                    } label: {
+                        Text(L10n.Common.dismiss.key)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("script_permission_dismiss_button")
+                }
             }
         }
         .padding(16)
         .linkpointSheetChrome(
             verbatimTitle: "Script Permissions",
-            showsDismissButton: false
+            dismissLabel: L10n.Common.dismiss,
+            showsDismissButton: !(socialChatStore.scriptPermissionErrorMessage ?? "").isEmpty,
+            onDismiss: !(socialChatStore.scriptPermissionErrorMessage ?? "").isEmpty
+                ? {
+                    socialChatStore.dismissScriptPermissionLocally(prompt)
+                    dismiss()
+                }
+                : nil
         )
         .presentationDetents([.medium])
         .accessibilityIdentifier("script_permission_modal")
