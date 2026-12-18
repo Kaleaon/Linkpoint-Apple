@@ -784,7 +784,7 @@ struct MinimapView: View {
         // spoken string Android announces from its radar canvas —
         // count + nearest distance + compass bearing, never a
         // bearing when the self position is unknown.
-        parts.append(RadarAccessibility.summarizeMinimap(snapshot))
+        parts.append(RadarAccessibility.summarizeMinimap(snapshot, locale: locale))
         if let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames, locale: locale) {
             parts.append(row)
         }

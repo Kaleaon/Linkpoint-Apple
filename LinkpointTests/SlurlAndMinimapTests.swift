@@ -940,6 +940,65 @@ final class SlurlAndMinimapTests: XCTestCase {
             "Bewohner")
     }
 
+    func testRadarSummaryLocalized1522() {
+        let en = Locale(identifier: "en")
+        let de = Locale(identifier: "de")
+        let friendId = UUID()
+        let blockedId = UUID()
+        let avatars = [
+            RadarAvatar(
+                x: 138, y: 128, z: 25, distance: 10, id: friendId
+            ),
+            RadarAvatar(
+                x: 128, y: 148, z: 25, distance: 20, id: blockedId
+            ),
+        ]
+        let selfPos = (x: 128.0, y: 128.0, z: 25.0)
+        // English locale renders the shipped English exactly;
+        // nil locale (existing tests) is unchanged.
+        let enSummary = RadarAccessibility.summarizeRadar(
+            avatars: avatars, selfPosition: selfPos,
+            friendIds: [friendId], mutedIds: [blockedId],
+            locale: en
+        )
+        XCTAssertEqual(
+            enSummary,
+            RadarAccessibility.summarizeRadar(
+                avatars: avatars, selfPosition: selfPos,
+                friendIds: [friendId], mutedIds: [blockedId]
+            ))
+        XCTAssertEqual(
+            enSummary,
+            "Region radar: 2 avatars nearby, nearest 10 meters "
+                + "East, 1 friend, 1 blocked")
+        let deSummary = RadarAccessibility.summarizeRadar(
+            avatars: avatars, selfPosition: selfPos,
+            friendIds: [friendId], mutedIds: [blockedId],
+            locale: de
+        )
+        XCTAssertTrue(deSummary.hasPrefix("Regionsradar:"))
+        XCTAssertTrue(deSummary.contains("Osten"))
+        XCTAssertTrue(deSummary.contains("1 Freund"))
+        XCTAssertTrue(deSummary.contains("1 blockiert"))
+        XCTAssertFalse(deSummary.contains("Region radar"))
+        XCTAssertEqual(
+            RadarAccessibility.summarizeRadar(
+                avatars: [], selfPosition: nil, locale: en
+            ),
+            RadarAccessibility.emptySummary)
+        XCTAssertEqual(
+            RadarAccessibility.compassBearing(
+                dx: 0, dy: 1, locale: de
+            ),
+            "Norden")
+        XCTAssertEqual(
+            RadarMarkerKind.friend.shapeName(in: de), "Raute")
+        XCTAssertEqual(
+            RadarMarkerKind.blocked.spokenName(in: de), "Blockiert")
+        XCTAssertEqual(
+            RadarMarkerKind.resident.shapeName(in: nil), "Circle")
+    }
+
     func testMinimapStatusLineAndWaypointSlurlDestination() {
         let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
         let otherHandle = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)

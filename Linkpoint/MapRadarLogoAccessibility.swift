@@ -241,6 +241,34 @@ enum RadarMarkerKind {
         case .resident: return "Resident"
         }
     }
+
+    /// Session 1522: localized shape / spoken names; a nil
+    /// locale keeps the shipped English exactly.
+    func shapeName(in locale: Locale?) -> String {
+        guard let locale else { return shapeName }
+        switch self {
+        case .friend:
+            return L10n.Shell.Radar.shapeDiamond.localized(in: locale)
+        case .blocked:
+            return L10n.Shell.Radar.shapeCrossedSquare
+                .localized(in: locale)
+        case .resident:
+            return L10n.Shell.Radar.shapeCircle.localized(in: locale)
+        }
+    }
+
+    func spokenName(in locale: Locale?) -> String {
+        guard let locale else { return spokenName }
+        switch self {
+        case .friend:
+            return L10n.Shell.Radar.spokenFriend.localized(in: locale)
+        case .blocked:
+            return L10n.Shell.Radar.spokenBlocked.localized(in: locale)
+        case .resident:
+            return L10n.Shell.Radar.spokenResident
+                .localized(in: locale)
+        }
+    }
 }
 
 /// The Android `RadarAccessibility` object, verbatim strings and
@@ -256,6 +284,18 @@ enum RadarAccessibility {
     /// radar_shape_legend content description, verbatim.
     static let shapeLegendLabel =
         "Radar legend: Diamond is Friend, Circle is Resident, Crossed square is Blocked, Crosshair is You"
+
+    /// Session 1522: localized empty summary / shape legend;
+    /// a nil locale keeps the shipped English exactly.
+    static func emptySummary(in locale: Locale?) -> String {
+        guard let locale else { return emptySummary }
+        return L10n.Shell.Radar.summaryEmpty.localized(in: locale)
+    }
+
+    static func shapeLegendLabel(in locale: Locale?) -> String {
+        guard let locale else { return shapeLegendLabel }
+        return L10n.Shell.Radar.shapeLegend.localized(in: locale)
+    }
 
     /// Marker classification (Android `resolveMarkerKind`):
     /// blocked (muted) takes precedence over friend.
@@ -278,10 +318,27 @@ enum RadarAccessibility {
     /// an 8-point compass bearing. 0 deg = North (+Y), 90 deg =
     /// East (+X). Sector boundaries sit at +/-22.5 deg around
     /// each cardinal direction.
-    static func compassBearing(dx: Double, dy: Double) -> String {
+    static func compassBearing(
+        dx: Double, dy: Double, locale: Locale? = nil
+    ) -> String {
         let deg = atan2(dx, dy) * 180 / Double.pi
         let normalized = ((deg.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360)
         let sector = Int(floor((normalized + 22.5) / 45.0)) % 8
+        // Session 1522: localized compass word when a locale
+        // is threaded in; nil keeps the shipped English.
+        if let locale {
+            let keys: [L10nKey] = [
+                L10n.Shell.Radar.compassNorth,
+                L10n.Shell.Radar.compassNorthEast,
+                L10n.Shell.Radar.compassEast,
+                L10n.Shell.Radar.compassSouthEast,
+                L10n.Shell.Radar.compassSouth,
+                L10n.Shell.Radar.compassSouthWest,
+                L10n.Shell.Radar.compassWest,
+                L10n.Shell.Radar.compassNorthWest,
+            ]
+            return keys[sector].localized(in: locale)
+        }
         return compassDirections[sector]
     }
 
@@ -293,12 +350,26 @@ enum RadarAccessibility {
         avatars: [RadarAvatar],
         selfPosition: (x: Double, y: Double, z: Double)?,
         friendIds: Set<UUID> = [],
-        mutedIds: Set<UUID> = []
+        mutedIds: Set<UUID> = [],
+        locale: Locale? = nil
     ) -> String {
-        if avatars.isEmpty { return emptySummary }
-        let countLabel = avatars.count == 1
-            ? "1 avatar nearby"
-            : "\(avatars.count) avatars nearby"
+        // Session 1522: with a locale the whole spoken summary
+        // localizes (count, role breakdown, nearest, compass);
+        // nil keeps the shipped English exactly.
+        if avatars.isEmpty { return emptySummary(in: locale) }
+        let countLabel: String
+        if let locale {
+            countLabel = avatars.count == 1
+                ? L10n.Shell.Radar.summaryCountOne
+                    .localized(in: locale)
+                : L10n.Shell.Radar.summaryCountMany.formatted(
+                    in: locale, values: ["count": "\(avatars.count)"]
+                )
+        } else {
+            countLabel = avatars.count == 1
+                ? "1 avatar nearby"
+                : "\(avatars.count) avatars nearby"
+        }
         // Friend/blocked breakdown (mirror cycle 477, Android
         // PR #182 HEAD form): friends exclude muted, blocked
         // includes friend-and-muted; joined with ", " — the
@@ -313,7 +384,20 @@ enum RadarAccessibility {
                 return friendIds.contains(id) && !mutedIds.contains(id)
             }
             if friendCount > 0 {
-                roleBreakdown.append(friendCount == 1 ? "1 friend" : "\(friendCount) friends")
+                if let locale {
+                    roleBreakdown.append(
+                        friendCount == 1
+                            ? L10n.Shell.Radar.summaryFriendOne
+                                .localized(in: locale)
+                            : L10n.Shell.Radar.summaryFriendMany
+                                .formatted(
+                                    in: locale,
+                                    values: ["count": "\(friendCount)"]
+                                )
+                    )
+                } else {
+                    roleBreakdown.append(friendCount == 1 ? "1 friend" : "\(friendCount) friends")
+                }
             }
         }
         if !mutedIds.isEmpty {
@@ -322,7 +406,16 @@ enum RadarAccessibility {
                 return mutedIds.contains(id)
             }
             if blockedCount > 0 {
-                roleBreakdown.append("\(blockedCount) blocked")
+                if let locale {
+                    roleBreakdown.append(
+                        L10n.Shell.Radar.summaryBlocked.formatted(
+                            in: locale,
+                            values: ["count": "\(blockedCount)"]
+                        )
+                    )
+                } else {
+                    roleBreakdown.append("\(blockedCount) blocked")
+                }
             }
         }
         let roleSuffix = roleBreakdown.isEmpty
@@ -349,22 +442,82 @@ enum RadarAccessibility {
                 < (effectiveDistance($1) ?? Double.greatestFiniteMagnitude)
             }
         ) else {
+            if let locale {
+                return L10n.Shell.Radar.summaryPlain.formatted(
+                    in: locale,
+                    values: ["count": countLabel, "roles": roleSuffix]
+                )
+            }
             return "Region radar: \(countLabel)\(roleSuffix)"
         }
         let nearestDistance = effectiveDistance(nearest)
         guard let s = selfKnown else {
             guard let d = nearestDistance else {
+                if let locale {
+                    return L10n.Shell.Radar.summaryPlain.formatted(
+                        in: locale,
+                        values: ["count": countLabel, "roles": roleSuffix]
+                    )
+                }
                 return "Region radar: \(countLabel)\(roleSuffix)"
             }
             let meters = Int(d.rounded())
+            if let locale {
+                let unit = (meters == 1
+                    ? L10n.Shell.Radar.meterOne
+                    : L10n.Shell.Radar.meterMany
+                ).localized(in: locale)
+                return L10n.Shell.Radar.summaryNearest.formatted(
+                    in: locale,
+                    values: [
+                        "count": countLabel,
+                        "meters": "\(meters)",
+                        "unit": unit,
+                        "roles": roleSuffix,
+                    ]
+                )
+            }
             return "Region radar: \(countLabel), nearest \(meters) \(meters == 1 ? "meter" : "meters")\(roleSuffix)"
         }
         let dx = nearest.x - s.x
         let dy = nearest.y - s.y
         let meters = Int((nearestDistance ?? hypot(dx, dy)).rounded())
-        let unit = meters == 1 ? "meter" : "meters"
+        let unit: String
+        if let locale {
+            unit = (meters == 1
+                ? L10n.Shell.Radar.meterOne
+                : L10n.Shell.Radar.meterMany
+            ).localized(in: locale)
+        } else {
+            unit = meters == 1 ? "meter" : "meters"
+        }
         if dx == 0 && dy == 0 {
+            if let locale {
+                return L10n.Shell.Radar.summaryNearestHere.formatted(
+                    in: locale,
+                    values: [
+                        "count": countLabel,
+                        "meters": "\(meters)",
+                        "unit": unit,
+                        "roles": roleSuffix,
+                    ]
+                )
+            }
             return "Region radar: \(countLabel), nearest \(meters) \(unit) at current position\(roleSuffix)"
+        }
+        if let locale {
+            return L10n.Shell.Radar.summaryNearestBearing.formatted(
+                in: locale,
+                values: [
+                    "count": countLabel,
+                    "meters": "\(meters)",
+                    "unit": unit,
+                    "bearing": compassBearing(
+                        dx: dx, dy: dy, locale: locale
+                    ),
+                    "roles": roleSuffix,
+                ]
+            )
         }
         return "Region radar: \(countLabel), nearest \(meters) \(unit) \(compassBearing(dx: dx, dy: dy))\(roleSuffix)"
     }
@@ -377,13 +530,19 @@ enum RadarAccessibility {
     /// origin. The summary is appended to the minimap canvas label
     /// by MinimapView — it is the same string Android announces
     /// from its radar canvas.
-    static func summarizeMinimap(_ snapshot: MinimapSnapshot) -> String {
+    static func summarizeMinimap(
+        _ snapshot: MinimapSnapshot, locale: Locale? = nil
+    ) -> String {
         let avatars = snapshot.markers
             .filter { [.selfMarker, .friend, .other, .party].contains($0.kind) }
             .map {
                 RadarAvatar(x: $0.x, y: $0.y, z: $0.z, distance: $0.distanceMetres)
             }
-        return summarizeRadar(avatars: avatars, selfPosition: snapshot.selfPosition)
+        return summarizeRadar(
+            avatars: avatars,
+            selfPosition: snapshot.selfPosition,
+            locale: locale
+        )
     }
 }
 
