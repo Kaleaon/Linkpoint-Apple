@@ -22,13 +22,30 @@ struct FriendsScreenView: View {
     var embeddedInNavigationStack: Bool = true
     var showsNotificationBell: Bool = true
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(ContactSetsStore.self) private var contactSetsStore
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
+    @State private var selectedSetId: UUID?
+    @State private var showingCreateSetSheet = false
+    @State private var editingSet: ContactSet?
+    @State private var pendingBatchTeleport: ContactSetBatchTeleportPlan?
+    @State private var batchTeleportFeedback: String?
+
+    private var activeContactSet: ContactSet? {
+        guard let selectedSetId else { return nil }
+        return contactSetsStore.set(id: selectedSetId)
+    }
 
     private var filteredFriends: [FriendRow] {
-        FriendsDirectory.filterFriends(socialChatStore.friendsList, query: searchText)
+        ContactSetsPolicy.filterFriends(
+            socialChatStore.friendsList,
+            query: searchText,
+            set: activeContactSet,
+            aliases: contactSetsStore.aliases
+        )
     }
 
     private var onlineFriends: [FriendRow] {
@@ -40,7 +57,12 @@ struct FriendsScreenView: View {
     }
 
     private var filteredNearby: [NearbyResidentRow] {
-        FriendsDirectory.filterNearby(socialChatStore.nearbyResidents, query: searchText)
+        ContactSetsPolicy.filterNearby(
+            socialChatStore.nearbyResidents,
+            query: searchText,
+            set: activeContactSet,
+            aliases: contactSetsStore.aliases
+        )
     }
 
     var body: some View {
@@ -54,6 +76,63 @@ struct FriendsScreenView: View {
             .onAppear {
                 refreshFeeds()
             }
+            .sheet(isPresented: $showingCreateSetSheet) {
+                ContactSetEditorSheet(existingSet: nil) { name, hex in
+                    if let created = contactSetsStore.createSet(name: name, colorHex: hex) {
+                        selectedSetId = created.id
+                    }
+                }
+            }
+            .sheet(item: $editingSet) { set in
+                ContactSetEditorSheet(
+                    existingSet: set,
+                    onSave: { name, hex in
+                        contactSetsStore.renameSet(id: set.id, name: name)
+                        contactSetsStore.recolorSet(id: set.id, colorHex: hex)
+                    },
+                    onDelete: {
+                        contactSetsStore.deleteSet(id: set.id)
+                        if selectedSetId == set.id {
+                            selectedSetId = nil
+                        }
+                    }
+                )
+            }
+            .confirmationDialog(
+                L10n.Shell.Contacts.offerTeleportOnlineTitle.key,
+                isPresented: Binding(
+                    get: { pendingBatchTeleport != nil },
+                    set: { isPresented in
+                        if !isPresented { pendingBatchTeleport = nil }
+                    }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let plan = pendingBatchTeleport {
+                    Button(
+                        L10n.Shell.Contacts.sendTeleportOffersCount.formatted(
+                            in: locale,
+                            values: ["count": "\(plan.count)"]
+                        )
+                    ) {
+                        dispatchBatchTeleport(plan)
+                        pendingBatchTeleport = nil
+                    }
+                    .accessibilityIdentifier("contact_set_confirm_batch_teleport")
+                    Button(L10n.Common.cancel.key, role: .cancel) {
+                        pendingBatchTeleport = nil
+                    }
+                }
+            } message: {
+                if let plan = pendingBatchTeleport {
+                    if plan.requiresLargeSetWarning {
+                        Text(verbatim: "This set has \(plan.count) online friends (more than \(ContactSetBatchTeleportPlan.spamWarningThreshold)). Sending many teleport offers at once may be perceived as spam. Continue?")
+                    } else {
+                        Text(verbatim: "Send a teleport offer to \(plan.count) online friend\(plan.count == 1 ? "" : "s") in \"\(plan.setName)\"?")
+                    }
+                }
+            }
+            .linkpointPoliteStatus(batchTeleportFeedback)
             .task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(2))
@@ -107,6 +186,46 @@ struct FriendsScreenView: View {
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
+
+            ContactSetFilterBar(
+                sets: contactSetsStore.sets,
+                selectedSetId: $selectedSetId,
+                onCreateSet: { showingCreateSetSheet = true }
+            )
+
+            if let activeSet = activeContactSet {
+                let plan = ContactSetsPolicy.batchTeleportPlan(
+                    forSet: activeSet,
+                    friends: socialChatStore.friendsList,
+                    excluding: lifecycleStore.selfId
+                )
+                ContactSetActiveHeaderBar(
+                    set: activeSet,
+                    onlineFriendCount: plan.count,
+                    isConnected: socialChatStore.isSessionConnected,
+                    onOfferTeleport: {
+                        guard plan.count > 0 else { return }
+                        pendingBatchTeleport = plan
+                    },
+                    onEditSet: { editingSet = activeSet }
+                )
+            }
+
+            if let feedback = batchTeleportFeedback, !feedback.isEmpty {
+                HStack(spacing: 8) {
+                    Text(verbatim: feedback)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button(L10n.Common.dismiss.key) {
+                        batchTeleportFeedback = nil
+                    }
+                    .linkpointFont(.footnote)
+                    .frame(minHeight: 44)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+            }
 
             Divider()
 
@@ -162,10 +281,13 @@ struct FriendsScreenView: View {
     }
 
     private func friendRow(_ friend: FriendRow) -> some View {
-        let displayName = friend.name.isEmpty ? "Resident" : friend.name
+        let gridName = friend.name.isEmpty ? "Resident" : friend.name
+        let displayName = contactSetsStore.displayName(for: friend.id, gridName: gridName)
+        let subtitleGridName = contactSetsStore.secondaryGridName(for: friend.id, gridName: gridName)
+        let memberSets = contactSetsStore.sets(for: friend.id)
         return HStack(spacing: 12) {
             Button {
-                socialChatStore.openProfile(id: friend.id, name: displayName)
+                socialChatStore.openProfile(id: friend.id, name: gridName)
             } label: {
                 HStack(spacing: 10) {
                     Circle()
@@ -179,9 +301,18 @@ struct FriendsScreenView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .layoutPriority(1)
-                        Text(friend.online ? "Online" : "Offline")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(friend.online ? theme.extra.ok.color : Color.secondary)
+                        HStack(spacing: 6) {
+                            Text(friend.online ? "Online" : "Offline")
+                                .linkpointFont(.caption)
+                                .foregroundStyle(friend.online ? theme.extra.ok.color : Color.secondary)
+                            if let subtitleGridName {
+                                Text(verbatim: "· \(subtitleGridName)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        ContactSetBadgesRow(sets: memberSets)
                     }
                     Spacer()
                 }
@@ -244,11 +375,14 @@ struct FriendsScreenView: View {
     }
 
     private func nearbyRow(_ resident: NearbyResidentRow) -> some View {
-        let displayName = resident.name.isEmpty ? "Resident" : resident.name
+        let gridName = resident.name.isEmpty ? "Resident" : resident.name
+        let displayName = contactSetsStore.displayName(for: resident.id, gridName: gridName)
+        let subtitleGridName = contactSetsStore.secondaryGridName(for: resident.id, gridName: gridName)
+        let memberSets = contactSetsStore.sets(for: resident.id)
         let distanceLabel = formattedDistance(resident.distanceMetres)
         return HStack(spacing: 12) {
             Button {
-                socialChatStore.openProfile(id: resident.id, name: displayName)
+                socialChatStore.openProfile(id: resident.id, name: gridName)
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: resident.isFriend ? "person.fill.checkmark" : "person.fill")
@@ -272,9 +406,18 @@ struct FriendsScreenView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
                             }
                         }
-                        Text(AppLocalization.string("people.distance_value", locale: locale, placeholders: ["distance": distanceLabel]))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Text(AppLocalization.string("people.distance_value", locale: locale, placeholders: ["distance": distanceLabel]))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                            if let subtitleGridName {
+                                Text(verbatim: "· \(subtitleGridName)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        ContactSetBadgesRow(sets: memberSets)
                     }
                     Spacer()
                 }
@@ -319,6 +462,17 @@ struct FriendsScreenView: View {
             return "—"
         }
         return "\(Int(distance.rounded())) m"
+    }
+
+    private func dispatchBatchTeleport(_ plan: ContactSetBatchTeleportPlan) {
+        var sent = 0
+        for member in plan.recipients {
+            let result = socialChatStore.offerTeleport(toId: member.id, name: member.name)
+            if case .succeeded = result {
+                sent += 1
+            }
+        }
+        batchTeleportFeedback = "Sent \(sent) of \(plan.count) teleport offer\(plan.count == 1 ? "" : "s") for \"\(plan.setName)\"."
     }
 
     private func refreshFeeds() {

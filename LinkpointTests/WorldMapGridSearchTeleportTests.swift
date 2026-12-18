@@ -1868,7 +1868,8 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             + "\"regionName\":\"Ahern\",\"regionHandle\":1001,"
             + "\"x\":1e30,\"y\":-5,\"z\":99999,\"visitedAt\":0}"
         let decoded = try JSONDecoder().decode(
-            TeleportHistoryRecord.self, from: Data(json.utf8))
+            TeleportHistoryRecord.self, from: Data(json.utf8)
+        )
         XCTAssertEqual(decoded.x, 255)
         XCTAssertEqual(decoded.y, 0)
         XCTAssertEqual(decoded.z, 4096)
@@ -1877,7 +1878,8 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         // A mutated entry normalizes on record, and the label
         // itself stays trap-free for NaN/extreme public vars.
         var mutated = TeleportHistoryRecord(
-            regionName: "Morris", regionHandle: 1002, x: 64, y: 90, z: 25)
+            regionName: "Morris", regionHandle: 1002, x: 64, y: 90, z: 25
+        )
         mutated.x = .infinity
         mutated.y = .nan
         mutated.z = -1e30
@@ -1891,7 +1893,8 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         // In-range values are unchanged, label truncates as before.
         let genuine = TeleportHistoryRecord(
             regionName: "Sandbox", regionHandle: 1003,
-            x: 128.9, y: 64.2, z: 30.7)
+            x: 128.9, y: 64.2, z: 30.7
+        )
         XCTAssertEqual(genuine.displayLabel, "Sandbox (128, 64, 30)")
     }
 
