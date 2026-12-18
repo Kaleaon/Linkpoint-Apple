@@ -3066,4 +3066,82 @@ final class DiagnosticsAndShellTests: XCTestCase {
             DiagnosticsReclaimResult()
         )
     }
+
+    // Session 1497 (Android 44541f07): frame-less native traces
+    // seed the fingerprint on a normalized trace head, not the
+    // title alone — same crash groups across devices, different
+    // top frame differs, neither collides with the synthetic
+    // title-only seed.
+    func testNativeCrashFingerprintUsesTraceHeadNotTitleAlone() {
+        func tombstone(pc: String, fault: String, topSymbol: String) -> String {
+            """
+            signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr \(fault)
+            backtrace:
+                #00 pc \(pc)  /data/app/app.linkpoint.viewer/lib/arm64/libfilament-jni.so (\(topSymbol)+128)
+                #01 pc 00000000004a2b3c  /data/app/app.linkpoint.viewer/lib/arm64/libfilament-jni.so (Engine::render+64)
+                #02 pc 00000000001c4d5e  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+264)
+            """
+        }
+        let title = "Native Crash (SIG11) in app.linkpoint.viewer"
+        func fingerprint(detail: String) -> String {
+            AutoBugReporter.fingerprint(
+                kind: .crash,
+                exceptionClass: "Native Crash (SIG11)",
+                title: title,
+                detail: detail
+            )
+        }
+        let first = fingerprint(detail: tombstone(
+            pc: "00000000003f1a2b", fault: "0x0000000000000010",
+            topSymbol: "FTexture::destroy"
+        ))
+        // Same crash, different device: different pc/fault
+        // pointer, same symbols.
+        let sameCrashOtherDevice = fingerprint(detail: tombstone(
+            pc: "00000000009e77c0", fault: "0x0000000000000028",
+            topSymbol: "FTexture::destroy"
+        ))
+        XCTAssertEqual(first, sameCrashOtherDevice)
+        // Different top frame: different crash.
+        let differentTopFrame = fingerprint(detail: tombstone(
+            pc: "00000000003f1a2b", fault: "0x0000000000000010",
+            topSymbol: "MaterialCompiler::compile"
+        ))
+        XCTAssertNotEqual(first, differentTopFrame)
+        // Synthetic seed shape (title only, no trace) must not
+        // collide with a real tombstone.
+        XCTAssertNotEqual(first, fingerprint(detail: ""))
+        // Naked signal report still seeds on the signal.
+        XCTAssertNotEqual(
+            fingerprint(detail: "Process received SIGSEGV."),
+            fingerprint(detail: "")
+        )
+        // Apple callStackSymbols frames group the same way:
+        // addresses and offsets stripped, _sigtramp skipped.
+        func appleStack(address: String, offset: Int, topSymbol: String) -> String {
+            """
+            *** Terminating app due to uncaught exception
+            0   CoreFoundation   \(address) __exceptionPreprocess + 164
+            1   libsystem_platform.dylib   0x00000001a2b3c4d5 _sigtramp + 56
+            2   Linkpoint   0x0000000102c3d4e5 \(topSymbol) + \(offset)
+            """
+        }
+        let appleFirst = fingerprint(detail: appleStack(
+            address: "0x0000000198a7b6c5", offset: 128,
+            topSymbol: "$s9Linkpoint6renderyyF"
+        ))
+        XCTAssertEqual(appleFirst, fingerprint(detail: appleStack(
+            address: "0x0000000191112223", offset: 256,
+            topSymbol: "$s9Linkpoint6renderyyF"
+        )))
+        XCTAssertNotEqual(appleFirst, fingerprint(detail: appleStack(
+            address: "0x0000000198a7b6c5", offset: 128,
+            topSymbol: "$s9Linkpoint7compileyyF"
+        )))
+        // A detail with no trace head keeps the title seed.
+        XCTAssertEqual(
+            AutoBugReporter.nativeTraceHead(detail: "Connection reset by peer"),
+            ""
+        )
+    }
 }

@@ -60,9 +60,15 @@
 //   description; the real call stack comes only from the
 //   NSException leg (`callStackSymbols`). The Android
 //   fingerprint's top-5-`at `-frames filter therefore matches
-//   nothing in a Swift detail — the fingerprint seed falls back
-//   to kind + exception class + title (documented in
-//   `fingerprint`, verified by the vectors).
+//   nothing in a Swift detail. Since Android `44541f07` the
+//   frame-less seed folds in a normalized native trace head
+//   (`nativeTraceHead`) instead of the title alone — every
+//   native crash sharing one title-only fingerprint made real
+//   crashes dedup against the synthetic seed. The iOS head
+//   also reads Apple `callStackSymbols` frames, so distinct
+//   NSException/signal crashes no longer collapse into one
+//   dedup entry; a detail with no trace head still seeds on
+//   kind + exception class + title (verified by the vectors).
 // - D73.5 STORE CAP: Android caps stored reports at 50
 //   (oldest deleted). The iOS store (`DiagnosticsStore`) has no
 //   cap and the sheet shows all queued reports — the cap is
@@ -364,13 +370,17 @@ final class AutoBugReporter {
 
     /// The Android `BugReportSanitizer.fingerprint` shape: a
     /// stable SHA-256 over severity + exception class + the top
-    /// five stack frames, falling back to the title — first 12
-    /// bytes as 24 hex chars. Swift form: `kind` stands in for
-    /// severity (schema v1 has no severity enum — D73.1), and the
-    /// frame filter looks for lines starting with `"at "`; Swift
-    /// details carry no such frames (D73.4), so the seed is
-    /// effectively kind + exception class + title — still stable,
-    /// still dedup-useful, verified by the vectors.
+    /// five stack frames — first 12 bytes as 24 hex chars.
+    /// Swift form: `kind` stands in for severity (schema v1 has
+    /// no severity enum — D73.1), and the frame filter looks for
+    /// lines starting with `"at "`; Swift details carry no such
+    /// frames (D73.4). Frame-less details fold in the normalized
+    /// native trace head (Android `44541f07`): seeding those on
+    /// title alone made every native crash on every device share
+    /// one fingerprint, identical to the synthetic seed report,
+    /// so real crashes deduped against the seed instead of
+    /// grouping by their own top frame. A detail with no trace
+    /// head at all still seeds on the title, unchanged.
     static func fingerprint(
         kind: BugReportKind,
         exceptionClass: String?,
@@ -386,9 +396,169 @@ final class AutoBugReporter {
         var seed = "\(kind.rawValue)|"
         seed += exceptionClass ?? String(title.prefix(80))
         seed += "|"
-        seed += topFrames.isEmpty ? String(title.prefix(120)) : topFrames
+        if !topFrames.isEmpty {
+            seed += topFrames
+        } else {
+            let nativeHead = nativeTraceHead(detail: detail)
+            seed += nativeHead.isEmpty ? String(title.prefix(120)) : "native:\(nativeHead)"
+        }
         let digestBytes = sha256Bytes(Data(seed.utf8))
         return digestBytes.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Normalized, device-stable head of a native / tombstone /
+    /// signal / NSException trace; `""` if none found. Android
+    /// `nativeTraceHead` (`44541f07`) in iOS terms: signal name,
+    /// fault-address class (null / low / ptr / unknown — never
+    /// the pointer itself), the top five native frames as
+    /// library-or-image basename + symbol with addresses and
+    /// offsets stripped, an abort/cause line, or library lines
+    /// from binary-tombstone string extraction. Apple
+    /// `callStackSymbols` frames (`<index> <image> <address>
+    /// <symbol> + <offset>`) are read beside the Android
+    /// tombstone form (`#<index> pc <address> <library>
+    /// (<symbol>+<offset>)`), so the same crash groups across
+    /// devices and a different top frame differs.
+    static func nativeTraceHead(detail: String) -> String {
+        if detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return ""
+        }
+        var parts: [String] = []
+        if let signal = firstCapture(#"\b(SIG[A-Z]+)\b"#, in: detail) {
+            parts.append("signal=\(signal)")
+        }
+        if let raw = firstCapture(#"(?i)fault addr\s+(0x[0-9a-fA-F]+|\S+)"#, in: detail) {
+            var hex = raw
+            if hex.hasPrefix("0x") || hex.hasPrefix("0X") {
+                hex = String(hex.dropFirst(2))
+            }
+            let faultClass: String
+            if let addr = UInt64(hex, radix: 16) {
+                faultClass = addr == 0 ? "null" : (addr < 0x10000 ? "low" : "ptr")
+            } else {
+                faultClass = "unknown"
+            }
+            parts.append("fault=\(faultClass)")
+        }
+        var frames = 0
+        for line in detail.components(separatedBy: "\n") {
+            if frames >= 5 {
+                break
+            }
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard let frame = nativeFrame(trimmed) else {
+                continue
+            }
+            // Skip signal-trampoline frames: they head every
+            // native crash and would make distinct crashes look
+            // alike if the real frames are absent (Android skips
+            // symbol-less libc/libdl frames; Apple spells the
+            // trampoline `_sigtramp`).
+            if frame.symbol == "_sigtramp" {
+                continue
+            }
+            if frame.symbol.isEmpty
+                && (frame.library.hasPrefix("libc") || frame.library.hasPrefix("libdl")) {
+                continue
+            }
+            parts.append(
+                frame.symbol.isEmpty ? frame.library : "\(frame.library):\(frame.symbol)"
+            )
+            frames += 1
+        }
+        for line in detail.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("Abort message:") || trimmed.hasPrefix("Cause:") {
+                parts.append(String(strippingHexAddresses(trimmed).prefix(120)))
+                break
+            }
+        }
+        // Binary-tombstone string extraction: no structured
+        // frames, but the extracted lines still name libraries
+        // or symbols. Use the first few library-bearing lines,
+        // addresses stripped.
+        if frames == 0 && parts.count <= 2 {
+            let libraryLines = detail
+                .components(separatedBy: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter {
+                    ($0.contains(".so") || $0.contains(".dylib"))
+                        && !$0.hasPrefix("ApplicationExitInfo")
+                }
+                .map {
+                    String(
+                        strippingHexAddresses($0.components(separatedBy: "/").last ?? $0)
+                            .prefix(100)
+                    )
+                }
+                .prefix(3)
+            parts.append(contentsOf: libraryLines)
+        }
+        return parts.joined(separator: "|")
+    }
+
+    /// One native frame as (library/image basename, symbol with
+    /// any `+offset` stripped), from either the Android
+    /// tombstone form or the Apple `callStackSymbols` form;
+    /// `nil` for any other line.
+    private static func nativeFrame(_ line: String) -> (library: String, symbol: String)? {
+        if let groups = captures(
+            #"^#\d+\s+pc\s+[0-9a-fA-F]+\s+(\S+)(?:\s+\(([^)]*)\))?"#, in: line
+        ) {
+            let library = groups[0].components(separatedBy: "/").last ?? groups[0]
+            var symbol = groups.count > 1
+                ? groups[1].trimmingCharacters(in: .whitespaces) : ""
+            if let plus = symbol.lastIndex(of: "+"),
+                !symbol[symbol.index(after: plus)...].isEmpty,
+                symbol[symbol.index(after: plus)...].allSatisfy(\.isNumber) {
+                symbol = String(symbol[..<plus])
+                    .trimmingCharacters(in: .whitespaces)
+            }
+            return (library, symbol)
+        }
+        if let groups = captures(
+            #"^\d+\s+(\S+)\s+0x[0-9a-fA-F]+\s+(.+?)\s+\+\s+\d+$"#, in: line
+        ) {
+            return (groups[0], groups[1].trimmingCharacters(in: .whitespaces))
+        }
+        return nil
+    }
+
+    private static func firstCapture(_ pattern: String, in text: String) -> String? {
+        captures(pattern, in: text)?.first
+    }
+
+    /// Capture groups of the first match, `""` for a group that
+    /// did not participate; `nil` when the pattern does not
+    /// match (or does not compile — patterns here are fixed).
+    private static func captures(_ pattern: String, in text: String) -> [String]? {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+            let match = regex.firstMatch(
+                in: text, range: NSRange(text.startIndex..., in: text)
+            )
+        else {
+            return nil
+        }
+        return (1 ..< match.numberOfRanges).map { index in
+            let range = match.range(at: index)
+            guard range.location != NSNotFound,
+                let swiftRange = Range(range, in: text)
+            else {
+                return ""
+            }
+            return String(text[swiftRange])
+        }
+    }
+
+    private static func strippingHexAddresses(_ line: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"0x[0-9a-fA-F]+"#) else {
+            return line
+        }
+        return regex.stringByReplacingMatches(
+            in: line,
+            range: NSRange(line.startIndex..., in: line),
+            withTemplate: "0x#"
+        )
     }
 
     static func sha256Bytes(_ data: Data) -> [UInt8] {
