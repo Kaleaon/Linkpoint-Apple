@@ -131,8 +131,8 @@ final class AutoBugReporter {
     /// `DeviceTierDefaults.DEFAULT_BUG_REPORTS_MAX_BYTES`
     /// (20 MiB), enforced by `DiagnosticsStore.prune(maxBytes:)`
     /// after each report save. The constrained-tier value
-    /// (4 MiB) is recorded for DeviceTier propagation, which is
-    /// still owed on iOS.
+    /// (4 MiB) is applied by DeviceTier propagation at app
+    /// launch (sessions 1493-1494).
     static let defaultMaxReportsDirBytes: Int64 = 20 * 1024 * 1024
     static let constrainedMaxReportsDirBytes: Int64 = 4 * 1024 * 1024
     /// User-notes cap — the Android `.take(2000)`.
@@ -1059,3 +1059,4 @@ final class AutoBugReporter {
         return out
     }
 }
+

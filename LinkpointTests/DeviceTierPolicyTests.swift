@@ -206,6 +206,93 @@ final class DeviceTierPolicyTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testLaunchWiringAppliesCapsThroughOwners() throws {
+        // Session 1494: the host hands the policy the store
+        // owners, not the stores. SocialChatStore keeps its
+        // chat-log store private; CommerceInventoryStore
+        // takes an injected lookbook on a temporary root so
+        // enforcement never touches the app container.
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "device-tier-owners-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        try FileManager.default.createDirectory(
+            at: root,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suiteName = "com.linkpoint.tests.tier.owners.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let social = SocialChatStore(
+            chatLogStore: ChatLogStore(
+                rootDir: root.appendingPathComponent("chat_logs")
+            ),
+            muteDefaults: defaults
+        )
+        let commerce = CommerceInventoryStore(
+            outfitLookbookStore: OutfitLookbookStore(
+                defaults: defaults,
+                rootDirectory: root.appendingPathComponent("lookbook")
+            )
+        )
+        let bugReporter = AutoBugReporter()
+        defer {
+            bugReporter.updateMaxReportsDirBytes(
+                AutoBugReporter.defaultMaxReportsDirBytes
+            )
+        }
+
+        XCTAssertEqual(social.chatLogCaps?.maxBytes, 4 * mib)
+        XCTAssertEqual(social.chatLogCaps?.maxGlobalBytes, 16 * mib)
+        XCTAssertEqual(commerce.outfitLookbookStore.maxTotalBytes, 16 * mib)
+        XCTAssertEqual(commerce.outfitLookbookStore.maxFilesPerAccount, 128)
+
+        let tier = DeviceTierPolicy.applyCurrentDeviceTier(
+            socialChatStore: social,
+            commerceInventoryStore: commerce,
+            bugReporter: bugReporter,
+            inputs: DeviceTierInputs(physicalMemoryBytes: 3 * gib)
+        )
+        XCTAssertEqual(tier, .constrained)
+        XCTAssertEqual(social.chatLogCaps?.maxBytes, 1 * mib)
+        XCTAssertEqual(social.chatLogCaps?.maxGlobalBytes, 4 * mib)
+        XCTAssertEqual(commerce.outfitLookbookStore.maxTotalBytes, 4 * mib)
+        XCTAssertEqual(commerce.outfitLookbookStore.maxFilesPerAccount, 64)
+        XCTAssertEqual(bugReporter.maxReportsDirBytes, 4 * mib)
+
+        // Re-applying the same tier (a repeated host
+        // onAppear) leaves every cap exactly where it was.
+        DeviceTierPolicy.applyCurrentDeviceTier(
+            socialChatStore: social,
+            commerceInventoryStore: commerce,
+            bugReporter: bugReporter,
+            inputs: DeviceTierInputs(physicalMemoryBytes: 3 * gib)
+        )
+        XCTAssertEqual(social.chatLogCaps?.maxBytes, 1 * mib)
+        XCTAssertEqual(commerce.outfitLookbookStore.maxTotalBytes, 4 * mib)
+        XCTAssertEqual(bugReporter.maxReportsDirBytes, 4 * mib)
+
+        // Nil owners are skipped, not a crash; a social
+        // owner without a chat-log store reports no caps.
+        DeviceTierPolicy.applyCurrentDeviceTier(
+            socialChatStore: nil,
+            commerceInventoryStore: nil,
+            bugReporter: nil,
+            inputs: DeviceTierInputs(physicalMemoryBytes: 3 * gib)
+        )
+        let storeless = SocialChatStore(
+            chatLogStore: nil,
+            muteDefaults: defaults
+        )
+        XCTAssertNil(storeless.chatLogCaps)
+        storeless.applyDeviceTierCaps(.constrained)
+        XCTAssertNil(storeless.chatLogCaps)
+    }
+
     func testChatCapLowerEnforcesAndClamps() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(
@@ -253,3 +340,4 @@ final class DeviceTierPolicyTests: XCTestCase {
         XCTAssertEqual(chat.totalBytesOnDisk(), trimmed)
     }
 }
+

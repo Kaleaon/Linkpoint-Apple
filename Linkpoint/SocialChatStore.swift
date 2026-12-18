@@ -1481,6 +1481,30 @@ final class SocialChatStore {
         ChatLogPreferences.setEnabled(enabled)
     }
 
+    /// Session 1494 host launch wiring: apply this device
+    /// tier's chat-log caps to the privately owned store.
+    /// The store clamps and enforces on lower through its
+    /// own update anchor; a nil store (no Application
+    /// Support) is skipped. Called by
+    /// `DeviceTierPolicy.applyCurrentDeviceTier` from the
+    /// app host at launch; re-applying the same caps is a
+    /// no-op beyond the store's own enforcement check.
+    func applyDeviceTierCaps(_ caps: DeviceTierStoreCaps) {
+        chatLogStore?.updateMaxLogBytes(
+            caps.chatLogMaxBytes,
+            maxGlobalLogBytes: caps.chatLogGlobalMaxBytes
+        )
+    }
+
+    /// The chat-log caps currently in force, or nil when
+    /// this owner has no chat-log store. Readback for the
+    /// launch wiring's tests and diagnostics; the store
+    /// itself stays private to this owner.
+    var chatLogCaps: (maxBytes: Int64, maxGlobalBytes: Int64)? {
+        guard let chatLogStore else { return nil }
+        return (chatLogStore.maxLogBytes, chatLogStore.maxGlobalLogBytes)
+    }
+
     func loadChatLogs() async -> [ChatLogRecord] {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
         return await store.loadAllAsync(accountKey: key)
@@ -3352,3 +3376,4 @@ final class SocialChatStore {
         #endif
     }
 }
+

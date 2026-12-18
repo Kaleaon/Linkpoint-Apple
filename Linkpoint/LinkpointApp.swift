@@ -200,6 +200,19 @@ struct LinkpointApp: App {
                     .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))
                 #endif
                     .onAppear {
+                        // Session 1494 host launch call-site
+                        // (bounded-stores remainder, Android
+                        // 5726655a): classify this device and
+                        // propagate its store caps through the
+                        // owners before any session work can
+                        // grow the stores past a constrained
+                        // ceiling. Idempotent if onAppear
+                        // fires again for a new scene.
+                        DeviceTierPolicy.applyCurrentDeviceTier(
+                            socialChatStore: bridge.socialChatStore,
+                            commerceInventoryStore: bridge.commerceInventoryStore,
+                            bugReporter: AutoBugReporter.shared
+                        )
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
                             navigationCoordinator?.autoPilotState ?? .idle
@@ -4879,3 +4892,4 @@ struct AssetBlacklistManagerView: View {
         }
     }
 #endif
+

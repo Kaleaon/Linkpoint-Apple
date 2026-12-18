@@ -280,8 +280,10 @@ final class CommerceInventoryStore {
         uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient(),
         objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
         objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
-        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway()
+        taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway(),
+        outfitLookbookStore: OutfitLookbookStore? = nil
     ) {
+        self.outfitLookbookStore = outfitLookbookStore ?? OutfitLookbookStore()
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
         self.uploadTransportOverride = uploadTransport
@@ -485,7 +487,11 @@ final class CommerceInventoryStore {
         return updateAvatarAppearanceCapUrl != nil
     }
 
-    let outfitLookbookStore = OutfitLookbookStore()
+    /// Outfit lookbook thumbnails. Injectable so tests can
+    /// point it at a temporary root instead of the app
+    /// container (session 1494 launch-wiring tests);
+    /// production uses the default store.
+    let outfitLookbookStore: OutfitLookbookStore
     let landmarkFavoritesStore = LandmarkFavoritesStore()
     var pendingInventoryReveal: InventoryRevealRequest?
     #if canImport(UIKit)
@@ -653,6 +659,20 @@ final class CommerceInventoryStore {
         wearablesController.resetForLogin()
         cancelAppearanceSyncForLifecycleBoundary()
         activeGestureIds = []
+    }
+
+    /// Session 1494 host launch wiring: apply this device
+    /// tier's lookbook caps to the owned store. The store
+    /// clamps and enforces on lower through its own
+    /// `updateLimits` anchor. Called by
+    /// `DeviceTierPolicy.applyCurrentDeviceTier` from the
+    /// app host at launch; re-applying the same caps is a
+    /// no-op beyond the store's own enforcement check.
+    func applyDeviceTierCaps(_ caps: DeviceTierStoreCaps) {
+        outfitLookbookStore.updateLimits(
+            maxTotalBytes: caps.outfitLookbookMaxBytes,
+            maxFilesPerAccount: caps.outfitLookbookMaxFilesPerAccount
+        )
     }
 
     /// Mutates RLVa restriction state and syncs the thread-safe snapshot
@@ -4511,3 +4531,4 @@ extension CommerceInventoryStore: WearablesTransport {
         return nil
     }
 }
+

@@ -7,7 +7,10 @@
 // lookbook (c733), bug reports (s1492). AssetCacheManager
 // registration and MobileMaterialCompiler (filamat cache cap
 // 16 MiB default / 6 MiB constrained on Android) stay queued;
-// neither exists on iOS yet.
+// neither exists on iOS yet. Session 1494 wired the host
+// launch call-site: `LinkpointApp` applies the current tier
+// to the store owners at launch (see the owner overload of
+// `applyCurrentDeviceTier` below).
 //
 // Android classification (core DeviceTier.kt, classifyDeviceTier)
 // is a hardware probe: constrained wins on low-RAM flag,
@@ -219,4 +222,32 @@ enum DeviceTierPolicy {
         )
         return tier
     }
+
+    /// Owner form of the launch call-site (session 1494):
+    /// classify the live device and propagate its caps
+    /// through the stores' owners — `SocialChatStore`
+    /// privately owns the chat-log store and
+    /// `CommerceInventoryStore` owns the lookbook store,
+    /// so the app host hands over the owners, not the
+    /// stores. A nil owner is skipped, matching the
+    /// store form. Re-applying the same tier is idempotent:
+    /// each store enforces only when a cap actually lowers
+    /// below what is on disk, so a repeated host `onAppear`
+    /// cannot trim twice.
+    @MainActor
+    @discardableResult
+    static func applyCurrentDeviceTier(
+        socialChatStore: SocialChatStore?,
+        commerceInventoryStore: CommerceInventoryStore?,
+        bugReporter: AutoBugReporter?,
+        inputs: DeviceTierInputs = .current()
+    ) -> DeviceTier {
+        let tier = classify(inputs)
+        let caps = DeviceTierStoreCaps.forTier(tier)
+        socialChatStore?.applyDeviceTierCaps(caps)
+        commerceInventoryStore?.applyDeviceTierCaps(caps)
+        bugReporter?.updateMaxReportsDirBytes(caps.bugReportsMaxBytes)
+        return tier
+    }
 }
+
