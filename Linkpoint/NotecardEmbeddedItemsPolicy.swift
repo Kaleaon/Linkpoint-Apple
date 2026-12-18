@@ -598,7 +598,7 @@ enum NotecardEmbeddedItemsPolicy {
     /// Serializes a single `EmbeddedItem` entry. Untouched items with `rawEntryBytes`
     /// are emitted byte-for-byte; newly attached items are formatted in canonical
     /// Second Life `LLInventoryItem::exportFile` syntax.
-    static func serializeEmbeddedItemEntry(_ item: EmbeddedItem, index: Int) -> [UInt8] {
+    private static func serializeEmbeddedItemEntry(_ item: EmbeddedItem, index: Int) -> [UInt8] {
         if let raw = item.rawEntryBytes, !raw.isEmpty {
             return raw
         }
