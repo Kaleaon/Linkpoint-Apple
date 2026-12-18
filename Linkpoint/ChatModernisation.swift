@@ -637,10 +637,20 @@ extension MentionCompletion {
                             targetId: partnerId,
                             locale: locale
                         ),
+                    onTypingStateChanged: { isTyping in
+                        socialChatStore.sendImTyping(partnerId: partnerId, typing: isTyping)
+                    },
                     onSend: { draft in
                         socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
                     }
                 )
+            }
+            .onAppear {
+                socialChatStore.noteImConversationVisible(partnerId, visible: true)
+            }
+            .onDisappear {
+                socialChatStore.noteImConversationVisible(partnerId, visible: false)
+                socialChatStore.sendImTyping(partnerId: partnerId, typing: false)
             }
             .linkpointScreenSurface()
             .linkpointFont(.body)

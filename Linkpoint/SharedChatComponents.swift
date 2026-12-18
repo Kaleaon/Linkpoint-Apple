@@ -483,6 +483,80 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     }
 }
 
+// MARK: - Outgoing IM typing debounce controller
+
+/// Pure-Swift debounced state machine for outgoing 1-on-1 IM typing status
+/// (`IM_TYPING_START` / `IM_TYPING_STOP`).
+///
+/// Emits `true` when non-whitespace text is entered, resets a debounced idle
+/// stop timer on each keystroke, and emits `false` on idle timeout, empty
+/// draft, send, or view disappear without duplicate transitions.
+@MainActor
+public final class OutgoingTypingController {
+    public nonisolated static let defaultIdleTimeoutMs: Int64 = 5_000
+
+    public typealias TimerCanceller = @MainActor () -> Void
+    public typealias TimerScheduler = @MainActor (_ delayMs: Int64, _ action: @escaping @MainActor () -> Void) -> TimerCanceller
+
+    public private(set) var isTyping: Bool = false
+
+    private let idleTimeoutMs: Int64
+    private let timerScheduler: TimerScheduler
+    private let onTypingStateChanged: (Bool) -> Void
+    private var idleCanceller: TimerCanceller?
+
+    public init(
+        idleTimeoutMs: Int64 = OutgoingTypingController.defaultIdleTimeoutMs,
+        timerScheduler: @escaping TimerScheduler = NotificationPresentationCoordinator.defaultTimerScheduler,
+        onTypingStateChanged: @escaping (Bool) -> Void
+    ) {
+        self.idleTimeoutMs = idleTimeoutMs
+        self.timerScheduler = timerScheduler
+        self.onTypingStateChanged = onTypingStateChanged
+    }
+
+    public func onDraftChanged(_ draft: String) {
+        let hasContent = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard hasContent else {
+            stopTyping()
+            return
+        }
+        if !isTyping {
+            isTyping = true
+            onTypingStateChanged(true)
+        }
+        scheduleIdleStop()
+    }
+
+    public func stopTyping() {
+        cancelIdleTimer()
+        guard isTyping else { return }
+        isTyping = false
+        onTypingStateChanged(false)
+    }
+
+    private func scheduleIdleStop() {
+        cancelIdleTimer()
+        idleCanceller = timerScheduler(idleTimeoutMs) { [weak self] in
+            self?.handleIdleTimeout()
+        }
+    }
+
+    private func handleIdleTimeout() {
+        idleCanceller = nil
+        guard isTyping else { return }
+        isTyping = false
+        onTypingStateChanged(false)
+    }
+
+    private func cancelIdleTimer() {
+        if let cancel = idleCanceller {
+            idleCanceller = nil
+            cancel()
+        }
+    }
+}
+
 // MARK: - Shared chat message composer
 
 /// Reusable message composer shared by group chat, inline IM threads, and
@@ -491,7 +565,8 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 /// Decoupled from `SessionBridge` and domain stores via `onSend` and an
 /// optional `mentionCandidatesProvider` closure. Enforces a whitespace-only
 /// send guard, retains unsent drafts on failure with a retryable
-/// `ActionErrorBanner`, and preserves 44 pt text field / 48 pt Send button
+/// `ActionErrorBanner`, optionally emits debounced 1-on-1 typing state via
+/// `onTypingStateChanged`, and preserves 44 pt text field / 48 pt Send button
 /// minimum touch targets.
 struct ChatMessageComposerView: View {
     @Environment(\.locale) private var locale
@@ -507,10 +582,14 @@ struct ChatMessageComposerView: View {
     var mentionCandidatesProvider: ((String) -> [String])?
     var textFieldAccessibilityIdentifier: String?
     var sendButtonAccessibilityIdentifier: String?
+    /// Optional outgoing typing state callback for 1-on-1 IM composers only.
+    /// Leave `nil` for group chat and local chat composers.
+    var onTypingStateChanged: ((Bool) -> Void)?
     let onSend: (String) -> Bool
 
     @State private var text = ""
     @State private var errorFeedback = ActionErrorFeedbackState()
+    @State private var typingController: OutgoingTypingController?
     @State private var autoReplaceController = ChatAutoReplaceController()
 
     private var autoReplaceStore: ChatAutoReplaceStore {
@@ -595,6 +674,7 @@ struct ChatMessageComposerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .onChange(of: text) { oldValue, newValue in
+            let effectiveText: String
             if let replaced = autoReplaceController.handleTextChange(
                 from: oldValue,
                 to: newValue,
@@ -602,8 +682,28 @@ struct ChatMessageComposerView: View {
                 isLocalChat: false
             ) {
                 text = replaced
+                effectiveText = replaced
+            } else {
+                effectiveText = newValue
             }
+            guard onTypingStateChanged != nil else { return }
+            let controller = ensureTypingController()
+            controller.onDraftChanged(effectiveText)
         }
+        .onDisappear {
+            typingController?.stopTyping()
+        }
+    }
+
+    private func ensureTypingController() -> OutgoingTypingController {
+        if let typingController {
+            return typingController
+        }
+        let controller = OutgoingTypingController { isTyping in
+            onTypingStateChanged?(isTyping)
+        }
+        typingController = controller
+        return controller
     }
 
     @ViewBuilder
@@ -643,6 +743,7 @@ struct ChatMessageComposerView: View {
             isLocalChat: false
         )
         guard Self.canSend(draft) else { return }
+        typingController?.stopTyping()
         if onSend(draft) {
             text = ""
             autoReplaceController.resetTransientState()

@@ -509,4 +509,328 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertTrue(dialogView.contains("var targetDialogId: String?"))
         XCTAssertTrue(appSource.contains("ScriptDialogView(targetDialogId: dialogId)"))
     }
+
+    // MARK: - Live Direct IM & Group Chat Toasts + Suppression Rules
+
+    func testLiveImAndGroupToastsAppearWithQuickReplyAndRespectSuppressionRules() {
+        let scheduler = FakeTimerScheduler()
+        var dnd = false
+        var zen = false
+        var openConversation: ToastConversationKind?
+        var feedbackCount = 0
+
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { dnd },
+            isZenMode: { zen },
+            isConversationOpen: { $0 == openConversation },
+            onPlayAlertFeedback: { feedbackCount += 1 },
+            timerScheduler: scheduler.schedule
+        )
+
+        let aliceId = UUID()
+        let groupId = UUID()
+
+        // 1. Live direct IM appears as interactive quick-reply toast.
+        coordinator.onLiveDirectMessage(
+            id: "im-1",
+            partnerId: aliceId,
+            partnerName: "Alice Resident",
+            body: "Meet at the sandbox?",
+            timestampMs: 2_000
+        )
+        XCTAssertEqual(coordinator.activeToasts.count, 1)
+        XCTAssertEqual(coordinator.activeToasts.first?.title, "Alice Resident")
+        XCTAssertEqual(coordinator.activeToasts.first?.body, "Meet at the sandbox?")
+        XCTAssertTrue(coordinator.activeToasts.first?.supportsQuickReply == true)
+        XCTAssertEqual(feedbackCount, 1)
+
+        // 2. Live non-snoozed group message appears alongside IM (cap = 2).
+        coordinator.onLiveGroupMessage(
+            id: "grp-1",
+            groupId: groupId,
+            groupName: "Builders Collective",
+            senderName: "Bob Builder",
+            body: "Mesh upload ready",
+            timestampMs: 2_100
+        )
+        XCTAssertEqual(coordinator.activeToasts.map(\.id), ["im-1", "grp-1"])
+        XCTAssertEqual(coordinator.activeToasts.last?.subtitle, "Builders Collective")
+        XCTAssertTrue(coordinator.activeToasts.last?.supportsQuickReply == true)
+        XCTAssertEqual(feedbackCount, 2)
+
+        coordinator.dismissToast(id: "im-1")
+        coordinator.dismissToast(id: "grp-1")
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+
+        // 3. Suppressed under Do Not Disturb.
+        dnd = true
+        coordinator.onLiveDirectMessage(
+            id: "im-dnd",
+            partnerId: aliceId,
+            partnerName: "Alice Resident",
+            body: "Ping under DND",
+            timestampMs: 2_200
+        )
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+        dnd = false
+
+        // 4. Suppressed under Zen mode.
+        zen = true
+        coordinator.onLiveGroupMessage(
+            id: "grp-zen",
+            groupId: groupId,
+            groupName: "Builders Collective",
+            senderName: "Bob Builder",
+            body: "Ping under Zen",
+            timestampMs: 2_300
+        )
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+        zen = false
+
+        // 5. Suppressed when sender is muted or group is snoozed.
+        coordinator.onLiveDirectMessage(
+            id: "im-muted",
+            partnerId: aliceId,
+            partnerName: "Alice Resident",
+            body: "Muted sender",
+            timestampMs: 2_400,
+            isMuted: true
+        )
+        coordinator.onLiveGroupMessage(
+            id: "grp-snoozed",
+            groupId: groupId,
+            groupName: "Builders Collective",
+            senderName: "Bob Builder",
+            body: "Snoozed group",
+            timestampMs: 2_500,
+            isSnoozed: true
+        )
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+
+        // 6. Suppressed when target conversation is already open on screen.
+        openConversation = .directMessage(partnerId: aliceId)
+        coordinator.onLiveDirectMessage(
+            id: "im-open",
+            partnerId: aliceId,
+            partnerName: "Alice Resident",
+            body: "Already reading",
+            timestampMs: 2_600
+        )
+        openConversation = .groupMessage(groupId: groupId)
+        coordinator.onLiveGroupMessage(
+            id: "grp-open",
+            groupId: groupId,
+            groupName: "Builders Collective",
+            senderName: "Bob Builder",
+            body: "Already reading group",
+            timestampMs: 2_700
+        )
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+    }
+
+    func testQuickReplyPauseStopsAutoDismissAndProtectsToastFromEviction() {
+        let scheduler = FakeTimerScheduler()
+        let coordinator = NotificationPresentationCoordinator(
+            timerScheduler: scheduler.schedule
+        )
+
+        let aliceId = UUID()
+        let bobId = UUID()
+        let carolId = UUID()
+
+        coordinator.onLiveDirectMessage(
+            id: "im-alice",
+            partnerId: aliceId,
+            partnerName: "Alice",
+            body: "Hey!",
+            timestampMs: 1_000
+        )
+        coordinator.onLiveDirectMessage(
+            id: "im-bob",
+            partnerId: bobId,
+            partnerName: "Bob",
+            body: "Hello!",
+            timestampMs: 1_100
+        )
+
+        // Pausing Alice's toast cancels its timer and prevents auto-dismiss.
+        coordinator.pauseToastAutoDismiss(id: "im-alice")
+        XCTAssertTrue(coordinator.isToastAutoDismissPaused(id: "im-alice"))
+        XCTAssertTrue(scheduler.timers[0].cancelled)
+
+        // Third incoming toast evicts non-paused Bob instead of focused Alice.
+        coordinator.onLiveDirectMessage(
+            id: "im-carol",
+            partnerId: carolId,
+            partnerName: "Carol",
+            body: "Check this out",
+            timestampMs: 1_200
+        )
+        XCTAssertEqual(coordinator.activeToasts.map(\.id), ["im-alice", "im-carol"])
+
+        // Firing timers expires Carol while paused Alice remains visible.
+        scheduler.fireAllActive()
+        XCTAssertEqual(coordinator.activeToasts.map(\.id), ["im-alice"])
+
+        // Resuming Alice reschedules its timer and expires when fired.
+        coordinator.resumeToastAutoDismiss(id: "im-alice")
+        XCTAssertFalse(coordinator.isToastAutoDismissPaused(id: "im-alice"))
+        scheduler.fireAllActive()
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+    }
+
+    // MARK: - Outgoing Typing Debounce & Per-Account Toggle Gating
+
+    func testOutgoingTypingControllerDebouncesAndStopsOnIdleClearOrSend() {
+        let scheduler = FakeTimerScheduler()
+        var events: [Bool] = []
+        let controller = OutgoingTypingController(
+            idleTimeoutMs: 5_000,
+            timerScheduler: scheduler.schedule,
+            onTypingStateChanged: { events.append($0) }
+        )
+
+        // Whitespace-only input emits nothing.
+        controller.onDraftChanged("   ")
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertFalse(controller.isTyping)
+
+        // First character emits START once and schedules idle timer.
+        controller.onDraftChanged("H")
+        XCTAssertEqual(events, [true])
+        XCTAssertTrue(controller.isTyping)
+        XCTAssertEqual(scheduler.activeCount, 1)
+
+        // Subsequent keystrokes reset idle timer without duplicate START.
+        controller.onDraftChanged("Hello")
+        XCTAssertEqual(events, [true])
+        XCTAssertTrue(scheduler.timers[0].cancelled)
+        XCTAssertEqual(scheduler.activeCount, 1)
+
+        // Idle timeout emits STOP.
+        scheduler.fireAllActive()
+        XCTAssertEqual(events, [true, false])
+        XCTAssertFalse(controller.isTyping)
+
+        // Typing again then clearing draft emits START then STOP immediately.
+        controller.onDraftChanged("Next")
+        controller.onDraftChanged("")
+        XCTAssertEqual(events, [true, false, true, false])
+
+        // Typing then sending (stopTyping) emits START then STOP without duplicates.
+        controller.onDraftChanged("Final")
+        controller.stopTyping()
+        controller.stopTyping()
+        XCTAssertEqual(events, [true, false, true, false, true, false])
+    }
+
+    func testSocialChatStoreSendTypingToggleGatesPacketsAndPersistsPerAccount() {
+        let suiteName = "NotificationPresentationCoordinatorTests.sendTyping.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        var sentPackets: [(UUID, Bool)] = []
+        store.onSendImTyping = { partnerId, typing in
+            sentPackets.append((partnerId, typing))
+        }
+
+        let partnerId = UUID()
+        store.bindSession(gridKey: "agni", name: "Alice Resident", agentId: "agent-alice")
+        XCTAssertTrue(store.presenceConfig.sendTyping)
+
+        // Enabled: transmits IM_TYPING_START and IM_TYPING_STOP.
+        store.sendImTyping(partnerId: partnerId, typing: true)
+        XCTAssertEqual(sentPackets.count, 1)
+        XCTAssertEqual(sentPackets.last?.0, partnerId)
+        XCTAssertEqual(sentPackets.last?.1, true)
+
+        // Disabling mid-typing flushes IM_TYPING_STOP immediately and suppresses subsequent packets.
+        store.setSendTypingEnabled(false)
+        XCTAssertEqual(sentPackets.count, 2)
+        XCTAssertEqual(sentPackets.last?.1, false)
+
+        store.sendImTyping(partnerId: partnerId, typing: true)
+        store.sendImTyping(partnerId: partnerId, typing: false)
+        XCTAssertEqual(sentPackets.count, 2, "Disabled sendTyping must emit zero outgoing typing packets")
+
+        // Per-account isolation: switching to Bob defaults to enabled; switching back to Alice restores disabled.
+        store.bindSession(gridKey: "agni", name: "Bob Resident", agentId: "agent-bob")
+        XCTAssertTrue(store.presenceConfig.sendTyping)
+        store.bindSession(gridKey: "agni", name: "Alice Resident", agentId: "agent-alice")
+        XCTAssertFalse(store.presenceConfig.sendTyping)
+    }
+
+    // MARK: - Region Restart Countdown Banner & Actions
+
+    func testRegionRestartAlertParsesCountdownBypassesDndAndSupportsTeleportHomeStayDismiss() {
+        var now: Int64 = 100_000
+        var dnd = true
+        var markedRead: [String] = []
+        let coordinator = NotificationPresentationCoordinator(
+            isDoNotDisturb: { dnd },
+            currentRegionName: { "Caledon Oxbridge" },
+            onMarkNotificationRead: { markedRead.append($0) },
+            clockMs: { now }
+        )
+
+        // Non-modal region restart alert bypasses DND and populates sticky countdown banner without toast duplication.
+        let restartAlert = alertRecord(
+            id: "restart-1",
+            body: "Region will restart in 5 minutes for maintenance.",
+            modal: false
+        )
+        coordinator.onLiveNotification(restartAlert)
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+        XCTAssertEqual(coordinator.activeRegionRestart?.notificationId, "restart-1")
+        XCTAssertEqual(coordinator.activeRegionRestart?.regionName, "Caledon Oxbridge")
+        XCTAssertEqual(coordinator.activeRegionRestart?.restartAtMs, 100_000 + 300_000)
+
+        let remaining = RegionRestartCountdownPolicy.remainingSeconds(
+            restartAtMs: coordinator.activeRegionRestart?.restartAtMs,
+            nowMs: now + 60_000
+        )
+        XCTAssertEqual(remaining, 240)
+        XCTAssertEqual(RegionRestartCountdownPolicy.countdownText(remainingSeconds: 240), "4:00")
+
+        // Teleport Home invokes handler, marks read, and clears banner.
+        var teleportHomeCalled = false
+        let initiated = coordinator.teleportHomeForRegionRestart {
+            teleportHomeCalled = true
+            return true
+        }
+        XCTAssertTrue(initiated)
+        XCTAssertTrue(teleportHomeCalled)
+        XCTAssertNil(coordinator.activeRegionRestart)
+        XCTAssertEqual(markedRead, ["restart-1"])
+
+        // Cancellation clears active restart banner.
+        dnd = false
+        now += 10_000
+        coordinator.onLiveNotification(alertRecord(id: "restart-2", body: "Simulator will restart in 2 minutes", modal: false))
+        XCTAssertNotNil(coordinator.activeRegionRestart)
+        coordinator.onLiveNotification(alertRecord(id: "restart-cancel", body: "Region restart cancelled.", modal: false))
+        XCTAssertNil(coordinator.activeRegionRestart)
+
+        // Region change clears banner when leaving the restarting region, keeps it on same region.
+        coordinator.onLiveNotification(alertRecord(id: "restart-3", body: "Region is restarting in 90 seconds", modal: false))
+        coordinator.handleRegionChange(regionName: "Caledon Oxbridge", previousRegionName: "Caledon Oxbridge")
+        XCTAssertNotNil(coordinator.activeRegionRestart)
+        coordinator.handleRegionChange(regionName: "Ahern", previousRegionName: "Caledon Oxbridge")
+        XCTAssertNil(coordinator.activeRegionRestart)
+
+        // Stay and Dismiss clear banner and mark read.
+        coordinator.onLiveNotification(alertRecord(id: "restart-4", body: "Rolling restart in 3m", modal: false))
+        coordinator.stayForRegionRestart()
+        XCTAssertNil(coordinator.activeRegionRestart)
+        XCTAssertEqual(markedRead.last, "restart-4")
+
+        coordinator.onLiveNotification(alertRecord(id: "restart-5", body: "Rolling restart in 3m", modal: false))
+        coordinator.dismissRegionRestart()
+        XCTAssertNil(coordinator.activeRegionRestart)
+        XCTAssertEqual(markedRead.last, "restart-5")
+    }
 }

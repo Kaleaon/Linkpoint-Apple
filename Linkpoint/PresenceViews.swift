@@ -136,6 +136,7 @@ struct PresenceConfig: Codable, Equatable {
     var busyAutoDeclineFriend: Bool = false
     var busyAutoDeclineGroupInvite: Bool = false
     var autoAwayTimeoutSeconds: Int = PresenceConfig.defaultAutoAwayTimeoutSeconds
+    var sendTyping: Bool = true
 
     private enum CodingKeys: String, CodingKey {
         case status
@@ -146,6 +147,7 @@ struct PresenceConfig: Codable, Equatable {
         case busyAutoDeclineFriend
         case busyAutoDeclineGroupInvite
         case autoAwayTimeoutSeconds
+        case sendTyping
     }
 
     static let defaultAwayMessage =
@@ -161,7 +163,8 @@ struct PresenceConfig: Codable, Equatable {
         busyAutoDeclineInventory: Bool = true,
         busyAutoDeclineFriend: Bool = false,
         busyAutoDeclineGroupInvite: Bool = false,
-        autoAwayTimeoutSeconds: Int = PresenceConfig.defaultAutoAwayTimeoutSeconds
+        autoAwayTimeoutSeconds: Int = PresenceConfig.defaultAutoAwayTimeoutSeconds,
+        sendTyping: Bool = true
     ) {
         self.status = status
         self.awayMessage = awayMessage
@@ -171,6 +174,7 @@ struct PresenceConfig: Codable, Equatable {
         self.busyAutoDeclineFriend = busyAutoDeclineFriend
         self.busyAutoDeclineGroupInvite = busyAutoDeclineGroupInvite
         self.autoAwayTimeoutSeconds = max(0, autoAwayTimeoutSeconds)
+        self.sendTyping = sendTyping
     }
 
     // s1127: synthesized Codable does not use property defaults
@@ -188,6 +192,7 @@ struct PresenceConfig: Codable, Equatable {
         let decodedTimeout = try container.decodeIfPresent(Int.self, forKey: .autoAwayTimeoutSeconds)
             ?? Self.defaultAutoAwayTimeoutSeconds
         self.autoAwayTimeoutSeconds = max(0, decodedTimeout)
+        self.sendTyping = try container.decodeIfPresent(Bool.self, forKey: .sendTyping) ?? true
     }
 
     /// Android `activeAutoReplyText()`: nil when Online, else
@@ -225,6 +230,42 @@ enum PresenceStore {
     static func save(_ config: PresenceConfig, to defaults: UserDefaults = .standard) {
         guard let data = try? JSONEncoder().encode(config) else { return }
         defaults.set(data, forKey: defaultsKey)
+    }
+
+    /// Per-account UserDefaults key for `L10n.Settings.sendTyping`
+    /// (Firestorm `FSSendTypingState` parity).
+    static func sendTypingDefaultsKey(accountKey: String) -> String {
+        let normalized = accountKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "linkpoint.sendTyping.\(normalized)"
+    }
+
+    /// Loads the per-account `sendTyping` preference (defaults to `true`,
+    /// matching Firestorm's `FSSendTypingState` default).
+    static func loadSendTyping(
+        accountKey: String?,
+        fallback: Bool = true,
+        from defaults: UserDefaults = .standard
+    ) -> Bool {
+        guard let accountKey, !accountKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return fallback
+        }
+        let key = sendTypingDefaultsKey(accountKey: accountKey)
+        guard defaults.object(forKey: key) != nil else {
+            return fallback
+        }
+        return defaults.bool(forKey: key)
+    }
+
+    /// Persists the per-account `sendTyping` preference.
+    static func saveSendTyping(
+        _ enabled: Bool,
+        accountKey: String?,
+        to defaults: UserDefaults = .standard
+    ) {
+        guard let accountKey, !accountKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        defaults.set(enabled, forKey: sendTypingDefaultsKey(accountKey: accountKey))
     }
 }
 
@@ -344,6 +385,7 @@ struct PresenceSettingsView: View {
     @State private var autoDeclineFriend: Bool
     @State private var autoDeclineGroupInvite: Bool
     @State private var autoAwayTimeout: PresenceAutoAwayTimeoutPreset
+    @State private var sendTyping: Bool
     @State private var orderingState = OfflinePresenceOrderingPolicy.State()
     @State private var widgetThrottler = PresenceWidgetPolicy.Throttler()
 
@@ -358,6 +400,7 @@ struct PresenceSettingsView: View {
         _autoAwayTimeout = State(
             initialValue: PresenceAutoAwayTimeoutPreset.nearest(to: config.autoAwayTimeoutSeconds)
         )
+        _sendTyping = State(initialValue: config.sendTyping)
     }
 
     private func autoAwayLabel(for preset: PresenceAutoAwayTimeoutPreset) -> L10nKey {
@@ -513,7 +556,15 @@ struct PresenceSettingsView: View {
                     summary: L10n.Shell.Presence.automaticallyRefusesIncomingGroupInvites.localized(in: locale),
                     accessibilityIdentifier: "presence_busy_decline_group_invite_switch"
                 )
+                AccessibleSwitchRow(
+                    title: L10n.Settings.sendTyping.localized(in: locale),
+                    isOn: $sendTyping,
+                    accessibilityIdentifier: "presence_send_typing_switch"
+                )
             }
+        }
+        .onChange(of: sendTyping) { _, enabled in
+            socialChatStore.setSendTypingEnabled(enabled)
         }
         .linkpointFormSurface()
         .navigationTitle(L10n.Shell.Ui.presenceAutoResponse.key)
@@ -533,7 +584,8 @@ struct PresenceSettingsView: View {
                         busyAutoDeclineInventory: autoDeclineInventory,
                         busyAutoDeclineFriend: autoDeclineFriend,
                         busyAutoDeclineGroupInvite: autoDeclineGroupInvite,
-                        autoAwayTimeoutSeconds: autoAwayTimeout.rawValue
+                        autoAwayTimeoutSeconds: autoAwayTimeout.rawValue,
+                        sendTyping: sendTyping
                     )
                     _ = OfflinePresenceOrderingPolicy.apply(
                         orderingConfig(from: socialChatStore.presenceConfig),

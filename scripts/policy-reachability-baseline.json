@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1883,
+  "max_unwired_policy_symbols": 1878,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -2050,7 +2050,6 @@
       "SwapChainLifecyclePolicy.retireHeadlessSwapChain"
     ],
     "Linkpoint/SystemDialogPolicy.swift": [
-      "RegionRestartAlertDetector.isRegionRestartAlert",
       "RegionRestartAlertDetector.isRegionRestartMessage",
       "RegionRestartAlertDetector.restartPatterns",
       "RegionRestartCountdownPolicy.announcesPerTick",
@@ -2060,7 +2059,6 @@
       "RegionRestartCountdownPolicy.stayKey",
       "RegionRestartCountdownPolicy.teleportHomeKey",
       "RegionRestartCountdownPolicy.teleportLandmarkKey",
-      "RegionRestartCountdownPolicy.textDurationSeconds",
       "RegionRestartCountdownPolicy.unknownCountdownKey",
       "RegionRestartCountdownPolicy.usesTabularNumerals",
       "RegionRestartCountdownPolicy.validatedSeconds",
@@ -2080,9 +2078,6 @@
       "SystemDialogSheetPolicy.autoPilotStopAccessibilityIdentifier",
       "SystemDialogSheetPolicy.closeAccessibilityIdentifier",
       "SystemDialogSheetPolicy.queueBadgeAccessibilityIdentifier",
-      "SystemDialogSheetPolicy.regionRestartDismissId",
-      "SystemDialogSheetPolicy.regionRestartStayId",
-      "SystemDialogSheetPolicy.regionRestartTeleportHomeId",
       "SystemDialogSheetPolicy.sheetAccessibilityIdentifier"
     ],
     "Linkpoint/TeleportFailurePolicy.swift": [

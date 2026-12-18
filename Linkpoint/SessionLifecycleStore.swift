@@ -448,6 +448,12 @@ final class SessionLifecycleStore {
     /// Per-account Do Not Disturb flag: suppresses non-modal toasts, alert chimes/haptics,
     /// and automatic `LoadURL` popups while critical `modal == true` alerts still surface silently.
     private(set) var doNotDisturb: Bool = false
+    /// Live Zen mode flag mirrored from the 3D viewport shell so IM/group toasts
+    /// stay suppressed while Zen mode is active.
+    private(set) var isZenMode: Bool = false
+    /// Host callback returning whether a given IM or group conversation is
+    /// currently visible on screen (suppresses redundant floating toasts).
+    @ObservationIgnored var isConversationOpenProvider: ((ToastConversationKind) -> Bool)?
     /// Unread notification count for badges and VoiceOver summaries.
     var unreadNotificationCount: Int {
         NotificationCenterPolicy.unreadCount(notifications)
@@ -460,11 +466,21 @@ final class SessionLifecycleStore {
     @ObservationIgnored private var activeNotificationAgentId: String?
     @ObservationIgnored private var lastRestartHandshakeRegionName: String?
     @ObservationIgnored private var lastRestartHandshakeRegionId: String?
-    /// Live presentation coordinator for floating alert toasts, blocking modal alerts,
-    /// and queued `LoadURL` caution popups.
+    /// Live presentation coordinator for floating alert/IM toasts, sticky region
+    /// restart countdown banners, blocking modal alerts, and queued `LoadURL`
+    /// caution popups.
     @ObservationIgnored lazy var notificationPresentation: NotificationPresentationCoordinator = NotificationPresentationCoordinator(
         isDoNotDisturb: { [weak self] in
             self?.doNotDisturb ?? false
+        },
+        isZenMode: { [weak self] in
+            self?.isZenMode ?? false
+        },
+        isConversationOpen: { [weak self] conversation in
+            self?.isConversationOpenProvider?(conversation) ?? false
+        },
+        currentRegionName: { [weak self] in
+            self?.connectedRegionName
         },
         onPlayAlertFeedback: { [weak self] in
             self?.onPlayAlertFeedback?()
@@ -781,12 +797,23 @@ final class SessionLifecycleStore {
     func updateConnectedRegionName(_ regionName: String?) {
         guard case .connected(let current) = state else { return }
         guard current.regionName != regionName else { return }
+        let previousRegionName = current.regionName
         state = .connected(ConnectedSession(
             agentId: current.agentId,
             sessionId: current.sessionId,
             displayName: current.displayName,
             regionName: regionName
         ))
+        notificationPresentation.handleRegionChange(
+            regionName: regionName,
+            previousRegionName: previousRegionName
+        )
+    }
+
+    /// Updates Zen mode state mirrored from the 3D viewport shell.
+    func setZenMode(_ enabled: Bool) {
+        guard isZenMode != enabled else { return }
+        isZenMode = enabled
     }
 
     func noteCriticalMessageSeen(forGridKey gridKey: String) {

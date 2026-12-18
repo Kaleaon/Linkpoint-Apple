@@ -402,6 +402,17 @@ final class SocialChatStore {
     @ObservationIgnored var onAcceptGroupChatInvite: ((GroupChatInviteRow) -> Void)?
     @ObservationIgnored var onDismissGroupChatInvite: ((GroupChatInviteRow) -> Void)?
     @ObservationIgnored var onSendInstantMessage: ((UUID, String) -> Bool)?
+    @ObservationIgnored var onSendImTyping: ((UUID, Bool) -> Void)?
+    @ObservationIgnored var onLiveDirectMessageToast: (
+        (_ id: String, _ partnerId: UUID, _ partnerName: String, _ body: String, _ timestampMs: Int64, _ isMuted: Bool) -> Void
+    )?
+    @ObservationIgnored var onLiveGroupMessageToast: (
+        (_ id: String, _ groupId: UUID, _ groupName: String, _ senderName: String, _ body: String, _ timestampMs: Int64, _ isMuted: Bool, _ isSnoozed: Bool) -> Void
+    )?
+    @ObservationIgnored private var activeOutgoingTypingPartners: Set<UUID> = []
+    @ObservationIgnored private var visibleImPartnerIds: Set<UUID> = []
+    @ObservationIgnored private var visibleGroupIds: Set<UUID> = []
+    @ObservationIgnored private var sendTypingAccountKey: String?
     @ObservationIgnored var onSetPresenceStatus: ((PresenceStatus) -> Void)?
     @ObservationIgnored var onSetNotificationDoNotDisturb: ((Bool) -> Void)?
     @ObservationIgnored var onClearFilterLog: (() -> Void)?
@@ -449,7 +460,7 @@ final class SocialChatStore {
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
-        var initialPresence = PresenceStore.load()
+        var initialPresence = PresenceStore.load(from: muteDefaults)
         initialPresence.status = .online
         self.presenceConfig = initialPresence
     }
@@ -491,6 +502,18 @@ final class SocialChatStore {
         )
         if let agentId, !agentId.isEmpty {
             restoreNotificationsForAccount(agentKey: agentId)
+        }
+        let typingAccountKey = (agentId?.isEmpty == false ? agentId : nil) ?? "\(gridKey)_\(name)"
+        sendTypingAccountKey = typingAccountKey
+        let accountSendTyping = PresenceStore.loadSendTyping(
+            accountKey: typingAccountKey,
+            fallback: true,
+            from: preferencesDefaults
+        )
+        if presenceConfig.sendTyping != accountSendTyping {
+            var updated = presenceConfig
+            updated.sendTyping = accountSendTyping
+            presenceConfig = updated
         }
         chatLogAccount = (gridKey: gridKey, name: name)
         lastRecordedChatId = Int64.min
@@ -613,8 +636,21 @@ final class SocialChatStore {
         for entry in filtered where entry.id > lastGroupUnreadChatId {
             lastGroupUnreadChatId = entry.id
             let snoozed = isGroupSnoozed(groupId: entry.groupId)
-            if !entry.outgoing, !entry.history, !snoozed {
-                groupUnreadCounts[entry.groupId, default: 0] += 1
+            if !entry.outgoing, !entry.history {
+                if !snoozed {
+                    groupUnreadCounts[entry.groupId, default: 0] += 1
+                }
+                let groupName = resolveGroupName(for: entry.groupId)
+                onLiveGroupMessageToast?(
+                    "group-\(entry.groupId.uuidString.lowercased())-\(entry.id)",
+                    entry.groupId,
+                    groupName,
+                    entry.fromName,
+                    entry.text,
+                    entry.timestampMs,
+                    false,
+                    snoozed
+                )
             }
         }
         if !logRecords.isEmpty {
@@ -698,6 +734,17 @@ final class SocialChatStore {
                     dialog: 0,
                     from: senderId.uuidString.lowercased(),
                     fromGroup: false
+                )
+                let resolvedSenderName = entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? (resolveViewerUriAgentName(for: entry.partnerId) ?? "Resident")
+                    : entry.fromName
+                onLiveDirectMessageToast?(
+                    "im-\(entry.partnerId.uuidString.lowercased())-\(entry.id)",
+                    entry.partnerId,
+                    resolvedSenderName,
+                    entry.text,
+                    entry.timestampMs,
+                    false
                 )
                 if let reply = presenceAutoReplyPolicy.evaluateReply(
                     config: presenceConfig,
@@ -796,8 +843,10 @@ final class SocialChatStore {
         busyAutoDeclineInventory: Bool? = nil,
         busyAutoDeclineFriend: Bool? = nil,
         busyAutoDeclineGroupInvite: Bool? = nil,
-        autoAwayTimeoutSeconds: Int? = nil
+        autoAwayTimeoutSeconds: Int? = nil,
+        sendTyping: Bool? = nil
     ) {
+        let effectiveSendTyping = sendTyping ?? presenceConfig.sendTyping
         let updated = PresenceConfig(
             status: presenceConfig.status,
             awayMessage: awayMessage,
@@ -806,12 +855,48 @@ final class SocialChatStore {
             busyAutoDeclineInventory: busyAutoDeclineInventory ?? presenceConfig.busyAutoDeclineInventory,
             busyAutoDeclineFriend: busyAutoDeclineFriend ?? presenceConfig.busyAutoDeclineFriend,
             busyAutoDeclineGroupInvite: busyAutoDeclineGroupInvite ?? presenceConfig.busyAutoDeclineGroupInvite,
-            autoAwayTimeoutSeconds: autoAwayTimeoutSeconds ?? presenceConfig.autoAwayTimeoutSeconds
+            autoAwayTimeoutSeconds: autoAwayTimeoutSeconds ?? presenceConfig.autoAwayTimeoutSeconds,
+            sendTyping: effectiveSendTyping
         )
         presenceConfig = updated
-        PresenceStore.save(updated)
+        PresenceStore.save(updated, to: preferencesDefaults)
+        PresenceStore.saveSendTyping(
+            effectiveSendTyping,
+            accountKey: sendTypingAccountKey,
+            to: preferencesDefaults
+        )
+        if !effectiveSendTyping {
+            flushActiveOutgoingTypingStops()
+        }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
         rescheduleIdleAutoAwayTimer(nowMs: nowMs)
+    }
+
+    /// Updates the per-account `L10n.Settings.sendTyping` preference.
+    /// Turning it off immediately transmits `IM_TYPING_STOP` for any active
+    /// typing partner and suppresses all subsequent outgoing typing packets.
+    func setSendTypingEnabled(_ enabled: Bool) {
+        guard presenceConfig.sendTyping != enabled else { return }
+        var updated = presenceConfig
+        updated.sendTyping = enabled
+        presenceConfig = updated
+        PresenceStore.save(updated, to: preferencesDefaults)
+        PresenceStore.saveSendTyping(
+            enabled,
+            accountKey: sendTypingAccountKey,
+            to: preferencesDefaults
+        )
+        if !enabled {
+            flushActiveOutgoingTypingStops()
+        }
+    }
+
+    private func flushActiveOutgoingTypingStops() {
+        let activePartners = activeOutgoingTypingPartners
+        activeOutgoingTypingPartners.removeAll()
+        for partnerId in activePartners {
+            onSendImTyping?(partnerId, false)
+        }
     }
 
     func recordUserInteraction(nowMs: Int64? = nil) {
@@ -1146,6 +1231,9 @@ final class SocialChatStore {
         nearbyAvatarNames = []
         friendNames = []
         typingPeers = []
+        activeOutgoingTypingPartners.removeAll()
+        visibleImPartnerIds.removeAll()
+        visibleGroupIds.removeAll()
         imTargetPartner = nil
         groupUnreadCounts = [:]
         lastAutoReplyChatId = Int64.min
@@ -2528,6 +2616,50 @@ final class SocialChatStore {
     @discardableResult
     func sendInstantMessage(partnerId: UUID, text: String) -> Bool {
         onSendInstantMessage?(partnerId, text) ?? false
+    }
+
+    /// Transmits `IM_TYPING_START` (41) or `IM_TYPING_STOP` (42) for a 1-on-1
+    /// IM partner when `presenceConfig.sendTyping` is enabled. Never used for
+    /// group chat or local chat.
+    func sendImTyping(partnerId: UUID, typing: Bool) {
+        if typing {
+            guard presenceConfig.sendTyping else { return }
+            activeOutgoingTypingPartners.insert(partnerId)
+            onSendImTyping?(partnerId, true)
+        } else {
+            guard activeOutgoingTypingPartners.remove(partnerId) != nil else { return }
+            onSendImTyping?(partnerId, false)
+        }
+    }
+
+    /// Marks whether a 1-on-1 IM conversation is currently open on screen so
+    /// floating toasts for that partner are suppressed.
+    func noteImConversationVisible(_ partnerId: UUID, visible: Bool) {
+        if visible {
+            visibleImPartnerIds.insert(partnerId)
+        } else {
+            visibleImPartnerIds.remove(partnerId)
+        }
+    }
+
+    /// Marks whether a group chat conversation is currently open on screen so
+    /// floating toasts for that group are suppressed.
+    func noteGroupConversationVisible(_ groupId: UUID, visible: Bool) {
+        if visible {
+            visibleGroupIds.insert(groupId)
+        } else {
+            visibleGroupIds.remove(groupId)
+        }
+    }
+
+    /// Returns whether `conversation` is currently open on screen.
+    func isConversationVisible(_ conversation: ToastConversationKind) -> Bool {
+        switch conversation {
+        case .directMessage(let partnerId):
+            return visibleImPartnerIds.contains(partnerId)
+        case .groupMessage(let groupId):
+            return visibleGroupIds.contains(groupId)
+        }
     }
 
     /// Select a 1:1 IM partner to open in `MessagesView` (e.g. from
