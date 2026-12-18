@@ -297,11 +297,20 @@ enum DiagnosticsSettings {
     static let autoSendDefault = true
     static let toggleLabel = "Send bug reports to Tinker automatically"
 
+    /// The live collector (same Worker Android ships against).
+    /// Used when the build does not configure `BUG_REPORT_ENDPOINT`,
+    /// so a build that injects only the key still posts somewhere
+    /// real instead of queueing forever against an empty endpoint.
+    static let fallbackEndpoint = "https://bug-report-endpoint.kalaeon.workers.dev/report"
+
     /// Build-configured collector endpoint from Info.plist
-    /// (`BUG_REPORT_ENDPOINT`, e.g. Cloudflare worker URL). Empty
-    /// when not configured in the build.
+    /// (`BUG_REPORT_ENDPOINT`), falling back to `fallbackEndpoint`
+    /// when the build leaves it empty/unexpanded. The bearer key
+    /// still comes only from the build (`BUG_REPORT_KEY`); no key
+    /// value is ever hardcoded here.
     static var defaultEndpoint: String {
-        infoPlistString(forKey: defaultEndpointInfoKey)
+        let configured = infoPlistString(forKey: defaultEndpointInfoKey)
+        return configured.isEmpty ? fallbackEndpoint : configured
     }
 
     /// Build-configured collector bearer auth key from Info.plist
