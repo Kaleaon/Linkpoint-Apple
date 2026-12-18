@@ -113,6 +113,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var resolvedEffectsBudget: ResolvedEffectsBudget?
     private(set) var rlvaRunSitRestrictions = RlvaRunSitLockPolicy.Restrictions()
     private(set) var rlvaRunSitNotice: String?
+    private(set) var rlvaCameraMinDistanceMeters: Float?
+    private(set) var rlvaCameraMaxDistanceMeters: Float?
+    private(set) var rlvaVisionSphereState: RlvaVisionSphereState = .inactive
     private(set) var renderStatsHudState = RenderStatsHudState()
     private(set) var lastRenderStatsEffects: [RenderStatsHudEffect] = []
     @ObservationIgnored let xrSessionController = XrSessionController(probe: NoRuntimeXrProbe())
@@ -1918,11 +1921,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         sceneActive: Bool
     ) -> RlvaRunSitLockPolicy.RestrictionTransition {
         rlvaRunSitRestrictions = restrictions
+        if restrictions.canAlwaysRun {
+            rlvaRunSitNotice = nil
+        }
         let currentState = RlvaRunSitLockPolicy.RunState(
             alwaysRunPreference: quickPrefsAlwaysRun,
-            transientRunActive: false,
-            fastControls: [],
-            isRunning: quickPrefsAlwaysRun
+            transientRunActive: movementLocomotion.isRunning && !quickPrefsAlwaysRun,
+            fastControls: movementLocomotion.isRunning ? [.fastAt] : [],
+            isRunning: movementLocomotion.isRunning || quickPrefsAlwaysRun
         )
         let transition = RlvaRunSitLockPolicy.applyRestrictions(
             restrictions,
@@ -1931,10 +1937,22 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             sceneActive: sceneActive
         )
         quickPrefsAlwaysRun = transition.state.alwaysRunPreference
+        if !transition.state.isRunning {
+            movementLocomotion.isRunning = false
+        }
         if let sync = transition.setAlwaysRunToSync, !transition.deferredUntilSceneActive {
             onSetCoreAlwaysRun?(sync)
         }
         return transition
+    }
+
+    func updateRlvaCameraDistanceLimits(minMeters: Float?, maxMeters: Float?) {
+        rlvaCameraMinDistanceMeters = minMeters
+        rlvaCameraMaxDistanceMeters = maxMeters
+    }
+
+    func updateRlvaVisionSphereState(_ state: RlvaVisionSphereState) {
+        rlvaVisionSphereState = state
     }
 
     func setQuickPrefsHoverHeight(_ height: Float, syncImmediately: Bool) {
@@ -2158,7 +2176,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             forwardDir: movementJoystickState.forwardDir,
             strafeDir: movementJoystickState.strafeDir,
             turnRate: movementJoystickState.turnRate,
-            runDetent: movementJoystickState.runDetent,
+            runDetent: RlvaRunSitLockPolicy.joystickRunDetent(
+                stickActive: movementJoystickState.active,
+                runDetent: movementJoystickState.runDetent,
+                restrictions: rlvaRunSitRestrictions
+            ),
             active: movementJoystickState.active
         )
     }
@@ -2169,6 +2191,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var movementYaw: Float { movementBodyYaw }
     var movementAutoPilotIsIdle: Bool { (autoPilotStateProvider?() ?? .idle) == .idle }
     var movementBatterySaverEnabled: Bool { graphicsRenderPreferences.batterySaverEnabled }
+    var movementRlvaRunSitRestrictions: RlvaRunSitLockPolicy.Restrictions { rlvaRunSitRestrictions }
+    var movementAlwaysRunPreference: Bool { quickPrefsAlwaysRun }
 
     /// Camera-orbit callback wired by the active `WorldViewportHostView`
     /// so D-pad and hardware-key turn pulses orbit the camera rig.
@@ -2275,9 +2299,17 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             currentMovementAutoPilot = .walkingTo
         }
         let previousGroundSitting = movementLocomotion.isGroundSitting
+        let allowedAlwaysRun = quickPrefsAlwaysRun && rlvaRunSitRestrictions.canAlwaysRun
+        let effectiveFast = RlvaRunSitLockPolicy.effectiveRun(
+            alwaysRunPreference: quickPrefsAlwaysRun,
+            transientFast: state.fast,
+            restrictions: rlvaRunSitRestrictions
+        )
+        var maskedState = state
+        maskedState.fast = effectiveFast
         let applied = MovementSessionApply.apply(
-            state,
-            alwaysRun: quickPrefsAlwaysRun,
+            maskedState,
+            alwaysRun: allowedAlwaysRun,
             currentAutoPilot: currentMovementAutoPilot,
             isSeated: movementLocomotion.isSeated
         )
@@ -2286,17 +2318,17 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         movementLocomotion = locomotion
         movementBodyYaw = applied.bodyYaw
         onVerifiedHeadingYaw?(applied.bodyYaw)
-        lastDispatchedMovement = state
-        if !state.fromAutoPilot && state.hasInput {
-            onManualMovement?(state.forward, state.strafe, state.up, state.turn)
+        lastDispatchedMovement = maskedState
+        if !maskedState.fromAutoPilot && maskedState.hasInput {
+            onManualMovement?(maskedState.forward, maskedState.strafe, maskedState.up, maskedState.turn)
         }
         if let dispatch = onDispatchCoreMovement {
-            movementWireState = dispatch(state) ? .ready : .pendingBaseGapB346_1
+            movementWireState = dispatch(maskedState) ? .ready : .pendingBaseGapB346_1
         } else if hasActiveSession {
-            if let sendMovement = onSetCoreMovement, sendMovement(state) {
+            if let sendMovement = onSetCoreMovement, sendMovement(maskedState) {
                 movementWireState = .ready
             } else if let dispatchMovement = onDispatchMovement {
-                dispatchMovement(state)
+                dispatchMovement(maskedState)
                 movementWireState = .ready
             } else {
                 movementWireState = .pendingBaseGapB346_1
