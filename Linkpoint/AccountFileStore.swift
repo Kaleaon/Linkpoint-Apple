@@ -109,6 +109,17 @@ struct AccountFileStore {
         }
     }
 
+    /// Resolve `<root>/linkpoint/<category>/` — the parent of every
+    /// per-account directory in this category (global store accounting).
+    func categoryDirectory() -> URL? {
+        guard let root = resolvedRootDirectory() else {
+            return nil
+        }
+        return root
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent(category, isDirectory: true)
+    }
+
     /// Resolve `<root>/linkpoint/<category>/<sanitizedGrid>_<sanitizedName>/`.
     func directory(gridKey: String, name: String) -> URL? {
         guard let root = resolvedRootDirectory() else {

@@ -278,6 +278,109 @@ final class OutfitLookbookStoreTests: XCTestCase {
         XCTAssertEqual(resolution.action, .presentOutfitLookbookSheet)
     }
 
+
+    // MARK: - Bounded Store (Android 5726655a)
+
+    @MainActor
+    func testPerAccountFileCapEvictsOldestUnpinnedThumbnailFirst() throws {
+        let store = OutfitLookbookStore(
+            defaults: defaults,
+            rootDirectory: tempRoot,
+            maxTotalBytes: 512,
+            maxFilesPerAccount: 2
+        )
+        store.bindAccount(gridKey: "agni", name: "Cap Tester")
+        let pinnedOld = UUID()
+        let unpinnedOld = UUID()
+        let unpinnedNew = UUID()
+        let payload = Data(repeating: 0x2A, count: 128)
+
+        store.setPinned(pinnedOld, pinned: true)
+        XCTAssertTrue(store.saveThumbnailData(payload, for: pinnedOld, format: .jpeg))
+        try setThumbnailModified(store, gridKey: "agni", name: "Cap Tester",
+                                 folderId: pinnedOld, secondsSince1970: 1_000)
+        XCTAssertTrue(store.saveThumbnailData(payload, for: unpinnedOld, format: .jpeg))
+        try setThumbnailModified(store, gridKey: "agni", name: "Cap Tester",
+                                 folderId: unpinnedOld, secondsSince1970: 2_000)
+
+        // Third thumbnail exceeds the per-account cap of 2; the oldest
+        // unpinned thumbnail is evicted while the pinned favorite survives.
+        XCTAssertTrue(store.saveThumbnailData(payload, for: unpinnedNew, format: .jpeg))
+        XCTAssertTrue(store.hasThumbnail(for: pinnedOld))
+        XCTAssertFalse(store.hasThumbnail(for: unpinnedOld))
+        XCTAssertTrue(store.hasThumbnail(for: unpinnedNew))
+        XCTAssertEqual(store.totalBytesOnDisk(), 256)
+    }
+
+    @MainActor
+    func testUpdateLimitsAndReclaimBytesPreservePinnedFavoritesLongest() throws {
+        let store = OutfitLookbookStore(
+            defaults: defaults,
+            rootDirectory: tempRoot,
+            maxTotalBytes: 4_096,
+            maxFilesPerAccount: 16
+        )
+        let pinnedA = UUID()
+        let unpinnedA = UUID()
+        let unpinnedB = UUID()
+        let payload = Data(repeating: 0x11, count: 300)
+
+        store.bindAccount(gridKey: "agni", name: "Reclaim Alice")
+        store.setPinned(pinnedA, pinned: true)
+        XCTAssertTrue(store.saveThumbnailData(payload, for: pinnedA, format: .jpeg))
+        try setThumbnailModified(store, gridKey: "agni", name: "Reclaim Alice",
+                                 folderId: pinnedA, secondsSince1970: 1_000)
+        XCTAssertTrue(store.saveThumbnailData(payload, for: unpinnedA, format: .jpeg))
+        try setThumbnailModified(store, gridKey: "agni", name: "Reclaim Alice",
+                                 folderId: unpinnedA, secondsSince1970: 2_000)
+        store.bindAccount(gridKey: "agni", name: "Reclaim Bob")
+        XCTAssertTrue(store.saveThumbnailData(payload, for: unpinnedB, format: .jpeg))
+        try setThumbnailModified(store, gridKey: "agni", name: "Reclaim Bob",
+                                 folderId: unpinnedB, secondsSince1970: 3_000)
+        XCTAssertEqual(store.totalBytesOnDisk(), 900)
+
+        // Reclaiming 300 bytes deletes the oldest unpinned thumbnail and
+        // preserves the pinned favorite and the newer unpinned one.
+        let reclaimed = store.reclaimBytes(300)
+        XCTAssertEqual(reclaimed.filesRemoved, 1)
+        XCTAssertEqual(reclaimed.bytesFreed, 300)
+        store.bindAccount(gridKey: "agni", name: "Reclaim Alice")
+        XCTAssertTrue(store.hasThumbnail(for: pinnedA))
+        XCTAssertFalse(store.hasThumbnail(for: unpinnedA))
+        store.bindAccount(gridKey: "agni", name: "Reclaim Bob")
+        XCTAssertTrue(store.hasThumbnail(for: unpinnedB))
+
+        // Tightening the global ceiling to 350 bytes evicts Bob's
+        // unpinned thumbnail and keeps Alice's pinned favorite.
+        store.updateLimits(maxTotalBytes: 350, maxFilesPerAccount: 4)
+        XCTAssertEqual(store.totalBytesOnDisk(), 300)
+        XCTAssertFalse(store.hasThumbnail(for: unpinnedB))
+        store.bindAccount(gridKey: "agni", name: "Reclaim Alice")
+        XCTAssertTrue(store.hasThumbnail(for: pinnedA))
+
+        // Non-positive reclaim is a no-op.
+        XCTAssertEqual(store.reclaimBytes(0), OutfitLookbookReclaimResult())
+    }
+
+    private func setThumbnailModified(
+        _ store: OutfitLookbookStore,
+        gridKey: String,
+        name: String,
+        folderId: UUID,
+        secondsSince1970: TimeInterval
+    ) throws {
+        let scope = OutfitLookbookStore.accountScope(gridKey: gridKey, name: name)
+        let url = tempRoot
+            .appendingPathComponent("linkpoint", isDirectory: true)
+            .appendingPathComponent(OutfitLookbookStore.storageCategory, isDirectory: true)
+            .appendingPathComponent(scope, isDirectory: true)
+            .appendingPathComponent(OutfitLookbookStore.thumbnailFileName(folderId: folderId))
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: secondsSince1970)],
+            ofItemAtPath: url.path
+        )
+    }
+
     // MARK: - Helpers
 
     private func makeFolder(name: String) -> InventoryFolderInfo {

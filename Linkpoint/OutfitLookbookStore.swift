@@ -111,6 +111,13 @@ struct OutfitLookbookEntry: Identifiable, Equatable, Sendable {
     var id: UUID { folder.id }
 }
 
+/// Outcome of an `OutfitLookbookStore.reclaimBytes` pass (Android
+/// `PurgeResult` shape for the lookbook store).
+struct OutfitLookbookReclaimResult: Equatable, Sendable {
+    var filesRemoved: Int = 0
+    var bytesFreed: Int64 = 0
+}
+
 /// Per-account Outfit Lookbook store holding pinned favorite outfit folder UUIDs
 /// (`outfit_pinned_v1_<accountScope>`) and app-private portrait thumbnails
 /// (`<= 256x320` px) keyed by account scope and outfit folder UUID.
@@ -119,6 +126,12 @@ struct OutfitLookbookEntry: Identifiable, Equatable, Sendable {
 final class OutfitLookbookStore {
     static let storageCategory = "outfit-lookbook"
     static let pinnedKeyPrefix = "outfit_pinned_v1_"
+
+    /// Android `DEFAULT_OUTFIT_LOOKBOOK_MAX_BYTES` (16 MiB global ceiling
+    /// across every account's thumbnails).
+    static let defaultMaxTotalBytes: Int64 = 16 * 1024 * 1024
+    /// Android `DEFAULT_OUTFIT_LOOKBOOK_MAX_FILES_PER_ACCOUNT`.
+    static let defaultMaxFilesPerAccount = 128
 
     /// Currently active account's pinned outfit folder UUIDs.
     private(set) var pinnedFolderIds: Set<UUID> = []
@@ -133,13 +146,22 @@ final class OutfitLookbookStore {
     @ObservationIgnored private let fileStore: AccountFileStore
     @ObservationIgnored private let fileManager: FileManager
 
+    /// Global thumbnail byte ceiling across all accounts; `<= 0` disables.
+    @ObservationIgnored private(set) var maxTotalBytes: Int64
+    /// Per-account thumbnail file cap; `<= 0` disables.
+    @ObservationIgnored private(set) var maxFilesPerAccount: Int
+
     init(
         defaults: UserDefaults = .standard,
         rootDirectory: URL? = nil,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        maxTotalBytes: Int64 = OutfitLookbookStore.defaultMaxTotalBytes,
+        maxFilesPerAccount: Int = OutfitLookbookStore.defaultMaxFilesPerAccount
     ) {
         self.defaults = defaults
         self.fileManager = fileManager
+        self.maxTotalBytes = max(0, maxTotalBytes)
+        self.maxFilesPerAccount = max(0, maxFilesPerAccount)
         self.fileStore = AccountFileStore(
             category: Self.storageCategory,
             sanitizationPolicy: .preserveUnderscoreRuns,
@@ -251,6 +273,18 @@ final class OutfitLookbookStore {
             name: account.name
         )
         if saved {
+            let protectedURL = fileStore.fileURL(
+                fileName: fileName,
+                gridKey: account.gridKey,
+                name: account.name
+            )
+            enforceLimits(
+                targetAccountDir: fileStore.directory(
+                    gridKey: account.gridKey,
+                    name: account.name
+                ),
+                protectedURL: protectedURL
+            )
             thumbnailRevision &+= 1
         }
         return saved
@@ -334,6 +368,199 @@ final class OutfitLookbookStore {
             return UIImage(data: data)
         }
     #endif
+
+
+    // MARK: - Bounded Store (Android 5726655a)
+
+    /// Updates the global byte ceiling and per-account thumbnail file cap
+    /// in place and immediately enforces both across all stored accounts.
+    /// Non-positive values disable that limit (Android `updateLimits`).
+    func updateLimits(maxTotalBytes: Int64, maxFilesPerAccount: Int) {
+        self.maxTotalBytes = max(0, maxTotalBytes)
+        self.maxFilesPerAccount = max(0, maxFilesPerAccount)
+        if enforceLimits(targetAccountDir: nil, protectedURL: nil) > 0 {
+            thumbnailRevision &+= 1
+        }
+    }
+
+    /// Total bytes occupied by persisted thumbnails across all accounts.
+    func totalBytesOnDisk() -> Int64 {
+        collectAllThumbnails().reduce(Int64(0)) { $0 + $1.sizeBytes }
+    }
+
+    /// Reclaims up to `bytesToFree` bytes of cached thumbnails, evicting
+    /// oldest unpinned thumbnails first and preserving pinned favorites
+    /// longest (Android `reclaimBytes`).
+    @discardableResult
+    func reclaimBytes(_ bytesToFree: Int64) -> OutfitLookbookReclaimResult {
+        guard bytesToFree > 0 else {
+            return OutfitLookbookReclaimResult()
+        }
+        var result = OutfitLookbookReclaimResult()
+        for entry in collectAllThumbnails().sorted(by: Self.evictionOrder) {
+            if result.bytesFreed >= bytesToFree {
+                break
+            }
+            if (try? fileManager.removeItem(at: entry.url)) != nil {
+                result.filesRemoved += 1
+                result.bytesFreed += entry.sizeBytes
+                pruneEmptyAccountDir(entry.url.deletingLastPathComponent(), protectedDir: nil)
+            }
+        }
+        if result.filesRemoved > 0 {
+            thumbnailRevision &+= 1
+        }
+        return result
+    }
+
+    private struct ThumbnailEntry {
+        let url: URL
+        let sizeBytes: Int64
+        let modifiedAt: Date
+        let isPinned: Bool
+    }
+
+    /// Oldest unpinned first; pinned favorites are evicted last.
+    private static func evictionOrder(_ lhs: ThumbnailEntry, _ rhs: ThumbnailEntry) -> Bool {
+        if lhs.isPinned != rhs.isPinned {
+            return !lhs.isPinned
+        }
+        if lhs.modifiedAt != rhs.modifiedAt {
+            return lhs.modifiedAt < rhs.modifiedAt
+        }
+        return lhs.url.path < rhs.url.path
+    }
+
+    private func pinnedIds(accountDirName: String) -> Set<UUID> {
+        var ids = Set(
+            (defaults.stringArray(forKey: Self.pinnedKeyPrefix + accountDirName) ?? [])
+                .compactMap(UUID.init(uuidString:))
+        )
+        if let account = activeAccount,
+           Self.accountScope(gridKey: account.gridKey, name: account.name) == accountDirName {
+            ids.formUnion(pinnedFolderIds)
+        }
+        return ids
+    }
+
+    private func collectThumbnails(inAccountDir dir: URL) -> [ThumbnailEntry] {
+        guard let files = try? fileManager.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: nil
+        ) else {
+            return []
+        }
+        let pinned = pinnedIds(accountDirName: dir.lastPathComponent)
+        var entries: [ThumbnailEntry] = []
+        for url in files {
+            guard let folderId = Self.folderId(fromThumbnailFileName: url.lastPathComponent),
+                  let attributes = try? fileManager.attributesOfItem(atPath: url.path),
+                  (attributes[.type] as? FileAttributeType) == .typeRegular else {
+                continue
+            }
+            let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            entries.append(
+                ThumbnailEntry(
+                    url: url,
+                    sizeBytes: max(0, size),
+                    modifiedAt: (attributes[.modificationDate] as? Date) ?? .distantPast,
+                    isPinned: pinned.contains(folderId)
+                )
+            )
+        }
+        return entries
+    }
+
+    private func collectAllThumbnails() -> [ThumbnailEntry] {
+        accountDirs().flatMap { collectThumbnails(inAccountDir: $0) }
+    }
+
+    private func accountDirs() -> [URL] {
+        guard let categoryDir = fileStore.categoryDirectory(),
+              let children = try? fileManager.contentsOfDirectory(
+                  at: categoryDir,
+                  includingPropertiesForKeys: nil
+              ) else {
+            return []
+        }
+        return children.filter { url in
+            var isDirectory: ObjCBool = false
+            return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory)
+                && isDirectory.boolValue
+        }
+    }
+
+    /// Enforces the per-account file cap (target account only when given)
+    /// then the global byte cap, oldest unpinned first; the just-saved
+    /// `protectedURL` is never evicted. Returns files removed.
+    @discardableResult
+    private func enforceLimits(targetAccountDir: URL?, protectedURL: URL?) -> Int {
+        let protectedPath = protectedURL?.standardizedFileURL.path
+        let protectedDir = protectedURL?.deletingLastPathComponent()
+        var removed = 0
+
+        if maxFilesPerAccount > 0 {
+            let dirs = targetAccountDir.map { [$0] } ?? accountDirs()
+            for dir in dirs {
+                let entries = collectThumbnails(inAccountDir: dir)
+                var remaining = entries.count
+                guard remaining > maxFilesPerAccount else {
+                    continue
+                }
+                for entry in entries.sorted(by: Self.evictionOrder) {
+                    if remaining <= maxFilesPerAccount {
+                        break
+                    }
+                    if entry.url.standardizedFileURL.path == protectedPath {
+                        continue
+                    }
+                    if (try? fileManager.removeItem(at: entry.url)) != nil {
+                        remaining -= 1
+                        removed += 1
+                    }
+                }
+                pruneEmptyAccountDir(dir, protectedDir: protectedDir)
+            }
+        }
+
+        if maxTotalBytes > 0 {
+            let entries = collectAllThumbnails()
+            var total = entries.reduce(Int64(0)) { $0 + $1.sizeBytes }
+            if total > maxTotalBytes {
+                for entry in entries.sorted(by: Self.evictionOrder) {
+                    if total <= maxTotalBytes {
+                        break
+                    }
+                    if entry.url.standardizedFileURL.path == protectedPath {
+                        continue
+                    }
+                    if (try? fileManager.removeItem(at: entry.url)) != nil {
+                        total = max(0, total - entry.sizeBytes)
+                        removed += 1
+                        pruneEmptyAccountDir(
+                            entry.url.deletingLastPathComponent(),
+                            protectedDir: protectedDir
+                        )
+                    }
+                }
+            }
+        }
+        return removed
+    }
+
+    private func pruneEmptyAccountDir(_ dir: URL, protectedDir: URL?) {
+        guard dir.standardizedFileURL.path != protectedDir?.standardizedFileURL.path,
+              dir.standardizedFileURL.path
+                  != fileStore.categoryDirectory()?.standardizedFileURL.path,
+              let children = try? fileManager.contentsOfDirectory(
+                  at: dir,
+                  includingPropertiesForKeys: nil
+              ),
+              children.isEmpty else {
+            return
+        }
+        try? fileManager.removeItem(at: dir)
+    }
 
     // MARK: - Orphan Cleanup & Account Removal
 
