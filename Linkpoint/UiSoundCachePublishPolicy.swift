@@ -905,6 +905,28 @@ struct KeywordPreviewSegment: Equatable {
 /// are trimmed to the first span, so a stale or
 /// hand-built span list can never slice out of
 /// bounds or double-render a character.
+/// Which spans a chat row highlights (session
+/// 1514), mirroring Android `LinkifiedMessageText`
+/// + `ChatScreen`: incoming lines only -- your own
+/// words never alert you -- and only when a matcher
+/// and scope are supplied. Enabled and per-scope
+/// watch gating lives in `findMatches` itself, so
+/// a disabled or unwatched scope yields no spans,
+/// no badge and no tint.
+enum KeywordChatHighlightPolicy {
+    static func spans(
+        matcher: KeywordAlertMatcher?,
+        scope: KeywordAlertScope?,
+        text: String,
+        outgoing: Bool
+    ) -> [KeywordMatchSpan] {
+        guard !outgoing, let matcher, let scope else {
+            return []
+        }
+        return matcher.findMatches(text, scope: scope)
+    }
+}
+
 enum KeywordAlertPreviewPolicy {
     static func segments(
         text: String,

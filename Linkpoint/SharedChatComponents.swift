@@ -47,6 +47,14 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     /// every incoming sender is anonymised while held;
     /// outgoing lines keep the signed-in name.
     var hideResidentNames: Bool = false
+    /// Keyword alerts (session 1514): matcher, scope
+    /// and style threaded as values by hosts that own
+    /// `VoiceStore`, so this shared component stays
+    /// store-free (the `hideResidentNames` pattern).
+    /// Nil matcher/scope renders exactly as before.
+    var keywordMatcher: KeywordAlertMatcher?
+    var keywordScope: KeywordAlertScope?
+    var keywordHighlightStyle: KeywordHighlightStyle = .amber
 
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
@@ -204,6 +212,14 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                 } else {
                     ForEach(lines) { line in
                         let links = InlineChatLinkParser.parse(line.text)
+                        let keywordSpans =
+                            KeywordChatHighlightPolicy.spans(
+                                matcher: keywordMatcher,
+                                scope: keywordScope,
+                                text: line.text,
+                                outgoing: line.outgoing
+                            )
+                        let keywordMatched = !keywordSpans.isEmpty
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
                                 senderHeader(for: line)
@@ -215,22 +231,42 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                 .foregroundStyle(.secondary)
                             }
                             Text(
-                                ChatInlineLinkFormatting.attributedMessage(
-                                    line.text,
-                                    spans: links,
-                                    resolveLabel: { span in
-                                        SharedLinkListView.displayLabel(
-                                            for: span,
-                                            resolvedName: linkLabelProvider?(span),
-                                            isLoading: isLinkLoadingProvider?(span) ?? false
-                                        )
-                                    }
+                                Self.keywordHighlighted(
+                                    ChatInlineLinkFormatting
+                                        .attributedMessage(
+                                            line.text,
+                                            spans: links,
+                                            resolveLabel: { span in
+                                                SharedLinkListView
+                                                    .displayLabel(
+                                                        for: span,
+                                                        resolvedName:
+                                                            linkLabelProvider?(
+                                                                span
+                                                            ),
+                                                        isLoading:
+                                                            isLinkLoadingProvider?(
+                                                                span
+                                                            ) ?? false
+                                                    )
+                                            }
+                                        ),
+                                    spans: keywordSpans,
+                                    rawText: line.text,
+                                    color: keywordHighlightColor
                                 )
                             )
                             .linkpointFont(.body)
                             .fontWeight(line.isMention ? .bold : .regular)
                             .padding(6)
-                            .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                            .background(
+                                line.isMention
+                                    ? Color.accentColor.opacity(0.15)
+                                    : keywordMatched
+                                        ? keywordHighlightColor
+                                            .opacity(0.12)
+                                        : Color.clear
+                            )
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .environment(\.openURL, OpenURLAction { url in
                                 guard let index = InlineChatLinkParser.spanIndex(forInternalLinkURL: url),
@@ -244,6 +280,9 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                             })
                             if line.isMention {
                                 mentionBadge(for: line)
+                            }
+                            if keywordMatched {
+                                keywordBadge(for: line)
                             }
                             if let onTapLink, !links.isEmpty {
                                 SharedLinkListView(
@@ -294,6 +333,91 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
         } else {
             senderText
         }
+    }
+
+    /// Style accent for matched spans, badge and row
+    /// tint (session 1514); same mapping as the
+    /// settings preview in `SoundSettingsView`.
+    private var keywordHighlightColor: Color {
+        switch keywordHighlightStyle {
+        case .amber: return .orange
+        case .primary: return .accentColor
+        case .tertiary: return .purple
+        case .error: return .red
+        }
+    }
+
+    /// Bold, coloured, tinted matched runs over the
+    /// link-formatted text (session 1514), mirroring
+    /// Android's keyword `SpanStyle`. Span offsets
+    /// are UTF-16 into the raw text; when link
+    /// formatting relabelled the display text the
+    /// offsets no longer line up, so inline spans
+    /// are skipped and the badge + row tint still
+    /// mark the match (Android likewise never
+    /// highlights inside link text).
+    static func keywordHighlighted(
+        _ attributed: AttributedString,
+        spans: [KeywordMatchSpan],
+        rawText: String,
+        color: Color
+    ) -> AttributedString {
+        guard !spans.isEmpty,
+            String(attributed.characters) == rawText
+        else { return attributed }
+        var result = attributed
+        for span in spans {
+            let lower = String.Index(
+                utf16Offset: span.start, in: rawText
+            )
+            let upper = String.Index(
+                utf16Offset: span.end, in: rawText
+            )
+            guard
+                let aLower = AttributedString.Index(
+                    lower, within: result
+                ),
+                let aUpper = AttributedString.Index(
+                    upper, within: result
+                ),
+                aLower < aUpper
+            else { continue }
+            result[aLower..<aUpper].font = .body.bold()
+            result[aLower..<aUpper].foregroundColor = color
+            result[aLower..<aUpper].backgroundColor =
+                color.opacity(0.18)
+        }
+        return result
+    }
+
+    /// Non-colour match indicator (session 1514),
+    /// mirroring Android `KeywordAlertBadge`: bell +
+    /// label, so a match is perceivable without hue
+    /// alone. Verbatim label pending catalog keys,
+    /// like the settings section.
+    private func keywordBadge(for line: Entry) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "bell.fill")
+                .linkpointFont(.caption)
+                .accessibilityHidden(true)
+            Text("Keyword")
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
+        }
+        .foregroundStyle(keywordHighlightColor)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(keywordHighlightColor.opacity(0.2))
+        .clipShape(Capsule())
+        .overlay(
+            Capsule().stroke(
+                keywordHighlightColor.opacity(0.6)
+            )
+        )
+        .accessibilityLabel("Keyword alert")
+        .accessibilityIdentifier(
+            "chat_keyword_alert_badge_\(line.id)"
+        )
     }
 
     @ViewBuilder

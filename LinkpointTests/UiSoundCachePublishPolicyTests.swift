@@ -1052,4 +1052,74 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             ]
         )
     }
+
+    func testKeywordChatHighlightPolicy() {
+        // Incoming, enabled, watched: spans drive the
+        // transcript highlight + badge (session 1514).
+        var config = KeywordAlertConfig()
+        config.enabled = true
+        config.rawKeywords = "event"
+        let matcher = KeywordAlertMatcher.compile(
+            config: config, avatarName: nil
+        )
+        let spans = KeywordChatHighlightPolicy.spans(
+            matcher: matcher,
+            scope: .privateIm,
+            text: "the event tonight",
+            outgoing: false
+        )
+        XCTAssertEqual(spans.map(\.matchedText), ["event"])
+        // Your own words never alert you.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: matcher,
+                scope: .privateIm,
+                text: "the event tonight",
+                outgoing: true
+            ).isEmpty
+        )
+        // No matcher or no scope: plain rendering.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: nil,
+                scope: .privateIm,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: matcher,
+                scope: nil,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+        // Disabled alerts and unwatched scopes stay
+        // plain even with a matcher supplied.
+        var disabled = config
+        disabled.enabled = false
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: KeywordAlertMatcher.compile(
+                    config: disabled, avatarName: nil
+                ),
+                scope: .privateIm,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+        var unwatched = config
+        unwatched.watchGroupChat = false
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: KeywordAlertMatcher.compile(
+                    config: unwatched, avatarName: nil
+                ),
+                scope: .groupChat,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+    }
 }
