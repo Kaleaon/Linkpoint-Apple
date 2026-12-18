@@ -4,7 +4,34 @@
 
 import Foundation
 
-// MARK: - 3D Viewport Pick Action Resolution
+// MARK: - 3D Viewport Click Action & Pick Action Resolution
+
+/// Second Life protocol `ClickAction` values (`indra/llcommon/indra_constants.h`
+/// `CLICK_ACTION_TOUCH` through `CLICK_ACTION_IGNORE`).
+public enum WorldClickAction: Int, CaseIterable, Equatable, Hashable, Sendable {
+    case touch = 0
+    case sit = 1
+    case buy = 2
+    case pay = 3
+    case open = 4
+    case playMedia = 5
+    case openMedia = 6
+    case zoom = 7
+    case disabled = 8
+    case ignore = 9
+
+    /// Decodes a raw protocol byte/int into a `WorldClickAction`, safely
+    /// defaulting unknown or out-of-range values to `.touch`.
+    public static func fromWireValue(_ raw: Int) -> WorldClickAction {
+        WorldClickAction(rawValue: raw) ?? .touch
+    }
+
+    /// True when the server configured a non-default click action that should
+    /// dispatch directly on primary click/tap even when `quickTouchEnabled` is off.
+    public var isExplicitNonTouch: Bool {
+        self != .touch
+    }
+}
 
 /// Social and session context used to resolve avatar-specific 3D pick actions.
 struct WorldPickAvatarContext: Equatable, Sendable {
@@ -68,28 +95,50 @@ struct WorldPickResolvedActions: Equatable {
     let isAvatar: Bool
     let showTouch: Bool
     let showBuild: Bool
+    let clickAction: WorldClickAction
+    let isForSale: Bool
+    let saleType: Int
+    let saleTypeLabel: String
+    let salePrice: Int
+    let formattedBuyLabel: String?
+    let showBuy: Bool
+    let showOpen: Bool
+    let showTake: Bool
+    let showTakeCopy: Bool
+    let showDelete: Bool
+    let needsObjectPropertiesFetch: Bool
     let avatarId: UUID?
     let isSelfAvatar: Bool
     let avatarActions: [WorldPickAvatarAction]
 }
 
 enum WorldPickActionResolver {
-    /// Resolves `TextModeObject`, optional `PaymentTarget`, and visible action
-    /// affordances for a 3D viewport `WorldPickResult`.
+    /// Resolves `TextModeObject`, optional `PaymentTarget`, `WorldClickAction`,
+    /// and visible top-level action affordances for a 3D viewport `WorldPickResult`.
     ///
-    /// - Object picks show Touch, Inspect, Build, and Pay L$ (when UUID resolves).
-    /// - Avatar picks omit Touch, Sit, and Build, route Pay L$ to `.resident` (for other residents),
+    /// - Object picks evaluate Touch, Sit, Buy (when for sale & previewable),
+    ///   Pay L$ (when UUID resolves), Open (when task inventory is available),
+    ///   Take / Take Copy (via `ObjectTakePolicy`), Delete (when capable),
+    ///   Inspect, and Build.
+    /// - Avatar picks omit object-only actions (Touch, Sit, Buy, Open, Take, Take Copy,
+    ///   Delete, Build), route Pay L$ to `.resident` (for other residents),
     ///   and expose a unified ordered list of social, camera, commerce, and moderation actions.
     static func resolve(
         pick: WorldPickResult,
         nearbyObjects: [TextModeObject],
+        metadata: WorldObjectMetadata? = nil,
+        saleMetadata: ObjectSaleMetadata? = nil,
+        hasActiveSession: Bool = false,
+        capabilities: LinkpointBaseCapabilities = .none,
+        selfId: UUID? = nil,
+        canPreviewPurchase: Bool = false,
+        canMutateContents: Bool = false,
         avatarContext: WorldPickAvatarContext = WorldPickAvatarContext()
     ) -> WorldPickResolvedActions {
         let matched = nearbyObjects.first { $0.localId == pick.localId }
         let isAvatar = pick.isAvatar || (matched?.isAvatar ?? false)
-        let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:))
+        let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:)) ?? metadata?.fullId
         let resolvedFullIdString = resolvedUuid?.uuidString ?? matched?.fullId
-
         let resolvedObject = TextModeObject(
             localId: pick.localId,
             fullId: resolvedFullIdString,
@@ -97,6 +146,8 @@ enum WorldPickActionResolver {
             isAnimeshRoot: pick.isAnimesh || (matched?.isAnimeshRoot ?? false)
         )
 
+        let resolvedOwnerId = saleMetadata?.ownerId ?? metadata?.ownerId
+        let resolvedGroupId = saleMetadata?.groupId ?? metadata?.groupId
         let isSelfAvatar = isAvatar
             && resolvedUuid != nil
             && avatarContext.signedInAgentId != nil
@@ -107,16 +158,63 @@ enum WorldPickActionResolver {
             if isAvatar {
                 paymentTarget = isSelfAvatar ? nil : .resident(id: uuid, name: pick.label)
             } else {
-                paymentTarget = .inWorldObject(
+                paymentTarget = PaymentTarget.objectTarget(
                     id: uuid,
                     name: pick.label,
                     localId: pick.localId,
-                    ownerId: nil
+                    knownOwnerId: resolvedOwnerId,
+                    objectOwnerId: resolvedGroupId
                 )
             }
         } else {
             paymentTarget = nil
         }
+
+        let rawClickAction = pick.clickAction != 0 ? pick.clickAction : (metadata?.clickAction ?? 0)
+        let clickAction: WorldClickAction = isAvatar ? .touch : WorldClickAction.fromWireValue(rawClickAction)
+
+        let resolvedSaleType: Int
+        let resolvedSalePrice: Int
+        let resolvedSaleTypeLabel: String
+        if let saleMetadata {
+            resolvedSaleType = saleMetadata.saleType
+            resolvedSalePrice = max(0, saleMetadata.salePrice)
+            resolvedSaleTypeLabel = saleMetadata.saleTypeLabel
+        } else if let metadata {
+            resolvedSaleType = metadata.saleType
+            resolvedSalePrice = max(0, metadata.salePrice)
+            resolvedSaleTypeLabel = metadata.saleTypeLabel
+        } else {
+            resolvedSaleType = 0
+            resolvedSalePrice = 0
+            resolvedSaleTypeLabel = "Not for sale"
+        }
+
+        let isForSale = !isAvatar && resolvedSaleType != 0
+        let showBuy = isForSale && canPreviewPurchase
+        let formattedBuyLabel: String? = showBuy
+            ? "Buy \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(resolvedSalePrice)))"
+            : nil
+
+        let resolvedBaseMask = saleMetadata?.baseMask ?? metadata?.baseMask ?? 0
+        let resolvedOwnerMask = saleMetadata?.ownerMask ?? metadata?.ownerMask ?? 0
+        let resolvedEveryoneMask = saleMetadata?.everyoneMask ?? metadata?.everyoneMask ?? 0
+        let takeEligibility = ObjectTakePolicy.evaluate(
+            isAvatar: isAvatar,
+            hasActiveSession: hasActiveSession,
+            capabilities: capabilities,
+            selfId: selfId,
+            ownerId: resolvedOwnerId,
+            baseMask: resolvedBaseMask,
+            ownerMask: resolvedOwnerMask,
+            everyoneMask: resolvedEveryoneMask
+        )
+
+        let showOpen = !isAvatar
+            && (capabilities.taskInventory || capabilities.taskInventoryCopy || canMutateContents)
+        let showDelete = !isAvatar && hasActiveSession && capabilities.deleteObject
+        let hasCachedMetadata = metadata != nil || saleMetadata != nil
+        let needsObjectPropertiesFetch = !isAvatar && !pick.isHudPrim && !hasCachedMetadata
 
         let avatarActions: [WorldPickAvatarAction]
         if isAvatar {
@@ -136,6 +234,18 @@ enum WorldPickActionResolver {
             isAvatar: isAvatar,
             showTouch: !isAvatar,
             showBuild: !isAvatar,
+            clickAction: clickAction,
+            isForSale: isForSale,
+            saleType: resolvedSaleType,
+            saleTypeLabel: resolvedSaleTypeLabel,
+            salePrice: resolvedSalePrice,
+            formattedBuyLabel: formattedBuyLabel,
+            showBuy: showBuy,
+            showOpen: showOpen,
+            showTake: takeEligibility.canTake,
+            showTakeCopy: takeEligibility.canTakeCopy,
+            showDelete: showDelete,
+            needsObjectPropertiesFetch: needsObjectPropertiesFetch,
             avatarId: isAvatar ? resolvedUuid : nil,
             isSelfAvatar: isSelfAvatar,
             avatarActions: avatarActions

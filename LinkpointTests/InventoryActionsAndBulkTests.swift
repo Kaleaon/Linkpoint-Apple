@@ -1154,4 +1154,157 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         )
         XCTAssertNil(InventoryActionLogic.wearOutfitFolderRejection(state: restoredSnap, folderId: trashedFolderId))
     }
+
+    // MARK: - Multi-item clipboard (Android 18c1a841, cycle 755)
+
+    private func multiClipboardFixture() -> (
+        snap: InventorySnapshot, cofId: UUID, notecard: InventoryItemInfo,
+        noCopy: InventoryItemInfo, link: InventoryItemInfo,
+        folderLink: InventoryItemInfo, trashed: InventoryItemInfo,
+        worn: InventoryItemInfo
+    ) {
+        let cofId = UUID(uuidString: "10000000-0000-4000-8000-000000000099")!
+        let noCopyId = UUID(uuidString: "20000000-0000-4000-8000-000000000098")!
+        let linkId = UUID(uuidString: "20000000-0000-4000-8000-000000000097")!
+        let folderLinkId = UUID(uuidString: "20000000-0000-4000-8000-000000000096")!
+        let wornId = UUID(uuidString: "20000000-0000-4000-8000-000000000095")!
+        let notecard = InventoryItemInfo(
+            id: notecardId, parentId: childFolderId, name: "Copyable Note",
+            assetType: InventoryActionLogic.assetNotecard, description: "",
+            assetId: UUID(), invType: 7,
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permModify
+        )
+        let noCopy = InventoryItemInfo(
+            id: noCopyId, parentId: childFolderId, name: "No-Copy Hair",
+            assetType: InventoryActionLogic.assetObject, description: "",
+            assetId: UUID(), invType: 6,
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let link = InventoryItemInfo(
+            id: linkId, parentId: userFolderId, name: "Note Link",
+            assetType: WearableResolutionPolicy.assetLink, description: "",
+            assetId: notecardId, invType: 7,
+            ownerMask: InventoryPermissions.permAll
+        )
+        let folderLink = InventoryItemInfo(
+            id: folderLinkId, parentId: userFolderId, name: "Folder Link",
+            assetType: WearableResolutionPolicy.assetLinkFolder, description: "",
+            assetId: userFolderId, invType: 8,
+            ownerMask: InventoryPermissions.permAll
+        )
+        let trashed = InventoryItemInfo(
+            id: trashedItemId, parentId: trashId, name: "Discarded",
+            assetType: InventoryActionLogic.assetObject, description: "",
+            assetId: UUID(), invType: 6,
+            ownerMask: InventoryPermissions.permAll
+        )
+        let worn = InventoryItemInfo(
+            id: wornId, parentId: cofId, name: "Worn Shirt",
+            assetType: InventoryActionLogic.assetClothing, description: "",
+            assetId: UUID(), invType: 5,
+            ownerMask: InventoryPermissions.permAll
+        )
+        let snap = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+                cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: AgentWearablesFoundationPolicy.ftCurrentOutfit, version: 1),
+                userFolderId: InventoryFolderInfo(id: userFolderId, parentId: rootId, name: "My Stuff", typeDefault: -1, version: 1),
+                childFolderId: InventoryFolderInfo(id: childFolderId, parentId: userFolderId, name: "Nested", typeDefault: -1, version: 1),
+            ],
+            items: [
+                childFolderId: [notecard, noCopy],
+                userFolderId: [link, folderLink],
+                trashId: [trashed],
+                cofId: [worn],
+            ],
+            loaded: [rootId, trashId, cofId, userFolderId, childFolderId]
+        )
+        return (snap, cofId, notecard, noCopy, link, folderLink, trashed, worn)
+    }
+
+    func testCaptureSelectionSkipsTrashAndCurrentOutfitAndDedupesInOrder() {
+        let f = multiClipboardFixture()
+        let captured = InventoryActionLogic.captureSelection(
+            state: f.snap,
+            items: [f.link, f.trashed, f.notecard, f.worn, f.notecard, f.noCopy]
+        )
+        XCTAssertEqual(captured.map { $0.itemId }, [f.link.id, f.notecard.id, f.noCopy.id])
+        XCTAssertTrue(InventoryActionLogic.captureSelection(
+            state: f.snap, items: [f.trashed, f.worn]).isEmpty)
+        XCTAssertTrue(InventoryActionLogic.captureSelection(
+            state: f.snap, items: []).isEmpty)
+    }
+
+    func testPasteCopyEntriesKeepOnlyOwnerCopyableNonLinks() {
+        let f = multiClipboardFixture()
+        let clipboard = InventoryActionLogic.captureSelection(
+            state: f.snap, items: [f.notecard, f.noCopy, f.link])
+        XCTAssertTrue(InventoryActionLogic.canPasteAny(
+            state: f.snap, folderId: userFolderId, clipboard: clipboard))
+        XCTAssertEqual(
+            InventoryActionLogic.pasteCopyEntries(
+                state: f.snap, folderId: userFolderId, clipboard: clipboard
+            ).map { $0.itemId },
+            [f.notecard.id])
+        XCTAssertFalse(InventoryActionLogic.canPasteAny(
+            state: f.snap, folderId: trashId, clipboard: clipboard))
+        XCTAssertTrue(InventoryActionLogic.pasteCopyEntries(
+            state: f.snap, folderId: f.cofId, clipboard: clipboard).isEmpty)
+        XCTAssertFalse(InventoryActionLogic.canPasteAny(
+            state: f.snap, folderId: userFolderId,
+            clipboard: [InventoryClipboardItem(item: f.noCopy)]))
+        XCTAssertFalse(InventoryActionLogic.canPasteAny(
+            state: f.snap, folderId: userFolderId, clipboard: []))
+        XCTAssertFalse(InventoryActionLogic.canReceivePaste(
+            state: f.snap, folderId: UUID()))
+    }
+
+    func testPasteLinkPayloadsDedupeItemAndItsLinkAndSkipUnresolvable() {
+        let f = multiClipboardFixture()
+        let clipboard = [
+            InventoryClipboardItem(item: f.notecard),
+            InventoryClipboardItem(item: f.link),
+            InventoryClipboardItem(item: f.folderLink),
+            InventoryClipboardItem(item: f.noCopy),
+        ]
+        XCTAssertTrue(InventoryActionLogic.canPasteAsLinkAny(
+            state: f.snap, folderId: userFolderId, clipboard: clipboard))
+        XCTAssertEqual(
+            InventoryActionLogic.pasteLinkPayloads(
+                state: f.snap, folderId: userFolderId, clipboard: clipboard
+            ).map { $0.targetId },
+            [f.notecard.id, f.noCopy.id])
+        XCTAssertTrue(InventoryActionLogic.pasteLinkPayloads(
+            state: f.snap, folderId: trashId, clipboard: clipboard).isEmpty)
+        XCTAssertFalse(InventoryActionLogic.canPasteAsLinkAny(
+            state: f.snap, folderId: userFolderId,
+            clipboard: [InventoryClipboardItem(item: f.folderLink)]))
+    }
+
+    func testPruneDropsOnlyDeletedEntriesAndKeepsSurvivors() {
+        let f = multiClipboardFixture()
+        let clipboard = InventoryActionLogic.captureSelection(
+            state: f.snap, items: [f.notecard, f.noCopy, f.link])
+        XCTAssertEqual(
+            InventoryActionLogic.pruneOnItemsDeleted(
+                clipboard: clipboard, deletedItemIds: [f.notecard.id]
+            ).map { $0.itemId },
+            [f.noCopy.id, f.link.id])
+        XCTAssertEqual(
+            InventoryActionLogic.pruneOnItemsDeleted(
+                clipboard: clipboard, deletedItemIds: []),
+            clipboard)
+        // notecard + noCopy live under childFolderId; the link in userFolderId.
+        XCTAssertEqual(
+            InventoryActionLogic.pruneOnFolderDeleted(
+                state: f.snap, clipboard: clipboard, deletedFolderId: childFolderId
+            ).map { $0.itemId },
+            [f.link.id])
+        XCTAssertEqual(
+            InventoryActionLogic.pruneOnFolderDeleted(
+                state: f.snap, clipboard: clipboard, deletedFolderId: trashId),
+            clipboard)
+    }
 }

@@ -120,6 +120,19 @@ struct AccessibilitySettingsView: View {
         )
     }
 
+    private var liveCaptionsBinding: Binding<Bool> {
+        Binding(
+            get: { renderingSettingsStore.accessibilitySettings.captionsMode.isInAppEnabled },
+            set: { next in
+                var updated = renderingSettingsStore.accessibilitySettings
+                let nextMode: AccessibilityCaptionsMode = next ? .onDevice : .off
+                guard updated.captionsMode != nextMode else { return }
+                updated.captionsMode = nextMode
+                persistAccessibilitySettings(updated)
+            }
+        )
+    }
+
     var body: some View {
         content
             .linkpointSheetChrome(
@@ -246,6 +259,13 @@ struct AccessibilitySettingsView: View {
             }
 
             Section {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Voice.liveCaptionsTitle.localized(in: locale),
+                    isOn: liveCaptionsBinding,
+                    summary: L10n.Shell.Voice.liveCaptionsSubtitle.localized(in: locale)
+                )
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("accessibility_live_captions_toggle")
                 Text(L10n.Shell.Accessibility.liveCaptionsAppleNote.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)

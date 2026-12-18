@@ -871,4 +871,39 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
             XCTAssertEqual(err, .unsupportedVerb)
         }
     }
+
+    func testSanitizedDisplayTextReplacesInlineMarkersAndPreservesPlainText() {
+        let landmark = P.EmbeddedItem(
+            itemId: UUID(),
+            name: "Main Store LM",
+            assetType: 3,
+            invType: 3,
+            extCharIndex: 0
+        )
+        let texture = P.EmbeddedItem(
+            itemId: UUID(),
+            name: "Poster Texture",
+            assetType: 0,
+            invType: 0,
+            extCharIndex: 2
+        )
+        let rawBody = "Visit \u{F700} or see \u{F702} (orphan:\u{F705})."
+        let sanitized = NotecardParser.sanitizedDisplayText(
+            rawBody,
+            embeddedItems: [landmark, texture]
+        )
+        XCTAssertEqual(sanitized, "Visit [Main Store LM] or see [Poster Texture] (orphan:).")
+        XCTAssertEqual(
+            NotecardParser.sanitizedDisplayText("Plain text without markers"),
+            "Plain text without markers"
+        )
+    }
+
+    func testRemovingInlineMarkerStripsOnlyDeletedItemMarker() {
+        let rawBody = "First \u{F700} and second \u{F701}."
+        let afterRemoveFirst = NotecardParser.removingInlineMarker(at: 0, from: rawBody)
+        XCTAssertEqual(afterRemoveFirst, "First  and second \u{F701}.")
+        let afterOutOfRange = NotecardParser.removingInlineMarker(at: -1, from: rawBody)
+        XCTAssertEqual(afterOutOfRange, rawBody)
+    }
 }

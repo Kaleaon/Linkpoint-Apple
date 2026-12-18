@@ -251,6 +251,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     )
 
     public static let loadUrlEventSelectors: [String] = [
+        "offers",
         "loadUrlEvents",
         "loadURLs",
         "webLinkRequests",
@@ -258,6 +259,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     ]
 
     public static let scriptQuestionEventSelectors: [String] = [
+        "offers",
         "scriptQuestions",
         "scriptPermissionRequests",
         "scriptQuestionEvents",
@@ -272,6 +274,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     ]
 
     public static let scriptAnswerYesSelectors: [String] = [
+        "acceptOfferOffer:",
+        "declineOfferOffer:",
         "answerScriptQuestionTaskId:itemId:questions:",
         "sendScriptAnswerYesTaskId:itemId:questions:",
         "respondToScriptQuestionTaskId:itemId:questions:",
@@ -279,6 +283,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     ]
 
     public static let revokeScriptPermissionsSelectors: [String] = [
+        "revokePermissions",
         "revokeScriptPermissionsTaskId:permissions:",
         "revokePermissionsTaskId:permissions:",
         "sendRevokePermissionsTaskId:permissions:",
