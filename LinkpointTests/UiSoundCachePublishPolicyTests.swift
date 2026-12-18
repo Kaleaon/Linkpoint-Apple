@@ -976,4 +976,80 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             )
         }
     }
+
+    func testKeywordPreviewSegments() {
+        // Matcher spans drive the preview segmentation
+        // (session 1513), even while alerts are off:
+        // the preview is ungated by design.
+        var config = KeywordAlertConfig()
+        config.rawKeywords = "event"
+        let matcher = KeywordAlertMatcher.compile(
+            config: config,
+            avatarName: nil
+        )
+        let sample = "the event tonight"
+        let segments = KeywordAlertPreviewPolicy.segments(
+            text: sample,
+            spans: matcher.findMatchesForPreview(sample)
+        )
+        XCTAssertEqual(
+            segments,
+            [
+                KeywordPreviewSegment(
+                    text: "the ", isMatch: false
+                ),
+                KeywordPreviewSegment(
+                    text: "event", isMatch: true
+                ),
+                KeywordPreviewSegment(
+                    text: " tonight", isMatch: false
+                ),
+            ]
+        )
+        // No spans: one plain segment; empty text: none.
+        XCTAssertEqual(
+            KeywordAlertPreviewPolicy.segments(
+                text: "plain", spans: []
+            ),
+            [KeywordPreviewSegment(
+                text: "plain", isMatch: false
+            )]
+        )
+        XCTAssertEqual(
+            KeywordAlertPreviewPolicy.segments(
+                text: "", spans: []
+            ),
+            []
+        )
+        // Overlapping and out-of-range spans are
+        // sorted, clamped and trimmed, never slicing
+        // out of bounds or double-rendering.
+        XCTAssertEqual(
+            KeywordAlertPreviewPolicy.segments(
+                text: "abcdef",
+                spans: [
+                    KeywordMatchSpan(
+                        start: 4, end: 99, matchedText: "ef"
+                    ),
+                    KeywordMatchSpan(
+                        start: 1, end: 5, matchedText: "bcde"
+                    ),
+                    KeywordMatchSpan(
+                        start: -3, end: 1, matchedText: "a"
+                    ),
+                ]
+            ),
+            [
+                KeywordPreviewSegment(
+                    text: "a", isMatch: true
+                ),
+                KeywordPreviewSegment(
+                    text: "bcde", isMatch: true
+                ),
+                KeywordPreviewSegment(
+                    text: "f", isMatch: true
+                ),
+            ]
+        )
+    }
 }

@@ -26,6 +26,8 @@ struct SoundSettingsView: View {
     @State private var newAllowedDomainInput = ""
     @State private var newBlockedDomainInput = ""
     @State private var sharedMediaStatusMessage: String?
+    @State private var keywordPreviewSample =
+        "Hey, are you coming to the event tonight?"
 
     var body: some View {
         settingsList
@@ -295,6 +297,12 @@ struct SoundSettingsView: View {
                 )
             }
 
+            // Keyword alerts (session 1513): matcher,
+            // persistence and chat-router cue landed in
+            // sessions 1510-1512; this section is the
+            // switch that can finally turn them on.
+            keywordAlertSection
+
             // Head-tracked 3D spatial audio (AVAudioEnvironmentNode HRTFHQ / D627 Appendix C.8)
             Section(L10n.Shell.Sound.spatialAudioSection.localized(in: locale)) {
                 AccessibleSwitchRow(
@@ -366,6 +374,187 @@ struct SoundSettingsView: View {
             VoiceMixerView()
                 .linkpointScreenSurface()
         }
+    }
+
+    // Keyword-alert settings (session 1513). Labels
+    // are verbatim English for now, following the
+    // shared-media domain fields below: the string
+    // catalog has no keyword keys yet, and adding
+    // them across all locales is its own slice.
+    private var keywordAlertSection: some View {
+        Section("Keyword alerts") {
+            AccessibleSwitchRow(
+                title: "Keyword alerts",
+                isOn: keywordBinding(\.enabled),
+                summary: "Sound and highlight when chat "
+                    + "mentions a keyword"
+            )
+            .accessibilityIdentifier(
+                "sound_settings_keyword_alerts_toggle"
+            )
+
+            AccessibleLabeledTextField(
+                "Keywords",
+                text: keywordBinding(\.rawKeywords),
+                prompt: "Comma or line separated",
+                axis: .vertical,
+                accessibilityIdentifier:
+                    "sound_settings_keyword_alerts_list"
+            )
+            .disabled(!voiceStore.keywordAlertConfig.enabled)
+
+            AccessibleSwitchRow(
+                title: "Include my avatar name",
+                isOn: keywordBinding(\.includeAvatarName),
+                enabled: voiceStore.keywordAlertConfig.enabled
+            )
+            .accessibilityIdentifier(
+                "sound_settings_keyword_alerts_avatar_name"
+            )
+
+            AccessibleSwitchRow(
+                title: "Whole words only",
+                isOn: keywordBinding(\.wholeWordsOnly),
+                enabled: voiceStore.keywordAlertConfig.enabled
+            )
+            .accessibilityIdentifier(
+                "sound_settings_keyword_alerts_whole_words"
+            )
+
+            AccessibleSwitchRow(
+                title: "Watch nearby chat",
+                isOn: keywordBinding(\.watchLocalChat),
+                enabled: voiceStore.keywordAlertConfig.enabled
+            )
+            .accessibilityIdentifier(
+                "sound_settings_keyword_alerts_watch_local"
+            )
+
+            AccessibleSwitchRow(
+                title: "Watch private messages",
+                isOn: keywordBinding(\.watchPrivateIm),
+                enabled: voiceStore.keywordAlertConfig.enabled
+            )
+            .accessibilityIdentifier(
+                "sound_settings_keyword_alerts_watch_private"
+            )
+
+            AccessibleSwitchRow(
+                title: "Watch group chat",
+                isOn: keywordBinding(\.watchGroupChat),
+                enabled: voiceStore.keywordAlertConfig.enabled
+            )
+            .accessibilityIdentifier(
+                "sound_settings_keyword_alerts_watch_group"
+            )
+
+            Picker(
+                "Highlight style",
+                selection: keywordBinding(\.highlightStyle)
+            ) {
+                ForEach(
+                    KeywordHighlightStyle.allCases,
+                    id: \.self
+                ) { style in
+                    Text(keywordStyleLabel(style))
+                        .tag(style)
+                }
+            }
+            .accessibilityIdentifier(
+                "sound_settings_keyword_alerts_style"
+            )
+            .disabled(!voiceStore.keywordAlertConfig.enabled)
+
+            AccessibleLabeledTextField(
+                "Preview message",
+                text: $keywordPreviewSample,
+                prompt: "Type a sample message",
+                accessibilityIdentifier:
+                    "sound_settings_keyword_alerts_preview_input"
+            )
+
+            Text(keywordPreviewText)
+                .linkpointFont(.footnote)
+                .accessibilityIdentifier(
+                    "sound_settings_keyword_alerts_preview"
+                )
+
+            if !keywordPreviewSegments.contains(
+                where: { $0.isMatch }
+            ) {
+                Text(
+                    "No keyword matches in the preview. "
+                        + "The preview ignores the on/off "
+                        + "and watch switches."
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Two-way binding into one keyword-alert config
+    /// field, persisted through `VoiceStore` on
+    /// every change like the sound settings above.
+    private func keywordBinding<Value>(
+        _ keyPath: WritableKeyPath<KeywordAlertConfig, Value>
+    ) -> Binding<Value> {
+        Binding(
+            get: {
+                voiceStore.keywordAlertConfig[keyPath: keyPath]
+            },
+            set: { value in
+                var next = voiceStore.keywordAlertConfig
+                next[keyPath: keyPath] = value
+                voiceStore.updateKeywordAlertConfig(next)
+            }
+        )
+    }
+
+    private func keywordStyleLabel(
+        _ style: KeywordHighlightStyle
+    ) -> String {
+        switch style {
+        case .amber: return "Amber"
+        case .primary: return "Primary"
+        case .tertiary: return "Tertiary"
+        case .error: return "Error"
+        }
+    }
+
+    private var keywordHighlightColor: Color {
+        switch voiceStore.keywordAlertConfig.highlightStyle {
+        case .amber: return .orange
+        case .primary: return .accentColor
+        case .tertiary: return .purple
+        case .error: return .red
+        }
+    }
+
+    private var keywordPreviewSegments: [KeywordPreviewSegment] {
+        let matcher = KeywordAlertMatcher.compile(
+            config: voiceStore.keywordAlertConfig,
+            avatarName: lifecycleStore.signedInDisplayName
+        )
+        return KeywordAlertPreviewPolicy.segments(
+            text: keywordPreviewSample,
+            spans: matcher.findMatchesForPreview(
+                keywordPreviewSample
+            )
+        )
+    }
+
+    private var keywordPreviewText: AttributedString {
+        var result = AttributedString()
+        for segment in keywordPreviewSegments {
+            var part = AttributedString(segment.text)
+            if segment.isMatch {
+                part.font = .footnote.bold()
+                part.foregroundColor = keywordHighlightColor
+            }
+            result += part
+        }
+        return result
     }
 
     private var sharedMediaSection: some View {

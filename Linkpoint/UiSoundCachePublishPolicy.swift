@@ -890,6 +890,75 @@ struct KeywordMatchSpan: Equatable {
     let matchedText: String
 }
 
+/// One run of preview text (session 1513): plain
+/// or keyword-matched, in display order.
+struct KeywordPreviewSegment: Equatable {
+    let text: String
+    let isMatch: Bool
+}
+
+/// Splits text into plain/matched segments for the
+/// settings live preview (session 1513), and the
+/// same segmentation the chat highlight rendering
+/// will consume. Spans are UTF-16 offsets; they
+/// are sorted, clamped to the text, and overlaps
+/// are trimmed to the first span, so a stale or
+/// hand-built span list can never slice out of
+/// bounds or double-render a character.
+enum KeywordAlertPreviewPolicy {
+    static func segments(
+        text: String,
+        spans: [KeywordMatchSpan]
+    ) -> [KeywordPreviewSegment] {
+        let nsText = text as NSString
+        let length = nsText.length
+        guard length > 0 else { return [] }
+        var result: [KeywordPreviewSegment] = []
+        var cursor = 0
+        let ordered = spans.sorted {
+            ($0.start, $0.end) < ($1.start, $1.end)
+        }
+        for span in ordered {
+            let start = max(cursor, min(span.start, length))
+            let end = max(start, min(span.end, length))
+            guard end > start else { continue }
+            if start > cursor {
+                result.append(KeywordPreviewSegment(
+                    text: nsText.substring(
+                        with: NSRange(
+                            location: cursor,
+                            length: start - cursor
+                        )
+                    ),
+                    isMatch: false
+                ))
+            }
+            result.append(KeywordPreviewSegment(
+                text: nsText.substring(
+                    with: NSRange(
+                        location: start,
+                        length: end - start
+                    )
+                ),
+                isMatch: true
+            ))
+            cursor = end
+        }
+        if cursor < length {
+            result.append(KeywordPreviewSegment(
+                text: nsText.substring(
+                    with: NSRange(
+                        location: cursor,
+                        length: length - cursor
+                    )
+                ),
+                isMatch: false
+            ))
+        }
+        return result
+    }
+}
+
 /// Precompiled keyword matcher (Android
 /// `KeywordAlertMatcher`, session 1510 first
 /// slice of the keyword-alert port): one
