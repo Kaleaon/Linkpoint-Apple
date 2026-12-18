@@ -564,7 +564,7 @@ final class MoreHubSearchNormalizeTests: XCTestCase {
 }
 
 final class SettingsCatalogLocalizationTests: XCTestCase {
-    func testEverySettingsItemTitleAndSectionKeyResolvesInAllLocales() throws {
+    func testEverySettingsItemTitleSectionAndSubtitleKeyResolvesInAllLocales() throws {
         let catalogURL = URL(fileURLWithPath: "\(#filePath)")
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -579,6 +579,7 @@ final class SettingsCatalogLocalizationTests: XCTestCase {
         for item in MoreHubSearch.allSettingsItems {
             for (key, english) in [
                 (item.titleKey.rawValue, item.title),
+                (item.subtitleKey.rawValue, item.subtitle),
                 (item.sectionTitleKey.rawValue, item.sectionTitle),
             ] {
                 let entry = try XCTUnwrap(
@@ -600,6 +601,23 @@ final class SettingsCatalogLocalizationTests: XCTestCase {
                 }
             }
         }
+        // English subtitle query still matches in another locale.
+        XCTAssertTrue(
+            MoreHubSearch.filterSettings(
+                query: "palettes",
+                locale: Locale(identifier: "fr")
+            ).contains { $0.destinationId == "appearance" }
+        )
+        XCTAssertTrue(
+            MoreHubSearch.matchesSetting(
+                destinationId: "appearance",
+                title: "Apparence",
+                subtitle: "Thèmes",
+                sectionTitle: "Apparence et interface",
+                query: "layout packs",
+                locale: Locale(identifier: "fr")
+            )
+        )
         // English query still matches through the retained fields.
         XCTAssertTrue(
             MoreHubSearch.filterSettings(
