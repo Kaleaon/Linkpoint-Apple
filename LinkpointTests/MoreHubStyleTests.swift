@@ -520,3 +520,44 @@ final class MoreHubStyleTests: XCTestCase {
         }
     }
 }
+
+final class MoreHubSearchNormalizeTests: XCTestCase {
+    func testDiacriticFoldingStripsCombiningMarksOnly() {
+        XCTAssertEqual(MoreHubSearch.normalize("Caf\u{00E9}"), "cafe")
+        XCTAssertTrue(
+            MoreHubSearch.matchesTokens(query: "cafe", fields: ["Caf\u{00E9}"])
+        )
+    }
+
+    func testDakutenStaysDistinct() {
+        // U+3099 combining dakuten is outside U+0300...U+036F:
+        // \u{304C} must not fold to \u{304B}.
+        XCTAssertNotEqual(
+            MoreHubSearch.normalize("\u{304C}"),
+            MoreHubSearch.normalize("\u{304B}")
+        )
+    }
+
+    func testLocaleLowercaseAndTokenAnd() {
+        XCTAssertEqual(
+            MoreHubSearch.normalize("I", locale: Locale(identifier: "tr")),
+            "\u{0131}"
+        )
+        XCTAssertTrue(
+            MoreHubSearch.matchesTokens(
+                query: "graphics hud",
+                fields: ["Graphics", "HUD"]
+            )
+        )
+        XCTAssertFalse(
+            MoreHubSearch.matchesTokens(
+                query: "graphics collar",
+                fields: ["Graphics", "HUD"]
+            )
+        )
+        XCTAssertEqual(
+            MoreHubSearch.filterSettings(query: "  ").count,
+            MoreHubSearch.allSettingsItems.count
+        )
+    }
+}

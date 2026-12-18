@@ -1047,10 +1047,11 @@ struct SettingsSearchItem: Identifiable, Hashable {
 
     var id: String { destinationId }
 
-    func matches(query: String) -> Bool {
+    func matches(query: String, locale: Locale = .current) -> Bool {
         MoreHubSearch.matchesTokens(
             query: query,
-            fields: [title, subtitle, sectionTitle] + keywords
+            fields: [title, subtitle, sectionTitle] + keywords,
+            locale: locale
         )
     }
 }
@@ -1058,7 +1059,7 @@ struct SettingsSearchItem: Identifiable, Hashable {
 /// Pure, testable search catalog and filter helpers for `MoreHubView`
 /// and `UnifiedSettingsHubView`.
 enum MoreHubSearch {
-    /// Canonical searchable catalog for all 23 `SettingsDestination` entries.
+    /// Canonical searchable catalog for all 24 `SettingsDestination` entries.
     static let allSettingsItems: [SettingsSearchItem] = [
         SettingsSearchItem(
             destinationId: "appearance",
@@ -1258,20 +1259,44 @@ enum MoreHubSearch {
         uniqueKeysWithValues: allSettingsItems.map { ($0.destinationId, $0) }
     )
 
-    static func normalizedTokens(from query: String) -> [String] {
-        query
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Settings-search normalize contract (session 1526, from the
+    /// c752/c753 staged spec; Android settings-search parity):
+    /// locale lowercase, canonical decomposition (NFD), strip
+    /// U+0300...U+036F only. Marks outside that block stay
+    /// distinct \u2014 dakuten (U+3099) is not folded away, unlike
+    /// the previous `.diacriticInsensitive` folding. Category
+    /// matching uses the localized section title supplied by the
+    /// caller, never a raw key.
+    static func normalize(_ text: String, locale: Locale = .current) -> String {
+        let decomposed = text
+            .lowercased(with: locale)
+            .decomposedStringWithCanonicalMapping
+        var scalars = String.UnicodeScalarView()
+        for scalar in decomposed.unicodeScalars
+        where !(0x0300...0x036F).contains(scalar.value) {
+            scalars.append(scalar)
+        }
+        return String(scalars)
+    }
+
+    static func normalizedTokens(
+        from query: String,
+        locale: Locale = .current
+    ) -> [String] {
+        normalize(query, locale: locale)
             .split(whereSeparator: { $0.isWhitespace })
-            .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
+            .map(String.init)
             .filter { !$0.isEmpty }
     }
 
-    static func matchesTokens(query: String, fields: [String]) -> Bool {
-        let tokens = normalizedTokens(from: query)
+    static func matchesTokens(
+        query: String,
+        fields: [String],
+        locale: Locale = .current
+    ) -> Bool {
+        let tokens = normalizedTokens(from: query, locale: locale)
         guard !tokens.isEmpty else { return true }
-        let foldedFields = fields.map {
-            $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        }
+        let foldedFields = fields.map { normalize($0, locale: locale) }
         return tokens.allSatisfy { token in
             foldedFields.contains { $0.contains(token) }
         }
@@ -1282,18 +1307,25 @@ enum MoreHubSearch {
         title: String,
         subtitle: String,
         sectionTitle: String,
-        query: String
+        query: String,
+        locale: Locale = .current
     ) -> Bool {
         let keywords = settingsByDestinationId[destinationId]?.keywords ?? []
         return matchesTokens(
             query: query,
-            fields: [title, subtitle, sectionTitle] + keywords
+            fields: [title, subtitle, sectionTitle] + keywords,
+            locale: locale
         )
     }
 
-    static func filterSettings(query: String) -> [SettingsSearchItem] {
-        guard !normalizedTokens(from: query).isEmpty else { return allSettingsItems }
-        return allSettingsItems.filter { $0.matches(query: query) }
+    static func filterSettings(
+        query: String,
+        locale: Locale = .current
+    ) -> [SettingsSearchItem] {
+        guard !normalizedTokens(from: query, locale: locale).isEmpty else {
+            return allSettingsItems
+        }
+        return allSettingsItems.filter { $0.matches(query: query, locale: locale) }
     }
 
     static func matches(
@@ -1313,7 +1345,7 @@ enum MoreHubSearch {
             fields.append(section.title)
             fields.append(section.localizedTitle(in: locale))
         }
-        return matchesTokens(query: query, fields: fields)
+        return matchesTokens(query: query, fields: fields, locale: locale)
     }
 
     static func filterQuickTiles(
@@ -1379,7 +1411,7 @@ struct MoreHubView: View {
 
     private var filteredSettingsMatches: [SettingsSearchItem] {
         guard isSearching else { return [] }
-        return MoreHubSearch.filterSettings(query: searchQuery)
+        return MoreHubSearch.filterSettings(query: searchQuery, locale: locale)
     }
 
     var body: some View {

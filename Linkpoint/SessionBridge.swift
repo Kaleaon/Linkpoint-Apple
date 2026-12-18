@@ -2177,6 +2177,9 @@ final class SessionBridge {
             _ = session.activateGesture(itemId: item, active: active)
             completion(nil)
         }
+        commerceInventoryStore.onRefreshGestureTriggers = { [weak self] in
+            self?.session?.refreshActiveGestureTriggers()
+        }
         commerceInventoryStore.onHasLiveWearableCircuit = { [weak self] in
             self?.session != nil
         }
