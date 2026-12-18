@@ -479,6 +479,8 @@
 		C540540540540460 /* AvatarTextureSlotRegistryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C540540540540461 /* AvatarTextureSlotRegistryPolicy.swift */; };
 		C541541541541460 /* ParentFramePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C541541541541461 /* ParentFramePolicy.swift */; };
 		C542542542542460 /* SimulatorConnectionGatePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C542542542542461 /* SimulatorConnectionGatePolicy.swift */; };
+		A51E00000000000000000007 /* LSLCodeEditorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000008 /* LSLCodeEditorEngine.swift */; };
+		A51E00000000000000000009 /* LSLCodeEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E0000000000000000000A /* LSLCodeEditorView.swift */; };
 		A51E00000000000000000001 /* LSLEditorRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000002 /* LSLEditorRules.swift */; };
 		A51E00000000000000000003 /* LSLEditorSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000004 /* LSLEditorSheetView.swift */; };
 		C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */; };
@@ -1437,6 +1439,8 @@
 		C540540540540461 /* AvatarTextureSlotRegistryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarTextureSlotRegistryPolicy.swift; sourceTree = "<group>"; };
 		C541541541541461 /* ParentFramePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParentFramePolicy.swift; sourceTree = "<group>"; };
 		C542542542542461 /* SimulatorConnectionGatePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorConnectionGatePolicy.swift; sourceTree = "<group>"; };
+		A51E00000000000000000008 /* LSLCodeEditorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLCodeEditorEngine.swift; sourceTree = "<group>"; };
+		A51E0000000000000000000A /* LSLCodeEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLCodeEditorView.swift; sourceTree = "<group>"; };
 		A51E00000000000000000002 /* LSLEditorRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLEditorRules.swift; sourceTree = "<group>"; };
 		A51E00000000000000000004 /* LSLEditorSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLEditorSheetView.swift; sourceTree = "<group>"; };
 		C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSimulatorAutoStartPolicy.swift; sourceTree = "<group>"; };
@@ -2150,6 +2154,8 @@
 				C540540540540461 /* AvatarTextureSlotRegistryPolicy.swift */,
 				C541541541541461 /* ParentFramePolicy.swift */,
 				C542542542542461 /* SimulatorConnectionGatePolicy.swift */,
+				A51E00000000000000000008 /* LSLCodeEditorEngine.swift */,
+				A51E0000000000000000000A /* LSLCodeEditorView.swift */,
 				A51E00000000000000000002 /* LSLEditorRules.swift */,
 				A51E00000000000000000004 /* LSLEditorSheetView.swift */,
 				C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */,
@@ -3208,6 +3214,8 @@
 				C540540540540460 /* AvatarTextureSlotRegistryPolicy.swift in Sources */,
 				C541541541541460 /* ParentFramePolicy.swift in Sources */,
 				C542542542542460 /* SimulatorConnectionGatePolicy.swift in Sources */,
+				A51E00000000000000000007 /* LSLCodeEditorEngine.swift in Sources */,
+				A51E00000000000000000009 /* LSLCodeEditorView.swift in Sources */,
 				A51E00000000000000000001 /* LSLEditorRules.swift in Sources */,
 				A51E00000000000000000003 /* LSLEditorSheetView.swift in Sources */,
 				C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */,

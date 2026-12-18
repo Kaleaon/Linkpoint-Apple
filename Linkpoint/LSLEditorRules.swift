@@ -92,6 +92,34 @@ enum LSLEditorTarget: Identifiable, Equatable {
     }
 }
 
+/// Parsed 1-based line and column coordinates extracted from a simulator
+/// LSL compiler error line (e.g. `(12, 5) : ERROR : Syntax error`).
+struct LSLCompileErrorCoordinate: Equatable, Hashable, Sendable {
+    var line: Int
+    var column: Int
+    var message: String
+    var rawLine: String
+
+    init(line: Int, column: Int, message: String, rawLine: String) {
+        self.line = max(1, line)
+        self.column = max(1, column)
+        self.message = message
+        self.rawLine = rawLine
+    }
+
+    var cursorPosition: LSLCursorPosition {
+        LSLCursorPosition(line: line, column: column)
+    }
+
+    func utf16Offset(in source: String) -> Int {
+        LSLTextPositionMapper.utf16Offset(forLine: line, column: column, in: source)
+    }
+
+    func lineUTF16Range(in source: String) -> LSLUTF16Range {
+        LSLTextPositionMapper.lineUTF16Range(forLine: line, in: source)
+    }
+}
+
 /// Result returned after uploading and compiling an LSL script on the simulator.
 enum LSLCompileResult: Equatable, Sendable {
     case succeeded(logLines: [String], running: Bool, mono: Bool)
@@ -113,6 +141,11 @@ enum LSLCompileResult: Equatable, Sendable {
         case .unavailable(let reason), .failed(let reason):
             return [reason]
         }
+    }
+
+    /// Parsed simulator error coordinates extracted from `displayLines`.
+    var parsedErrors: [LSLCompileErrorCoordinate] {
+        displayLines.compactMap(LSLEditorRules.parseCompileErrorLine)
     }
 }
 
@@ -290,5 +323,97 @@ enum LSLEditorRules {
             return "Running toggle and Reset are not available in this build yet."
         }
         return nil
+    }
+
+    /// Parses 1-based `(line, column)` coordinates from a simulator LSL compiler
+    /// output line such as `(12, 5) : ERROR : Syntax error`, `(12,5): ...`,
+    /// `ERROR: (12, 5): ...`, or `Line 12, Col 5: ...`.
+    /// Coordinates of `0` are clamped to `1` so 0-based simulator reports such
+    /// as `(0, 0)` safely jump to line 1, column 1.
+    static func parseCompileErrorLine(_ rawLine: String) -> LSLCompileErrorCoordinate? {
+        let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // 1. Standard Second Life / OpenSim format: "(line, col) : ERROR : message"
+        //    or optional prefix like "ERROR: (line, col): message".
+        if let parenMatch = matchParenthesizedCoordinate(in: trimmed) {
+            let line = max(1, parenMatch.line)
+            let column = max(1, parenMatch.column)
+            let message = cleanedErrorMessage(parenMatch.remainder, fallback: trimmed)
+            return LSLCompileErrorCoordinate(
+                line: line,
+                column: column,
+                message: message,
+                rawLine: rawLine
+            )
+        }
+
+        // 2. Human-readable fallback format: "Line 12, Col 5: message" or "line 12, column 5 - message"
+        if let labeledMatch = matchLabeledCoordinate(in: trimmed) {
+            let line = max(1, labeledMatch.line)
+            let column = max(1, labeledMatch.column)
+            let message = cleanedErrorMessage(labeledMatch.remainder, fallback: trimmed)
+            return LSLCompileErrorCoordinate(
+                line: line,
+                column: column,
+                message: message,
+                rawLine: rawLine
+            )
+        }
+
+        return nil
+    }
+
+    private static func matchParenthesizedCoordinate(
+        in text: String
+    ) -> (line: Int, column: Int, remainder: String)? {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"\(\s*(\d+)\s*,\s*(\d+)\s*\)"#
+        ) else {
+            return nil
+        }
+        let nsRange = NSRange(text.startIndex ..< text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: nsRange),
+              match.numberOfRanges >= 3,
+              let lineRange = Range(match.range(at: 1), in: text),
+              let colRange = Range(match.range(at: 2), in: text),
+              let fullRange = Range(match.range(at: 0), in: text),
+              let line = Int(text[lineRange]),
+              let column = Int(text[colRange])
+        else {
+            return nil
+        }
+        let remainder = String(text[fullRange.upperBound...])
+        return (line, column, remainder)
+    }
+
+    private static func matchLabeledCoordinate(
+        in text: String
+    ) -> (line: Int, column: Int, remainder: String)? {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"\bline\s+(\d+)\s*,\s*(?:col(?:umn)?)\s+(\d+)\b"#,
+            options: [.caseInsensitive]
+        ) else {
+            return nil
+        }
+        let nsRange = NSRange(text.startIndex ..< text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: nsRange),
+              match.numberOfRanges >= 3,
+              let lineRange = Range(match.range(at: 1), in: text),
+              let colRange = Range(match.range(at: 2), in: text),
+              let fullRange = Range(match.range(at: 0), in: text),
+              let line = Int(text[lineRange]),
+              let column = Int(text[colRange])
+        else {
+            return nil
+        }
+        let remainder = String(text[fullRange.upperBound...])
+        return (line, column, remainder)
+    }
+
+    private static func cleanedErrorMessage(_ remainder: String, fallback: String) -> String {
+        let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-"))
+        let cleaned = remainder.trimmingCharacters(in: trimSet)
+        return cleaned.isEmpty ? fallback : cleaned
     }
 }

@@ -133,6 +133,7 @@ let package = Package(
                 "LodDebugOverlay.swift",
                 "LodSettingsView.swift",
                 "LoginView.swift",
+                "LSLCodeEditorView.swift",
                 "LSLEditorSheetView.swift",
                 "MacroConsoleView.swift",
                 "MacroPreferences.swift",
