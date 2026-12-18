@@ -242,7 +242,9 @@ struct NotificationCenterDrawerView: View {
 
 private struct NotificationCardRowView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     let item: NotificationRecord
@@ -250,6 +252,24 @@ private struct NotificationCardRowView: View {
     private var matchingOffer: PendingOfferRow? {
         guard let ref = item.referenceId else { return nil }
         return socialChatStore.pendingOffers.first { $0.id.uuidString == ref }
+    }
+
+    /// `@tplure=n` (session 1518): same gate as the
+    /// offers banner — blocked lure shows its reason
+    /// with Accept disabled, Decline stays available.
+    /// The app root injects the commerce store and
+    /// locale into every scene, drawer included.
+    private func lureBlockedNotice(
+        for offer: PendingOfferRow
+    ) -> String? {
+        guard case .lure(_, let fromId, _, _) = offer else {
+            return nil
+        }
+        return RlvaUiGateDecision.teleportLureBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            senderId: fromId,
+            locale: locale
+        )
     }
 
     private var matchingPermission: ScriptPermissionPrompt? {
@@ -411,12 +431,19 @@ private struct NotificationCardRowView: View {
             }
         case .acceptDecline:
             if let offer = matchingOffer {
+                if let notice = lureBlockedNotice(for: offer) {
+                    Text(notice)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("notification_lure_blocked_notice")
+                }
                 HStack(spacing: 8) {
                     Button(offer.acceptLabel) {
                         socialChatStore.requestAcceptPendingOffer(offer)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
+                    .disabled(lureBlockedNotice(for: offer) != nil)
                     Button(L10n.Common.decline.key) {
                         socialChatStore.declinePendingOffer(offer)
                     }

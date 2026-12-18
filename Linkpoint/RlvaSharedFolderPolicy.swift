@@ -980,6 +980,26 @@ struct RlvaUiGateDecision: Equatable {
         return L10n.Shell.Rlva.worldMapBlockedNotice
     }
 
+    /// Localized key for the blocked-accept notice for a
+    /// teleport lure under `@tplure=n`, or nil when the
+    /// lure may be accepted (session 1518 host
+    /// consumption; `lureAcceptBlocked` had no host
+    /// consumer before this). A per-sender
+    /// `@tplure:<uuid>=add` exception yields nil for
+    /// that sender even while the global lock stands.
+    /// Teleport requests are not lures: accepting one
+    /// sends a lure, so `@tplure` never gates them.
+    static func teleportLureBlockedNoticeKey(
+        store: RlvaRestrictionStore,
+        senderId: UUID?
+    ) -> L10nKey? {
+        guard store.enabled,
+              !store.canAcceptTeleportLure(senderId: senderId) else {
+            return nil
+        }
+        return L10n.Shell.Rlva.teleportLureBlockedNotice
+    }
+
     /// Resolves a blocked-notice key for display: the
     /// catalog string in `locale` when the host passes
     /// one (live language switching follows the host's
@@ -1058,6 +1078,18 @@ struct RlvaUiGateDecision: Equatable {
         noticeText(
             key: worldMapBlockedNoticeKey(store: store),
             english: "The world map is hidden by an RLVa restriction (@showworldmap).",
+            locale: locale)
+    }
+
+    static func teleportLureBlockedNotice(
+        store: RlvaRestrictionStore,
+        senderId: UUID?,
+        locale: Locale? = nil
+    ) -> String? {
+        noticeText(
+            key: teleportLureBlockedNoticeKey(
+                store: store, senderId: senderId),
+            english: "Accepting teleport lures is blocked by an RLVa restriction (@tplure).",
             locale: locale)
     }
 

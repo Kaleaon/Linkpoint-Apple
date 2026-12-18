@@ -1802,6 +1802,24 @@ struct PendingOffersBannerView: View {
         )
     }
 
+    /// `@tplure=n` (session 1518): a blocked lure stays
+    /// visible with its reason and Accept disabled;
+    /// Decline stays available. A per-sender exception
+    /// re-enables Accept. Teleport requests are not
+    /// lures and are never gated here.
+    private func lureBlockedNotice(
+        for offer: PendingOfferRow
+    ) -> String? {
+        guard case .lure(_, let fromId, _, _) = offer else {
+            return nil
+        }
+        return RlvaUiGateDecision.teleportLureBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            senderId: fromId,
+            locale: locale
+        )
+    }
+
     /// Measured top-center banner slot width (G-528-1, mirror
     /// cycle 661): the dispatcher solves it from the viewport
     /// width and safe areas (460 pt cap, 12 pt side margins), so
@@ -1848,6 +1866,12 @@ struct PendingOffersBannerView: View {
                     }
                 }
                 PendingOfferBodyView(offer: first, hideResidentNames: hideResidentNames)
+                if let notice = lureBlockedNotice(for: first) {
+                    Text(notice)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("offer_lure_blocked_notice")
+                }
                 HStack(spacing: 10) {
                     Button(first.acceptLabel) {
                         socialChatStore.requestAcceptPendingOffer(first)
@@ -1855,6 +1879,7 @@ struct PendingOffersBannerView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 48)
+                    .disabled(lureBlockedNotice(for: first) != nil)
                     .accessibilityIdentifier("offer_accept_button")
                     Button(L10n.Common.decline.key) {
                         socialChatStore.declinePendingOffer(first)

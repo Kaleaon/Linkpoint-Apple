@@ -2772,10 +2772,11 @@ extension LocalizedStrings.Shell {
         public static let restricted = L10nKey(rawValue: "shell.rlva.restricted")
         public static let rlvaStatus = L10nKey(rawValue: "shell.rlva.rlva_status")
         public static let sendImBlockedNotice = L10nKey(rawValue: "shell.rlva.send_im_blocked_notice")
+        public static let teleportLureBlockedNotice = L10nKey(rawValue: "shell.rlva.teleport_lure_blocked_notice")
         public static let visionSphere = L10nKey(rawValue: "shell.rlva.vision_sphere")
         public static let worldMapBlockedNotice = L10nKey(rawValue: "shell.rlva.world_map_blocked_notice")
         public static let worldTouchBlockedNotice = L10nKey(rawValue: "shell.rlva.world_touch_blocked_notice")
-        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, hudHiddenNotice, hudTouchBlockedNotice, inventoryBlockedNotice, issuingObjects, noActiveRestrictions, overview, receiveImBlockedNotice, restricted, rlvaStatus, sendImBlockedNotice, visionSphere, worldMapBlockedNotice, worldTouchBlockedNotice]
+        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, hudHiddenNotice, hudTouchBlockedNotice, inventoryBlockedNotice, issuingObjects, noActiveRestrictions, overview, receiveImBlockedNotice, restricted, rlvaStatus, sendImBlockedNotice, teleportLureBlockedNotice, visionSphere, worldMapBlockedNotice, worldTouchBlockedNotice]
     }
 
     public enum SavedAccounts {

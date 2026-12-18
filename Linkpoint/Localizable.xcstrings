@@ -221026,6 +221026,77 @@
         }
       }
     },
+    "shell.rlva.teleport_lure_blocked_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قبول دعوات الانتقال الفوري محظور بموجب قيد RLVa ‏(@tplure)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Annehmen von Teleport-Einladungen ist durch eine RLVa-Einschränkung blockiert (@tplure)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepting teleport lures is blocked by an RLVa restriction (@tplure)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceptar invitaciones de teletransporte está bloqueado por una restricción de RLVa (@tplure)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'acceptation des invitations de téléportation est bloquée par une restriction RLVa (@tplure)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'accettazione degli inviti di teletrasporto è bloccata da una restrizione RLVa (@tplure)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テレポートの招待の承諾はRLVa制限（@tplure）によりブロックされています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "텔레포트 초대 수락은 RLVa 제한(@tplure)으로 차단되어 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceitar convites de teletransporte está bloqueado por uma restrição do RLVa (@tplure)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принятие приглашений к телепортации заблокировано ограничением RLVa (@tplure)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受传送邀请已被 RLVa 限制（@tplure）阻止。"
+          }
+        }
+      }
+    },
     "shell.rlva.vision_sphere": {
       "localizations": {
         "ar": {

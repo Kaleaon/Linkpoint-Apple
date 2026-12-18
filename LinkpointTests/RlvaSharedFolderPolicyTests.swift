@@ -329,6 +329,49 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
             store: s, senderId: senderB))
     }
 
+    func testTeleportLureGateAndNotice() {
+        let senderA = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+        let senderB = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "tplure", option: "", param: "n")
+        // Disabled RLVa accepts every lure.
+        XCTAssertTrue(s.canAcceptTeleportLure(senderId: senderA))
+        XCTAssertNil(RlvaUiGateDecision.teleportLureBlockedNotice(
+            store: s, senderId: senderA))
+        XCTAssertFalse(RlvaUiGateDecision.decide(
+            store: s, lureSenderId: senderA).lureAcceptBlocked)
+        s.enabled = true
+        XCTAssertFalse(s.canAcceptTeleportLure(senderId: senderA))
+        XCTAssertTrue(RlvaUiGateDecision.decide(
+            store: s, lureSenderId: senderA).lureAcceptBlocked)
+        XCTAssertEqual(
+            RlvaUiGateDecision.teleportLureBlockedNoticeKey(
+                store: s, senderId: senderA),
+            L10n.Shell.Rlva.teleportLureBlockedNotice)
+        XCTAssertTrue(RlvaUiGateDecision.teleportLureBlockedNotice(
+            store: s, senderId: senderA)?.contains("@tplure") == true)
+        XCTAssertNotNil(RlvaUiGateDecision.teleportLureBlockedNotice(
+            store: s, senderId: nil))
+        // Locale form resolves through the catalog key.
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            RlvaUiGateDecision.teleportLureBlockedNotice(
+                store: s, senderId: senderA, locale: en),
+            L10n.Shell.Rlva.teleportLureBlockedNotice.localized(in: en))
+        // Per-sender exception accepts; others stay blocked.
+        _ = s.handle(object: obj2, behaviour: "tplure",
+                     option: senderA.uuidString, param: "add")
+        XCTAssertTrue(s.canAcceptTeleportLure(senderId: senderA))
+        XCTAssertNil(RlvaUiGateDecision.teleportLureBlockedNotice(
+            store: s, senderId: senderA))
+        XCTAssertFalse(s.canAcceptTeleportLure(senderId: senderB))
+        // Lifting the lock restores accepting for everyone.
+        _ = s.handle(object: obj, behaviour: "tplure", option: "", param: "y")
+        XCTAssertTrue(s.canAcceptTeleportLure(senderId: senderB))
+        XCTAssertNil(RlvaUiGateDecision.teleportLureBlockedNotice(
+            store: s, senderId: senderB))
+    }
+
     func testSendImGateAndNotice() {
         let targetA = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
         let targetB = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
