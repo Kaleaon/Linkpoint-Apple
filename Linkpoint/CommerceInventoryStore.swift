@@ -416,6 +416,25 @@ final class CommerceInventoryStore {
         return uploadCapabilityUrl != nil
     }
 
+    /// Profile Feed snapshot capability URL (`ProfileFeed`, `PostToProfileFeed`, or `SnapshotConfig`).
+    var profileFeedCapabilityUrl: String? {
+        for key in SnapshotPreviewPolicy.profileFeedCapabilities {
+            if let url = capabilities[key], !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return url
+            }
+        }
+        return nil
+    }
+
+    /// The `SendPostcard` capability URL from the reactive `capabilities` StateFlow.
+    var sendPostcardCapabilityUrl: String? {
+        guard let url = capabilities[SnapshotPreviewPolicy.sendPostcardCapability],
+              !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     /// The `ViewerAsset` capability URL from the reactive `capabilities` StateFlow.
     var viewerAssetCapUrl: String? {
         guard let url = capabilities["ViewerAsset"], !url.isEmpty else { return nil }
@@ -514,6 +533,7 @@ final class CommerceInventoryStore {
     /// production uses the default store.
     let outfitLookbookStore: OutfitLookbookStore
     let landmarkFavoritesStore = LandmarkFavoritesStore()
+    private(set) var isLoadingRegionRestartLandmarks: Bool = false
     var pendingInventoryReveal: InventoryRevealRequest?
     var inventoryClipboard: InventoryClipboardItem?
     #if canImport(UIKit)
@@ -521,6 +541,7 @@ final class CommerceInventoryStore {
     #endif
 
     @ObservationIgnored private var hasActiveSession: Bool = false
+    @ObservationIgnored private var lastRegionRestartLandmarkFetchNotificationId: String?
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var resolvedLandmarkDestinations: [UUID: SlurlDestination] = [:]
     @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
@@ -565,7 +586,6 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onMoveInventoryFolder: ((UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onCopyInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
-    @ObservationIgnored var onCopyInventoryFromNotecard: ((UUID, UUID, UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryItem: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRemoveInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
@@ -578,6 +598,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateInventoryFolderReturningId: ((UUID, String, @escaping (UUID?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecard: ((UUID, String, URLSession, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecardText: ((UUID, String, URLSession, @escaping (String?, Error?) -> Void) -> Void)?
+    @ObservationIgnored var onCopyInventoryFromNotecard: ((UUID, UUID, UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onPlayGesture: ((String) -> Bool)?
     @ObservationIgnored var onPlayGestureAsset: ((String) -> Bool)?
     @ObservationIgnored var onStartAnimation: ((String) -> Void)?
@@ -1486,6 +1507,114 @@ final class CommerceInventoryStore {
             .filter { $0.assetType == 3 }
             .map { TextModeLandmark(id: $0.id.uuidString, name: $0.name) }
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    /// Combines `landmarks()`, inventory item `assetId`/`isLink` metadata, and
+    /// `LandmarkFavoritesStore.pinnedLandmarkIds` into a favorites-first,
+    /// deduplicated evacuation candidate list filtered by
+    /// `RegionRestartEvacuationPolicy.evacuationLandmarks`.
+    func regionRestartEvacuationLandmarks() -> [RegionRestartLandmark] {
+        let allItems: [InventoryItemInfo] = inventorySnapshot.items.values.flatMap { $0 }
+        var itemsById: [String: InventoryItemInfo] = [:]
+        itemsById.reserveCapacity(allItems.count)
+        for item in allItems {
+            itemsById[item.id.uuidString.lowercased()] = item
+        }
+
+        let pinnedOrder: [String: Int] = Dictionary(
+            landmarkFavoritesStore.pinnedLandmarkIds.enumerated().map { ($0.element, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        var candidates: [RegionRestartLandmark] = []
+        var includedItemIds = Set<String>()
+
+        for landmark in landmarks() {
+            let normalizedId = landmark.id.lowercased()
+            let item = itemsById[normalizedId]
+            let assetId = item?.assetId?.uuidString.lowercased()
+            let isLink = item?.isLink ?? false
+            let isFavourite = landmarkFavoritesStore.isPinned(landmark.id)
+            candidates.append(RegionRestartLandmark(
+                itemId: landmark.id,
+                assetId: assetId,
+                label: landmark.name,
+                isFavourite: isFavourite,
+                isLink: isLink
+            ))
+            includedItemIds.insert(normalizedId)
+        }
+
+        for item in allItems where item.isLink {
+            let normalizedId = item.id.uuidString.lowercased()
+            guard !includedItemIds.contains(normalizedId) else { continue }
+            let linkedTarget = item.assetId.flatMap { itemsById[$0.uuidString.lowercased()] }
+            let isLandmarkLink = item.invType == InventoryActionPolicy.assetLandmark
+                || linkedTarget?.assetType == InventoryActionPolicy.assetLandmark
+            guard isLandmarkLink else { continue }
+            let resolvedAssetId = (linkedTarget?.assetId ?? item.assetId)?.uuidString.lowercased()
+            let isFavourite = landmarkFavoritesStore.isPinned(item.id.uuidString)
+            candidates.append(RegionRestartLandmark(
+                itemId: item.id.uuidString,
+                assetId: resolvedAssetId,
+                label: item.name,
+                isFavourite: isFavourite,
+                isLink: true
+            ))
+            includedItemIds.insert(normalizedId)
+        }
+
+        let orderedCandidates = candidates.enumerated().sorted { lhs, rhs in
+            let lhsRank = pinnedOrder[lhs.element.itemId.lowercased()]
+            let rhsRank = pinnedOrder[rhs.element.itemId.lowercased()]
+            switch (lhsRank, rhsRank) {
+            case (let l?, let r?):
+                return l < r
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            case (nil, nil):
+                return lhs.offset < rhs.offset
+            }
+        }.map(\.element)
+
+        return RegionRestartEvacuationPolicy.evacuationLandmarks(orderedCandidates)
+    }
+
+    /// Resolves the resident's system Landmarks folder (`typeDefault == 3`),
+    /// falling back to a folder named "Landmarks" when present.
+    func landmarksFolderId() -> UUID? {
+        if let systemFolder = inventorySnapshot.folders.values.first(
+            where: { $0.typeDefault == InventoryActionPolicy.assetLandmark }
+        ) {
+            return systemFolder.id
+        }
+        return inventorySnapshot.folders.values.first(
+            where: { $0.name.caseInsensitiveCompare("Landmarks") == .orderedSame }
+        )?.id
+    }
+
+    /// Lazily fetches the Landmarks folder once when a region-restart warning
+    /// activates and no evacuation landmarks are cached yet.
+    @discardableResult
+    func ensureRegionRestartLandmarksLoaded(forNotificationId notificationId: String? = nil) -> Bool {
+        guard hasActiveSession else { return false }
+        guard regionRestartEvacuationLandmarks().isEmpty else { return false }
+        guard !isLoadingRegionRestartLandmarks else { return false }
+        if let notificationId, lastRegionRestartLandmarkFetchNotificationId == notificationId {
+            return false
+        }
+        guard let folderId = landmarksFolderId() else { return false }
+
+        isLoadingRegionRestartLandmarks = true
+        lastRegionRestartLandmarkFetchNotificationId = notificationId
+        fetchInventoryFolder(id: folderId) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.isLoadingRegionRestartLandmarks = false
+            }
+        }
+        return true
     }
 
     func nearbyObjects() -> [TextModeObject] {
@@ -2774,43 +2903,26 @@ final class CommerceInventoryStore {
         embeddedItemsBlock: [UInt8]? = nil
     ) async throws {
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        let validatedBlock: [UInt8]?
-        if let embeddedItemsBlock, !embeddedItemsBlock.isEmpty {
-            guard NotecardEmbeddedItemsPolicy.isValidEmbeddedBlock(embeddedItemsBlock) else {
-                throw InventoryBridgeError.notecardUploadFailed("invalid embedded items block")
-            }
-            validatedBlock = embeddedItemsBlock
-        } else {
-            validatedBlock = nil
+        if let embeddedItemsBlock, !embeddedItemsBlock.isEmpty,
+           !NotecardEmbeddedItemsPolicy.isValidEmbeddedBlock(embeddedItemsBlock) {
+            throw InventoryBridgeError.notecardUploadFailed("invalid embedded items block")
         }
-        if NotecardEditorRules.isSerializedPayloadOverLimit(body, embeddedItemsBlock: validatedBlock) {
+        if NotecardEditorRules.isSerializedPayloadOverLimit(body, embeddedItemsBlock: embeddedItemsBlock) {
             throw InventoryBridgeError.notecardPayloadTooLarge(
                 limit: NotecardEditorRules.maxBodyBytes,
                 overBy: NotecardEditorRules.serializedPayloadOverLimitBy(
                     body,
-                    embeddedItemsBlock: validatedBlock
+                    embeddedItemsBlock: embeddedItemsBlock
                 )
             )
         }
         let cleanedName = NotecardEditorRules.cleanedNewTitle(name)
-        if let handler = onCreateNotecard {
+        let hasEmbeddedItems = embeddedItemsBlock.map { !$0.isEmpty } ?? false
+        if !hasEmbeddedItems, let handler = onCreateNotecard {
             let created = try await handler(folderId, cleanedName, body)
             guard hasActiveSession else { throw InventoryBridgeError.noSession }
             if let created {
                 upsertLocalInventoryItem(created)
-                if let validatedBlock, !validatedBlock.isEmpty {
-                    let parsed = NotecardParser.ParsedNotecard(
-                        bodyText: body,
-                        embeddedItemsBlock: validatedBlock,
-                        embeddedItemCount: NotecardParser.parseEmbeddedItems(from: validatedBlock).count,
-                        embeddedSectionPresent: true
-                    )
-                    let context = NotecardEmbeddedItemsPolicy.EditContext(
-                        itemId: created.id.uuidString,
-                        parsed: parsed
-                    )
-                    try await saveNotecardText(item: created, body: body, editContext: context)
-                }
             }
             fetchInventoryFolder(id: folderId) { _ in }
             return
@@ -2821,7 +2933,7 @@ final class CommerceInventoryStore {
         let encodedPayload = Data(
             NotecardParser.encodeLindenNotecard(
                 body,
-                embeddedItemsBlock: validatedBlock
+                embeddedItemsBlock: embeddedItemsBlock
             )
         )
         let request = NewFileAgentInventoryRequest(
@@ -2844,6 +2956,52 @@ final class CommerceInventoryStore {
             throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
         }
         await refreshFolderBestEffort(folderId)
+    }
+
+    var supportsCopyInventoryFromNotecard: Bool {
+        hasActiveSession && onCopyInventoryFromNotecard != nil
+    }
+
+    /// Copies an embedded item out of a notecard into the user's inventory via
+    /// `CopyInventoryFromNotecard` (Low 265) and refreshes the destination folder
+    /// on success.
+    @discardableResult
+    func copyInventoryFromNotecard(
+        notecardItemId: UUID,
+        embeddedItem: NotecardEmbeddedItemsPolicy.EmbeddedItem,
+        objectId: UUID = InventoryStreaming.nullUuid,
+        targetFolderId: UUID? = nil
+    ) async throws -> UUID {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let handler = onCopyInventoryFromNotecard else {
+            throw InventoryBridgeError.unsupportedVerb
+        }
+        let destinationFolderId = targetFolderId
+            ?? InventoryStreaming.destinationFolderId(
+                for: embeddedItem.assetType,
+                in: inventorySnapshot
+            )
+        guard destinationFolderId != InventoryStreaming.nullUuid else {
+            throw InventoryBridgeError.notecardUploadFailed(
+                "Could not resolve a destination inventory folder."
+            )
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            handler(notecardItemId, objectId, embeddedItem.itemId, destinationFolderId) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        await refreshFolderBestEffort(destinationFolderId)
+        return destinationFolderId
     }
 
     func saveNotecardText(
@@ -3262,10 +3420,6 @@ final class CommerceInventoryStore {
         onCopyInventoryItem != nil
     }
 
-    var supportsCopyInventoryFromNotecard: Bool {
-        onCopyInventoryFromNotecard != nil
-    }
-
     var supportsCreateInventoryLink: Bool {
         hasActiveSession && inventoryApiV3CapUrl != nil
     }
@@ -3313,78 +3467,6 @@ final class CommerceInventoryStore {
             }
         }
         handler(itemId, targetFolderId, newName, completion)
-    }
-
-    /// Resolves the preferred inventory folder for copying an embedded
-    /// notecard item of `assetType`, falling back to `fallbackFolderId` or
-    /// the inventory root folder.
-    func defaultTargetFolderId(forAssetType assetType: Int, fallbackFolderId: UUID? = nil) -> UUID {
-        if let folder = inventorySnapshot.folders.values.first(where: { $0.typeDefault == assetType }),
-           !inventorySnapshot.isInTrashSubtree(folder.id),
-           !inventorySnapshot.isCurrentOutfitFolder(folder.id) {
-            return folder.id
-        }
-        if let fallbackFolderId,
-           fallbackFolderId != InventoryStreaming.nullUuid,
-           !inventorySnapshot.isInTrashSubtree(fallbackFolderId),
-           !inventorySnapshot.isCurrentOutfitFolder(fallbackFolderId) {
-            return fallbackFolderId
-        }
-        return inventorySnapshot.rootId ?? InventoryStreaming.nullUuid
-    }
-
-    /// Dispatches the Second Life `CopyInventoryFromNotecard` message for an
-    /// embedded item inside a notecard (`objectId` is zero UUID for agent
-    /// inventory notecards) and refreshes `targetFolderId` on success.
-    func copyInventoryFromNotecard(
-        notecardItemId: UUID,
-        objectId: UUID = InventoryStreaming.nullUuid,
-        embeddedItemId: UUID,
-        targetFolderId: UUID,
-        completion: @escaping (Error?) -> Void
-    ) {
-        guard hasActiveSession, let handler = onCopyInventoryFromNotecard else {
-            completion(InventoryBridgeError.noSession)
-            return
-        }
-        guard notecardItemId != InventoryStreaming.nullUuid,
-              embeddedItemId != InventoryStreaming.nullUuid,
-              targetFolderId != InventoryStreaming.nullUuid,
-              !inventorySnapshot.isInTrashSubtree(targetFolderId),
-              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId) else {
-            completion(InventoryBridgeError.unsupportedVerb)
-            return
-        }
-        handler(notecardItemId, objectId, embeddedItemId, targetFolderId) { [weak self] error in
-            if error == nil {
-                Task { @MainActor [weak self] in
-                    await self?.refreshFolderBestEffort(targetFolderId)
-                }
-            }
-            completion(error)
-        }
-    }
-
-    func copyInventoryFromNotecard(
-        notecardItemId: UUID,
-        objectId: UUID = InventoryStreaming.nullUuid,
-        embeddedItemId: UUID,
-        targetFolderId: UUID
-    ) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            copyInventoryFromNotecard(
-                notecardItemId: notecardItemId,
-                objectId: objectId,
-                embeddedItemId: embeddedItemId,
-                targetFolderId: targetFolderId
-            ) { error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            }
-        }
     }
 
     func pasteClipboardItem(
@@ -4131,6 +4213,154 @@ final class CommerceInventoryStore {
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
     }
 
+    /// Posts a filtered snapshot image to the resident's Second Life Profile Feed
+    /// when the region advertises a Profile Feed capability (`ProfileFeed`,
+    /// `PostToProfileFeed`, or `SnapshotConfig`).
+    func uploadSnapshotToProfileFeed(
+        caption: String,
+        description: String,
+        imageFormat: SnapshotPreviewPolicy.LocalFormat = .jpeg,
+        imageData: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotShareServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard let capUrlString = profileFeedCapabilityUrl, !capUrlString.isEmpty else {
+            throw SnapshotUploadError.missingProfileFeedCapability
+        }
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
+        let body = SnapshotLlsdCodec.encodeProfileFeedRequest(
+            caption: SnapshotCaptureLogic.resolvedUploadName(caption),
+            description: SnapshotCaptureLogic.resolvedUploadDescription(description),
+            imageFormat: imageFormat,
+            imageBytes: imageData
+        )
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        return try SnapshotLlsdCodec.parseProfileFeedResponse(data).get()
+    }
+
+    /// Sends a snapshot postcard by email via the region's `SendPostcard` capability.
+    /// Supports both direct LLSD completion and two-step one-time `uploader` POST.
+    func sendSnapshotPostcard(
+        to recipientEmail: String,
+        subject: String,
+        message: String,
+        senderName: String,
+        jpegData: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotShareServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard let capUrlString = sendPostcardCapabilityUrl, !capUrlString.isEmpty else {
+            throw SnapshotUploadError.missingSendPostcardCapability
+        }
+        guard SnapshotCaptureLogic.isValidEmail(recipientEmail) else {
+            throw SnapshotUploadError.invalidRecipientEmail
+        }
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
+        let body = SnapshotLlsdCodec.encodeSendPostcardRequest(
+            to: recipientEmail,
+            subject: SnapshotCaptureLogic.resolvedUploadName(subject),
+            message: SnapshotCaptureLogic.resolvedUploadDescription(message),
+            senderName: senderName.trimmingCharacters(in: .whitespacesAndNewlines),
+            imageBytes: jpegData
+        )
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal && capURL.scheme?.lowercased() == "http"
+        let parsed = try SnapshotLlsdCodec.parseSendPostcardResponse(
+            data,
+            allowInsecureLocalHttp: allowLocalHttp
+        ).get()
+        switch parsed {
+        case .completed(let shareResponse):
+            return shareResponse
+        case .requiresUpload(let uploaderURL):
+            guard let validatedUploaderURL = try? endpointSecurityPolicy.validateUrl(uploaderURL.absoluteString) else {
+                throw SnapshotUploadError.invalidUploaderURL
+            }
+            var uploadRequest = NotecardFetchSession.makeRequest(url: validatedUploaderURL)
+            uploadRequest.httpMethod = "POST"
+            uploadRequest.setValue(SnapshotPreviewPolicy.LocalFormat.jpeg.mimeType, forHTTPHeaderField: "Content-Type")
+            uploadRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+            uploadRequest.httpBody = jpegData
+
+            let (uploadData, uploadResponse): (Data, URLResponse)
+            if let urlSession {
+                (uploadData, uploadResponse) = try await urlSession.boundedData(
+                    for: uploadRequest,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            } else {
+                (uploadData, uploadResponse) = try await capabilityHttpSessionHolder.boundedData(
+                    for: uploadRequest,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            }
+            let uploadStatus = (uploadResponse as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(uploadStatus) else {
+                throw SnapshotUploadError.httpStatus(uploadStatus)
+            }
+            let finalParsed = try SnapshotLlsdCodec.parseSendPostcardResponse(
+                uploadData,
+                allowInsecureLocalHttp: allowLocalHttp
+            ).get()
+            switch finalParsed {
+            case .completed(let shareResponse):
+                return shareResponse
+            case .requiresUpload:
+                return SnapshotShareServerResponse(statusMessage: "Postcard sent.", referenceID: nil)
+            }
+        }
+    }
+
     /// Step 1 for `AssetUploadView`: validates raw encoding support before any
     /// network call, then requests a fee quote and one-time uploader URL.
     func requestAssetUploadQuote(
@@ -4731,6 +4961,8 @@ final class CommerceInventoryStore {
         paymentHistoryAccount = nil
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
+        isLoadingRegionRestartLandmarks = false
+        lastRegionRestartLandmarkFetchNotificationId = nil
         pendingInventoryReveal = nil
         inventoryClipboard = nil
         unpackProgress = .idle

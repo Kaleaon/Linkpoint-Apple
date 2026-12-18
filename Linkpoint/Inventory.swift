@@ -1621,71 +1621,6 @@ enum NotecardParser {
     private static let countPrefix: [UInt8] = Array("count ".utf8)
     private static let textLengthMarker: [UInt8] = Array("Text length ".utf8)
 
-    /// Structured representation of one `inv_item` entry inside an
-    /// `LLEmbeddedItems version 1` block, preserving `rawEntryBytes`
-    /// verbatim so unmodified entries round-trip byte-for-byte on save.
-    struct EmbeddedItem: Identifiable, Equatable, Hashable, Sendable {
-        var id: String { "\(entryIndex)-\(itemId.uuidString)" }
-        let entryIndex: Int
-        let extCharIndex: Int
-        let itemId: UUID
-        let parentId: UUID
-        let assetId: UUID
-        let type: Int
-        let typeName: String
-        let invType: Int
-        let invTypeName: String
-        let name: String
-        let description: String
-        let baseMask: UInt32
-        let ownerMask: UInt32
-        let groupMask: UInt32
-        let everyoneMask: UInt32
-        let nextOwnerMask: UInt32
-        let creatorId: UUID
-        let ownerId: UUID
-        let lastOwnerId: UUID
-        let groupId: UUID
-        let groupOwned: Bool
-        let flags: UInt32
-        let saleType: String
-        let salePrice: Int
-        let creationDate: Int32
-        let rawEntryBytes: [UInt8]
-
-        var canOwnerCopy: Bool {
-            ownerMask & InventoryPermissions.permCopy != 0
-        }
-
-        func toInventoryItemInfo(parentId fallbackParentId: UUID) -> InventoryItemInfo {
-            let resolvedAssetId: UUID? = assetId == InventoryStreaming.nullUuid ? nil : assetId
-            let resolvedParentId = parentId == InventoryStreaming.nullUuid ? fallbackParentId : parentId
-            return InventoryItemInfo(
-                id: itemId,
-                parentId: resolvedParentId,
-                name: name.isEmpty ? InventoryActionLogic.assetTypeLabel(type) : name,
-                assetType: type,
-                description: description,
-                assetId: resolvedAssetId,
-                invType: invType,
-                flags: Int(flags),
-                creatorId: creatorId,
-                ownerId: ownerId,
-                lastOwnerId: lastOwnerId,
-                groupId: groupId,
-                groupOwned: groupOwned,
-                baseMask: baseMask,
-                ownerMask: ownerMask,
-                groupMask: groupMask,
-                everyoneMask: everyoneMask,
-                nextOwnerMask: nextOwnerMask,
-                saleType: NotecardParser.saleTypeCode(from: saleType),
-                salePrice: salePrice,
-                creationDate: creationDate
-            )
-        }
-    }
-
     /// Parsed notecard preserving the raw `LLEmbeddedItems`
     /// block verbatim so text edits never drop embedded
     /// inventory items (Android PR #806, mirror cycle 593).
@@ -1698,20 +1633,17 @@ enum NotecardParser {
         var embeddedItemsBlock: [UInt8]?
         var embeddedItemCount: Int
         var embeddedSectionPresent: Bool
-        var embeddedItems: [EmbeddedItem]
 
         init(
             bodyText: String,
             embeddedItemsBlock: [UInt8]? = nil,
             embeddedItemCount: Int = 0,
-            embeddedSectionPresent: Bool = false,
-            embeddedItems: [EmbeddedItem]? = nil
+            embeddedSectionPresent: Bool = false
         ) {
             self.bodyText = bodyText
             self.embeddedItemsBlock = embeddedItemsBlock
             self.embeddedItemCount = embeddedItemCount
             self.embeddedSectionPresent = embeddedSectionPresent
-            self.embeddedItems = embeddedItems ?? NotecardParser.parseEmbeddedItems(from: embeddedItemsBlock)
         }
     }
 
@@ -1838,532 +1770,6 @@ enum NotecardParser {
         parse(assetBytes).bodyText
     }
 
-    /// Parses each `{ ... }` `inv_item` entry inside a raw
-    /// `LLEmbeddedItems version 1` block into a structured `EmbeddedItem`,
-    /// preserving each entry's exact `rawEntryBytes` for byte-exact
-    /// round-tripping of unmodified entries.
-    static func parseEmbeddedItems(from block: [UInt8]?) -> [EmbeddedItem] {
-        guard let block, !block.isEmpty else { return [] }
-        var items: [EmbeddedItem] = []
-        var depth = 0
-        var entryStart = -1
-        var entryIndex = 0
-        for i in 0 ..< block.count {
-            let byte = block[i]
-            if byte == 0x7B { // "{"
-                depth += 1
-                if depth == 2 {
-                    entryStart = i
-                }
-            } else if byte == 0x7D { // "}"
-                if depth == 2, entryStart >= 0 {
-                    let rawEntry = Array(block[entryStart ... i])
-                    if let parsed = parseSingleEmbeddedEntry(rawEntry, entryIndex: entryIndex) {
-                        items.append(parsed)
-                        entryIndex += 1
-                    }
-                    entryStart = -1
-                }
-                if depth > 0 {
-                    depth -= 1
-                }
-            }
-        }
-        return items
-    }
-
-    /// Constructs a new `EmbeddedItem` from an `InventoryItemInfo` to attach
-    /// to a notecard in `NotecardEditorView`. Leaves `rawEntryBytes` empty so
-    /// `serializeEmbeddedItemsBlock` emits a fresh `LLEmbeddedItems` entry.
-    static func makeEmbeddedItem(
-        from item: InventoryItemInfo,
-        entryIndex: Int,
-        extCharIndex: Int
-    ) -> EmbeddedItem {
-        EmbeddedItem(
-            entryIndex: entryIndex,
-            extCharIndex: extCharIndex,
-            itemId: item.id,
-            parentId: item.parentId,
-            assetId: item.assetId ?? InventoryStreaming.nullUuid,
-            type: item.assetType,
-            typeName: assetTypeString(from: item.assetType),
-            invType: item.invType,
-            invTypeName: invTypeString(from: item.invType, assetType: item.assetType),
-            name: item.name,
-            description: item.description,
-            baseMask: item.baseMask,
-            ownerMask: item.ownerMask,
-            groupMask: item.groupMask,
-            everyoneMask: item.everyoneMask,
-            nextOwnerMask: item.nextOwnerMask,
-            creatorId: item.creatorId,
-            ownerId: item.ownerId,
-            lastOwnerId: item.lastOwnerId,
-            groupId: item.groupId,
-            groupOwned: item.groupOwned,
-            flags: UInt32(max(0, item.flags)),
-            saleType: saleTypeString(from: item.saleType),
-            salePrice: item.salePrice,
-            creationDate: item.creationDate,
-            rawEntryBytes: []
-        )
-    }
-
-    /// Serializes `items` into a valid `LLEmbeddedItems version 1` block.
-    /// When `modified` is `false` and `originalBlock` is non-empty, returns
-    /// `originalBlock` verbatim. When `modified` is `true`, preserves every
-    /// unmodified item's `rawEntryBytes` byte-for-byte and encodes newly
-    /// attached items into standard Second Life legacy `inv_item` format.
-    static func serializeEmbeddedItemsBlock(
-        _ items: [EmbeddedItem],
-        originalBlock: [UInt8]? = nil,
-        modified: Bool = true
-    ) -> [UInt8] {
-        if !modified, let originalBlock, !originalBlock.isEmpty {
-            return originalBlock
-        }
-        var output: [UInt8] = Array("LLEmbeddedItems version 1\n{\ncount \(items.count)\n".utf8)
-        for item in items {
-            let entryBytes = item.rawEntryBytes.isEmpty
-                ? serializeNewEmbeddedEntry(item)
-                : item.rawEntryBytes
-            output.append(contentsOf: entryBytes)
-            if entryBytes.last != 0x0A {
-                output.append(0x0A)
-            }
-        }
-        output.append(0x7D) // "}"
-        return output
-    }
-
-    /// Replaces Second Life inline embedded-item marker characters
-    /// (`U+F700` .. `U+F7FF`) in notecard body text so unknown glyph boxes
-    /// never appear in `InventoryNotecardReaderView`. When a marker matches an
-    /// embedded item's `extCharIndex` with a non-empty name, replaces it with
-    /// `"[<name>]"`; otherwise strips the marker cleanly.
-    static func sanitizedDisplayText(
-        _ bodyText: String,
-        embeddedItems: [EmbeddedItem] = []
-    ) -> String {
-        guard bodyText.unicodeScalars.contains(where: { $0.value >= 0xF700 && $0.value <= 0xF7FF }) else {
-            return bodyText
-        }
-        var namesByIndex: [Int: String] = [:]
-        for item in embeddedItems where !item.name.isEmpty {
-            if namesByIndex[item.extCharIndex] == nil {
-                namesByIndex[item.extCharIndex] = item.name
-            }
-        }
-        var result = String()
-        result.reserveCapacity(bodyText.count)
-        for scalar in bodyText.unicodeScalars {
-            if scalar.value >= 0xF700, scalar.value <= 0xF7FF {
-                let index = Int(scalar.value - 0xF700)
-                if let name = namesByIndex[index] {
-                    result.append("[\(name)]")
-                }
-            } else {
-                result.unicodeScalars.append(scalar)
-            }
-        }
-        return result
-    }
-
-    /// Removes the specific `0xF700 + extCharIndex` inline marker scalar from
-    /// `bodyText` when an attachment is removed, leaving all other items'
-    /// inline markers untouched.
-    static func removingInlineMarker(at extCharIndex: Int, from bodyText: String) -> String {
-        guard extCharIndex >= 0, extCharIndex <= 0xFF else { return bodyText }
-        let targetValue = UInt32(0xF700 + extCharIndex)
-        guard bodyText.unicodeScalars.contains(where: { $0.value == targetValue }) else {
-            return bodyText
-        }
-        var scalars = String.UnicodeScalarView()
-        scalars.reserveCapacity(bodyText.unicodeScalars.count)
-        for scalar in bodyText.unicodeScalars where scalar.value != targetValue {
-            scalars.append(scalar)
-        }
-        return String(scalars)
-    }
-
-    static func assetTypeCode(from raw: String) -> Int {
-        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch lower {
-        case "texture": return InventoryActionLogic.assetTexture
-        case "sound": return InventoryActionLogic.assetSound
-        case "callcard": return InventoryActionLogic.assetCallingCard
-        case "landmark": return InventoryActionLogic.assetLandmark
-        case "script": return 4
-        case "clothing": return InventoryActionLogic.assetClothing
-        case "object": return InventoryActionLogic.assetObject
-        case "notecard": return InventoryActionLogic.assetNotecard
-        case "category": return 8
-        case "lsltext": return InventoryActionLogic.assetScript
-        case "lslbyte": return 11
-        case "txtr_tga": return 12
-        case "bodypart": return InventoryActionLogic.assetBodyPart
-        case "sound_wav": return 17
-        case "img_tga": return 18
-        case "jpeg": return 19
-        case "animatn": return InventoryActionLogic.assetAnimation
-        case "gesture": return InventoryActionLogic.assetGesture
-        case "simstate": return 22
-        case "link": return 24
-        case "link_f": return 25
-        case "mesh": return InventoryActionLogic.assetMesh
-        case "settings": return InventoryActionLogic.assetSettings
-        case "material": return InventoryActionLogic.assetMaterial
-        default: return Int(lower) ?? -1
-        }
-    }
-
-    static func assetTypeString(from code: Int) -> String {
-        switch code {
-        case InventoryActionLogic.assetTexture: return "texture"
-        case InventoryActionLogic.assetSound: return "sound"
-        case InventoryActionLogic.assetCallingCard: return "callcard"
-        case InventoryActionLogic.assetLandmark: return "landmark"
-        case 4: return "script"
-        case InventoryActionLogic.assetClothing: return "clothing"
-        case InventoryActionLogic.assetObject: return "object"
-        case InventoryActionLogic.assetNotecard: return "notecard"
-        case 8: return "category"
-        case InventoryActionLogic.assetScript: return "lsltext"
-        case 11: return "lslbyte"
-        case 12: return "txtr_tga"
-        case InventoryActionLogic.assetBodyPart: return "bodypart"
-        case 17: return "sound_wav"
-        case 18: return "img_tga"
-        case 19: return "jpeg"
-        case InventoryActionLogic.assetAnimation: return "animatn"
-        case InventoryActionLogic.assetGesture: return "gesture"
-        case 22: return "simstate"
-        case 24: return "link"
-        case 25: return "link_f"
-        case InventoryActionLogic.assetMesh: return "mesh"
-        case InventoryActionLogic.assetSettings: return "settings"
-        case InventoryActionLogic.assetMaterial: return "material"
-        default: return "\(code)"
-        }
-    }
-
-    static func invTypeCode(from raw: String) -> Int {
-        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch lower {
-        case "texture": return 0
-        case "sound": return 1
-        case "callcard": return 2
-        case "landmark": return 3
-        case "object": return 6
-        case "notecard": return 7
-        case "category": return 8
-        case "root": return 9
-        case "script": return 10
-        case "snapshot": return 15
-        case "attach": return 17
-        case "wearable": return 18
-        case "animation": return 19
-        case "gesture": return 20
-        case "mesh": return 22
-        case "settings": return 25
-        case "material": return 26
-        default: return Int(lower) ?? -1
-        }
-    }
-
-    static func invTypeString(from code: Int, assetType: Int) -> String {
-        switch code {
-        case 0: return "texture"
-        case 1: return "sound"
-        case 2: return "callcard"
-        case 3: return "landmark"
-        case 6: return "object"
-        case 7: return "notecard"
-        case 8: return "category"
-        case 9: return "root"
-        case 10: return "script"
-        case 15: return "snapshot"
-        case 17: return "attach"
-        case 18: return "wearable"
-        case 19: return "animation"
-        case 20: return "gesture"
-        case 22: return "mesh"
-        case 25: return "settings"
-        case 26: return "material"
-        default:
-            switch assetType {
-            case InventoryActionLogic.assetClothing, InventoryActionLogic.assetBodyPart:
-                return "wearable"
-            case InventoryActionLogic.assetScript:
-                return "script"
-            case InventoryActionLogic.assetAnimation:
-                return "animation"
-            default:
-                return assetTypeString(from: assetType)
-            }
-        }
-    }
-
-    static func saleTypeCode(from raw: String) -> Int {
-        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "orig": return 1
-        case "copy": return 2
-        case "cntn": return 3
-        default: return Int(raw) ?? 0
-        }
-    }
-
-    static func saleTypeString(from code: Int) -> String {
-        switch code {
-        case 1: return "orig"
-        case 2: return "copy"
-        case 3: return "cntn"
-        default: return "not"
-        }
-    }
-
-    private static func parseSingleEmbeddedEntry(
-        _ rawEntry: [UInt8],
-        entryIndex: Int
-    ) -> EmbeddedItem? {
-        let text = String(decoding: rawEntry, as: UTF8.self)
-        var localDepth = 0
-        var sawInvItem = false
-        var extCharIndex = entryIndex
-        var itemId = InventoryStreaming.nullUuid
-        var parentId = InventoryStreaming.nullUuid
-        var assetId = InventoryStreaming.nullUuid
-        var typeCode = -1
-        var typeName = ""
-        var invTypeCodeVal = -1
-        var invTypeName = ""
-        var name = ""
-        var description = ""
-        var baseMask: UInt32 = 0
-        var ownerMask: UInt32 = 0
-        var groupMask: UInt32 = 0
-        var everyoneMask: UInt32 = 0
-        var nextOwnerMask: UInt32 = 0
-        var creatorId = InventoryStreaming.nullUuid
-        var ownerId = InventoryStreaming.nullUuid
-        var lastOwnerId = InventoryStreaming.nullUuid
-        var groupId = InventoryStreaming.nullUuid
-        var groupOwned = false
-        var flags: UInt32 = 0
-        var saleType = "not"
-        var salePrice = 0
-        var creationDate: Int32 = 0
-
-        for rawLine in text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" }) {
-            let line = rawLine.hasSuffix("\r") ? rawLine.dropLast() : rawLine
-            let trimmed = line.drop(while: { $0 == " " || $0 == "\t" })
-            if trimmed.isEmpty { continue }
-
-            var isValueFieldLine = false
-            if localDepth == 1 {
-                if trimmed.hasPrefix("ext char index ") {
-                    let value = trimmed.dropFirst("ext char index ".count)
-                        .trimmingCharacters(in: .whitespaces)
-                    if let parsedIdx = Int(value) {
-                        extCharIndex = parsedIdx
-                    }
-                    isValueFieldLine = true
-                } else if trimmed.hasPrefix("inv_item") {
-                    sawInvItem = true
-                }
-            } else if localDepth == 2 {
-                sawInvItem = true
-                if let (key, value) = splitLegacyField(trimmed) {
-                    switch key {
-                    case "item_id":
-                        if let parsed = UUID(uuidString: value) { itemId = parsed }
-                        isValueFieldLine = true
-                    case "parent_id":
-                        if let parsed = UUID(uuidString: value) { parentId = parsed }
-                        isValueFieldLine = true
-                    case "asset_id":
-                        if let parsed = UUID(uuidString: value) { assetId = parsed }
-                        isValueFieldLine = true
-                    case "type":
-                        typeName = value
-                        typeCode = assetTypeCode(from: value)
-                        isValueFieldLine = true
-                    case "inv_type":
-                        invTypeName = value
-                        invTypeCodeVal = invTypeCode(from: value)
-                        isValueFieldLine = true
-                    case "flags":
-                        flags = UInt32(value, radix: 16) ?? UInt32(value) ?? 0
-                        isValueFieldLine = true
-                    case "name":
-                        let withoutPipe = value.hasSuffix("|") ? String(value.dropLast()) : value
-                        name = withoutPipe.trimmingCharacters(in: .whitespaces)
-                        isValueFieldLine = true
-                    case "desc":
-                        let withoutPipe = value.hasSuffix("|") ? String(value.dropLast()) : value
-                        description = withoutPipe.trimmingCharacters(in: .whitespaces)
-                        isValueFieldLine = true
-                    case "creation_date":
-                        creationDate = Int32(value) ?? 0
-                        isValueFieldLine = true
-                    default:
-                        break
-                    }
-                }
-            } else if localDepth == 3 {
-                if let (key, value) = splitLegacyField(trimmed) {
-                    switch key {
-                    case "base_mask":
-                        baseMask = UInt32(value, radix: 16) ?? 0
-                        isValueFieldLine = true
-                    case "owner_mask":
-                        ownerMask = UInt32(value, radix: 16) ?? 0
-                        isValueFieldLine = true
-                    case "group_mask":
-                        groupMask = UInt32(value, radix: 16) ?? 0
-                        isValueFieldLine = true
-                    case "everyone_mask":
-                        everyoneMask = UInt32(value, radix: 16) ?? 0
-                        isValueFieldLine = true
-                    case "next_owner_mask":
-                        nextOwnerMask = UInt32(value, radix: 16) ?? 0
-                        isValueFieldLine = true
-                    case "creator_id":
-                        if let parsed = UUID(uuidString: value) { creatorId = parsed }
-                        isValueFieldLine = true
-                    case "owner_id":
-                        if let parsed = UUID(uuidString: value) { ownerId = parsed }
-                        isValueFieldLine = true
-                    case "last_owner_id":
-                        if let parsed = UUID(uuidString: value) { lastOwnerId = parsed }
-                        isValueFieldLine = true
-                    case "group_id":
-                        if let parsed = UUID(uuidString: value) { groupId = parsed }
-                        isValueFieldLine = true
-                    case "group_owned":
-                        groupOwned = value == "1" || value.lowercased() == "true"
-                        isValueFieldLine = true
-                    case "sale_type":
-                        saleType = value
-                        isValueFieldLine = true
-                    case "sale_price":
-                        salePrice = Int(value) ?? 0
-                        isValueFieldLine = true
-                    default:
-                        break
-                    }
-                }
-            }
-
-            if !isValueFieldLine {
-                for ch in trimmed {
-                    if ch == "{" {
-                        localDepth += 1
-                    } else if ch == "}" {
-                        if localDepth > 0 { localDepth -= 1 }
-                    }
-                }
-            }
-        }
-
-        guard sawInvItem else { return nil }
-        return EmbeddedItem(
-            entryIndex: entryIndex,
-            extCharIndex: extCharIndex,
-            itemId: itemId,
-            parentId: parentId,
-            assetId: assetId,
-            type: typeCode,
-            typeName: typeName,
-            invType: invTypeCodeVal,
-            invTypeName: invTypeName,
-            name: name,
-            description: description,
-            baseMask: baseMask,
-            ownerMask: ownerMask,
-            groupMask: groupMask,
-            everyoneMask: everyoneMask,
-            nextOwnerMask: nextOwnerMask,
-            creatorId: creatorId,
-            ownerId: ownerId,
-            lastOwnerId: lastOwnerId,
-            groupId: groupId,
-            groupOwned: groupOwned,
-            flags: flags,
-            saleType: saleType,
-            salePrice: salePrice,
-            creationDate: creationDate,
-            rawEntryBytes: rawEntry
-        )
-    }
-
-    private static func splitLegacyField(_ line: Substring) -> (String, String)? {
-        guard let sepIdx = line.firstIndex(where: { $0 == "\t" || $0 == " " }) else {
-            return nil
-        }
-        let key = String(line[..<sepIdx])
-        let rest = line[sepIdx...].drop(while: { $0 == "\t" || $0 == " " })
-        return (key, String(rest))
-    }
-
-    private static func serializeNewEmbeddedEntry(_ item: EmbeddedItem) -> [UInt8] {
-        let safeName = sanitizeLegacyPipeField(item.name)
-        let safeDesc = sanitizeLegacyPipeField(item.description)
-        let typeStr = item.typeName.isEmpty ? assetTypeString(from: item.type) : item.typeName
-        let invTypeStr = item.invTypeName.isEmpty
-            ? invTypeString(from: item.invType, assetType: item.type)
-            : item.invTypeName
-        let entry = [
-            "{",
-            "ext char index \(item.extCharIndex)",
-            "\tinv_item\t0",
-            "\t{",
-            "\t\titem_id\t\(item.itemId.uuidString.lowercased())",
-            "\t\tparent_id\t\(item.parentId.uuidString.lowercased())",
-            "\tpermissions 0",
-            "\t{",
-            "\t\tbase_mask\t\(formatHexMask(item.baseMask))",
-            "\t\towner_mask\t\(formatHexMask(item.ownerMask))",
-            "\t\tgroup_mask\t\(formatHexMask(item.groupMask))",
-            "\t\teveryone_mask\t\(formatHexMask(item.everyoneMask))",
-            "\t\tnext_owner_mask\t\(formatHexMask(item.nextOwnerMask))",
-            "\t\tcreator_id\t\(item.creatorId.uuidString.lowercased())",
-            "\t\towner_id\t\(item.ownerId.uuidString.lowercased())",
-            "\t\tlast_owner_id\t\(item.lastOwnerId.uuidString.lowercased())",
-            "\t\tgroup_id\t\(item.groupId.uuidString.lowercased())",
-            "\t\tgroup_owned\t\(item.groupOwned ? 1 : 0)",
-            "\t}",
-            "\t\tasset_id\t\(item.assetId.uuidString.lowercased())",
-            "\t\ttype\t\(typeStr)",
-            "\t\tinv_type\t\(invTypeStr)",
-            "\t\tflags\t\(formatHexMask(item.flags))",
-            "\tsale_info\t0",
-            "\t{",
-            "\t\tsale_type\t\(item.saleType.isEmpty ? "not" : item.saleType)",
-            "\t\tsale_price\t\(item.salePrice)",
-            "\t}",
-            "\t\tname\t\(safeName)|",
-            "\t\tdesc\t\(safeDesc)|",
-            "\t\tcreation_date\t\(item.creationDate)",
-            "\t}",
-            "}",
-        ].joined(separator: "\n")
-        return Array(entry.utf8)
-    }
-
-    private static func formatHexMask(_ value: UInt32) -> String {
-        let hex = String(value, radix: 16, uppercase: false)
-        if hex.count >= 8 { return hex }
-        return String(repeating: "0", count: 8 - hex.count) + hex
-    }
-
-    private static func sanitizeLegacyPipeField(_ raw: String) -> String {
-        raw.replacingOccurrences(of: "|", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-    }
-
     /// Encodes a plain UTF-8 string into a standard
     /// `Linden text version 2` notecard payload. When
     /// `embeddedItemsBlock` is non-empty its raw bytes are
@@ -2387,6 +1793,77 @@ enum NotecardParser {
         let textLengthLine = Array("Text length \(utf8Body.count)\n".utf8)
         return prefix + embedded + textLengthLine + utf8Body
             + Array("\n}\n".utf8)
+    }
+
+    /// Encodes a `Linden text version 2` notecard payload from structured
+    /// embedded items, preserving untouched entries' `rawEntryBytes` verbatim.
+    static func encodeLindenNotecard(
+        _ bodyText: String,
+        embeddedItems: [NotecardEmbeddedItemsPolicy.EmbeddedItem]
+    ) -> [UInt8] {
+        let block = NotecardEmbeddedItemsPolicy.encodeEmbeddedItemsBlock(embeddedItems)
+        return encodeLindenNotecard(bodyText, embeddedItemsBlock: block)
+    }
+
+    /// Base Unicode Private Use Area scalar used by Second Life notecards
+    /// to mark inline embedded item positions (`0xF700 + extCharIndex`).
+    static let embeddedItemMarkerBase: UInt32 = 0xF700
+    static let embeddedItemMarkerMax: UInt32 = 0xF7FF
+
+    /// Replaces `0xF700...0xF7FF` inline embedded-item marker scalars in
+    /// reader display text with readable `[Item Name]` labels (or removes
+    /// unmatched markers) so unknown tofu glyph boxes never appear.
+    static func sanitizedDisplayText(
+        _ bodyText: String,
+        embeddedItems: [NotecardEmbeddedItemsPolicy.EmbeddedItem] = []
+    ) -> String {
+        guard bodyText.unicodeScalars.contains(where: {
+            $0.value >= embeddedItemMarkerBase && $0.value <= embeddedItemMarkerMax
+        }) else {
+            return bodyText
+        }
+        var nameByExtCharIndex: [Int: String] = [:]
+        for item in embeddedItems where item.extCharIndex >= 0 {
+            let trimmed = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                nameByExtCharIndex[item.extCharIndex] = trimmed
+            }
+        }
+        var output = ""
+        output.reserveCapacity(bodyText.count)
+        for scalar in bodyText.unicodeScalars {
+            if scalar.value >= embeddedItemMarkerBase && scalar.value <= embeddedItemMarkerMax {
+                let markerIndex = Int(scalar.value - embeddedItemMarkerBase)
+                if let name = nameByExtCharIndex[markerIndex] {
+                    output.append("[\(name)]")
+                }
+            } else {
+                output.unicodeScalars.append(scalar)
+            }
+        }
+        return output
+    }
+
+    /// Removes the inline `0xF700 + extCharIndex` marker scalar for a deleted
+    /// embedded item while leaving all other markers and body bytes intact.
+    static func removingInlineMarker(
+        at extCharIndex: Int,
+        from bodyText: String
+    ) -> String {
+        guard extCharIndex >= 0,
+              let targetValue = UInt32(exactly: extCharIndex).map({ embeddedItemMarkerBase + $0 }),
+              targetValue <= embeddedItemMarkerMax else {
+            return bodyText
+        }
+        guard bodyText.unicodeScalars.contains(where: { $0.value == targetValue }) else {
+            return bodyText
+        }
+        var scalars = String.UnicodeScalarView()
+        scalars.reserveCapacity(bodyText.unicodeScalars.count)
+        for scalar in bodyText.unicodeScalars where scalar.value != targetValue {
+            scalars.append(scalar)
+        }
+        return String(scalars)
     }
 
     /// Extracts distinct SLurl destinations embedded inside
