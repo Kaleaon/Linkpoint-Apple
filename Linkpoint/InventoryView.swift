@@ -197,14 +197,42 @@ struct InventoryView: View {
         return "Rename Item"
     }
 
+    /// Session 1480: `@showinv=n` hides the whole workspace
+    /// (folder/item names must not leak through any surface
+    /// that embeds this view: modal, docked panel, desktop
+    /// window, split cockpit).
+    private var rlvaBlockedNotice: String? {
+        RlvaUiGateDecision.inventoryBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions
+        )
+    }
+
     var body: some View {
-        inventoryBody
+        Group {
+            if let rlvaBlockedNotice {
+                VStack(spacing: 12) {
+                    AccessibleStatusBanner(
+                        rlvaBlockedNotice,
+                        role: .warning
+                    )
+                    .padding(.horizontal)
+                    Spacer()
+                }
+                .padding(.top, 12)
+                .accessibilityIdentifier("rlva_inventory_blocked")
+            } else {
+                inventoryBody
+            }
+        }
             .linkpointSheetChrome(
-                verbatimTitle: navigationTitleText(visible: visible),
+                verbatimTitle: rlvaBlockedNotice == nil
+                    ? navigationTitleText(visible: visible)
+                    : "Inventory",
                 embeddedInNavigationStack: embeddedInNavigationStack,
                 showsDismissButton: false
             )
             .onAppear {
+                guard rlvaBlockedNotice == nil else { return }
                 commerceInventoryStore.refreshInventorySnapshot()
                 commerceInventoryStore.currentInventoryFolderId = current
             }
@@ -220,7 +248,7 @@ struct InventoryView: View {
                     cancelDeepSearch()
                 }
             }
-            .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)-\(forceRefreshNonce)") { fetchCurrentIfNeeded() }
+            .task(id: "\(current?.uuidString ?? "none")-\(inventoryLoadAttempt)-\(forceRefreshNonce)") { if rlvaBlockedNotice == nil { fetchCurrentIfNeeded() } }
             .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
                 await loadNotecardIfNeeded()
             }

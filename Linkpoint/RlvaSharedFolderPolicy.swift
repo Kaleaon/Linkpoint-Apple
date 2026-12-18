@@ -947,6 +947,32 @@ struct RlvaUiGateDecision: Equatable {
         return "Receiving IMs is blocked by an RLVa restriction (@recvim)."
     }
 
+    /// Blocked-inventory notice under `@showinv=n`, or nil
+    /// when the inventory may be shown (session 1480 host
+    /// consumption; the audit sheet was the only consumer of
+    /// `canOpenInventory` before this).
+    static func inventoryBlockedNotice(
+        store: RlvaRestrictionStore
+    ) -> String? {
+        guard store.enabled, !store.canOpenInventory() else {
+            return nil
+        }
+        return "Inventory is hidden by an RLVa restriction (@showinv)."
+    }
+
+    /// Blocked-world-map notice under `@showworldmap=n`, or
+    /// nil when the world map may be shown (session 1480
+    /// host consumption). Minimap/landmarks/history modes
+    /// are separate surfaces and stay available.
+    static func worldMapBlockedNotice(
+        store: RlvaRestrictionStore
+    ) -> String? {
+        guard store.enabled, !store.canOpenWorldMap() else {
+            return nil
+        }
+        return "The world map is hidden by an RLVa restriction (@showworldmap)."
+    }
+
     /// `@fartouch` touch gate: HUD/self-attached exempt;
     /// unknown positions never block (Android behaviour).
     static func touchAllowed(maxTouchMeters: Float?,

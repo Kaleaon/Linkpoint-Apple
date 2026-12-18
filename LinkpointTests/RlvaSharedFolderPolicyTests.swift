@@ -784,4 +784,39 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertFalse(store.rlvaRestrictions.visionSphereState().active)
         XCTAssertTrue(store.rlvaOutfitGateBox.canRemoveOutfit(layer: "shirt"))
     }
+
+
+    func testShowInvAndShowWorldMapGateAndNotice() {
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "showinv",
+                     option: "", param: "n")
+        _ = s.handle(object: obj, behaviour: "showworldmap",
+                     option: "", param: "n")
+        // Disabled RLVa shows everything.
+        XCTAssertTrue(s.canOpenInventory())
+        XCTAssertTrue(s.canOpenWorldMap())
+        XCTAssertNil(RlvaUiGateDecision.inventoryBlockedNotice(store: s))
+        XCTAssertNil(RlvaUiGateDecision.worldMapBlockedNotice(store: s))
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).inventoryLocked)
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).worldMapLocked)
+        s.enabled = true
+        XCTAssertFalse(s.canOpenInventory())
+        XCTAssertFalse(s.canOpenWorldMap())
+        XCTAssertTrue(RlvaUiGateDecision.decide(store: s).inventoryLocked)
+        XCTAssertTrue(RlvaUiGateDecision.decide(store: s).worldMapLocked)
+        XCTAssertTrue(RlvaUiGateDecision.inventoryBlockedNotice(
+            store: s)?.contains("@showinv") == true)
+        XCTAssertTrue(RlvaUiGateDecision.worldMapBlockedNotice(
+            store: s)?.contains("@showworldmap") == true)
+        // Lifting one lock leaves the other standing.
+        _ = s.handle(object: obj, behaviour: "showinv",
+                     option: "", param: "y")
+        XCTAssertTrue(s.canOpenInventory())
+        XCTAssertNil(RlvaUiGateDecision.inventoryBlockedNotice(store: s))
+        XCTAssertFalse(s.canOpenWorldMap())
+        _ = s.handle(object: obj, behaviour: "showworldmap",
+                     option: "", param: "y")
+        XCTAssertTrue(s.canOpenWorldMap())
+        XCTAssertNil(RlvaUiGateDecision.worldMapBlockedNotice(store: s))
+    }
 }

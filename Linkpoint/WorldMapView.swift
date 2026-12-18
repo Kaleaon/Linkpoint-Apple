@@ -48,6 +48,7 @@ enum MapTabMode: String, CaseIterable, Identifiable {
 /// switcher, plus a Search button opening the unified `GridSearchView`.
 struct MapTabView: View {
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
@@ -55,6 +56,15 @@ struct MapTabView: View {
 
     @State private var mode: MapTabMode = .worldMap
     @State private var showingSearch = false
+
+    /// Session 1480: `@showworldmap=n` hides only the world
+    /// map mode; minimap/landmarks/destinations/history are
+    /// separate surfaces and stay available.
+    private var rlvaWorldMapBlockedNotice: String? {
+        RlvaUiGateDecision.worldMapBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions
+        )
+    }
 
     private var activeGridKey: String {
         let tileGrid = teleportStore.worldMapTileStore.currentGridKey
@@ -88,7 +98,20 @@ struct MapTabView: View {
 
             switch mode {
             case .worldMap:
-                WorldMapView(onOpenSearch: { showingSearch = true })
+                if let rlvaWorldMapBlockedNotice {
+                    VStack(spacing: 12) {
+                        AccessibleStatusBanner(
+                            rlvaWorldMapBlockedNotice,
+                            role: .warning
+                        )
+                        .padding(.horizontal)
+                        Spacer()
+                    }
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("rlva_world_map_blocked")
+                } else {
+                    WorldMapView(onOpenSearch: { showingSearch = true })
+                }
             case .minimap:
                 MinimapView(isStandaloneSheet: false)
             case .landmarks:
