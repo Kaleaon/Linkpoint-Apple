@@ -13,6 +13,7 @@ struct AbuseReportSheetView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     let prefill: AbuseReportPrefill
     var onSubmitted: ((String) -> Void)?
@@ -108,7 +109,7 @@ struct AbuseReportSheetView: View {
         .linkpointFont(.body)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Close") {
+                Button(L10n.Common.close.key) {
                     dismiss()
                 }
                 .frame(minHeight: 44)
@@ -157,8 +158,8 @@ struct AbuseReportSheetView: View {
 
     private var categorySection: some View {
         Section {
-            Picker("Category", selection: $draft.category) {
-                Text("Select Category…")
+            Picker(L10n.Shell.Docked.category.key, selection: $draft.category) {
+                Text(L10n.Shell.AbuseReport.selectCategory.key)
                     .tag(AbuseReportCategory?.none)
                 ForEach(AbuseReportCategory.allCases) { category in
                     Text(category.displayName)
@@ -167,41 +168,41 @@ struct AbuseReportSheetView: View {
             }
             .accessibilityIdentifier("abuse_report_category_picker")
         } header: {
-            Text("Abuse Category")
+            Text(L10n.Shell.AbuseReport.abuseCategoryHeader.key)
                 .accessibilityAddTraits(.isHeader)
         } footer: {
-            Text("Required. Choose the Governance category that best matches the incident.")
+            Text(L10n.Shell.AbuseReport.abuseCategoryFooter.key)
                 .linkpointFont(.footnote)
         }
     }
 
     private var targetSection: some View {
         Section {
-            TextField("Abuser Name (optional)", text: $draft.abuserName)
+            TextField(L10n.Shell.AbuseReport.abuserNameOptional.key, text: $draft.abuserName)
                 .accessibilityIdentifier("abuse_report_abuser_name_field")
-            TextField("Abuser UUID (optional)", text: $draft.abuserIdText)
+            TextField(L10n.Shell.AbuseReport.abuserUuidOptional.key, text: $draft.abuserIdText)
             #if os(iOS)
                 .textInputAutocapitalization(.never)
             #endif
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("abuse_report_abuser_uuid_field")
-            TextField("Object Name (optional)", text: $draft.objectName)
+            TextField(L10n.Shell.AbuseReport.objectNameOptional.key, text: $draft.objectName)
                 .accessibilityIdentifier("abuse_report_object_name_field")
-            TextField("Object UUID (optional)", text: $draft.objectIdText)
+            TextField(L10n.Shell.AbuseReport.objectUuidOptional.key, text: $draft.objectIdText)
             #if os(iOS)
                 .textInputAutocapitalization(.never)
             #endif
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("abuse_report_object_uuid_field")
         } header: {
-            Text("Subject")
+            Text(L10n.Shell.Groups.noticeSubjectLabel.key)
                 .accessibilityAddTraits(.isHeader)
         }
     }
 
     private var locationSection: some View {
         Section {
-            TextField("Region Name", text: $draft.regionName)
+            TextField(L10n.Shell.AbuseReport.regionName.key, text: $draft.regionName)
                 .accessibilityIdentifier("abuse_report_region_field")
             HStack(spacing: 12) {
                 coordinateField(label: "X", text: $xText, id: "abuse_report_coord_x")
@@ -210,7 +211,7 @@ struct AbuseReportSheetView: View {
             }
             if let slurl = formattedSlurl {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("SLurl")
+                    Text(L10n.Shell.AbuseReport.slurl.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Text(slurl)
@@ -222,7 +223,7 @@ struct AbuseReportSheetView: View {
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("Location")
+            Text(L10n.Shell.AbuseReport.locationHeader.key)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -244,7 +245,7 @@ struct AbuseReportSheetView: View {
     private var detailsSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                TextField("Brief summary (required)", text: $draft.summary)
+                TextField(L10n.Shell.AbuseReport.briefSummaryRequired.key, text: $draft.summary)
                     .onChange(of: draft.summary) { _, newValue in
                         if newValue.count > AbuseReportValidator.maxSummaryLength {
                             draft.summary = AbuseReportValidator.clamp(
@@ -261,7 +262,7 @@ struct AbuseReportSheetView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Details")
+                Text(L10n.Shell.Common.details.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $draft.details)
@@ -269,7 +270,7 @@ struct AbuseReportSheetView: View {
                     .accessibilityIdentifier("abuse_report_details_editor")
             }
         } header: {
-            Text("Incident Description")
+            Text(L10n.Shell.AbuseReport.incidentDescriptionHeader.key)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -277,7 +278,7 @@ struct AbuseReportSheetView: View {
     private var screenshotSection: some View {
         Section {
             AccessibleSwitchRow(
-                title: "Include viewer screenshot",
+                title: L10n.Shell.AbuseReport.includeViewerScreenshot.localized(in: locale),
                 isOn: $draft.includeScreenshot,
                 accessibilityId: "abuse_report_screenshot_toggle"
             )
@@ -289,7 +290,7 @@ struct AbuseReportSheetView: View {
                         .scaledToFit()
                         .frame(maxHeight: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel("Frozen viewer screenshot captured for abuse report")
+                        .accessibilityLabel(L10n.Shell.AbuseReport.frozenScreenshotA11y.key)
                         .accessibilityIdentifier("abuse_report_screenshot_preview")
                 }
             #endif
@@ -301,17 +302,17 @@ struct AbuseReportSheetView: View {
                     await captureFrozenViewerFrameOnOpen(forceRecapture: true)
                 }
             } label: {
-                Label("Retake Viewer Screenshot", systemImage: "camera")
+                Label(L10n.Shell.AbuseReport.retakeViewerScreenshot.key, systemImage: "camera")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
             .buttonStyle(.bordered)
             .disabled(isSubmitting || screenshotState == .capturing || screenshotState == .uploading)
             .accessibilityIdentifier("abuse_report_retake_screenshot_button")
         } header: {
-            Text("Viewer Screenshot")
+            Text(L10n.Shell.AbuseReport.viewerScreenshotHeader.key)
                 .accessibilityAddTraits(.isHeader)
         } footer: {
-            Text("The viewer frame is frozen when this sheet opens at L$0 upload cost so transient griefing can be captured.")
+            Text(L10n.Shell.AbuseReport.viewerScreenshotFooter.key)
                 .linkpointFont(.footnote)
         }
     }
@@ -322,11 +323,11 @@ struct AbuseReportSheetView: View {
         case .idle:
             EmptyView()
         case .capturing:
-            Text("Capturing frozen viewer frame…")
+            Text(L10n.Shell.AbuseReport.capturingFrozenFrame.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         case .ready:
-            Text("Viewer frame frozen (L$0 — no upload fee).")
+            Text(L10n.Shell.AbuseReport.viewerFrameFrozen.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         case .unavailable(let reason):
@@ -334,13 +335,18 @@ struct AbuseReportSheetView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         case .uploading:
-            Text("Encoding and uploading J2K screenshot attachment…")
+            Text(L10n.Shell.AbuseReport.uploadingScreenshot.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         case .uploaded(let assetId):
-            Text("Screenshot attached (\(assetId.uuidString.lowercased())).")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
+            Text(
+                L10n.Shell.AbuseReport.screenshotAttached.formatted(
+                    in: locale,
+                    values: ["assetId": assetId.uuidString.lowercased()]
+                )
+            )
+            .linkpointFont(.footnote)
+            .foregroundStyle(.secondary)
         case .failed(let reason):
             Text(reason)
                 .linkpointFont(.footnote)
@@ -368,9 +374,9 @@ struct AbuseReportSheetView: View {
                     if isSubmitting {
                         ProgressView()
                             .padding(.trailing, 6)
-                        Text("Sending Abuse Report…")
+                        Text(L10n.Shell.AbuseReport.sendingAbuseReport.key)
                     } else {
-                        Label("Send Abuse Report", systemImage: "exclamationmark.shield.fill")
+                        Label(L10n.Shell.AbuseReport.sendAbuseReport.key, systemImage: "exclamationmark.shield.fill")
                     }
                     Spacer()
                 }

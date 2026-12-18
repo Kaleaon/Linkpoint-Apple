@@ -1955,7 +1955,24 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func applyQuickSkyPreset(_ preset: QuickSkyPreset) {
+        clearEepLocalPreview()
         quickPrefsSkyPreset = preset
+    }
+
+    /// Resolved cross-platform EEP sky state obeying deterministic precedence:
+    /// active `eepLocalPreview` > non-`.region` `quickPrefsSkyPreset` > region baseline.
+    var resolvedEepSkyState: ResolvedEepSkyState {
+        EepSkyResolver.resolve(
+            skyPreset: quickPrefsSkyPreset,
+            eepPreview: eepLocalPreview,
+            waterSettings: waterFogSettings
+        )
+    }
+
+    /// Resolved `WorldSkyConfig` in Second Life Z-up coordinates for Filament
+    /// and Metal renderers.
+    var resolvedWorldSkyConfig: WorldSkyConfig {
+        resolvedEepSkyState.worldSkyConfig
     }
 
     func applyBaseCapabilities(_ capabilities: LinkpointBaseCapabilities) {

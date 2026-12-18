@@ -80,6 +80,30 @@ enum InventoryGiveError: LocalizedError, Equatable {
     }
 }
 
+/// Typed errors thrown by `CommerceInventoryStore.giveInventoryFolder(folder:recipientId:)`.
+enum InventoryShareFolderError: LocalizedError, Equatable {
+    case notConnected
+    case invalidRecipient
+    case selfRecipient
+    case blocked(InventorySharePickerBlockedReason)
+    case unloadedSubtree
+
+    var errorDescription: String? {
+        switch self {
+        case .notConnected:
+            return "Connect to Second Life before sharing inventory folders."
+        case .invalidRecipient:
+            return "Select a valid resident recipient."
+        case .selfRecipient:
+            return "You cannot share a folder with yourself."
+        case .blocked(let reason):
+            return reason.message
+        case .unloadedSubtree:
+            return "Subfolders are still loading. Try again once the folder finishes loading."
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class CommerceInventoryStore {
@@ -450,8 +474,8 @@ final class CommerceInventoryStore {
         return .ais
     }
 
-    /// True when the outbound inventory share hook is wired and bulk/outbound Share
-    /// can dispatch. Stays `false` until `linkpoint-base` exports the share verb.
+    /// True when the outbound inventory share hook is wired for an active session
+    /// and single-item, folder, or bulk Share can dispatch.
     var supportsInventoryShare: Bool {
         onShareInventoryTarget != nil
     }
@@ -494,6 +518,7 @@ final class CommerceInventoryStore {
     let outfitLookbookStore: OutfitLookbookStore
     let landmarkFavoritesStore = LandmarkFavoritesStore()
     var pendingInventoryReveal: InventoryRevealRequest?
+    var inventoryClipboard: InventoryClipboardItem?
     #if canImport(UIKit)
         @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
     #endif
@@ -540,6 +565,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onRenameInventoryItem: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryFolder: ((UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
+    @ObservationIgnored var onCopyInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryItem: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRemoveInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
@@ -616,6 +642,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateNotecard: ((UUID, String, String) async throws -> InventoryItemInfo?)?
     @ObservationIgnored var onSaveNotecardText: ((UUID, String, [UInt8]?) async throws -> UUID?)?
     @ObservationIgnored var onGiveInventoryItem: ((UUID, UUID) async throws -> Bool)?
+    @ObservationIgnored var onGiveInventoryFolder: ((UUID, UUID) async throws -> Bool)?
     @ObservationIgnored var onSendRlvaChatReply: ((Int, String) -> Void)?
     @ObservationIgnored var unpackTiming = UnpackTimingConfig()
     @ObservationIgnored private var activeUnpackTask: Task<Void, Never>?
@@ -2826,6 +2853,115 @@ final class CommerceInventoryStore {
         }
     }
 
+    /// Offers an inventory folder and its verified subtree to another resident
+    /// via `IM_INVENTORY_OFFERED`, ensuring every descendant subfolder is loaded
+    /// and passing `InventorySharePickerPolicy.evaluateFolder` before dispatch.
+    /// Removes local copies of no-copy descendant items only after confirmed send.
+    func giveInventoryFolder(folder: InventoryFolderInfo, recipientId: UUID) async throws {
+        guard hasActiveSession else {
+            throw InventoryShareFolderError.notConnected
+        }
+        guard recipientId != InventoryStreaming.nullUuid else {
+            throw InventoryShareFolderError.invalidRecipient
+        }
+        if let selfId, recipientId == selfId {
+            throw InventoryShareFolderError.selfRecipient
+        }
+
+        var evaluation = InventorySharePickerPolicy.evaluateFolder(
+            state: inventorySnapshot,
+            folder: folder
+        )
+        if let blocked = evaluation.blockedReason {
+            throw InventoryShareFolderError.blocked(blocked)
+        }
+
+        if evaluation.hasUnloadedSubtree {
+            await loadUnloadedSubtreeBestEffort(rootFolderId: folder.id)
+            guard hasActiveSession else {
+                throw InventoryGiveError.cancelled
+            }
+            evaluation = InventorySharePickerPolicy.evaluateFolder(
+                state: inventorySnapshot,
+                folder: folder
+            )
+            if let blocked = evaluation.blockedReason {
+                throw InventoryShareFolderError.blocked(blocked)
+            }
+            if evaluation.hasUnloadedSubtree {
+                throw InventoryShareFolderError.unloadedSubtree
+            }
+        }
+
+        let subtreeIds = inventorySnapshot.subtreeFolderIds(folder.id)
+        var noCopyDescendantItemIds = Set<UUID>()
+        for folderId in subtreeIds {
+            for item in inventorySnapshot.items[folderId] ?? [] where !item.isLink && !item.canOwnerCopy {
+                noCopyDescendantItemIds.insert(item.id)
+            }
+        }
+
+        guard let handler = onGiveInventoryFolder else {
+            throw InventoryBridgeError.unsupportedVerb
+        }
+        let sent = try await handler(folder.id, recipientId)
+        guard hasActiveSession else {
+            throw InventoryGiveError.cancelled
+        }
+        guard sent else {
+            throw InventoryGiveError.sendFailed
+        }
+        if !noCopyDescendantItemIds.isEmpty {
+            removeLocalInventoryItems(itemIds: noCopyDescendantItemIds)
+        }
+    }
+
+    private func loadUnloadedSubtreeBestEffort(rootFolderId: UUID, maxFetches: Int = 200) async {
+        guard hasActiveSession, onFetchInventoryFolder != nil else { return }
+        var attempted = Set<UUID>()
+        while attempted.count < maxFetches, hasActiveSession {
+            let unloaded = inventorySnapshot.subtreeFolderIds(rootFolderId)
+                .filter { !inventorySnapshot.loaded.contains($0) && !attempted.contains($0) }
+            guard !unloaded.isEmpty else { break }
+            for folderId in unloaded {
+                if attempted.count >= maxFetches || !hasActiveSession { break }
+                attempted.insert(folderId)
+                await refreshFolderBestEffort(folderId)
+            }
+        }
+    }
+
+    /// Wires `onShareInventoryTarget` for an active session so `.item` targets
+    /// route through `giveInventoryItem(item:recipientId:)` and `.folder` targets
+    /// route through `giveInventoryFolder(folder:recipientId:)`.
+    func wireInventoryShareHandler() {
+        onShareInventoryTarget = { [weak self] target, recipientId, completion in
+            guard let self else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            Task { @MainActor in
+                do {
+                    switch target {
+                    case .item(let item):
+                        try await self.giveInventoryItem(item: item, recipientId: recipientId)
+                    case .folder(let folder):
+                        try await self.giveInventoryFolder(folder: folder, recipientId: recipientId)
+                    }
+                    completion(nil)
+                } catch {
+                    completion(error)
+                }
+            }
+        }
+    }
+
+    /// Clears `onShareInventoryTarget` on session teardown so `supportsInventoryShare`
+    /// cleanly reports unavailability when disconnected.
+    func clearInventoryShareHandler() {
+        onShareInventoryTarget = nil
+    }
+
     private func upsertLocalInventoryItem(_ item: InventoryItemInfo) {
         var nextItems = inventorySnapshot.items
         for (folderId, list) in nextItems {
@@ -2846,10 +2982,15 @@ final class CommerceInventoryStore {
     }
 
     private func removeLocalInventoryItem(itemId: UUID) {
+        removeLocalInventoryItems(itemIds: [itemId])
+    }
+
+    private func removeLocalInventoryItems(itemIds: Set<UUID>) {
+        guard !itemIds.isEmpty else { return }
         var nextItems = inventorySnapshot.items
         var changed = false
         for (folderId, list) in nextItems {
-            let filtered = list.filter { $0.id != itemId }
+            let filtered = list.filter { !itemIds.contains($0.id) }
             if filtered.count != list.count {
                 nextItems[folderId] = filtered
                 changed = true
@@ -2905,6 +3046,155 @@ final class CommerceInventoryStore {
         handler(itemId, newFolderId, newName, completion)
     }
 
+    var supportsCopyInventoryItem: Bool {
+        onCopyInventoryItem != nil
+    }
+
+    var supportsCreateInventoryLink: Bool {
+        hasActiveSession && inventoryApiV3CapUrl != nil
+    }
+
+    func copyToInventoryClipboard(_ item: InventoryItemInfo) {
+        inventoryClipboard = InventoryClipboardItem(item: item)
+    }
+
+    func clearInventoryClipboard() {
+        inventoryClipboard = nil
+    }
+
+    private func clearClipboardIfItemInFolderSubtree(_ folderId: UUID) {
+        guard let copiedId = inventoryClipboard?.itemId else { return }
+        let subtreeIds = inventorySnapshot.subtreeFolderIds(folderId)
+        for subtreeFolderId in subtreeIds {
+            if let items = inventorySnapshot.items[subtreeFolderId],
+               items.contains(where: { $0.id == copiedId }) {
+                inventoryClipboard = nil
+                return
+            }
+        }
+    }
+
+    func copyInventoryItem(
+        itemId: UUID,
+        targetFolderId: UUID,
+        newName: String = "",
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard hasActiveSession, let handler = onCopyInventoryItem else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        guard !inventorySnapshot.isInTrashSubtree(targetFolderId),
+              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId) else {
+            completion(InventoryBridgeError.unsupportedVerb)
+            return
+        }
+        if let item = inventorySnapshot.findItem(id: itemId) {
+            guard item.canOwnerCopy, !item.isLink,
+                  !inventorySnapshot.isItemInCurrentOutfit(item) else {
+                completion(InventoryBridgeError.unsupportedVerb)
+                return
+            }
+        }
+        handler(itemId, targetFolderId, newName, completion)
+    }
+
+    func pasteClipboardItem(
+        into targetFolderId: UUID,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        guard let clipboard = inventoryClipboard,
+              clipboard.canPasteCopy,
+              !inventorySnapshot.isInTrashSubtree(targetFolderId),
+              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId) else {
+            completion(InventoryBridgeError.unsupportedVerb)
+            return
+        }
+        copyInventoryItem(
+            itemId: clipboard.itemId,
+            targetFolderId: targetFolderId,
+            newName: clipboard.name
+        ) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    self?.fetchInventoryFolder(id: targetFolderId) { _ in }
+                    self?.refreshInventorySnapshot()
+                }
+            }
+            completion(error)
+        }
+    }
+
+    func pasteClipboardAsLink(into targetFolderId: UUID) async -> Result<UUID, Error> {
+        guard hasActiveSession else {
+            return .failure(InventoryBridgeError.noSession)
+        }
+        guard inventoryApiV3CapUrl != nil else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        guard !inventorySnapshot.isInTrashSubtree(targetFolderId),
+              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId),
+              let payload = InventoryActionLogic.resolvePasteLinkTarget(
+                  state: inventorySnapshot,
+                  clipboard: inventoryClipboard
+              ) else {
+            return .failure(InventoryBridgeError.unsupportedVerb)
+        }
+        let linkId = await createInventoryLink(
+            folderId: targetFolderId,
+            targetId: payload.targetId,
+            assetType: payload.assetType,
+            invType: payload.invType,
+            name: payload.name,
+            description: payload.description
+        )
+        try? await fetchInventoryFolder(id: targetFolderId)
+        refreshInventorySnapshot()
+        return .success(linkId)
+    }
+
+    func restoreFromTrash(
+        target: InventoryTarget,
+        completion: @escaping (Result<InventoryRestoreDestination, Error>) -> Void
+    ) {
+        guard hasActiveSession else {
+            completion(.failure(InventoryBridgeError.noSession))
+            return
+        }
+        guard let destination = InventoryActionLogic.resolveRestoreDestination(
+            state: inventorySnapshot,
+            target: target
+        ) else {
+            completion(.failure(InventoryBridgeError.unsupportedVerb))
+            return
+        }
+        let trashId = inventorySnapshot.trashFolderId()
+        let finish: (Error?) -> Void = { [weak self] error in
+            if let error {
+                completion(.failure(error))
+                return
+            }
+            Task { @MainActor in
+                if let trashId {
+                    self?.fetchInventoryFolder(id: trashId) { _ in }
+                }
+                self?.fetchInventoryFolder(id: destination.folderId) { _ in }
+                self?.refreshInventorySnapshot()
+            }
+            completion(.success(destination))
+        }
+        switch target {
+        case .item(let item):
+            moveInventoryItem(itemId: item.id, newFolderId: destination.folderId, completion: finish)
+        case .folder(let folder):
+            moveInventoryFolder(folderId: folder.id, newParentId: destination.folderId, completion: finish)
+        }
+    }
+
     func trashInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
         guard hasActiveSession, let handler = onTrashInventoryFolder else {
             completion(InventoryBridgeError.noSession)
@@ -2929,6 +3219,7 @@ final class CommerceInventoryStore {
         handler(folderId) { [weak self] error in
             if error == nil {
                 Task { @MainActor in
+                    self?.clearClipboardIfItemInFolderSubtree(folderId)
                     self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
                 }
             }
@@ -2941,7 +3232,16 @@ final class CommerceInventoryStore {
             completion(InventoryBridgeError.noSession)
             return
         }
-        handler(itemId, completion)
+        handler(itemId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor in
+                    if self?.inventoryClipboard?.itemId == itemId {
+                        self?.inventoryClipboard = nil
+                    }
+                }
+            }
+            completion(error)
+        }
     }
 
     func purgeInventoryFolder(folderId: UUID, completion: @escaping (Error?) -> Void) {
@@ -2952,6 +3252,7 @@ final class CommerceInventoryStore {
         handler(folderId) { [weak self] error in
             if error == nil {
                 Task { @MainActor in
+                    self?.clearClipboardIfItemInFolderSubtree(folderId)
                     self?.outfitLookbookStore.removeOutfitArtifacts(for: folderId)
                 }
             }
@@ -2998,26 +3299,34 @@ final class CommerceInventoryStore {
         var noCopyItemIds = Set<UUID>()
 
         for target in targets {
-            guard case .item(let item) = target else { continue }
-            let spec = InventoryWearableActionSpec.evaluate(
-                item: item,
-                snapshot: snapshot,
-                worn: worn
-            )
-            if spec.isWearable && (spec.isCurrentlyWorn || spec.isInCurrentOutfit) {
-                wornWearableIds.insert(item.id)
-            }
-            if spec.isAttachment && (spec.isInCurrentOutfit || spec.isCurrentlyWorn) {
-                attachedIds.insert(item.id)
-            }
-            if spec.isMandatoryBodyPart {
-                mandatoryBodyPartIds.insert(item.id)
-            }
-            if !item.isLink && item.canOwnerTransfer {
-                transferableItemIds.insert(item.id)
-            }
-            if !item.isLink && !item.canOwnerCopy {
-                noCopyItemIds.insert(item.id)
+            switch target {
+            case .folder(let folder):
+                for folderId in snapshot.subtreeFolderIds(folder.id) {
+                    for item in snapshot.items[folderId] ?? [] where !item.isLink && !item.canOwnerCopy {
+                        noCopyItemIds.insert(item.id)
+                    }
+                }
+            case .item(let item):
+                let spec = InventoryWearableActionSpec.evaluate(
+                    item: item,
+                    snapshot: snapshot,
+                    worn: worn
+                )
+                if spec.isWearable && (spec.isCurrentlyWorn || spec.isInCurrentOutfit) {
+                    wornWearableIds.insert(item.id)
+                }
+                if spec.isAttachment && (spec.isInCurrentOutfit || spec.isCurrentlyWorn) {
+                    attachedIds.insert(item.id)
+                }
+                if spec.isMandatoryBodyPart {
+                    mandatoryBodyPartIds.insert(item.id)
+                }
+                if !item.isLink && item.canOwnerTransfer {
+                    transferableItemIds.insert(item.id)
+                }
+                if !item.isLink && !item.canOwnerCopy {
+                    noCopyItemIds.insert(item.id)
+                }
             }
         }
 
@@ -4106,6 +4415,7 @@ final class CommerceInventoryStore {
         activeUnpackTask?.cancel()
         activeUnpackTask = nil
         hasActiveSession = false
+        clearInventoryShareHandler()
         selfId = nil
         sessionLoginEpochSec = nil
         capabilities = [:]
@@ -4127,6 +4437,7 @@ final class CommerceInventoryStore {
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
         pendingInventoryReveal = nil
+        inventoryClipboard = nil
         unpackProgress = .idle
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()

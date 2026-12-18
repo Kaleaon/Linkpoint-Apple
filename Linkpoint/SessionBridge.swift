@@ -1964,6 +1964,28 @@ final class SessionBridge {
             session.moveInventoryItem(itemId: id, targetFolderId: folder, newName: newName)
             completion(nil)
         }
+        commerceInventoryStore.onCopyInventoryItem = { [weak self] itemId, targetFolderId, newName, completion in
+            guard let self,
+                  let session = self.session,
+                  let id = Uuid.companion.parse(text: itemId.uuidString),
+                  let folder = Uuid.companion.parse(text: targetFolderId.uuidString) else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            let oldAgentId = self.commerceInventoryStore.selfId
+                .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            if Self.invokeCopyInventoryItem(
+                on: session,
+                itemId: id,
+                targetFolderId: folder,
+                newName: newName,
+                oldAgentId: oldAgentId
+            ) {
+                completion(nil)
+            } else {
+                completion(InventoryBridgeError.unsupportedVerb)
+            }
+        }
         commerceInventoryStore.onTrashInventoryFolder = { [weak self] folderId, completion in
             guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId() else {
                 completion(InventoryBridgeError.noTrashFolder)
@@ -2618,6 +2640,15 @@ final class SessionBridge {
                 throw InventoryBridgeError.noSession
             }
             return session.giveInventoryItem(itemId: itemUuid, recipientId: recipientUuid)
+        }
+        commerceInventoryStore.onGiveInventoryFolder = { [weak self] folderId, recipientId in
+            guard let session = self?.session,
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString),
+                  let recipientUuid = Uuid.companion.parse(text: recipientId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            return session.giveInventoryFolder(folderId: folderUuid, recipientId: recipientUuid)
         }
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
@@ -4247,6 +4278,7 @@ final class SessionBridge {
                         endpointSecurityPolicy: gridPolicy,
                         buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
                     )
+                    self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
@@ -4385,6 +4417,7 @@ final class SessionBridge {
         directReplyConversations.removeAll()
         voiceCoordinator.onDisconnect()
         session = nil
+        commerceInventoryStore.clearInventoryShareHandler()
         bridgeLifecycleCoordinator.reset()
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
@@ -9035,6 +9068,75 @@ final class SessionBridge {
                 let function = unsafeBitCast(imp, to: InsertVoidIMP.self)
                 function(obj, selector, localId, itemUuid)
                 return true
+            }
+        }
+        return false
+    }
+
+    private static func invokeCopyInventoryItem(
+        on session: ViewerSession,
+        itemId: AnyObject,
+        targetFolderId: AnyObject,
+        newName: String,
+        oldAgentId: AnyObject?
+    ) -> Bool {
+        let obj = session as NSObject
+        let nsName = newName as NSString
+
+        for selectorName in [
+            "copyInventoryItemItemId:targetFolderId:newName:",
+            "copyInventoryItemItemId:newFolderId:newName:",
+        ] {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias Copy3BoolIMP = @convention(c) (AnyObject, Selector, AnyObject, AnyObject, NSString) -> ObjCBool
+                let function = unsafeBitCast(imp, to: Copy3BoolIMP.self)
+                return function(obj, selector, itemId, targetFolderId, nsName).boolValue
+            } else {
+                typealias Copy3VoidIMP = @convention(c) (AnyObject, Selector, AnyObject, AnyObject, NSString) -> Void
+                let function = unsafeBitCast(imp, to: Copy3VoidIMP.self)
+                function(obj, selector, itemId, targetFolderId, nsName)
+                return true
+            }
+        }
+
+        if let oldAgentId {
+            let fourArgCandidates: [(String, AnyObject, AnyObject)] = [
+                ("copyInventoryItemItemId:oldAgentId:targetFolderId:newName:", itemId, oldAgentId),
+                ("copyInventoryItemItemId:oldAgentId:newFolderId:newName:", itemId, oldAgentId),
+                ("copyInventoryItemOldAgentId:itemId:targetFolderId:newName:", oldAgentId, itemId),
+                ("copyInventoryItemOldAgentId:itemId:newFolderId:newName:", oldAgentId, itemId),
+            ]
+            for (selectorName, firstArg, secondArg) in fourArgCandidates {
+                let selector = NSSelectorFromString(selectorName)
+                guard obj.responds(to: selector) else { continue }
+                let imp = obj.method(for: selector)
+                var returnsBool = false
+                if let method = class_getInstanceMethod(type(of: obj), selector) {
+                    var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                    method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                    let encoding = String(cString: returnTypeBuffer)
+                    returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+                }
+                if returnsBool {
+                    typealias Copy4BoolIMP = @convention(c) (AnyObject, Selector, AnyObject, AnyObject, AnyObject, NSString) -> ObjCBool
+                    let function = unsafeBitCast(imp, to: Copy4BoolIMP.self)
+                    return function(obj, selector, firstArg, secondArg, targetFolderId, nsName).boolValue
+                } else {
+                    typealias Copy4VoidIMP = @convention(c) (AnyObject, Selector, AnyObject, AnyObject, AnyObject, NSString) -> Void
+                    let function = unsafeBitCast(imp, to: Copy4VoidIMP.self)
+                    function(obj, selector, firstArg, secondArg, targetFolderId, nsName)
+                    return true
+                }
             }
         }
         return false

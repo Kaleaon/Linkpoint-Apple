@@ -426,6 +426,7 @@ private struct ChannelSelectorSheet: View {
 private struct LocalChatTranscriptView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -458,6 +459,16 @@ private struct LocalChatTranscriptView: View {
                         LocalChatRowView(
                             line: line,
                             hideResidentNames: hideResidentNames,
+                            keywordMatcher:
+                                KeywordAlertMatcher.compile(
+                                    config: voiceStore
+                                        .keywordAlertConfig,
+                                    avatarName: lifecycleStore
+                                        .signedInDisplayName
+                                ),
+                            keywordHighlightStyle:
+                                voiceStore.keywordAlertConfig
+                                    .highlightStyle,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             linkLabelProvider: { span in
                                 viewerUriRouter.cachedEntityLabel(
@@ -642,6 +653,12 @@ private struct LocalChatRowView: View {
     @Environment(\.linkpointHighContrast) private var highContrast
     let line: LocalChatEntry
     var hideResidentNames: Bool = false
+    /// Keyword alerts (session 1515): matcher and
+    /// style threaded as values by the transcript
+    /// host that owns `VoiceStore`, like the IM/group
+    /// transcript. Nil matcher renders as before.
+    var keywordMatcher: KeywordAlertMatcher?
+    var keywordHighlightStyle: KeywordHighlightStyle = .amber
     let links: [InlineChatLinkSpan]
     var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
     var isLinkLoadingProvider: ((InlineChatLinkSpan) -> Bool)?
@@ -654,6 +671,29 @@ private struct LocalChatRowView: View {
             isObject: line.kind == .objectIm,
             hideNames: hideResidentNames,
             fallback: L10n.Shell.Chat.residentFallback.localized(in: locale)
+        )
+    }
+
+    /// Matched spans in the rendered text (session
+    /// 1515); `displayText` is what the row shows
+    /// and link-parses, so offsets line up with it.
+    /// Object IM and system lines never match.
+    private var keywordSpans: [KeywordMatchSpan] {
+        KeywordChatHighlightPolicy.localChatSpans(
+            matcher: keywordMatcher,
+            text: line.displayText,
+            outgoing: line.outgoing,
+            isLocalKind: line.kind == .local
+        )
+    }
+
+    private var keywordMatched: Bool {
+        !keywordSpans.isEmpty
+    }
+
+    private var keywordHighlightColor: Color {
+        KeywordChatHighlightRendering.color(
+            for: keywordHighlightStyle
         )
     }
 
@@ -725,26 +765,53 @@ private struct LocalChatRowView: View {
                             .background(objectBadgeColor.opacity(0.18))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                     }
+                    if keywordMatched {
+                        KeywordAlertBadgeView(
+                            style: keywordHighlightStyle,
+                            identifier:
+                                "chat_keyword_alert_badge_\(line.id)"
+                        )
+                    }
                     timestampView
                 }
 
                 Text(
-                    ChatInlineLinkFormatting.attributedMessage(
-                        line.displayText,
-                        spans: links,
-                        resolveLabel: { span in
-                            SharedLinkListView.displayLabel(
-                                for: span,
-                                resolvedName: linkLabelProvider?(span),
-                                isLoading: isLinkLoadingProvider?(span) ?? false
-                            )
-                        }
+                    KeywordChatHighlightRendering.highlighted(
+                        ChatInlineLinkFormatting
+                            .attributedMessage(
+                                line.displayText,
+                                spans: links,
+                                resolveLabel: { span in
+                                    SharedLinkListView
+                                        .displayLabel(
+                                            for: span,
+                                            resolvedName:
+                                                linkLabelProvider?(
+                                                    span
+                                                ),
+                                            isLoading:
+                                                isLinkLoadingProvider?(
+                                                    span
+                                                ) ?? false
+                                        )
+                                }
+                            ),
+                        spans: keywordSpans,
+                        rawText: line.displayText,
+                        color: keywordHighlightColor
                     )
                 )
                 .fontWeight(line.isMention ? .bold : .regular)
                 .italic(line.isEmote)
-                .padding(line.isMention ? 6 : 0)
-                .background(line.isMention ? Color.accentColor.opacity(0.15) : Color.clear)
+                .padding(line.isMention || keywordMatched ? 6 : 0)
+                .background(
+                    line.isMention
+                        ? Color.accentColor.opacity(0.15)
+                        : keywordMatched
+                            ? keywordHighlightColor
+                                .opacity(0.12)
+                            : Color.clear
+                )
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .environment(\.openURL, OpenURLAction { url in
                     guard let index = InlineChatLinkParser.spanIndex(forInternalLinkURL: url),

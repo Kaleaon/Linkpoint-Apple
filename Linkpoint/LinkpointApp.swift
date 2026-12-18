@@ -1145,9 +1145,14 @@ struct LinkpointApp: App {
                                 locale: locale
                             ))
                             .linkpointFont(.headline)
-                            Text("EEP: \(activeEepEnvironmentState.presetLabel)")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
+                            Text(
+                                L10n.Shell.AppShell.eepPresetLabel.formatted(
+                                    in: locale,
+                                    values: ["preset": activeEepEnvironmentState.presetLabel]
+                                )
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
                         Button {
@@ -1167,9 +1172,9 @@ struct LinkpointApp: App {
                     }
 
                     AccessibleInlineToggle(
-                        title: "Quick Touch on Pinch",
+                        title: L10n.Shell.AppShell.quickTouchOnPinch.localized(in: locale),
                         isOn: $interactionState.quickTouchEnabled,
-                        accessibilityLabel: "Quick Touch on Pinch",
+                        accessibilityLabel: L10n.Shell.AppShell.quickTouchOnPinch.localized(in: locale),
                         accessibilityIdentifier: "visionos_hud_quick_touch_toggle"
                     )
                     .toggleStyle(.switch)
@@ -1207,7 +1212,7 @@ struct LinkpointApp: App {
                                         }
                                     )
                                 } label: {
-                                    Label("Touch", systemImage: "hand.tap.fill")
+                                    Label(L10n.Shell.Docked.touch.key, systemImage: "hand.tap.fill")
                                         .linkpointFont(.subheadline)
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -1216,7 +1221,7 @@ struct LinkpointApp: App {
                                 Button {
                                     VisionOsSpatialInteractionRouter.clearSelection(state: &interactionState)
                                 } label: {
-                                    Text("Clear")
+                                    Text(L10n.Common.clear.key)
                                         .linkpointFont(.subheadline)
                                 }
                                 .buttonStyle(.bordered)
@@ -4735,7 +4740,7 @@ struct AssetBlacklistManagerView: View {
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
-                Button("Diagnostics") {
+                Button(L10n.Shell.AppShell.diagnostics.key) {
                     shellCommandRouter.send(.openDiagnostics)
                 }
                 .keyboardShortcut("d", modifiers: [.command, .option])
@@ -4749,7 +4754,7 @@ struct AssetBlacklistManagerView: View {
                 .keyboardShortcut("h", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
-                Button("Parcel Info") {
+                Button(L10n.Shell.AppShell.menuParcelInfo.key) {
                     shellCommandRouter.send(.openParcelInfo)
                 }
                 .keyboardShortcut("p", modifiers: [.command, .option])
@@ -4757,13 +4762,13 @@ struct AssetBlacklistManagerView: View {
 
                 Divider()
 
-                Button("Take Snapshot") {
+                Button(L10n.Shell.AppShell.menuTakeSnapshot.key) {
                     shellCommandRouter.send(.captureSnapshot)
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
-                Button("Stand Up") {
+                Button(L10n.Shell.AppShell.menuStandUp.key) {
                     shellCommandRouter.send(.standUp)
                 }
                 .keyboardShortcut("s", modifiers: [.command, .option])
@@ -4778,8 +4783,8 @@ struct AssetBlacklistManagerView: View {
                 .disabled(!hasSession)
             }
 
-            CommandMenu("Camera") {
-                Button("Cycle Camera Mode") {
+            CommandMenu(L10n.Shell.Connected.camera.key) {
+                Button(L10n.Shell.AppShell.menuCycleCameraMode.key) {
                     shellCommandRouter.send(.cycleCameraMode)
                 }
                 .keyboardShortcut("c", modifiers: [.command, .option])
@@ -4787,25 +4792,25 @@ struct AssetBlacklistManagerView: View {
 
                 Divider()
 
-                Button("Follow Mode") {
+                Button(L10n.Shell.AppShell.menuFollowMode.key) {
                     shellCommandRouter.send(.setCameraMode(.follow))
                 }
                 .keyboardShortcut("1", modifiers: [.command, .option])
                 .disabled(!hasSession)
 
-                Button("Free Orbit") {
+                Button(L10n.Shell.AppShell.menuFreeOrbit.key) {
                     shellCommandRouter.send(.setCameraMode(.freeOrbit))
                 }
                 .keyboardShortcut("2", modifiers: [.command, .option])
                 .disabled(!hasSession)
 
-                Button("Camera Pan") {
+                Button(L10n.Shell.AppShell.menuCameraPan.key) {
                     shellCommandRouter.send(.setCameraMode(.cameraPan))
                 }
                 .keyboardShortcut("3", modifiers: [.command, .option])
                 .disabled(!hasSession)
 
-                Button("Mouselook") {
+                Button(L10n.Shell.AppShell.menuMouselook.key) {
                     shellCommandRouter.send(.setCameraMode(.mouselook))
                 }
                 .keyboardShortcut("4", modifiers: [.command, .option])
@@ -4813,7 +4818,7 @@ struct AssetBlacklistManagerView: View {
 
                 Divider()
 
-                Menu("Snap Camera") {
+                Menu(L10n.Shell.AppShell.menuSnapCamera.key) {
                     ForEach(CameraSnapPreset.allCases, id: \.self) { preset in
                         Button(preset.label) {
                             shellCommandRouter.send(.snapCamera(preset))
@@ -4822,62 +4827,62 @@ struct AssetBlacklistManagerView: View {
                 }
                 .disabled(!hasSession)
 
-                Button("Reset Camera") {
+                Button(L10n.Shell.Typed.WorldAction.resetCamera.key) {
                     shellCommandRouter.send(.resetCamera)
                 }
                 .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(!hasSession)
             }
 
-            CommandMenu("Build") {
-                Button("Build Studio") {
+            CommandMenu(L10n.Shell.Ui.build.key) {
+                Button(L10n.Shell.AppShell.menuBuildStudio.key) {
                     openWindow(id: LinkpointDesktopWindow.buildStudio.id)
                     shellCommandRouter.send(.openBuildStudio)
                 }
                 .keyboardShortcut("b", modifiers: [.command])
                 .disabled(!hasSession)
 
-                Button("Nearby Objects") {
+                Button(L10n.Shell.Docked.nearbyObjects.key) {
                     shellCommandRouter.send(.openNearbyObjects)
                 }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(!hasSession)
             }
 
-            CommandMenu("People") {
-                Button("Friends & People") {
+            CommandMenu(L10n.Shell.Ui.people.key) {
+                Button(L10n.Shell.AppShell.menuFriendsAndPeople.key) {
                     shellCommandRouter.send(.openPeople)
                 }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
-                Button("Groups") {
+                Button(L10n.Screen.groups.key) {
                     shellCommandRouter.send(.openGroups)
                 }
                 .keyboardShortcut("g", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
-                Button("Radar") {
+                Button(L10n.Screen.radar.key) {
                     shellCommandRouter.send(.openRadar)
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(!hasSession)
             }
 
-            CommandMenu("Appearance") {
-                Button("Outfits") {
+            CommandMenu(L10n.Shell.AppShell.appearance.key) {
+                Button(L10n.Shell.Outfits.title.key) {
                     shellCommandRouter.send(.openOutfits)
                 }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
-                Button("Theme & Layout") {
+                Button(L10n.Shell.AppShell.menuThemeAndLayout.key) {
                     shellCommandRouter.send(.openAppearance)
                 }
                 .keyboardShortcut("t", modifiers: [.command, .option])
                 .disabled(!hasSession)
 
-                Button("Animation Overrider") {
+                Button(L10n.Shell.Ui.animationOverrider.key) {
                     shellCommandRouter.send(.openAnimationOverrider)
                 }
                 .keyboardShortcut("a", modifiers: [.command, .option])
@@ -4913,7 +4918,7 @@ struct AssetBlacklistManagerView: View {
                     GraphicsSettingsView(embeddedInNavigationStack: true)
                 }
                 .tabItem {
-                    Label("Graphics", systemImage: "sparkles.tv")
+                    Label(L10n.Shell.AppShell.graphics.key, systemImage: "sparkles.tv")
                 }
 
                 // linkpoint-theme-opt-out: macOS Settings TabView navigation host
@@ -4921,7 +4926,7 @@ struct AssetBlacklistManagerView: View {
                     AccessibilitySettingsView(embeddedInNavigationStack: true)
                 }
                 .tabItem {
-                    Label("Accessibility", systemImage: "accessibility")
+                    Label(L10n.Shell.AppShell.accessibility.key, systemImage: "accessibility")
                 }
 
                 // linkpoint-theme-opt-out: macOS Settings TabView navigation host
@@ -4929,7 +4934,7 @@ struct AssetBlacklistManagerView: View {
                     AppearanceView(embeddedInNavigationStack: true)
                 }
                 .tabItem {
-                    Label("Appearance", systemImage: "paintpalette")
+                    Label(L10n.Shell.AppShell.appearance.key, systemImage: "paintpalette")
                 }
 
                 // linkpoint-theme-opt-out: macOS Settings TabView navigation host
@@ -4937,7 +4942,7 @@ struct AssetBlacklistManagerView: View {
                     LanguageSettingsView(embeddedInNavigationStack: true)
                 }
                 .tabItem {
-                    Label("Language", systemImage: "globe")
+                    Label(L10n.Shell.AppShell.language.key, systemImage: "globe")
                 }
             }
             .padding(12)
@@ -4952,6 +4957,7 @@ struct AssetBlacklistManagerView: View {
         @ViewBuilder let content: (ConnectedSession) -> Content
 
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
+        @Environment(\.locale) private var locale
 
         var body: some View {
             if let session = lifecycleStore.activeShellSession {
@@ -4967,11 +4973,16 @@ struct AssetBlacklistManagerView: View {
                         .linkpointFont(.title3, weight: .semibold)
                         .foregroundStyle(.primary)
 
-                    Text("Sign in to a grid in the main Linkpoint window to use \(title).")
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 340)
+                    Text(
+                        L10n.Shell.AppShell.desktopWindowSignInPrompt.formatted(
+                            in: locale,
+                            values: ["title": title]
+                        )
+                    )
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 340)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(24)
@@ -4994,7 +5005,7 @@ struct AssetBlacklistManagerView: View {
                             .linkpointFont(.headline)
                             .lineLimit(1)
                         Spacer()
-                        Button("Choose Object") {
+                        Button(L10n.Shell.AppShell.chooseObject.key) {
                             shellCommandRouter.selectBuildStudioTarget(nil)
                         }
                         .buttonStyle(.bordered)
@@ -5020,4 +5031,3 @@ struct AssetBlacklistManagerView: View {
         }
     }
 #endif
-

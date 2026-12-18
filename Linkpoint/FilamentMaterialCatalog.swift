@@ -740,14 +740,19 @@ final class FilamentFramePipelineCoordinator {
         return (r, g, b)
     }
 
-    private static func skyFingerprint(for sky: WorldSkyConfig) -> Int64 {
+    static func skyFingerprint(for sky: WorldSkyConfig) -> Int64 {
         let q: (Float) -> Int64 = { Int64(($0 * 500.0).rounded()) }
         var h: Int64 = 17
         for v in [
             sky.zenithColor.x, sky.zenithColor.y, sky.zenithColor.z,
             sky.horizonColor.x, sky.horizonColor.y, sky.horizonColor.z,
+            sky.groundColor.x, sky.groundColor.y, sky.groundColor.z,
             sky.sunDirection.x, sky.sunDirection.y, sky.sunDirection.z,
             sky.sunColor.x, sky.sunColor.y, sky.sunColor.z,
+            sky.ambientColor.x, sky.ambientColor.y, sky.ambientColor.z,
+            sky.iblIntensity / 1000.0,
+            sky.hazeHorizon,
+            sky.starBrightness / 100.0,
         ] {
             h = h &* 31 &+ q(v)
         }

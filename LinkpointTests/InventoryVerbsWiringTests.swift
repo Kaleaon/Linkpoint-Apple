@@ -471,4 +471,547 @@ final class InventoryVerbsWiringTests: XCTestCase {
         try await store.giveInventoryItem(item: noCopyItem, recipientId: recipientId)
         XCTAssertFalse(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == noCopyItem.id }) == true)
     }
+
+    // MARK: - Clipboard, Paste, and Trash Restore Wiring
+
+    func testClipboardLifecycleClearsOnLogoutAndPermanentDelete() async {
+        let itemA = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Project Notes",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "Specs",
+            assetId: UUID(),
+            invType: 7,
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let itemB = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Other Notes",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID(),
+            invType: 7,
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let store = makeBoundStore(itemsByFolder: [notecardsFolderId: [itemA, itemB]])
+        store.onRemoveInventoryItem = { _, completion in completion(nil) }
+
+        store.copyToInventoryClipboard(itemA)
+        XCTAssertEqual(store.inventoryClipboard?.itemId, itemA.id)
+        XCTAssertEqual(store.inventoryClipboard?.canOwnerCopy, true)
+
+        // Deleting an unrelated item keeps the clipboard intact.
+        let removedOther = await store.deleteInventoryItem(itemId: itemB.id)
+        XCTAssertTrue(removedOther)
+        await waitUntil { store.inventoryClipboard?.itemId == itemA.id }
+        XCTAssertEqual(store.inventoryClipboard?.itemId, itemA.id)
+
+        // Permanently deleting the copied item clears the clipboard.
+        let removedCopied = await store.deleteInventoryItem(itemId: itemA.id)
+        XCTAssertTrue(removedCopied)
+        await waitUntil { store.inventoryClipboard == nil }
+        XCTAssertNil(store.inventoryClipboard)
+
+        // Logout always clears the clipboard.
+        store.copyToInventoryClipboard(itemB)
+        XCTAssertEqual(store.inventoryClipboard?.itemId, itemB.id)
+        store.resetForLogout()
+        XCTAssertNil(store.inventoryClipboard)
+    }
+
+    func testPasteClipboardItemInvokesCopyVerbAndBlocksNoCopyOrDisallowedFolders() async {
+        let copyableItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Script Template",
+            assetType: InventoryActionLogic.assetScript,
+            description: "",
+            assetId: UUID(),
+            invType: 10,
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let noCopyItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: notecardsFolderId,
+            name: "Unique Box",
+            assetType: InventoryActionLogic.assetObject,
+            description: "",
+            assetId: UUID(),
+            invType: 6,
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let store = makeBoundStore(itemsByFolder: [notecardsFolderId: [copyableItem, noCopyItem]])
+        XCTAssertFalse(store.supportsCopyInventoryItem)
+
+        var copiedCalls: [(UUID, UUID, String)] = []
+        var fetchedFolderIds: [UUID] = []
+        store.onCopyInventoryItem = { itemId, targetFolderId, newName, completion in
+            copiedCalls.append((itemId, targetFolderId, newName))
+            completion(nil)
+        }
+        store.onFetchInventoryFolder = { folderId, completion in
+            fetchedFolderIds.append(folderId)
+            completion(nil)
+        }
+        XCTAssertTrue(store.supportsCopyInventoryItem)
+
+        // Copyable item pastes into eligible folder and triggers refresh.
+        store.copyToInventoryClipboard(copyableItem)
+        var pasteError: Error?
+        let donePaste = expectation(description: "paste completes")
+        store.pasteClipboardItem(into: rootFolderId) { err in
+            pasteError = err
+            donePaste.fulfill()
+        }
+        await fulfillment(of: [donePaste], timeout: 1.0)
+        XCTAssertNil(pasteError)
+        XCTAssertEqual(copiedCalls.count, 1)
+        XCTAssertEqual(copiedCalls.first?.0, copyableItem.id)
+        XCTAssertEqual(copiedCalls.first?.1, rootFolderId)
+        XCTAssertEqual(copiedCalls.first?.2, copyableItem.name)
+        await waitUntil { fetchedFolderIds.contains(self.rootFolderId) }
+        XCTAssertTrue(fetchedFolderIds.contains(rootFolderId))
+
+        // Pasting into Trash is blocked.
+        let doneTrash = expectation(description: "trash paste rejected")
+        store.pasteClipboardItem(into: trashFolderId) { err in
+            XCTAssertNotNil(err)
+            doneTrash.fulfill()
+        }
+        await fulfillment(of: [doneTrash], timeout: 1.0)
+        XCTAssertEqual(copiedCalls.count, 1)
+
+        // No-copy item is blocked from Paste.
+        store.copyToInventoryClipboard(noCopyItem)
+        let doneNoCopy = expectation(description: "no-copy paste rejected")
+        store.pasteClipboardItem(into: rootFolderId) { err in
+            XCTAssertNotNil(err)
+            doneNoCopy.fulfill()
+        }
+        await fulfillment(of: [doneNoCopy], timeout: 1.0)
+        XCTAssertEqual(copiedCalls.count, 1)
+    }
+
+    func testRestoreFromTrashMovesTargetAndRefreshesTrashAndDestination() async {
+        let trashedNotecard = InventoryItemInfo(
+            id: UUID(),
+            parentId: trashFolderId,
+            name: "Recovered Note",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID(),
+            invType: 7
+        )
+        let store = makeBoundStore(itemsByFolder: [trashFolderId: [trashedNotecard]])
+
+        var movedItems: [(UUID, UUID)] = []
+        var fetchedFolderIds: [UUID] = []
+        store.onMoveInventoryItem = { itemId, targetFolderId, _, completion in
+            movedItems.append((itemId, targetFolderId))
+            completion(nil)
+        }
+        store.onFetchInventoryFolder = { folderId, completion in
+            fetchedFolderIds.append(folderId)
+            completion(nil)
+        }
+
+        var restoredDestination: InventoryRestoreDestination?
+        let doneRestore = expectation(description: "restore completes")
+        store.restoreFromTrash(target: .item(trashedNotecard)) { result in
+            if case .success(let destination) = result {
+                restoredDestination = destination
+            }
+            doneRestore.fulfill()
+        }
+        await fulfillment(of: [doneRestore], timeout: 1.0)
+
+        XCTAssertEqual(
+            restoredDestination,
+            InventoryRestoreDestination(folderId: notecardsFolderId, folderName: "Notecards")
+        )
+        XCTAssertEqual(movedItems.count, 1)
+        XCTAssertEqual(movedItems.first?.0, trashedNotecard.id)
+        XCTAssertEqual(movedItems.first?.1, notecardsFolderId)
+        await waitUntil {
+            fetchedFolderIds.contains(self.trashFolderId)
+                && fetchedFolderIds.contains(self.notecardsFolderId)
+        }
+        XCTAssertTrue(fetchedFolderIds.contains(trashFolderId))
+        XCTAssertTrue(fetchedFolderIds.contains(notecardsFolderId))
+    }
+
+    // MARK: - SessionBridge inventory share wiring (.item & .folder) + teardown
+
+    func testWireInventoryShareHandlerEnablesSupportAndRoutesItemThroughGivePath() async {
+        let copyableItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Copyable Landmark",
+            assetType: 3,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+        )
+        let noTransferItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Locked Object",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let noCopyItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Unique Gift",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let store = makeBoundStore(itemsByFolder: [
+            rootFolderId: [copyableItem, noTransferItem, noCopyItem],
+        ])
+
+        XCTAssertFalse(store.supportsInventoryShare)
+        let unwiredError: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.item(copyableItem), recipientId: recipientId) { err in
+                continuation.resume(returning: err)
+            }
+        }
+        XCTAssertEqual(unwiredError as? InventoryBridgeError, .noSession)
+
+        var dispatchedItems: [(UUID, UUID)] = []
+        var nextSendResult = true
+        store.onGiveInventoryItem = { itemId, toId in
+            dispatchedItems.append((itemId, toId))
+            return nextSendResult
+        }
+        store.wireInventoryShareHandler()
+        XCTAssertTrue(store.supportsInventoryShare)
+
+        // Copyable item succeeds and remains locally.
+        let copyErr: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.item(copyableItem), recipientId: recipientId) { err in
+                continuation.resume(returning: err)
+            }
+        }
+        XCTAssertNil(copyErr)
+        XCTAssertEqual(dispatchedItems.count, 1)
+        XCTAssertEqual(dispatchedItems.first?.0, copyableItem.id)
+        XCTAssertEqual(dispatchedItems.first?.1, recipientId)
+        XCTAssertTrue(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == copyableItem.id }) == true)
+
+        // Non-transferable item is denied without calling onGiveInventoryItem.
+        let deniedErr: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.item(noTransferItem), recipientId: recipientId) { err in
+                continuation.resume(returning: err)
+            }
+        }
+        XCTAssertEqual(deniedErr as? InventoryGiveError, .denied(.noTransferPermission))
+        XCTAssertEqual(dispatchedItems.count, 1)
+
+        // No-copy item when send fails: local copy stays intact.
+        nextSendResult = false
+        let failedErr: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.item(noCopyItem), recipientId: recipientId) { err in
+                continuation.resume(returning: err)
+            }
+        }
+        XCTAssertEqual(failedErr as? InventoryGiveError, .sendFailed)
+        XCTAssertTrue(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == noCopyItem.id }) == true)
+
+        // No-copy item when send succeeds: local copy is removed after confirmation.
+        nextSendResult = true
+        let okErr: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.item(noCopyItem), recipientId: recipientId) { err in
+                continuation.resume(returning: err)
+            }
+        }
+        XCTAssertNil(okErr)
+        XCTAssertFalse(store.inventorySnapshot.items[rootFolderId]?.contains(where: { $0.id == noCopyItem.id }) == true)
+    }
+
+    func testWireInventoryShareHandlerRoutesFolderLoadsSubtreeAndRemovesNoCopyDescendants() async {
+        let outfitFolderId = UUID()
+        let accessoriesFolderId = UUID()
+        let ringsFolderId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: outfitFolderId,
+            parentId: rootFolderId,
+            name: "Summer Outfit",
+            typeDefault: -1,
+            version: 1
+        )
+        let accessoriesFolder = InventoryFolderInfo(
+            id: accessoriesFolderId,
+            parentId: outfitFolderId,
+            name: "Accessories",
+            typeDefault: -1,
+            version: 1
+        )
+        let ringsFolder = InventoryFolderInfo(
+            id: ringsFolderId,
+            parentId: accessoriesFolderId,
+            name: "Rings",
+            typeDefault: -1,
+            version: 1
+        )
+        let copyableShirt = InventoryItemInfo(
+            id: UUID(),
+            parentId: outfitFolderId,
+            name: "Linen Shirt",
+            assetType: 5,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+        )
+        let noCopyRing = InventoryItemInfo(
+            id: UUID(),
+            parentId: ringsFolderId,
+            name: "Heirloom Ring",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permTransfer
+        )
+
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: selfAgentId)
+        let initialFolders: [UUID: InventoryFolderInfo] = [
+            rootFolderId: InventoryFolderInfo(id: rootFolderId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            trashFolderId: InventoryFolderInfo(id: trashFolderId, parentId: rootFolderId, name: "Trash", typeDefault: 14, version: 1),
+            outfitFolderId: outfitFolder,
+            accessoriesFolderId: accessoriesFolder,
+        ]
+        // Accessories is intentionally unloaded; fetching it reveals nested Rings folder.
+        store.applyInventorySnapshot(InventorySnapshot(
+            rootId: rootFolderId,
+            folders: initialFolders,
+            items: [outfitFolderId: [copyableShirt]],
+            loaded: [rootFolderId, trashFolderId, outfitFolderId]
+        ))
+
+        var fetchedFolders: [UUID] = []
+        store.onFetchInventoryFolder = { [weak store] folderId, completion in
+            fetchedFolders.append(folderId)
+            guard let store else {
+                completion(nil)
+                return
+            }
+            var nextFolders = store.inventorySnapshot.folders
+            var nextItems = store.inventorySnapshot.items
+            var nextLoaded = store.inventorySnapshot.loaded
+            if folderId == accessoriesFolderId {
+                nextFolders[ringsFolderId] = ringsFolder
+                nextLoaded.insert(accessoriesFolderId)
+            } else if folderId == ringsFolderId {
+                nextItems[ringsFolderId] = [noCopyRing]
+                nextLoaded.insert(ringsFolderId)
+            }
+            store.applyInventorySnapshot(InventorySnapshot(
+                rootId: store.inventorySnapshot.rootId,
+                folders: nextFolders,
+                items: nextItems,
+                loaded: nextLoaded
+            ))
+            completion(nil)
+        }
+
+        var folderDispatches: [(UUID, UUID)] = []
+        var nextFolderSendResult = false
+        store.onGiveInventoryFolder = { folderId, toId in
+            folderDispatches.append((folderId, toId))
+            return nextFolderSendResult
+        }
+        store.wireInventoryShareHandler()
+
+        // 1. Send returns false: nested subfolders are fetched, send fails, no-copy descendant stays locally.
+        let failedErr: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.folder(outfitFolder), recipientId: recipientId) { err in
+                continuation.resume(returning: err)
+            }
+        }
+        XCTAssertEqual(failedErr as? InventoryGiveError, .sendFailed)
+        XCTAssertEqual(fetchedFolders, [accessoriesFolderId, ringsFolderId])
+        XCTAssertEqual(folderDispatches.count, 1)
+        XCTAssertEqual(folderDispatches.first?.0, outfitFolderId)
+        XCTAssertEqual(folderDispatches.first?.1, recipientId)
+        XCTAssertTrue(store.inventorySnapshot.items[ringsFolderId]?.contains(where: { $0.id == noCopyRing.id }) == true)
+
+        // 2. Send succeeds: no-copy descendant is removed locally, copyable item and folder remain.
+        nextFolderSendResult = true
+        let okErr: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.folder(outfitFolder), recipientId: recipientId) { err in
+                continuation.resume(returning: err)
+            }
+        }
+        XCTAssertNil(okErr)
+        XCTAssertEqual(folderDispatches.count, 2)
+        XCTAssertFalse(store.inventorySnapshot.items[ringsFolderId]?.contains(where: { $0.id == noCopyRing.id }) == true)
+        XCTAssertTrue(store.inventorySnapshot.items[outfitFolderId]?.contains(where: { $0.id == copyableShirt.id }) == true)
+        XCTAssertNotNil(store.inventorySnapshot.folders[outfitFolderId])
+    }
+
+    func testGiveInventoryFolderBlocksLinksNonTransferableUnloadedAndProtectedFolders() async {
+        let folderWithLinkId = UUID()
+        let folderWithNoTransferId = UUID()
+        let unloadedFolderId = UUID()
+        let trashedUserFolderId = UUID()
+
+        let folderWithLink = InventoryFolderInfo(id: folderWithLinkId, parentId: rootFolderId, name: "With Link", typeDefault: -1, version: 1)
+        let folderWithNoTransfer = InventoryFolderInfo(id: folderWithNoTransferId, parentId: rootFolderId, name: "No Transfer", typeDefault: -1, version: 1)
+        let unloadedFolder = InventoryFolderInfo(id: unloadedFolderId, parentId: rootFolderId, name: "Unloaded", typeDefault: -1, version: 1)
+        let trashedUserFolder = InventoryFolderInfo(id: trashedUserFolderId, parentId: trashFolderId, name: "Old Outfit", typeDefault: -1, version: 1)
+        let systemNotecardsFolder = InventoryFolderInfo(id: notecardsFolderId, parentId: rootFolderId, name: "Notecards", typeDefault: 7, version: 1)
+
+        let linkItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderWithLinkId,
+            name: "Shortcut",
+            assetType: 24,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+        )
+        let noTransferItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderWithNoTransferId,
+            name: "No-Transfer Hat",
+            assetType: 5,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy
+        )
+
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: selfAgentId)
+        store.applyInventorySnapshot(InventorySnapshot(
+            rootId: rootFolderId,
+            folders: [
+                rootFolderId: InventoryFolderInfo(id: rootFolderId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashFolderId: InventoryFolderInfo(id: trashFolderId, parentId: rootFolderId, name: "Trash", typeDefault: 14, version: 1),
+                notecardsFolderId: systemNotecardsFolder,
+                folderWithLinkId: folderWithLink,
+                folderWithNoTransferId: folderWithNoTransfer,
+                unloadedFolderId: unloadedFolder,
+                trashedUserFolderId: trashedUserFolder,
+            ],
+            items: [
+                folderWithLinkId: [linkItem],
+                folderWithNoTransferId: [noTransferItem],
+            ],
+            loaded: [rootFolderId, trashFolderId, notecardsFolderId, folderWithLinkId, folderWithNoTransferId, trashedUserFolderId]
+        ))
+
+        var folderSendCalls = 0
+        store.onGiveInventoryFolder = { _, _ in
+            folderSendCalls += 1
+            return true
+        }
+        store.wireInventoryShareHandler()
+
+        let cases: [(InventoryFolderInfo, UUID, InventoryShareFolderError)] = [
+            (folderWithLink, recipientId, .blocked(.folderContainsLink)),
+            (folderWithNoTransfer, recipientId, .blocked(.folderContainsNonTransferable)),
+            (unloadedFolder, recipientId, .unloadedSubtree),
+            (systemNotecardsFolder, recipientId, .blocked(.systemFolder)),
+            (trashedUserFolder, recipientId, .blocked(.trashFolder)),
+            (folderWithLink, selfAgentId, .selfRecipient),
+            (folderWithLink, InventoryStreaming.nullUuid, .invalidRecipient),
+        ]
+        for (folder, targetRecipient, expected) in cases {
+            let err: Error? = await withCheckedContinuation { continuation in
+                store.shareInventoryTarget(.folder(folder), recipientId: targetRecipient) { error in
+                    continuation.resume(returning: error)
+                }
+            }
+            XCTAssertEqual(err as? InventoryShareFolderError, expected)
+        }
+        XCTAssertEqual(folderSendCalls, 0)
+    }
+
+    func testSessionTeardownClearsInventoryShareHandler() async {
+        let item = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Gift",
+            assetType: 3,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+        )
+        let store = makeBoundStore(itemsByFolder: [rootFolderId: [item]])
+        store.onGiveInventoryItem = { _, _ in true }
+        store.wireInventoryShareHandler()
+        XCTAssertTrue(store.supportsInventoryShare)
+
+        store.resetForLogout()
+        XCTAssertFalse(store.supportsInventoryShare)
+        XCTAssertNil(store.onShareInventoryTarget)
+
+        let err: Error? = await withCheckedContinuation { continuation in
+            store.shareInventoryTarget(.item(item), recipientId: recipientId) { error in
+                continuation.resume(returning: error)
+            }
+        }
+        XCTAssertEqual(err as? InventoryBridgeError, .noSession)
+    }
+
+    func testBulkShareMixedItemAndFolderRequiresNoCopyConfirmAndPreservesUdpPacing() {
+        let userFolderId = UUID()
+        let userFolder = InventoryFolderInfo(id: userFolderId, parentId: rootFolderId, name: "Gift Box", typeDefault: -1, version: 1)
+        let copyableItem = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootFolderId,
+            name: "Landmark",
+            assetType: 3,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+        )
+        let noCopyChild = InventoryItemInfo(
+            id: UUID(),
+            parentId: userFolderId,
+            name: "Unique Watch",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permTransfer
+        )
+        let snapshot = InventorySnapshot(
+            rootId: rootFolderId,
+            folders: [
+                rootFolderId: InventoryFolderInfo(id: rootFolderId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                trashFolderId: InventoryFolderInfo(id: trashFolderId, parentId: rootFolderId, name: "Trash", typeDefault: 14, version: 1),
+                userFolderId: userFolder,
+            ],
+            items: [
+                rootFolderId: [copyableItem],
+                userFolderId: [noCopyChild],
+            ],
+            loaded: [rootFolderId, trashFolderId, userFolderId]
+        )
+
+        let targets: [InventoryTarget] = [.folder(userFolder), .item(copyableItem)]
+        let facts = CommerceInventoryStore.deriveBulkTargetFacts(
+            snapshot: snapshot,
+            targets: targets,
+            worn: []
+        )
+        let caps = InventoryMultiSelectBulkPolicy.bulkCapabilities(facts: facts)
+        XCTAssertTrue(caps.canShare)
+        XCTAssertTrue(caps.requiresNoCopyTransferConfirm)
+
+        let plan = InventoryMultiSelectBulkPolicy.executionPlan(
+            action: .share,
+            facts: facts,
+            transport: .udpFallback
+        )
+        XCTAssertEqual(plan.steps.map(\.id), [userFolderId, copyableItem.id])
+        XCTAssertEqual(plan.steps.map(\.delayBeforeMs), [0, InventoryMultiSelectBulkPolicy.udpBulkThrottleMs])
+    }
 }

@@ -1494,7 +1494,7 @@ struct LoginView: View {
                 }
                 if loginDestinationMenu.showPersonalDestinations,
                    !loginDestinationMenu.favorites.isEmpty {
-                    Section("Favorites") {
+                    Section(L10n.Shell.Login.favoritesSection.key) {
                         ForEach(loginDestinationMenu.favorites) { favorite in
                             Button {
                                 selectLoginMenuDestination(
@@ -1509,7 +1509,7 @@ struct LoginView: View {
                 }
                 if loginDestinationMenu.showPersonalDestinations,
                    !loginDestinationMenu.recentRegions.isEmpty {
-                    Section("Recent regions") {
+                    Section(L10n.Shell.Login.recentRegionsSection.key) {
                         ForEach(loginDestinationMenu.recentRegions) { recent in
                             Button {
                                 selectLoginMenuDestination(
@@ -1523,7 +1523,7 @@ struct LoginView: View {
                     }
                 }
                 if !loginDestinationMenu.starterDestinations.isEmpty {
-                    Section("Starter destinations") {
+                    Section(L10n.Shell.Login.starterDestinationsSection.key) {
                         ForEach(loginDestinationMenu.starterDestinations) { starter in
                             Button {
                                 selectLoginMenuDestination(
@@ -1554,7 +1554,7 @@ struct LoginView: View {
                 }
                 if loginDestinationMenu.showPersonalDestinations,
                    loginDestinationMenu.hasStoredPersonalHistory {
-                    Button("Clear login destination history", role: .destructive) {
+                    Button(L10n.Shell.Login.clearDestinationHistory.key, role: .destructive) {
                         clearLoginDestinationHistory()
                     }
                 }
@@ -1775,11 +1775,10 @@ struct LoginView: View {
                     else { return }
                     if let restored = BiometricUnlockFeedbackPolicy
                         .feedback(
-                            forMessageKeyRawValue:
-                                biometricUnlockMessageKeyRawValue
-                                    .isEmpty
-                                    ? nil
-                                    : biometricUnlockMessageKeyRawValue
+                            forMessageKeyRawValue: biometricUnlockMessageKeyRawValue
+                                .isEmpty
+                                ? nil
+                                : biometricUnlockMessageKeyRawValue
                         ) {
                         biometricUnlockFeedback = restored
                     } else if !biometricUnlockMessageKeyRawValue
@@ -2255,7 +2254,7 @@ struct LoginView: View {
                 if canSubmitLogin {
                     attemptLogin()
                 }
-            case .notFound, .cancelled, .unavailable, .failed(_):
+            case .notFound, .cancelled, .unavailable, .failed:
                 if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
                     biometricUnlockToken = BiometricUnlockFeedbackPolicy
                         .nextAnnouncementToken(

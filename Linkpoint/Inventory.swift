@@ -694,6 +694,68 @@ enum InventoryPrimaryTapDecision {
     case openActionSheet
 }
 
+struct InventoryClipboardItem: Equatable, Hashable, Sendable {
+    let itemId: UUID
+    let assetType: Int
+    let invType: Int
+    let name: String
+    let description: String
+    let canOwnerCopy: Bool
+    let assetId: UUID?
+
+    init(
+        itemId: UUID,
+        assetType: Int,
+        invType: Int,
+        name: String,
+        description: String,
+        canOwnerCopy: Bool,
+        assetId: UUID? = nil
+    ) {
+        self.itemId = itemId
+        self.assetType = assetType
+        self.invType = invType
+        self.name = name
+        self.description = description
+        self.canOwnerCopy = canOwnerCopy
+        self.assetId = assetId
+    }
+
+    init(item: InventoryItemInfo) {
+        self.itemId = item.id
+        self.assetType = item.assetType
+        self.invType = item.invType
+        self.name = item.name
+        self.description = item.description
+        self.canOwnerCopy = item.canOwnerCopy
+        self.assetId = item.assetId
+    }
+
+    var isLink: Bool {
+        assetType == WearableResolutionPolicy.assetLink
+            || assetType == WearableResolutionPolicy.assetLinkFolder
+    }
+
+    /// Duplication via `copyInventoryItem` is allowed only when the owner has
+    /// copy permission and the copied entry is not an inventory link.
+    var canPasteCopy: Bool {
+        canOwnerCopy && !isLink
+    }
+}
+
+struct InventoryPasteLinkPayload: Equatable, Sendable {
+    let targetId: UUID
+    let assetType: Int
+    let invType: Int
+    let name: String
+    let description: String
+}
+
+struct InventoryRestoreDestination: Equatable, Sendable {
+    let folderId: UUID
+    let folderName: String
+}
+
 struct InventoryActionCapabilities: Equatable {
     let isProtectedSystemFolder: Bool
     let isTrashRootFolder: Bool
@@ -706,6 +768,10 @@ struct InventoryActionCapabilities: Equatable {
     let canWearOrAttach: Bool
     let canRezInWorld: Bool
     let canToggleGestureActive: Bool
+    let canCopy: Bool
+    let canPaste: Bool
+    let canPasteAsLink: Bool
+    let canRestoreFromTrash: Bool
 }
 
 struct InventoryVisibleEntries: Equatable {
@@ -724,6 +790,8 @@ struct InventoryVisibleEntries: Equatable {
 /// source; unifying them would change a user-visible string).
 enum InventoryActionLogic {
     static let assetTexture = 0
+    static let assetSound = 1
+    static let assetCallingCard = 2
     static let assetLandmark = 3
     static let assetClothing = 5
     static let assetObject = 6
@@ -732,6 +800,9 @@ enum InventoryActionLogic {
     static let assetBodyPart = 13
     static let assetAnimation = 20
     static let assetGesture = 21
+    static let assetMesh = 49
+    static let assetSettings = 56
+    static let assetMaterial = 57
 
     static func assetTypeLabel(_ type: Int) -> String {
         switch type {
@@ -795,7 +866,11 @@ enum InventoryActionLogic {
     ///   when Trash exists and they are not already in Trash;
     ///   permanent deletion is only offered (with confirmation)
     ///   once in Trash or when the grid has no Trash folder.
-    static func capabilitiesFor(state: InventorySnapshot, target: InventoryTarget) -> InventoryActionCapabilities {
+    static func capabilitiesFor(
+        state: InventorySnapshot,
+        target: InventoryTarget,
+        clipboard: InventoryClipboardItem? = nil
+    ) -> InventoryActionCapabilities {
         let trashId = state.trashFolderId()
         switch target {
         case .folder(let folder):
@@ -803,6 +878,11 @@ enum InventoryActionLogic {
             let isTrashRoot = folder.typeDefault == 14 || (trashId != nil && folder.id == trashId)
             let inTrash = state.isFolderInTrash(folder.id)
             let inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
+            let canReceivePaste = !isTrashRoot && !inTrash && !inCurrentOutfit
+            let canPaste = canReceivePaste && (clipboard?.canPasteCopy ?? false)
+            let canPasteAsLink = canReceivePaste
+                && resolvePasteLinkTarget(state: state, clipboard: clipboard) != nil
+            let canRestoreFromTrash = inTrash && !isTrashRoot && !protectedFolder && !inCurrentOutfit
             return InventoryActionCapabilities(
                 isProtectedSystemFolder: protectedFolder,
                 isTrashRootFolder: isTrashRoot,
@@ -814,7 +894,11 @@ enum InventoryActionLogic {
                 canEmptyTrashWithConfirm: isTrashRoot,
                 canWearOrAttach: false,
                 canRezInWorld: false,
-                canToggleGestureActive: false
+                canToggleGestureActive: false,
+                canCopy: false,
+                canPaste: canPaste,
+                canPasteAsLink: canPasteAsLink,
+                canRestoreFromTrash: canRestoreFromTrash
             )
         case .item(let item):
             let inTrash = state.isItemInTrash(item)
@@ -842,7 +926,195 @@ enum InventoryActionLogic {
                 canEmptyTrashWithConfirm: false,
                 canWearOrAttach: canWearOrAttach,
                 canRezInWorld: canRezInWorld,
-                canToggleGestureActive: canToggleGestureActive
+                canToggleGestureActive: canToggleGestureActive,
+                canCopy: !inTrash && !inCurrentOutfit,
+                canPaste: false,
+                canPasteAsLink: false,
+                canRestoreFromTrash: inTrash && !inCurrentOutfit
+            )
+        }
+    }
+
+    /// Resolves the `AT_LINK` payload for pasting [clipboard] as an inventory
+    /// link. Unwraps any existing `AT_LINK` chain via
+    /// `InventorySnapshot.linkTargetId(_:)` so links always point to the
+    /// original item UUID, and rejects `AT_LINK_FOLDER`, cycles, and null UUIDs.
+    static func resolvePasteLinkTarget(
+        state: InventorySnapshot,
+        clipboard: InventoryClipboardItem?
+    ) -> InventoryPasteLinkPayload? {
+        guard let clipboard else { return nil }
+        if clipboard.assetType == WearableResolutionPolicy.assetLinkFolder {
+            return nil
+        }
+
+        let targetId: UUID
+        let resolvedInvType: Int
+        if clipboard.assetType == WearableResolutionPolicy.assetLink {
+            if let loadedItem = state.findItem(id: clipboard.itemId) {
+                let unwrappedId = state.linkTargetId(loadedItem)
+                guard unwrappedId != loadedItem.id,
+                      unwrappedId != InventoryStreaming.nullUuid else {
+                    return nil
+                }
+                if let resolvedItem = state.findItem(id: unwrappedId) {
+                    guard !resolvedItem.isLink else { return nil }
+                    resolvedInvType = resolvedItem.invType
+                } else {
+                    resolvedInvType = clipboard.invType
+                }
+                targetId = unwrappedId
+            } else if let assetId = clipboard.assetId,
+                      assetId != clipboard.itemId,
+                      assetId != InventoryStreaming.nullUuid {
+                if let targetItem = state.findItem(id: assetId) {
+                    let unwrappedId = state.linkTargetId(targetItem)
+                    guard unwrappedId != InventoryStreaming.nullUuid else { return nil }
+                    if let resolvedItem = state.findItem(id: unwrappedId) {
+                        guard !resolvedItem.isLink else { return nil }
+                        resolvedInvType = resolvedItem.invType
+                    } else {
+                        guard !targetItem.isLink || unwrappedId != targetItem.id else { return nil }
+                        resolvedInvType = targetItem.invType
+                    }
+                    targetId = unwrappedId
+                } else {
+                    targetId = assetId
+                    resolvedInvType = clipboard.invType
+                }
+            } else {
+                return nil
+            }
+        } else {
+            guard clipboard.itemId != InventoryStreaming.nullUuid else { return nil }
+            targetId = clipboard.itemId
+            resolvedInvType = clipboard.invType
+        }
+
+        return InventoryPasteLinkPayload(
+            targetId: targetId,
+            assetType: WearableResolutionPolicy.assetLink,
+            invType: resolvedInvType,
+            name: clipboard.name,
+            description: clipboard.description
+        )
+    }
+
+    /// Toolbar gate for Paste inside [currentFolderId]: blocked in Trash,
+    /// Current Outfit, global search, and Recent views, and enabled only when
+    /// the clipboard item is copyable and not a link.
+    static func canPasteInCurrentFolder(
+        state: InventorySnapshot,
+        currentFolderId: UUID,
+        isGlobalSearch: Bool,
+        isRecentView: Bool,
+        clipboard: InventoryClipboardItem?
+    ) -> Bool {
+        canShowCreationControls(
+            state: state,
+            currentFolderId: currentFolderId,
+            isGlobalSearch: isGlobalSearch,
+            isRecentView: isRecentView
+        ) && (clipboard?.canPasteCopy ?? false)
+    }
+
+    /// Toolbar gate for Paste as Link inside [currentFolderId]: blocked in
+    /// Trash, Current Outfit, global search, and Recent views, and enabled
+    /// whenever the clipboard resolves to a valid non-link target UUID.
+    static func canPasteAsLinkInCurrentFolder(
+        state: InventorySnapshot,
+        currentFolderId: UUID,
+        isGlobalSearch: Bool,
+        isRecentView: Bool,
+        clipboard: InventoryClipboardItem?
+    ) -> Bool {
+        canShowCreationControls(
+            state: state,
+            currentFolderId: currentFolderId,
+            isGlobalSearch: isGlobalSearch,
+            isRecentView: isRecentView
+        ) && resolvePasteLinkTarget(state: state, clipboard: clipboard) != nil
+    }
+
+    /// Maps a Second Life item `assetType` to its default system folder
+    /// `typeDefault` (matching Firestorm `LLFolderType::assetTypeToFolderType`
+    /// and `CommerceInventoryStore.uploadFolderId(forTypeDefault:)`).
+    static func defaultRestoreFolderType(forAssetType assetType: Int) -> Int? {
+        switch assetType {
+        case assetTexture: return 0
+        case assetSound: return 1
+        case assetCallingCard: return 2
+        case assetLandmark: return 3
+        case assetClothing: return 5
+        case assetObject: return 6
+        case assetNotecard: return 7
+        case assetScript: return 10
+        case assetBodyPart: return 13
+        case assetAnimation: return 20
+        case assetGesture: return 21
+        case assetMesh: return 6
+        case assetSettings: return 56
+        case assetMaterial: return 57
+        default: return nil
+        }
+    }
+
+    /// Resolves the restore destination folder for a trashed item or
+    /// non-root trashed folder (matching Firestorm `LLItemBridge::restoreItem`
+    /// and `LLFolderBridge::restoreItem`). Falls back to `rootId` when the
+    /// default system folder is missing, and returns `nil` when [target] is
+    /// not eligible for Trash restore.
+    static func resolveRestoreDestination(
+        state: InventorySnapshot,
+        target: InventoryTarget
+    ) -> InventoryRestoreDestination? {
+        guard capabilitiesFor(state: state, target: target).canRestoreFromTrash else {
+            return nil
+        }
+
+        func eligibleSystemFolder(typeDefault: Int) -> InventoryFolderInfo? {
+            state.folders.values
+                .filter {
+                    $0.typeDefault == typeDefault
+                        && !state.isInTrashSubtree($0.id)
+                        && !state.isCurrentOutfitFolder($0.id)
+                }
+                .min { $0.id.uuidString < $1.id.uuidString }
+        }
+
+        switch target {
+        case .item(let item):
+            let effectiveType = item.assetType == WearableResolutionPolicy.assetLink
+                ? state.effectiveAssetType(item)
+                : item.assetType
+            if effectiveType == assetMesh,
+               let meshFolder = eligibleSystemFolder(typeDefault: assetMesh) {
+                return InventoryRestoreDestination(
+                    folderId: meshFolder.id,
+                    folderName: meshFolder.name.isEmpty ? "My Inventory" : meshFolder.name
+                )
+            }
+            if let folderType = defaultRestoreFolderType(forAssetType: effectiveType),
+               let systemFolder = eligibleSystemFolder(typeDefault: folderType) {
+                return InventoryRestoreDestination(
+                    folderId: systemFolder.id,
+                    folderName: systemFolder.name.isEmpty ? "My Inventory" : systemFolder.name
+                )
+            }
+            guard let rootId = state.rootId else { return nil }
+            let candidateRootName = state.folders[rootId]?.name ?? ""
+            let rootName = candidateRootName.isEmpty ? "My Inventory" : candidateRootName
+            return InventoryRestoreDestination(
+                folderId: rootId,
+                folderName: rootName
+            )
+        case .folder:
+            guard let rootId = state.rootId else { return nil }
+            let candidateRootName = state.folders[rootId]?.name ?? ""
+            let rootName = candidateRootName.isEmpty ? "My Inventory" : candidateRootName
+            return InventoryRestoreDestination(
+                folderId: rootId,
+                folderName: rootName
             )
         }
     }
@@ -985,6 +1257,10 @@ struct InventoryActionSheetVisibility: Equatable {
     let showsAddAttachment: Bool
     let showsRezInWorld: Bool
     let emptyTrashRowCount: Int
+    let showsCopy: Bool
+    let showsPaste: Bool
+    let showsPasteAsLink: Bool
+    let showsRestoreFromTrash: Bool
 
     var showsEmptyTrash: Bool { emptyTrashRowCount > 0 }
 
@@ -994,7 +1270,9 @@ struct InventoryActionSheetVisibility: Equatable {
         showsWearableAttachRow: Bool,
         supportsPurgeInventoryFolder: Bool,
         supportsNotecardEditing: Bool,
-        supportsBoxUnpacking: Bool
+        supportsBoxUnpacking: Bool,
+        supportsCopyInventoryItem: Bool = true,
+        supportsCreateInventoryLink: Bool = true
     ) -> InventoryActionSheetVisibility {
         switch target {
         case .folder:
@@ -1004,7 +1282,11 @@ struct InventoryActionSheetVisibility: Equatable {
                 showsUnpackBox: false,
                 showsAddAttachment: false,
                 showsRezInWorld: false,
-                emptyTrashRowCount: canEmptyTrash ? 1 : 0
+                emptyTrashRowCount: canEmptyTrash ? 1 : 0,
+                showsCopy: false,
+                showsPaste: capabilities.canPaste && supportsCopyInventoryItem,
+                showsPasteAsLink: capabilities.canPasteAsLink && supportsCreateInventoryLink,
+                showsRestoreFromTrash: capabilities.canRestoreFromTrash
             )
         case .item(let item):
             let showsEditNotecard = item.assetType == InventoryActionLogic.assetNotecard
@@ -1020,7 +1302,11 @@ struct InventoryActionSheetVisibility: Equatable {
                 showsUnpackBox: showsUnpackBox,
                 showsAddAttachment: showsAddAttachment,
                 showsRezInWorld: capabilities.canRezInWorld,
-                emptyTrashRowCount: 0
+                emptyTrashRowCount: 0,
+                showsCopy: capabilities.canCopy,
+                showsPaste: false,
+                showsPasteAsLink: false,
+                showsRestoreFromTrash: capabilities.canRestoreFromTrash
             )
         }
     }

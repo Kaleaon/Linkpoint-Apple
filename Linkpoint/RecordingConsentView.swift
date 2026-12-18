@@ -63,9 +63,9 @@ struct RecordingConsentView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section("Login destinations") {
+            Section(L10n.Shell.Login.loginDestinationsSection.key) {
                 AccessibleSwitchRow(
-                    title: "Show favorites and recent regions at login",
+                    title: L10n.Shell.Login.showLoginDestinationsToggle.localized(in: locale),
                     isOn: Binding(
                         get: { voiceStore.showLoginDestinationsAtLogin },
                         set: { voiceStore.setShowLoginDestinationsAtLogin($0) }
@@ -74,7 +74,7 @@ struct RecordingConsentView: View {
                 )
                 .accessibilityIdentifier("privacy_show_login_destinations_toggle")
 
-                Button("Clear login destination history", role: .destructive) {
+                Button(L10n.Shell.Login.clearDestinationHistory.key, role: .destructive) {
                     voiceStore.clearLoginDestinationHistory()
                 }
                 .disabled(!voiceStore.hasLoginDestinationHistory)

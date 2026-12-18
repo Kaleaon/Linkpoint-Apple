@@ -1,0 +1,204 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index e21a53b..cf02bf2 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -5737,6 +5737,101 @@ class ViewerSession(
+         return true
+     }
+ 
++    /**
++     * Offer an inventory folder and its verified subtree to another resident via
++     * `ImprovedInstantMessage` dialog 4 (`IM_INVENTORY_OFFERED`), packing the root
++     * folder and descendant folder/item UUIDs and asset types like Firestorm's
++     * `LLGiveInventory::commitGiveInventoryCategory`.
++     *
++     * Blocks root, Library, protected/system folders, Trash, Current Outfit,
++     * unloaded descendant folders, links, non-transferable descendants, null/self
++     * recipients, and oversized buckets. Removes local copies of no-copy descendant
++     * items only after the send succeeds.
++     */
++    fun giveInventoryFolder(folderId: Uuid, recipientId: Uuid): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        if (recipientId == Uuid.ZERO || recipientId == agentId) return false
++        val inv = _inventory.value
++        val folder = inv.folders[folderId] ?: return false
++        if (folderId == inv.rootId) return false
++        if (isLibraryFolder(inv, folderId)) return false
++        if (folder.typeDefault != -1) return false
++        if (isCurrentOutfitFolder(inv, folderId)) return false
++        val trashId = inv.trashFolderId()
++        val trashSubtree = if (trashId != null) inv.subtreeFolderIds(trashId) else emptySet()
++        if (folderId in trashSubtree) return false
++
++        val subtreeIds = inv.subtreeFolderIds(folderId)
++        if (subtreeIds.any { it !in inv.loaded }) return false
++
++        val descendantFolders = ArrayList<Uuid>()
++        val descendantItems = ArrayList<InventoryItem>()
++        for (fid in subtreeIds) {
++            if (fid in trashSubtree) continue
++            if (fid != folderId) {
++                descendantFolders.add(fid)
++            }
++            for (item in inv.items[fid].orEmpty()) {
++                if (item.isLink) return false
++                val canTransfer = (item.ownerMask and 0x2000) != 0
++                if (!canTransfer) return false
++                descendantItems.add(item)
++            }
++        }
++
++        val bucket = Messages.inventoryFolderOfferBucket(
++            folderId = folder.id,
++            descendantFolderIds = descendantFolders,
++            descendantItems = descendantItems,
++        )
++        if (bucket.size > Messages.MAX_INVENTORY_OFFER_BUCKET_BYTES) return false
++
++        val fromName = login?.fullName ?: ""
++        c.send(
++            Messages.instantMessage(
++                agentId = agentId,
++                sessionId = sessionId,
++                fromName = fromName,
++                toId = recipientId,
++                text = folder.name,
++                dialog = ImDialog.INVENTORY_OFFERED,
++                sessionIdForIm = Uuid.random(),
++                fromGroup = false,
++                binaryBucket = bucket,
++            ),
++        )
++        for (item in descendantItems) {
++            val isNoCopy = (item.ownerMask and 0x8000) == 0
++            if (isNoCopy) {
++                removeLocalItem(item.id)
++            }
++        }
++        return true
++    }
++
++    private fun isLibraryFolder(inv: InventoryState, folderId: Uuid): Boolean {
++        var current: Uuid? = folderId
++        val visited = HashSet<Uuid>()
++        while (current != null && visited.add(current)) {
++            val f = inv.folders[current] ?: return false
++            val parent = f.parentId ?: return current != inv.rootId
++            current = parent
++        }
++        return false
++    }
++
++    private fun isCurrentOutfitFolder(inv: InventoryState, folderId: Uuid): Boolean {
++        var current: Uuid? = folderId
++        val visited = HashSet<Uuid>()
++        while (current != null && visited.add(current)) {
++            val f = inv.folders[current] ?: return false
++            if (f.typeDefault == 46) return true
++            current = f.parentId
++        }
++        return false
++    }
++
+     /** Merge live folders and items from `UpdateCreateInventoryItem` / `BulkUpdateInventory` into [_inventory]. */
+     private fun mergeLiveInventoryUpdate(folders: List<InventoryFolder>, items: List<InventoryItem>) {
+         if (folders.isEmpty() && items.isEmpty()) return
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index cc0c421..771a121 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -1915,6 +1915,36 @@ object Messages {
+     fun inventoryOfferBucket(assetType: Int, itemId: Uuid): ByteArray =
+         WireWriter().u8(assetType and 0xFF).uuid(itemId).toByteArray()
+ 
++    /** Second Life `LLAssetType::AT_CATEGORY` (8) used for folder inventory offers. */
++    const val ASSET_TYPE_CATEGORY = 8
++
++    /** Maximum binary bucket size in `ImprovedInstantMessage` (`MTUBYTES = 1024`). */
++    const val MAX_INVENTORY_OFFER_BUCKET_BYTES = 1024
++
++    /**
++     * Build the binary bucket for a folder-level `ImprovedInstantMessage` dialog 4
++     * (`IM_INVENTORY_OFFERED`), matching Firestorm / Second Life Viewer
++     * `LLGiveInventory::commitGiveInventoryCategory`:
++     * `[AT_CATEGORY (8): 1B] + [folderId: 16B]` followed by
++     * `[AT_CATEGORY (8): 1B] + [subFolderId: 16B]` for each descendant folder and
++     * `[assetType: 1B] + [itemId: 16B]` for each descendant item.
++     */
++    fun inventoryFolderOfferBucket(
++        folderId: Uuid,
++        descendantFolderIds: List<Uuid>,
++        descendantItems: List<InventoryItem>,
++    ): ByteArray {
++        val w = WireWriter()
++        w.u8(ASSET_TYPE_CATEGORY).uuid(folderId)
++        for (subFolderId in descendantFolderIds) {
++            w.u8(ASSET_TYPE_CATEGORY).uuid(subFolderId)
++        }
++        for (item in descendantItems) {
++            w.u8(item.assetType and 0xFF).uuid(item.id)
++        }
++        return w.toByteArray()
++    }
++
+     /**
+      * RezObject (Low 293, zerocoded in the template): rez an inventory object
+      * in-world at [rayEnd] (with ray cast from [rayStart]).
+diff --git a/src/jvmTest/kotlin/app/linkpoint/core/GiveInventoryFolderTest.kt b/src/jvmTest/kotlin/app/linkpoint/core/GiveInventoryFolderTest.kt
+new file mode 100644
+index 0000000..e712887
+--- /dev/null
++++ b/src/jvmTest/kotlin/app/linkpoint/core/GiveInventoryFolderTest.kt
+@@ -0,0 +1,51 @@
++package app.linkpoint.core
++
++import app.linkpoint.base.Uuid
++import app.linkpoint.core.model.InventoryItem
++import app.linkpoint.core.net.Messages
++import app.linkpoint.core.net.WireReader
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++/**
++ * Contract tests for folder-level `IM_INVENTORY_OFFERED` binary bucket encoding
++ * (`Messages.inventoryFolderOfferBucket`), matching Firestorm's
++ * `LLGiveInventory::commitGiveInventoryCategory`.
++ */
++class GiveInventoryFolderTest {
++
++    @Test
++    fun inventoryFolderOfferBucketPacksRootSubfoldersAndItemsIn17ByteEntries() {
++        val rootFolderId = Uuid(10L, 1L)
++        val subFolderId = Uuid(10L, 2L)
++        val itemA = InventoryItem(
++            id = Uuid(20L, 1L),
++            parentId = rootFolderId,
++            name = "Landmark",
++            assetType = 3,
++        )
++        val itemB = InventoryItem(
++            id = Uuid(20L, 2L),
++            parentId = subFolderId,
++            name = "Jacket",
++            assetType = 5,
++        )
++
++        val bucket = Messages.inventoryFolderOfferBucket(
++            folderId = rootFolderId,
++            descendantFolderIds = listOf(subFolderId),
++            descendantItems = listOf(itemA, itemB),
++        )
++        assertEquals(17 * 4, bucket.size)
++
++        val reader = WireReader(bucket)
++        assertEquals(Messages.ASSET_TYPE_CATEGORY, reader.u8())
++        assertEquals(rootFolderId, reader.uuid())
++        assertEquals(Messages.ASSET_TYPE_CATEGORY, reader.u8())
++        assertEquals(subFolderId, reader.uuid())
++        assertEquals(3, reader.u8())
++        assertEquals(itemA.id, reader.uuid())
++        assertEquals(5, reader.u8())
++        assertEquals(itemB.id, reader.uuid())
++    }
++}

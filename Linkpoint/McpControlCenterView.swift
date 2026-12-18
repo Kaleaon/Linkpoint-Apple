@@ -51,6 +51,7 @@ struct McpKillSwitchChipView: View {
 
 struct McpApprovalSheetView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let approval: McpPendingToolApproval
     let onApproveOnce: () -> Void
@@ -59,36 +60,51 @@ struct McpApprovalSheetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("MCP Tool Approval Required", systemImage: "exclamationmark.shield.fill")
+            Label(L10n.Shell.Mcp.toolApprovalRequired.key, systemImage: "exclamationmark.shield.fill")
                 .linkpointFont(.headline)
                 .foregroundStyle(theme.scheme.primary.color)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Tool: \(approval.toolName)")
-                    .linkpointMonospacedFont(.subheadline)
-                Text("Client: \(approval.clientName)")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                Text("Arguments: \(approval.argumentsSummary)")
-                    .linkpointMonospacedFont(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    L10n.Shell.Mcp.toolLabel.formatted(
+                        in: locale,
+                        values: ["tool": approval.toolName]
+                    )
+                )
+                .linkpointMonospacedFont(.subheadline)
+                Text(
+                    L10n.Shell.Mcp.clientLabel.formatted(
+                        in: locale,
+                        values: ["client": approval.clientName]
+                    )
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                Text(
+                    L10n.Shell.Mcp.argumentsLabel.formatted(
+                        in: locale,
+                        values: ["arguments": approval.argumentsSummary]
+                    )
+                )
+                .linkpointMonospacedFont(.caption)
+                .foregroundStyle(.secondary)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .linkpointCardSurface()
 
             HStack(spacing: 10) {
-                Button("Deny", role: .destructive, action: onDeny)
+                Button(L10n.Shell.Notifications.deny.key, role: .destructive, action: onDeny)
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("mcp_approval_deny_button")
 
-                Button("Allow Once", action: onApproveOnce)
+                Button(L10n.Shell.Mcp.allowOnce.key, action: onApproveOnce)
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("mcp_approval_once_button")
 
-                Button("Allow Session", action: onApproveSession)
+                Button(L10n.Shell.Mcp.allowSession.key, action: onApproveSession)
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("mcp_approval_session_button")
@@ -111,6 +127,7 @@ struct McpControlCenterView: View {
     @Environment(McpBridgeCoordinator.self) private var coordinator
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     var embeddedInNavigationStack: Bool = false
 
@@ -176,9 +193,17 @@ struct McpControlCenterView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("mcp_status_summary")
 
-            Text("Server ID: \(coordinator.serverName) · Protocol \(McpCatalogPins.protocolVersion)")
-                .linkpointMonospacedFont(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                L10n.Shell.Mcp.serverIdProtocol.formatted(
+                    in: locale,
+                    values: [
+                        "server": coordinator.serverName,
+                        "protocol": McpCatalogPins.protocolVersion,
+                    ]
+                )
+            )
+            .linkpointMonospacedFont(.caption)
+            .foregroundStyle(.secondary)
 
             if let notice = noticeMessage ?? coordinator.killSwitchNotice {
                 Text(notice)
@@ -187,9 +212,9 @@ struct McpControlCenterView: View {
                     .accessibilityIdentifier("mcp_notice_banner")
             }
         } header: {
-            Text("Bridge Status")
+            Text(L10n.Shell.Mcp.bridgeStatusHeader.key)
         } footer: {
-            Text("Runs while foregrounded (with bounded OS background task on iOS/visionOS). Never auto-restarts on relaunch.")
+            Text(L10n.Shell.Mcp.bridgeStatusFooter.key)
                 .linkpointFont(.caption)
         }
     }
@@ -323,7 +348,7 @@ struct McpControlCenterView: View {
     }
 
     private var credentialsSection: some View {
-        Section("Bearer Token & Client Config") {
+        Section(L10n.Shell.Mcp.bearerTokenAndConfigHeader.key) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(showFullToken ? coordinator.bearerToken : coordinator.maskedBearerToken)
                     .linkpointMonospacedFont(.footnote)
@@ -337,7 +362,7 @@ struct McpControlCenterView: View {
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
 
-                    Button("Copy Token") {
+                    Button(L10n.Shell.Mcp.copyToken.key) {
                         copyToClipboard(coordinator.bearerToken)
                         noticeMessage = "Bearer token copied to clipboard"
                     }
@@ -345,7 +370,7 @@ struct McpControlCenterView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("mcp_copy_token_button")
 
-                    Button("Rotate") {
+                    Button(L10n.Shell.Mcp.rotateToken.key) {
                         _ = coordinator.rotateBearerToken()
                         noticeMessage = "Bearer token rotated in Keychain"
                     }
@@ -354,7 +379,7 @@ struct McpControlCenterView: View {
                     .accessibilityIdentifier("mcp_rotate_token_button")
                 }
 
-                Button("Copy Client Config JSON") {
+                Button(L10n.Shell.Mcp.copyClientConfigJson.key) {
                     copyToClipboard(coordinator.clientConfigSnippet)
                     noticeMessage = "MCP client config JSON copied"
                 }
@@ -403,9 +428,9 @@ struct McpControlCenterView: View {
     }
 
     private var killSwitchSection: some View {
-        Section("Emergency Kill Switch") {
+        Section(L10n.Shell.Mcp.emergencyKillSwitchHeader.key) {
             if coordinator.killSwitchEngaged {
-                Button("Resume Agent Actions") {
+                Button(L10n.Shell.Mcp.resumeAgentActions.key) {
                     coordinator.resumeFromKillSwitch()
                     noticeMessage = "Agent tool execution resumed"
                 }
@@ -413,7 +438,7 @@ struct McpControlCenterView: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("mcp_resume_kill_switch_button")
             } else {
-                Button("Engage Emergency Kill Switch", role: .destructive) {
+                Button(L10n.Shell.Mcp.engageEmergencyKillSwitch.key, role: .destructive) {
                     coordinator.engageKillSwitch()
                 }
                 .buttonStyle(.bordered)
@@ -424,7 +449,7 @@ struct McpControlCenterView: View {
     }
 
     private func pendingApprovalSection(_ pending: McpPendingToolApproval) -> some View {
-        Section("Pending Approval") {
+        Section(L10n.Shell.Mcp.pendingApprovalHeader.key) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(pending.toolName)
                     .linkpointMonospacedFont(.headline)
@@ -432,19 +457,19 @@ struct McpControlCenterView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
-                    Button("Deny", role: .destructive) {
+                    Button(L10n.Shell.Notifications.deny.key, role: .destructive) {
                         coordinator.denyPendingTool()
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
 
-                    Button("Allow Once") {
+                    Button(L10n.Shell.Mcp.allowOnce.key) {
                         coordinator.approvePendingTool(forSession: false)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
 
-                    Button("Allow Session") {
+                    Button(L10n.Shell.Mcp.allowSession.key) {
                         coordinator.approvePendingTool(forSession: true)
                     }
                     .buttonStyle(.borderedProminent)
@@ -455,7 +480,7 @@ struct McpControlCenterView: View {
     }
 
     private var auditLogSection: some View {
-        Section("Audit Log") {
+        Section(L10n.Shell.Mcp.auditLogHeader.key) {
             if coordinator.auditLog.isEmpty {
                 Text(McpControlCenterPolicy.emptyAuditText)
                     .linkpointFont(.footnote)

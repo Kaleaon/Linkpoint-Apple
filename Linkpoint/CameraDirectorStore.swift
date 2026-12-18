@@ -105,6 +105,25 @@ enum SelfPoserPreset: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Live pose `.anim` publishing phase tracked by `CameraDirectorStore`.
+enum LivePoserPublishPhase: Equatable, Sendable {
+    case idle
+    case quoting
+    case awaitingConfirmation(quote: NewFileAgentInventoryQuote, poseName: String, payloadByteCount: Int)
+    case uploading
+    case published(assetId: UUID, poseName: String)
+    case failed(String)
+
+    var isBusy: Bool {
+        switch self {
+        case .quoting, .uploading:
+            return true
+        case .idle, .awaitingConfirmation, .published, .failed:
+            return false
+        }
+    }
+}
+
 /// The outcome of a comfort-FOV reset: applied live through the camera path
 /// (`.applied`), saved to the account's camera file for the next login
 /// (`.savedOffline`), already at Standard (`.alreadyStandard` — nothing was
@@ -131,14 +150,23 @@ final class CameraDirectorStore {
 
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Slerp
 
-    /// Live avatar poser network packet emission is not yet exposed in linkpoint-base.
-    let supportsLiveAvatarPoser: Bool = false
+    /// Live avatar poser `.anim` v1.0 publishing is enabled via `PoserAnimEncoder`,
+    /// `NewFileAgentInventoryClient`, and `SessionBridge.startAnimation`.
+    let supportsLiveAvatarPoser: Bool = true
     /// Client-side local self-avatar poser preview (applies to self avatar only).
     let supportsLocalSelfPoser: Bool = true
 
     private(set) var selfPoserOverrides = PoseRiggedUnifyPolicy.SelfPoserOverrides()
     private(set) var selfPoserEulerByBone: [String: PoserEulerAngles] = [:]
     private(set) var activeSelfPoserPreset: SelfPoserPreset? = .neutral
+
+    /// Live published `.anim` pose tracking and upload quote state.
+    private(set) var activePublishedPoseAssetId: UUID?
+    private(set) var activePublishedPoseName: String?
+    private(set) var pendingLivePoseQuote: NewFileAgentInventoryQuote?
+    private(set) var pendingLivePosePayload: Data?
+    private(set) var pendingLivePoseName: String?
+    private(set) var livePoserPublishPhase: LivePoserPublishPhase = .idle
 
     var hasActiveSelfPoserOverrides: Bool {
         !selfPoserOverrides.map.isEmpty
@@ -825,6 +853,74 @@ final class CameraDirectorStore {
         selfPoserOverrides.overrides(isSelf: isSelf)
     }
 
+    // MARK: - Live Avatar Poser `.anim` Publish State
+
+    /// Encodes the current local `selfPoserOverrides` into a Second Life binary `.anim` v1.0 payload.
+    func encodeCurrentSelfPoserAnim(options: PoserAnimOptions = PoserAnimOptions()) throws -> Data {
+        try PoserAnimEncoder.encode(overrides: selfPoserOverrides, options: options)
+    }
+
+    func beginLivePoseQuote() {
+        pendingLivePoseQuote = nil
+        pendingLivePosePayload = nil
+        pendingLivePoseName = nil
+        livePoserPublishPhase = .quoting
+    }
+
+    func stageLivePoseQuote(
+        _ quote: NewFileAgentInventoryQuote,
+        payload: Data,
+        poseName: String
+    ) {
+        pendingLivePoseQuote = quote
+        pendingLivePosePayload = payload
+        pendingLivePoseName = poseName
+        livePoserPublishPhase = .awaitingConfirmation(
+            quote: quote,
+            poseName: poseName,
+            payloadByteCount: payload.count
+        )
+    }
+
+    func beginLivePoseUpload() {
+        livePoserPublishPhase = .uploading
+    }
+
+    func markLivePosePublished(assetId: UUID, poseName: String) {
+        activePublishedPoseAssetId = assetId
+        activePublishedPoseName = poseName
+        pendingLivePoseQuote = nil
+        pendingLivePosePayload = nil
+        pendingLivePoseName = nil
+        livePoserPublishPhase = .published(assetId: assetId, poseName: poseName)
+    }
+
+    func markLivePoseFailed(_ message: String) {
+        pendingLivePoseQuote = nil
+        pendingLivePosePayload = nil
+        pendingLivePoseName = nil
+        livePoserPublishPhase = .failed(message)
+    }
+
+    func cancelPendingLivePoseQuote() {
+        pendingLivePoseQuote = nil
+        pendingLivePosePayload = nil
+        pendingLivePoseName = nil
+        if let activeId = activePublishedPoseAssetId, let activeName = activePublishedPoseName {
+            livePoserPublishPhase = .published(assetId: activeId, poseName: activeName)
+        } else {
+            livePoserPublishPhase = .idle
+        }
+    }
+
+    func clearActivePublishedPose() {
+        activePublishedPoseAssetId = nil
+        activePublishedPoseName = nil
+        if case .published = livePoserPublishPhase {
+            livePoserPublishPhase = .idle
+        }
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -835,6 +931,12 @@ final class CameraDirectorStore {
         cinematicLookState = CinematicLookState()
         resolvedCinematicLook = cinematicLookState.resolve()
         resetAllSelfPoserOverrides()
+        activePublishedPoseAssetId = nil
+        activePublishedPoseName = nil
+        pendingLivePoseQuote = nil
+        pendingLivePosePayload = nil
+        pendingLivePoseName = nil
+        livePoserPublishPhase = .idle
 
         directorAccount = nil
         directorPlayer.reset()
