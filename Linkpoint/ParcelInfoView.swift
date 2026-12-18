@@ -845,7 +845,7 @@ struct ParcelInfoView: View {
                     openValidatedParcelMedia(mediaUrl)
                 } label: {
                     if isDirectVideo {
-                        Label("Play Video", systemImage: "play.rectangle.fill")
+                        Label(L10n.Shell.SharedMedia.playVideo.key, systemImage: "play.rectangle.fill")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     } else {
                         Label(L10n.Settings.openMedia.key, systemImage: "globe")
@@ -858,11 +858,11 @@ struct ParcelInfoView: View {
                 Button {
                     openValidatedParcelMediaInSafari(mediaUrl)
                 } label: {
-                    Label("Safari", systemImage: "safari")
+                    Label(L10n.Shell.SharedMedia.openInSafariShort.key, systemImage: "safari")
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Open parcel media in Safari")
+                .accessibilityLabel(L10n.Shell.SharedMedia.openParcelMediaInSafariA11y.key)
                 .accessibilityIdentifier("parcel_media_safari_button")
             }
         }

@@ -16,6 +16,7 @@ struct LindenSpendGuardrailsSettingsView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     @State private var dailyCapInput = ""
     @State private var singleThresholdInput = ""
@@ -65,7 +66,7 @@ struct LindenSpendGuardrailsSettingsView: View {
         Group {
             if embeddedInNavigationStack {
                 formContent
-                    .navigationTitle("Spend Guardrails")
+                    .navigationTitle(L10n.Shell.Payment.spendGuardrails.key)
                     .navigationBarTitleDisplayMode(.inline)
             } else {
                 formContent
@@ -110,7 +111,7 @@ struct LindenSpendGuardrailsSettingsView: View {
     private var summarySection: some View {
         Section {
             HStack {
-                Text("Today's outgoing L$ spend")
+                Text(L10n.Shell.Payment.todaysOutgoingSpend.key)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -123,7 +124,7 @@ struct LindenSpendGuardrailsSettingsView: View {
             .accessibilityIdentifier("spend_guardrails_today_outflow")
 
             HStack {
-                Text("Remaining daily allowance")
+                Text(L10n.Shell.Payment.remainingDailyAllowance.key)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -137,7 +138,7 @@ struct LindenSpendGuardrailsSettingsView: View {
                     .linkpointFont(.headline)
                     .foregroundStyle(exceeded ? theme.scheme.error.color : Color.primary)
                 } else {
-                    Text("No daily cap set")
+                    Text(L10n.Shell.Payment.noDailyCapSet.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -147,9 +148,17 @@ struct LindenSpendGuardrailsSettingsView: View {
             .accessibilityIdentifier("spend_guardrails_remaining_allowance")
 
             if let scope = accountScope {
-                Text("Limits are saved per account for \(scope.name) (\(scope.gridKey)).")
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    L10n.Shell.Payment.limitsSavedPerAccount.formatted(
+                        in: locale,
+                        values: [
+                            "name": scope.name,
+                            "grid": scope.gridKey,
+                        ]
+                    )
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
             } else {
                 AccessibleStatusBanner(
                     "Sign in to an account to configure and save L$ spend guardrails.",
@@ -158,38 +167,38 @@ struct LindenSpendGuardrailsSettingsView: View {
                 .accessibilityIdentifier("spend_guardrails_signed_out_notice")
             }
         } header: {
-            Text("Today's Activity")
+            Text(L10n.Shell.Payment.todaysActivityHeader.key)
         }
     }
 
     private var limitsSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Daily L$ cap (0 = disabled)")
+                Text(L10n.Shell.Payment.dailyCapDisabledLabel.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 TextField("0", text: $dailyCapInput)
                     .keyboardType(.numberPad)
                     .disabled(accountScope == nil)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Daily L$ cap")
+                    .accessibilityLabel(L10n.Shell.Payment.dailyCapA11y.key)
                     .accessibilityIdentifier("spend_guardrails_daily_cap_field")
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Single-payment limit (0 = disabled)")
+                Text(L10n.Shell.Payment.singlePaymentLimitDisabledLabel.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 TextField("0", text: $singleThresholdInput)
                     .keyboardType(.numberPad)
                     .disabled(accountScope == nil)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Single-payment limit")
+                    .accessibilityLabel(L10n.Shell.Payment.singlePaymentLimitA11y.key)
                     .accessibilityIdentifier("spend_guardrails_single_limit_field")
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Duplicate-payment window in seconds (0 = disabled)")
+                Text(L10n.Shell.Payment.duplicateWindowDisabledLabel.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 TextField(
@@ -199,16 +208,20 @@ struct LindenSpendGuardrailsSettingsView: View {
                 .keyboardType(.numberPad)
                 .disabled(accountScope == nil)
                 .frame(minHeight: 44)
-                .accessibilityLabel("Duplicate-payment window in seconds")
+                .accessibilityLabel(L10n.Shell.Payment.duplicateWindowA11y.key)
                 .accessibilityIdentifier("spend_guardrails_duplicate_window_field")
             }
         } header: {
-            Text("Spend Limits")
+            Text(L10n.Shell.Payment.spendLimitsHeader.key)
         } footer: {
             Text(
-                "Set a limit to 0 to disable it. Daily and single-payment limits cap at L$ "
-                    + "\(ObjectBuySheetLogic.formatLinden(LindenSpendGuardrailConfig.maxLindenLimit)); "
-                    + "duplicate windows cap at \(LindenSpendGuardrailConfig.maxDuplicateWindowSeconds) seconds."
+                L10n.Shell.Payment.spendLimitsFooter.formatted(
+                    in: locale,
+                    values: [
+                        "maxLinden": ObjectBuySheetLogic.formatLinden(LindenSpendGuardrailConfig.maxLindenLimit),
+                        "maxSeconds": "\(LindenSpendGuardrailConfig.maxDuplicateWindowSeconds)",
+                    ]
+                )
             )
             .linkpointFont(.footnote)
             .foregroundStyle(.secondary)
@@ -241,7 +254,7 @@ struct LindenSpendGuardrailsSettingsView: View {
             )
             .accessibilityIdentifier("spend_guardrails_mode_hard")
         } header: {
-            Text("Enforcement Mode")
+            Text(L10n.Shell.Payment.enforcementModeHeader.key)
         }
     }
 
@@ -255,7 +268,7 @@ struct LindenSpendGuardrailsSettingsView: View {
             Button {
                 saveConfig()
             } label: {
-                Text("Save Spend Guardrails")
+                Text(L10n.Shell.Payment.saveSpendGuardrails.key)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
@@ -265,7 +278,7 @@ struct LindenSpendGuardrailsSettingsView: View {
             Button(role: .destructive) {
                 resetToDefaults()
             } label: {
-                Text("Reset to Defaults")
+                Text(L10n.Shell.Payment.resetToDefaults.key)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .disabled(accountScope == nil)

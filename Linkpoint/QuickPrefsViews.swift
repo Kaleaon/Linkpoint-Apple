@@ -666,7 +666,7 @@ enum QuickPrefsMath {
                 }
 
                 AccessibleSwitchRow(
-                    title: "Handheld Gyro Look",
+                    title: L10n.Shell.QuickPrefs.handheldGyroLook.localized(in: locale),
                     isOn: Binding(
                         get: { gyroPrefs.enabled },
                         set: { enabled in
@@ -679,7 +679,7 @@ enum QuickPrefsMath {
 
                 if gyroPrefs.enabled {
                     AccessibleLabeledSlider(
-                        label: "Gyro Sensitivity",
+                        label: L10n.Shell.QuickPrefs.gyroSensitivity.localized(in: locale),
                         value: Binding(
                             get: { Float(gyroPrefs.sensitivity) },
                             set: { raw in
@@ -710,7 +710,7 @@ enum QuickPrefsMath {
                 HStack {
                     AccessibleSectionHeader("HUD Overlay Layout")
                     if plan.showsCustomBadge {
-                        Text("Custom")
+                        Text(L10n.Shell.QuickPrefs.customBadge.key)
                             .linkpointFont(.caption2, weight: .semibold)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -752,7 +752,7 @@ enum QuickPrefsMath {
                 }
 
                 AccessibleLabeledSlider(
-                    label: "HUD Scale",
+                    label: L10n.Shell.QuickPrefs.hudScale.localized(in: locale),
                     value: Binding(
                         get: { Float(hudLayout.globalScale) },
                         set: { raw in
@@ -767,7 +767,7 @@ enum QuickPrefsMath {
                 )
 
                 AccessibleLabeledSlider(
-                    label: "HUD Edge Padding",
+                    label: L10n.Shell.QuickPrefs.hudEdgePadding.localized(in: locale),
                     value: Binding(
                         get: { Float(hudLayout.horizontalPadding) },
                         set: { raw in

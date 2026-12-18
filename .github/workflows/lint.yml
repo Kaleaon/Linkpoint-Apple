@@ -95,3 +95,9 @@ jobs:
 
       - name: Run localization and RTL guardrail unit tests
         run: python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
+
+      - name: Lint localization catalogue and SwiftUI views
+        run: python3 scripts/lint_localization.py
+
+      - name: Run localization lint unit tests
+        run: python3 -m unittest scripts/test_lint_localization.py

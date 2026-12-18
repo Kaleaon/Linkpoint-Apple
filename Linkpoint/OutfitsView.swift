@@ -437,7 +437,7 @@ private struct OutfitsContentView: View {
                     Image(systemName: "heart.text.square.fill")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .accessibilityLabel("Avatar Health")
+                .accessibilityLabel(L10n.Shell.AvatarHealth.title.key)
                 .accessibilityIdentifier("outfits_avatar_health_button")
 
                 Button {
