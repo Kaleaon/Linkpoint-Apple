@@ -457,8 +457,14 @@ struct NotecardEditorView: View {
 
     private var embeddedItemsNotice: String? {
         if isUnreadableEmbeddedSection {
+            let blockCount = mode.editContext?.embeddedItemCount ?? 0
+            let fallbackCount = blockCount > 0
+                ? blockCount
+                : NotecardEmbeddedItemsPolicy.embeddedItemNames(
+                    from: mode.editContext?.embeddedItemsBlock
+                ).count
             return NotecardEmbeddedItemsPolicy.notice(
-                embeddedItemCount: mode.editContext?.embeddedItemCount ?? 0,
+                embeddedItemCount: fallbackCount,
                 hasEmbeddedBlock: mode.editContext?.embeddedItemsBlock != nil
                     || (mode.editContext?.embeddedSectionPresent ?? false)
             )

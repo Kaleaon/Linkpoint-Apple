@@ -9732,6 +9732,7 @@ final class SessionBridge {
                 AnyObject, Selector, UInt32, NSData, ObjCBool, ObjCBool
             ) -> ObjCBool
             let function = unsafeBitCast(imp, to: SendRawUdpIMP.self)
+            assert(packet.id == InventoryStreaming.copyInventoryFromNotecardId)
             return function(
                 obj,
                 rawUdpSelector,
