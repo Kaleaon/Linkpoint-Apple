@@ -410,4 +410,27 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
         // Out-of-range release is a no-op, never a trap.
         XCTAssertFalse(pool.release(slot: 99, generation: 1))
     }
+
+    // MARK: - Host entry gate (session 1501)
+
+    func testEffectPlayerGatedOffStaysSilent() throws {
+        #if canImport(AVFoundation)
+            let (store, _) = try makeStore()
+            let player = UiSoundPlayer(store: store)
+            var settings = SoundAudioSettings.default
+            settings.uiSoundsOn = false
+            XCTAssertFalse(player.play(
+                .imReceived, settings: settings, nowMs: 1000
+            ))
+            settings.uiSoundsOn = true
+            settings.uiVolume = 0
+            XCTAssertFalse(player.play(
+                .alert, settings: settings, nowMs: 2000
+            ))
+            // Nothing was synthesised or published for a
+            // gated-off cue: the gate runs before the store.
+            XCTAssertEqual(store.totalBytes(), 0)
+            player.stopAll()
+        #endif
+    }
 }

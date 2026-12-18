@@ -25,6 +25,7 @@ final class UiInteractionCuePlayer {
         private let engine = AVAudioEngine()
         private let node = AVAudioPlayerNode()
         private var isAttached = false
+        private let effectPlayer = UiSoundPlayer()
     #endif
 
     private init() {}
@@ -58,6 +59,42 @@ final class UiInteractionCuePlayer {
             ),
             settings: settings
         )
+    }
+
+    /// Event-effect host entry point (session 1501):
+    /// the eleven Android `LocalUiSounds` cues play
+    /// through the c740 bounded AVAudioPlayer pool
+    /// (`UiSoundPlayer`: gate + cache store +
+    /// synthesiser). Per-event call sites (IM received,
+    /// chat, offer, ...) route through here, which is
+    /// also what makes the effect stack reachable from
+    /// the app target. Monotonic uptime drives the
+    /// per-effect cooldown, so wall-clock changes can
+    /// neither extend nor skip it.
+    @discardableResult
+    func playEffect(
+        _ effect: UiSoundEffect,
+        settings: SoundAudioSettings
+    ) -> Bool {
+        #if canImport(AVFoundation)
+            return effectPlayer.play(
+                effect,
+                settings: settings,
+                nowMs: Int64(
+                    ProcessInfo.processInfo.systemUptime * 1000
+                )
+            )
+        #else
+            return false
+        #endif
+    }
+
+    /// Silence pooled event cues (backgrounding /
+    /// disconnect lifecycle hook for `UiSoundPlayer`).
+    func stopEffects() {
+        #if canImport(AVFoundation)
+            effectPlayer.stopAll()
+        #endif
     }
 
     private func playTone(_ tone: UiInteractionCueTone, gain: Float = 1.0) {
