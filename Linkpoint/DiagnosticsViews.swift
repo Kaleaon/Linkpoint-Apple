@@ -15,9 +15,6 @@
 // composer sends, the list refreshes after a flush.
 
 import SwiftUI
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 struct BugReportsView: View {
     @Environment(\.locale) private var locale
@@ -287,9 +284,7 @@ struct BugReportsView: View {
     private func copyReportMarkdown(_ report: BugReport) {
         let payload = AutoBugReporter.shared.githubPayload(for: report, additionalNotes: "")
         let sanitized = ReportRedactor.redact(payload.fullMarkdown)
-        #if canImport(UIKit)
-            UIPasteboard.general.string = sanitized
-        #endif
+        PlatformBridge.copyToClipboard(sanitized)
         githubNotice = L10n.Shell.Diagnostics.copiedMarkdownNotice.localized(in: locale)
     }
 

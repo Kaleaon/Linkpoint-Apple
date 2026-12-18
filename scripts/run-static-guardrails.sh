@@ -1,17 +1,22 @@
 #!/bin/sh
-# Run all static guardrails shared between CI (.github/workflows/appetize.yml)
-# and local parity checks (scripts/local-ci-check.sh).
+# Run all static guardrails shared between CI (.github/workflows/lint.yml,
+# .github/workflows/appetize.yml, .github/workflows/release.yml) and local
+# parity checks (scripts/local-ci-check.sh, .githooks/pre-push).
 #
 # Guardrails executed (in strict mode):
 #   1. Localization catalogue & SwiftUI view lint (python3 scripts/lint_localization.py)
-#   2. Accessible form control wrappers audit (sh scripts/check-accessible-controls.sh)
-#   3. Material bundle freshness (python3 scripts/check-material-freshness.py)
-#   4. Swift file reachability from LinkpointApp (python3 scripts/check-reachability.py)
-#   5. Policy file reachability (python3 scripts/check-policy-reachability.py)
-#   6. Swift source-scraping test ratchet (python3 tools/ci/check_source_scraping_tests.py)
-#   7. Xcode project manifest parity (python3 scripts/check-pbxproj-manifest.py)
-#   8. SwiftUI theme & typography guardrail (python3 scripts/check-theme-typography.py)
-#   9. Focus ring usage audit (sh scripts/check-focus-rings.sh)
+#   2. Localization lint unit tests (python3 -m unittest scripts/test_lint_localization.py)
+#   3. Accessible form control wrappers audit (sh scripts/check-accessible-controls.sh)
+#   4. Material bundle freshness (python3 scripts/check-material-freshness.py)
+#   5. Swift file reachability from LinkpointApp (python3 scripts/check-reachability.py)
+#   6. Policy file reachability (python3 scripts/check-policy-reachability.py)
+#   7. Reachability ratchet unit tests (python3 -m unittest scripts/test_reachability_ratchet.py)
+#   8. Swift source-scraping test ratchet (python3 tools/ci/check_source_scraping_tests.py)
+#   9. Xcode project manifest parity (python3 scripts/check-pbxproj-manifest.py)
+#  10. SwiftUI theme & typography guardrail (python3 scripts/check-theme-typography.py)
+#  11. Focus ring usage audit (sh scripts/check-focus-rings.sh)
+#  12. Typed localization, RTL icons, and xcstrings parity (python3 tools/ci/check_l10n_and_rtl_guardrails.py)
+#  13. Localization and RTL guardrail unit tests (python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -32,6 +37,31 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 1
 fi
 
+TMP_DIR=""
+cleanup() {
+  if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
+    rm -rf "$TMP_DIR"
+  fi
+}
+trap cleanup EXIT INT TERM
+
+MERGE_BASE=""
+if [ "${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}" = "pull_request" ]; then
+  if [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+    if git rev-parse --verify --quiet "${BASE_SHA}^{commit}" >/dev/null 2>&1 \
+      && git rev-parse --verify --quiet "${HEAD_SHA}^{commit}" >/dev/null 2>&1; then
+      MERGE_BASE="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+    fi
+  elif [ -n "${GITHUB_BASE_REF:-}" ] \
+    && git rev-parse --verify --quiet "origin/${GITHUB_BASE_REF}^{commit}" >/dev/null 2>&1; then
+    MERGE_BASE="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"
+  fi
+fi
+
+if [ -n "$MERGE_BASE" ]; then
+  TMP_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/static-guardrails.XXXXXX")"
+fi
+
 run_guardrail() {
   label="$1"
   shift
@@ -50,8 +80,18 @@ run_guardrail() {
   fi
 }
 
-run_guardrail "Lint localization catalogue and SwiftUI views" \
-  python3 scripts/lint_localization.py
+if [ -n "$MERGE_BASE" ] && git cat-file -e "${MERGE_BASE}:scripts/localization-literal-ceilings.txt" 2>/dev/null; then
+  PREV_L10N_CEILINGS="${TMP_DIR}/previous_localization_literal_ceilings.txt"
+  git show "${MERGE_BASE}:scripts/localization-literal-ceilings.txt" > "$PREV_L10N_CEILINGS"
+  run_guardrail "Lint localization catalogue and SwiftUI views (base-ref diff)" \
+    python3 scripts/lint_localization.py --previous-ceilings "$PREV_L10N_CEILINGS"
+else
+  run_guardrail "Lint localization catalogue and SwiftUI views" \
+    python3 scripts/lint_localization.py
+fi
+
+run_guardrail "Run localization lint unit tests" \
+  python3 -m unittest scripts/test_lint_localization.py
 
 run_guardrail "Audit accessible form control wrappers" \
   sh scripts/check-accessible-controls.sh "$REPO_ROOT"
@@ -65,8 +105,18 @@ run_guardrail "Verify Swift file reachability from LinkpointApp" \
 run_guardrail "Verify policy file reachability" \
   python3 scripts/check-policy-reachability.py
 
-run_guardrail "Enforce Swift source-scraping test ratchet" \
-  python3 tools/ci/check_source_scraping_tests.py
+run_guardrail "Run reachability ratchet unit tests" \
+  python3 -m unittest scripts/test_reachability_ratchet.py
+
+if [ -n "$MERGE_BASE" ] && git cat-file -e "${MERGE_BASE}:tools/ci/source_scraping_test_allowlist.txt" 2>/dev/null; then
+  PREV_SCRAPING_ALLOWLIST="${TMP_DIR}/previous_source_scraping_test_allowlist.txt"
+  git show "${MERGE_BASE}:tools/ci/source_scraping_test_allowlist.txt" > "$PREV_SCRAPING_ALLOWLIST"
+  run_guardrail "Enforce Swift source-scraping test ratchet (base-ref diff)" \
+    python3 tools/ci/check_source_scraping_tests.py --previous-allowlist "$PREV_SCRAPING_ALLOWLIST"
+else
+  run_guardrail "Enforce Swift source-scraping test ratchet" \
+    python3 tools/ci/check_source_scraping_tests.py
+fi
 
 run_guardrail "Verify Xcode project manifest parity" \
   python3 scripts/check-pbxproj-manifest.py
@@ -77,4 +127,10 @@ run_guardrail "Verify SwiftUI theme and typography guardrail" \
 run_guardrail "Audit focus ring usage" \
   sh scripts/check-focus-rings.sh "$REPO_ROOT"
 
-echo "OK: all 9 static guardrails passed."
+run_guardrail "Verify typed localization, RTL icons, and xcstrings parity" \
+  python3 tools/ci/check_l10n_and_rtl_guardrails.py
+
+run_guardrail "Run localization and RTL guardrail unit tests" \
+  python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
+
+echo "OK: all 13 static guardrails passed."

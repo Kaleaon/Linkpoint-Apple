@@ -2732,7 +2732,22 @@ extension LocalizedStrings.Shell {
         public static let spendLimitsHeader = L10nKey(rawValue: "shell.payment.spend_limits_header")
         public static let todaysActivityHeader = L10nKey(rawValue: "shell.payment.todays_activity_header")
         public static let todaysOutgoingSpend = L10nKey(rawValue: "shell.payment.todays_outgoing_spend")
-        public static let allKeys: [L10nKey] = [biometricConfirmSummary, biometricConfirmTitle, biometricThresholdAmount, biometricThresholdEvery, biometricThresholdTitle, biometricUnavailableNote, currentBalance, customLAmount, ledgerAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, projectedBalance, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance, dailyCapA11y, dailyCapDisabledLabel, duplicateWindowA11y, duplicateWindowDisabledLabel, enforcementModeHeader, limitsSavedPerAccount, noDailyCapSet, remainingDailyAllowance, resetToDefaults, reviewSpendGuardrails, saveSpendGuardrails, singlePaymentLimitA11y, singlePaymentLimitDisabledLabel, spendGuardrails, spendLimitsFooter, spendLimitsHeader, todaysActivityHeader, todaysOutgoingSpend]
+        public static let historyClearFilters = L10nKey(rawValue: "shell.payment.history_clear_filters")
+        public static let historyCopyCsv = L10nKey(rawValue: "shell.payment.history_copy_csv")
+        public static let historyCsvCopied = L10nKey(rawValue: "shell.payment.history_csv_copied")
+        public static let historyExportCsv = L10nKey(rawValue: "shell.payment.history_export_csv")
+        public static let historyFilterAll = L10nKey(rawValue: "shell.payment.history_filter_all")
+        public static let historyFilterFailedOnly = L10nKey(rawValue: "shell.payment.history_filter_failed_only")
+        public static let historyFilterIncoming = L10nKey(rawValue: "shell.payment.history_filter_incoming")
+        public static let historyFilterOutgoing = L10nKey(rawValue: "shell.payment.history_filter_outgoing")
+        public static let historyFilterSystem = L10nKey(rawValue: "shell.payment.history_filter_system")
+        public static let historyNoMatchingTransactions = L10nKey(rawValue: "shell.payment.history_no_matching_transactions")
+        public static let historySearchLabel = L10nKey(rawValue: "shell.payment.history_search_label")
+        public static let historySearchPlaceholder = L10nKey(rawValue: "shell.payment.history_search_placeholder")
+        public static let historyTotalNet = L10nKey(rawValue: "shell.payment.history_total_net")
+        public static let historyTotalPaid = L10nKey(rawValue: "shell.payment.history_total_paid")
+        public static let historyTotalReceived = L10nKey(rawValue: "shell.payment.history_total_received")
+        public static let allKeys: [L10nKey] = [biometricConfirmSummary, biometricConfirmTitle, biometricThresholdAmount, biometricThresholdEvery, biometricThresholdTitle, biometricUnavailableNote, currentBalance, customLAmount, ledgerAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, projectedBalance, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance, dailyCapA11y, dailyCapDisabledLabel, duplicateWindowA11y, duplicateWindowDisabledLabel, enforcementModeHeader, limitsSavedPerAccount, noDailyCapSet, remainingDailyAllowance, resetToDefaults, reviewSpendGuardrails, saveSpendGuardrails, singlePaymentLimitA11y, singlePaymentLimitDisabledLabel, spendGuardrails, spendLimitsFooter, spendLimitsHeader, todaysActivityHeader, todaysOutgoingSpend, historyClearFilters, historyCopyCsv, historyCsvCopied, historyExportCsv, historyFilterAll, historyFilterFailedOnly, historyFilterIncoming, historyFilterOutgoing, historyFilterSystem, historyNoMatchingTransactions, historySearchLabel, historySearchPlaceholder, historyTotalNet, historyTotalPaid, historyTotalReceived]
     }
 
     public enum Presence {

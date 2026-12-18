@@ -1,6 +1,6 @@
 // LocalContactsStore.swift — On-device resident contacts store for
 // `ContactsView` (`MoreScreen.contacts`), persisting names, optional
-// resident UUIDs, notes, and SLurl links locally in UserDefaults.
+// resident UUIDs, notes, and SLurl links per account in UserDefaults.
 
 import Foundation
 import Observation
@@ -48,26 +48,47 @@ struct LocalContact: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-/// On-device store for resident contacts with CRUD, alphabetical sorting,
-/// and case-insensitive search.
+/// On-device store for resident contacts with per-account persistence, CRUD,
+/// alphabetical sorting, and case-insensitive search.
 @MainActor
 @Observable
 final class LocalContactsStore {
-    static let storageKey = "linkpoint.local_contacts.v1"
+    static let storageDomain = "local_contacts.v1"
+    static let legacyStorageKey = "linkpoint.local_contacts.v1"
+
+    static func storageKey(gridKey: String, name: String) -> String {
+        AccountUserDefaults.key(domain: storageDomain, gridKey: gridKey, name: name)
+    }
 
     private(set) var contacts: [LocalContact] = []
 
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let key: String
+    @ObservationIgnored private var activeStorageKey: String?
 
-    init(defaults: UserDefaults = .standard, key: String = LocalContactsStore.storageKey) {
+    init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.key = key
+    }
+
+    /// Bind the store to a signed-in account, migrating any legacy global
+    /// contacts once when the scoped key is empty, then loading that account's
+    /// persisted contacts.
+    func bindAccount(gridKey: String, name: String) {
+        let scopedKey = Self.storageKey(gridKey: gridKey, name: name)
+        migrateLegacyContactsIfNeeded(into: scopedKey)
+        activeStorageKey = scopedKey
         reload()
     }
 
+    /// Unbind the store on logout so no contacts remain visible or writable
+    /// while signed out.
+    func resetForLogout() {
+        activeStorageKey = nil
+        contacts = []
+    }
+
     func reload() {
-        guard let data = defaults.data(forKey: key),
+        guard let activeStorageKey,
+              let data = defaults.data(forKey: activeStorageKey),
               let decoded = try? JSONDecoder().decode([LocalContact].self, from: data) else {
             contacts = []
             return
@@ -83,6 +104,7 @@ final class LocalContactsStore {
         slurl: String = "",
         now: Date = Date()
     ) -> LocalContact? {
+        guard activeStorageKey != nil else { return nil }
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return nil }
         let entry = LocalContact(
@@ -100,6 +122,7 @@ final class LocalContactsStore {
 
     @discardableResult
     func update(_ contact: LocalContact, now: Date = Date()) -> Bool {
+        guard activeStorageKey != nil else { return false }
         let trimmedName = contact.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty,
               let index = contacts.firstIndex(where: { $0.id == contact.id }) else {
@@ -118,11 +141,13 @@ final class LocalContactsStore {
     }
 
     func delete(id: UUID) {
+        guard activeStorageKey != nil else { return }
         contacts.removeAll { $0.id == id }
         persist()
     }
 
     func delete(ids: [UUID]) {
+        guard activeStorageKey != nil else { return }
         let idSet = Set(ids)
         contacts.removeAll { idSet.contains($0.id) }
         persist()
@@ -140,9 +165,24 @@ final class LocalContactsStore {
         }
     }
 
+    private func migrateLegacyContactsIfNeeded(into scopedKey: String) {
+        guard defaults.data(forKey: scopedKey) == nil,
+              let legacyData = defaults.data(forKey: Self.legacyStorageKey) else {
+            return
+        }
+        if let decoded = try? JSONDecoder().decode([LocalContact].self, from: legacyData),
+           !decoded.isEmpty {
+            defaults.set(legacyData, forKey: scopedKey)
+        }
+        defaults.removeObject(forKey: Self.legacyStorageKey)
+    }
+
     private func persist() {
-        guard let encoded = try? JSONEncoder().encode(contacts) else { return }
-        defaults.set(encoded, forKey: key)
+        guard let activeStorageKey,
+              let encoded = try? JSONEncoder().encode(contacts) else {
+            return
+        }
+        defaults.set(encoded, forKey: activeStorageKey)
     }
 
     private static func sorted(_ list: [LocalContact]) -> [LocalContact] {

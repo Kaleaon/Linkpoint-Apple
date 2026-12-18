@@ -712,10 +712,20 @@ struct NotecardEditorView: View {
                         NotecardEmbeddedItemsPolicy.noticeAccessibilityIdentifier
                     )
                 } else if embeddedItems.isEmpty {
-                    Text(L10n.Shell.Inventory.notecardNoEmbeddedItems.key)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    let fallbackNames = NotecardEmbeddedItemsPolicy.embeddedItemNames(
+                        from: mode.editContext?.embeddedItemsBlock
+                    )
+                    if !fallbackNames.isEmpty {
+                        Text(fallbackNames.joined(separator: ", "))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Text(L10n.Shell.Inventory.notecardNoEmbeddedItems.key)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 4) {

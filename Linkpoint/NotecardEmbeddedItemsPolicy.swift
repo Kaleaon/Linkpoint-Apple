@@ -89,7 +89,7 @@ enum NotecardEmbeddedItemsPolicy {
 
     /// Asset types permitted for embedding in Second Life notecards,
     /// matching Firestorm `LLViewerTextEditor::handleDragAndDrop`.
-    static let embeddableAssetTypes: Set<Int> = [
+    private static let embeddableAssetTypes: Set<Int> = [
         InventoryActionLogic.assetTexture,
         InventoryActionLogic.assetSound,
         InventoryActionLogic.assetLandmark,
