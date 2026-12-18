@@ -325,6 +325,9 @@ final class SessionBridge {
     /// seeds this silently so a login backlog stays quiet.
     private var seenOfferCueIds: Set<String> = []
     private var hasSeededOfferCueIds = false
+    /// Currently active built-in presence posture animation (`awayAnimId` or
+    /// `busyAnimId`) started on the live simulator session.
+    private var activePresenceAnimationId: UUID?
     /// Compiled keyword-alert matcher cache (session
     /// 1512): recompiled only when the persisted
     /// config or the signed-in avatar name changes,
@@ -388,6 +391,10 @@ final class SessionBridge {
 
     static func buyCurrencyUrl(forGridKey gridKey: String, defaults: UserDefaults = .standard) -> String? {
         CustomGridStore.buyCurrencyURL(forGridKey: gridKey, in: defaults)
+    }
+
+    static func marketplaceUrl(forGridKey gridKey: String, defaults: UserDefaults = .standard) -> String? {
+        CustomGridStore.marketplaceURL(forGridKey: gridKey, in: defaults)
     }
 
     static var grids: [linkpoint_base.Grid] {
@@ -1246,6 +1253,88 @@ final class SessionBridge {
         teleportStore.waterHeightProvider = { [weak self] in
             Float(self?.renderingSettingsStore.waterFogBinding.parameters.waterHeight ?? 20.0)
         }
+        teleportStore.accountMaturityProvider = { [weak self] in
+            self?.accountMaturityLevel ?? .adult
+        }
+        teleportStore.directorySearchRequestHandler = { [weak self] request, completion in
+            guard let self else { return }
+            guard self.session != nil else {
+                if request.tab == .classifieds {
+                    completion(.success(GridSearchResultsPage(
+                        queryStart: request.queryStart,
+                        statusNote: "Offline — connect to a grid to search classifieds."
+                    )))
+                    return
+                }
+                if request.tab == .landSales {
+                    completion(.success(GridSearchResultsPage(
+                        queryStart: request.queryStart,
+                        statusNote: "Offline — connect to a grid to search land sales."
+                    )))
+                    return
+                }
+                let offlineFallback = self.teleportStore.localSessionSearchResults(
+                    query: request.query,
+                    statusNote: "Offline — showing cached session results."
+                )
+                completion(.success(offlineFallback))
+                return
+            }
+            self.directoryGateway.searchDirectory(request: request, hasSession: true) { [weak self] outcome in
+                Task { @MainActor in
+                    guard let self else { return }
+                    switch outcome {
+                    case .live(let page):
+                        completion(.success(page))
+                    case .unsupported:
+                        switch request.tab {
+                        case .classifieds:
+                            completion(.success(GridSearchResultsPage(
+                                queryStart: request.queryStart,
+                                statusNote: "Classifieds directory search is unavailable on this grid."
+                            )))
+                        case .landSales:
+                            completion(.success(GridSearchResultsPage(
+                                queryStart: request.queryStart,
+                                statusNote: "Land sales directory search is unavailable on this grid."
+                            )))
+                        case .groups:
+                            let fallback = self.teleportStore.localSessionSearchResults(
+                                query: request.query,
+                                statusNote: "Showing your joined groups — live group directory search is unavailable on this grid."
+                            )
+                            completion(.success(fallback))
+                        case .places, .people, .events:
+                            let fallback = self.teleportStore.localSessionSearchResults(
+                                query: request.query,
+                                statusNote: "Showing active session results — live directory queries are unavailable on this grid."
+                            )
+                            completion(.success(fallback))
+                        }
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.classifiedDetailHandler = { [weak self] classifiedId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchClassifiedDetail(classifiedId: classifiedId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let classified):
+                        completion(.success(classified))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Classified details are unavailable on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
         teleportStore.directorySearchHandler = { [weak self] tab, query, completion in
             guard let self else { return }
             guard self.session != nil else {
@@ -2087,6 +2176,9 @@ final class SessionBridge {
             }
             _ = session.activateGesture(itemId: item, active: active)
             completion(nil)
+        }
+        commerceInventoryStore.onRefreshGestureTriggers = { [weak self] in
+            self?.session?.refreshActiveGestureTriggers()
         }
         commerceInventoryStore.onHasLiveWearableCircuit = { [weak self] in
             self?.session != nil
@@ -3475,6 +3567,12 @@ final class SessionBridge {
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
             session.voice.setPeerMuted(agentId: id, muted: muted)
         }
+        socialChatStore.onSetPresenceStatus = { [weak self] status in
+            self?.syncPresenceToSimulator(status: status)
+        }
+        socialChatStore.onSetNotificationDoNotDisturb = { [weak self] enabled in
+            self?.lifecycleStore.setDoNotDisturb(enabled)
+        }
         teleportStore.onRequestResidentProfile = { [weak self] agentId, name in
             guard let self else {
                 return .disabled(reason: "Not connected to a session.")
@@ -4693,8 +4791,10 @@ final class SessionBridge {
                         gridKey: grid.key,
                         name: name,
                         agentId: agentUuid,
+                        sessionId: UUID(uuidString: result.sessionId),
                         endpointSecurityPolicy: gridPolicy,
-                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
+                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key),
+                        marketplaceUrl: Self.marketplaceUrl(forGridKey: grid.key)
                     )
                     self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()
@@ -4890,6 +4990,7 @@ final class SessionBridge {
         suppressedRecvimChatEntryIds.removeAll()
         seenOfferCueIds.removeAll()
         hasSeededOfferCueIds = false
+        activePresenceAnimationId = nil
         cachedKeywordMatcher = nil
         cachedKeywordAvatarName = nil
         lastKnownFriendOnline.removeAll()
@@ -6139,6 +6240,7 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: false)
             localRegionRuntime.handleScenePhaseChanged(
                 .background,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6194,6 +6296,7 @@ final class SessionBridge {
             mcpBridgeCoordinator.handleScenePhaseChanged(.active)
             isSceneInBackground = false
             currentScenePhase = .active
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: true)
             localRegionRuntime.handleScenePhaseChanged(
                 .active,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6230,6 +6333,7 @@ final class SessionBridge {
             resumeDeferredIceRestartIfNeeded(trigger: .sceneBecameActive)
         case .inactive:
             currentScenePhase = .inactive
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: false)
             localRegionRuntime.handleScenePhaseChanged(
                 .inactive,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6824,7 +6928,8 @@ final class SessionBridge {
         backgroundController.evaluateIncomingMessages(
             chatEntries: nonGroupInputs,
             groupEntriesByGroup: groupedInputs,
-            groupNames: membershipNames
+            groupNames: membershipNames,
+            doNotDisturb: lifecycleStore.doNotDisturb || socialChatStore.notificationDoNotDisturb
         )
     }
 
@@ -7684,8 +7789,7 @@ final class SessionBridge {
             if let mapped {
                 if UiSoundEventCuePolicy
                     .effectForTeleportCompletion(
-                        previousWasCompleted:
-                            self.previousTeleportWasCompleted,
+                        previousWasCompleted: self.previousTeleportWasCompleted,
                         isCompleted: mapped.phase == .completed
                     ) != nil {
                     UiInteractionCuePlayer.shared.playEffect(
@@ -7838,14 +7942,12 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForFriendOnline(
-                               previousOnline:
-                                   self.lastKnownFriendOnline[id],
+                               previousOnline: self.lastKnownFriendOnline[id],
                                currentOnline: online
                            ) != nil {
                         UiInteractionCuePlayer.shared.playEffect(
                             .friendOnline,
-                            settings:
-                                self.voiceStore.soundAudioSettings
+                            settings: self.voiceStore.soundAudioSettings
                         )
                         cued = true
                     }
@@ -7988,13 +8090,10 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForNewGroupNotice(
-                               isFirstEmission:
-                                   isFirstEmission,
-                               alreadySeen:
-                                   self.seenGroupNoticeCueIds
-                                       .contains(row.id),
-                               noticeTimestampSec:
-                                   row.timestampMs / 1000,
+                               isFirstEmission: isFirstEmission,
+                               alreadySeen: self.seenGroupNoticeCueIds
+                                   .contains(row.id),
+                               noticeTimestampSec: row.timestampMs / 1000,
                                nowSec: nowSec
                            ) != nil {
                         UiInteractionCuePlayer.shared
@@ -8144,7 +8243,7 @@ final class SessionBridge {
                     let cueSuppressed =
                         self.suppressedRlvaChatEntryIds
                             .contains(entry.id)
-                        || self.suppressedRecvimChatEntryIds
+                            || self.suppressedRecvimChatEntryIds
                             .contains(entry.id)
                     // Keyword alert (session 1512): a
                     // matched incoming entry cues
@@ -8172,7 +8271,7 @@ final class SessionBridge {
                         if self.cachedKeywordMatcher?.config
                             != config
                             || self.cachedKeywordAvatarName
-                                != avatarName {
+                            != avatarName {
                             self.cachedKeywordMatcher =
                                 KeywordAlertMatcher.compile(
                                     config: config,
@@ -8369,7 +8468,10 @@ final class SessionBridge {
                 let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
                 if offer is linkpoint_base.PendingOffer.Lure {
                     if let store = socialChatStore,
-                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .lure,
+                           config: store.presenceConfig
+                       ) {
                         self?.session?.declineOffer(offer: offer)
                         store.recordBusyAutoDeclinedLure(
                             offerId: idString,
@@ -8383,7 +8485,10 @@ final class SessionBridge {
                     offerRows.append(.lure(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.TeleportRequest {
                     if let store = socialChatStore,
-                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .teleportRequest,
+                           config: store.presenceConfig
+                       ) {
                         self?.session?.declineOffer(offer: offer)
                         store.recordBusyAutoDeclinedTeleportRequest(
                             offerId: idString,
@@ -8396,8 +8501,40 @@ final class SessionBridge {
                     }
                     offerRows.append(.teleportRequest(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.Friend {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .friend,
+                           config: store.presenceConfig
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedFriend(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.friend(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .inventory,
+                           config: store.presenceConfig
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedInventory(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            assetType: Int(inventory.assetType),
+                            fromTask: inventory.fromTask,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.inventory(
                         id: uuid,
                         fromId: fromId,
@@ -8408,6 +8545,23 @@ final class SessionBridge {
                         fromTask: inventory.fromTask
                     ))
                 } else if let invite = offer as? linkpoint_base.PendingOffer.GroupInvite {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .groupInvite,
+                           config: store.presenceConfig,
+                           isHistoricalOffline: invite.offline
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedGroupInvite(
+                            offerId: idString,
+                            groupId: fromId,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            fee: Int(invite.fee),
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.groupInvite(
                         id: uuid,
                         fromId: fromId,
@@ -8432,10 +8586,10 @@ final class SessionBridge {
             if let self {
                 let isFirstEmission = !self.hasSeededOfferCueIds
                 for offerId in allById.keys
-                where UiSoundEventCuePolicy.effectForNewOffer(
-                    isFirstEmission: isFirstEmission,
-                    alreadySeen: self.seenOfferCueIds.contains(offerId)
-                ) != nil {
+                    where UiSoundEventCuePolicy.effectForNewOffer(
+                        isFirstEmission: isFirstEmission,
+                        alreadySeen: self.seenOfferCueIds.contains(offerId)
+                    ) != nil {
                     UiInteractionCuePlayer.shared.playEffect(
                         .offerReceived,
                         settings: self.voiceStore.soundAudioSettings
@@ -8527,11 +8681,9 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForNewPayment(
-                               isFirstEmission:
-                                   isFirstEmission,
-                               alreadySeen:
-                                   self.seenPaymentCueKeys
-                                       .contains(key),
+                               isFirstEmission: isFirstEmission,
+                               alreadySeen: self.seenPaymentCueKeys
+                                   .contains(key),
                                success: record.success,
                                amount: record.amount
                            ) != nil {
@@ -9698,7 +9850,7 @@ final class SessionBridge {
             return function(
                 obj,
                 rawUdpSelector,
-                packet.id,
+                InventoryStreaming.copyInventoryFromNotecardId,
                 packet.body as NSData,
                 ObjCBool(packet.reliable),
                 ObjCBool(packet.zerocoded)
@@ -11059,6 +11211,74 @@ final class SessionBridge {
         #endif
     }
 
+    /// Syncs Away/Busy posture animations (`PresenceStatus.awayAnimId` and
+    /// `PresenceStatus.busyAnimId`) to the active simulator session and probes
+    /// `linkpoint_base` for an optional presence / `AgentControl.AWAY` selector.
+    private func syncPresenceToSimulator(status: PresenceStatus) {
+        guard let session else { return }
+        let step = PresenceAnimationTransition.transition(
+            activeAnimId: activePresenceAnimationId,
+            to: status
+        )
+        if let stopId = step.stopAnimId,
+           let stopUuid = Uuid.companion.parse(text: stopId.uuidString) {
+            session.stopAnimation(animId: stopUuid)
+        }
+        if let startId = step.startAnimId,
+           let startUuid = Uuid.companion.parse(text: startId.uuidString) {
+            session.startAnimation(animId: startUuid)
+        }
+        activePresenceAnimationId = step.nextActiveAnimId
+        syncOptionalBasePresenceControl(session: session, status: status)
+    }
+
+    private func syncOptionalBasePresenceControl(session: ViewerSession, status: PresenceStatus) {
+        let sessionObj = session as NSObject
+        let isAwayControl = status != .online
+        let boolAwaySelectors = [
+            "setAgentControlAway:",
+            "setAwayEnabled:",
+            "setAway:",
+            "setPresenceAway:",
+        ]
+        for selectorName in boolAwaySelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard sessionObj.responds(to: selector),
+                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
+            else {
+                continue
+            }
+            var argType = [CChar](repeating: 0, count: 16)
+            method_getArgumentType(method, 2, &argType, argType.count)
+            let encoding = String(cString: argType)
+            guard encoding.hasPrefix("B") || encoding.hasPrefix("c") else { continue }
+            let imp = sessionObj.method(for: selector)
+            typealias SetAwayIMP = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
+            let function = unsafeBitCast(imp, to: SetAwayIMP.self)
+            function(sessionObj, selector, ObjCBool(isAwayControl))
+            return
+        }
+
+        let stringStatusSelectors = [
+            "setPresenceStatus:",
+            "setAgentPresence:",
+        ]
+        for selectorName in stringStatusSelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard sessionObj.responds(to: selector),
+                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
+            else {
+                continue
+            }
+            var argType = [CChar](repeating: 0, count: 16)
+            method_getArgumentType(method, 2, &argType, argType.count)
+            let encoding = String(cString: argType)
+            guard encoding.hasPrefix("@") else { continue }
+            _ = sessionObj.perform(selector, with: status.rawValue as NSString)
+            return
+        }
+    }
+
     /// Guards `ViewerSession` notification-read synchronization by live
     /// connection state so disconnected sessions never invoke core verbs.
     private func syncNotificationReadWithSession(id: String) {
@@ -11154,6 +11374,7 @@ final class SessionBridge {
             rawObjectsByLocalId[Int64(obj.localId)] = obj
         }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
+        var particleEmitters: [WorldParticleEmitterSpec] = []
         let waterPrimIdsByFullId: [UUID: WaterPrimDrawCommand] = Dictionary(
             uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.drawCommands().map { ($0.objectId, $0) }
         )
@@ -11400,6 +11621,14 @@ final class SessionBridge {
 
             let hoverTextAlpha = resolveHoverTextAlpha(obj)
             let primTextureAnim = resolveTextureAnim(obj)
+            if !isHud, let emitter = resolveParticleEmitter(
+                for: obj,
+                localId: localId,
+                origin: resolvedPos,
+                rotation: resolvedRot
+            ) {
+                particleEmitters.append(emitter)
+            }
 
             prims.append(WorldRenderPrim(
                 localId: localId,
@@ -11444,6 +11673,8 @@ final class SessionBridge {
             lastIngestedSceneVersion = sceneVersion
         }
 
+        let terrainMetadata = resolveTerrainMetadata(session: session)
+
         return WorldLiveSceneSnapshot(
             sceneVersion: sceneVersion,
             isConnected: true,
@@ -11452,9 +11683,11 @@ final class SessionBridge {
             hudPrims: [],
             hudTextureIds: hudTextureIds,
             terrainHeights: terrainHeights,
+            terrainMetadata: terrainMetadata,
             waterState: waterState,
             waterPrims: waterPrimSurfaces,
             animeshRecords: animeshRecords,
+            particleEmitters: particleEmitters,
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
         )
@@ -11661,12 +11894,22 @@ final class SessionBridge {
         }
 
         let defaultTex = validTextureUuid(textures.default_.textureId)
+        let objectMaterialIds = extractMaterialIds(from: obj)
         var faces: [Int: WorldPrimFaceAppearance] = [:]
-        for boxedIndex in textures.explicitFaces {
-            let idx = Int(truncating: boxedIndex)
+        let explicitIndices = Set(textures.explicitFaces.map { Int(truncating: $0) })
+        let allFaceIndices = explicitIndices.union(Set(objectMaterialIds.keys))
+
+        for idx in allFaceIndices {
             let rawFace = textures.face(i: Int32(idx))
             let texId = validTextureUuid(rawFace.textureId) ?? defaultTex
             var faceColor = SIMD4<Float>(1, 1, 1, 1)
+            var repU: Float = 1
+            var repV: Float = 1
+            var offU: Float = 0
+            var offV: Float = 0
+            var rot: Float = 0
+            var fullbright = false
+            var glow: Float = 0
             if let rawObj = rawFace as AnyObject as? NSObject {
                 let r = (rawObj.responds(to: NSSelectorFromString("colorR"))
                     ? (rawObj.value(forKey: "colorR") as? NSNumber)?.floatValue : nil) ?? 1
@@ -11677,38 +11920,343 @@ final class SessionBridge {
                 let a = (rawObj.responds(to: NSSelectorFromString("colorA"))
                     ? (rawObj.value(forKey: "colorA") as? NSNumber)?.floatValue : nil) ?? 1
                 faceColor = SIMD4<Float>(r, g, b, a)
-                let repU = (rawObj.responds(to: NSSelectorFromString("repeatU"))
+                repU = (rawObj.responds(to: NSSelectorFromString("repeatU"))
                     ? (rawObj.value(forKey: "repeatU") as? NSNumber)?.floatValue : nil) ?? 1
-                let repV = (rawObj.responds(to: NSSelectorFromString("repeatV"))
+                repV = (rawObj.responds(to: NSSelectorFromString("repeatV"))
                     ? (rawObj.value(forKey: "repeatV") as? NSNumber)?.floatValue : nil) ?? 1
-                let offU = (rawObj.responds(to: NSSelectorFromString("offsetU"))
+                offU = (rawObj.responds(to: NSSelectorFromString("offsetU"))
                     ? (rawObj.value(forKey: "offsetU") as? NSNumber)?.floatValue : nil) ?? 0
-                let offV = (rawObj.responds(to: NSSelectorFromString("offsetV"))
+                offV = (rawObj.responds(to: NSSelectorFromString("offsetV"))
                     ? (rawObj.value(forKey: "offsetV") as? NSNumber)?.floatValue : nil) ?? 0
-                let rot = (rawObj.responds(to: NSSelectorFromString("rotation"))
+                rot = (rawObj.responds(to: NSSelectorFromString("rotation"))
                     ? (rawObj.value(forKey: "rotation") as? NSNumber)?.floatValue : nil) ?? 0
-                let fullbright = (rawObj.responds(to: NSSelectorFromString("fullbright"))
+                fullbright = (rawObj.responds(to: NSSelectorFromString("fullbright"))
                     ? (rawObj.value(forKey: "fullbright") as? NSNumber)?.boolValue : nil) ?? false
-                faces[idx] = WorldPrimFaceAppearance(
-                    faceIndex: idx,
-                    textureId: texId,
-                    color: faceColor,
-                    repeatU: repU,
-                    repeatV: repV,
-                    offsetU: offU,
-                    offsetV: offV,
-                    rotation: rot,
-                    fullbright: fullbright
-                )
-            } else {
-                faces[idx] = WorldPrimFaceAppearance(
-                    faceIndex: idx,
-                    textureId: texId,
-                    color: faceColor
-                )
+                glow = (rawObj.responds(to: NSSelectorFromString("glow"))
+                    ? (rawObj.value(forKey: "glow") as? NSNumber)?.floatValue : nil) ?? 0
             }
+            let pbrMaterialId = objectMaterialIds[idx]
+            let pbrMaterial = pbrMaterialId.flatMap { resolveCachedPbrMaterial(id: $0, session: session) }
+            faces[idx] = WorldPbrAppearanceResolver.resolve(
+                faceIndex: idx,
+                diffuseTextureId: texId,
+                color: faceColor,
+                repeatU: repU,
+                repeatV: repV,
+                offsetU: offU,
+                offsetV: offV,
+                rotation: rot,
+                fullbright: fullbright,
+                glow: glow,
+                pbrMaterialId: pbrMaterialId,
+                pbrMaterial: pbrMaterial
+            )
         }
         return (defaultTex, faces)
+    }
+
+    private func extractMaterialIds(from obj: linkpoint_base.SimObject) -> [Int: UUID] {
+        let rawObj = obj as NSObject
+        guard rawObj.responds(to: NSSelectorFromString("materialIds")),
+              let rawList = rawObj.value(forKey: "materialIds") as? [Any] else {
+            return [:]
+        }
+        var result: [Int: UUID] = [:]
+        for (idx, item) in rawList.enumerated() {
+            if let uuid = UUID(uuidString: "\(item)"),
+               uuid != FaceAppearance.nullId,
+               uuid != FaceAppearance.blankId {
+                result[idx] = uuid
+            }
+        }
+        return result
+    }
+
+    private func resolveCachedPbrMaterial(
+        id: UUID,
+        session: ViewerSession
+    ) -> WorldPbrMaterialInput? {
+        let sessionObj = session as NSObject
+        let fetcherObj: NSObject?
+        if sessionObj.responds(to: NSSelectorFromString("materials")) {
+            fetcherObj = sessionObj.value(forKey: "materials") as? NSObject
+        } else if sessionObj.responds(to: NSSelectorFromString("materialFetcher")) {
+            fetcherObj = sessionObj.value(forKey: "materialFetcher") as? NSObject
+        } else {
+            fetcherObj = nil
+        }
+        guard let fetcher = fetcherObj else { return nil }
+        let peekSel = NSSelectorFromString("peekId:")
+        let coreUuid = linkpoint_base.Uuid.companion.parse(s: id.uuidString)
+        guard fetcher.responds(to: peekSel),
+              let rawMat = fetcher.perform(peekSel, with: coreUuid)?.takeUnretainedValue() as? NSObject else {
+            return nil
+        }
+        return decodeDynamicGltfMaterial(rawMat, materialId: id)
+    }
+
+    private func decodeDynamicGltfMaterial(_ matObj: NSObject, materialId: UUID) -> WorldPbrMaterialInput {
+        func floatVal(_ key: String, fallback: Float) -> Float {
+            guard matObj.responds(to: NSSelectorFromString(key)),
+                  let num = matObj.value(forKey: key) as? NSNumber else {
+                return fallback
+            }
+            return num.floatValue
+        }
+        func boolVal(_ key: String, fallback: Bool) -> Bool {
+            guard matObj.responds(to: NSSelectorFromString(key)),
+                  let num = matObj.value(forKey: key) as? NSNumber else {
+                return fallback
+            }
+            return num.boolValue
+        }
+        func floatArray(_ key: String, count: Int, fallback: [Float]) -> [Float] {
+            guard matObj.responds(to: NSSelectorFromString(key)),
+                  let raw = matObj.value(forKey: key) else {
+                return fallback
+            }
+            if let arr = raw as? [NSNumber], arr.count >= count {
+                return arr.prefix(count).map(\.floatValue)
+            }
+            if let ka = raw as? KotlinFloatArray, ka.size >= count {
+                return (0 ..< count).map { ka.get(index: Int32($0)) }
+            }
+            return fallback
+        }
+        func extractTransform(_ infoObj: NSObject) -> WorldPbrTextureTransform {
+            let txObj: NSObject?
+            if infoObj.responds(to: NSSelectorFromString("transform")) {
+                txObj = infoObj.value(forKey: "transform") as? NSObject
+            } else {
+                txObj = infoObj
+            }
+            guard let t = txObj else { return .identity }
+            let offU = (t.responds(to: NSSelectorFromString("offsetU"))
+                ? (t.value(forKey: "offsetU") as? NSNumber)?.floatValue : nil) ?? 0
+            let offV = (t.responds(to: NSSelectorFromString("offsetV"))
+                ? (t.value(forKey: "offsetV") as? NSNumber)?.floatValue : nil) ?? 0
+            let scU = (t.responds(to: NSSelectorFromString("scaleU"))
+                ? (t.value(forKey: "scaleU") as? NSNumber)?.floatValue : nil) ?? 1
+            let scV = (t.responds(to: NSSelectorFromString("scaleV"))
+                ? (t.value(forKey: "scaleV") as? NSNumber)?.floatValue : nil) ?? 1
+            let rot = (t.responds(to: NSSelectorFromString("rotation"))
+                ? (t.value(forKey: "rotation") as? NSNumber)?.floatValue : nil) ?? 0
+            return WorldPbrTextureTransform(offsetU: offU, offsetV: offV, scaleU: scU, scaleV: scV, rotation: rot)
+        }
+        func extractSlot(_ keys: [String]) -> (UUID?, WorldPbrTextureTransform) {
+            for key in keys where matObj.responds(to: NSSelectorFromString(key)) {
+                guard let val = matObj.value(forKey: key) else { continue }
+                if let infoObj = val as? NSObject,
+                   infoObj.responds(to: NSSelectorFromString("textureId")),
+                   let rawId = infoObj.value(forKey: "textureId"),
+                   let uuid = UUID(uuidString: "\(rawId)"),
+                   uuid != FaceAppearance.nullId,
+                   uuid != FaceAppearance.blankId {
+                    return (uuid, extractTransform(infoObj))
+                }
+                if let uuid = UUID(uuidString: "\(val)"),
+                   uuid != FaceAppearance.nullId,
+                   uuid != FaceAppearance.blankId {
+                    return (uuid, .identity)
+                }
+            }
+            return (nil, .identity)
+        }
+
+        let baseColorArr = floatArray("baseColorFactor", count: 4, fallback: [1, 1, 1, 1])
+        let emissiveArr = floatArray("emissiveFactor", count: 3, fallback: [0, 0, 0])
+        let alphaModeStr: String? = matObj.responds(to: NSSelectorFromString("alphaMode"))
+            ? (matObj.value(forKey: "alphaMode").map { "\($0)" }) : nil
+        let (baseTex, baseTx) = extractSlot(["baseColorTexture", "baseColor"])
+        let (normTex, normTx) = extractSlot(["normalTexture", "normal"])
+        let (mrTex, mrTx) = extractSlot(["metallicRoughnessTexture", "metallicRoughness"])
+        let (emissiveTex, emissiveTx) = extractSlot(["emissiveTexture", "emissive"])
+
+        return WorldPbrMaterialInput(
+            materialId: materialId,
+            baseColorTextureId: baseTex,
+            normalTextureId: normTex,
+            metallicRoughnessTextureId: mrTex,
+            emissiveTextureId: emissiveTex,
+            baseColorFactor: SIMD4<Float>(baseColorArr[0], baseColorArr[1], baseColorArr[2], baseColorArr[3]),
+            roughnessFactor: floatVal("roughnessFactor", fallback: 1.0),
+            metallicFactor: floatVal("metallicFactor", fallback: 1.0),
+            emissiveFactor: SIMD3<Float>(emissiveArr[0], emissiveArr[1], emissiveArr[2]),
+            alphaMode: WorldPbrAppearanceResolver.parseAlphaMode(alphaModeStr),
+            alphaCutoff: floatVal("alphaCutoff", fallback: 0.5),
+            doubleSided: boolVal("doubleSided", fallback: false),
+            baseColorTransform: baseTx,
+            normalTransform: normTx,
+            metallicRoughnessTransform: mrTx,
+            emissiveTransform: emissiveTx
+        )
+    }
+
+    private func resolveTerrainMetadata(session: ViewerSession) -> WorldTerrainMetadata {
+        let regionObj = latestCoreRegionInfo as NSObject?
+        let sessionObj = session as NSObject
+        let terrainInfoObj: NSObject?
+        if let regionObj, regionObj.responds(to: NSSelectorFromString("terrainInfo")) {
+            terrainInfoObj = regionObj.value(forKey: "terrainInfo") as? NSObject
+        } else if sessionObj.responds(to: NSSelectorFromString("terrainInfo")) {
+            terrainInfoObj = sessionObj.value(forKey: "terrainInfo") as? NSObject
+        } else {
+            terrainInfoObj = nil
+        }
+        guard let info = terrainInfoObj else {
+            return .default
+        }
+
+        func readFloatList(_ key: String, fallback: [Float]) -> [Float] {
+            guard info.responds(to: NSSelectorFromString(key)),
+                  let raw = info.value(forKey: key) else {
+                return fallback
+            }
+            if let arr = raw as? [NSNumber], !arr.isEmpty {
+                return arr.map(\.floatValue)
+            }
+            if let ka = raw as? KotlinFloatArray, ka.size > 0 {
+                return (0 ..< Int(ka.size)).map { ka.get(index: Int32($0)) }
+            }
+            return fallback
+        }
+        func readUuidList(_ key: String) -> [UUID?] {
+            guard info.responds(to: NSSelectorFromString(key)),
+                  let raw = info.value(forKey: key) as? [Any] else {
+                return []
+            }
+            return raw.map { item in
+                guard let uuid = UUID(uuidString: "\(item)"),
+                      uuid != FaceAppearance.nullId,
+                      uuid != FaceAppearance.blankId else {
+                    return nil
+                }
+                return uuid
+            }
+        }
+
+        let startHeights = readFloatList("startHeights", fallback: WorldTerrainMetadata.defaultStartHeights)
+        let heightRanges = readFloatList("heightRanges", fallback: WorldTerrainMetadata.defaultHeightRanges)
+        let detailIds = readUuidList("detailIds")
+        let materialIds = readUuidList("materialIds")
+
+        var layers: [WorldTerrainLayerPbrMetadata] = []
+        layers.reserveCapacity(4)
+        for i in 0 ..< 4 {
+            let diffuseId = i < detailIds.count ? detailIds[i] : nil
+            let pbrMat = (i < materialIds.count ? materialIds[i] : nil)
+                .flatMap { resolveCachedPbrMaterial(id: $0, session: session) }
+            layers.append(WorldTerrainLayerPbrMetadata(
+                diffuseTextureId: pbrMat?.baseColorTextureId ?? diffuseId,
+                normalTextureId: pbrMat?.normalTextureId,
+                metallicRoughnessTextureId: pbrMat?.metallicRoughnessTextureId,
+                roughnessFactor: pbrMat?.roughnessFactor ?? 0.9,
+                metallicFactor: pbrMat?.metallicFactor ?? 0.0,
+                baseTransform: pbrMat?.baseColorTransform ?? .identity,
+                normalTransform: pbrMat?.normalTransform ?? .identity,
+                mrTransform: pbrMat?.metallicRoughnessTransform ?? .identity
+            ))
+        }
+
+        return WorldTerrainMetadata(
+            startHeights: startHeights,
+            heightRanges: heightRanges,
+            layers: layers
+        )
+    }
+
+    private func resolveParticleEmitter(
+        for obj: linkpoint_base.SimObject,
+        localId: Int64,
+        origin: SIMD3<Float>,
+        rotation: simd_quatf
+    ) -> WorldParticleEmitterSpec? {
+        let rawObj = obj as NSObject
+        if rawObj.responds(to: NSSelectorFromString("particleSystem")),
+           let psObj = rawObj.value(forKey: "particleSystem") as? NSObject {
+            let burstCount = (psObj.responds(to: NSSelectorFromString("burstPartCount"))
+                ? (psObj.value(forKey: "burstPartCount") as? NSNumber)?.intValue : nil) ?? 0
+            guard burstCount > 0 else { return nil }
+            func num(_ key: String, fallback: Float) -> Float {
+                guard psObj.responds(to: NSSelectorFromString(key)),
+                      let v = psObj.value(forKey: key) as? NSNumber else { return fallback }
+                return v.floatValue
+            }
+            func u32(_ key: String) -> UInt32 {
+                guard psObj.responds(to: NSSelectorFromString(key)),
+                      let v = psObj.value(forKey: key) as? NSNumber else { return 0 }
+                return v.uint32Value
+            }
+            func vec3(_ key: String) -> SIMD3<Float> {
+                guard psObj.responds(to: NSSelectorFromString(key)),
+                      let v = psObj.value(forKey: key) as? NSObject else { return .zero }
+                let x = (v.responds(to: NSSelectorFromString("x")) ? (v.value(forKey: "x") as? NSNumber)?.floatValue : nil) ?? 0
+                let y = (v.responds(to: NSSelectorFromString("y")) ? (v.value(forKey: "y") as? NSNumber)?.floatValue : nil) ?? 0
+                let z = (v.responds(to: NSSelectorFromString("z")) ? (v.value(forKey: "z") as? NSNumber)?.floatValue : nil) ?? 0
+                return SIMD3<Float>(x, y, z)
+            }
+            func rgba(_ key: String, fallback: SIMD4<Float>) -> SIMD4<Float> {
+                guard psObj.responds(to: NSSelectorFromString(key)),
+                      let raw = psObj.value(forKey: key) else { return fallback }
+                if let arr = raw as? [NSNumber], arr.count >= 4 {
+                    return SIMD4<Float>(arr[0].floatValue, arr[1].floatValue, arr[2].floatValue, arr[3].floatValue)
+                }
+                if let ka = raw as? KotlinFloatArray, ka.size >= 4 {
+                    return SIMD4<Float>(ka.get(index: 0), ka.get(index: 1), ka.get(index: 2), ka.get(index: 3))
+                }
+                return fallback
+            }
+            let texUuid: UUID? = {
+                guard psObj.responds(to: NSSelectorFromString("textureId")),
+                      let raw = psObj.value(forKey: "textureId"),
+                      let uuid = UUID(uuidString: "\(raw)"),
+                      uuid != FaceAppearance.nullId,
+                      uuid != FaceAppearance.blankId else { return nil }
+                return uuid
+            }()
+            return WorldParticleEmitterSpec(
+                localId: localId,
+                origin: origin,
+                rotation: rotation,
+                partFlags: u32("partFlags"),
+                pattern: Int(u32("pattern")),
+                maxAge: num("maxAge", fallback: 0),
+                startAge: num("startAge", fallback: 0),
+                innerAngle: num("innerAngle", fallback: 0),
+                outerAngle: num("outerAngle", fallback: 0.5),
+                burstRate: num("burstRate", fallback: 0.1),
+                burstRadius: num("burstRadius", fallback: 0),
+                burstSpeedMin: num("burstSpeedMin", fallback: 0.5),
+                burstSpeedMax: num("burstSpeedMax", fallback: 1.5),
+                burstPartCount: burstCount,
+                angularVelocity: vec3("angularVelocity"),
+                partAcceleration: vec3("partAcceleration"),
+                textureId: texUuid,
+                dataFlags: u32("dataFlags"),
+                partMaxAge: num("partMaxAge", fallback: 2.0),
+                startColor: rgba("startColor", fallback: SIMD4<Float>(1, 1, 1, 1)),
+                endColor: rgba("endColor", fallback: SIMD4<Float>(1, 1, 1, 0)),
+                startScaleX: num("startScaleX", fallback: 0.25),
+                startScaleY: num("startScaleY", fallback: 0.25),
+                endScaleX: num("endScaleX", fallback: 0.25),
+                endScaleY: num("endScaleY", fallback: 0.25)
+            )
+        }
+        if rawObj.responds(to: NSSelectorFromString("psBlock")),
+           let rawBytes = rawObj.value(forKey: "psBlock") as? KotlinByteArray,
+           rawBytes.size >= WorldParticleEmitterSpec.legacyBlockSize {
+            var bytes = [UInt8](repeating: 0, count: Int(rawBytes.size))
+            for i in 0 ..< Int(rawBytes.size) {
+                bytes[i] = UInt8(bitPattern: rawBytes.get(index: Int32(i)))
+            }
+            return WorldParticleEmitterSpec.parse(
+                psBlock: Data(bytes),
+                localId: localId,
+                origin: origin,
+                rotation: rotation
+            )
+        }
+        return nil
     }
 
     // MARK: - Device ID & MFA Hash (Keychain)

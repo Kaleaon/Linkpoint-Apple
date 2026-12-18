@@ -2073,6 +2073,327 @@
             }
             commandBuffer.commit()
         }
+
+        /// Renders a native offscreen 3D frame at the requested pixel dimensions via
+        /// an offscreen `MTLTexture` + depth target, enforcing recording-consent
+        /// silhouette/hide rules and reading back pixels off the main thread.
+        func captureOffscreenSnapshot(
+            request: SnapshotOffscreenCaptureRequest
+        ) async -> SnapshotOffscreenFrame? {
+            guard !destroyed else { return nil }
+            let thermalCap = SnapshotPreviewPolicy.maxOffscreenDimension(
+                thermalState: ProcessInfo.processInfo.thermalState,
+                isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
+            )
+            let safeCap = min(request.maxAllowedDimension, thermalCap)
+            let clamped = SnapshotPreviewPolicy.clampCustomDimensions(
+                width: request.width,
+                height: request.height,
+                maxDimension: safeCap
+            )
+            let width = clamped.width
+            let height = clamped.height
+
+            let colorDesc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .bgra8Unorm,
+                width: width,
+                height: height,
+                mipmapped: false
+            )
+            colorDesc.usage = [.renderTarget, .shaderRead]
+            #if os(macOS)
+                colorDesc.storageMode = .managed
+            #else
+                colorDesc.storageMode = .shared
+            #endif
+
+            let depthDesc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .depth32Float,
+                width: width,
+                height: height,
+                mipmapped: false
+            )
+            depthDesc.usage = .renderTarget
+            depthDesc.storageMode = .private
+
+            guard let colorTexture = device.makeTexture(descriptor: colorDesc),
+                  let depthTexture = device.makeTexture(descriptor: depthDesc),
+                  let commandBuffer = commandQueue.makeCommandBuffer() else {
+                return nil
+            }
+
+            let passDesc = MTLRenderPassDescriptor()
+            passDesc.colorAttachments[0].texture = colorTexture
+            passDesc.colorAttachments[0].loadAction = .clear
+            passDesc.colorAttachments[0].storeAction = .store
+            passDesc.colorAttachments[0].clearColor = MTLClearColor(red: 0.08, green: 0.14, blue: 0.24, alpha: 1.0)
+            passDesc.depthAttachment.texture = depthTexture
+            passDesc.depthAttachment.loadAction = .clear
+            passDesc.depthAttachment.storeAction = .dontCare
+            passDesc.depthAttachment.clearDepth = 1.0
+
+            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDesc) else {
+                return nil
+            }
+
+            let pose = cameraPose
+            let aspect = Float(width) / Float(max(height, 1))
+            let viewMat = WorldCameraMath.viewMatrix(pose: pose)
+            let projMat = WorldCameraMath.perspectiveMatrix(
+                fovDegrees: pose.fovDegrees,
+                aspect: aspect
+            )
+            let viewProj = simd_mul(projMat, viewMat)
+            let invViewProj = simd_inverse(viewProj)
+            let elapsedSeconds = Float(Double(DispatchTime.now().uptimeNanoseconds &- startUptimeNs) / 1_000_000_000.0)
+
+            let studioLightSpec = studioLightState.resolveLightSpec(
+                avatarPosition: avatarPosition,
+                avatarYaw: avatarYaw,
+                cameraPose: pose
+            )
+            let studioLightPosAndRadius: SIMD4<Float>
+            let studioLightColorAndIntensity: SIMD4<Float>
+            if let studioLightSpec {
+                studioLightPosAndRadius = SIMD4<Float>(
+                    Float(studioLightSpec.position[0]),
+                    Float(studioLightSpec.position[1]),
+                    Float(studioLightSpec.position[2]),
+                    Float(max(studioLightSpec.radius, 0.5))
+                )
+                studioLightColorAndIntensity = SIMD4<Float>(
+                    Float(studioLightSpec.colorR),
+                    Float(studioLightSpec.colorG),
+                    Float(studioLightSpec.colorB),
+                    Float(studioLightState.clampedIntensity)
+                )
+            } else {
+                studioLightPosAndRadius = SIMD4<Float>(0, 0, 0, 1)
+                studioLightColorAndIntensity = SIMD4<Float>(0, 0, 0, 0)
+            }
+
+            let sunIntensityFactor = min(max(sqrt(max(skyConfig.sunIntensityLux, 0.0) / 60_000.0), 0.12), 1.35)
+            var frameUniforms = MetalFrameUniforms(
+                viewProjection: viewProj,
+                invViewProjection: invViewProj,
+                cameraPosition: SIMD4<Float>(pose.eye.x, pose.eye.y, pose.eye.z, 1.0),
+                sunDirection: SIMD4<Float>(
+                    skyConfig.sunDirection.x,
+                    skyConfig.sunDirection.y,
+                    skyConfig.sunDirection.z,
+                    skyConfig.hazeHorizon
+                ),
+                sunColor: SIMD4<Float>(
+                    skyConfig.sunColor.x,
+                    skyConfig.sunColor.y,
+                    skyConfig.sunColor.z,
+                    sunIntensityFactor
+                ),
+                ambientColor: SIMD4<Float>(
+                    skyConfig.ambientColor.x,
+                    skyConfig.ambientColor.y,
+                    skyConfig.ambientColor.z,
+                    skyConfig.starBrightness
+                ),
+                zenithColor: skyConfig.zenithColor,
+                horizonColor: skyConfig.horizonColor,
+                groundColor: skyConfig.groundColor,
+                timeAndWater: SIMD4<Float>(elapsedSeconds, waterState.waterHeight, waterState.fogDensity, 0.5),
+                waterFogColor: SIMD4<Float>(waterState.fogColor.x, waterState.fogColor.y, waterState.fogColor.z, 0.4),
+                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y),
+                studioLightPosAndRadius: studioLightPosAndRadius,
+                studioLightColorAndIntensity: studioLightColorAndIntensity
+            )
+
+            // 1. Sky dome pass
+            encoder.setRenderPipelineState(skyPipeline)
+            encoder.setDepthStencilState(skyDepthState)
+            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+
+            // 2. Terrain + visible scene prims & avatars (with recording-consent enforcement)
+            let culling = queryVisibleScene(pose: pose, viewportAspect: aspect)
+            var offscreenInstances: [MetalModelUniforms] = []
+            offscreenInstances.reserveCapacity(1 + culling.candidates.count)
+            offscreenInstances.append(
+                MetalModelUniforms(
+                    modelMatrix: matrix_identity_float4x4,
+                    tintColor: SIMD4<Float>(1, 1, 1, 1),
+                    uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                    uvFlags: SIMD4<Float>(0, 0, 0, 0)
+                )
+            )
+            var primDraws: [(vertexBuffer: MTLBuffer, indexBuffer: MTLBuffer, indexCount: Int, texture: MTLTexture, instanceIndex: Int)] = []
+
+            for candidate in culling.candidates {
+                guard let prim = primsByLocalId[candidate.object.localId] else { continue }
+                if prim.isWaterPrim { continue }
+                if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) { continue }
+
+                let ownerAvatar = prim.parentId > 0 ? primsByLocalId[prim.parentId] : nil
+                let avatarRootId = ownerAvatar?.localId ?? prim.localId
+                let isAvatarOrAttachment = prim.isAvatar || ownerAvatar?.isAvatar == true
+                var tintColor = prim.color
+                var forceSilhouette = false
+
+                if isAvatarOrAttachment {
+                    let isSelf = prim.isSelfAvatar
+                        || ownerAvatar?.isSelfAvatar == true
+                        || (selfAvatarLocalId != nil && avatarRootId == selfAvatarLocalId)
+                    let isMuted = request.mutedAvatarLocalIds.contains(avatarRootId)
+                    let consent: Bool? = request.optedOutAvatarLocalIds.contains(avatarRootId) ? false : nil
+                    let decision = SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                        recordingConsent: consent,
+                        isSelf: isSelf,
+                        isMuted: isMuted
+                    )
+                    if decision == .hidden {
+                        continue
+                    }
+                    if decision == .silhouette {
+                        forceSilhouette = true
+                        tintColor = SIMD4<Float>(0.55, 0.57, 0.62, 1.0)
+                    }
+                }
+
+                let modelMat = WorldCameraMath.modelMatrix(
+                    position: prim.position,
+                    rotation: prim.rotation,
+                    scale: prim.scale
+                )
+                let appearance = prim.appearance(forFace: 0)
+                let tex = forceSilhouette ? whiteTexture : (resolveGpuTexture(
+                    id: appearance.textureId,
+                    priorityTier: .otherAvatarOrHud,
+                    distanceSq: candidate.distSq
+                ) ?? whiteTexture)
+                let idx = offscreenInstances.count
+                offscreenInstances.append(
+                    MetalModelUniforms(
+                        modelMatrix: modelMat,
+                        tintColor: forceSilhouette ? tintColor : appearance.color,
+                        uvRepeatOffset: SIMD4<Float>(
+                            appearance.repeatU,
+                            appearance.repeatV,
+                            appearance.offsetU,
+                            appearance.offsetV
+                        ),
+                        uvFlags: SIMD4<Float>(0, 0, appearance.fullbright ? 1.0 : 0.0, 0)
+                    )
+                )
+                primDraws.append((boxVertexBuffer, boxIndexBuffer, boxIndexCount, tex, idx))
+            }
+
+            if let instanceBuffer = device.makeBuffer(
+                bytes: offscreenInstances,
+                length: MemoryLayout<MetalModelUniforms>.stride * offscreenInstances.count,
+                options: .storageModeShared
+            ) {
+                encoder.setRenderPipelineState(worldLitPipeline)
+                encoder.setDepthStencilState(worldDepthState)
+                encoder.setCullMode(.none)
+                encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
+                encoder.setVertexBuffer(instanceBuffer, offset: 0, index: 2)
+                encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+                encoder.setFragmentBuffer(instanceBuffer, offset: 0, index: 1)
+                encoder.setFragmentSamplerState(linearSampler, index: 0)
+
+                // Terrain (instance 0)
+                encoder.setVertexBuffer(terrainVertexBuffer, offset: 0, index: 0)
+                encoder.setFragmentTexture(whiteTexture, index: 0)
+                encoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: terrainIndexCount,
+                    indexType: .uint32,
+                    indexBuffer: terrainIndexBuffer,
+                    indexBufferOffset: 0,
+                    instanceCount: 1,
+                    baseVertex: 0,
+                    baseInstance: 0
+                )
+
+                for draw in primDraws {
+                    encoder.setVertexBuffer(draw.vertexBuffer, offset: 0, index: 0)
+                    encoder.setFragmentTexture(draw.texture, index: 0)
+                    encoder.drawIndexedPrimitives(
+                        type: .triangle,
+                        indexCount: draw.indexCount,
+                        indexType: .uint32,
+                        indexBuffer: draw.indexBuffer,
+                        indexBufferOffset: 0,
+                        instanceCount: 1,
+                        baseVertex: 0,
+                        baseInstance: draw.instanceIndex
+                    )
+                }
+            }
+
+            // 3. Water pass
+            encoder.setRenderPipelineState(waterPipeline)
+            encoder.setDepthStencilState(waterDepthState)
+            encoder.setCullMode(.none)
+            encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+            var regionWaterModel = MetalModelUniforms(
+                modelMatrix: WorldCameraMath.modelMatrix(
+                    position: SIMD3<Float>(0, 0, waterState.waterHeight),
+                    rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+                    scale: SIMD3<Float>(1, 1, 1)
+                ),
+                tintColor: SIMD4<Float>(1, 1, 1, 0.88),
+                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                uvFlags: SIMD4<Float>(0, 0, 0, 0)
+            )
+            encoder.setVertexBuffer(regionWaterVertexBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&regionWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+            encoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: regionWaterIndexCount,
+                indexType: .uint32,
+                indexBuffer: regionWaterIndexBuffer,
+                indexBufferOffset: 0
+            )
+
+            encoder.endEncoding()
+
+            #if os(macOS)
+                if let blit = commandBuffer.makeBlitCommandEncoder() {
+                    blit.synchronize(resource: colorTexture)
+                    blit.endEncoding()
+                }
+            #endif
+
+            return await withCheckedContinuation { continuation in
+                commandBuffer.addCompletedHandler { _ in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let bytesPerRow = width * 4
+                        let byteCount = bytesPerRow * height
+                        var bgra = [UInt8](repeating: 0, count: byteCount)
+                        colorTexture.getBytes(
+                            &bgra,
+                            bytesPerRow: bytesPerRow,
+                            from: MTLRegionMake2D(0, 0, width, height),
+                            mipmapLevel: 0
+                        )
+                        // Convert BGRA8 -> RGBA8 off the main thread.
+                        var idx = 0
+                        while idx + 3 < byteCount {
+                            let b = bgra[idx]
+                            bgra[idx] = bgra[idx + 2]
+                            bgra[idx + 2] = b
+                            idx += 4
+                        }
+                        let frame = SnapshotOffscreenFrame(
+                            rgbaPixels: Data(bgra),
+                            width: width,
+                            height: height
+                        )
+                        continuation.resume(returning: frame.isValid ? frame : nil)
+                    }
+                }
+                commandBuffer.commit()
+            }
+        }
     }
 
     // MARK: - Shared Accessibility Virtual Node Projection (any WorldRenderEngine)
@@ -2269,6 +2590,7 @@
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
 
             final class GizmoDragSession {
                 var axis: WorldGizmoAxis?
@@ -2393,6 +2715,14 @@
                     onPickResult(hit)
                     return hit != nil
                 }
+                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
+                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                    return onSurfaceDoubleTap(hit, terrainPos)
+                }
                 surface.virtualNodesProvider = { [weak engine] size in
                     engine?.buildVirtualNodes(for: size) ?? []
                 }
@@ -2467,6 +2797,7 @@
                 uiView.surfaceView.onWorldDragDelta = nil
                 uiView.surfaceView.onPinchScale = nil
                 uiView.surfaceView.onSurfaceTap = nil
+                uiView.surfaceView.onSurfaceDoubleTap = nil
                 uiView.surfaceView.virtualNodesProvider = nil
                 uiView.surfaceView.virtualNodeClickHandler = nil
             }
@@ -2575,6 +2906,7 @@
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
             var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: NSView) -> Void)?
 
             final class GizmoDragSession {
@@ -2706,6 +3038,14 @@
                     onPickResult(hit)
                     return hit != nil
                 }
+                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
+                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
+                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    let hit = engine.pickObject(at: pt, viewportSize: size)
+                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                    return onSurfaceDoubleTap(hit, terrainPos)
+                }
                 surface.onSecondaryClick = { [weak engine, weak surface] point in
                     guard let engine, let surface else { return false }
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
@@ -2799,6 +3139,7 @@
                 nsView.surfaceView.onCameraPanDelta = nil
                 nsView.surfaceView.onPinchScale = nil
                 nsView.surfaceView.onSurfaceTap = nil
+                nsView.surfaceView.onSurfaceDoubleTap = nil
                 nsView.surfaceView.onSecondaryClick = nil
                 nsView.surfaceView.virtualNodesProvider = nil
                 nsView.surfaceView.virtualNodeClickHandler = nil

@@ -228,9 +228,25 @@
         let isSkinned: Bool
         let isUnlit: Bool
         var isBlend: Bool = false
+        var isMasked: Bool = false
         var vertexBuffer: LPFilamentVertexBuffer?
         var textureId: UUID?
         var boundTextureId: UUID?
+        var normalTextureId: UUID?
+        var boundNormalTextureId: UUID?
+        var metallicRoughnessTextureId: UUID?
+        var boundMetallicRoughnessTextureId: UUID?
+        var emissiveTextureId: UUID?
+        var boundEmissiveTextureId: UUID?
+    }
+
+    private struct FilamentParticleBatchRecord {
+        let key: WorldParticleBatchKey
+        let entity: LPFilamentEntity
+        let vertexBuffer: LPFilamentVertexBuffer
+        let materialInstance: LPFilamentMaterialInstance
+        var boundTextureId: UUID?
+        var activeIndexCount: UInt32
     }
 
     private struct FilamentPrimEntityRecord {
@@ -313,6 +329,23 @@
         private var terrainIndexBuffer: LPFilamentIndexBuffer
         private let terrainEntity: LPFilamentEntity
         private var terrainFingerprint = WorldTerrainFingerprint()
+        private var terrainMetadata: WorldTerrainMetadata = .default
+        private var terrainCompositionTexture: LPFilamentTexture?
+        private var terrainDetailArray: LPFilamentTexture?
+        private var terrainNormalArray: LPFilamentTexture?
+        private var terrainMrArray: LPFilamentTexture?
+        private var terrainArraySliceDimension: Int = 0
+        private var terrainUploadedDiffuseIds: [UUID?] = [nil, nil, nil, nil]
+        private var terrainUploadedNormalIds: [UUID?] = [nil, nil, nil, nil]
+        private var terrainUploadedMrIds: [UUID?] = [nil, nil, nil, nil]
+        private var terrainCompositionDirty: Bool = true
+        private var terrainLastHeights: [Float] = []
+
+        // CPU billboard particle simulator & Filament render pass (`particle.filamat`, `particle_add.filamat`)
+        private let particleSimulator = WorldParticleSimulator()
+        private var particleBatches: [WorldParticleBatchKey: FilamentParticleBatchRecord] = [:]
+        private var particleQuadIndexBuffer: LPFilamentIndexBuffer?
+        private let particleBatchQuadCapacity: Int = 512
 
         // Shared procedural GPU geometry & placeholders
         private let cubeVertexBuffer: LPFilamentVertexBuffer
@@ -822,6 +855,7 @@
         override func pauseForBackground() {
             isForegroundActive = false
             textureUploadDriver.isSceneActive = false
+            particleSimulator.setPaused(true)
             worldPipeline.pauseForBackground()
             super.pauseForBackground()
             stopDisplayLink()
@@ -833,6 +867,7 @@
             guard !isDestroyed else { return }
             isForegroundActive = true
             textureUploadDriver.isSceneActive = true
+            particleSimulator.setPaused(false)
             worldPipeline.resumeFromBackground()
             super.resumeFromBackground()
             if let layerView = metalLayerView {
@@ -891,6 +926,27 @@
                 destroyHudEntityRecord(record)
             }
             hudEntities.removeAll()
+
+            // Destroy particle pass batches & shared quad index buffer
+            destroyParticleResources()
+
+            // Destroy terrain PBR texture arrays and composition map
+            if let compTex = terrainCompositionTexture {
+                bridge.destroy(compTex)
+                terrainCompositionTexture = nil
+            }
+            if let detailArr = terrainDetailArray {
+                bridge.destroy(detailArr)
+                terrainDetailArray = nil
+            }
+            if let normalArr = terrainNormalArray {
+                bridge.destroy(normalArr)
+                terrainNormalArray = nil
+            }
+            if let mrArr = terrainMrArray {
+                bridge.destroy(mrArr)
+                terrainMrArray = nil
+            }
 
             // Destroy cached per-prim geometry buffers
             primMeshCache.clear { [bridge] sub in
@@ -995,12 +1051,23 @@
         override func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
             super.syncLiveScene(snapshot)
             guard !isDestroyed else { return }
+            if snapshot.terrainMetadata != terrainMetadata {
+                terrainMetadata = snapshot.terrainMetadata
+                terrainCompositionDirty = true
+            }
             if !snapshot.terrainHeights.isEmpty {
+                if snapshot.terrainHeights != terrainLastHeights {
+                    terrainLastHeights = snapshot.terrainHeights
+                    terrainCompositionDirty = true
+                }
                 rebuildTerrainBuffersIfNeeded(
                     heights: snapshot.terrainHeights,
                     waterHeight: snapshot.waterState.waterHeight
                 )
             }
+            updateTerrainCompositionIfNeeded()
+            pumpTerrainPbrTextures()
+            particleSimulator.syncEmitters(snapshot.particleEmitters)
             updateWaterHeight(snapshot.waterState.waterHeight)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
@@ -1020,6 +1087,145 @@
         override func setHudSuppressedForSnapshot(_ suppressed: Bool) {
             super.setHudSuppressedForSnapshot(suppressed)
             hudEntitiesDirty = true
+        }
+
+        /// Renders a native offscreen 3D frame at the requested custom dimensions via
+        /// Filament's offscreen `LPFilamentRenderTarget` + async `readPixels` without
+        /// altering the live viewport swapchain or blocking the main thread on readback.
+        func captureOffscreenSnapshot(
+            request: SnapshotOffscreenCaptureRequest
+        ) async -> SnapshotOffscreenFrame? {
+            guard !isDestroyed else { return nil }
+            let thermalCap = SnapshotPreviewPolicy.maxOffscreenDimension(
+                thermalState: ProcessInfo.processInfo.thermalState,
+                isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
+            )
+            let safeCap = min(request.maxAllowedDimension, thermalCap)
+            let clamped = SnapshotPreviewPolicy.clampCustomDimensions(
+                width: request.width,
+                height: request.height,
+                maxDimension: safeCap
+            )
+            let targetWidth = UInt32(clamped.width)
+            let targetHeight = UInt32(clamped.height)
+
+            guard let offscreenTarget = bridge.createOffscreenRenderTarget(
+                withWidth: targetWidth,
+                height: targetHeight
+            ), let offscreenView = bridge.createView() else {
+                return nil
+            }
+
+            let pose = cameraPose
+            let previousAspect = max(
+                Double(viewportDrawableSize.width) / max(Double(viewportDrawableSize.height), 1.0),
+                0.1
+            )
+            let offscreenAspect = max(Double(clamped.width) / max(Double(clamped.height), 1.0), 0.1)
+
+            // Enforce recording-consent rules for opted-out/muted avatars during the offscreen pass.
+            var temporarilyHiddenEntities: [LPFilamentEntity] = []
+            for (localId, record) in primEntities where record.isAvatar {
+                let isSelf = (selfAvatarLocalId != nil && localId == selfAvatarLocalId)
+                let isMuted = request.mutedAvatarLocalIds.contains(localId)
+                let consent: Bool? = request.optedOutAvatarLocalIds.contains(localId) ? false : nil
+                let decision = SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                    recordingConsent: consent,
+                    isSelf: isSelf,
+                    isMuted: isMuted
+                )
+                if decision == .hidden {
+                    for sub in record.submeshes {
+                        bridge.remove(sub.entity, from: scene)
+                        temporarilyHiddenEntities.append(sub.entity)
+                    }
+                }
+            }
+
+            defer {
+                for entity in temporarilyHiddenEntities {
+                    bridge.add(entity, to: scene)
+                }
+                bridge.setProjectionFovDegrees(
+                    Double(pose.fovDegrees),
+                    aspect: previousAspect,
+                    near: Double(WorldCameraMath.nearPlaneMeters),
+                    far: Double(WorldCameraMath.farPlaneMeters),
+                    on: camera
+                )
+                bridge.setRenderTarget(nil, on: offscreenView)
+                bridge.destroy(offscreenView)
+                bridge.destroy(offscreenTarget)
+            }
+
+            bridge.setScene(scene, on: offscreenView)
+            bridge.setCamera(camera, on: offscreenView)
+            bridge.setRenderTarget(offscreenTarget, on: offscreenView)
+            bridge.setViewportX(0, y: 0, width: targetWidth, height: targetHeight, on: offscreenView)
+            bridge.setPostProcessingEnabled(true, on: offscreenView)
+            let effectiveShadowDetail = GltfPbrShadowPolicy.effectiveSelectedDetail(appliedGraphicsSettings.shadowDetail)
+            bridge.setShadowingEnabled(effectiveShadowDetail > 0 && !currentLowPowerMode(), on: offscreenView)
+
+            bridge.setProjectionFovDegrees(
+                Double(pose.fovDegrees),
+                aspect: offscreenAspect,
+                near: Double(WorldCameraMath.nearPlaneMeters),
+                far: Double(WorldCameraMath.farPlaneMeters),
+                on: camera
+            )
+            bridge.look(
+                atEye: simd_double3(Double(pose.eye.x), Double(pose.eye.y), Double(pose.eye.z)),
+                center: simd_double3(Double(pose.center.x), Double(pose.center.y), Double(pose.center.z)),
+                up: simd_double3(Double(pose.up.x), Double(pose.up.y), Double(pose.up.z)),
+                on: camera
+            )
+
+            bridge.renderStandaloneView(offscreenView)
+
+            if request.includeHuds && hudLayout.hasVisibleHuds && !hudEntities.isEmpty,
+               let offscreenHudView = bridge.createView() {
+                defer {
+                    bridge.setRenderTarget(nil, on: offscreenHudView)
+                    bridge.destroy(offscreenHudView)
+                }
+                let frustum = WorldHudMath.orthoFrustum(aspect: Float(offscreenAspect), layout: hudLayout)
+                bridge.setOrthographicProjectionLeft(
+                    Double(frustum.left),
+                    right: Double(frustum.right),
+                    bottom: Double(frustum.bottom),
+                    top: Double(frustum.top),
+                    near: Double(frustum.near),
+                    far: Double(frustum.far),
+                    on: hudCamera
+                )
+                bridge.setScene(hudScene, on: offscreenHudView)
+                bridge.setCamera(hudCamera, on: offscreenHudView)
+                bridge.setBlendMode(.translucent, on: offscreenHudView)
+                bridge.setPostProcessingEnabled(false, on: offscreenHudView)
+                bridge.setRenderTarget(offscreenTarget, on: offscreenHudView)
+                bridge.setViewportX(0, y: 0, width: targetWidth, height: targetHeight, on: offscreenHudView)
+                bridge.renderStandaloneView(offscreenHudView)
+            }
+
+            let rgbaData: Data? = await withCheckedContinuation { continuation in
+                let started = bridge.readPixels(
+                    from: offscreenTarget,
+                    width: targetWidth,
+                    height: targetHeight
+                ) { data in
+                    continuation.resume(returning: data)
+                }
+                if !started {
+                    // Completion was already dispatched with nil by the bridge on failure.
+                }
+            }
+            guard let rgbaData else { return nil }
+            let frame = SnapshotOffscreenFrame(
+                rgbaPixels: rgbaData,
+                width: clamped.width,
+                height: clamped.height
+            )
+            return frame.isValid ? frame : nil
         }
 
         override func setHudSuppressedByRlva(_ suppressed: Bool) {
@@ -1175,7 +1381,7 @@
 
         private func resolveCanonicalPrimMaterial(
             appearance: WorldPrimFaceAppearance
-        ) -> (material: LPFilamentMaterial, isUnlit: Bool, isBlend: Bool)? {
+        ) -> (material: LPFilamentMaterial, isUnlit: Bool, isBlend: Bool, isMasked: Bool)? {
             let thermalTier = currentThermalHeadroomTier()
             let budgetTier = currentAdaptiveBudgetTier()
             let blendDecision = LitBlendMaterialPolicy.allowLitBlend(
@@ -1185,21 +1391,24 @@
             )
             let allowLitBlend = blendDecision.allowed && !isConserveThermalOrPowerActive()
             let alpha = Double(appearance.color.w)
-            let isBlended = alpha < 0.99
-            let resolvedAlpha: LitBlendMaterialPolicy.ResolvedAlphaKind = isBlended ? .blend : .opaque
+            let isMasked = appearance.alphaMode == .mask
+            let isBlended = appearance.alphaMode == .blend || (!isMasked && alpha < 0.99)
+            let resolvedAlpha: LitBlendMaterialPolicy.ResolvedAlphaKind = isMasked
+                ? .mask
+                : (isBlended ? .blend : .opaque)
             let faceShader = LitBlendMaterialPolicy.selectFaceShader(
                 resolvedAlpha: resolvedAlpha,
                 fullbright: appearance.fullbright,
-                glow: 0,
+                glow: Double(appearance.glow),
                 hud: false,
                 allowLitBlend: allowLitBlend
             )
             let litVariant = LitBlendMaterialPolicy.litVariant(
                 fullbright: appearance.fullbright,
                 blend: isBlended,
-                alphaMode: isBlended ? .blend : .opaque,
+                alphaMode: appearance.alphaMode,
                 colorAlpha: appearance.color.w,
-                glow: 0,
+                glow: Double(appearance.glow),
                 allowLitBlend: allowLitBlend
             )
             let materialName: String
@@ -1216,14 +1425,15 @@
             if let mat = loadedMaterials[materialName] {
                 let isUnlit = (materialName == LitBlendMaterialPolicy.FaceShader.unlitOpaque.rawValue
                     || materialName == LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue)
-                return (mat, isUnlit, faceShader.isTransparent)
+                let resolvedMasked = (materialName == LitBlendMaterialPolicy.FaceShader.maskedLit.rawValue)
+                return (mat, isUnlit, faceShader.isTransparent, resolvedMasked)
             }
             if materialName == LitBlendMaterialPolicy.FaceShader.blendLit.rawValue,
                let blendFallback = loadedMaterials[LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue] {
-                return (blendFallback, true, true)
+                return (blendFallback, true, true, false)
             }
             if let fallback = loadedMaterials[PbrCoreMaterial.primLit.rawValue] ?? loadedMaterials[PbrCoreMaterial.prim.rawValue] {
-                return (fallback, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil, false)
+                return (fallback, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil, false, false)
             }
             return nil
         }
@@ -1793,6 +2003,10 @@
             // Apply WeatherPrecipMaterial uniforms
             applyWeatherUniforms(step: step)
 
+            // Update PBR terrain layers & CPU billboard particle pass
+            pumpTerrainPbrTextures()
+            updateParticles(dt: Float(dt), pose: pose)
+
             // Render half-res RefractionPass BEFORE the main View
             pipeline.refractionPass?.render()
 
@@ -1938,21 +2152,409 @@
         }
 
         private func configureTerrainMaterialInstance(_ terrainMi: LPFilamentMaterialInstance) {
-            bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uComposition", on: terrainMi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uDetail0", on: terrainMi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uDetail1", on: terrainMi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uDetail2", on: terrainMi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uDetail3", on: terrainMi)
-            bridge.setFloat4(SIMD4<Float>(0, 0, 0, 0), forParameter: "uDetailUse", on: terrainMi)
-            bridge.setFloat3(SIMD3<Float>(0.76, 0.70, 0.52), forParameter: "uFallback0", on: terrainMi)
-            bridge.setFloat3(SIMD3<Float>(0.34, 0.52, 0.26), forParameter: "uFallback1", on: terrainMi)
-            bridge.setFloat3(SIMD3<Float>(0.46, 0.44, 0.40), forParameter: "uFallback2", on: terrainMi)
-            bridge.setFloat3(SIMD3<Float>(0.84, 0.86, 0.88), forParameter: "uFallback3", on: terrainMi)
-            bridge.setFloat3(skyConfig.sunDirection * 500.0 + SIMD3<Float>(128, 128, 128), forParameter: "uLightPos", on: terrainMi)
-            bridge.setFloat3(skyConfig.sunColor, forParameter: "uLightColor", on: terrainMi)
-            bridge.setFloat3(SIMD3<Float>(0.35, 0.38, 0.44), forParameter: "uAmbientColor", on: terrainMi)
-            bridge.setFloat(16.0, forParameter: "uTileScale", on: terrainMi)
+            ensureTerrainTextureArraysIfNeeded()
+            bridge.setTexture(terrainCompositionTexture ?? whiteTexture2D, samplerMode: .clampLinear, forParameter: "uComposition", on: terrainMi)
+            if let detailArr = terrainDetailArray {
+                bridge.setTexture(detailArr, samplerMode: .repeatLinear, forParameter: "uDetailArray", on: terrainMi)
+            }
+            if let normalArr = terrainNormalArray {
+                bridge.setTexture(normalArr, samplerMode: .repeatLinear, forParameter: "uNormalArray", on: terrainMi)
+            }
+            if let mrArr = terrainMrArray {
+                bridge.setTexture(mrArr, samplerMode: .repeatLinear, forParameter: "uMrArray", on: terrainMi)
+            }
+            applyTerrainPbrUniforms(on: terrainMi)
             applyTerrainProjectorShadowPlan(on: terrainMi, isRegistration: true)
+        }
+
+        private func ensureTerrainTextureArraysIfNeeded() {
+            guard !isDestroyed else { return }
+            let budget = WorldParticleThrottlePolicy.budget(
+                lowPowerMode: currentLowPowerMode(),
+                thermalState: currentPbrThermalState(),
+                scenePhase: currentPbrScenePhase()
+            )
+            let desiredDim = budget.terrainArrayDimension
+            if terrainDetailArray == nil || terrainNormalArray == nil || terrainMrArray == nil
+                || terrainArraySliceDimension != desiredDim {
+                if let old = terrainDetailArray { bridge.destroy(old) }
+                if let old = terrainNormalArray { bridge.destroy(old) }
+                if let old = terrainMrArray { bridge.destroy(old) }
+                let dim = UInt32(desiredDim)
+                terrainDetailArray = bridge.create2DArrayRGBA8Texture(withWidth: dim, height: dim, layers: 4, generateMipmaps: true)
+                terrainNormalArray = bridge.create2DArrayRGBA8Texture(withWidth: dim, height: dim, layers: 4, generateMipmaps: true)
+                terrainMrArray = bridge.create2DArrayRGBA8Texture(withWidth: dim, height: dim, layers: 4, generateMipmaps: true)
+                terrainArraySliceDimension = desiredDim
+                terrainUploadedDiffuseIds = [nil, nil, nil, nil]
+                terrainUploadedNormalIds = [nil, nil, nil, nil]
+                terrainUploadedMrIds = [nil, nil, nil, nil]
+                // Initialize array slices with neutral placeholders (white diffuse, flat normal, default ORM).
+                let pixelCount = desiredDim * desiredDim
+                let whiteSlice = Data(repeating: 255, count: pixelCount * 4)
+                var flatNormalSlice = Data(count: pixelCount * 4)
+                flatNormalSlice.withUnsafeMutableBytes { raw in
+                    guard let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                    for i in 0 ..< pixelCount {
+                        let base = i * 4
+                        ptr[base] = 128
+                        ptr[base + 1] = 128
+                        ptr[base + 2] = 255
+                        ptr[base + 3] = 255
+                    }
+                }
+                for layer: UInt32 in 0 ..< 4 {
+                    if let detailArr = terrainDetailArray {
+                        bridge.upload2DArrayLayer(layer, width: dim, height: dim, pixels: whiteSlice, generateMipmaps: layer == 3, to: detailArr)
+                    }
+                    if let normalArr = terrainNormalArray {
+                        bridge.upload2DArrayLayer(layer, width: dim, height: dim, pixels: flatNormalSlice, generateMipmaps: layer == 3, to: normalArr)
+                    }
+                    if let mrArr = terrainMrArray {
+                        bridge.upload2DArrayLayer(layer, width: dim, height: dim, pixels: whiteSlice, generateMipmaps: layer == 3, to: mrArr)
+                    }
+                }
+                if let terrainMi = sharedInstances["terrain"] {
+                    if let detailArr = terrainDetailArray {
+                        bridge.setTexture(detailArr, samplerMode: .repeatLinear, forParameter: "uDetailArray", on: terrainMi)
+                    }
+                    if let normalArr = terrainNormalArray {
+                        bridge.setTexture(normalArr, samplerMode: .repeatLinear, forParameter: "uNormalArray", on: terrainMi)
+                    }
+                    if let mrArr = terrainMrArray {
+                        bridge.setTexture(mrArr, samplerMode: .repeatLinear, forParameter: "uMrArray", on: terrainMi)
+                    }
+                }
+            }
+        }
+
+        private func updateTerrainCompositionIfNeeded() {
+            guard !isDestroyed, terrainCompositionDirty,
+                  let terrainMi = sharedInstances["terrain"] else { return }
+            terrainCompositionDirty = false
+            let gridSize = Int(sqrt(Double(terrainLastHeights.count)))
+            let heights: [Float]
+            let size: Int
+            if gridSize >= 16 && gridSize * gridSize == terrainLastHeights.count {
+                heights = terrainLastHeights
+                size = gridSize
+            } else {
+                size = 64
+                var procedural = [Float](repeating: 0, count: size * size)
+                for y in 0 ..< size {
+                    for x in 0 ..< size {
+                        let wx = Float(x) * (256.0 / Float(size))
+                        let wy = Float(y) * (256.0 / Float(size))
+                        procedural[y * size + x] = WorldProceduralGeometry.terrainHeight(x: wx, y: wy)
+                    }
+                }
+                heights = procedural
+            }
+            let values = WorldTerrainCompositionBuilder.compose(
+                heights: heights,
+                size: size,
+                metadata: terrainMetadata
+            )
+            let rgba = WorldTerrainCompositionBuilder.toRGBA8Bytes(values: values)
+            if let existing = terrainCompositionTexture,
+               existing.width == UInt32(size),
+               existing.height == UInt32(size) {
+                bridge.update2DRGBA8Texture(existing, width: UInt32(size), height: UInt32(size), pixels: rgba, generateMipmaps: false)
+            } else {
+                if let old = terrainCompositionTexture {
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uComposition", on: terrainMi)
+                    bridge.destroy(old)
+                }
+                terrainCompositionTexture = bridge.create2DRGBA8Texture(
+                    withWidth: UInt32(size),
+                    height: UInt32(size),
+                    pixels: rgba,
+                    generateMipmaps: false
+                )
+            }
+            bridge.setTexture(terrainCompositionTexture ?? whiteTexture2D, samplerMode: .clampLinear, forParameter: "uComposition", on: terrainMi)
+            applyTerrainPbrUniforms(on: terrainMi)
+        }
+
+        private func pumpTerrainPbrTextures() {
+            guard !isDestroyed, isForegroundActive,
+                  let terrainMi = sharedInstances["terrain"] else { return }
+            ensureTerrainTextureArraysIfNeeded()
+            let dim = terrainArraySliceDimension
+            guard dim > 0 else { return }
+            let fetcher = textureFetchSource
+            var anyUpdated = false
+
+            for i in 0 ..< 4 {
+                let layer = terrainMetadata.layers[i]
+                let layerIdx = UInt32(i)
+
+                if let diffId = layer.diffuseTextureId, terrainUploadedDiffuseIds[i] != diffId {
+                    if let texData = fetcher?.peek(id: diffId),
+                       let level0 = texData.levels.first,
+                       let detailArr = terrainDetailArray {
+                        let pixels = WorldTerrainCompositionBuilder.resampleRGBA8(
+                            source: level0,
+                            srcWidth: texData.width,
+                            srcHeight: texData.height,
+                            dstWidth: dim,
+                            dstHeight: dim
+                        )
+                        bridge.upload2DArrayLayer(layerIdx, width: UInt32(dim), height: UInt32(dim), pixels: pixels, generateMipmaps: true, to: detailArr)
+                        terrainUploadedDiffuseIds[i] = diffId
+                        anyUpdated = true
+                    } else {
+                        _ = resolveGpuTexture(id: diffId, priorityTier: TexturePriorityTier.worldNear, distanceSq: 100)
+                    }
+                } else if layer.diffuseTextureId == nil && terrainUploadedDiffuseIds[i] != nil {
+                    terrainUploadedDiffuseIds[i] = nil
+                    anyUpdated = true
+                }
+
+                if let normId = layer.normalTextureId, terrainUploadedNormalIds[i] != normId {
+                    if let texData = fetcher?.peek(id: normId),
+                       let level0 = texData.levels.first,
+                       let normalArr = terrainNormalArray {
+                        let pixels = WorldTerrainCompositionBuilder.resampleRGBA8(
+                            source: level0,
+                            srcWidth: texData.width,
+                            srcHeight: texData.height,
+                            dstWidth: dim,
+                            dstHeight: dim
+                        )
+                        bridge.upload2DArrayLayer(layerIdx, width: UInt32(dim), height: UInt32(dim), pixels: pixels, generateMipmaps: true, to: normalArr)
+                        terrainUploadedNormalIds[i] = normId
+                        anyUpdated = true
+                    } else {
+                        _ = resolveGpuTexture(id: normId, priorityTier: TexturePriorityTier.worldNear, distanceSq: 100)
+                    }
+                } else if layer.normalTextureId == nil && terrainUploadedNormalIds[i] != nil {
+                    terrainUploadedNormalIds[i] = nil
+                    anyUpdated = true
+                }
+
+                if let mrId = layer.metallicRoughnessTextureId, terrainUploadedMrIds[i] != mrId {
+                    if let texData = fetcher?.peek(id: mrId),
+                       let level0 = texData.levels.first,
+                       let mrArr = terrainMrArray {
+                        let pixels = WorldTerrainCompositionBuilder.resampleRGBA8(
+                            source: level0,
+                            srcWidth: texData.width,
+                            srcHeight: texData.height,
+                            dstWidth: dim,
+                            dstHeight: dim
+                        )
+                        bridge.upload2DArrayLayer(layerIdx, width: UInt32(dim), height: UInt32(dim), pixels: pixels, generateMipmaps: true, to: mrArr)
+                        terrainUploadedMrIds[i] = mrId
+                        anyUpdated = true
+                    } else {
+                        _ = resolveGpuTexture(id: mrId, priorityTier: TexturePriorityTier.worldNear, distanceSq: 100)
+                    }
+                } else if layer.metallicRoughnessTextureId == nil && terrainUploadedMrIds[i] != nil {
+                    terrainUploadedMrIds[i] = nil
+                    anyUpdated = true
+                }
+            }
+
+            if anyUpdated {
+                applyTerrainPbrUniforms(on: terrainMi)
+            }
+        }
+
+        private func applyTerrainPbrUniforms(on terrainMi: LPFilamentMaterialInstance) {
+            let layers = terrainMetadata.layers
+            let detailUse = SIMD4<Float>(
+                terrainUploadedDiffuseIds[0] != nil ? 1 : 0,
+                terrainUploadedDiffuseIds[1] != nil ? 1 : 0,
+                terrainUploadedDiffuseIds[2] != nil ? 1 : 0,
+                terrainUploadedDiffuseIds[3] != nil ? 1 : 0
+            )
+            let normalUse = SIMD4<Float>(
+                terrainUploadedNormalIds[0] != nil ? 1 : 0,
+                terrainUploadedNormalIds[1] != nil ? 1 : 0,
+                terrainUploadedNormalIds[2] != nil ? 1 : 0,
+                terrainUploadedNormalIds[3] != nil ? 1 : 0
+            )
+            let mrUse = SIMD4<Float>(
+                terrainUploadedMrIds[0] != nil ? 1 : 0,
+                terrainUploadedMrIds[1] != nil ? 1 : 0,
+                terrainUploadedMrIds[2] != nil ? 1 : 0,
+                terrainUploadedMrIds[3] != nil ? 1 : 0
+            )
+            bridge.setFloat4(detailUse, forParameter: "uDetailUse", on: terrainMi)
+            bridge.setFloat4(normalUse, forParameter: "uNormalUse", on: terrainMi)
+            bridge.setFloat4(mrUse, forParameter: "uMrUse", on: terrainMi)
+
+            let fallbacks = WorldTerrainCompositionBuilder.fallbackLinearColors
+            bridge.setFloat3(fallbacks[0], forParameter: "uFallback0", on: terrainMi)
+            bridge.setFloat3(fallbacks[1], forParameter: "uFallback1", on: terrainMi)
+            bridge.setFloat3(fallbacks[2], forParameter: "uFallback2", on: terrainMi)
+            bridge.setFloat3(fallbacks[3], forParameter: "uFallback3", on: terrainMi)
+
+            bridge.setFloat4(
+                SIMD4<Float>(layers[0].roughnessFactor, layers[1].roughnessFactor, layers[2].roughnessFactor, layers[3].roughnessFactor),
+                forParameter: "uRoughnessFactors",
+                on: terrainMi
+            )
+            bridge.setFloat4(
+                SIMD4<Float>(layers[0].metallicFactor, layers[1].metallicFactor, layers[2].metallicFactor, layers[3].metallicFactor),
+                forParameter: "uMetallicFactors",
+                on: terrainMi
+            )
+            for i in 0 ..< 4 {
+                bridge.setFloat4(layers[i].baseTransform.khrXform, forParameter: "uBaseXform\(i)", on: terrainMi)
+                bridge.setFloat4(layers[i].normalTransform.khrXform, forParameter: "uNormalXform\(i)", on: terrainMi)
+                bridge.setFloat4(layers[i].mrTransform.khrXform, forParameter: "uMrXform\(i)", on: terrainMi)
+            }
+            bridge.setFloat4(
+                SIMD4<Float>(layers[0].baseTransform.rotation, layers[1].baseTransform.rotation, layers[2].baseTransform.rotation, layers[3].baseTransform.rotation),
+                forParameter: "uBaseRot",
+                on: terrainMi
+            )
+            bridge.setFloat4(
+                SIMD4<Float>(layers[0].normalTransform.rotation, layers[1].normalTransform.rotation, layers[2].normalTransform.rotation, layers[3].normalTransform.rotation),
+                forParameter: "uNormalRot",
+                on: terrainMi
+            )
+            bridge.setFloat4(
+                SIMD4<Float>(layers[0].mrTransform.rotation, layers[1].mrTransform.rotation, layers[2].mrTransform.rotation, layers[3].mrTransform.rotation),
+                forParameter: "uMrRot",
+                on: terrainMi
+            )
+            bridge.setFloat(terrainMetadata.tileScale, forParameter: "uTileScale", on: terrainMi)
+        }
+
+        // MARK: - Filament Billboard Particle Pass (`particle.filamat`, `particle_add.filamat`)
+
+        private func ensureParticleQuadIndexBuffer() -> LPFilamentIndexBuffer? {
+            if let existing = particleQuadIndexBuffer {
+                return existing
+            }
+            let totalIndices = particleBatchQuadCapacity * WorldParticleDrawBatch.indicesPerQuad
+            var indices = [UInt16]()
+            indices.reserveCapacity(totalIndices)
+            for q in 0 ..< particleBatchQuadCapacity {
+                let base = UInt16(q * WorldParticleDrawBatch.verticesPerQuad)
+                indices.append(contentsOf: [base, base + 1, base + 2, base, base + 2, base + 3])
+            }
+            let data = indices.withUnsafeBufferPointer { Data(buffer: $0) }
+            particleQuadIndexBuffer = bridge.createIndexBuffer(withUInt16Data: data, indexCount: UInt32(totalIndices))
+            return particleQuadIndexBuffer
+        }
+
+        private func updateParticles(dt: Float, pose: WorldEngineCameraPose) {
+            guard !isDestroyed else { return }
+            let budget = WorldParticleThrottlePolicy.budget(
+                lowPowerMode: currentLowPowerMode(),
+                thermalState: currentPbrThermalState(),
+                scenePhase: currentPbrScenePhase()
+            )
+            guard budget.allowParticles, particleSimulator.activeEmitterCount > 0 else {
+                // Zero draws when no emitters exist or paused.
+                if !particleBatches.isEmpty, let quadIb = particleQuadIndexBuffer {
+                    for (key, var record) in particleBatches where record.activeIndexCount > 0 {
+                        bridge.setGeometryIndexCount(0, on: record.entity, vertexBuffer: record.vertexBuffer, indexBuffer: quadIb)
+                        record.activeIndexCount = 0
+                        particleBatches[key] = record
+                    }
+                }
+                return
+            }
+
+            particleSimulator.step(dt: dt, budget: budget)
+            let drawBatches = particleSimulator.buildBatches(cameraPose: pose, budget: budget)
+            guard let quadIb = ensureParticleQuadIndexBuffer() else { return }
+
+            var activeKeys = Set<WorldParticleBatchKey>()
+            activeKeys.reserveCapacity(drawBatches.count)
+
+            for batch in drawBatches {
+                activeKeys.insert(batch.key)
+                let clampedQuads = min(batch.quadCount, particleBatchQuadCapacity)
+                let indexCount = UInt32(clampedQuads * WorldParticleDrawBatch.indicesPerQuad)
+                guard indexCount > 0 else { continue }
+
+                var record: FilamentParticleBatchRecord
+                if let existing = particleBatches[batch.key] {
+                    record = existing
+                } else {
+                    let matName = batch.key.isAdditive ? FilamentMaterialName.particleAdd.rawValue : FilamentMaterialName.particle.rawValue
+                    guard let mat = loadedMaterials[matName],
+                          let mi = bridge.createMaterialInstance(from: mat, name: "particle_\(matName)_\(particleBatches.count)"),
+                          let vb = bridge.createParticleVertexBuffer(withVertexCount: UInt32(particleBatchQuadCapacity * WorldParticleDrawBatch.verticesPerQuad)) else {
+                        continue
+                    }
+                    let entity = bridge.createEntity()
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uTexture", on: mi)
+                    bridge.setFloat(0.0, forParameter: "uUseTexture", on: mi)
+                    bridge.buildRenderable(
+                        on: entity,
+                        vertexBuffer: vb,
+                        indexBuffer: quadIb,
+                        materialInstance: mi,
+                        boundsMin: SIMD3<Float>(-1000, -1000, -1000),
+                        boundsMax: SIMD3<Float>(1000, 1000, 1000),
+                        layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                        layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                        culling: false,
+                        castShadows: false,
+                        receiveShadows: false,
+                        boneCount: 0
+                    )
+                    bridge.setGeometryIndexCount(0, on: entity, vertexBuffer: vb, indexBuffer: quadIb)
+                    bridge.add(entity, to: scene)
+                    record = FilamentParticleBatchRecord(
+                        key: batch.key,
+                        entity: entity,
+                        vertexBuffer: vb,
+                        materialInstance: mi,
+                        boundTextureId: nil,
+                        activeIndexCount: 0
+                    )
+                }
+
+                if let texId = batch.key.textureId {
+                    if record.boundTextureId != texId,
+                       let tex = resolveGpuTexture(id: texId, priorityTier: TexturePriorityTier.worldNear, distanceSq: 64) {
+                        bridge.setTexture(tex, samplerMode: .clampLinear, forParameter: "uTexture", on: record.materialInstance)
+                        bridge.setFloat(1.0, forParameter: "uUseTexture", on: record.materialInstance)
+                        record.boundTextureId = texId
+                    }
+                } else if record.boundTextureId != nil {
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uTexture", on: record.materialInstance)
+                    bridge.setFloat(0.0, forParameter: "uUseTexture", on: record.materialInstance)
+                    record.boundTextureId = nil
+                }
+
+                let maxBytes = clampedQuads * WorldParticleDrawBatch.verticesPerQuad * WorldParticleDrawBatch.vertexStrideBytes
+                let uploadData = batch.vertexData.count > maxBytes ? batch.vertexData.prefix(maxBytes) : batch.vertexData
+                bridge.updateParticleVertexBuffer(record.vertexBuffer, with: uploadData)
+                bridge.setGeometryIndexCount(indexCount, on: record.entity, vertexBuffer: record.vertexBuffer, indexBuffer: quadIb)
+                record.activeIndexCount = indexCount
+                particleBatches[batch.key] = record
+            }
+
+            // Zero out any batch not active this frame.
+            for (key, var record) in particleBatches where !activeKeys.contains(key) && record.activeIndexCount > 0 {
+                bridge.setGeometryIndexCount(0, on: record.entity, vertexBuffer: record.vertexBuffer, indexBuffer: quadIb)
+                record.activeIndexCount = 0
+                particleBatches[key] = record
+            }
+        }
+
+        private func destroyParticleResources() {
+            for record in particleBatches.values {
+                bridge.remove(record.entity, from: scene)
+                bridge.destroyRenderableComponent(on: record.entity)
+                bridge.destroy(record.entity)
+                bridge.destroy(record.vertexBuffer)
+                bridge.destroy(record.materialInstance)
+            }
+            particleBatches.removeAll()
+            if let quadIb = particleQuadIndexBuffer {
+                bridge.destroy(quadIb)
+                particleQuadIndexBuffer = nil
+            }
+            particleSimulator.reset()
         }
 
         private func applyTerrainProjectorShadowPlan(
@@ -2459,19 +3061,29 @@
                                 for idx in existing.submeshes.indices {
                                     let faceIdx = existing.submeshes[idx].faceIndex
                                     let appearance = prim.appearance(forFace: faceIdx)
-                                    let tex = resolveGpuTexture(
-                                        id: appearance.textureId,
-                                        priorityTier: priorityTier,
-                                        distanceSq: distSq
-                                    )
+                                    let tex = resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
+                                    let normTex = resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                                    let mrTex = resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                                    let emTex = resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
                                     existing.submeshes[idx].textureId = appearance.textureId
                                     existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
+                                    existing.submeshes[idx].normalTextureId = appearance.normalTextureId
+                                    existing.submeshes[idx].boundNormalTextureId = normTex != nil ? appearance.normalTextureId : nil
+                                    existing.submeshes[idx].metallicRoughnessTextureId = appearance.metallicRoughnessTextureId
+                                    existing.submeshes[idx].boundMetallicRoughnessTextureId = mrTex != nil ? appearance.metallicRoughnessTextureId : nil
+                                    existing.submeshes[idx].emissiveTextureId = appearance.emissiveTextureId
+                                    existing.submeshes[idx].boundEmissiveTextureId = emTex != nil ? appearance.emissiveTextureId : nil
                                     bridge.setTransformMatrix(skinMat, on: existing.submeshes[idx].entity)
                                     applyRigidMaterialParameters(
                                         on: existing.submeshes[idx].materialInstance,
                                         appearance: appearance,
                                         texture: tex,
-                                        isUnlit: existing.submeshes[idx].isUnlit
+                                        normalTexture: normTex,
+                                        metallicRoughnessTexture: mrTex,
+                                        emissiveTexture: emTex,
+                                        isUnlit: existing.submeshes[idx].isUnlit,
+                                        isBlend: existing.submeshes[idx].isBlend,
+                                        isMasked: existing.submeshes[idx].isMasked
                                     )
                                 }
                                 primEntities[prim.localId] = existing
@@ -2511,16 +3123,22 @@
                                 continue
                             }
                             let useUnlit = resolved.isUnlit
-                            let tex = resolveGpuTexture(
-                                id: appearance.textureId,
-                                priorityTier: priorityTier,
-                                distanceSq: distSq
-                            )
+                            let useBlend = resolved.isBlend
+                            let useMasked = resolved.isMasked
+                            let tex = resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
+                            let normTex = resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                            let mrTex = resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                            let emTex = resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
                             applyRigidMaterialParameters(
                                 on: mi,
                                 appearance: appearance,
                                 texture: tex,
-                                isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil)
+                                normalTexture: normTex,
+                                metallicRoughnessTexture: mrTex,
+                                emissiveTexture: emTex,
+                                isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
+                                isBlend: useBlend,
+                                isMasked: useMasked
                             )
                             let (bMin, bMax) = Self.computeBounds(for: sub.vertices)
                             let entity = bridge.createEntity()
@@ -2533,8 +3151,8 @@
                                 boundsMax: bMax,
                                 layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
                                 layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
-                                culling: true,
-                                castShadows: !useUnlit,
+                                culling: GltfPbrShadowPolicy.cullBackFaces(doubleSided: appearance.doubleSided),
+                                castShadows: !useUnlit && !useBlend,
                                 receiveShadows: true,
                                 boneCount: 0
                             )
@@ -2549,8 +3167,16 @@
                                 faceIndex: sub.faceIndex,
                                 isSkinned: false,
                                 isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
+                                isBlend: useBlend,
+                                isMasked: useMasked,
                                 textureId: appearance.textureId,
-                                boundTextureId: tex != nil ? appearance.textureId : nil
+                                boundTextureId: tex != nil ? appearance.textureId : nil,
+                                normalTextureId: appearance.normalTextureId,
+                                boundNormalTextureId: normTex != nil ? appearance.normalTextureId : nil,
+                                metallicRoughnessTextureId: appearance.metallicRoughnessTextureId,
+                                boundMetallicRoughnessTextureId: mrTex != nil ? appearance.metallicRoughnessTextureId : nil,
+                                emissiveTextureId: appearance.emissiveTextureId,
+                                boundEmissiveTextureId: emTex != nil ? appearance.emissiveTextureId : nil
                             ))
                         }
 
@@ -2607,11 +3233,10 @@
                             let slot = existing.submeshes[idx].faceIndex
                             let appearance = prim.bakedAppearance(forChannelSlot: slot)
                             bridge.setTransformMatrix(avatarMat, on: existing.submeshes[idx].entity)
-                            let tex = isJellyDoll ? nil : resolveGpuTexture(
-                                id: appearance.textureId,
-                                priorityTier: priorityTier,
-                                distanceSq: distSq
-                            )
+                            let tex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
+                            let normTex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                            let mrTex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                            let emTex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
                             let slotColor: SIMD4<Float>
                             if isJellyDoll {
                                 slotColor = SIMD4<Float>(0.62, 0.66, 0.72, 1.0)
@@ -2624,11 +3249,18 @@
                                 )
                             }
                             existing.submeshes[idx].textureId = appearance.textureId
+                            existing.submeshes[idx].normalTextureId = appearance.normalTextureId
+                            existing.submeshes[idx].metallicRoughnessTextureId = appearance.metallicRoughnessTextureId
+                            existing.submeshes[idx].emissiveTextureId = appearance.emissiveTextureId
                             if existing.submeshes[idx].isSkinned {
                                 applySkinnedMaterialParameters(
                                     on: existing.submeshes[idx].materialInstance,
+                                    appearance: appearance,
                                     color: slotColor,
-                                    texture: tex
+                                    texture: tex,
+                                    normalTexture: normTex,
+                                    metallicRoughnessTexture: mrTex,
+                                    emissiveTexture: emTex
                                 )
                             } else {
                                 var tintedAppearance = appearance
@@ -2637,10 +3269,20 @@
                                     on: existing.submeshes[idx].materialInstance,
                                     appearance: tintedAppearance,
                                     texture: tex,
-                                    isUnlit: existing.submeshes[idx].isUnlit
+                                    normalTexture: normTex,
+                                    metallicRoughnessTexture: mrTex,
+                                    emissiveTexture: emTex,
+                                    isUnlit: existing.submeshes[idx].isUnlit,
+                                    metallic: Float(PbrMaterialUnifyPolicy.avatarSkinMetallic(
+                                        hasPbrMaterial: appearance.pbrMaterialId != nil,
+                                        resolvedMetallic: Double(appearance.metallicFactor)
+                                    ))
                                 )
                             }
                             existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
+                            existing.submeshes[idx].boundNormalTextureId = normTex != nil ? appearance.normalTextureId : nil
+                            existing.submeshes[idx].boundMetallicRoughnessTextureId = mrTex != nil ? appearance.metallicRoughnessTextureId : nil
+                            existing.submeshes[idx].boundEmissiveTextureId = emTex != nil ? appearance.emissiveTextureId : nil
                         }
                         primEntities[prim.localId] = existing
                         continue
@@ -2659,9 +3301,6 @@
                         continue
                     }
                     let isSkinnedMat = false
-                    let avatarSkinMetallic = Float(
-                        PbrMaterialUnifyPolicy.avatarSkinMetallic(hasPbrMaterial: false, resolvedMetallic: 0)
-                    )
 
                     var subRecords: [FilamentPrimSubmeshRecord] = []
                     subRecords.reserveCapacity(visibleChannels.count)
@@ -2671,11 +3310,10 @@
                         guard let mi = bridge.createMaterialInstance(from: mat, name: "avatar_\(prim.localId)_ch\(slot)") else {
                             continue
                         }
-                        let tex = isJellyDoll ? nil : resolveGpuTexture(
-                            id: appearance.textureId,
-                            priorityTier: priorityTier,
-                            distanceSq: distSq
-                        )
+                        let tex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
+                        let normTex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                        let mrTex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                        let emTex = isJellyDoll ? nil : resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
                         let slotColor: SIMD4<Float>
                         if isJellyDoll {
                             slotColor = SIMD4<Float>(0.62, 0.66, 0.72, 1.0)
@@ -2690,8 +3328,12 @@
                         if isSkinnedMat {
                             applySkinnedMaterialParameters(
                                 on: mi,
+                                appearance: appearance,
                                 color: slotColor,
-                                texture: tex
+                                texture: tex,
+                                normalTexture: normTex,
+                                metallicRoughnessTexture: mrTex,
+                                emissiveTexture: emTex
                             )
                         } else {
                             var tintedAppearance = appearance
@@ -2700,8 +3342,14 @@
                                 on: mi,
                                 appearance: tintedAppearance,
                                 texture: tex,
+                                normalTexture: normTex,
+                                metallicRoughnessTexture: mrTex,
+                                emissiveTexture: emTex,
                                 isUnlit: loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil,
-                                metallic: avatarSkinMetallic
+                                metallic: Float(PbrMaterialUnifyPolicy.avatarSkinMetallic(
+                                    hasPbrMaterial: appearance.pbrMaterialId != nil,
+                                    resolvedMetallic: Double(appearance.metallicFactor)
+                                ))
                             )
                         }
 
@@ -2729,7 +3377,13 @@
                             isSkinned: isSkinnedMat,
                             isUnlit: !isSkinnedMat && loadedMaterials["prim_lit"] == nil,
                             textureId: appearance.textureId,
-                            boundTextureId: tex != nil ? appearance.textureId : nil
+                            boundTextureId: tex != nil ? appearance.textureId : nil,
+                            normalTextureId: appearance.normalTextureId,
+                            boundNormalTextureId: normTex != nil ? appearance.normalTextureId : nil,
+                            metallicRoughnessTextureId: appearance.metallicRoughnessTextureId,
+                            boundMetallicRoughnessTextureId: mrTex != nil ? appearance.metallicRoughnessTextureId : nil,
+                            emissiveTextureId: appearance.emissiveTextureId,
+                            boundEmissiveTextureId: emTex != nil ? appearance.emissiveTextureId : nil
                         ))
                     }
 
@@ -2783,20 +3437,29 @@
                     for idx in existing.submeshes.indices {
                         let faceIdx = existing.submeshes[idx].faceIndex
                         let appearance = prim.appearance(forFace: faceIdx)
-                        let tex = resolveGpuTexture(
-                            id: appearance.textureId,
-                            priorityTier: priorityTier,
-                            distanceSq: distSq
-                        )
+                        let tex = resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
+                        let normTex = resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                        let mrTex = resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                        let emTex = resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
                         existing.submeshes[idx].textureId = appearance.textureId
                         existing.submeshes[idx].boundTextureId = tex != nil ? appearance.textureId : nil
+                        existing.submeshes[idx].normalTextureId = appearance.normalTextureId
+                        existing.submeshes[idx].boundNormalTextureId = normTex != nil ? appearance.normalTextureId : nil
+                        existing.submeshes[idx].metallicRoughnessTextureId = appearance.metallicRoughnessTextureId
+                        existing.submeshes[idx].boundMetallicRoughnessTextureId = mrTex != nil ? appearance.metallicRoughnessTextureId : nil
+                        existing.submeshes[idx].emissiveTextureId = appearance.emissiveTextureId
+                        existing.submeshes[idx].boundEmissiveTextureId = emTex != nil ? appearance.emissiveTextureId : nil
                         bridge.setTransformMatrix(mat4, on: existing.submeshes[idx].entity)
                         applyRigidMaterialParameters(
                             on: existing.submeshes[idx].materialInstance,
                             appearance: appearance,
                             texture: tex,
+                            normalTexture: normTex,
+                            metallicRoughnessTexture: mrTex,
+                            emissiveTexture: emTex,
                             isUnlit: existing.submeshes[idx].isUnlit,
-                            isBlend: existing.submeshes[idx].isBlend
+                            isBlend: existing.submeshes[idx].isBlend,
+                            isMasked: existing.submeshes[idx].isMasked
                         )
                     }
                     primEntities[prim.localId] = existing
@@ -2819,17 +3482,21 @@
                     }
                     let useUnlit = resolved.isUnlit
                     let useBlend = resolved.isBlend
-                    let tex = resolveGpuTexture(
-                        id: appearance.textureId,
-                        priorityTier: priorityTier,
-                        distanceSq: distSq
-                    )
+                    let useMasked = resolved.isMasked
+                    let tex = resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
+                    let normTex = resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                    let mrTex = resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                    let emTex = resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
                     applyRigidMaterialParameters(
                         on: mi,
                         appearance: appearance,
                         texture: tex,
+                        normalTexture: normTex,
+                        metallicRoughnessTexture: mrTex,
+                        emissiveTexture: emTex,
                         isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
-                        isBlend: useBlend
+                        isBlend: useBlend,
+                        isMasked: useMasked
                     )
 
                     let entity = bridge.createEntity()
@@ -2842,7 +3509,7 @@
                         boundsMax: sub.boundsMax,
                         layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
                         layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
-                        culling: GltfPbrShadowPolicy.cullBackFaces(doubleSided: false),
+                        culling: GltfPbrShadowPolicy.cullBackFaces(doubleSided: appearance.doubleSided),
                         castShadows: !useUnlit && !useBlend,
                         receiveShadows: true,
                         boneCount: 0
@@ -2857,9 +3524,16 @@
                         isSkinned: false,
                         isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
                         isBlend: useBlend,
+                        isMasked: useMasked,
                         vertexBuffer: sub.vertexBuffer,
                         textureId: appearance.textureId,
-                        boundTextureId: tex != nil ? appearance.textureId : nil
+                        boundTextureId: tex != nil ? appearance.textureId : nil,
+                        normalTextureId: appearance.normalTextureId,
+                        boundNormalTextureId: normTex != nil ? appearance.normalTextureId : nil,
+                        metallicRoughnessTextureId: appearance.metallicRoughnessTextureId,
+                        boundMetallicRoughnessTextureId: mrTex != nil ? appearance.metallicRoughnessTextureId : nil,
+                        emissiveTextureId: appearance.emissiveTextureId,
+                        boundEmissiveTextureId: emTex != nil ? appearance.emissiveTextureId : nil
                     ))
                 }
 
@@ -2880,9 +3554,13 @@
             on mi: LPFilamentMaterialInstance,
             appearance: WorldPrimFaceAppearance,
             texture: LPFilamentTexture?,
+            normalTexture: LPFilamentTexture? = nil,
+            metallicRoughnessTexture: LPFilamentTexture? = nil,
+            emissiveTexture: LPFilamentTexture? = nil,
             isUnlit: Bool,
             isBlend: Bool = false,
-            metallic: Float = Float(GltfPbrShadowPolicy.defaultMetallic)
+            isMasked: Bool = false,
+            metallic: Float? = nil
         ) {
             bridge.setFloat4(appearance.color, forParameter: "uColor", on: mi)
             bridge.setFloat4(
@@ -2891,7 +3569,9 @@
                 on: mi
             )
             bridge.setFloat(appearance.rotation, forParameter: "uRotation", on: mi)
-            bridge.setFloat(0.0, forParameter: "uGlow", on: mi)
+            if !isMasked {
+                bridge.setFloat(appearance.glow, forParameter: "uGlow", on: mi)
+            }
             bridge.setTexture(texture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
             bridge.setFloat(texture != nil ? 1.0 : 0.0, forParameter: "uUseTexture", on: mi)
 
@@ -2901,23 +3581,40 @@
                 bridge.setFloat3(SIMD3<Float>(0.35, 0.38, 0.44), forParameter: "uAmbientColor", on: mi)
                 bridge.setFloat(appearance.fullbright ? 1.0 : 0.0, forParameter: "uFullbright", on: mi)
             } else {
-                let clampedRoughness = Float(GltfPbrShadowPolicy.clampRoughness(GltfPbrShadowPolicy.defaultRoughness))
-                let clampedMetallic = Float(GltfPbrShadowPolicy.clampMetallic(Double(metallic)))
+                let effectiveMetallic = metallic ?? appearance.metallicFactor
+                let clampedRoughness = Float(GltfPbrShadowPolicy.clampRoughness(Double(appearance.roughnessFactor)))
+                let clampedMetallic = Float(GltfPbrShadowPolicy.clampMetallic(Double(effectiveMetallic)))
                 bridge.setFloat(clampedRoughness, forParameter: "uRoughness", on: mi)
                 bridge.setFloat(clampedMetallic, forParameter: "uMetallic", on: mi)
-                bridge.setFloat3(SIMD3<Float>(0, 0, 0), forParameter: "uEmissive", on: mi)
-                bridge.setFloat4(SIMD4<Float>(1, 1, 0, 0), forParameter: "uKhrXform", on: mi)
-                bridge.setFloat(0.0, forParameter: "uKhrRotation", on: mi)
-                bridge.setFloat(0.0, forParameter: "uUseNormalMap", on: mi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap", on: mi)
-                bridge.setFloat(0.0, forParameter: "uUseMetallicRoughnessMap", on: mi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uMetallicRoughnessMap", on: mi)
-                bridge.setFloat(0.0, forParameter: "uUseEmissiveMap", on: mi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uEmissiveMap", on: mi)
+                bridge.setFloat3(appearance.emissiveFactor, forParameter: "uEmissive", on: mi)
+                bridge.setFloat4(appearance.baseColorTransform.khrXform, forParameter: "uKhrXform", on: mi)
+                bridge.setFloat(appearance.baseColorTransform.rotation, forParameter: "uKhrRotation", on: mi)
+
+                bridge.setFloat(normalTexture != nil ? 1.0 : 0.0, forParameter: "uUseNormalMap", on: mi)
+                bridge.setFloat4(appearance.normalTransform.khrXform, forParameter: "uKhrNormalXform", on: mi)
+                bridge.setFloat(appearance.normalTransform.rotation, forParameter: "uKhrNormalRotation", on: mi)
+                bridge.setTexture(normalTexture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap", on: mi)
+
+                bridge.setFloat(metallicRoughnessTexture != nil ? 1.0 : 0.0, forParameter: "uUseMetallicRoughnessMap", on: mi)
+                bridge.setFloat4(appearance.metallicRoughnessTransform.khrXform, forParameter: "uKhrMrXform", on: mi)
+                bridge.setFloat(appearance.metallicRoughnessTransform.rotation, forParameter: "uKhrMrRotation", on: mi)
+                bridge.setTexture(metallicRoughnessTexture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uMetallicRoughnessMap", on: mi)
+
+                bridge.setFloat(emissiveTexture != nil ? 1.0 : 0.0, forParameter: "uUseEmissiveMap", on: mi)
+                bridge.setFloat4(appearance.emissiveTransform.khrXform, forParameter: "uKhrEmissiveXform", on: mi)
+                bridge.setFloat(appearance.emissiveTransform.rotation, forParameter: "uKhrEmissiveRotation", on: mi)
+                bridge.setTexture(emissiveTexture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uEmissiveMap", on: mi)
+
                 bridge.setFloat(0.0, forParameter: "uUseProjector", on: mi)
+                if isMasked {
+                    bridge.setMaskThreshold(appearance.alphaCutoff, on: mi)
+                }
+                if appearance.doubleSided {
+                    bridge.setDoubleSided(true, on: mi)
+                }
             }
 
-            if isBlend {
+            if isBlend || isMasked {
                 let sunZ = max(skyConfig.sunDirection.z, 0.3)
                 bridge.setFloat3(waterState.fogColor, forParameter: "uWaterFogColor", on: mi)
                 bridge.setFloat(waterState.fogDensity, forParameter: "uWaterFogDensity", on: mi)
@@ -2928,24 +3625,37 @@
 
         private func applySkinnedMaterialParameters(
             on mi: LPFilamentMaterialInstance,
+            appearance: WorldPrimFaceAppearance = WorldPrimFaceAppearance(),
             color: SIMD4<Float>,
-            texture: LPFilamentTexture?
+            texture: LPFilamentTexture?,
+            normalTexture: LPFilamentTexture? = nil,
+            metallicRoughnessTexture: LPFilamentTexture? = nil,
+            emissiveTexture: LPFilamentTexture? = nil
         ) {
+            let resolvedMetallic = Float(PbrMaterialUnifyPolicy.avatarSkinMetallic(
+                hasPbrMaterial: appearance.pbrMaterialId != nil,
+                resolvedMetallic: Double(appearance.metallicFactor)
+            ))
+            let resolvedRoughness = Float(GltfPbrShadowPolicy.clampRoughness(Double(appearance.roughnessFactor)))
             bridge.setFloat4(color, forParameter: "baseColorFactor", on: mi)
             bridge.setTexture(texture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "baseColorMap", on: mi)
             bridge.setFloat(texture != nil ? 1.0 : 0.0, forParameter: "useBaseColorMap", on: mi)
-            bridge.setFloat(0.0, forParameter: "metallicFactor", on: mi)
-            bridge.setFloat(0.85, forParameter: "roughnessFactor", on: mi)
-            bridge.setFloat3(SIMD3<Float>(0, 0, 0), forParameter: "emissiveFactor", on: mi)
-            bridge.setFloat(0.0, forParameter: "glowStrength", on: mi)
-            bridge.setFloat4(SIMD4<Float>(1, 1, 0, 0), forParameter: "uvTransform", on: mi)
-            bridge.setFloat(0.0, forParameter: "uvRotation", on: mi)
-            bridge.setFloat(0.0, forParameter: "useNormalMap", on: mi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "normalMap", on: mi)
-            bridge.setFloat(0.0, forParameter: "useMrMap", on: mi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "mrMap", on: mi)
-            bridge.setFloat(0.0, forParameter: "useEmissiveMap", on: mi)
-            bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "emissiveMap", on: mi)
+            bridge.setFloat(resolvedMetallic, forParameter: "metallicFactor", on: mi)
+            bridge.setFloat(resolvedRoughness, forParameter: "roughnessFactor", on: mi)
+            bridge.setFloat3(appearance.emissiveFactor, forParameter: "emissiveFactor", on: mi)
+            bridge.setFloat(appearance.glow, forParameter: "glowStrength", on: mi)
+            bridge.setFloat4(
+                SIMD4<Float>(appearance.repeatU, appearance.repeatV, appearance.offsetU, appearance.offsetV),
+                forParameter: "uvTransform",
+                on: mi
+            )
+            bridge.setFloat(appearance.rotation, forParameter: "uvRotation", on: mi)
+            bridge.setFloat(normalTexture != nil ? 1.0 : 0.0, forParameter: "useNormalMap", on: mi)
+            bridge.setTexture(normalTexture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "normalMap", on: mi)
+            bridge.setFloat(metallicRoughnessTexture != nil ? 1.0 : 0.0, forParameter: "useMrMap", on: mi)
+            bridge.setTexture(metallicRoughnessTexture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "mrMap", on: mi)
+            bridge.setFloat(emissiveTexture != nil ? 1.0 : 0.0, forParameter: "useEmissiveMap", on: mi)
+            bridge.setTexture(emissiveTexture ?? whiteTexture2D, samplerMode: .repeatLinear, forParameter: "emissiveMap", on: mi)
         }
 
         // MARK: - Streamed 2D Texture Uploads (`WorldTextureUploadDriver`)
@@ -3001,23 +3711,44 @@
             let flag: Float = enabled ? 1.0 : 0.0
             for (localId, var record) in primEntities {
                 var modified = false
-                for idx in record.submeshes.indices where record.submeshes[idx].textureId == textureId {
+                for idx in record.submeshes.indices {
                     let mi = record.submeshes[idx].materialInstance
-                    if record.submeshes[idx].isSkinned {
-                        bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "baseColorMap", on: mi)
-                        bridge.setFloat(flag, forParameter: "useBaseColorMap", on: mi)
-                        if enabled {
-                            bridge.setFloat4(SIMD4<Float>(1, 1, 1, 1), forParameter: "baseColorFactor", on: mi)
+                    let isSkinned = record.submeshes[idx].isSkinned
+                    if record.submeshes[idx].textureId == textureId {
+                        if isSkinned {
+                            bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "baseColorMap", on: mi)
+                            bridge.setFloat(flag, forParameter: "useBaseColorMap", on: mi)
+                            if enabled {
+                                bridge.setFloat4(SIMD4<Float>(1, 1, 1, 1), forParameter: "baseColorFactor", on: mi)
+                            }
+                        } else {
+                            bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
+                            bridge.setFloat(flag, forParameter: "uUseTexture", on: mi)
+                            if enabled && record.isAvatar {
+                                bridge.setFloat4(SIMD4<Float>(1, 1, 1, 1), forParameter: "uColor", on: mi)
+                            }
                         }
-                    } else {
-                        bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
-                        bridge.setFloat(flag, forParameter: "uUseTexture", on: mi)
-                        if enabled && record.isAvatar {
-                            bridge.setFloat4(SIMD4<Float>(1, 1, 1, 1), forParameter: "uColor", on: mi)
-                        }
+                        record.submeshes[idx].boundTextureId = enabled ? textureId : nil
+                        modified = true
                     }
-                    record.submeshes[idx].boundTextureId = enabled ? textureId : nil
-                    modified = true
+                    if record.submeshes[idx].normalTextureId == textureId {
+                        bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: isSkinned ? "normalMap" : "uNormalMap", on: mi)
+                        bridge.setFloat(flag, forParameter: isSkinned ? "useNormalMap" : "uUseNormalMap", on: mi)
+                        record.submeshes[idx].boundNormalTextureId = enabled ? textureId : nil
+                        modified = true
+                    }
+                    if record.submeshes[idx].metallicRoughnessTextureId == textureId {
+                        bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: isSkinned ? "mrMap" : "uMetallicRoughnessMap", on: mi)
+                        bridge.setFloat(flag, forParameter: isSkinned ? "useMrMap" : "uUseMetallicRoughnessMap", on: mi)
+                        record.submeshes[idx].boundMetallicRoughnessTextureId = enabled ? textureId : nil
+                        modified = true
+                    }
+                    if record.submeshes[idx].emissiveTextureId == textureId {
+                        bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: isSkinned ? "emissiveMap" : "uEmissiveMap", on: mi)
+                        bridge.setFloat(flag, forParameter: isSkinned ? "useEmissiveMap" : "uUseEmissiveMap", on: mi)
+                        record.submeshes[idx].boundEmissiveTextureId = enabled ? textureId : nil
+                        modified = true
+                    }
                 }
                 if modified {
                     primEntities[localId] = record
@@ -3036,22 +3767,47 @@
                     hudEntities[localId] = record
                 }
             }
+            for (key, var record) in particleBatches where key.textureId == textureId {
+                bridge.setTexture(texture, samplerMode: .clampLinear, forParameter: "uTexture", on: record.materialInstance)
+                bridge.setFloat(flag, forParameter: "uUseTexture", on: record.materialInstance)
+                record.boundTextureId = enabled ? textureId : nil
+                particleBatches[key] = record
+            }
+            if enabled {
+                pumpTerrainPbrTextures()
+            }
         }
 
         private func evictAllGpuTexturesSafely(_ textures: [UUID: LPFilamentTexture]) {
             for (localId, var record) in primEntities {
                 var modified = false
-                for idx in record.submeshes.indices where record.submeshes[idx].boundTextureId != nil {
+                for idx in record.submeshes.indices {
                     let mi = record.submeshes[idx].materialInstance
-                    if record.submeshes[idx].isSkinned {
-                        bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "baseColorMap", on: mi)
-                        bridge.setFloat(0.0, forParameter: "useBaseColorMap", on: mi)
-                    } else {
-                        bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uTexture", on: mi)
-                        bridge.setFloat(0.0, forParameter: "uUseTexture", on: mi)
+                    let isSkinned = record.submeshes[idx].isSkinned
+                    if record.submeshes[idx].boundTextureId != nil {
+                        bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: isSkinned ? "baseColorMap" : "uTexture", on: mi)
+                        bridge.setFloat(0.0, forParameter: isSkinned ? "useBaseColorMap" : "uUseTexture", on: mi)
+                        record.submeshes[idx].boundTextureId = nil
+                        modified = true
                     }
-                    record.submeshes[idx].boundTextureId = nil
-                    modified = true
+                    if record.submeshes[idx].boundNormalTextureId != nil {
+                        bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: isSkinned ? "normalMap" : "uNormalMap", on: mi)
+                        bridge.setFloat(0.0, forParameter: isSkinned ? "useNormalMap" : "uUseNormalMap", on: mi)
+                        record.submeshes[idx].boundNormalTextureId = nil
+                        modified = true
+                    }
+                    if record.submeshes[idx].boundMetallicRoughnessTextureId != nil {
+                        bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: isSkinned ? "mrMap" : "uMetallicRoughnessMap", on: mi)
+                        bridge.setFloat(0.0, forParameter: isSkinned ? "useMrMap" : "uUseMetallicRoughnessMap", on: mi)
+                        record.submeshes[idx].boundMetallicRoughnessTextureId = nil
+                        modified = true
+                    }
+                    if record.submeshes[idx].boundEmissiveTextureId != nil {
+                        bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: isSkinned ? "emissiveMap" : "uEmissiveMap", on: mi)
+                        bridge.setFloat(0.0, forParameter: isSkinned ? "useEmissiveMap" : "uUseEmissiveMap", on: mi)
+                        record.submeshes[idx].boundEmissiveTextureId = nil
+                        modified = true
+                    }
                 }
                 if modified {
                     primEntities[localId] = record
@@ -3069,6 +3825,12 @@
                 if modified {
                     hudEntities[localId] = record
                 }
+            }
+            for (key, var record) in particleBatches where record.boundTextureId != nil {
+                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uTexture", on: record.materialInstance)
+                bridge.setFloat(0.0, forParameter: "uUseTexture", on: record.materialInstance)
+                record.boundTextureId = nil
+                particleBatches[key] = record
             }
             for tex in textures.values {
                 bridge.destroy(tex)
@@ -3119,6 +3881,21 @@
             bridge.setFloat(step.weatherTimeSeconds, forParameter: "uTime", on: waterMi)
             bridge.setFloat(pipeline.waterHeightMeters, forParameter: "uWaterHeight", on: waterMi)
             bridge.setFloat3(pose.eye, forParameter: "uCameraPos", on: waterMi)
+            // Surface fog (session 1525): water.mat's refracted
+            // colour / refraction fog / opacity read uFogColor +
+            // uFogDensity; write the same waterState pair the
+            // underwater instance gets below, every sync, so the
+            // surface never runs on black/zero .mat defaults.
+            bridge.setFloat3(
+                waterState.fogColor,
+                forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[0],
+                on: waterMi
+            )
+            bridge.setFloat(
+                waterState.fogDensity,
+                forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[1],
+                on: waterMi
+            )
 
             // Write all 9 underwater uniforms every sync per WaterMaterialDriverPolicy.
             bridge.setFloat3(waterState.fogColor, forParameter: "uFogColor", on: underwaterMi)

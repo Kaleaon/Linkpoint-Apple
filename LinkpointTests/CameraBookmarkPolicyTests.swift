@@ -240,6 +240,13 @@ final class CameraBookmarkPolicyTests: XCTestCase {
     }
 
     func testUnconstrainedMaxDistanceAllows512MeterBookmarkRoundTrip() {
+        XCTAssertEqual(P.effectiveMaxDistance(disableCameraConstraints: false), P.maxDistance, accuracy: 1e-4)
+        XCTAssertEqual(
+            P.effectiveMaxDistance(disableCameraConstraints: true),
+            P.unconstrainedMaxDistance,
+            accuracy: 1e-4
+        )
+
         let farBookmark = CameraBookmark(
             id: "far-1",
             name: "Region Overview",

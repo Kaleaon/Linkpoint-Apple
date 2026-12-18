@@ -82,6 +82,31 @@
     // MARK: - Image Rendering & ISO 15444-1 J2K Encoding (iOS)
 
     enum SnapshotImageRenderer {
+        /// Converts an offscreen RGBA8 pixel buffer into a `UIImage` off the main thread.
+        static func image(from offscreen: SnapshotOffscreenFrame) -> UIImage? {
+            guard offscreen.isValid else { return nil }
+            let width = offscreen.width
+            let height = offscreen.height
+            let bytesPerRow = width * 4
+            guard let provider = CGDataProvider(data: offscreen.rgbaPixels as CFData),
+                  let cgImage = CGImage(
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bitsPerPixel: 32,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                      provider: provider,
+                      decode: nil,
+                      shouldInterpolate: true,
+                      intent: .defaultIntent
+                  ) else {
+                return nil
+            }
+            return UIImage(cgImage: cgImage, scale: 1.0, orientation: .up)
+        }
+
         /// Renders `source` into the exact `target` dimensions using aspect-preserving
         /// `Crop` (centered crop) or `Fit` (centered letterbox/pillarbox on black),
         /// applying the selected Core Image filter identically across all outputs.
@@ -354,6 +379,11 @@
 
         /// Requests a fresh frozen frame from the hosting world viewport.
         var onRetake: (_ hideHud: Bool, _ hideInterface: Bool) async -> UIImage?
+        /// Requests a fresh frame using independent visibility toggles and target dimensions
+        /// (enabling native offscreen 3D rendering without live viewport flicker).
+        var onCaptureWithOptions: (
+            (SnapshotPreviewPolicy.CaptureVisibilityOptions, SnapshotPreviewPolicy.Dimensions) async -> UIImage?
+        )?
         /// Keeps `WorldInputFocusController.textInputFocused` synchronized while
         /// editing text fields so hardware world keys never fire.
         var onTextInputFocusChanged: (Bool) -> Void = { _ in }
@@ -389,15 +419,21 @@
             hideInterfaceBeforeCapture: Binding<Bool> = .constant(false),
             isConnected: Bool,
             uploadCapabilityURL: String?,
+            webProfileCapabilityURL: String? = nil,
             profileFeedCapabilityURL: String? = nil,
             sendPostcardCapabilityURL: String? = nil,
+            locationMetadata: SnapshotPreviewPolicy.ProfileFeedLocation? = nil,
             onRetake: @escaping (_ hideHud: Bool, _ hideInterface: Bool) async -> UIImage?,
+            onCaptureWithOptions: (
+                (SnapshotPreviewPolicy.CaptureVisibilityOptions, SnapshotPreviewPolicy.Dimensions) async -> UIImage?
+            )? = nil,
             onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in }
         ) {
             self._capturedImage = capturedImage
             self._hideHudBeforeCapture = hideHudBeforeCapture
             self._hideInterfaceBeforeCapture = hideInterfaceBeforeCapture
             self.onRetake = onRetake
+            self.onCaptureWithOptions = onCaptureWithOptions
             self.onTextInputFocusChanged = onTextInputFocusChanged
 
             let initialDims: SnapshotPreviewPolicy.Dimensions
@@ -410,8 +446,10 @@
                 sourceDimensions: initialDims,
                 isConnected: isConnected,
                 uploadCapabilityURL: uploadCapabilityURL,
+                webProfileCapabilityURL: webProfileCapabilityURL,
                 profileFeedCapabilityURL: profileFeedCapabilityURL,
                 sendPostcardCapabilityURL: sendPostcardCapabilityURL,
+                locationMetadata: locationMetadata,
                 hideHudBeforeCapture: hideHudBeforeCapture.wrappedValue,
                 hideInterfaceBeforeCapture: hideInterfaceBeforeCapture.wrappedValue
             )
@@ -609,7 +647,8 @@
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Text(SnapshotPreviewPolicy.estimatedSizePrefix + ": " + state.estimatedFileSizeText)
+                    let estimatedSizePrefix = SnapshotPreviewPolicy.estimatedSizePrefix
+                    Text("\(estimatedSizePrefix): \(state.estimatedFileSizeText)")
                         .linkpointFont(.caption)
                         .fontWeight(.medium)
                         .foregroundStyle(.secondary)
@@ -967,6 +1006,21 @@
                     .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
 
                     AccessibleSwitchRow(
+                        title: SnapshotPreviewPolicy.includeNameTagsLabel,
+                        isOn: Binding(
+                            get: { state.visibilityOptions.includeNameTags },
+                            set: { next in
+                                _ = state.setIncludeNameTags(next)
+                                if state.autoRefresh {
+                                    Task { await handleRetakeTapped() }
+                                }
+                            }
+                        ),
+                        accessibilityIdentifier: "snapshot_include_nametags_toggle"
+                    )
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+
+                    AccessibleSwitchRow(
                         title: SnapshotPreviewPolicy.freezeFrameLabel,
                         isOn: Binding(
                             get: { state.freezeFrame },
@@ -1036,6 +1090,33 @@
                     .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("snapshot_destination_fee_row")
+                }
+
+                if state.destination == .profileFeed, let location = state.locationMetadata, location.isValid {
+                    VStack(alignment: .leading, spacing: 4) {
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Ui.includeLocation.localized(in: locale),
+                            isOn: Binding(
+                                get: { state.includeLocationInProfileFeed },
+                                set: { next in
+                                    _ = state.setIncludeLocationInProfileFeed(next)
+                                }
+                            ),
+                            accessibilityIdentifier: "snapshot_profile_feed_location_toggle"
+                        )
+                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                        .disabled(state.isBusy)
+
+                        if state.includeLocationInProfileFeed {
+                            Text(location.displayText)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("snapshot_profile_feed_location_text")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
                 if state.destination == .postcardEmail {
@@ -1252,7 +1333,8 @@
                 isConnected: isConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
                 profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
-                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl
+                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl
             )
         }
 
@@ -1292,6 +1374,13 @@
             dismiss()
         }
 
+        private func captureFreshImage() async -> UIImage? {
+            if let onCaptureWithOptions {
+                return await onCaptureWithOptions(state.visibilityOptions, state.targetDimensions)
+            }
+            return await onRetake(state.hideHudBeforeCapture, state.hideInterfaceBeforeCapture)
+        }
+
         private func handleRetakeTapped() async {
             guard !state.isBusy else { return }
             cancelQuoteTask()
@@ -1299,7 +1388,7 @@
             state.invalidatePendingQuote()
             focusedField = nil
             onTextInputFocusChanged(false)
-            let nextImage = await onRetake(state.hideHudBeforeCapture, state.hideInterfaceBeforeCapture)
+            let nextImage = await captureFreshImage()
             if let nextImage {
                 capturedImage = nextImage
                 state.applyRetake(
@@ -1440,6 +1529,11 @@
             let filter = state.filter
             let caption = state.name
             let description = state.description
+            let includeLocation = state.includeLocationInProfileFeed
+            let locationMetadata = state.locationMetadata
+            let useMultipartWebProfile = includeLocation
+                || (commerceInventoryStore.webProfileUploadCapabilityUrl != nil
+                    && commerceInventoryStore.profileFeedCapabilityUrl == nil)
 
             shareTask = Task {
                 do {
@@ -1459,14 +1553,26 @@
                         state.setShareSubmissionStatus(.failed("Unable to render snapshot image."))
                         return
                     }
-                    let result = try await commerceInventoryStore.uploadSnapshotToProfileFeed(
-                        caption: caption,
-                        description: description,
-                        imageFormat: format,
-                        imageData: encoded.data
-                    )
-                    try Task.checkCancellation()
-                    state.setShareSubmissionStatus(.submitted(result.statusMessage))
+                    if useMultipartWebProfile {
+                        let response = try await commerceInventoryStore.postSnapshotToProfileFeed(
+                            imageData: encoded.data,
+                            format: format,
+                            caption: caption,
+                            includeLocation: includeLocation,
+                            location: locationMetadata
+                        )
+                        try Task.checkCancellation()
+                        state.setShareSubmissionStatus(.submitted(response.message))
+                    } else {
+                        let result = try await commerceInventoryStore.uploadSnapshotToProfileFeed(
+                            caption: caption,
+                            description: description,
+                            imageFormat: format,
+                            imageData: encoded.data
+                        )
+                        try Task.checkCancellation()
+                        state.setShareSubmissionStatus(.submitted(result.statusMessage))
+                    }
                 } catch is CancellationError {
                     // Cancelled cleanly.
                 } catch {
@@ -1667,7 +1773,7 @@
                     try? await Task.sleep(for: .milliseconds(1200))
                     guard !Task.isCancelled else { break }
                     guard !state.isBusy, focusedField == nil else { continue }
-                    let nextImage = await onRetake(state.hideHudBeforeCapture, state.hideInterfaceBeforeCapture)
+                    let nextImage = await captureFreshImage()
                     guard !Task.isCancelled, let nextImage else { continue }
                     capturedImage = nextImage
                     state.applyRetake(
@@ -1711,6 +1817,30 @@
     // MARK: - macOS Image Rendering & ISO 15444-1 J2K Encoding
 
     enum SnapshotImageRenderer {
+        static func image(from offscreen: SnapshotOffscreenFrame) -> NSImage? {
+            guard offscreen.isValid else { return nil }
+            let width = offscreen.width
+            let height = offscreen.height
+            let bytesPerRow = width * 4
+            guard let provider = CGDataProvider(data: offscreen.rgbaPixels as CFData),
+                  let cgImage = CGImage(
+                      width: width,
+                      height: height,
+                      bitsPerComponent: 8,
+                      bitsPerPixel: 32,
+                      bytesPerRow: bytesPerRow,
+                      space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                      provider: provider,
+                      decode: nil,
+                      shouldInterpolate: true,
+                      intent: .defaultIntent
+                  ) else {
+                return nil
+            }
+            return NSImage(cgImage: cgImage, size: NSSize(width: width, height: height))
+        }
+
         static func pixelDimensions(of image: NSImage) -> SnapshotPreviewPolicy.Dimensions {
             if let rep = image.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
                rep.pixelsWide > 0, rep.pixelsHigh > 0 {
@@ -1931,6 +2061,9 @@
         @Binding var hideHudBeforeCapture: Bool
         @Binding var hideInterfaceBeforeCapture: Bool
         let onRetake: (_ hideHud: Bool, _ hideInterface: Bool) async -> NSImage?
+        var onCaptureWithOptions: (
+            (SnapshotPreviewPolicy.CaptureVisibilityOptions, SnapshotPreviewPolicy.Dimensions) async -> NSImage?
+        )?
         var onTextInputFocusChanged: (Bool) -> Void = { _ in }
 
         @State private var state: SnapshotPreviewState
@@ -1962,15 +2095,21 @@
             hideInterfaceBeforeCapture: Binding<Bool> = .constant(false),
             isConnected: Bool,
             uploadCapabilityURL: String?,
+            webProfileCapabilityURL: String? = nil,
             profileFeedCapabilityURL: String? = nil,
             sendPostcardCapabilityURL: String? = nil,
+            locationMetadata: SnapshotPreviewPolicy.ProfileFeedLocation? = nil,
             onRetake: @escaping (_ hideHud: Bool, _ hideInterface: Bool) async -> NSImage?,
+            onCaptureWithOptions: (
+                (SnapshotPreviewPolicy.CaptureVisibilityOptions, SnapshotPreviewPolicy.Dimensions) async -> NSImage?
+            )? = nil,
             onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in }
         ) {
             self._capturedImage = capturedImage
             self._hideHudBeforeCapture = hideHudBeforeCapture
             self._hideInterfaceBeforeCapture = hideInterfaceBeforeCapture
             self.onRetake = onRetake
+            self.onCaptureWithOptions = onCaptureWithOptions
             self.onTextInputFocusChanged = onTextInputFocusChanged
 
             let initialDims: SnapshotPreviewPolicy.Dimensions
@@ -1983,8 +2122,10 @@
                 sourceDimensions: initialDims,
                 isConnected: isConnected,
                 uploadCapabilityURL: uploadCapabilityURL,
+                webProfileCapabilityURL: webProfileCapabilityURL,
                 profileFeedCapabilityURL: profileFeedCapabilityURL,
                 sendPostcardCapabilityURL: sendPostcardCapabilityURL,
+                locationMetadata: locationMetadata,
                 hideHudBeforeCapture: hideHudBeforeCapture.wrappedValue,
                 hideInterfaceBeforeCapture: hideInterfaceBeforeCapture.wrappedValue
             )
@@ -2189,7 +2330,8 @@
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(SnapshotPreviewPolicy.estimatedSizePrefix + ": " + state.estimatedFileSizeText)
+                    let estimatedSizePrefix = SnapshotPreviewPolicy.estimatedSizePrefix
+                    Text("\(estimatedSizePrefix): \(state.estimatedFileSizeText)")
                         .linkpointFont(.caption)
                         .fontWeight(.medium)
                         .foregroundStyle(.secondary)
@@ -2463,6 +2605,21 @@
                     .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
 
                     AccessibleSwitchRow(
+                        title: SnapshotPreviewPolicy.includeNameTagsLabel,
+                        isOn: Binding(
+                            get: { state.visibilityOptions.includeNameTags },
+                            set: { next in
+                                _ = state.setIncludeNameTags(next)
+                                if state.autoRefresh {
+                                    Task { await handleRetakeTapped() }
+                                }
+                            }
+                        ),
+                        accessibilityIdentifier: "snapshot_include_nametags_toggle"
+                    )
+                    .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+
+                    AccessibleSwitchRow(
                         title: SnapshotPreviewPolicy.freezeFrameLabel,
                         isOn: Binding(
                             get: { state.freezeFrame },
@@ -2529,6 +2686,33 @@
                     .padding(12)
                     .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityIdentifier("snapshot_destination_fee_row")
+                }
+
+                if state.destination == .profileFeed, let location = state.locationMetadata, location.isValid {
+                    VStack(alignment: .leading, spacing: 4) {
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Ui.includeLocation.localized(in: locale),
+                            isOn: Binding(
+                                get: { state.includeLocationInProfileFeed },
+                                set: { next in
+                                    _ = state.setIncludeLocationInProfileFeed(next)
+                                }
+                            ),
+                            accessibilityIdentifier: "snapshot_profile_feed_location_toggle"
+                        )
+                        .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
+                        .disabled(state.isBusy)
+
+                        if state.includeLocationInProfileFeed {
+                            Text(location.displayText)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("snapshot_profile_feed_location_text")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
                 if state.destination == .postcardEmail {
@@ -2682,7 +2866,8 @@
                 isConnected: isConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
                 profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
-                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl
+                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl
             )
         }
 
@@ -2722,6 +2907,13 @@
             dismiss()
         }
 
+        private func captureFreshImage() async -> NSImage? {
+            if let onCaptureWithOptions {
+                return await onCaptureWithOptions(state.visibilityOptions, state.targetDimensions)
+            }
+            return await onRetake(state.hideHudBeforeCapture, state.hideInterfaceBeforeCapture)
+        }
+
         private func handleRetakeTapped() async {
             guard !state.isBusy else { return }
             cancelQuoteTask()
@@ -2729,7 +2921,7 @@
             state.invalidatePendingQuote()
             focusedField = nil
             onTextInputFocusChanged(false)
-            let nextImage = await onRetake(state.hideHudBeforeCapture, state.hideInterfaceBeforeCapture)
+            let nextImage = await captureFreshImage()
             if let nextImage {
                 capturedImage = nextImage
                 state.applyRetake(
@@ -2963,6 +3155,11 @@
             let filter = state.filter
             let caption = state.name
             let description = state.description
+            let includeLocation = state.includeLocationInProfileFeed
+            let locationMetadata = state.locationMetadata
+            let useMultipartWebProfile = includeLocation
+                || (commerceInventoryStore.webProfileUploadCapabilityUrl != nil
+                    && commerceInventoryStore.profileFeedCapabilityUrl == nil)
 
             shareTask = Task {
                 do {
@@ -2982,14 +3179,26 @@
                         state.setShareSubmissionStatus(.failed("Unable to render snapshot image."))
                         return
                     }
-                    let result = try await commerceInventoryStore.uploadSnapshotToProfileFeed(
-                        caption: caption,
-                        description: description,
-                        imageFormat: format,
-                        imageData: encoded.data
-                    )
-                    try Task.checkCancellation()
-                    state.setShareSubmissionStatus(.submitted(result.statusMessage))
+                    if useMultipartWebProfile {
+                        let response = try await commerceInventoryStore.postSnapshotToProfileFeed(
+                            imageData: encoded.data,
+                            format: format,
+                            caption: caption,
+                            includeLocation: includeLocation,
+                            location: locationMetadata
+                        )
+                        try Task.checkCancellation()
+                        state.setShareSubmissionStatus(.submitted(response.message))
+                    } else {
+                        let result = try await commerceInventoryStore.uploadSnapshotToProfileFeed(
+                            caption: caption,
+                            description: description,
+                            imageFormat: format,
+                            imageData: encoded.data
+                        )
+                        try Task.checkCancellation()
+                        state.setShareSubmissionStatus(.submitted(result.statusMessage))
+                    }
                 } catch is CancellationError {
                     // Cancelled cleanly.
                 } catch {
@@ -3109,7 +3318,7 @@
                     try? await Task.sleep(for: .milliseconds(1200))
                     guard !Task.isCancelled else { break }
                     guard !state.isBusy, focusedField == nil else { continue }
-                    let nextImage = await onRetake(state.hideHudBeforeCapture, state.hideInterfaceBeforeCapture)
+                    let nextImage = await captureFreshImage()
                     guard !Task.isCancelled, let nextImage else { continue }
                     capturedImage = nextImage
                     state.applyRetake(

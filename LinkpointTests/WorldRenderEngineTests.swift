@@ -2335,6 +2335,51 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(orbitPose.distanceMeters, WorldOrbitCameraPose.maxDistanceMeters, accuracy: 1e-4)
     }
 
+    func testFocusOnWorldPointCentersCameraAndClearsOnMovementResetAndRegionChange() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        engine.avatarPosition = SIMD3<Float>(128, 128, 25)
+        engine.hoverHeight = 0.25
+        let target = SIMD3<Float>(160, 145, 42)
+
+        engine.focusOnWorldPoint(target)
+        XCTAssertEqual(engine.cameraState.mode, .freeOrbit)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+
+        let focusedPose = engine.cameraPose
+        XCTAssertEqual(focusedPose.center.x, target.x, accuracy: 1e-3)
+        XCTAssertEqual(focusedPose.center.y, target.y, accuracy: 1e-3)
+        XCTAssertEqual(focusedPose.center.z, target.z, accuracy: 1e-3)
+        XCTAssertEqual(
+            simd_length(focusedPose.center - focusedPose.eye),
+            CameraRigCouplingPolicy.defaultFocusDistance,
+            accuracy: 1e-3
+        )
+
+        // Moving the avatar clears focus and restores normal avatar follow.
+        var locomotion = MovementLocomotionState()
+        locomotion.forward = 1
+        engine.updateMovementStep(locomotion: locomotion, dt: 0.016)
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertFalse(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.freeOffset, .zero)
+
+        // Reset Camera clears focus and restores normal avatar follow.
+        engine.focusOnWorldPoint(target)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+        engine.resetCamera()
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertFalse(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.freeOffset, .zero)
+
+        // Switching region clears focus and resets freeOffset.
+        engine.focusOnWorldPoint(target)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+        engine.clearFocusTargetForRegionChange()
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertFalse(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.freeOffset, .zero)
+    }
+
     @MainActor
     func testRenderingSettingsStorePersistsDisableCameraConstraints() {
         let key = RenderingSettingsStore.disableCameraConstraintsDefaultsKey

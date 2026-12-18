@@ -756,54 +756,90 @@ extension LSLEditorRules {
 
     // MARK: - Compiler Diagnostic Parsing
 
-    /// Parses a simulator compiler log line (such as `(12, 5) : ERROR : Syntax error`)
-    /// into a structured `LSLCompileDiagnostic`. Lines without `(line, col)` coordinates
+    /// Parses a simulator compiler log line (such as `(12, 5) : ERROR : Syntax error`,
+    /// `ERROR: (12, 5): Syntax error`, or `Line 12, Col 5: Syntax error`)
+    /// into a structured `LSLCompileDiagnostic`. Lines without valid coordinates
     /// return `location == nil` and remain non-interactive plain text.
     static func parseCompileDiagnostic(_ rawLine: String) -> LSLCompileDiagnostic {
         let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("(") else {
+        guard !trimmed.isEmpty else {
             return LSLCompileDiagnostic(rawLine: rawLine, location: nil, message: trimmed)
         }
 
-        let afterOpen = trimmed.dropFirst()
-        guard let closeIndex = afterOpen.firstIndex(of: ")") else {
-            return LSLCompileDiagnostic(rawLine: rawLine, location: nil, message: trimmed)
+        // 1. Standard Second Life / OpenSim format: "(line, col) : ERROR : message"
+        //    or prefixed variant like "ERROR: (line, col): message".
+        if let openIndex = trimmed.firstIndex(of: "("),
+           let closeIndex = trimmed[trimmed.index(after: openIndex)...].firstIndex(of: ")") {
+            let coordContent = trimmed[trimmed.index(after: openIndex) ..< closeIndex]
+            let parts = coordContent.split(separator: ",", omittingEmptySubsequences: false)
+            if parts.count == 2 {
+                let lineStr = parts[0].trimmingCharacters(in: .whitespaces)
+                let colStr = parts[1].trimmingCharacters(in: .whitespaces)
+                if !lineStr.isEmpty,
+                   !colStr.isEmpty,
+                   lineStr.allSatisfy(\.isASCII),
+                   colStr.allSatisfy(\.isASCII),
+                   let rawLineNumber = Int(lineStr),
+                   let rawColNumber = Int(colStr),
+                   rawLineNumber >= 0,
+                   rawColNumber >= 0 {
+                    var remainder = String(trimmed[trimmed.index(after: closeIndex)...])
+                        .trimmingCharacters(in: .whitespaces)
+                    if remainder.hasPrefix(":") {
+                        remainder = String(remainder.dropFirst()).trimmingCharacters(in: .whitespaces)
+                    }
+                    let location = LSLDiagnosticLocation(
+                        line: max(1, rawLineNumber),
+                        column: max(1, rawColNumber)
+                    )
+                    return LSLCompileDiagnostic(
+                        rawLine: rawLine,
+                        location: location,
+                        message: remainder.isEmpty ? trimmed : remainder
+                    )
+                }
+            }
         }
 
-        let coordContent = afterOpen[..<closeIndex]
-        let parts = coordContent.split(separator: ",", omittingEmptySubsequences: false)
-        guard parts.count == 2 else {
-            return LSLCompileDiagnostic(rawLine: rawLine, location: nil, message: trimmed)
+        // 2. Human-readable fallback format: "Line 12, Col 5: message" or "line 12, column 5 - message".
+        if let labeled = matchLabeledDiagnosticCoordinate(in: trimmed) {
+            let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-"))
+            let message = labeled.remainder.trimmingCharacters(in: trimSet)
+            let location = LSLDiagnosticLocation(
+                line: max(1, labeled.line),
+                column: max(1, labeled.column)
+            )
+            return LSLCompileDiagnostic(
+                rawLine: rawLine,
+                location: location,
+                message: message.isEmpty ? trimmed : message
+            )
         }
 
-        let lineStr = parts[0].trimmingCharacters(in: .whitespaces)
-        let colStr = parts[1].trimmingCharacters(in: .whitespaces)
-        guard !lineStr.isEmpty,
-              !colStr.isEmpty,
-              lineStr.allSatisfy(\.isASCII),
-              colStr.allSatisfy(\.isASCII),
-              let rawLineNumber = Int(lineStr),
-              let rawColNumber = Int(colStr),
-              rawLineNumber >= 0,
-              rawColNumber >= 0 else {
-            return LSLCompileDiagnostic(rawLine: rawLine, location: nil, message: trimmed)
-        }
+        return LSLCompileDiagnostic(rawLine: rawLine, location: nil, message: trimmed)
+    }
 
-        var remainder = String(afterOpen[afterOpen.index(after: closeIndex)...])
-            .trimmingCharacters(in: .whitespaces)
-        if remainder.hasPrefix(":") {
-            remainder = String(remainder.dropFirst()).trimmingCharacters(in: .whitespaces)
+    private static func matchLabeledDiagnosticCoordinate(
+        in text: String
+    ) -> (line: Int, column: Int, remainder: String)? {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"\bline\s+(\d+)\s*,\s*col(?:umn)?\s+(\d+)\b"#,
+            options: [.caseInsensitive]
+        ) else {
+            return nil
         }
-
-        let location = LSLDiagnosticLocation(
-            line: max(1, rawLineNumber),
-            column: max(1, rawColNumber)
-        )
-        return LSLCompileDiagnostic(
-            rawLine: rawLine,
-            location: location,
-            message: remainder.isEmpty ? trimmed : remainder
-        )
+        let nsRange = NSRange(text.startIndex ..< text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: nsRange),
+              match.numberOfRanges >= 3,
+              let lineRange = Range(match.range(at: 1), in: text),
+              let colRange = Range(match.range(at: 2), in: text),
+              let fullRange = Range(match.range(at: 0), in: text),
+              let line = Int(text[lineRange]),
+              let column = Int(text[colRange]) else {
+            return nil
+        }
+        let remainder = String(text[fullRange.upperBound...])
+        return (line, column, remainder)
     }
 
     /// Extracts all 1-based line numbers referenced by compiler diagnostics in `logLines`.

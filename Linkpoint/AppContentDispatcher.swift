@@ -1257,6 +1257,11 @@ struct RadarScreenView: View {
                 _ = toggleAvatarFollow(for: resident)
             case .lookAt:
                 navigation.lookAtAvatar(radarNearbyAvatar(for: resident))
+                _ = renderingSettingsStore.focusCameraOnWorldPoint(
+                    x: resident.x,
+                    y: resident.y,
+                    z: resident.z
+                )
                 statusBanner = L10n.Shell.Radar.lookingAt.formatted(
                     in: locale,
                     values: ["name": resident.displayName]
@@ -2399,6 +2404,7 @@ extension EnvironmentValues {
                         accountLabel: more.accountLabel,
                         presenceStatus: more.presenceStatus,
                         parcelMutationAvailable: teleportStore.supportsParcelMutation,
+                        marketplaceAvailable: commerceInventoryStore.marketplaceUrl != nil,
                         onOpenProfile: {
                             socialChatStore.openMyProfile(
                                 id: lifecycleStore.selfId,
