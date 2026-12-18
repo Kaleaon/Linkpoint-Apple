@@ -1799,7 +1799,7 @@ struct DockedAreaSearchPanelHost: View {
                 accessibilityIdentifier: "area_search_query_field"
             )
             .textInputAutocapitalization(.never)
-            .disableAutocorrection(true)
+            .autocorrectionDisabled()
 
             AreaSearchRangeFilterBar(selection: $rangeFilter)
 
@@ -2038,7 +2038,7 @@ struct DockedParcelPanelHost: View {
 
 /// Docked host for `poser`: interactive client-side local self-avatar poser
 /// with joint selection, Pitch/Yaw/Roll sliders, pose presets, reset controls,
-/// live binary `.anim` v1.0 publishing via `NewFileAgentInventoryClient`, and
+/// live binary `.anim` v1.0 publishing via `InventoryCapabilityUploadClient`, and
 /// live animation playback/stop via `SessionBridge`.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -2630,7 +2630,6 @@ struct DockedPhotoToolsPanelHost: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.locale) private var locale
 
     @State private var showingCameraSheet = false
     @State private var showingDirectorSheet = false
@@ -3081,76 +3080,19 @@ struct DockedPhotoToolsPanelHost: View {
         )
     }
 
-    private var photoToolsThermalResolution: CinematicLookThermalResolution {
-        cameraDirectorStore.resolvedCinematicLook.applyingThermalPolicy(
-            tier: ThermalHeadroomPolicy.tier(thermalState: ProcessInfo.processInfo.thermalState),
-            batterySaverEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled
-        )
-    }
-
     private var depthOfFieldSection: some View {
-        let lookState = cameraDirectorStore.cinematicLookState
-        let thermal = photoToolsThermalResolution
-        return Section {
-            AccessibleSwitchRow(
-                title: L10n.Shell.Docked.photoToolsDofTitle.localized(in: locale),
-                isOn: Binding(
-                    get: { lookState.depthOfFieldEnabled },
-                    set: { next in
-                        var updated = cameraDirectorStore.cinematicLookState
-                        updated.depthOfFieldEnabled = next
-                        cameraDirectorStore.updateCinematicLook(updated)
-                    }
+        Section {
+            DepthOfFieldControlsContent(
+                identifiers: DepthOfFieldControlIdentifiers(
+                    toggle: "photo_tools_dof_toggle",
+                    thermalNotice: "photo_tools_dof_thermal_notice",
+                    focusSlider: "photo_tools_dof_focus_slider",
+                    fStopSlider: "photo_tools_dof_fstop_slider"
                 ),
-                accessibilityIdentifier: "photo_tools_dof_toggle"
-            )
-            .frame(minHeight: 44)
-
-            if thermal.depthOfFieldThermalCapped {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                    Text(L10n.Shell.Docked.photoToolsDofThermalNotice.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(minHeight: 44, alignment: .leading)
-                .accessibilityIdentifier("photo_tools_dof_thermal_notice")
-            }
-
-            AccessibleLabeledSlider(
-                label: L10n.Shell.Docked.photoToolsDofFocusDistance.localized(in: locale),
-                value: Binding(
-                    get: { cameraDirectorStore.cinematicLookState.focusDistanceMeters },
-                    set: { next in
-                        var updated = cameraDirectorStore.cinematicLookState
-                        updated.focusDistanceMeters = next
-                        cameraDirectorStore.updateCinematicLook(updated)
-                    }
-                ),
-                range: 0.5 ... 120.0,
-                unit: .meters,
-                enabled: lookState.depthOfFieldEnabled,
-                accessibilityIdentifier: "photo_tools_dof_focus_slider"
-            )
-
-            AccessibleLabeledSlider(
-                label: L10n.Shell.Docked.photoToolsDofAperture.localized(in: locale),
-                value: Binding(
-                    get: { cameraDirectorStore.cinematicLookState.fStop },
-                    set: { next in
-                        var updated = cameraDirectorStore.cinematicLookState
-                        updated.fStop = next
-                        cameraDirectorStore.updateCinematicLook(updated)
-                    }
-                ),
-                range: 1.4 ... 16.0,
-                enabled: lookState.depthOfFieldEnabled,
-                accessibilityIdentifier: "photo_tools_dof_fstop_slider",
-                valueFormatter: { value in
-                    String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
-                }
+                minTouchTarget: 44,
+                thermalNoticeFont: .footnote,
+                thermalNoticeMinHeight: 44,
+                showThermalNotice: true
             )
         } header: {
             Text(L10n.Shell.Docked.photoToolsDofTitle.key)
@@ -3162,79 +3104,19 @@ struct DockedPhotoToolsPanelHost: View {
     }
 
     private var studioLightSection: some View {
-        let studioLight = cameraDirectorStore.studioLightState
-        return Section {
-            AccessibleSwitchRow(
-                title: L10n.Shell.Docked.photoToolsStudioLightEnable.localized(in: locale),
-                isOn: Binding(
-                    get: { studioLight.enabled },
-                    set: { next in
-                        var updated = cameraDirectorStore.studioLightState
-                        updated.enabled = next
-                        cameraDirectorStore.updateStudioLight(updated)
-                    }
+        Section {
+            StudioLightControlsContent(
+                identifiers: StudioLightControlIdentifiers(
+                    toggle: "photo_tools_studio_light_toggle",
+                    intensitySlider: "photo_tools_studio_light_intensity_slider",
+                    temperatureSlider: "photo_tools_studio_light_temperature_slider",
+                    presetPrefix: "photo_tools_studio_light_preset_"
                 ),
-                summary: L10n.Shell.Docked.photoToolsStudioLightSummary.localized(in: locale),
-                accessibilityIdentifier: "photo_tools_studio_light_toggle"
+                studioLightToggleTitle: L10n.Shell.Docked.photoToolsStudioLightEnable,
+                studioLightToggleSummary: L10n.Shell.Docked.photoToolsStudioLightSummary,
+                minTouchTarget: 44,
+                showStudioLightDetails: true
             )
-            .frame(minHeight: 44)
-
-            AccessibleLabeledSlider(
-                label: L10n.Shell.Docked.photoToolsStudioLightIntensity.localized(in: locale),
-                value: Binding(
-                    get: { cameraDirectorStore.studioLightState.intensity },
-                    set: { next in
-                        var updated = cameraDirectorStore.studioLightState
-                        updated.intensity = next
-                        cameraDirectorStore.updateStudioLight(updated)
-                    }
-                ),
-                range: StudioLightState.minIntensity ... StudioLightState.maxIntensity,
-                unit: .multiplier,
-                enabled: studioLight.enabled,
-                accessibilityIdentifier: "photo_tools_studio_light_intensity_slider"
-            )
-
-            AccessibleLabeledSlider(
-                label: L10n.Shell.Docked.photoToolsStudioLightColorTemp.localized(in: locale),
-                value: Binding(
-                    get: { cameraDirectorStore.studioLightState.colorTemperatureKelvin },
-                    set: { next in
-                        var updated = cameraDirectorStore.studioLightState
-                        updated.colorTemperatureKelvin = next
-                        cameraDirectorStore.updateStudioLight(updated)
-                    }
-                ),
-                range: StudioLightState.minTemperatureKelvin ... StudioLightState.maxTemperatureKelvin,
-                enabled: studioLight.enabled,
-                accessibilityIdentifier: "photo_tools_studio_light_temperature_slider",
-                valueFormatter: { value in
-                    "\(Int(value.rounded())) K"
-                }
-            )
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(StudioLightPlacementPreset.allCases) { preset in
-                        let isSelected = studioLight.placement == preset
-                        Button {
-                            var updated = cameraDirectorStore.studioLightState
-                            updated.placement = preset
-                            cameraDirectorStore.updateStudioLight(updated)
-                        } label: {
-                            Text(preset.label)
-                                .linkpointFont(.subheadline)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(isSelected ? .accentColor : .secondary)
-                        .disabled(!studioLight.enabled)
-                        .accessibilityIdentifier("photo_tools_studio_light_preset_\(preset.rawValue)")
-                    }
-                }
-                .padding(.vertical, 2)
-            }
         } header: {
             Text(L10n.Shell.Docked.photoToolsStudioLightSection.key)
                 .accessibilityAddTraits(.isHeader)
@@ -3408,7 +3290,7 @@ struct DockedGridConsolePanelHost: View {
                 HStack(spacing: 8) {
                     TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .submitLabel(.send)
                         .onSubmit { runCommand() }
                         .frame(minHeight: 44)

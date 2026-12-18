@@ -166,7 +166,6 @@
 		C467467467467460 /* GltfPbrShadowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467461 /* GltfPbrShadowPolicy.swift */; };
 		C468468468468460 /* ShellChromePanelPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C468468468468461 /* ShellChromePanelPolicy.swift */; };
 		C469469469469460 /* EndpointSecurityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C469469469469461 /* EndpointSecurityPolicy.swift */; };
-		C57341FF201B4F5FB00F0001 /* NewFileAgentInventoryClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57341FF201B4F5FB00F0002 /* NewFileAgentInventoryClient.swift */; };
 		C470470470470460 /* SystemDialogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470470461 /* SystemDialogPolicy.swift */; };
 		C471471471471460 /* StagedMaterialPreloadPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471461 /* StagedMaterialPreloadPolicy.swift */; };
 		C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473461 /* InventoryTabsSharingPolicy.swift */; };
@@ -938,6 +937,7 @@
 		D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000004 /* DesktopShellControlsTests.swift */; };
 		F44F349B6E86B994100317AC /* LoginDestinationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */; };
 		91FC19FFFD4D505D09CCF9A3 /* LoginDestinationStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */; };
+		D35000000000000000000005 /* PhotoToolsLookControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000006 /* PhotoToolsLookControlsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1126,7 +1126,6 @@
 		C467467467467461 /* GltfPbrShadowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicy.swift; sourceTree = "<group>"; };
 		C468468468468461 /* ShellChromePanelPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellChromePanelPolicy.swift; sourceTree = "<group>"; };
 		C469469469469461 /* EndpointSecurityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointSecurityPolicy.swift; sourceTree = "<group>"; };
-		C57341FF201B4F5FB00F0002 /* NewFileAgentInventoryClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewFileAgentInventoryClient.swift; sourceTree = "<group>"; };
 		C470470470470461 /* SystemDialogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDialogPolicy.swift; sourceTree = "<group>"; };
 		C471471471471461 /* StagedMaterialPreloadPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicy.swift; sourceTree = "<group>"; };
 		C473473473473461 /* InventoryTabsSharingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicy.swift; sourceTree = "<group>"; };
@@ -1903,6 +1902,7 @@
 		D35000000000000000000004 /* DesktopShellControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopShellControlsTests.swift; sourceTree = "<group>"; };
 		7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStore.swift; sourceTree = "<group>"; };
 		18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStoreTests.swift; sourceTree = "<group>"; };
+		D35000000000000000000006 /* PhotoToolsLookControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoToolsLookControlsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2091,7 +2091,6 @@
 				C467467467467461 /* GltfPbrShadowPolicy.swift */,
 				C468468468468461 /* ShellChromePanelPolicy.swift */,
 				C469469469469461 /* EndpointSecurityPolicy.swift */,
-				C57341FF201B4F5FB00F0002 /* NewFileAgentInventoryClient.swift */,
 				C470470470470461 /* SystemDialogPolicy.swift */,
 				C471471471471461 /* StagedMaterialPreloadPolicy.swift */,
 				C473473473473461 /* InventoryTabsSharingPolicy.swift */,
@@ -2512,6 +2511,7 @@
 				A1B2C3D4E5F6F925 /* BiometricUnlockFeedbackPolicy.swift */,
 				D35000000000000000000002 /* DesktopShellControls.swift */,
 				7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */,
+				D35000000000000000000006 /* PhotoToolsLookControlsView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3151,7 +3151,6 @@
 				C467467467467460 /* GltfPbrShadowPolicy.swift in Sources */,
 				C468468468468460 /* ShellChromePanelPolicy.swift in Sources */,
 				C469469469469460 /* EndpointSecurityPolicy.swift in Sources */,
-				C57341FF201B4F5FB00F0001 /* NewFileAgentInventoryClient.swift in Sources */,
 				C470470470470460 /* SystemDialogPolicy.swift in Sources */,
 				C471471471471460 /* StagedMaterialPreloadPolicy.swift in Sources */,
 				C473473473473460 /* InventoryTabsSharingPolicy.swift in Sources */,
@@ -3556,6 +3555,7 @@
 				A1B2C3D4E5F6F924 /* BiometricUnlockFeedbackPolicy.swift in Sources */,
 				D35000000000000000000001 /* DesktopShellControls.swift in Sources */,
 				F44F349B6E86B994100317AC /* LoginDestinationStore.swift in Sources */,
+				D35000000000000000000005 /* PhotoToolsLookControlsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
