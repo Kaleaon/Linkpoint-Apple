@@ -566,6 +566,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onMoveInventoryFolder: ((UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onCopyInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
+    @ObservationIgnored var onCopyInventoryFromNotecard: ((UUID, UUID, UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onTrashInventoryItem: ((UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRemoveInventoryFolder: ((UUID, @escaping (Error?) -> Void) -> Void)?
@@ -2745,14 +2746,28 @@ final class CommerceInventoryStore {
         )
     }
 
-    func createNotecard(folderId: UUID, name: String, body: String) async throws {
+    func createNotecard(
+        folderId: UUID,
+        name: String,
+        body: String,
+        embeddedItemsBlock: [UInt8]? = nil
+    ) async throws {
         guard hasActiveSession else { throw InventoryBridgeError.noSession }
-        if NotecardEditorRules.isSerializedPayloadOverLimit(body, embeddedItemsBlock: nil) {
+        let validatedBlock: [UInt8]?
+        if let embeddedItemsBlock, !embeddedItemsBlock.isEmpty {
+            guard NotecardEmbeddedItemsPolicy.isValidEmbeddedBlock(embeddedItemsBlock) else {
+                throw InventoryBridgeError.notecardUploadFailed("invalid embedded items block")
+            }
+            validatedBlock = embeddedItemsBlock
+        } else {
+            validatedBlock = nil
+        }
+        if NotecardEditorRules.isSerializedPayloadOverLimit(body, embeddedItemsBlock: validatedBlock) {
             throw InventoryBridgeError.notecardPayloadTooLarge(
                 limit: NotecardEditorRules.maxBodyBytes,
                 overBy: NotecardEditorRules.serializedPayloadOverLimitBy(
                     body,
-                    embeddedItemsBlock: nil
+                    embeddedItemsBlock: validatedBlock
                 )
             )
         }
@@ -2762,6 +2777,19 @@ final class CommerceInventoryStore {
             guard hasActiveSession else { throw InventoryBridgeError.noSession }
             if let created {
                 upsertLocalInventoryItem(created)
+                if let validatedBlock, !validatedBlock.isEmpty {
+                    let parsed = NotecardParser.ParsedNotecard(
+                        bodyText: body,
+                        embeddedItemsBlock: validatedBlock,
+                        embeddedItemCount: NotecardParser.parseEmbeddedItems(from: validatedBlock).count,
+                        embeddedSectionPresent: true
+                    )
+                    let context = NotecardEmbeddedItemsPolicy.EditContext(
+                        itemId: created.id.uuidString,
+                        parsed: parsed
+                    )
+                    try await saveNotecardText(item: created, body: body, editContext: context)
+                }
             }
             fetchInventoryFolder(id: folderId) { _ in }
             return
@@ -2769,7 +2797,12 @@ final class CommerceInventoryStore {
         guard let capUrl = uploadCapabilityUrl else {
             throw InventoryBridgeError.noNewFileAgentInventoryCap
         }
-        let encodedPayload = NotecardEncoder.encodeLindenTextV2(body)
+        let encodedPayload = Data(
+            NotecardParser.encodeLindenNotecard(
+                body,
+                embeddedItemsBlock: validatedBlock
+            )
+        )
         let request = NewFileAgentInventoryRequest(
             folderId: folderId,
             name: cleanedName,
@@ -3206,6 +3239,10 @@ final class CommerceInventoryStore {
         onCopyInventoryItem != nil
     }
 
+    var supportsCopyInventoryFromNotecard: Bool {
+        onCopyInventoryFromNotecard != nil
+    }
+
     var supportsCreateInventoryLink: Bool {
         hasActiveSession && inventoryApiV3CapUrl != nil
     }
@@ -3253,6 +3290,78 @@ final class CommerceInventoryStore {
             }
         }
         handler(itemId, targetFolderId, newName, completion)
+    }
+
+    /// Resolves the preferred inventory folder for copying an embedded
+    /// notecard item of `assetType`, falling back to `fallbackFolderId` or
+    /// the inventory root folder.
+    func defaultTargetFolderId(forAssetType assetType: Int, fallbackFolderId: UUID? = nil) -> UUID {
+        if let folder = inventorySnapshot.folders.values.first(where: { $0.typeDefault == assetType }),
+           !inventorySnapshot.isInTrashSubtree(folder.id),
+           !inventorySnapshot.isCurrentOutfitFolder(folder.id) {
+            return folder.id
+        }
+        if let fallbackFolderId,
+           fallbackFolderId != InventoryStreaming.nullUuid,
+           !inventorySnapshot.isInTrashSubtree(fallbackFolderId),
+           !inventorySnapshot.isCurrentOutfitFolder(fallbackFolderId) {
+            return fallbackFolderId
+        }
+        return inventorySnapshot.rootId ?? InventoryStreaming.nullUuid
+    }
+
+    /// Dispatches the Second Life `CopyInventoryFromNotecard` message for an
+    /// embedded item inside a notecard (`objectId` is zero UUID for agent
+    /// inventory notecards) and refreshes `targetFolderId` on success.
+    func copyInventoryFromNotecard(
+        notecardItemId: UUID,
+        objectId: UUID = InventoryStreaming.nullUuid,
+        embeddedItemId: UUID,
+        targetFolderId: UUID,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard hasActiveSession, let handler = onCopyInventoryFromNotecard else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        guard notecardItemId != InventoryStreaming.nullUuid,
+              embeddedItemId != InventoryStreaming.nullUuid,
+              targetFolderId != InventoryStreaming.nullUuid,
+              !inventorySnapshot.isInTrashSubtree(targetFolderId),
+              !inventorySnapshot.isCurrentOutfitFolder(targetFolderId) else {
+            completion(InventoryBridgeError.unsupportedVerb)
+            return
+        }
+        handler(notecardItemId, objectId, embeddedItemId, targetFolderId) { [weak self] error in
+            if error == nil {
+                Task { @MainActor [weak self] in
+                    await self?.refreshFolderBestEffort(targetFolderId)
+                }
+            }
+            completion(error)
+        }
+    }
+
+    func copyInventoryFromNotecard(
+        notecardItemId: UUID,
+        objectId: UUID = InventoryStreaming.nullUuid,
+        embeddedItemId: UUID,
+        targetFolderId: UUID
+    ) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            copyInventoryFromNotecard(
+                notecardItemId: notecardItemId,
+                objectId: objectId,
+                embeddedItemId: embeddedItemId,
+                targetFolderId: targetFolderId
+            ) { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
     }
 
     func pasteClipboardItem(

@@ -278,8 +278,13 @@ enum NotecardEditorRules {
         max(0, serializedByteCount(body, embeddedItemsBlock: embeddedItemsBlock) - maxBodyBytes)
     }
 
-    static func isDirty(isCreate: Bool, body: String, initialBody: String) -> Bool {
-        isCreate || body != initialBody
+    static func isDirty(
+        isCreate: Bool,
+        body: String,
+        initialBody: String,
+        embeddedItemsModified: Bool = false
+    ) -> Bool {
+        isCreate || body != initialBody || embeddedItemsModified
     }
 
     static func canSave(

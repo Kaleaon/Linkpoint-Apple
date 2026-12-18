@@ -700,9 +700,40 @@ struct InventoryView: View {
                 InventoryNotecardReaderView(
                     notecard: notecard,
                     bodyText: notecardBody,
+                    editContext: notecardEditContext,
                     loading: notecardLoading,
                     error: notecardError,
                     supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
+                    supportsCopyEmbeddedItem: commerceInventoryStore.supportsCopyInventoryFromNotecard,
+                    loadTexturePreview: { assetId in
+                        await commerceInventoryStore.loadTexturePreview(assetId: assetId)
+                    },
+                    fetchNotecard: { assetId, completion in
+                        commerceInventoryStore.fetchNotecard(assetId: assetId, completion: completion)
+                    },
+                    onTeleportLandmark: { embedded in
+                        let targetId = embedded.assetId != InventoryStreaming.nullUuid
+                            ? embedded.assetId
+                            : embedded.itemId
+                        navigation.teleportToLandmark(
+                            id: targetId.uuidString,
+                            name: embedded.name.isEmpty
+                                ? InventoryActionLogic.assetTypeLabel(embedded.type)
+                                : embedded.name
+                        )
+                    },
+                    onCopyEmbeddedItem: { embedded in
+                        let targetFolderId = commerceInventoryStore.defaultTargetFolderId(
+                            forAssetType: embedded.type,
+                            fallbackFolderId: notecard.parentId
+                        )
+                        try await commerceInventoryStore.copyInventoryFromNotecard(
+                            notecardItemId: notecard.id,
+                            objectId: InventoryStreaming.nullUuid,
+                            embeddedItemId: embedded.itemId,
+                            targetFolderId: targetFolderId
+                        )
+                    },
                     onRetry: { notecardReloadNonce += 1 },
                     onEdit: {
                         guard let card = readingNotecard,
@@ -766,15 +797,21 @@ struct InventoryView: View {
             .sheet(item: $notecardEditorMode) { mode in
                 NotecardEditorView(
                     mode: mode,
-                    onSave: { title, body in
+                    inventorySnapshot: snapshot,
+                    onSave: { title, body, updatedContext in
                         switch mode {
                         case .create(let folderId):
-                            try await commerceInventoryStore.createNotecard(folderId: folderId, name: title, body: body)
-                        case .edit(let item, _, let editContext):
+                            try await commerceInventoryStore.createNotecard(
+                                folderId: folderId,
+                                name: title,
+                                body: body,
+                                embeddedItemsBlock: updatedContext?.embeddedItemsBlock
+                            )
+                        case .edit(let item, _, let initialContext):
                             try await commerceInventoryStore.saveNotecardText(
                                 item: item,
                                 body: body,
-                                editContext: editContext
+                                editContext: updatedContext ?? initialContext
                             )
                         }
                     },
@@ -2957,9 +2994,15 @@ private struct InventoryNotecardReaderView: View {
     @Environment(\.locale) private var locale
     let notecard: InventoryItemInfo
     let bodyText: String?
+    var editContext: NotecardEmbeddedItemsPolicy.EditContext?
     let loading: Bool
     let error: String?
     let supportsNotecardEditing: Bool
+    var supportsCopyEmbeddedItem: Bool = false
+    var loadTexturePreview: ((UUID) async -> Result<TexturePreviewImage, Error>)?
+    var fetchNotecard: ((UUID, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
+    var onTeleportLandmark: ((NotecardParser.EmbeddedItem) -> Void)?
+    var onCopyEmbeddedItem: ((NotecardParser.EmbeddedItem) async throws -> Void)?
     let onRetry: () -> Void
     let onEdit: () -> Void
     let onOpenSlurl: (SlurlDestination) -> Void
@@ -2967,19 +3010,36 @@ private struct InventoryNotecardReaderView: View {
     var onTapLink: ((InlineChatLinkSpan) -> Void)?
     let onClose: () -> Void
 
+    @State private var previewingTexture: InventoryItemInfo?
+    @State private var confirmingLandmark: NotecardParser.EmbeddedItem?
+    @State private var openingNestedNotecard: NotecardParser.EmbeddedItem?
+    @State private var copyingItemId: String?
+    @State private var copyFeedback: (message: String, isError: Bool)?
+
+    private var embeddedItems: [NotecardParser.EmbeddedItem] {
+        editContext?.embeddedItems ?? []
+    }
+
+    private var displayBodyText: String {
+        NotecardParser.sanitizedDisplayText(
+            bodyText ?? "",
+            embeddedItems: embeddedItems
+        )
+    }
+
     private var extractedLinks: [InlineChatLinkSpan] {
-        NotecardParser.extractLinks(bodyText ?? "")
+        NotecardParser.extractLinks(displayBodyText)
     }
 
     @ViewBuilder
     private var notecardBodyText: some View {
         let content = Text(
-            (bodyText ?? "").isEmpty
+            displayBodyText.isEmpty
                 ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
-                : bodyText!
+                : displayBodyText
         )
         .linkpointFont(.body)
-        .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
+        .foregroundStyle(displayBodyText.isEmpty ? .secondary : .primary)
 
         if NotecardEditorRules.canCopyText(canOwnerCopy: notecard.canOwnerCopy) {
             content.textSelection(.enabled)
@@ -2987,6 +3047,63 @@ private struct InventoryNotecardReaderView: View {
             content
                 .textSelection(.disabled)
                 .accessibilityHint(L10n.Shell.Inventory.notecardNoCopyHint.localized(in: locale))
+        }
+    }
+
+    private func performPrimaryAction(for item: NotecardParser.EmbeddedItem) {
+        switch NotecardEmbeddedItemsPolicy.readerPrimaryAction(for: item) {
+        case .openTexture:
+            previewingTexture = item.toInventoryItemInfo(parentId: notecard.parentId)
+        case .teleportLandmark:
+            confirmingLandmark = item
+        case .openNestedNotecard:
+            openingNestedNotecard = item
+        case .copyToInventory:
+            triggerCopyEmbeddedItem(item)
+        }
+    }
+
+    private func primaryActionTitle(for item: NotecardParser.EmbeddedItem) -> L10nKey {
+        switch NotecardEmbeddedItemsPolicy.readerPrimaryAction(for: item) {
+        case .openTexture, .openNestedNotecard:
+            return L10n.Shell.Inventory.notecardOpenEmbeddedItemAction
+        case .teleportLandmark:
+            return L10n.Screen.teleport
+        case .copyToInventory:
+            return L10n.Shell.Ui.copyToInventory
+        }
+    }
+
+    private func triggerCopyEmbeddedItem(_ item: NotecardParser.EmbeddedItem) {
+        guard let onCopyEmbeddedItem else { return }
+        let displayName = item.name.isEmpty
+            ? InventoryActionLogic.assetTypeLabel(item.type)
+            : item.name
+        copyingItemId = item.id
+        copyFeedback = nil
+        Task { @MainActor in
+            do {
+                try await onCopyEmbeddedItem(item)
+                copyFeedback = (
+                    L10n.Shell.Inventory.notecardCopiedEmbeddedItemNotice.formatted(
+                        in: locale,
+                        ["name": displayName]
+                    ),
+                    false
+                )
+            } catch {
+                copyFeedback = (
+                    L10n.Shell.Inventory.notecardCopyEmbeddedItemFailed.formatted(
+                        in: locale,
+                        [
+                            "name": displayName,
+                            "reason": error.localizedDescription,
+                        ]
+                    ),
+                    true
+                )
+            }
+            copyingItemId = nil
         }
     }
 
@@ -3003,6 +3120,27 @@ private struct InventoryNotecardReaderView: View {
                         .controlSize(.large)
                 } else {
                     notecardBodyText
+                    if !embeddedItems.isEmpty {
+                        Divider()
+                        AccessibleSectionHeader(
+                            L10n.Shell.Inventory.notecardEmbeddedItemsHeader.localized(in: locale)
+                        )
+                        if let feedback = copyFeedback {
+                            AccessibleStatusBanner(
+                                feedback.message,
+                                role: feedback.isError ? .error : .status
+                            )
+                            .accessibilityIdentifier("notecard_reader_copy_feedback_banner")
+                        }
+                        VStack(spacing: 8) {
+                            ForEach(embeddedItems) { item in
+                                embeddedItemRow(item)
+                            }
+                        }
+                        .accessibilityIdentifier(
+                            NotecardEmbeddedItemsPolicy.readerShelfAccessibilityIdentifier
+                        )
+                    }
                     if !extractedLinks.isEmpty {
                         Divider()
                         AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
@@ -3038,12 +3176,224 @@ private struct InventoryNotecardReaderView: View {
                 }
             }
         }
+        .sheet(item: $previewingTexture) { textureItem in
+            InventoryTexturePreviewView(
+                item: textureItem,
+                loadImage: { assetId in
+                    if let loadTexturePreview {
+                        return await loadTexturePreview(assetId)
+                    }
+                    return .failure(InventoryBridgeError.noSession)
+                },
+                onDismiss: { previewingTexture = nil }
+            )
+        }
+        .alert(
+            L10n.Shell.InventoryExt.teleportToLandmarkTitle.key,
+            isPresented: Binding(
+                get: { confirmingLandmark != nil },
+                set: { if !$0 { confirmingLandmark = nil } }
+            ),
+            presenting: confirmingLandmark
+        ) { landmark in
+            Button(L10n.Screen.teleport.key) {
+                confirmingLandmark = nil
+                onTeleportLandmark?(landmark)
+            }
+            .disabled(
+                landmark.assetId == InventoryStreaming.nullUuid
+                    && landmark.itemId == InventoryStreaming.nullUuid
+            )
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                confirmingLandmark = nil
+            }
+        } message: { landmark in
+            if landmark.assetId == InventoryStreaming.nullUuid
+                && landmark.itemId == InventoryStreaming.nullUuid {
+                Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
+            } else if !landmark.description.isEmpty {
+                Text(landmark.description)
+            } else {
+                Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
+            }
+        }
+        .sheet(item: $openingNestedNotecard) { nested in
+            NestedNotecardReaderSheet(
+                embeddedNotecard: nested,
+                parentNotecardId: notecard.id,
+                parentFolderId: notecard.parentId,
+                supportsCopyEmbeddedItem: supportsCopyEmbeddedItem,
+                loadTexturePreview: loadTexturePreview,
+                fetchNotecard: fetchNotecard,
+                onTeleportLandmark: onTeleportLandmark,
+                onCopyEmbeddedItem: onCopyEmbeddedItem,
+                onOpenSlurl: onOpenSlurl,
+                linkLabelProvider: linkLabelProvider,
+                onTapLink: onTapLink,
+                onClose: { openingNestedNotecard = nil }
+            )
+        }
         .linkpointSheetChrome(
             title: notecard.name,
             dismissLabel: L10n.Common.close,
             dismissPlacement: .cancellationAction,
             onDismiss: onClose
         )
+    }
+
+    @ViewBuilder
+    private func embeddedItemRow(_ item: NotecardParser.EmbeddedItem) -> some View {
+        let displayName = item.name.isEmpty
+            ? InventoryActionLogic.assetTypeLabel(item.type)
+            : item.name
+        let typeLabel = InventoryActionLogic.assetTypeLabel(item.type)
+        let primaryAction = NotecardEmbeddedItemsPolicy.readerPrimaryAction(for: item)
+        let isCopying = copyingItemId == item.id
+
+        HStack(spacing: 10) {
+            Button {
+                performPrimaryAction(for: item)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.type))
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayName)
+                            .linkpointFont(.body)
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Text(typeLabel)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    if isCopying {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Text(primaryActionTitle(for: item).key)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .frame(minHeight: CGFloat(NotecardEmbeddedItemsPolicy.minimumTouchTarget))
+            }
+            .buttonStyle(.plain)
+            .disabled(
+                isCopying
+                    || (primaryAction == .copyToInventory && !supportsCopyEmbeddedItem)
+            )
+            .accessibilityLabel(
+                L10n.Shell.Inventory.notecardEmbeddedItemRowA11y.formatted(
+                    in: locale,
+                    ["name": displayName, "type": typeLabel]
+                )
+            )
+            .accessibilityIdentifier("notecard_reader_embedded_item_\(item.entryIndex)")
+
+            if primaryAction != .copyToInventory, supportsCopyEmbeddedItem {
+                Button {
+                    triggerCopyEmbeddedItem(item)
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .frame(
+                            minWidth: CGFloat(NotecardEmbeddedItemsPolicy.minimumTouchTarget),
+                            minHeight: CGFloat(NotecardEmbeddedItemsPolicy.minimumTouchTarget)
+                        )
+                }
+                .buttonStyle(.bordered)
+                .disabled(isCopying)
+                .accessibilityLabel(L10n.Shell.Ui.copyToInventory.localized(in: locale))
+                .accessibilityIdentifier("notecard_reader_copy_embedded_item_\(item.entryIndex)")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .linkpointCardSurface(cornerRadius: 10)
+    }
+}
+
+private struct NestedNotecardReaderSheet: View {
+    let embeddedNotecard: NotecardParser.EmbeddedItem
+    let parentNotecardId: UUID
+    let parentFolderId: UUID
+    let supportsCopyEmbeddedItem: Bool
+    let loadTexturePreview: ((UUID) async -> Result<TexturePreviewImage, Error>)?
+    let fetchNotecard: ((UUID, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
+    let onTeleportLandmark: ((NotecardParser.EmbeddedItem) -> Void)?
+    let onCopyEmbeddedItem: ((NotecardParser.EmbeddedItem) async throws -> Void)?
+    let onOpenSlurl: (SlurlDestination) -> Void
+    let linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
+    let onTapLink: ((InlineChatLinkSpan) -> Void)?
+    let onClose: () -> Void
+
+    @State private var bodyText: String?
+    @State private var nestedEditContext: NotecardEmbeddedItemsPolicy.EditContext?
+    @State private var loading = true
+    @State private var error: String?
+    @State private var reloadNonce = 0
+
+    var body: some View {
+        let item = embeddedNotecard.toInventoryItemInfo(parentId: parentFolderId)
+        InventoryNotecardReaderView(
+            notecard: item,
+            bodyText: bodyText,
+            editContext: nestedEditContext,
+            loading: loading,
+            error: error,
+            supportsNotecardEditing: false,
+            supportsCopyEmbeddedItem: supportsCopyEmbeddedItem,
+            loadTexturePreview: loadTexturePreview,
+            fetchNotecard: fetchNotecard,
+            onTeleportLandmark: onTeleportLandmark,
+            onCopyEmbeddedItem: onCopyEmbeddedItem,
+            onRetry: { reloadNonce += 1 },
+            onEdit: {},
+            onOpenSlurl: onOpenSlurl,
+            linkLabelProvider: linkLabelProvider,
+            onTapLink: onTapLink,
+            onClose: onClose
+        )
+        .task(id: reloadNonce) {
+            await loadNestedNotecard()
+        }
+    }
+
+    private func loadNestedNotecard() async {
+        guard embeddedNotecard.assetId != InventoryStreaming.nullUuid else {
+            loading = false
+            error = "This notecard has no readable asset ID."
+            return
+        }
+        guard let fetchNotecard else {
+            loading = false
+            error = InventoryBridgeError.noSession.localizedDescription
+            return
+        }
+        loading = true
+        error = nil
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            fetchNotecard(embeddedNotecard.assetId) { parsed, err in
+                Task { @MainActor in
+                    loading = false
+                    if let err {
+                        error = err.localizedDescription
+                        nestedEditContext = nil
+                    } else if let parsed {
+                        bodyText = parsed.bodyText
+                        nestedEditContext = NotecardEmbeddedItemsPolicy.EditContext(
+                            itemId: embeddedNotecard.itemId.uuidString,
+                            parsed: parsed
+                        )
+                    } else {
+                        bodyText = nil
+                        nestedEditContext = nil
+                    }
+                    continuation.resume()
+                }
+            }
+        }
     }
 }
 

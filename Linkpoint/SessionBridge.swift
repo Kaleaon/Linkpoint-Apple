@@ -1994,6 +1994,19 @@ final class SessionBridge {
                 completion(InventoryBridgeError.unsupportedVerb)
             }
         }
+        commerceInventoryStore.onCopyInventoryFromNotecard = { [weak self] notecardItemId, objectId, embeddedItemId, targetFolderId, completion in
+            guard let self else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            self.copyInventoryFromNotecard(
+                notecardItemId: notecardItemId,
+                objectId: objectId,
+                embeddedItemId: embeddedItemId,
+                targetFolderId: targetFolderId,
+                completion: completion
+            )
+        }
         commerceInventoryStore.onTrashInventoryFolder = { [weak self] folderId, completion in
             guard let self, let trashId = self.commerceInventoryStore.inventorySnapshot.trashFolderId() else {
                 completion(InventoryBridgeError.noTrashFolder)
@@ -9541,6 +9554,101 @@ final class SessionBridge {
                     function(obj, selector, firstArg, secondArg, targetFolderId, nsName)
                     return true
                 }
+            }
+        }
+        return false
+    }
+
+    func copyInventoryFromNotecard(
+        notecardItemId: UUID,
+        objectId: UUID = InventoryStreaming.nullUuid,
+        embeddedItemId: UUID,
+        targetFolderId: UUID,
+        completion: @escaping (Error?) -> Void
+    ) {
+        guard let session = self.session,
+              let baseNotecardId = Uuid.companion.parse(text: notecardItemId.uuidString),
+              let baseObjectId = Uuid.companion.parse(text: objectId.uuidString),
+              let baseEmbeddedItemId = Uuid.companion.parse(text: embeddedItemId.uuidString),
+              let baseTargetFolderId = Uuid.companion.parse(text: targetFolderId.uuidString) else {
+            completion(InventoryBridgeError.noSession)
+            return
+        }
+        if Self.invokeCopyInventoryFromNotecard(
+            on: session,
+            notecardItemId: baseNotecardId,
+            objectId: baseObjectId,
+            embeddedItemId: baseEmbeddedItemId,
+            targetFolderId: baseTargetFolderId
+        ) {
+            completion(nil)
+        } else {
+            completion(InventoryBridgeError.unsupportedVerb)
+        }
+    }
+
+    private static func invokeCopyInventoryFromNotecard(
+        on session: ViewerSession,
+        notecardItemId: AnyObject,
+        objectId: AnyObject,
+        embeddedItemId: AnyObject,
+        targetFolderId: AnyObject
+    ) -> Bool {
+        let obj = session as NSObject
+        let candidates: [(String, AnyObject, AnyObject, AnyObject, AnyObject)] = [
+            (
+                "copyInventoryFromNotecardObjectId:notecardItemId:folderId:itemId:",
+                objectId,
+                notecardItemId,
+                targetFolderId,
+                embeddedItemId
+            ),
+            (
+                "copyInventoryFromNotecardNotecardItemId:objectId:embeddedItemId:targetFolderId:",
+                notecardItemId,
+                objectId,
+                embeddedItemId,
+                targetFolderId
+            ),
+            (
+                "copyInventoryFromNotecardNotecardItemId:objectId:itemId:folderId:",
+                notecardItemId,
+                objectId,
+                embeddedItemId,
+                targetFolderId
+            ),
+            (
+                "copyInventoryFromNotecardNotecardId:objectId:itemId:folderId:",
+                notecardItemId,
+                objectId,
+                embeddedItemId,
+                targetFolderId
+            ),
+        ]
+        for (selectorName, arg1, arg2, arg3, arg4) in candidates {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector) else { continue }
+            let imp = obj.method(for: selector)
+            var returnsBool = false
+            if let method = class_getInstanceMethod(type(of: obj), selector) {
+                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
+                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
+                let encoding = String(cString: returnTypeBuffer)
+                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+            }
+            if returnsBool {
+                typealias CopyNotecardBoolIMP = @convention(c) (
+                    AnyObject, Selector, AnyObject, AnyObject, AnyObject, AnyObject
+                ) -> ObjCBool
+                let function = unsafeBitCast(imp, to: CopyNotecardBoolIMP.self)
+                return function(obj, selector, arg1, arg2, arg3, arg4).boolValue
+            } else {
+                typealias CopyNotecardVoidIMP = @convention(c) (
+                    AnyObject, Selector, AnyObject, AnyObject, AnyObject, AnyObject
+                ) -> Void
+                let function = unsafeBitCast(imp, to: CopyNotecardVoidIMP.self)
+                function(obj, selector, arg1, arg2, arg3, arg4)
+                return true
             }
         }
         return false

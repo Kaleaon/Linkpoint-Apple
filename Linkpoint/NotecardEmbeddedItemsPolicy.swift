@@ -80,11 +80,95 @@ enum NotecardEmbeddedItemsPolicy {
         "Could not load existing notecard before saving "
             + "to preserve embedded items"
 
+    static let readerShelfAccessibilityIdentifier =
+        "notecard_reader_embedded_items_shelf"
+    static let editorShelfAccessibilityIdentifier =
+        "notecard_editor_embedded_items_shelf"
+    static let attachButtonAccessibilityIdentifier =
+        "notecard_editor_attach_item_button"
+
+    /// Asset types permitted for embedding in Second Life notecards,
+    /// matching Firestorm `LLViewerTextEditor::handleDragAndDrop`.
+    static let embeddableAssetTypes: Set<Int> = [
+        InventoryActionLogic.assetTexture,
+        InventoryActionLogic.assetSound,
+        InventoryActionLogic.assetLandmark,
+        InventoryActionLogic.assetClothing,
+        InventoryActionLogic.assetObject,
+        InventoryActionLogic.assetNotecard,
+        InventoryActionLogic.assetScript,
+        InventoryActionLogic.assetBodyPart,
+        InventoryActionLogic.assetAnimation,
+        InventoryActionLogic.assetGesture,
+        InventoryActionLogic.assetMesh,
+        InventoryActionLogic.assetSettings,
+        InventoryActionLogic.assetMaterial,
+    ]
+
+    /// Primary reader action when tapping an embedded item, matching
+    /// Firestorm `LLViewerTextEditor::openEmbeddedItem`.
+    enum ReaderPrimaryAction: Equatable, Sendable {
+        case openTexture
+        case teleportLandmark
+        case openNestedNotecard
+        case copyToInventory
+    }
+
+    static func readerPrimaryAction(
+        for item: NotecardParser.EmbeddedItem
+    ) -> ReaderPrimaryAction {
+        switch item.type {
+        case InventoryActionLogic.assetTexture:
+            return .openTexture
+        case InventoryActionLogic.assetLandmark:
+            return .teleportLandmark
+        case InventoryActionLogic.assetNotecard:
+            return .openNestedNotecard
+        default:
+            return .copyToInventory
+        }
+    }
+
+    /// Enforces Second Life copy-permission and asset-type rules before
+    /// attaching an inventory item to a notecard.
+    static func canEmbedInNotecard(
+        _ item: InventoryItemInfo,
+        notecardItemId: UUID? = nil,
+        in snapshot: InventorySnapshot? = nil
+    ) -> Bool {
+        guard !item.isLink else { return false }
+        guard item.canOwnerCopy else { return false }
+        guard embeddableAssetTypes.contains(item.assetType) else { return false }
+        if let notecardItemId, item.id == notecardItemId {
+            return false
+        }
+        if let snapshot, snapshot.isItemInTrash(item) {
+            return false
+        }
+        return true
+    }
+
+    static func nextExtCharIndex(
+        for items: [NotecardParser.EmbeddedItem]
+    ) -> Int {
+        guard let maxIndex = items.map(\.extCharIndex).max() else {
+            return 0
+        }
+        return max(0, maxIndex + 1)
+    }
+
+    static func parseEmbeddedItems(
+        from block: [UInt8]?
+    ) -> [NotecardParser.EmbeddedItem] {
+        NotecardParser.parseEmbeddedItems(from: block)
+    }
+
     struct EditContext: Equatable, Sendable {
         var itemId: String
         var embeddedItemsBlock: [UInt8]?
         var embeddedItemCount: Int
         var embeddedSectionPresent: Bool
+        var embeddedItems: [NotecardParser.EmbeddedItem]
 
         init(
             itemId: String,
@@ -94,6 +178,24 @@ enum NotecardEmbeddedItemsPolicy {
             embeddedItemsBlock = parsed.embeddedItemsBlock
             embeddedItemCount = parsed.embeddedItemCount
             embeddedSectionPresent = parsed.embeddedSectionPresent
+            embeddedItems = parsed.embeddedItems
+        }
+
+        init(
+            itemId: String,
+            embeddedItems: [NotecardParser.EmbeddedItem],
+            originalBlock: [UInt8]? = nil,
+            modified: Bool = true
+        ) {
+            self.itemId = itemId
+            self.embeddedItems = embeddedItems
+            embeddedItemCount = embeddedItems.count
+            embeddedSectionPresent = true
+            embeddedItemsBlock = NotecardParser.serializeEmbeddedItemsBlock(
+                embeddedItems,
+                originalBlock: originalBlock,
+                modified: modified
+            )
         }
 
         func applies(toItemId other: String) -> Bool {
