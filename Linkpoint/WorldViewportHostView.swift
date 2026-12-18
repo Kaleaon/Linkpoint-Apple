@@ -744,6 +744,7 @@ struct WorldViewportHostView: View {
     @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
+    @State private var suppressInterfaceForSnapshotCapture = false
     @State private var worldControlsOverlayDismissed = false
     @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
@@ -767,11 +768,13 @@ struct WorldViewportHostView: View {
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #elseif canImport(AppKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: NSImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #endif
 
@@ -794,14 +797,14 @@ struct WorldViewportHostView: View {
     var bottomClearance: CGFloat?
 
     private var isChatBarVisible: Bool {
-        showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+        showChatBar && !controller.cockpit.zenMode && !suppressInterfaceForSnapshotCapture
     }
 
     private var shouldShowWorldControlsOverlay: Bool {
         WorldControlsOverlayPolicy.shouldShowOverlay(
             hasCompletedOverlay: worldControlsOverlayCompleted,
             zenMode: controller.cockpit.zenMode,
-            suppressHudForSnapshotCapture: suppressHudForSnapshotCapture,
+            suppressHudForSnapshotCapture: suppressInterfaceForSnapshotCapture,
             isDismissedForSession: worldControlsOverlayDismissed
         )
     }
@@ -913,8 +916,8 @@ struct WorldViewportHostView: View {
                 hudHoverLabelsLayer
             }
 
-            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active or in PiP)
-            if !suppressHudForSnapshotCapture && pipChromePlan.showHudOverlays {
+            // 2. Viewport interface overlays inside safe-area bounds (temporarily hidden when Hide Interface is active or in PiP)
+            if !suppressInterfaceForSnapshotCapture && pipChromePlan.showHudOverlays {
                 hudOverlayLayer
             }
         }
@@ -1261,12 +1264,16 @@ struct WorldViewportHostView: View {
                 SnapshotPreviewSheetView(
                     capturedImage: $capturedSnapshotImage,
                     hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                    hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
                     isConnected: isSessionConnected,
                     uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                    onRetake: { hideHud in
+                    profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
+                    sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                    onRetake: { hideHud, hideInterface in
                         let frame =
                             await captureFrozenViewportFrame(
-                                hideHud: hideHud
+                                hideHud: hideHud,
+                                hideInterface: hideInterface
                             )
                         if UiSoundEventCuePolicy
                             .effectForSnapshotCapture(
@@ -2275,7 +2282,8 @@ struct WorldViewportHostView: View {
             #if canImport(UIKit) || canImport(AppKit)
                 Task { @MainActor in
                     capturedSnapshotImage = await captureFrozenViewportFrame(
-                        hideHud: hideHudBeforeSnapshotCapture
+                        hideHud: hideHudBeforeSnapshotCapture,
+                        hideInterface: hideInterfaceBeforeSnapshotCapture
                     )
                     if UiSoundEventCuePolicy
                         .effectForSnapshotCapture(
@@ -2369,12 +2377,20 @@ struct WorldViewportHostView: View {
 
     #if canImport(UIKit)
         @MainActor
-        private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+        private func captureFrozenViewportFrame(
+            hideHud: Bool,
+            hideInterface: Bool = false
+        ) async -> UIImage? {
             var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
                 suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
+            }
+            if hideInterface {
+                suppressInterfaceForSnapshotCapture = true
+            }
+            if hideHud || hideInterface {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
@@ -2386,17 +2402,28 @@ struct WorldViewportHostView: View {
                     suppressHudForSnapshotCapture = false
                     controller.refreshHudHoverLabels()
                 }
+                if hideInterface {
+                    suppressInterfaceForSnapshotCapture = false
+                }
             }
             return viewportCaptureAnchor.captureImage()
         }
     #elseif canImport(AppKit)
         @MainActor
-        private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
+        private func captureFrozenViewportFrame(
+            hideHud: Bool,
+            hideInterface: Bool = false
+        ) async -> NSImage? {
             var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
                 suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
+            }
+            if hideInterface {
+                suppressInterfaceForSnapshotCapture = true
+            }
+            if hideHud || hideInterface {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
@@ -2407,6 +2434,9 @@ struct WorldViewportHostView: View {
                     controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
                     controller.refreshHudHoverLabels()
+                }
+                if hideInterface {
+                    suppressInterfaceForSnapshotCapture = false
                 }
             }
             return viewportCaptureAnchor.captureImage()

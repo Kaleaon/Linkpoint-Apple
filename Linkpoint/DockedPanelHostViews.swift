@@ -2640,6 +2640,7 @@ struct DockedPhotoToolsPanelHost: View {
         @State private var showingSnapshotSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
     #endif
 
     private var isSessionConnected: Bool {
@@ -3055,9 +3056,12 @@ struct DockedPhotoToolsPanelHost: View {
             SnapshotPreviewSheetView(
                 capturedImage: $capturedSnapshotImage,
                 hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
                 isConnected: isSessionConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                onRetake: { _ in
+                profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
+                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                onRetake: { _, _ in
                     let frame = captureActiveWindowImage()
                     if UiSoundEventCuePolicy
                         .effectForSnapshotCapture(
