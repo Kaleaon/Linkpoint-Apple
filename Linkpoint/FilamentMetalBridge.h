@@ -247,11 +247,16 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 - (void)setFloat4:(simd_float4)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
 - (void)setMat4:(simd_float4x4)value forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
 - (void)setTexture:(LPFilamentTexture *)texture samplerMode:(LPFilamentSamplerMode)samplerMode forParameter:(NSString *)name onMaterialInstance:(LPFilamentMaterialInstance *)instance;
+- (void)setMaskThreshold:(float)threshold onMaterialInstance:(LPFilamentMaterialInstance *)instance;
+- (void)setDoubleSided:(BOOL)doubleSided onMaterialInstance:(LPFilamentMaterialInstance *)instance;
 
 // MARK: Textures & RenderTargets (per-face cubemap uploads per Filament 1.81)
 
 - (BOOL)isR11G11B10FCubemapSupported;
 - (nullable LPFilamentTexture *)create2DRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps;
+- (void)update2DRGBA8Texture:(LPFilamentTexture *)texture width:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps;
+- (nullable LPFilamentTexture *)create2DArrayRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height layers:(uint32_t)layers generateMipmaps:(BOOL)generateMipmaps;
+- (void)upload2DArrayLayer:(uint32_t)layer width:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps toTexture:(LPFilamentTexture *)texture;
 - (nullable LPFilamentTexture *)createCubemapR11G11B10FWithSize:(uint32_t)size levels:(uint8_t)levels;
 - (void)uploadCubemapFace:(uint32_t)face level:(uint32_t)level width:(uint32_t)width height:(uint32_t)height packedWords:(NSData *)packedWords toTexture:(LPFilamentTexture *)texture;
 - (nullable LPFilamentTexture *)createSolidWhiteCubemap;
@@ -307,6 +312,12 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 /// Interleaved skinned vertex format: float3 position, float4 tangent(quat), float2 uv0, uchar4 joints, float4 weights (56 bytes/vertex).
 - (nullable LPFilamentVertexBuffer *)createSkinnedVertexBufferWithData:(NSData *)vertexData vertexCount:(uint32_t)vertexCount;
 
+/// Dynamic interleaved particle vertex format: float3 position (12), uchar4 normalized color (4), float2 uv0 (8) (24 bytes/vertex).
+- (nullable LPFilamentVertexBuffer *)createParticleVertexBufferWithVertexCount:(uint32_t)vertexCount;
+
+/// Updates an existing dynamic particle vertex buffer in place without recreating the GPU handle.
+- (void)updateParticleVertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer withData:(NSData *)vertexData;
+
 - (void)destroyVertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer;
 
 - (nullable LPFilamentIndexBuffer *)createIndexBufferWithUInt16Data:(NSData *)indexData indexCount:(uint32_t)indexCount;
@@ -326,6 +337,10 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
                       boneCount:(NSUInteger)boneCount;
 
 - (void)setMaterialInstance:(LPFilamentMaterialInstance *)materialInstance atPrimitiveIndex:(NSUInteger)primitiveIndex onEntity:(LPFilamentEntity *)entity;
+- (void)setGeometryIndexCount:(uint32_t)indexCount
+                     onEntity:(LPFilamentEntity *)entity
+                 vertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer
+                  indexBuffer:(LPFilamentIndexBuffer *)indexBuffer;
 - (void)setBonesWithColumnMajorMatrices:(const float *)matrices16 count:(NSUInteger)boneCount onEntity:(LPFilamentEntity *)entity;
 - (void)setTransformMatrix:(simd_float4x4)matrix onEntity:(LPFilamentEntity *)entity;
 - (void)setAxisAlignedBoundingBoxMin:(simd_float3)boundsMin max:(simd_float3)boundsMax onEntity:(LPFilamentEntity *)entity;

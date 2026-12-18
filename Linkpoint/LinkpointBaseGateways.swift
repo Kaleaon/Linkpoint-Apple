@@ -22,13 +22,6 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
     private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
 
-    // DirFindFlags bit values matching `linkpoint-base` `DirFindFlags` / `llqueryflags.h`.
-    private static let groupsFlag: Int32 = 16
-    private static let dwellSortFlag: Int32 = 1024
-    private static let dateEventsFlag: Int32 = 32
-    private static let includeAllMaturitiesFlag: Int32 = 16_777_216 | 33_554_432 | 67_108_864
-    private static let parcelCategoryAny: Int32 = -1
-    private static let eventCategoryAll: Int32 = 0
     private static let inspectorTimeoutMs: Int64 = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
     private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
 
@@ -48,11 +41,25 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
     ) {
+        searchDirectory(
+            request: GridSearchRequest(tab: tab, query: query),
+            hasSession: hasSession,
+            completion: completion
+        )
+    }
+
+    func searchDirectory(
+        request: GridSearchRequest,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
+    ) {
         guard hasSession else {
             completion(.failed("Not connected to grid"))
             return
         }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let queryStart = max(0, request.queryStart)
+        let pageSize = request.tab.pageSize
 
         Task { @MainActor [sessionProvider, groupMembershipsProvider] in
             guard let session = sessionProvider() else {
@@ -60,21 +67,21 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                 return
             }
 
-            switch tab {
+            switch request.tab {
             case .places:
                 do {
-                    let flags = Self.dwellSortFlag | Self.includeAllMaturitiesFlag
                     guard let page = try await session.searchPlaces(
                         text: trimmed,
-                        queryStart: 0,
-                        category: Self.parcelCategoryAny,
-                        flags: flags
+                        queryStart: Int32(queryStart),
+                        category: request.parcelCategory.rawValue,
+                        flags: request.placesQueryFlags
                     ) else {
                         completion(.unsupported)
                         return
                     }
                     let hits = (page.hits as? [PlaceHit]) ?? []
-                    let places = hits.map { hit in
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let places = hits.prefix(pageSize).map { hit in
                         GridSearchPlaceResult(
                             id: "\(hit.parcelId)",
                             name: hit.name,
@@ -83,25 +90,34 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = places.isEmpty ? "No places found." : nil
-                    completion(.live(GridSearchResultsPage(places: places, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        places: places,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
 
             case .people:
                 guard !trimmed.isEmpty else {
-                    completion(.live(GridSearchResultsPage(statusNote: "Enter a resident name to search.")))
+                    completion(.live(GridSearchResultsPage(
+                        queryStart: queryStart,
+                        statusNote: "Enter a resident name to search."
+                    )))
                     return
                 }
                 do {
                     guard let hits = try await session.searchPeople(
                         text: trimmed,
-                        queryStart: 0
+                        queryStart: Int32(queryStart)
                     ) else {
                         completion(.unsupported)
                         return
                     }
-                    let people = hits.map { hit in
+                    let hasMore = hits.count > pageSize
+                    let people = hits.prefix(pageSize).map { hit in
                         let fullName = "\(hit.firstName) \(hit.lastName)"
                             .trimmingCharacters(in: .whitespacesAndNewlines)
                         return GridSearchPersonResult(
@@ -113,26 +129,31 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = people.isEmpty ? "No residents found." : nil
-                    completion(.live(GridSearchResultsPage(people: people, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        people: people,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
 
             case .events:
                 do {
-                    let flags = Self.dateEventsFlag | Self.includeAllMaturitiesFlag
                     guard let page = try await session.searchEvents(
                         text: trimmed,
-                        queryStart: 0,
-                        day: "u",
-                        category: Self.eventCategoryAll,
-                        flags: flags
+                        queryStart: Int32(queryStart),
+                        day: request.eventDay.rawValue,
+                        category: request.eventCategory.rawValue,
+                        flags: request.eventsQueryFlags
                     ) else {
                         completion(.unsupported)
                         return
                     }
                     let hits = (page.hits as? [EventHit]) ?? []
-                    let events = hits.map { hit in
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let events = hits.prefix(pageSize).map { hit in
                         GridSearchEventResult(
                             id: UInt32(truncatingIfNeeded: hit.eventId),
                             name: hit.name,
@@ -142,25 +163,30 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = events.isEmpty ? "No events found." : nil
-                    completion(.live(GridSearchResultsPage(events: events, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        events: events,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
 
             case .groups:
                 do {
-                    let flags = Self.groupsFlag | Self.includeAllMaturitiesFlag
                     guard let page = try await session.searchGroups(
                         text: trimmed,
-                        queryStart: 0,
-                        flags: flags
+                        queryStart: Int32(queryStart),
+                        flags: request.groupsQueryFlags
                     ) else {
                         completion(.unsupported)
                         return
                     }
                     let memberIds = Set(groupMembershipsProvider().map(\.id))
                     let hits = (page.hits as? [GroupHit]) ?? []
-                    let groups: [GridSearchGroupResult] = hits.compactMap { hit in
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let groups: [GridSearchGroupResult] = hits.prefix(pageSize).compactMap { hit in
                         guard let groupId = UUID(uuidString: "\(hit.groupId)") else {
                             return nil
                         }
@@ -176,10 +202,155 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = groups.isEmpty ? "No groups found." : nil
-                    completion(.live(GridSearchResultsPage(groups: groups, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        groups: groups,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
+
+            case .classifieds:
+                do {
+                    guard let page = try await session.searchClassifieds(
+                        text: trimmed,
+                        queryStart: Int32(queryStart),
+                        category: request.classifiedCategory.rawValue,
+                        flags: request.classifiedsQueryFlags
+                    ) else {
+                        completion(.unsupported)
+                        return
+                    }
+                    let hits = (page.hits as? [ClassifiedHit]) ?? []
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let classifieds: [GridSearchClassifiedResult] = hits.prefix(pageSize).compactMap { hit in
+                        guard let classifiedId = UUID(uuidString: "\(hit.classifiedId)") else {
+                            return nil
+                        }
+                        return GridSearchClassifiedResult(
+                            id: classifiedId,
+                            name: hit.name,
+                            category: Int(request.classifiedCategory.rawValue),
+                            classifiedFlags: Int(hit.classifiedFlags),
+                            priceForListing: max(0, Int(hit.priceForListing)),
+                            creationDate: hit.creationDate > 0 ? hit.creationDate : nil,
+                            expirationDate: hit.expirationDate > 0 ? hit.expirationDate : nil
+                        )
+                    }
+                    let note = classifieds.isEmpty ? "No classifieds found." : nil
+                    completion(.live(GridSearchResultsPage(
+                        classifieds: classifieds,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
+                } catch {
+                    completion(.failed(error.localizedDescription))
+                }
+
+            case .landSales:
+                do {
+                    guard let page = try await session.searchLand(
+                        queryStart: Int32(queryStart),
+                        searchType: request.landType.rawValue,
+                        price: Int32(request.landMaxPrice ?? 0),
+                        area: Int32(request.landMinArea ?? 0),
+                        flags: request.landQueryFlags
+                    ) else {
+                        completion(.unsupported)
+                        return
+                    }
+                    let hits = (page.hits as? [LandHit]) ?? []
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let allLand = hits.prefix(pageSize).map { hit in
+                        GridSearchLandSaleResult(
+                            id: "\(hit.parcelId)",
+                            name: hit.name,
+                            salePrice: max(0, Int(hit.salePrice)),
+                            area: max(0, Int(hit.actualArea)),
+                            isAuction: hit.auction,
+                            isForSale: hit.forSale
+                        )
+                    }
+                    let filteredLand = trimmed.isEmpty
+                        ? allLand
+                        : allLand.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+                    let note = filteredLand.isEmpty ? "No land listings found." : nil
+                    completion(.live(GridSearchResultsPage(
+                        landSales: filteredLand,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
+                } catch {
+                    completion(.failed(error.localizedDescription))
+                }
+            }
+        }
+    }
+
+    func fetchClassifiedDetail(
+        classifiedId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchClassifiedResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let coreId = Uuid.companion.parse(text: classifiedId.uuidString.lowercased()) else {
+            completion(.failed("Invalid classified identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            var completed = false
+            let finish: @MainActor (DirectoryGatewayOutcome<GridSearchClassifiedResult>) -> Void = { outcome in
+                guard !completed else { return }
+                completed = true
+                completion(outcome)
+            }
+            let timeoutTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+                guard !Task.isCancelled else { return }
+                finish(.failed("Classified details timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."))
+            }
+            do {
+                guard let detail = try await session.requestClassifiedDetail(classifiedId: coreId) else {
+                    timeoutTask.cancel()
+                    finish(.unsupported)
+                    return
+                }
+                timeoutTask.cancel()
+                let resolvedId = UUID(uuidString: "\(detail.id)") ?? classifiedId
+                let parcelUuid = UUID(uuidString: "\(detail.parcelId)")
+                let snapshotUuid = UUID(uuidString: "\(detail.snapshotId)")
+                let classified = GridSearchClassifiedResult(
+                    id: resolvedId,
+                    name: detail.name,
+                    description: detail.desc,
+                    category: Int(detail.category),
+                    classifiedFlags: Int(detail.classifiedFlags),
+                    priceForListing: max(0, Int(detail.priceForListing)),
+                    creationDate: detail.creationDate > 0 ? detail.creationDate : nil,
+                    expirationDate: detail.expirationDate > 0 ? detail.expirationDate : nil,
+                    simName: detail.simName,
+                    parcelName: detail.parcelName,
+                    parcelId: parcelUuid?.uuidString.lowercased() == Self.zeroUUIDString ? nil : parcelUuid,
+                    snapshotId: snapshotUuid?.uuidString.lowercased() == Self.zeroUUIDString ? nil : snapshotUuid,
+                    globalX: Double(detail.posGlobal.x),
+                    globalY: Double(detail.posGlobal.y),
+                    globalZ: Double(detail.posGlobal.z)
+                )
+                finish(.live(classified))
+            } catch {
+                timeoutTask.cancel()
+                finish(.failed(error.localizedDescription))
             }
         }
     }
@@ -463,10 +634,6 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         "returnParcelObjectsLocalId:returnType:"
     static let requestEstateCovenantTimeoutSelector =
         "requestEstateCovenantTimeoutMs:completionHandler:"
-    static let requestEstateCovenantSelector =
-        "requestEstateCovenantWithCompletionHandler:"
-    static let requestEstateCovenantSyncSelector =
-        "requestEstateCovenant"
     static let buyParcelSelector =
         "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:"
     static let deedParcelSelector =
@@ -505,49 +672,6 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         ObjCBool
     ) -> ObjCBool
 
-    private typealias RequestCovenantTimeoutIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int64,
-        @escaping (AnyObject?, NSError?) -> Void
-    ) -> Void
-
-    private typealias RequestCovenantCompletionIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        @escaping (AnyObject?, NSError?) -> Void
-    ) -> Void
-
-    private typealias RequestCovenantSyncIMP = @convention(c) (
-        AnyObject,
-        Selector
-    ) -> AnyObject?
-
-    private typealias BuyParcelIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int32,
-        ObjCBool,
-        AnyObject?,
-        ObjCBool,
-        Int32,
-        Int32
-    ) -> ObjCBool
-
-    private typealias DeedParcelIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int32,
-        AnyObject,
-        ObjCBool
-    ) -> ObjCBool
-
-    private typealias AbandonParcelIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int32
-    ) -> ObjCBool
-
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
@@ -558,6 +682,7 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             || session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesWithSaleSelector))
             || session.responds(to: NSSelectorFromString(Self.updateParcelAccessListSelector))
             || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector))
+            || session.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.deedParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector)) {
@@ -737,58 +862,25 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         hasSession: Bool
     ) async -> ParcelCovenantGatewayOutcome {
         _ = parcelLocalId
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-
-        let timeoutSel = NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector)
-        if session.responds(to: timeoutSel), let imp = session.method(for: timeoutSel) {
-            let invoke = unsafeBitCast(imp, to: RequestCovenantTimeoutIMP.self)
-            return await withCheckedContinuation { continuation in
-                invoke(
-                    session,
-                    timeoutSel,
-                    Int64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs)
-                ) { rawReply, error in
-                    if let error {
-                        continuation.resume(returning: .failed(error.localizedDescription))
-                    } else if let obj = rawReply as? NSObject {
-                        continuation.resume(returning: .loaded(Self.parseCovenantReply(obj)))
-                    } else {
-                        continuation.resume(returning: .loaded(ParcelCovenantReply()))
-                    }
-                }
-            }
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector)) else {
+            return .unsupported(
+                "Estate covenant request verbs are not yet exported by this linkpoint-base build."
+            )
         }
-
-        let completionSel = NSSelectorFromString(Self.requestEstateCovenantSelector)
-        if session.responds(to: completionSel), let imp = session.method(for: completionSel) {
-            let invoke = unsafeBitCast(imp, to: RequestCovenantCompletionIMP.self)
-            return await withCheckedContinuation { continuation in
-                invoke(session, completionSel) { rawReply, error in
-                    if let error {
-                        continuation.resume(returning: .failed(error.localizedDescription))
-                    } else if let obj = rawReply as? NSObject {
-                        continuation.resume(returning: .loaded(Self.parseCovenantReply(obj)))
-                    } else {
-                        continuation.resume(returning: .loaded(ParcelCovenantReply()))
-                    }
-                }
+        do {
+            guard let info = try await session.requestEstateCovenant(
+                timeoutMs: Int64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs)
+            ) else {
+                return .failed("Timed out waiting for estate covenant reply.")
             }
+            return .loaded(Self.mapCovenantInfo(info))
+        } catch {
+            return .failed(error.localizedDescription)
         }
-
-        let syncSel = NSSelectorFromString(Self.requestEstateCovenantSyncSelector)
-        if session.responds(to: syncSel), let imp = session.method(for: syncSel) {
-            let invoke = unsafeBitCast(imp, to: RequestCovenantSyncIMP.self)
-            if let obj = invoke(session, syncSel) as? NSObject {
-                return .loaded(Self.parseCovenantReply(obj))
-            }
-            return .loaded(ParcelCovenantReply())
-        }
-
-        return .unsupported(
-            "Estate covenant request verbs are not yet exported by this linkpoint-base build."
-        )
     }
 
     func buyParcel(
@@ -800,27 +892,24 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
            !ParcelAdminGatingPolicy.canBuyForGroup(groupId: request.groupId, groups: groups) {
             return .notAuthorized
         }
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        let sel = NSSelectorFromString(Self.buyParcelSelector)
-        guard session.responds(to: sel), let imp = session.method(for: sel) else {
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.buyParcelSelector)) else {
             return .unsupported(
                 "Parcel purchase verbs are not yet exported by this linkpoint-base build."
             )
         }
-        let coreGroupId: AnyObject? = request.groupId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
-        let invoke = unsafeBitCast(imp, to: BuyParcelIMP.self)
-        let sent = invoke(
-            session,
-            sel,
-            Int32(truncatingIfNeeded: request.parcelLocalId),
-            ObjCBool(request.forGroup),
-            coreGroupId,
-            ObjCBool(request.removeContribution),
-            Int32(truncatingIfNeeded: request.parcelArea),
-            Int32(truncatingIfNeeded: request.parcelPrice)
-        ).boolValue
+        let coreGroupId = request.groupId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let sent = session.buyParcel(
+            localId: Int32(truncatingIfNeeded: request.parcelLocalId),
+            forGroup: request.forGroup,
+            groupId: coreGroupId,
+            removeContribution: request.removeContribution,
+            parcelArea: Int32(truncatingIfNeeded: request.parcelArea),
+            parcelPrice: Int32(truncatingIfNeeded: request.parcelPrice)
+        )
         return sent ? .sent : .failed("Failed to send parcel purchase request to simulator.")
     }
 
@@ -832,11 +921,11 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(.deedToGroup) else {
             return .notAuthorized
         }
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        let sel = NSSelectorFromString(Self.deedParcelSelector)
-        guard session.responds(to: sel), let imp = session.method(for: sel) else {
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.deedParcelSelector)) else {
             return .unsupported(
                 "Parcel deeding verbs are not yet exported by this linkpoint-base build."
             )
@@ -844,14 +933,11 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard let coreGroupId = Uuid.companion.parse(text: request.groupId.uuidString) else {
             return .failed("Invalid target group ID for parcel deed.")
         }
-        let invoke = unsafeBitCast(imp, to: DeedParcelIMP.self)
-        let sent = invoke(
-            session,
-            sel,
-            Int32(truncatingIfNeeded: request.parcelLocalId),
-            coreGroupId,
-            ObjCBool(request.contributeWithDeed)
-        ).boolValue
+        let sent = session.deedParcelToGroup(
+            localId: Int32(truncatingIfNeeded: request.parcelLocalId),
+            groupId: coreGroupId,
+            contributeWithDeed: request.contributeWithDeed
+        )
         return sent ? .sent : .failed("Failed to send parcel deed request to simulator.")
     }
 
@@ -863,56 +949,37 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(.abandonLand) else {
             return .notAuthorized
         }
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        let sel = NSSelectorFromString(Self.abandonParcelSelector)
-        guard session.responds(to: sel), let imp = session.method(for: sel) else {
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.abandonParcelSelector)) else {
             return .unsupported(
                 "Parcel abandonment verbs are not yet exported by this linkpoint-base build."
             )
         }
-        let invoke = unsafeBitCast(imp, to: AbandonParcelIMP.self)
-        let sent = invoke(
-            session,
-            sel,
-            Int32(truncatingIfNeeded: request.parcelLocalId)
-        ).boolValue
+        let sent = session.abandonParcel(
+            localId: Int32(truncatingIfNeeded: request.parcelLocalId)
+        )
         return sent ? .sent : .failed("Failed to send parcel abandon request to simulator.")
     }
 
-    private static func parseCovenantReply(_ obj: NSObject) -> ParcelCovenantReply {
-        func stringProp(_ keys: [String]) -> String? {
-            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-                if let value = obj.value(forKey: key) as? String {
-                    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty { return trimmed }
-                }
-            }
-            return nil
+    private static func mapCovenantInfo(_ info: EstateCovenantInfo) -> ParcelCovenantReply {
+        let rawCovenantId = "\(info.covenantId)".trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsedCovenantId = UUID(uuidString: rawCovenantId).flatMap {
+            $0.uuidString == "00000000-0000-0000-0000-000000000000" ? nil : $0
         }
-        func uuidProp(_ keys: [String]) -> UUID? {
-            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-                guard let raw = obj.value(forKey: key) else { continue }
-                let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
-                if let parsed = UUID(uuidString: text) { return parsed }
-            }
-            return nil
-        }
-        func int64Prop(_ keys: [String]) -> Int64? {
-            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-                if let number = obj.value(forKey: key) as? NSNumber {
-                    return number.int64Value
-                }
-            }
-            return nil
-        }
+        let trimmedText = info.covenantText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedEstateName = info.estateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedOwnerName = info.estateOwnerName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ownerName = (trimmedOwnerName?.isEmpty == false) ? trimmedOwnerName : nil
+        let timestamp: Int64? = info.covenantTimestamp > 0 ? info.covenantTimestamp : nil
         return ParcelCovenantReply(
-            covenantId: uuidProp(["covenantId", "covenantID", "id"]),
-            covenantText: stringProp(["covenantText", "text", "body"]) ?? "",
-            estateName: stringProp(["estateName", "estate"]) ?? "",
-            estateOwnerName: stringProp(["estateOwnerName", "ownerName"]),
-            updatedTimestamp: int64Prop(["covenantTimestamp", "updatedTimestamp", "timestamp"])
+            covenantId: parsedCovenantId,
+            covenantText: trimmedText,
+            estateName: trimmedEstateName,
+            estateOwnerName: ownerName,
+            updatedTimestamp: timestamp
         )
     }
 }

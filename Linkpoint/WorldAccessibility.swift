@@ -827,6 +827,11 @@ enum WorldVirtualNodeActivation {
         /// (`WorldRenderer.kt:397-410`) returns the same bool.
         var onSurfaceTap: ((CGPoint) -> Bool)?
 
+        /// Invoked with the view-space point when the user double-taps the 3D
+        /// surface (no virtual HUD node under the point). Never delays single-tap
+        /// delivery; if this returns `false`, `onSurfaceTap` still runs.
+        var onSurfaceDoubleTap: ((CGPoint) -> Bool)?
+
         /// Invoked whenever this view gains or loses
         /// first-responder status (`WorldSurfaceView.kt:62`).
         var onViewportFocusChanged: ((Bool) -> Void)?
@@ -920,6 +925,8 @@ enum WorldVirtualNodeActivation {
         private var secondaryTouch: UITouch?
         private var downPoint: CGPoint = .zero
         private var downTime: TimeInterval = 0
+        private var lastTapPoint: CGPoint = .zero
+        private var lastTapTime: TimeInterval = 0
         private var dragged = false
         private var gizmoDragClaimed = false
         private var lastSpread: CGFloat = 0
@@ -1162,8 +1169,27 @@ enum WorldVirtualNodeActivation {
             // split — the trunk's onSurfaceTap checks the
             // displayed HUD first, `WorldRenderer.kt:401-404`).
             if let node = node(at: point) {
+                lastTapTime = 0
                 _ = virtualNodeClickHandler?(node, bounds.size)
                 return
+            }
+            let isDoubleTap = DoubleTapMovementPolicy.shouldRecognizeTouchDoubleTap(
+                tapCount: primary.tapCount,
+                previousTapTimestamp: lastTapTime,
+                currentTimestamp: primary.timestamp,
+                previousX: Double(lastTapPoint.x),
+                previousY: Double(lastTapPoint.y),
+                currentX: Double(point.x),
+                currentY: Double(point.y)
+            )
+            if isDoubleTap {
+                lastTapTime = 0
+                if onSurfaceDoubleTap?(point) == true {
+                    return
+                }
+            } else {
+                lastTapPoint = point
+                lastTapTime = primary.timestamp
             }
             // Otherwise the world owns the tap: the tap handler
             // picks the world (or the HUD ray-pick when a HUD is
@@ -1286,6 +1312,7 @@ enum WorldVirtualNodeActivation {
     /// virtual button children, and `NSWindow` key focus tracking.
     final class WorldSurfaceView: NSView {
         var onSurfaceTap: ((CGPoint) -> Bool)?
+        var onSurfaceDoubleTap: ((CGPoint) -> Bool)?
         var onViewportFocusChanged: ((Bool) -> Void)?
         var onWindowFocusStateChanged: ((Bool) -> Void)?
         var onViewportTouchDown: (() -> Void)?
@@ -1485,6 +1512,9 @@ enum WorldVirtualNodeActivation {
             ) else { return }
             if let node = node(at: point) {
                 _ = virtualNodeClickHandler?(node, bounds.size)
+                return
+            }
+            if event.clickCount == 2, onSurfaceDoubleTap?(point) == true {
                 return
             }
             _ = onSurfaceTap?(point)

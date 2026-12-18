@@ -24,7 +24,8 @@ struct WorldEngineCameraPose: Equatable {
     var fovDegrees: Float
 }
 
-/// Per-face appearance parameters for a renderable prim face.
+/// Per-face appearance parameters for a renderable prim face, including optional glTF 2.0 PBR
+/// material maps, scalar factors, alpha mode/cutoff, glow, and per-channel `KHR_texture_transform`.
 struct WorldPrimFaceAppearance: Equatable {
     var faceIndex: Int
     var textureId: UUID?
@@ -35,6 +36,21 @@ struct WorldPrimFaceAppearance: Equatable {
     var offsetV: Float
     var rotation: Float
     var fullbright: Bool
+    var pbrMaterialId: UUID?
+    var normalTextureId: UUID?
+    var metallicRoughnessTextureId: UUID?
+    var emissiveTextureId: UUID?
+    var roughnessFactor: Float
+    var metallicFactor: Float
+    var emissiveFactor: SIMD3<Float>
+    var glow: Float
+    var alphaMode: GltfPbrShadowPolicy.AlphaMode
+    var alphaCutoff: Float
+    var doubleSided: Bool
+    var baseColorTransform: WorldPbrTextureTransform
+    var normalTransform: WorldPbrTextureTransform
+    var metallicRoughnessTransform: WorldPbrTextureTransform
+    var emissiveTransform: WorldPbrTextureTransform
 
     init(
         faceIndex: Int = 0,
@@ -45,7 +61,22 @@ struct WorldPrimFaceAppearance: Equatable {
         offsetU: Float = 0,
         offsetV: Float = 0,
         rotation: Float = 0,
-        fullbright: Bool = false
+        fullbright: Bool = false,
+        pbrMaterialId: UUID? = nil,
+        normalTextureId: UUID? = nil,
+        metallicRoughnessTextureId: UUID? = nil,
+        emissiveTextureId: UUID? = nil,
+        roughnessFactor: Float = Float(GltfPbrShadowPolicy.defaultRoughness),
+        metallicFactor: Float = Float(GltfPbrShadowPolicy.defaultMetallic),
+        emissiveFactor: SIMD3<Float> = .zero,
+        glow: Float = 0,
+        alphaMode: GltfPbrShadowPolicy.AlphaMode = .opaque,
+        alphaCutoff: Float = 0.5,
+        doubleSided: Bool = false,
+        baseColorTransform: WorldPbrTextureTransform = .identity,
+        normalTransform: WorldPbrTextureTransform = .identity,
+        metallicRoughnessTransform: WorldPbrTextureTransform = .identity,
+        emissiveTransform: WorldPbrTextureTransform = .identity
     ) {
         self.faceIndex = faceIndex
         self.textureId = textureId
@@ -56,6 +87,21 @@ struct WorldPrimFaceAppearance: Equatable {
         self.offsetV = offsetV
         self.rotation = rotation
         self.fullbright = fullbright
+        self.pbrMaterialId = pbrMaterialId
+        self.normalTextureId = normalTextureId
+        self.metallicRoughnessTextureId = metallicRoughnessTextureId
+        self.emissiveTextureId = emissiveTextureId
+        self.roughnessFactor = roughnessFactor
+        self.metallicFactor = metallicFactor
+        self.emissiveFactor = emissiveFactor
+        self.glow = glow
+        self.alphaMode = alphaMode
+        self.alphaCutoff = alphaCutoff
+        self.doubleSided = doubleSided
+        self.baseColorTransform = baseColorTransform
+        self.normalTransform = normalTransform
+        self.metallicRoughnessTransform = metallicRoughnessTransform
+        self.emissiveTransform = emissiveTransform
     }
 }
 
@@ -349,9 +395,11 @@ struct WorldLiveSceneSnapshot: Equatable {
     var hudPrims: [WorldRenderPrim]
     var hudTextureIds: [Int64: UUID]
     var terrainHeights: [Float]
+    var terrainMetadata: WorldTerrainMetadata
     var waterState: WorldWaterSurfaceState
     var waterPrims: [WorldWaterPrimSurface]
     var animeshRecords: [WorldAnimeshRecord]
+    var particleEmitters: [WorldParticleEmitterSpec]
     var selfAvatarPosition: SIMD3<Float>?
     var selfAvatarLocalId: Int64?
 
@@ -363,9 +411,11 @@ struct WorldLiveSceneSnapshot: Equatable {
         hudPrims: [WorldRenderPrim] = [],
         hudTextureIds: [Int64: UUID] = [:],
         terrainHeights: [Float] = [],
+        terrainMetadata: WorldTerrainMetadata = .default,
         waterState: WorldWaterSurfaceState = .default,
         waterPrims: [WorldWaterPrimSurface] = [],
         animeshRecords: [WorldAnimeshRecord] = [],
+        particleEmitters: [WorldParticleEmitterSpec] = [],
         selfAvatarPosition: SIMD3<Float>? = nil,
         selfAvatarLocalId: Int64? = nil
     ) {
@@ -376,9 +426,11 @@ struct WorldLiveSceneSnapshot: Equatable {
         self.hudPrims = hudPrims
         self.hudTextureIds = hudTextureIds
         self.terrainHeights = terrainHeights
+        self.terrainMetadata = terrainMetadata
         self.waterState = waterState
         self.waterPrims = waterPrims
         self.animeshRecords = animeshRecords
+        self.particleEmitters = particleEmitters
         self.selfAvatarPosition = selfAvatarPosition
         self.selfAvatarLocalId = selfAvatarLocalId
     }
@@ -497,17 +549,9 @@ struct WorldRenderPrim: Equatable, Identifiable {
         if let fallbacks = AvatarTextureSlots.fallbackSlots[slot] {
             for fallbackSlot in fallbacks {
                 if let fallback = faceAppearances[fallbackSlot], fallback.textureId != nil {
-                    return WorldPrimFaceAppearance(
-                        faceIndex: slot,
-                        textureId: fallback.textureId,
-                        color: fallback.color,
-                        repeatU: fallback.repeatU,
-                        repeatV: fallback.repeatV,
-                        offsetU: fallback.offsetU,
-                        offsetV: fallback.offsetV,
-                        rotation: fallback.rotation,
-                        fullbright: fallback.fullbright
-                    )
+                    var copy = fallback
+                    copy.faceIndex = slot
+                    return copy
                 }
             }
         }
@@ -938,6 +982,7 @@ protocol WorldRenderEngine: AnyObject {
     var hoverHeight: Float { get set }
     var isFlying: Bool { get set }
     var fovDegrees: Float { get set }
+    var disableCameraConstraints: Bool { get set }
 
     var hudLayout: WorldHudLayoutState { get }
     var hudVisibilityState: UnifiedHudPresentationPolicy.VisibilityState { get }
@@ -992,6 +1037,10 @@ protocol WorldRenderEngine: AnyObject {
     func setCameraMode(_ mode: CameraRigMode)
     /// Snap camera to a deterministic preset relative to avatar yaw.
     func snapCamera(preset: CameraSnapPreset)
+    /// Focus camera in `.freeOrbit` mode on a world-space coordinate.
+    func focusOnWorldPoint(_ target: SIMD3<Float>)
+    /// Clear any active entity focus target when switching regions.
+    func clearFocusTargetForRegionChange()
     /// Focus camera in `.freeOrbit` on a world-space target at a close viewing distance.
     func focusOn(target: SIMD3<Float>, distance: Float)
     /// Reset camera to default follow framing behind the avatar.
@@ -1081,7 +1130,7 @@ extension WorldRenderEngine {
 // MARK: - Camera & Projection Math (Z-up SL world -> Metal clip space)
 
 enum WorldCameraMath {
-    static let avatarEyeHeightMeters: Float = 1.65
+    static let avatarEyeHeightMeters: Float = CameraRigCouplingPolicy.defaultAvatarHeadHeight
     static let nearPlaneMeters: Float = 0.1
     static let farPlaneMeters: Float = SkyWorldDomainPolicy.cameraFarMeters
 
@@ -1091,7 +1140,8 @@ enum WorldCameraMath {
         cameraState: CameraRigCouplingState,
         avatarPosition: SIMD3<Float>,
         hoverHeight: Float,
-        fovDegrees: Float = 60.0
+        fovDegrees: Float = 60.0,
+        constraintsDisabled: Bool? = nil
     ) -> WorldEngineCameraPose {
         let clampedFov = min(max(fovDegrees, 25.0), 110.0)
         let headTarget: SIMD3<Float>
@@ -1142,9 +1192,17 @@ enum WorldCameraMath {
             )
         }
 
+        let unconstrained = constraintsDisabled ?? cameraState.disableCameraConstraints
+        let maxDistance = min(
+            CameraRigCouplingPolicy.effectiveMaxDistance(constraintsDisabled: unconstrained),
+            farPlaneMeters
+        )
+        let safeDistance = cameraState.distance.isFinite
+            ? cameraState.distance
+            : CameraRigCouplingPolicy.defaultDistance
         let distance = min(
-            max(cameraState.distance, CameraRigCouplingPolicy.minDistance),
-            CameraRigCouplingPolicy.maxDistance
+            max(safeDistance, CameraRigCouplingPolicy.minDistance),
+            maxDistance
         )
         let eye = headTarget - forward * distance
         return WorldEngineCameraPose(
@@ -3190,6 +3248,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var hoverHeight: Float = 0
     var isFlying: Bool = false
     var fovDegrees: Float = 60.0
+    var disableCameraConstraints: Bool = false {
+        didSet {
+            cameraState.disableCameraConstraints = disableCameraConstraints
+        }
+    }
 
     private(set) var hudLayout = WorldHudLayoutState()
     private(set) var hudVisibilityState = UnifiedHudPresentationPolicy.VisibilityState()
@@ -3770,7 +3833,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             cameraState: cameraState,
             avatarPosition: avatarPosition,
             hoverHeight: hoverHeight,
-            fovDegrees: fovDegrees
+            fovDegrees: fovDegrees,
+            constraintsDisabled: disableCameraConstraints
         )
     }
 
@@ -3997,7 +4061,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             let hadSitOverride = cameraState.sitOverride != nil
             let targetDistance = cameraState.distance / scaleFactor
             let delta = targetDistance - cameraState.distance
-            cameraState.zoom(deltaMeters: delta)
+            cameraState.zoom(deltaMeters: delta, constraintsDisabled: disableCameraConstraints)
             if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
                 onCameraAnnouncement?(announcement)
             }
@@ -4006,7 +4070,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func zoomCamera(deltaMeters: Float) {
         let hadSitOverride = cameraState.sitOverride != nil
-        cameraState.zoom(deltaMeters: deltaMeters)
+        cameraState.zoom(deltaMeters: deltaMeters, constraintsDisabled: disableCameraConstraints)
         if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
@@ -4047,8 +4111,30 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func snapCamera(preset: CameraSnapPreset) {
-        cameraState.snapToPreset(preset, avatarYaw: avatarYaw)
+        cameraState.snapToPreset(
+            preset,
+            avatarYaw: avatarYaw,
+            constraintsDisabled: disableCameraConstraints
+        )
         if let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
+    func focusOnWorldPoint(_ target: SIMD3<Float>) {
+        guard target.x.isFinite, target.y.isFinite, target.z.isFinite else { return }
+        let hadSitOverride = cameraState.sitOverride != nil
+        cameraState.focusOnWorldPoint(
+            targetX: target.x,
+            targetY: target.y,
+            targetZ: target.z,
+            avatarX: avatarPosition.x,
+            avatarY: avatarPosition.y,
+            avatarZ: avatarPosition.z,
+            avatarHeadHeight: WorldCameraMath.avatarEyeHeightMeters + hoverHeight,
+            constraintsDisabled: disableCameraConstraints
+        )
+        if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
     }
@@ -4061,6 +4147,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
+    }
+
+    func clearFocusTargetForRegionChange() {
+        cameraState.clearFocusTarget(avatarYaw: avatarYaw)
     }
 
     func resetCamera() {
@@ -4117,6 +4207,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
         let safeDt = min(max(dt, 0), 0.1)
         guard safeDt > 0 else { return }
+
+        let hasMovementInput = locomotion.forward != 0
+            || locomotion.strafe != 0
+            || locomotion.up != 0
+            || locomotion.turn != 0
+        if hasMovementInput && cameraState.hasFocusTarget {
+            cameraState.enterMovementFollow(avatarYaw: avatarYaw)
+        }
 
         if locomotion.turn != 0 {
             let turnSpeedRadPerSec: Float = 1.9
@@ -4358,6 +4456,7 @@ struct WorldOrbitCameraPose: Equatable {
 
     static let minDistanceMeters: Float = 1.5
     static let maxDistanceMeters: Float = 80.0
+    static let unconstrainedMaxDistanceMeters: Float = CameraRigCouplingPolicy.unconstrainedMaxDistance
     static let minPitchRadians: Float = -1.45
     static let maxPitchRadians: Float = 1.45
     static let defaultOrbitRadiansPerPoint: Float = 0.008
@@ -4406,11 +4505,25 @@ struct WorldOrbitCameraPose: Equatable {
     }
 
     /// Apply a two-finger pinch scale factor (>1 zooms in, <1 zooms out),
-    /// clamped to [1.5, 80.0] meters (WorldAccessibility D-WA-IOS-8 / S18).
-    mutating func applyPinchScale(_ scaleFactor: Float) {
-        guard scaleFactor.isFinite, scaleFactor > 0.001 else { return }
+    /// clamped to [1.5, maxDistanceMeters] meters (default 80.0 m per WorldAccessibility D-WA-IOS-8 / S18,
+    /// or 512.0 m when camera constraints are disabled).
+    mutating func applyPinchScale(
+        _ scaleFactor: Float,
+        maxDistanceMeters: Float = WorldOrbitCameraPose.maxDistanceMeters
+    ) {
+        guard scaleFactor.isFinite, scaleFactor > 0.001, distanceMeters.isFinite else { return }
+        let effectiveMax = min(
+            maxDistanceMeters.isFinite
+                ? max(maxDistanceMeters, Self.minDistanceMeters)
+                : Self.maxDistanceMeters,
+            WorldCameraMath.farPlaneMeters
+        )
         let next = distanceMeters / scaleFactor
-        distanceMeters = min(max(next, Self.minDistanceMeters), Self.maxDistanceMeters)
+        guard next.isFinite else {
+            distanceMeters = effectiveMax
+            return
+        }
+        distanceMeters = min(max(next, Self.minDistanceMeters), effectiveMax)
     }
 }
 

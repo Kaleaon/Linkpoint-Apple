@@ -405,6 +405,7 @@ enum SnapshotCaptureLogic {
     static let minJpegQuality = SnapshotPreviewPolicy.minJpegQuality
     static let maxJpegQuality = SnapshotPreviewPolicy.maxJpegQuality
     static let defaultJpegQuality = SnapshotPreviewPolicy.defaultJpegQuality
+    static let offlineDestinationMessage = SnapshotPreviewPolicy.offlineDestinationMessage
 
     /// Clamps a custom snapshot dimension to `[32, 6016]`.
     static func clampCustomDimension(_ value: Int) -> Int {
@@ -1260,7 +1261,13 @@ struct SnapshotPreviewState: Equatable {
     }
 
     var inlineNotice: String? {
-        selectedDestinationAvailability.unavailableReason
+        if let reason = selectedDestinationAvailability.unavailableReason {
+            return reason
+        }
+        if !isConnected, destination == .profileFeed || destination == .postcardEmail {
+            return SnapshotPreviewPolicy.offlineDestinationMessage
+        }
+        return nil
     }
 
     var hasActiveQuote: Bool {
