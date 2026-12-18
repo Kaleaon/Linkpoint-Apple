@@ -481,4 +481,48 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             isFirstEmission: false, alreadySeen: false
         ), .offerReceived)
     }
+
+    // MARK: - Friend/teleport cue policy (session 1504)
+
+    func testEventCuePolicyFriendOnlineAndTeleport() {
+        // Only known offline -> known online cues.
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForFriendOnline(
+                previousOnline: false, currentOnline: true
+            ), .friendOnline)
+        for (previous, current) in [
+            (Bool?.none, Bool?.some(true)),
+            (.some(true), .some(true)),
+            (.some(false), .some(false)),
+            (.some(true), .some(false)),
+            (.some(false), .none),
+            (.none, .none),
+        ] {
+            XCTAssertNil(UiSoundEventCuePolicy
+                .effectForFriendOnline(
+                    previousOnline: previous,
+                    currentOnline: current
+                ))
+        }
+        // Only entering completed from a known
+        // non-completed phase cues.
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForTeleportCompletion(
+                previousWasCompleted: false,
+                isCompleted: true
+            ), .teleport)
+        for (previous, completed) in [
+            (Bool?.none, true),
+            (.some(true), true),
+            (.some(false), false),
+            (.some(true), false),
+            (.none, false),
+        ] {
+            XCTAssertNil(UiSoundEventCuePolicy
+                .effectForTeleportCompletion(
+                    previousWasCompleted: previous,
+                    isCompleted: completed
+                ))
+        }
+    }
 }

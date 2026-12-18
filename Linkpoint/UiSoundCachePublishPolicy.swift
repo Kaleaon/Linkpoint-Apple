@@ -600,6 +600,40 @@ enum UiSoundEventCuePolicy {
         }
         return .offerReceived
     }
+
+    /// A friend coming online (session 1504). Only a
+    /// known offline -> known online transition cues:
+    /// first sight (login roster, a newly added friend)
+    /// and unknown presence on either side stay silent,
+    /// so the cue means "they just arrived", never
+    /// "they were already here".
+    static func effectForFriendOnline(
+        previousOnline: Bool?,
+        currentOnline: Bool?
+    ) -> UiSoundEffect? {
+        guard previousOnline == false,
+              currentOnline == true else {
+            return nil
+        }
+        return .friendOnline
+    }
+
+    /// Teleport arrival (session 1504). Only entering
+    /// the completed phase from a known non-completed
+    /// phase cues; a first emission that is already
+    /// completed (stale state at login) and repeated
+    /// completed emissions stay silent. Failed and
+    /// cancelled arrivals never cue here.
+    static func effectForTeleportCompletion(
+        previousWasCompleted: Bool?,
+        isCompleted: Bool
+    ) -> UiSoundEffect? {
+        guard previousWasCompleted == false,
+              isCompleted else {
+            return nil
+        }
+        return .teleport
+    }
 }
 
 /// Pure procedural synthesiser for the event effects:

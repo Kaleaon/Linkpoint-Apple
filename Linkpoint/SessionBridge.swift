@@ -323,6 +323,18 @@ final class SessionBridge {
     /// seeds this silently so a login backlog stays quiet.
     private var seenOfferCueIds: Set<String> = []
     private var hasSeededOfferCueIds = false
+    /// Last known online state per friend (session
+    /// 1504): only a known offline -> online transition
+    /// plays the friendOnline cue. Unknown presence
+    /// never overwrites the last known state, and a
+    /// friend absent from this map has no known state
+    /// yet, so first sight stays silent.
+    private var lastKnownFriendOnline: [UUID: Bool] = [:]
+    /// Whether the previous teleport-session emission
+    /// was already completed (session 1504); nil before
+    /// the first emission and after a nil emission, so
+    /// stale completed state never cues.
+    private var previousTeleportWasCompleted: Bool?
 
     // MARK: - Static Grid & Preference Helpers (preserved for LoginView & baseline tests)
 
@@ -4400,6 +4412,8 @@ final class SessionBridge {
         suppressedRecvimChatEntryIds.removeAll()
         seenOfferCueIds.removeAll()
         hasSeededOfferCueIds = false
+        lastKnownFriendOnline.removeAll()
+        previousTeleportWasCompleted = nil
     }
 
     // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
@@ -7131,7 +7145,29 @@ final class SessionBridge {
             in: flowSubscriptions
         ) { [weak self] core in
             guard let self, self.session === session else { return }
-            self.latestCoreTeleportSession = core.map { Self.mapTeleportSessionState($0) }
+            let mapped = core.map { Self.mapTeleportSessionState($0) }
+            self.latestCoreTeleportSession = mapped
+            // Event cue (session 1504): entering the
+            // completed phase from a known non-completed
+            // phase is the arrival; stale or repeated
+            // completed state stays silent.
+            if let mapped {
+                if UiSoundEventCuePolicy
+                    .effectForTeleportCompletion(
+                        previousWasCompleted:
+                            self.previousTeleportWasCompleted,
+                        isCompleted: mapped.phase == .completed
+                    ) != nil {
+                    UiInteractionCuePlayer.shared.playEffect(
+                        .teleport,
+                        settings: self.voiceStore.soundAudioSettings
+                    )
+                }
+                self.previousTeleportWasCompleted =
+                    mapped.phase == .completed
+            } else {
+                self.previousTeleportWasCompleted = nil
+            }
         }
 
         // 4. Region, Parcel, Nearby, Friends StateFlows (Minimap + Voice auto-rejoin + Mention candidates)
@@ -7252,8 +7288,36 @@ final class SessionBridge {
             session.friends,
             as: [linkpoint_base.Friend].self,
             in: flowSubscriptions
-        ) { [weak teleportStore, weak socialChatStore] friends in
+        ) { [weak self, weak teleportStore, weak socialChatStore] friends in
             let list = friends ?? []
+            // Event cue (session 1504): a known offline
+            // -> online transition plays friendOnline
+            // once per emission; first sight and unknown
+            // presence stay silent, and unknown never
+            // overwrites the last known state.
+            if let self {
+                var cued = false
+                for friend in list {
+                    guard let id = UUID(uuidString: "\(friend.id)"),
+                          let online = friend.online?.boolValue
+                    else { continue }
+                    if !cued,
+                       UiSoundEventCuePolicy
+                           .effectForFriendOnline(
+                               previousOnline:
+                                   self.lastKnownFriendOnline[id],
+                               currentOnline: online
+                           ) != nil {
+                        UiInteractionCuePlayer.shared.playEffect(
+                            .friendOnline,
+                            settings:
+                                self.voiceStore.soundAudioSettings
+                        )
+                        cued = true
+                    }
+                    self.lastKnownFriendOnline[id] = online
+                }
+            }
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
             let friendRows: [FriendRow] = list.compactMap { friend -> FriendRow? in
                 guard let id = UUID(uuidString: "\(friend.id)") else { return nil }
