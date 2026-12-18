@@ -875,31 +875,13 @@ struct GroupSessionView: View {
                         : (line.fromName.isEmpty ? "Resident" : line.fromName)
                     socialChatStore.openProfile(id: targetId, name: displayName)
                 },
-                linkLabelProvider: { span in
-                    viewerUriRouter.cachedEntityLabel(
-                        for: span,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore
-                    )
-                },
-                isLinkLoadingProvider: { span in
-                    socialChatStore.isViewerUriLookupInFlight(for: span)
-                },
-                onPrepareLinks: { spans in
-                    socialChatStore.prepareViewerUriLookups(for: spans)
-                },
-                onTapLink: { span, line in
-                    viewerUriRouter.openInlineLink(
-                        span,
-                        senderName: hideResidentNames && !line.outgoing
-                            ? nil
-                            : (line.fromName.isEmpty ? nil : line.fromName),
-                        body: line.text,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore,
-                        lifecycleStore: lifecycleStore
-                    )
-                },
+                inlineLinkWiring: ChatInlineLinkWiring(
+                    viewerUriRouter: viewerUriRouter,
+                    socialChatStore: socialChatStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore,
+                    hideResidentNames: hideResidentNames
+                ),
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .group, conversationId: groupId
                 ),
@@ -914,16 +896,10 @@ struct GroupSessionView: View {
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",
-                mentionCandidatesProvider: { draft in
-                    guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
-                        return []
-                    }
-                    return MentionCompletion.candidates(
-                        prefix: prefix,
-                        names: socialChatStore.mentionCandidateNames,
-                        excluding: lifecycleStore.signedInDisplayName
-                    )
-                },
+                mentionCandidatesProvider: MentionCompletion.candidatesProvider(
+                    socialChatStore: socialChatStore,
+                    lifecycleStore: lifecycleStore
+                ),
                 onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
             )
         }

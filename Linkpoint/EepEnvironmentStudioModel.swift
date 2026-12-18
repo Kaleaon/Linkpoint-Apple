@@ -733,7 +733,7 @@ struct EepDraftState: Equatable, Sendable {
     func toExtEnvironmentLlsdXml(scope: EepGridApplyScope = .parcel) -> String {
         let sky = clampedSky()
         let water = clampedWater()
-        let escapedName = Self.xmlEscape(resolvedAssetName)
+        let escapedName = LlsdXmlCodec.xmlEscape(resolvedAssetName)
         let dayLengthSec = Int((EepRanges.clamp(dayLengthHours, to: EepRanges.dayLengthHours) * 3600.0).rounded())
         let dayOffsetSec = Int((Double(EepRanges.clamp(timeOfDayFraction, to: EepRanges.unit)) * Double(dayLengthSec)).rounded())
         return """
@@ -773,15 +773,6 @@ struct EepDraftState: Equatable, Sendable {
           </map>
         </map></llsd>
         """
-    }
-
-    private static func xmlEscape(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
     }
 }
 

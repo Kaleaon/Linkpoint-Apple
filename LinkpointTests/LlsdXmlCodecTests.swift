@@ -208,4 +208,123 @@ final class LlsdXmlCodecTests: XCTestCase {
         XCTAssertNil(LlsdXmlCodec.parseTopLevelMap(Data("<llsd><array><string>hi</string></array></llsd>".utf8)))
         XCTAssertNil(LlsdXmlCodec.parseTopLevelMapWithArrayOfMaps(Data("not xml".utf8), arrayKey: "groups"))
     }
+
+    // MARK: - SsaLlsdXmlCodec Delegation & Hardening
+
+    func testSsaLlsdXmlCodecParseMapPreservesStringUuidAndBoolBehavior() {
+        let assetId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+        let xml = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>uploader</key><string>  https://sim.secondlife.com/cap/upload-shape  </string>
+            <key>uploader</key><string>   </string>
+            <key>new_asset</key><uuid>\(assetId.uuidString.lowercased())</uuid>
+            <key>null_asset</key><uuid>00000000-0000-0000-0000-000000000000</uuid>
+            <key>success_true</key><boolean>true</boolean>
+            <key>success_one</key><boolean>1</boolean>
+            <key>success_false</key><boolean>false</boolean>
+            <key>success_zero</key><boolean>0</boolean>
+            <key>int_true</key><integer>1</integer>
+            <key>int_false</key><integer>0</integer>
+            <key>optional_field</key><undef/>
+        </map></llsd>
+        """.utf8)
+
+        let parsed = SsaLlsdXmlCodec.parseMap(from: xml)
+        XCTAssertEqual(parsed.string(forKey: "uploader"), "https://sim.secondlife.com/cap/upload-shape")
+        XCTAssertEqual(parsed.uuid(forKey: "new_asset"), assetId)
+        XCTAssertNil(parsed.uuid(forKey: "null_asset"))
+        XCTAssertEqual(parsed.bool(forKey: "success_true"), true)
+        XCTAssertEqual(parsed.bool(forKey: "success_one"), true)
+        XCTAssertEqual(parsed.bool(forKey: "success_false"), false)
+        XCTAssertEqual(parsed.bool(forKey: "success_zero"), false)
+        XCTAssertEqual(parsed.bool(forKey: "int_true"), true)
+        XCTAssertEqual(parsed.bool(forKey: "int_false"), false)
+        XCTAssertNil(parsed.string(forKey: "optional_field"))
+        XCTAssertNil(parsed.strings["optional_field"])
+    }
+
+    func testSsaLlsdXmlCodecParseMapIgnoresNestedMapKeys() {
+        let topAssetId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let nestedAssetId = UUID(uuidString: "99999999-8888-7777-6666-555555555555")!
+        let xml = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>uploader</key><string>https://sim.secondlife.com/cap/top-level</string>
+            <key>new_asset</key><uuid>\(topAssetId.uuidString.lowercased())</uuid>
+            <key>success</key><boolean>true</boolean>
+            <key>nested</key><map>
+                <key>uploader</key><string>https://evil.example/cap/hijack</string>
+                <key>new_asset</key><uuid>\(nestedAssetId.uuidString.lowercased())</uuid>
+                <key>success</key><boolean>false</boolean>
+                <key>nested_only</key><string>should-be-ignored</string>
+            </map>
+        </map></llsd>
+        """.utf8)
+
+        let parsed = SsaLlsdXmlCodec.parseMap(from: xml)
+        XCTAssertEqual(parsed.string(forKey: "uploader"), "https://sim.secondlife.com/cap/top-level")
+        XCTAssertEqual(parsed.uuid(forKey: "new_asset"), topAssetId)
+        XCTAssertEqual(parsed.bool(forKey: "success"), true)
+        XCTAssertNil(parsed.string(forKey: "nested_only"))
+    }
+
+    func testSsaLlsdXmlCodecParseMapRejectsExternalEntityExpansion() {
+        let xml = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE llsd [
+            <!ENTITY secret SYSTEM "file:///etc/passwd">
+        ]>
+        <llsd><map>
+            <key>message</key><string>&secret;</string>
+            <key>success</key><boolean>true</boolean>
+        </map></llsd>
+        """.utf8)
+
+        let parsed = SsaLlsdXmlCodec.parseMap(from: xml)
+        let message = parsed.string(forKey: "message") ?? ""
+        XCTAssertFalse(message.contains("root:"), "External entity must not be expanded")
+        XCTAssertEqual(SsaLlsdXmlCodec.parseMap(from: Data("not xml".utf8)), SsaLlsdMap())
+    }
+
+    func testSsaLlsdXmlCodecNewFileAgentInventoryStep1DelegatesToSharedCodec() {
+        let folderId = UUID(uuidString: "12345678-1234-1234-1234-123456789abc")!
+        let xml = SsaLlsdXmlCodec.newFileAgentInventoryStep1(
+            folderId: folderId,
+            name: "My <Shape> & 'Look'",
+            description: "Desc \"quoted\""
+        )
+        XCTAssertTrue(xml.contains("<key>folder_id</key><uuid>12345678-1234-1234-1234-123456789abc</uuid>"))
+        XCTAssertTrue(xml.contains("<key>name</key><string>My &lt;Shape&gt; &amp; &apos;Look&apos;</string>"))
+        XCTAssertTrue(xml.contains("<key>description</key><string>Desc &quot;quoted&quot;</string>"))
+        XCTAssertTrue(xml.contains("<key>asset_type</key><string>\(SsaShapeSaveBakePolicy.newAssetType)</string>"))
+        XCTAssertTrue(xml.contains("<key>inventory_type</key><string>\(SsaShapeSaveBakePolicy.newInventoryType)</string>"))
+        XCTAssertTrue(xml.contains("<key>next_owner_mask</key><integer>532480</integer>"))
+        XCTAssertEqual(SsaLlsdXmlCodec.escapeXml("a & b < c"), "a &amp; b &lt; c")
+    }
+
+    func testExtEnvironmentLlsdCodecRejectsTopLevelFailureAndIgnoresNestedMap() {
+        let acceptedWithNestedFailure = Data("""
+        <llsd><map>
+            <key>success</key><boolean>true</boolean>
+            <key>details</key><map>
+                <key>success</key><boolean>false</boolean>
+                <key>message</key><string>Nested failure should be ignored</string>
+            </map>
+        </map></llsd>
+        """.utf8)
+        XCTAssertNil(ExtEnvironmentLlsdCodec.parseServerRejectionMessage(from: acceptedWithNestedFailure))
+
+        let rejected = Data("""
+        <llsd><map>
+            <key>success</key><boolean>0</boolean>
+            <key>message</key><string>  Parcel environment locked  </string>
+        </map></llsd>
+        """.utf8)
+        XCTAssertEqual(
+            ExtEnvironmentLlsdCodec.parseServerRejectionMessage(from: rejected),
+            "Parcel environment locked"
+        )
+        XCTAssertEqual(ExtEnvironmentLlsdCodec.xmlEscape("A & <B>"), "A &amp; &lt;B&gt;")
+    }
 }
