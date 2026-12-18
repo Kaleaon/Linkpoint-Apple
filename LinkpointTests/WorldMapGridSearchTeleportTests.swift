@@ -1894,4 +1894,418 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             x: 128.9, y: 64.2, z: 30.7)
         XCTAssertEqual(genuine.displayLabel, "Sandbox (128, 64, 30)")
     }
+
+    // MARK: - Classifieds, Land Sales, Maturity, Filters & Pagination
+
+    func testGridSearchTabAllCasesAndCapabilities() {
+        XCTAssertEqual(
+            GridSearchTab.allCases,
+            [.places, .people, .events, .groups, .classifieds, .landSales]
+        )
+        XCTAssertTrue(GridSearchTab.places.supportsMaturityFilter)
+        XCTAssertFalse(GridSearchTab.people.supportsMaturityFilter)
+        XCTAssertTrue(GridSearchTab.events.supportsMaturityFilter)
+        XCTAssertTrue(GridSearchTab.groups.supportsMaturityFilter)
+        XCTAssertTrue(GridSearchTab.classifieds.supportsMaturityFilter)
+        XCTAssertTrue(GridSearchTab.landSales.supportsMaturityFilter)
+
+        XCTAssertTrue(GridSearchTab.places.supportsFilterSheet)
+        XCTAssertFalse(GridSearchTab.people.supportsFilterSheet)
+        XCTAssertTrue(GridSearchTab.events.supportsFilterSheet)
+        XCTAssertFalse(GridSearchTab.groups.supportsFilterSheet)
+        XCTAssertTrue(GridSearchTab.classifieds.supportsFilterSheet)
+        XCTAssertTrue(GridSearchTab.landSales.supportsFilterSheet)
+
+        for tab in GridSearchTab.allCases {
+            XCTAssertFalse(tab.title.isEmpty)
+            XCTAssertFalse(tab.sfSymbol.isEmpty)
+            XCTAssertFalse(tab.placeholder.isEmpty)
+            XCTAssertEqual(tab.pageSize, 100)
+        }
+    }
+
+    func testGridSearchRequestAccountMaturityClamping() {
+        // General-only account cannot enable Moderate or Adult
+        let generalReq = GridSearchRequest(
+            tab: .places,
+            maturities: [.general, .moderate, .adult],
+            accountMaturity: .general
+        )
+        XCTAssertEqual(generalReq.effectiveMaturities, [.general])
+        XCTAssertTrue(GridSearchRequest.isMaturityAllowed(.general, for: .general))
+        XCTAssertFalse(GridSearchRequest.isMaturityAllowed(.moderate, for: .general))
+        XCTAssertFalse(GridSearchRequest.isMaturityAllowed(.adult, for: .general))
+        XCTAssertEqual(
+            generalReq.dirFindMaturityFlags,
+            GridSearchRequest.dirFindIncludeGeneralFlag | GridSearchRequest.dirFindPgSimsOnlyFlag
+        )
+
+        // Moderate account allows General + Moderate, blocks Adult
+        let moderateReq = GridSearchRequest(
+            tab: .events,
+            maturities: [.general, .moderate, .adult],
+            accountMaturity: .moderate
+        )
+        XCTAssertEqual(moderateReq.effectiveMaturities, [.general, .moderate])
+        XCTAssertTrue(GridSearchRequest.isMaturityAllowed(.general, for: .moderate))
+        XCTAssertTrue(GridSearchRequest.isMaturityAllowed(.moderate, for: .moderate))
+        XCTAssertFalse(GridSearchRequest.isMaturityAllowed(.adult, for: .moderate))
+        XCTAssertEqual(
+            moderateReq.dirFindMaturityFlags,
+            GridSearchRequest.dirFindIncludeGeneralFlag | GridSearchRequest.dirFindIncludeModerateFlag
+        )
+
+        // Adult account allows all three
+        let adultReq = GridSearchRequest(
+            tab: .classifieds,
+            maturities: [.general, .moderate, .adult],
+            accountMaturity: .adult
+        )
+        XCTAssertEqual(adultReq.effectiveMaturities, [.general, .moderate, .adult])
+        XCTAssertEqual(
+            adultReq.dirFindMaturityFlags,
+            GridSearchRequest.dirFindIncludeGeneralFlag
+                | GridSearchRequest.dirFindIncludeModerateFlag
+                | GridSearchRequest.dirFindIncludeAdultFlag
+        )
+
+        // Toggling off the last remaining maturity keeps it selected (non-empty invariant)
+        let single = GridSearchRequest(
+            tab: .places,
+            maturities: [.general],
+            accountMaturity: .adult
+        )
+        XCTAssertEqual(single.togglingMaturity(.general).effectiveMaturities, [.general])
+        // Toggling a disallowed maturity is a no-op
+        XCTAssertEqual(generalReq.togglingMaturity(.adult).effectiveMaturities, [.general])
+    }
+
+    func testGridSearchRequestWireFlagsAndFilterEncoding() {
+        // Places: G + M + DFQ_DWELL_SORT
+        let placesReq = GridSearchRequest(
+            tab: .places,
+            maturities: [.general, .moderate],
+            accountMaturity: .adult,
+            parcelCategory: .shopping
+        )
+        XCTAssertEqual(
+            placesReq.placesQueryFlags,
+            GridSearchRequest.dirFindIncludeGeneralFlag
+                | GridSearchRequest.dirFindIncludeModerateFlag
+                | GridSearchRequest.dirFindDwellSortFlag
+        )
+        XCTAssertEqual(placesReq.parcelCategory.rawValue, 11)
+        XCTAssertEqual(placesReq.activeFilterCount, 1)
+
+        // Events: G + A + DFQ_DATE_EVENTS
+        let eventsReq = GridSearchRequest(
+            tab: .events,
+            maturities: [.general, .adult],
+            accountMaturity: .adult,
+            eventCategory: .liveMusic,
+            eventDay: .tomorrow
+        )
+        XCTAssertEqual(
+            eventsReq.eventsQueryFlags,
+            GridSearchRequest.dirFindIncludeGeneralFlag
+                | GridSearchRequest.dirFindIncludeAdultFlag
+                | GridSearchRequest.dirFindDateEventsFlag
+        )
+        XCTAssertEqual(eventsReq.eventCategory.rawValue, 20)
+        XCTAssertEqual(eventsReq.eventDay.rawValue, "1")
+        XCTAssertEqual(eventsReq.activeFilterCount, 2)
+
+        // Groups: G + DFQ_PG_SIMS_ONLY + DFQ_GROUPS
+        let groupsReq = GridSearchRequest(
+            tab: .groups,
+            maturities: [.general],
+            accountMaturity: .general
+        )
+        XCTAssertEqual(
+            groupsReq.groupsQueryFlags,
+            GridSearchRequest.dirFindIncludeGeneralFlag
+                | GridSearchRequest.dirFindPgSimsOnlyFlag
+                | GridSearchRequest.dirFindGroupsFlag
+        )
+        XCTAssertEqual(groupsReq.activeFilterCount, 0)
+
+        // Classifieds: Firestorm pack_classified_flags_request (PG=4, Mature=8, Adult=64)
+        let classifiedsReq = GridSearchRequest(
+            tab: .classifieds,
+            maturities: [.general, .moderate, .adult],
+            accountMaturity: .adult,
+            classifiedCategory: .shopping
+        )
+        XCTAssertEqual(
+            classifiedsReq.classifiedsQueryFlags,
+            GridSearchRequest.classifiedIncludeGeneralFlag
+                | GridSearchRequest.classifiedIncludeModerateFlag
+                | GridSearchRequest.classifiedIncludeAdultFlag
+        )
+        XCTAssertEqual(classifiedsReq.classifiedCategory.rawValue, 1)
+        XCTAssertEqual(classifiedsReq.activeFilterCount, 1)
+
+        // Classifieds PG-only sets FILTER_MATURE (2) + INCLUDE_PG (4)
+        let pgOnlyClassifieds = GridSearchRequest(
+            tab: .classifieds,
+            maturities: [.general],
+            accountMaturity: .general
+        )
+        XCTAssertEqual(
+            pgOnlyClassifieds.classifiedsQueryFlags,
+            GridSearchRequest.classifiedIncludeGeneralFlag | GridSearchRequest.classifiedFilterMatureFlag
+        )
+
+        // Land Sales: G + M + sort by area + ascending + maxPrice + minArea
+        let landReq = GridSearchRequest(
+            tab: .landSales,
+            maturities: [.general, .moderate],
+            accountMaturity: .adult,
+            landType: .mainland,
+            landSortKey: .area,
+            landSortAscending: true,
+            landMaxPrice: 5000,
+            landMinArea: 512
+        )
+        let expectedLandFlags: Int32 = GridSearchRequest.dirFindIncludeGeneralFlag
+            | GridSearchRequest.dirFindIncludeModerateFlag
+            | GridSearchRequest.dirFindAreaSortFlag
+            | GridSearchRequest.dirFindSortAscFlag
+            | GridSearchRequest.dirFindLimitByPriceFlag
+            | GridSearchRequest.dirFindLimitByAreaFlag
+        XCTAssertEqual(landReq.landQueryFlags, expectedLandFlags)
+        XCTAssertEqual(landReq.landType.rawValue, 8)
+        XCTAssertEqual(landReq.activeFilterCount, 4)
+
+        // Resetting filters clears tab-specific filters and resets queryStart
+        var pagedLand = landReq
+        pagedLand.queryStart = 200
+        let resetLand = pagedLand.resettingFiltersForCurrentTab()
+        XCTAssertEqual(resetLand.landType, .all)
+        XCTAssertEqual(resetLand.landSortKey, .price)
+        XCTAssertTrue(resetLand.landSortAscending)
+        XCTAssertNil(resetLand.landMaxPrice)
+        XCTAssertNil(resetLand.landMinArea)
+        XCTAssertEqual(resetLand.queryStart, 0)
+        XCTAssertEqual(resetLand.activeFilterCount, 0)
+    }
+
+    func testGridSearchRequestPaginationSteppingAndReset() {
+        var req = GridSearchRequest(tab: .places, query: "sandbox")
+        XCTAssertEqual(req.queryStart, 0)
+        XCTAssertEqual(req.pageNumber, 1)
+
+        // Previous at page 0 clamps at 0
+        XCTAssertEqual(req.previousPage().queryStart, 0)
+
+        // Step forward by page size (100)
+        req = req.nextPage()
+        XCTAssertEqual(req.queryStart, 100)
+        XCTAssertEqual(req.pageNumber, 2)
+
+        req = req.nextPage()
+        XCTAssertEqual(req.queryStart, 200)
+        XCTAssertEqual(req.pageNumber, 3)
+
+        // Step backward
+        req = req.previousPage()
+        XCTAssertEqual(req.queryStart, 100)
+        XCTAssertEqual(req.pageNumber, 2)
+
+        // Resetting pagination returns queryStart to 0
+        let reset = req.resettingPagination()
+        XCTAssertEqual(reset.queryStart, 0)
+        XCTAssertEqual(reset.pageNumber, 1)
+    }
+
+    func testClassifiedAndLandSaleResultModelsAndHydrationMerge() {
+        let classifiedId = UUID()
+        let bareClassified = GridSearchClassifiedResult(
+            id: classifiedId,
+            name: "Sky Store",
+            priceForListing: 500
+        )
+        XCTAssertTrue(bareClassified.needsDetailHydration)
+        XCTAssertEqual(bareClassified.globalX, 0)
+        XCTAssertEqual(
+            GridSearchAccessibility.classifiedLabel(bareClassified),
+            "Sky Store, listing fee L$ 500, rated General"
+        )
+
+        let detailClassified = GridSearchClassifiedResult(
+            id: classifiedId,
+            name: "Sky Store",
+            description: "Custom furniture and lighting",
+            priceForListing: 500,
+            simName: "Ahern",
+            parcelName: "Sky Mall",
+            globalX: 256_128,
+            globalY: 256_064,
+            globalZ: 35
+        )
+        let mergedClassified = bareClassified.mergingDetails(detailClassified)
+        XCTAssertFalse(mergedClassified.needsDetailHydration)
+        XCTAssertEqual(mergedClassified.simName, "Ahern")
+        XCTAssertEqual(mergedClassified.parcelName, "Sky Mall")
+        XCTAssertEqual(mergedClassified.description, "Custom furniture and lighting")
+        XCTAssertTrue(mergedClassified.globalX > 0 && mergedClassified.globalY > 0)
+
+        let parcelId = UUID()
+        let bareLand = GridSearchLandSaleResult(
+            id: parcelId.uuidString,
+            name: "Waterfront Parcel",
+            salePrice: 10240,
+            area: 2048,
+            isAuction: false
+        )
+        XCTAssertTrue(bareLand.needsDetailHydration)
+        XCTAssertEqual(bareLand.pricePerSquareMeter, 5.0, accuracy: 0.01)
+        XCTAssertEqual(bareLand.rowSubtitle, "L$ 10240 · 2048 m² · L$ 5.0/m²")
+        XCTAssertEqual(
+            GridSearchAccessibility.landSaleLabel(bareLand),
+            "Waterfront Parcel, L$ 10240, 2048 square meters"
+        )
+
+        let placeDetail = GridSearchPlaceResult(
+            id: parcelId.uuidString,
+            name: "Waterfront Parcel",
+            description: "Protected oceanfront parcel",
+            simName: "Blake Sea",
+            globalX: 256_128,
+            globalY: 256_128,
+            globalZ: 22,
+            area: 2048
+        )
+        let mergedLand = bareLand.mergingPlaceDetails(placeDetail)
+        XCTAssertFalse(mergedLand.needsDetailHydration)
+        XCTAssertEqual(mergedLand.simName, "Blake Sea")
+        XCTAssertEqual(mergedLand.description, "Protected oceanfront parcel")
+        XCTAssertTrue(mergedLand.globalX > 0 && mergedLand.globalY > 0)
+    }
+
+    func testTeleportStoreForwardsTypedRequestAndHydratesClassifiedAndLand() {
+        let store = TeleportStore()
+        store.isSessionConnected = true
+
+        var capturedRequest: GridSearchRequest?
+        let classifiedId = UUID()
+        let parcelId = UUID()
+        store.directorySearchRequestHandler = { request, completion in
+            capturedRequest = request
+            completion(.success(GridSearchResultsPage(
+                classifieds: [
+                    GridSearchClassifiedResult(id: classifiedId, name: "Avatar Shop", priceForListing: 250),
+                ],
+                landSales: [
+                    GridSearchLandSaleResult(id: parcelId.uuidString, name: "Hilltop Lot", salePrice: 4096, area: 1024),
+                ],
+                queryStart: request.queryStart,
+                hasMorePages: true
+            )))
+        }
+
+        let request = GridSearchRequest(
+            tab: .classifieds,
+            query: "avatar",
+            maturities: [.general, .moderate],
+            accountMaturity: .moderate,
+            classifiedCategory: .shopping,
+            queryStart: 100
+        )
+        store.performGridSearch(request: request)
+
+        XCTAssertEqual(capturedRequest, request)
+        XCTAssertEqual(store.activeGridSearchRequest, request)
+        XCTAssertEqual(store.gridSearchResults.classifieds.count, 1)
+        XCTAssertEqual(store.gridSearchResults.queryStart, 100)
+        XCTAssertTrue(store.gridSearchResults.hasMorePages)
+
+        // Classified detail hydration + caching
+        var classifiedFetchCount = 0
+        store.classifiedDetailHandler = { id, completion in
+            classifiedFetchCount += 1
+            completion(.success(GridSearchClassifiedResult(
+                id: id,
+                name: "Avatar Shop",
+                description: "Full mesh avatars",
+                priceForListing: 250,
+                simName: "Morris",
+                globalX: 256_128,
+                globalY: 256_128,
+                globalZ: 25
+            )))
+        }
+
+        let bareClassified = GridSearchClassifiedResult(id: classifiedId, name: "Avatar Shop", priceForListing: 250)
+        var hydratedClassified: GridSearchClassifiedResult?
+        store.hydrateClassifiedDetail(bareClassified) { result in
+            if case .success(let value) = result {
+                hydratedClassified = value
+            }
+        }
+        XCTAssertEqual(classifiedFetchCount, 1)
+        XCTAssertEqual(hydratedClassified?.simName, "Morris")
+        XCTAssertEqual(store.cachedClassifiedDetail(classifiedId: classifiedId)?.simName, "Morris")
+
+        // Second call hits cache without another round-trip
+        store.hydrateClassifiedDetail(bareClassified) { _ in }
+        XCTAssertEqual(classifiedFetchCount, 1)
+
+        // Land sale hydration delegates to placeDetailHandler (ParcelInfo)
+        store.placeDetailHandler = { id, completion in
+            completion(.success(GridSearchPlaceResult(
+                id: id.uuidString,
+                name: "Hilltop Lot",
+                description: "Quiet mainland parcel",
+                simName: "Ahern",
+                globalX: 256_100,
+                globalY: 256_200,
+                globalZ: 40,
+                area: 1024
+            )))
+        }
+        let bareLand = GridSearchLandSaleResult(id: parcelId.uuidString, name: "Hilltop Lot", salePrice: 4096, area: 1024)
+        var hydratedLand: GridSearchLandSaleResult?
+        store.hydrateLandSaleDetail(bareLand) { result in
+            if case .success(let value) = result {
+                hydratedLand = value
+            }
+        }
+        XCTAssertEqual(hydratedLand?.simName, "Ahern")
+        XCTAssertEqual(hydratedLand?.description, "Quiet mainland parcel")
+        XCTAssertTrue((hydratedLand?.globalX ?? 0) > 0 && (hydratedLand?.globalY ?? 0) > 0)
+    }
+
+    func testPendingDirectoryGatewaySignalsUnsupportedForClassifiedsAndLand() {
+        let gateway = PendingBaseDirectorySearchGateway()
+        var classifiedsOutcome: DirectoryGatewayOutcome<GridSearchResultsPage>?
+        gateway.searchDirectory(
+            request: GridSearchRequest(tab: .classifieds, query: "test"),
+            hasSession: true
+        ) { classifiedsOutcome = $0 }
+        if case .unsupported = classifiedsOutcome {
+            // Expected on grids/builds without live DirClassifiedQuery support
+        } else {
+            XCTFail("Expected .unsupported for PendingBaseDirectorySearchGateway classifieds")
+        }
+
+        var landOutcome: DirectoryGatewayOutcome<GridSearchResultsPage>?
+        gateway.searchDirectory(
+            request: GridSearchRequest(tab: .landSales),
+            hasSession: true
+        ) { landOutcome = $0 }
+        if case .unsupported = landOutcome {
+            // Expected on grids/builds without live DirLandQuery support
+        } else {
+            XCTFail("Expected .unsupported for PendingBaseDirectorySearchGateway landSales")
+        }
+
+        var detailOutcome: DirectoryGatewayOutcome<GridSearchClassifiedResult>?
+        gateway.fetchClassifiedDetail(classifiedId: UUID(), hasSession: true) { detailOutcome = $0 }
+        if case .unsupported = detailOutcome {
+            // Expected
+        } else {
+            XCTFail("Expected .unsupported for PendingBaseDirectorySearchGateway classified detail")
+        }
+    }
 }
