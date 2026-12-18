@@ -461,6 +461,7 @@ struct GroupSessionView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(VoiceStore.self) private var voiceStore
 
     /// `@shownames=n` (session 1483): sender names in the
     /// group/conference transcript anonymise; the group
@@ -872,7 +873,14 @@ struct GroupSessionView: View {
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .group, conversationId: groupId
                 ),
-                hideResidentNames: hideResidentNames
+                hideResidentNames: hideResidentNames,
+                keywordMatcher: KeywordAlertMatcher.compile(
+                    config: voiceStore.keywordAlertConfig,
+                    avatarName: lifecycleStore.signedInDisplayName
+                ),
+                keywordScope: .groupChat,
+                keywordHighlightStyle:
+                    voiceStore.keywordAlertConfig.highlightStyle
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",

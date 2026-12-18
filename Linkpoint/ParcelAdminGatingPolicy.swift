@@ -151,6 +151,7 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
     case buyForGroup
     case deedToGroup
     case abandonLand
+    case sellLand
 
     /// Power bit(s) that authorize this action for a group
     /// officer; any one suffices. Terraform rides landEdit
@@ -177,6 +178,7 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
         case .buyLand: return []
         case .buyForGroup, .deedToGroup: return .landDeed
         case .abandonLand: return .landRelease
+        case .sellLand: return .landSetSaleInfo
         }
     }
 
@@ -187,7 +189,7 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
         switch self {
         case .manageAllowed, .manageBanned, .managePasses,
              .returnGroupSet, .returnNonGroup, .returnGroupOwned,
-             .buyLand, .buyForGroup, .deedToGroup, .abandonLand:
+             .buyLand, .buyForGroup, .deedToGroup, .abandonLand, .sellLand:
             return false
         default:
             return true
@@ -329,7 +331,7 @@ public enum ParcelAdminGatingPolicy {
                 return groups.contains { group in
                     ParcelGroupPowers(rawValue: group.powers).contains(.landDeed)
                 }
-            case .deedToGroup, .abandonLand:
+            case .deedToGroup, .abandonLand, .sellLand:
                 guard let owner = parcel.ownerId, !isZero(owner) else { return false }
                 var candidates: [UUID] = [owner]
                 if parcel.isGroupOwned, let groupId = parcel.groupId,

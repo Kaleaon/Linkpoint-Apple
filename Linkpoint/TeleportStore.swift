@@ -2648,28 +2648,46 @@ final class TeleportStore {
 
         let changedIdentity = draft.name != parcel.name || draft.descriptionText != parcel.descriptionText
         let changedMedia = draft.musicUrl != (parcel.musicUrl ?? "") || draft.mediaUrl != (parcel.mediaUrl ?? "")
-        let changedFlags = draft.flags != (parcel.flags ?? 0)
+        let changedSale = draft.updatesSaleInfo || draft.salePrice != nil || draft.authorizedBuyerId != nil
+        let saleFlagMask = ParcelSaleFlags.forSale | ParcelSaleFlags.forSaleObjects
+        let nonSaleDraftFlags = draft.flags & ~saleFlagMask
+        let nonSaleParcelFlags = (parcel.flags ?? 0) & ~saleFlagMask
+        let changedFlags = changedSale
+            ? (nonSaleDraftFlags != nonSaleParcelFlags)
+            : (draft.flags != (parcel.flags ?? 0))
 
         let identityOk = !changedIdentity || authority.canPerform(.editIdentity)
         let mediaOk = !changedMedia || authority.canPerform(.changeMedia)
         let flagsOk = !changedFlags || authority.canPerform(.changeOptions)
+        let saleOk = !changedSale || authority.canPerform(.sellLand)
         let anyLandPermission = authority.canPerform(.editIdentity)
             || authority.canPerform(.changeMedia)
             || authority.canPerform(.changeOptions)
+            || (changedSale && authority.canPerform(.sellLand))
 
-        guard anyLandPermission && identityOk && mediaOk && flagsOk else {
+        guard anyLandPermission && identityOk && mediaOk && flagsOk && saleOk else {
             parcelAdminSaving = false
             parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
             return .notAuthorized
         }
-        guard parcelCapabilities.updateParcelProperties else {
-            parcelAdminSaving = false
-            parcelAdminStatusMessage = "Parcel property updates are not supported by this linkpoint-base build."
-            return .notAuthorized
+        if changedSale {
+            guard parcelCapabilities.sellParcel else {
+                parcelAdminSaving = false
+                parcelAdminStatusMessage = "Parcel sale updates are not supported by this linkpoint-base build."
+                return .notAuthorized
+            }
+        } else {
+            guard parcelCapabilities.updateParcelProperties else {
+                parcelAdminSaving = false
+                parcelAdminStatusMessage = "Parcel property updates are not supported by this linkpoint-base build."
+                return .notAuthorized
+            }
         }
 
         let requiredAction: ParcelAdminAction
-        if changedIdentity {
+        if changedSale {
+            requiredAction = .sellLand
+        } else if changedIdentity {
             requiredAction = .editIdentity
         } else if changedMedia {
             requiredAction = .changeMedia
@@ -2690,6 +2708,9 @@ final class TeleportStore {
             musicUrl: draft.musicUrl,
             mediaUrl: draft.mediaUrl,
             flags: draft.flags,
+            salePrice: draft.salePrice,
+            authorizedBuyerId: draft.authorizedBuyerId,
+            updatesSaleInfo: changedSale,
             requiredAction: requiredAction
         )
 
@@ -2728,6 +2749,41 @@ final class TeleportStore {
                 return outcome
             }
             try? await Task.sleep(nanoseconds: parcelSaveWaitPollIntervalNs)
+        }
+    }
+
+    /// Lists a parcel for sale or cancels an active sale via `updateParcelProperties`
+    /// after validating the sale payload with `ParcelSaleDraftPolicy`.
+    func updateParcelSale(
+        isForSale: Bool,
+        salePrice: Int,
+        includeObjects: Bool,
+        authorizedBuyerId: UUID?,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) async -> ParcelSaveSyncWait.Outcome {
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .notAuthorized
+        }
+        switch ParcelSaleDraftPolicy.makeSaleDraft(
+            parcel: parcel,
+            isForSale: isForSale,
+            salePrice: salePrice,
+            includeObjects: includeObjects,
+            authorizedBuyerId: authorizedBuyerId
+        ) {
+        case .failure:
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Sale price must be L$ 0 or greater."
+            return .notAuthorized
+        case .success(let draft):
+            return await updateParcelProperties(
+                draft: draft,
+                selfId: selfId,
+                groups: groups
+            )
         }
     }
 

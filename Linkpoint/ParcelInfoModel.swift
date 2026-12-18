@@ -161,3 +161,102 @@ struct ParcelSnapshot: Equatable, Sendable {
         }
     }
 }
+
+/// Second Life parcel sale flag bits (`llparcelflags.h`).
+public enum ParcelSaleFlags {
+    /// `PF_FOR_SALE` (`1 << 7`).
+    public static let forSale: Int = 1 << 7
+    /// `PF_FOR_SALE_OBJECTS` (`1 << 16`).
+    public static let forSaleObjects: Int = 1 << 16
+}
+
+/// Validation errors for listing or updating a parcel sale.
+public enum ParcelSaleValidationError: Error, Equatable, Sendable {
+    case negativePrice
+    case invalidPriceText
+    case invalidAuthorizedBuyerUuid
+}
+
+/// Pure-Swift validation and draft builder for Sell Land / Cancel Sale flows.
+enum ParcelSaleDraftPolicy {
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
+
+    /// Parses a user-entered Linden Dollar sale price string (must be a non-negative integer).
+    static func parseSalePrice(_ raw: String) -> Result<Int, ParcelSaleValidationError> {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let value = Int(trimmed) else {
+            return .failure(.invalidPriceText)
+        }
+        guard value >= 0 else {
+            return .failure(.negativePrice)
+        }
+        return .success(value)
+    }
+
+    /// Parses an optional authorized buyer UUID string. Blank or all-zero UUID means anyone.
+    static func parseAuthorizedBuyerInput(_ raw: String) -> Result<UUID?, ParcelSaleValidationError> {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return .success(nil)
+        }
+        guard let uuid = UUID(uuidString: trimmed) else {
+            return .failure(.invalidAuthorizedBuyerUuid)
+        }
+        if uuid.uuidString == zeroUUIDString {
+            return .success(nil)
+        }
+        return .success(uuid)
+    }
+
+    /// Builds a validated `ParcelPropertyUpdateDraft` that preserves existing parcel
+    /// identity/media/non-sale flags while applying the requested sale listing or cancellation.
+    static func makeSaleDraft(
+        parcel: ParcelSnapshot,
+        isForSale: Bool,
+        salePrice: Int,
+        includeObjects: Bool,
+        authorizedBuyerId: UUID?
+    ) -> Result<ParcelPropertyUpdateDraft, ParcelSaleValidationError> {
+        if isForSale, salePrice < 0 {
+            return .failure(.negativePrice)
+        }
+
+        var updatedFlags = parcel.flags ?? 0
+        let normalizedPrice: Int
+        let normalizedBuyer: UUID?
+
+        if isForSale {
+            updatedFlags |= ParcelSaleFlags.forSale
+            if includeObjects {
+                updatedFlags |= ParcelSaleFlags.forSaleObjects
+            } else {
+                updatedFlags &= ~ParcelSaleFlags.forSaleObjects
+            }
+            normalizedPrice = salePrice
+            if let authorizedBuyerId, authorizedBuyerId.uuidString != zeroUUIDString {
+                normalizedBuyer = authorizedBuyerId
+            } else {
+                normalizedBuyer = nil
+            }
+        } else {
+            updatedFlags &= ~ParcelSaleFlags.forSale
+            updatedFlags &= ~ParcelSaleFlags.forSaleObjects
+            normalizedPrice = 0
+            normalizedBuyer = nil
+        }
+
+        return .success(
+            ParcelPropertyUpdateDraft(
+                name: parcel.name,
+                descriptionText: parcel.descriptionText,
+                musicUrl: parcel.musicUrl ?? "",
+                mediaUrl: parcel.mediaUrl ?? "",
+                flags: updatedFlags,
+                salePrice: normalizedPrice,
+                authorizedBuyerId: normalizedBuyer,
+                updatesSaleInfo: true
+            )
+        )
+    }
+}
+
