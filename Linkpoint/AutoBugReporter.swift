@@ -127,6 +127,14 @@ final class AutoBugReporter {
     /// Enforced by `DiagnosticsStore.prune(maxCount:)` after each
     /// report save (oldest `.json` files deleted first).
     static let maxStoredReports = 50
+    /// Bug-reports directory byte cap — Android
+    /// `DeviceTierDefaults.DEFAULT_BUG_REPORTS_MAX_BYTES`
+    /// (20 MiB), enforced by `DiagnosticsStore.prune(maxBytes:)`
+    /// after each report save. The constrained-tier value
+    /// (4 MiB) is recorded for DeviceTier propagation, which is
+    /// still owed on iOS.
+    static let defaultMaxReportsDirBytes: Int64 = 20 * 1024 * 1024
+    static let constrainedMaxReportsDirBytes: Int64 = 4 * 1024 * 1024
     /// User-notes cap — the Android `.take(2000)`.
     static let userNotesMaxLength = 2000
     /// Title cap — the Android `.take(160)` on the resolved title.
@@ -767,6 +775,51 @@ final class AutoBugReporter {
         persistIdList(reviewedSnapshot, key: Self.reviewedReportIdsKey)
         persistIdList(sentSnapshot, key: Self.sentReportIdsKey)
         _ = DiagnosticsStore.saveUnacknowledgedCrashId(nil)
+    }
+
+    /// Effective bug-reports directory byte cap (Android
+    /// `maxReportsDirBytes`).
+    var maxReportsDirBytes: Int64 {
+        DiagnosticsStore.maxReportsDirBytes
+    }
+
+    /// Update the byte cap in place; lowering it enforces
+    /// immediately (Android `updateMaxReportsDirBytes`).
+    func updateMaxReportsDirBytes(_ newMaxBytes: Int64) {
+        DiagnosticsStore.updateMaxReportsDirBytes(newMaxBytes)
+    }
+
+    /// Total bytes stored under `bug-reports/` (Android
+    /// `totalReportsDirBytes`).
+    func totalReportsDirBytes() -> Int64 {
+        DiagnosticsStore.totalBytes()
+    }
+
+    /// Reclaim up to `bytesToFree` bytes for low-disk sweeps
+    /// (Android `reclaimBytes`): only reviewed/sent non-crash
+    /// reports are eligible, oldest first; the newest report
+    /// and the unacknowledged crash are preserved.
+    @discardableResult
+    func reclaimStoredReportBytes(
+        _ bytesToFree: Int64
+    ) -> DiagnosticsReclaimResult {
+        lock.lock()
+        let reviewed = Set(_reviewedReportIds)
+        let sent = Set(_sentReportIds)
+        lock.unlock()
+        let reclaimable = Set(
+            reporter.pendingReports()
+                .filter {
+                    $0.kind != .crash
+                        && (reviewed.contains($0.id) || sent.contains($0.id))
+                }
+                .map(\.id)
+        )
+        return DiagnosticsStore.reclaimBytes(
+            bytesToFree,
+            reclaimableIds: reclaimable,
+            protectedId: DiagnosticsStore.loadUnacknowledgedCrashId()
+        )
     }
 
     // MARK: - Upload

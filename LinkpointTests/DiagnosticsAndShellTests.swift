@@ -2996,4 +2996,74 @@ final class DiagnosticsAndShellTests: XCTestCase {
         )
         XCTAssertLessThan(asyncMainActorElapsed, syncMainActorElapsed)
     }
+
+    func testDiagnosticsStoreByteCapTotalAndReclaimPreserveNewestAndProtected() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-diagnostics-bytecap-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func write(_ name: String, _ bytes: Int) throws {
+            try Data(repeating: 0x61, count: bytes)
+                .write(to: dir.appendingPathComponent(name))
+        }
+        // Oldest-first ids (epochMs prefix), plus the marker file.
+        try write("1000-ios-1-aaaa.json", 400)
+        try write("2000-ios-2-bbbb.json", 400)
+        try write("3000-ios-3-cccc.json", 400)
+        try write(DiagnosticsStore.unacknowledgedCrashIdFileName, 20)
+        XCTAssertEqual(DiagnosticsStore.totalBytes(in: dir), 1220)
+        XCTAssertEqual(AutoBugReporter.defaultMaxReportsDirBytes, 20 * 1024 * 1024)
+        XCTAssertEqual(AutoBugReporter.constrainedMaxReportsDirBytes, 4 * 1024 * 1024)
+
+        // Reclaim only touches reclaimable ids, oldest first, and
+        // never the newest report or the protected crash.
+        let reclaimed = DiagnosticsStore.reclaimBytes(
+            10_000,
+            reclaimableIds: ["1000-ios-1-aaaa", "2000-ios-2-bbbb", "3000-ios-3-cccc"],
+            protectedId: "2000-ios-2-bbbb",
+            in: dir
+        )
+        XCTAssertEqual(reclaimed.filesRemoved, 1)
+        XCTAssertEqual(reclaimed.bytesFreed, 400)
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: dir.appendingPathComponent("1000-ios-1-aaaa.json").path
+        ))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: dir.appendingPathComponent("2000-ios-2-bbbb.json").path
+        ))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: dir.appendingPathComponent("3000-ios-3-cccc.json").path
+        ))
+
+        // Byte cap: non-positive disables; a tight cap deletes
+        // oldest unprotected reports but keeps newest + marker.
+        XCTAssertEqual(
+            DiagnosticsStore.prune(maxBytes: 0, protectedId: nil, in: dir), 0
+        )
+        let deleted = DiagnosticsStore.prune(
+            maxBytes: 500, protectedId: "2000-ios-2-bbbb", in: dir
+        )
+        XCTAssertEqual(deleted, 0)
+        XCTAssertEqual(DiagnosticsStore.totalBytes(in: dir), 820)
+        let deletedUnprotected = DiagnosticsStore.prune(
+            maxBytes: 500, protectedId: nil, in: dir
+        )
+        XCTAssertEqual(deletedUnprotected, 1)
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: dir.appendingPathComponent("3000-ios-3-cccc.json").path
+        ))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: dir.appendingPathComponent(
+                DiagnosticsStore.unacknowledgedCrashIdFileName
+            ).path
+        ))
+        XCTAssertEqual(DiagnosticsStore.totalBytes(in: dir), 420)
+        // Non-positive reclaim is a no-op.
+        XCTAssertEqual(
+            DiagnosticsStore.reclaimBytes(
+                0, reclaimableIds: ["3000-ios-3-cccc"], in: dir
+            ),
+            DiagnosticsReclaimResult()
+        )
+    }
 }

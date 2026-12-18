@@ -441,8 +441,48 @@ enum DiagnosticsSettings {
 /// `linkpoint/bug-reports/`, one `<id>.json` per report. Report
 /// ids come from the core shape `<epochMs>-ios-<counter>-<hex>` —
 /// filename-safe already; still run through the sanitizer.
+/// Outcome of a `DiagnosticsStore.reclaimBytes` pass (Android
+/// `PurgeResult` shape for the bug-reports store).
+struct DiagnosticsReclaimResult: Equatable, Sendable {
+    var filesRemoved: Int = 0
+    var bytesFreed: Int64 = 0
+}
+
 enum DiagnosticsStore {
     static let directoryName = "bug-reports"
+
+    /// Effective byte cap for the whole `bug-reports/` directory
+    /// (Android `maxReportsDirBytes`, default
+    /// `DeviceTierDefaults.DEFAULT_BUG_REPORTS_MAX_BYTES`).
+    /// Non-positive disables byte-cap enforcement. Guarded by a
+    /// lock because the crash-capture save path reads it from a
+    /// dying thread while settings may update it elsewhere.
+    private static let capLock = NSLock()
+    private static var storedMaxReportsDirBytes: Int64 =
+        AutoBugReporter.defaultMaxReportsDirBytes
+
+    static var maxReportsDirBytes: Int64 {
+        capLock.lock()
+        defer { capLock.unlock() }
+        return storedMaxReportsDirBytes
+    }
+
+    /// Update the byte cap in place, enforcing immediately when
+    /// it is lowered (Android `updateMaxReportsDirBytes`). A
+    /// non-positive value disables enforcement, as on Android.
+    static func updateMaxReportsDirBytes(_ newMaxBytes: Int64) {
+        let clamped = max(0, newMaxBytes)
+        capLock.lock()
+        let previous = storedMaxReportsDirBytes
+        storedMaxReportsDirBytes = clamped
+        capLock.unlock()
+        if clamped < previous {
+            prune(
+                maxBytes: clamped,
+                protectedId: loadUnacknowledgedCrashId()
+            )
+        }
+    }
 
     static func bugReportsDirectory() -> URL? {
         guard let support = FileManager.default.urls(
@@ -484,6 +524,10 @@ enum DiagnosticsStore {
             if !forceSync {
                 try json.write(to: url, atomically: true, encoding: .utf8)
                 prune(maxCount: AutoBugReporter.maxStoredReports)
+                prune(
+                    maxBytes: maxReportsDirBytes,
+                    protectedId: loadUnacknowledgedCrashId()
+                )
                 return true
             }
             let tmp = url.appendingPathExtension("tmp")
@@ -496,6 +540,10 @@ enum DiagnosticsStore {
             try? FileManager.default.removeItem(at: url)
             try FileManager.default.moveItem(at: tmp, to: url)
             prune(maxCount: AutoBugReporter.maxStoredReports)
+            prune(
+                maxBytes: maxReportsDirBytes,
+                protectedId: loadUnacknowledgedCrashId()
+            )
             return true
         } catch {
             return false
@@ -526,6 +574,128 @@ enum DiagnosticsStore {
             }
         }
         return deleted
+    }
+
+    /// Report `.json` files oldest-first with their sizes. Ids
+    /// start with epochMs, so numeric filename order is capture
+    /// order (the `prune(maxCount:)` ordering).
+    private static func reportFiles(
+        in directory: URL
+    ) -> [(name: String, id: String, sizeBytes: Int64)] {
+        guard let names = try? FileManager.default.contentsOfDirectory(
+            atPath: directory.path
+        ) else {
+            return []
+        }
+        return names
+            .filter { $0.hasSuffix(".json") }
+            .sorted { $0.compare($1, options: .numeric) == .orderedAscending }
+            .map { name in
+                let url = directory.appendingPathComponent(name, isDirectory: false)
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?
+                    .fileSize ?? 0
+                return (
+                    name: name,
+                    id: String(name.dropLast(".json".count)),
+                    sizeBytes: max(0, Int64(size))
+                )
+            }
+    }
+
+    /// Total bytes of every regular file in the store directory
+    /// (Android `totalReportsDirBytes`).
+    static func totalBytes(in directory: URL? = nil) -> Int64 {
+        guard let targetDir = directory ?? bugReportsDirectory(),
+              let names = try? FileManager.default.contentsOfDirectory(
+                  atPath: targetDir.path
+              ) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for name in names {
+            let url = targetDir.appendingPathComponent(name, isDirectory: false)
+            guard let values = try? url.resourceValues(
+                forKeys: [.fileSizeKey, .isRegularFileKey]
+            ), values.isRegularFile == true else {
+                continue
+            }
+            total += max(0, Int64(values.fileSize ?? 0))
+        }
+        return total
+    }
+
+    /// Enforce the directory byte cap by deleting oldest report
+    /// files first (Android `enforceReportsDirByteCapLocked`).
+    /// The newest report and `protectedId` (the unacknowledged
+    /// crash) are never deleted, and non-`.json` files such as
+    /// `unacknowledged-crash-id.txt` are always preserved — iOS
+    /// keeps the unacknowledged crash even if the cap stays
+    /// exceeded, where Android's last resort evicts oldest
+    /// crashes. iOS reports have no `.snapshot.jpg` attachments,
+    /// so there is no attachment-stripping step. A non-positive
+    /// cap disables enforcement. Returns files deleted.
+    @discardableResult
+    static func prune(
+        maxBytes: Int64,
+        protectedId: String? = nil,
+        in directory: URL? = nil
+    ) -> Int {
+        guard maxBytes > 0,
+              let targetDir = directory ?? bugReportsDirectory() else {
+            return 0
+        }
+        let files = reportFiles(in: targetDir)
+        var total = totalBytes(in: targetDir)
+        guard total > maxBytes, files.count > 1 else { return 0 }
+        let newestId = files.last?.id
+        var deleted = 0
+        for file in files where total > maxBytes {
+            if file.id == newestId || file.id == protectedId {
+                continue
+            }
+            let url = targetDir.appendingPathComponent(file.name, isDirectory: false)
+            if (try? FileManager.default.removeItem(at: url)) != nil {
+                deleted += 1
+                total -= file.sizeBytes
+            }
+        }
+        return deleted
+    }
+
+    /// Reclaim up to `bytesToFree` bytes for low-disk sweeps
+    /// (Android `reclaimBytes`): only reports whose ids are in
+    /// `reclaimableIds` (reviewed/sent non-crash reports, chosen
+    /// by the caller) are deleted, oldest first; the newest
+    /// report, `protectedId`, and every non-`.json` file are
+    /// preserved. Orphan-snapshot and attachment steps have no
+    /// iOS counterpart (no snapshot attachments are stored).
+    @discardableResult
+    static func reclaimBytes(
+        _ bytesToFree: Int64,
+        reclaimableIds: Set<String>,
+        protectedId: String? = nil,
+        in directory: URL? = nil
+    ) -> DiagnosticsReclaimResult {
+        guard bytesToFree > 0,
+              let targetDir = directory ?? bugReportsDirectory() else {
+            return DiagnosticsReclaimResult()
+        }
+        let files = reportFiles(in: targetDir)
+        let newestId = files.last?.id
+        var result = DiagnosticsReclaimResult()
+        for file in files where result.bytesFreed < bytesToFree {
+            guard reclaimableIds.contains(file.id),
+                  file.id != newestId,
+                  file.id != protectedId else {
+                continue
+            }
+            let url = targetDir.appendingPathComponent(file.name, isDirectory: false)
+            if (try? FileManager.default.removeItem(at: url)) != nil {
+                result.filesRemoved += 1
+                result.bytesFreed += file.sizeBytes
+            }
+        }
+        return result
     }
 
     /// The unacknowledged-crash id file — the iOS form of
