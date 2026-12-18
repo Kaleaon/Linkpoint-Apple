@@ -968,6 +968,67 @@ public struct ScriptPermissionPrompt: Identifiable, Equatable {
     }
 }
 
+/// Pure-Swift snapshot of `linkpoint_base.PendingOffer.ScriptPermissions`
+/// extracted from `session.offers` so deduplication and routing into
+/// `SocialChatStore` are directly unit-testable in `LinkpointCore`.
+public struct LiveScriptPermissionOffer: Equatable, Sendable {
+    public let offerId: String
+    public let taskId: String
+    public let itemId: String
+    public let objectName: String
+    public let objectOwner: String
+    public let questions: Int
+
+    public init(
+        offerId: String,
+        taskId: String,
+        itemId: String,
+        objectName: String,
+        objectOwner: String,
+        questions: Int
+    ) {
+        self.offerId = offerId
+        self.taskId = taskId
+        self.itemId = itemId
+        self.objectName = objectName
+        self.objectOwner = objectOwner
+        self.questions = questions
+    }
+
+    public var promptId: String {
+        NotificationCenterPolicy.scriptPermissionRefId(
+            taskId: taskId,
+            itemId: itemId,
+            questions: questions
+        )
+    }
+}
+
+/// Pure-Swift snapshot of `linkpoint_base.PendingOffer.LoadUrl` extracted from
+/// `session.offers` so deduplication and web-link routing into `SocialChatStore`
+/// are directly unit-testable in `LinkpointCore`.
+public struct LiveLoadUrlOffer: Equatable, Sendable {
+    public let offerId: String
+    public let objectName: String
+    public let objectId: String
+    public let message: String
+    public let url: String
+
+    public init(
+        offerId: String,
+        objectName: String,
+        objectId: String,
+        message: String,
+        url: String
+    ) {
+        self.offerId = offerId
+        self.objectName = objectName
+        self.objectId = objectId
+        self.message = message
+        self.url = url
+    }
+}
+
 // MARK: - Notification center per-account persistence store
 
 public enum NotificationCenterStore {

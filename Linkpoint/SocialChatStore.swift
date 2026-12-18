@@ -248,6 +248,8 @@ final class SocialChatStore {
     @ObservationIgnored private let muteStore: ResidentMuteStore
     @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
+    @ObservationIgnored private var seenScriptPermissionOfferIds: Set<String> = []
+    @ObservationIgnored private var seenLoadUrlOfferIds: Set<String> = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
     @ObservationIgnored var onLiveWebLinkNotification: ((NotificationRecord) -> Void)?
@@ -964,6 +966,8 @@ final class SocialChatStore {
         recordedOfferNotificationIds = []
         recordedDialogNotificationIds = []
         pendingScriptPermissions = []
+        seenScriptPermissionOfferIds.removeAll()
+        seenLoadUrlOfferIds.removeAll()
         scriptPermissionErrorMessage = nil
         scriptPermissionAuditLog = []
         presenceAutoReplyPolicy.clearHistory()
@@ -3076,6 +3080,8 @@ final class SocialChatStore {
         showingNotificationDrawer = false
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
+        seenScriptPermissionOfferIds.removeAll()
+        seenLoadUrlOfferIds.removeAll()
         scriptPermissionErrorMessage = nil
         scriptPermissionAuditLog = []
         typingPeers = []
@@ -3318,6 +3324,56 @@ final class SocialChatStore {
         )
         notifications = NotificationCenterPolicy.add(record, to: notifications)
         persistNotifications()
+    }
+
+    /// Reconciles active `PendingOffer.ScriptPermissions` and `PendingOffer.LoadUrl`
+    /// snapshots emitted by `session.offers` without duplicating notifications when
+    /// `session.offers` re-emits its full list on unrelated offer changes.
+    /// Returns a map of newly created web-link `notificationId -> offerId` so the
+    /// session bridge can clear the underlying `PendingOffer.LoadUrl` when opened
+    /// or dismissed.
+    @discardableResult
+    func applyLiveScriptAndUrlOffers(
+        scriptPermissions: [LiveScriptPermissionOffer],
+        loadUrls: [LiveLoadUrlOffer],
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) -> [String: String] {
+        let activeScriptIds = Set(scriptPermissions.map(\.offerId))
+        seenScriptPermissionOfferIds.formIntersection(activeScriptIds)
+        for offer in scriptPermissions where !seenScriptPermissionOfferIds.contains(offer.offerId) {
+            seenScriptPermissionOfferIds.insert(offer.offerId)
+            recordScriptPermission(
+                taskId: offer.taskId,
+                itemId: offer.itemId,
+                objectName: offer.objectName,
+                objectOwner: offer.objectOwner,
+                questions: offer.questions,
+                receivedAtMs: nowMs
+            )
+        }
+
+        let activeLoadUrlIds = Set(loadUrls.map(\.offerId))
+        seenLoadUrlOfferIds.formIntersection(activeLoadUrlIds)
+        var createdNotificationToOfferId: [String: String] = [:]
+        for offer in loadUrls where !seenLoadUrlOfferIds.contains(offer.offerId) {
+            seenLoadUrlOfferIds.insert(offer.offerId)
+            let record = recordWebLink(
+                objectName: offer.objectName,
+                objectId: offer.objectId,
+                message: offer.message,
+                url: offer.url
+            )
+            createdNotificationToOfferId[record.id] = offer.offerId
+        }
+        return createdNotificationToOfferId
+    }
+
+    /// Dismisses a script permission prompt locally after a transport failure
+    /// (for example, disconnect or expired offer) without granting permissions.
+    func dismissScriptPermissionLocally(_ prompt: ScriptPermissionPrompt) {
+        scriptPermissionErrorMessage = nil
+        pendingScriptPermissions.removeAll { $0.id == prompt.id }
+        resolveNotificationByReference(prompt.referenceId, status: .dismissed, summary: "Dismissed")
     }
 
     @discardableResult

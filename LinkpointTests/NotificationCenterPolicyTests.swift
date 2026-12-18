@@ -205,4 +205,174 @@ final class NotificationCenterPolicyTests: XCTestCase {
             P.dialogToDismiss(in: dialogs, dismissedId: "already-answered", id: \.id)
         )
     }
+
+    @MainActor
+    func testLiveScriptAndLoadUrlOffersMapWithoutDuplicatesOnReemission() {
+        let store = SocialChatStore()
+        var liveWebLinkNotifications: [NotificationRecord] = []
+        store.onLiveWebLinkNotification = { record in
+            liveWebLinkNotifications.append(record)
+        }
+
+        let scriptOffer = LiveScriptPermissionOffer(
+            offerId: "offer-perm-1",
+            taskId: "11111111-1111-1111-1111-111111111111",
+            itemId: "22222222-2222-2222-2222-222222222222",
+            objectName: "Dance Ball",
+            objectOwner: "Host Resident",
+            questions: P.permTriggerAnimation
+        )
+        let urlOffer = LiveLoadUrlOffer(
+            offerId: "offer-url-1",
+            objectName: "Info Kiosk",
+            objectId: "33333333-3333-3333-3333-333333333333",
+            message: "Read the event guide",
+            url: "https://example.com/guide"
+        )
+
+        // First emission maps both offers into SocialChatStore.
+        let firstCreated = store.applyLiveScriptAndUrlOffers(
+            scriptPermissions: [scriptOffer],
+            loadUrls: [urlOffer],
+            nowMs: 1_700_000_000_000
+        )
+        XCTAssertEqual(store.pendingScriptPermissions.count, 1)
+        XCTAssertEqual(store.pendingScriptPermissions.first?.id, scriptOffer.promptId)
+        XCTAssertEqual(store.pendingScriptPermissions.first?.objectName, "Dance Ball")
+        XCTAssertEqual(store.pendingScriptPermissions.first?.objectOwner, "Host Resident")
+        XCTAssertEqual(firstCreated.count, 1)
+        XCTAssertEqual(firstCreated.values.first, "offer-url-1")
+        XCTAssertEqual(liveWebLinkNotifications.count, 1)
+        XCTAssertEqual(store.notifications.filter { $0.kind == .scriptPermission }.count, 1)
+        XCTAssertEqual(store.notifications.filter { $0.kind == .webLink }.count, 1)
+
+        // Re-emission of the same active offers (e.g. unrelated offer changed) must not duplicate.
+        let secondCreated = store.applyLiveScriptAndUrlOffers(
+            scriptPermissions: [scriptOffer],
+            loadUrls: [urlOffer],
+            nowMs: 1_700_000_001_000
+        )
+        XCTAssertTrue(secondCreated.isEmpty)
+        XCTAssertEqual(store.pendingScriptPermissions.count, 1)
+        XCTAssertEqual(liveWebLinkNotifications.count, 1)
+        XCTAssertEqual(store.notifications.filter { $0.kind == .scriptPermission }.count, 1)
+        XCTAssertEqual(store.notifications.filter { $0.kind == .webLink }.count, 1)
+
+        // A new LoadURL offer arriving alongside the existing offers adds only the new one.
+        let urlOffer2 = LiveLoadUrlOffer(
+            offerId: "offer-url-2",
+            objectName: "Vendor",
+            objectId: "44444444-4444-4444-4444-444444444444",
+            message: "Marketplace listing",
+            url: "https://example.com/shop"
+        )
+        let thirdCreated = store.applyLiveScriptAndUrlOffers(
+            scriptPermissions: [scriptOffer],
+            loadUrls: [urlOffer, urlOffer2],
+            nowMs: 1_700_000_002_000
+        )
+        XCTAssertEqual(thirdCreated.count, 1)
+        XCTAssertEqual(thirdCreated.values.first, "offer-url-2")
+        XCTAssertEqual(liveWebLinkNotifications.count, 2)
+        XCTAssertEqual(store.notifications.filter { $0.kind == .webLink }.count, 2)
+    }
+
+    @MainActor
+    func testScriptPermissionGrantDenyAndLocalDismissAfterTransportFailure() {
+        let store = SocialChatStore()
+        var recordedReplies: [(promptId: String, answerBits: Int, wireId: UInt32)] = []
+        store.onAnswerScriptPermission = { prompt, answerBits, wireId in
+            recordedReplies.append((prompt.id, answerBits, wireId))
+            return .sent(wireId: wireId, answerBits: answerBits)
+        }
+
+        // 1. Grant sends ScriptAnswerYes (0xFFFF0084) with requested bits, logs audit, and clears prompt.
+        let grantOffer = LiveScriptPermissionOffer(
+            offerId: "offer-grant",
+            taskId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            itemId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            objectName: "Pose Stand",
+            objectOwner: "Creator",
+            questions: P.permTriggerAnimation
+        )
+        store.applyLiveScriptAndUrlOffers(scriptPermissions: [grantOffer], loadUrls: [], nowMs: 1000)
+        guard let grantPrompt = store.pendingScriptPermissions.first else {
+            return XCTFail("Expected pending script permission prompt")
+        }
+        let grantOutcome = store.answerScriptPermission(grantPrompt, grant: true, sceneActive: true)
+        XCTAssertEqual(grantOutcome, .sent(wireId: 0xFFFF_0084, answerBits: P.permTriggerAnimation))
+        XCTAssertEqual(recordedReplies.last?.wireId, 0xFFFF_0084)
+        XCTAssertEqual(recordedReplies.last?.answerBits, P.permTriggerAnimation)
+        XCTAssertTrue(store.pendingScriptPermissions.isEmpty)
+        XCTAssertEqual(store.scriptPermissionAuditLog.count, 1)
+        XCTAssertNil(store.scriptPermissionErrorMessage)
+
+        // 2. Deny sends ScriptAnswerYes (0xFFFF0084) with 0 bits, logs audit, and clears prompt.
+        let denyOffer = LiveScriptPermissionOffer(
+            offerId: "offer-deny",
+            taskId: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+            itemId: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+            objectName: "Debit Vendor",
+            objectOwner: "Merchant",
+            questions: P.permDebit
+        )
+        store.applyLiveScriptAndUrlOffers(scriptPermissions: [denyOffer], loadUrls: [], nowMs: 2000)
+        guard let denyPrompt = store.pendingScriptPermissions.first else {
+            return XCTFail("Expected debit script permission prompt")
+        }
+        let denyOutcome = store.answerScriptPermission(denyPrompt, grant: false, sceneActive: true)
+        XCTAssertEqual(denyOutcome, .sent(wireId: 0xFFFF_0084, answerBits: 0))
+        XCTAssertEqual(recordedReplies.last?.wireId, 0xFFFF_0084)
+        XCTAssertEqual(recordedReplies.last?.answerBits, 0)
+        XCTAssertTrue(store.pendingScriptPermissions.isEmpty)
+        XCTAssertEqual(store.scriptPermissionAuditLog.count, 2)
+
+        // 3. Transport failure sets error banner, keeps prompt pending, and allows local dismissal without granting.
+        store.onAnswerScriptPermission = { _, _, _ in
+            .failed("Not connected to simulator.")
+        }
+        let failedOffer = LiveScriptPermissionOffer(
+            offerId: "offer-fail",
+            taskId: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+            itemId: "ffffffff-ffff-ffff-ffff-ffffffffffff",
+            objectName: "Vehicle HUD",
+            objectOwner: "Driver",
+            questions: P.permTakeControls
+        )
+        store.applyLiveScriptAndUrlOffers(scriptPermissions: [failedOffer], loadUrls: [], nowMs: 3000)
+        guard let failedPrompt = store.pendingScriptPermissions.first else {
+            return XCTFail("Expected failed script permission prompt")
+        }
+        let failOutcome = store.answerScriptPermission(failedPrompt, grant: false, sceneActive: true)
+        XCTAssertEqual(failOutcome, .failed("Not connected to simulator."))
+        XCTAssertEqual(store.scriptPermissionErrorMessage, "Not connected to simulator.")
+        XCTAssertEqual(store.pendingScriptPermissions.count, 1)
+        XCTAssertEqual(store.scriptPermissionAuditLog.count, 2)
+
+        store.dismissScriptPermissionLocally(failedPrompt)
+        XCTAssertNil(store.scriptPermissionErrorMessage)
+        XCTAssertTrue(store.pendingScriptPermissions.isEmpty)
+        XCTAssertEqual(store.scriptPermissionAuditLog.count, 2)
+        let dismissedNotif = store.notifications.first { $0.referenceId == failedPrompt.referenceId }
+        XCTAssertEqual(dismissedNotif?.status, .dismissed)
+    }
+
+    func testPatchedBaseCapabilitiesReportLiveNotificationAndRevocationSupport() {
+        let patchedBaseSelectors: Set<String> = [
+            "offers",
+            "acceptOfferOffer:",
+            "declineOfferOffer:",
+            "revokePermissions",
+            "forceScriptControlRelease",
+        ]
+        let caps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { patchedBaseSelectors.contains($0) },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(caps.liveLoadUrl)
+        XCTAssertTrue(caps.liveScriptQuestion)
+        XCTAssertTrue(caps.revokeScriptPermissions)
+        XCTAssertTrue(caps.forceScriptControlRelease)
+        XCTAssertTrue(caps.supportsLiveNotificationProtocols)
+    }
 }

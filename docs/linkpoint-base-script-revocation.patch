@@ -1,0 +1,85 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 9903e07..be6d45a 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -3380,6 +3380,28 @@ class ViewerSession(
+         ownAnimations.clear()
+     }
+ 
++    /**
++     * Revokes granted script permissions (`RevokePermissions`, Low 193,
++     * `0xFFFF00C1`) across active scripts when connected.
++     */
++    fun revokePermissions(): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        c.send(Messages.revokePermissions(agentId, sessionId))
++        return true
++    }
++
++    /**
++     * Forces release of script-captured avatar controls
++     * (`ForceScriptControlRelease`, Low 192, `0xFFFF00C0`) when connected.
++     */
++    fun forceScriptControlRelease(): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        c.send(Messages.forceScriptControlRelease(agentId, sessionId))
++        return true
++    }
++
+     /**
+      * Plays a gesture by its inventory item id (U-60): resolves the
+      * item to its asset id, fetches the v2 asset through the ViewerAsset
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 4ad822a..3005a2b 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -779,6 +779,32 @@ object Messages {
+     fun scriptAnswerYes(agentId: Uuid, sessionId: Uuid, taskId: Uuid, itemId: Uuid, questions: Int) =
+         Outgoing(Msg.ScriptAnswerYes, agentData(agentId, sessionId).uuid(taskId).uuid(itemId).s32(questions).toByteArray(), true)
+ 
++    /**
++     * Force release of script-captured avatar controls
++     * (`ForceScriptControlRelease`, Low 192, `0xFFFF00C0`, NotTrusted, Unencoded):
++     * AgentData only (AgentID, SessionID).
++     */
++    fun forceScriptControlRelease(agentId: Uuid, sessionId: Uuid) =
++        Outgoing(Msg.ForceScriptControlRelease, agentData(agentId, sessionId).toByteArray(), true)
++
++    /**
++     * Revoke granted script permissions (`RevokePermissions`, Low 193,
++     * `0xFFFF00C1`, NotTrusted, Unencoded): AgentData + Data
++     * (`ObjectID` LLUUID, `ObjectPermissions` U32). Passing [Uuid.ZERO]
++     * and `0xFFFFFFFFL` revokes all script permissions globally.
++     */
++    fun revokePermissions(
++        agentId: Uuid,
++        sessionId: Uuid,
++        objectId: Uuid = Uuid.ZERO,
++        objectPermissions: Long = 0xFFFF_FFFFL,
++    ) =
++        Outgoing(
++            Msg.RevokePermissions,
++            agentData(agentId, sessionId).uuid(objectId).u32(objectPermissions).toByteArray(),
++            true,
++        )
++
+     /**
+      * End the friendship with [otherId] (TerminateFriendship, Low 300):
+      * AgentData, then the single ExBlock carrying the ex-friend's id.
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 543d55c..f14a762 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -150,6 +150,10 @@ object Msg {
+     val ScriptQuestion = low(188)
+     val ScriptDialog = low(190)
+     val ScriptDialogReply = low(191)
++    /** Force release of script-captured avatar controls (ForceScriptControlRelease, Low 192, 0xFFFF00C0). */
++    val ForceScriptControlRelease = low(192)
++    /** Revoke granted script permissions (RevokePermissions, Low 193, 0xFFFF00C1). */
++    val RevokePermissions = low(193)
+     val LoadURL = low(194)
+     val ParcelPropertiesUpdate = low(198)
+     val ParcelReturnObjects = low(199)
