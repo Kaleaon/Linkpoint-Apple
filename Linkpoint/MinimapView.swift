@@ -263,11 +263,11 @@ struct MinimapView: View {
             AccessibleSwitchRow(
                 title: L10n.Shell.Minimap.rotate.localized(in: locale),
                 isOn: $rotateMap,
-                summary: hasHeading ? nil : "Waiting for camera heading — showing north-up.",
+                summary: hasHeading ? nil : L10n.Shell.Minimap.rotateWaitingHeading.localized(in: locale),
                 enabled: hasHeading,
                 accessibilityLabelOverride: hasHeading
-                    ? "Rotate minimap — align top of map with camera heading"
-                    : "Rotate minimap — unavailable while camera heading is unknown"
+                    ? L10n.Shell.Minimap.rotateA11y.localized(in: locale)
+                    : L10n.Shell.Minimap.rotateUnavailableA11y.localized(in: locale)
             )
             // RINGS (mirror cycle 141, pc pass 2): the
             // Whisper/Chat/Shout rings, on by default like the pc's
@@ -278,7 +278,7 @@ struct MinimapView: View {
             AccessibleSwitchRow(
                 title: L10n.Shell.Minimap.rangeRings.localized(in: locale),
                 isOn: $showRangeRings,
-                accessibilityLabelOverride: "Range rings — whisper, chat and shout ranges around your position"
+                accessibilityLabelOverride: L10n.Shell.Minimap.rangeRingsA11y.localized(in: locale)
             )
         }
     }
@@ -529,7 +529,7 @@ struct MinimapView: View {
                     triangle(size: 14, color: kindColor)
                         .rotationEffect(.degrees(angle))
                     if selected, let name = marker.displayName(hideResidentNames: hideResidentNames) {
-                        Text(L10n.Shell.Ui.label3.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")"]))
+                        Text(L10n.Shell.Ui.label3.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " " + L10n.Shell.Minimap.leaderTag.localized(in: locale) : "")"]))
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(mapPalette.badgeForeground.color)
@@ -623,7 +623,7 @@ struct MinimapView: View {
             ZStack {
                 shape
                 if selected, let name = marker.displayName(hideResidentNames: hideResidentNames) {
-                    Text(L10n.Shell.Ui.label4.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")", "v3": "\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")"]))
+                    Text(L10n.Shell.Ui.label4.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " " + L10n.Shell.Minimap.leaderTag.localized(in: locale) : "")", "v3": "\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")"]))
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(mapPalette.badgeForeground.color)
@@ -655,14 +655,14 @@ struct MinimapView: View {
         var parts: [String] = []
         if let name = marker.displayName(hideResidentNames: hideResidentNames) { parts.append(name) }
         if let distance = marker.distanceMetres, let bearing = marker.bearingDegrees {
-            parts.append("\(Int(distance.rounded())) metres away, \(Int(bearing.rounded())) degrees \(MinimapGeometry.directionWord(bearingDegrees: bearing))")
+            parts.append(L10n.Shell.Minimap.markerDistanceA11y.formatted(in: locale, values: ["distance": "\(Int(distance.rounded()))", "bearing": "\(Int(bearing.rounded()))", "direction": MinimapGeometry.directionWord(bearingDegrees: bearing)]))
         }
         parts.append(marker.kindWord)
-        if marker.isLeader { parts.append("leader") }
+        if marker.isLeader { parts.append(L10n.Shell.Minimap.leaderA11y.localized(in: locale)) }
         if !marker.altitudeMark.glyph.isEmpty {
-            parts.append(marker.altitudeMark == .above ? "above" : "below")
+            parts.append(marker.altitudeMark == .above ? L10n.Shell.Minimap.aboveA11y.localized(in: locale) : L10n.Shell.Minimap.belowA11y.localized(in: locale))
         }
-        if edgeClamped { parts.append("off-map, clamped to edge") }
+        if edgeClamped { parts.append(L10n.Shell.Minimap.offMapClampedA11y.localized(in: locale)) }
         return parts.joined(separator: ", ")
     }
 
@@ -765,17 +765,19 @@ struct MinimapView: View {
     /// The canvas's VoiceOver summary: region, span, nearest
     /// marker, waypoint distance (§10 narrator shape).
     private func canvasAccessibilityLabel(snapshot: MinimapSnapshot) -> String {
-        var parts: [String] = ["Minimap"]
-        if !hideLocation, let region = snapshot.regionName { parts.append("region \(region)") }
-        let orientation = isRotationActive(for: snapshot) ? "rotated" : "north-up"
-        parts.append("span \(Int(zoom.spanMetres)) metres, \(orientation)")
-        parts.append(showRangeRings ? "range rings shown" : "range rings hidden")
+        var parts: [String] = [L10n.Shell.Minimap.canvasTitleA11y.localized(in: locale)]
+        if !hideLocation, let region = snapshot.regionName { parts.append(L10n.Shell.Minimap.canvasRegionA11y.formatted(in: locale, values: ["region": region])) }
+        let orientation = isRotationActive(for: snapshot)
+            ? L10n.Shell.Minimap.orientationRotatedA11y.localized(in: locale)
+            : L10n.Shell.Minimap.orientationNorthUpA11y.localized(in: locale)
+        parts.append(L10n.Shell.Minimap.canvasSpanA11y.formatted(in: locale, values: ["span": "\(Int(zoom.spanMetres))", "orientation": orientation]))
+        parts.append(showRangeRings ? L10n.Shell.Minimap.rangeRingsShownA11y.localized(in: locale) : L10n.Shell.Minimap.rangeRingsHiddenA11y.localized(in: locale))
         if let yaw = snapshot.cameraYawRadians {
             let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
-            parts.append("camera looking \(Int(bearing.rounded())) degrees \(MinimapGeometry.directionWord(bearingDegrees: bearing))")
+            parts.append(L10n.Shell.Minimap.cameraLookingA11y.formatted(in: locale, values: ["bearing": "\(Int(bearing.rounded()))", "direction": MinimapGeometry.directionWord(bearingDegrees: bearing)]))
         }
         if let nearest = snapshot.markers.first, let label = nearest.textModeRow(hideResidentNames: hideResidentNames) {
-            parts.append("nearest marker: \(label)")
+            parts.append(L10n.Shell.Minimap.nearestMarkerA11y.formatted(in: locale, values: ["label": label]))
         }
         // PR #7 radar spatial summary (mirror cycle 81): the same
         // spoken string Android announces from its radar canvas —

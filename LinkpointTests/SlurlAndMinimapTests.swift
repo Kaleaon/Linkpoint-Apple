@@ -9,6 +9,39 @@ import XCTest
 final class SlurlAndMinimapTests: XCTestCase {
     // MARK: - SLurl Parser (Mirror Cycle 74 / docs/SLURL-IOS.md)
 
+    func testMinimapAccessibilityStringsLocalized() {
+        // Session 1519: MinimapView's verbatim VoiceOver /
+        // summary strings resolve through the catalog.
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            L10n.Shell.Minimap.rotateWaitingHeading.localized(in: en),
+            "Waiting for camera heading — showing north-up.")
+        XCTAssertEqual(
+            L10n.Shell.Minimap.leaderTag.localized(in: en), "LEADER")
+        XCTAssertEqual(
+            L10n.Shell.Minimap.markerDistanceA11y.formatted(
+                in: en,
+                values: ["distance": "42", "bearing": "90",
+                               "direction": "E"]),
+            "42 metres away, 90 degrees E")
+        XCTAssertEqual(
+            L10n.Shell.Minimap.canvasSpanA11y.formatted(
+                in: en,
+                values: ["span": "256", "orientation": "north-up"]),
+            "span 256 metres, north-up")
+        XCTAssertEqual(
+            L10n.Shell.Minimap.nearestMarkerA11y.formatted(
+                in: en, values: ["label": "Ada"]),
+            "nearest marker: Ada")
+        for key in [L10n.Shell.Minimap.rotateA11y,
+                    L10n.Shell.Minimap.rangeRingsA11y,
+                    L10n.Shell.Minimap.offMapClampedA11y,
+                    L10n.Shell.Minimap.cameraLookingA11y] {
+            XCTAssertTrue(L10n.Shell.Minimap.allKeys.contains(key))
+            XCTAssertFalse(key.localized(in: en).isEmpty)
+        }
+    }
+
     func testSlurlParseSecondLifeAndLegacySchemes() {
         let dest = SlurlParser.parseUrl("secondlife://Welcome%20Hub/100/200/35")
         XCTAssertEqual(
