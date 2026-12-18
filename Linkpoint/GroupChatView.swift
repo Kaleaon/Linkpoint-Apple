@@ -259,7 +259,11 @@ private struct GroupConversationListView: View {
             socialChatStore.refreshGroupChat()
         }
         .sheet(item: $groupInfoTarget) { target in
-            GroupInfoHubSheet(groupId: target.id, groupName: target.name)
+            GroupInfoHubSheet(
+                groupId: target.id,
+                groupName: target.name,
+                hideResidentNames: hideResidentNames
+            )
         }
         .destructiveConfirmation($pendingDestructiveAction)
     }
@@ -316,10 +320,10 @@ private struct GroupConversationRowView: View {
                         isActive: isActive,
                         hideResidentNames: hideResidentNames
                     ))
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .truncationMode(.tail)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
                 }
                 Spacer()
                 if isActiveTag {
@@ -501,6 +505,7 @@ struct GroupSessionView: View {
             store: commerceInventoryStore.rlvaRestrictions
         ).hideNames
     }
+
     let groupId: UUID
     let groupName: String
     let onBack: () -> Void
@@ -891,8 +896,7 @@ struct GroupSessionView: View {
                     avatarName: lifecycleStore.signedInDisplayName
                 ),
                 keywordScope: .groupChat,
-                keywordHighlightStyle:
-                    voiceStore.keywordAlertConfig.highlightStyle
+                keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",
@@ -914,7 +918,11 @@ struct GroupSessionView: View {
             if pending { showNotices = true }
         }
         .sheet(isPresented: $showGroupInfo) {
-            GroupInfoHubSheet(groupId: groupId, groupName: resolvedName)
+            GroupInfoHubSheet(
+                groupId: groupId,
+                groupName: resolvedName,
+                hideResidentNames: hideResidentNames
+            )
         }
         .sheet(isPresented: $showNoticeComposer) {
             GroupNoticeComposerSheetView(
@@ -1082,6 +1090,7 @@ struct GroupNoticeSummaryRowView: View {
             store: commerceInventoryStore.rlvaRestrictions
         ).hideNames
     }
+
     var showGroupName: Bool = true
     var minTouchHeight: CGFloat = 48
     let isLoading: Bool
@@ -1544,7 +1553,7 @@ struct GroupNoticeCardView: View {
                             viewerUriRouter.openInlineLink(
                                 span,
                                 senderName: hideResidentNames || notice.fromName.isEmpty
-                                ? nil : notice.fromName,
+                                    ? nil : notice.fromName,
                                 body: notice.body,
                                 socialChatStore: socialChatStore,
                                 teleportStore: teleportStore,

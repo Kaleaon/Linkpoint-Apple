@@ -568,3 +568,79 @@ final class GestureManagerAndCodecTests: XCTestCase {
         XCTAssertNil(blocked)
     }
 }
+
+final class GestureLoadedMetadataPolicyTests: XCTestCase {
+    private func metadata(_ trigger: String) -> GestureListMetadata {
+        GestureListMetadata(trigger: trigger, replaceWith: nil, shortcutLabel: nil)
+    }
+
+    func testMatchingItemAndAssetCaches() {
+        let item = UUID()
+        let asset = UUID()
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: [:],
+            loaded: [(itemId: item, assetId: asset, metadata: metadata("/wave"))],
+            currentAssetIdByItemId: [item: asset]
+        )
+        XCTAssertEqual(merged[item]?.trigger, "/wave")
+        XCTAssertTrue(
+            GestureLoadedMetadataPolicy.shouldCacheLoadedMetadata(
+                fetchedAssetId: asset,
+                currentAssetId: asset
+            )
+        )
+    }
+
+    func testReplacedAssetIsNotOverwrittenByStaleLoad() {
+        let item = UUID()
+        let existing = [item: metadata("/new")]
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: existing,
+            loaded: [(itemId: item, assetId: UUID(), metadata: metadata("/stale"))],
+            currentAssetIdByItemId: [item: UUID()]
+        )
+        XCTAssertEqual(merged, existing)
+    }
+
+    func testRemovedItemIsNotResurrected() {
+        let other = UUID()
+        let existing = [other: metadata("/other")]
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: existing,
+            loaded: [(itemId: UUID(), assetId: UUID(), metadata: metadata("/gone"))],
+            currentAssetIdByItemId: [other: UUID()]
+        )
+        XCTAssertEqual(merged, existing)
+        XCTAssertFalse(
+            GestureLoadedMetadataPolicy.shouldCacheLoadedMetadata(
+                fetchedAssetId: UUID(),
+                currentAssetId: nil
+            )
+        )
+    }
+
+    func testBatchMergesOnlyStillMatchingEntries() {
+        let itemA = UUID()
+        let assetA = UUID()
+        let itemB = UUID()
+        let existing = [itemB: metadata("/current-b")]
+        let merged = GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+            existing: existing,
+            loaded: [
+                (itemId: itemA, assetId: assetA, metadata: metadata("/a")),
+                (itemId: itemB, assetId: UUID(), metadata: metadata("/stale-b")),
+            ],
+            currentAssetIdByItemId: [itemA: assetA, itemB: UUID()]
+        )
+        XCTAssertEqual(merged[itemA]?.trigger, "/a")
+        XCTAssertEqual(merged[itemB]?.trigger, "/current-b")
+        XCTAssertEqual(
+            GestureLoadedMetadataPolicy.mergeLoadedMetadata(
+                existing: existing,
+                loaded: [],
+                currentAssetIdByItemId: [:]
+            ),
+            existing
+        )
+    }
+}
