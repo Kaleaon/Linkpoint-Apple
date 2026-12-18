@@ -203,7 +203,8 @@ struct InventoryView: View {
     /// window, split cockpit).
     private var rlvaBlockedNotice: String? {
         RlvaUiGateDecision.inventoryBlockedNotice(
-            store: commerceInventoryStore.rlvaRestrictions
+            store: commerceInventoryStore.rlvaRestrictions,
+            locale: locale
         )
     }
 

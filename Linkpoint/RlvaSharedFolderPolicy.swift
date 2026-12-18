@@ -883,94 +883,182 @@ struct RlvaUiGateDecision: Equatable {
         )
     }
 
-    /// Blocked-touch notice for a worn HUD prim, or nil when the
-    /// touch may proceed (cycle 723 contract, session 1473 host
-    /// consumption). `@showhud=n` wording wins over the touch
-    /// lock, matching `canTouchHud` precedence; a per-HUD
-    /// `@touchhud:<uuid>=add` exception yields nil for that HUD
-    /// even while the global lock stands.
-    static func hudTouchBlockedNotice(
+    /// Localized key for the blocked-touch notice for a
+    /// worn HUD prim, or nil when the touch may proceed
+    /// (cycle 723 contract, session 1473 host consumption;
+    /// localized session 1490). `@showhud=n` wording wins
+    /// over the touch lock, matching `canTouchHud`
+    /// precedence; a per-HUD `@touchhud:<uuid>=add`
+    /// exception yields nil for that HUD even while the
+    /// global lock stands.
+    static func hudTouchBlockedNoticeKey(
         store: RlvaRestrictionStore,
         hudObjectId: UUID?
-    ) -> String? {
+    ) -> L10nKey? {
         guard store.enabled,
               !store.canTouchHud(hudObjectId: hudObjectId) else {
             return nil
         }
         if !store.canShowHud() {
-            return "HUDs are hidden by an RLVa restriction (@showhud)."
+            return L10n.Shell.Rlva.hudHiddenNotice
         }
-        return "Touching this HUD is blocked by an RLVa restriction (@touchhud)."
+        return L10n.Shell.Rlva.hudTouchBlockedNotice
     }
 
-    /// Blocked-touch notice for a non-HUD world object under
-    /// `@touchall=n`, or nil when the touch may proceed
-    /// (session 1474 host consumption).
-    static func worldTouchBlockedNotice(
+    /// Localized key for the blocked-touch notice for a
+    /// non-HUD world object under `@touchall=n`, or nil
+    /// when the touch may proceed (session 1474 host
+    /// consumption; localized session 1490).
+    static func worldTouchBlockedNoticeKey(
         store: RlvaRestrictionStore
-    ) -> String? {
+    ) -> L10nKey? {
         guard store.enabled, !store.canTouchWorldObject() else {
             return nil
         }
-        return "Touching objects is blocked by an RLVa restriction (@touchall)."
+        return L10n.Shell.Rlva.worldTouchBlockedNotice
     }
 
-    /// Blocked-send notice for a 1:1 IM under `@sendim=n`,
-    /// or nil when the IM may be sent (session 1476 host
-    /// consumption). A per-target `@sendim:<uuid>=add`
-    /// exception yields nil for that target even while the
-    /// global lock stands.
-    static func sendImBlockedNotice(
+    /// Localized key for the blocked-send notice for a
+    /// 1:1 IM under `@sendim=n`, or nil when the IM may
+    /// be sent (session 1476 host consumption; localized
+    /// session 1490). A per-target `@sendim:<uuid>=add`
+    /// exception yields nil for that target even while
+    /// the global lock stands.
+    static func sendImBlockedNoticeKey(
         store: RlvaRestrictionStore,
         targetId: UUID?
-    ) -> String? {
+    ) -> L10nKey? {
         guard store.enabled,
               !store.canSendIm(targetId: targetId) else {
             return nil
         }
-        return "Sending IMs is blocked by an RLVa restriction (@sendim)."
+        return L10n.Shell.Rlva.sendImBlockedNotice
     }
 
-    /// Blocked-receive notice for a 1:1 IM under `@recvim=n`,
-    /// or nil when the IM may be received (session 1475 host
-    /// consumption). A per-sender `@recvim:<uuid>=add`
-    /// exception yields nil for that sender even while the
-    /// global lock stands.
-    static func receiveImBlockedNotice(
+    /// Localized key for the blocked-receive notice for
+    /// a 1:1 IM under `@recvim=n`, or nil when the IM
+    /// may be received (session 1475 host consumption;
+    /// localized session 1490). A per-sender
+    /// `@recvim:<uuid>=add` exception yields nil for
+    /// that sender even while the global lock stands.
+    static func receiveImBlockedNoticeKey(
         store: RlvaRestrictionStore,
         senderId: UUID?
-    ) -> String? {
+    ) -> L10nKey? {
         guard store.enabled,
               !store.canReceiveIm(senderId: senderId) else {
             return nil
         }
-        return "Receiving IMs is blocked by an RLVa restriction (@recvim)."
+        return L10n.Shell.Rlva.receiveImBlockedNotice
     }
 
-    /// Blocked-inventory notice under `@showinv=n`, or nil
-    /// when the inventory may be shown (session 1480 host
-    /// consumption; the audit sheet was the only consumer of
-    /// `canOpenInventory` before this).
-    static func inventoryBlockedNotice(
+    /// Localized key for the blocked-inventory notice
+    /// under `@showinv=n`, or nil when the inventory
+    /// may be shown (session 1480 host consumption;
+    /// localized session 1490).
+    static func inventoryBlockedNoticeKey(
         store: RlvaRestrictionStore
-    ) -> String? {
+    ) -> L10nKey? {
         guard store.enabled, !store.canOpenInventory() else {
             return nil
         }
-        return "Inventory is hidden by an RLVa restriction (@showinv)."
+        return L10n.Shell.Rlva.inventoryBlockedNotice
     }
 
-    /// Blocked-world-map notice under `@showworldmap=n`, or
-    /// nil when the world map may be shown (session 1480
-    /// host consumption). Minimap/landmarks/history modes
-    /// are separate surfaces and stay available.
-    static func worldMapBlockedNotice(
+    /// Localized key for the blocked-world-map notice
+    /// under `@showworldmap=n`, or nil when the world
+    /// map may be shown (session 1480 host consumption;
+    /// localized session 1490). Minimap/landmarks/
+    /// history modes are separate surfaces and stay
+    /// available.
+    static func worldMapBlockedNoticeKey(
         store: RlvaRestrictionStore
-    ) -> String? {
+    ) -> L10nKey? {
         guard store.enabled, !store.canOpenWorldMap() else {
             return nil
         }
-        return "The world map is hidden by an RLVa restriction (@showworldmap)."
+        return L10n.Shell.Rlva.worldMapBlockedNotice
+    }
+
+    /// Resolves a blocked-notice key for display: the
+    /// catalog string in `locale` when the host passes
+    /// one (live language switching follows the host's
+    /// environment locale), else the exact English
+    /// wording the notice shipped with, so non-UI
+    /// callers and existing tests keep their text.
+    private static func noticeText(
+        key: L10nKey?,
+        english: String,
+        locale: Locale?
+    ) -> String? {
+        guard let key else { return nil }
+        guard let locale else { return english }
+        return key.localized(in: locale)
+    }
+
+    static func hudTouchBlockedNotice(
+        store: RlvaRestrictionStore,
+        hudObjectId: UUID?,
+        locale: Locale? = nil
+    ) -> String? {
+        let key = hudTouchBlockedNoticeKey(
+            store: store, hudObjectId: hudObjectId)
+        let english = key == L10n.Shell.Rlva.hudHiddenNotice
+            ? "HUDs are hidden by an RLVa restriction (@showhud)."
+            : "Touching this HUD is blocked by an RLVa restriction (@touchhud)."
+        return noticeText(key: key, english: english, locale: locale)
+    }
+
+    static func worldTouchBlockedNotice(
+        store: RlvaRestrictionStore,
+        locale: Locale? = nil
+    ) -> String? {
+        noticeText(
+            key: worldTouchBlockedNoticeKey(store: store),
+            english: "Touching objects is blocked by an RLVa restriction (@touchall).",
+            locale: locale)
+    }
+
+    static func sendImBlockedNotice(
+        store: RlvaRestrictionStore,
+        targetId: UUID?,
+        locale: Locale? = nil
+    ) -> String? {
+        noticeText(
+            key: sendImBlockedNoticeKey(store: store, targetId: targetId),
+            english: "Sending IMs is blocked by an RLVa restriction (@sendim).",
+            locale: locale)
+    }
+
+    static func receiveImBlockedNotice(
+        store: RlvaRestrictionStore,
+        senderId: UUID?,
+        locale: Locale? = nil
+    ) -> String? {
+        noticeText(
+            key: receiveImBlockedNoticeKey(store: store, senderId: senderId),
+            english: "Receiving IMs is blocked by an RLVa restriction (@recvim).",
+            locale: locale)
+    }
+
+    static func inventoryBlockedNotice(
+        store: RlvaRestrictionStore,
+        locale: Locale? = nil
+    ) -> String? {
+        noticeText(
+            key: inventoryBlockedNoticeKey(store: store),
+            english: "Inventory is hidden by an RLVa restriction (@showinv).",
+            locale: locale)
+    }
+
+    static func worldMapBlockedNotice(
+        store: RlvaRestrictionStore,
+        locale: Locale? = nil
+    ) -> String? {
+        noticeText(
+            key: worldMapBlockedNoticeKey(store: store),
+            english: "The world map is hidden by an RLVa restriction (@showworldmap).",
+            locale: locale)
     }
 
     /// Resident name as it may be displayed under

@@ -2533,13 +2533,20 @@ extension LocalizedStrings.Shell {
         public static let emergencyClearAll = L10nKey(rawValue: "shell.rlva.emergency_clear_all")
         public static let enableRlva = L10nKey(rawValue: "shell.rlva.enable_rlva")
         public static let enableRlvaDescription = L10nKey(rawValue: "shell.rlva.enable_rlva_description")
+        public static let hudHiddenNotice = L10nKey(rawValue: "shell.rlva.hud_hidden_notice")
+        public static let hudTouchBlockedNotice = L10nKey(rawValue: "shell.rlva.hud_touch_blocked_notice")
+        public static let inventoryBlockedNotice = L10nKey(rawValue: "shell.rlva.inventory_blocked_notice")
         public static let issuingObjects = L10nKey(rawValue: "shell.rlva.issuing_objects")
         public static let noActiveRestrictions = L10nKey(rawValue: "shell.rlva.no_active_restrictions")
         public static let overview = L10nKey(rawValue: "shell.rlva.overview")
+        public static let receiveImBlockedNotice = L10nKey(rawValue: "shell.rlva.receive_im_blocked_notice")
         public static let restricted = L10nKey(rawValue: "shell.rlva.restricted")
         public static let rlvaStatus = L10nKey(rawValue: "shell.rlva.rlva_status")
+        public static let sendImBlockedNotice = L10nKey(rawValue: "shell.rlva.send_im_blocked_notice")
         public static let visionSphere = L10nKey(rawValue: "shell.rlva.vision_sphere")
-        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, issuingObjects, noActiveRestrictions, overview, restricted, rlvaStatus, visionSphere]
+        public static let worldMapBlockedNotice = L10nKey(rawValue: "shell.rlva.world_map_blocked_notice")
+        public static let worldTouchBlockedNotice = L10nKey(rawValue: "shell.rlva.world_touch_blocked_notice")
+        public static let allKeys: [L10nKey] = [activeRestrictions, activeRestrictionsByObject, allowed, auditTitle, capabilityGates, closeAuditA11y, controls, disableAndClear, emergencyClearAll, enableRlva, enableRlvaDescription, hudHiddenNotice, hudTouchBlockedNotice, inventoryBlockedNotice, issuingObjects, noActiveRestrictions, overview, receiveImBlockedNotice, restricted, rlvaStatus, sendImBlockedNotice, visionSphere, worldMapBlockedNotice, worldTouchBlockedNotice]
     }
 
     public enum SavedAccounts {

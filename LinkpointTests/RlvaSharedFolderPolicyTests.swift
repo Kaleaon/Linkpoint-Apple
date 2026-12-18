@@ -820,6 +820,44 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertNil(RlvaUiGateDecision.worldMapBlockedNotice(store: s))
     }
 
+    func testLocalizedBlockedNoticeKeys() {
+        // Session 1490: every blocked notice resolves
+        // through a typed catalog key; nil stays nil
+        // while RLVa is disabled, and @showhud wording
+        // still wins over the HUD touch lock.
+        var s = RlvaRestrictionStore()
+        XCTAssertNil(RlvaUiGateDecision.inventoryBlockedNoticeKey(store: s))
+        XCTAssertNil(RlvaUiGateDecision.worldMapBlockedNoticeKey(store: s))
+        s = store([("showinv", "", "n"), ("showworldmap", "", "n"),
+                   ("showhud", "", "n"), ("touchall", "", "n"),
+                   ("sendim", "", "n"), ("recvim", "", "n")])
+        XCTAssertEqual(
+            RlvaUiGateDecision.inventoryBlockedNoticeKey(store: s),
+            L10n.Shell.Rlva.inventoryBlockedNotice)
+        XCTAssertEqual(
+            RlvaUiGateDecision.worldMapBlockedNoticeKey(store: s),
+            L10n.Shell.Rlva.worldMapBlockedNotice)
+        XCTAssertEqual(
+            RlvaUiGateDecision.hudTouchBlockedNoticeKey(
+                store: s, hudObjectId: nil),
+            L10n.Shell.Rlva.hudHiddenNotice)
+        XCTAssertEqual(
+            RlvaUiGateDecision.worldTouchBlockedNoticeKey(store: s),
+            L10n.Shell.Rlva.worldTouchBlockedNotice)
+        XCTAssertEqual(
+            RlvaUiGateDecision.sendImBlockedNoticeKey(
+                store: s, targetId: nil),
+            L10n.Shell.Rlva.sendImBlockedNotice)
+        XCTAssertEqual(
+            RlvaUiGateDecision.receiveImBlockedNoticeKey(
+                store: s, senderId: nil),
+            L10n.Shell.Rlva.receiveImBlockedNotice)
+        // No locale passed: exact shipped English.
+        XCTAssertEqual(
+            RlvaUiGateDecision.inventoryBlockedNotice(store: s),
+            "Inventory is hidden by an RLVa restriction (@showinv).")
+    }
+
     func testChatSenderDisplayNameGate() {
         let f = "Resident"
         // Lock off: real names, empty keeps fallback.

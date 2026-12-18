@@ -62,7 +62,8 @@ struct MapTabView: View {
     /// separate surfaces and stay available.
     private var rlvaWorldMapBlockedNotice: String? {
         RlvaUiGateDecision.worldMapBlockedNotice(
-            store: commerceInventoryStore.rlvaRestrictions
+            store: commerceInventoryStore.rlvaRestrictions,
+            locale: locale
         )
     }
 

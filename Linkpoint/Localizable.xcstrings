@@ -197954,6 +197954,219 @@
         }
       }
     },
+    "shell.rlva.hud_hidden_notice": {
+      "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUDs مخفية بسبب قيد RLVa (@showhud)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUDs sind durch eine RLVa-Einschränkung ausgeblendet (@showhud)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUDs are hidden by an RLVa restriction (@showhud)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los HUD están ocultos por una restricción de RLVa (@showhud)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les HUD sont masqués par une restriction RLVa (@showhud)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli HUD sono nascosti da una restrizione RLVa (@showhud)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUD は RLVa 制限により非表示になっています (@showhud)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUD가 RLVa 제한으로 숨겨져 있습니다 (@showhud)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os HUDs estão ocultos por uma restrição do RLVa (@showhud)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUD скрыты ограничением RLVa (@showhud)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUD 已被 RLVa 限制隐藏 (@showhud)。"
+          }
+        }
+      }
+    },
+    "shell.rlva.hud_touch_blocked_notice": {
+      "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لمس هذا الـ HUD محظور بسبب قيد RLVa (@touchhud)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Berühren dieses HUD ist durch eine RLVa-Einschränkung blockiert (@touchhud)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touching this HUD is blocked by an RLVa restriction (@touchhud)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar este HUD está bloqueado por una restricción de RLVa (@touchhud)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toucher ce HUD est bloqué par une restriction RLVa (@touchhud)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toccare questo HUD è bloccato da una restrizione RLVa (@touchhud)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この HUD へのタッチは RLVa 制限によりブロックされています (@touchhud)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 HUD를 터치하는 것이 RLVa 제한으로 차단되어 있습니다 (@touchhud)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar neste HUD está bloqueado por uma restrição do RLVa (@touchhud)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Касание этого HUD заблокировано ограничением RLVa (@touchhud)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触摸此 HUD 已被 RLVa 限制阻止 (@touchhud)。"
+          }
+        }
+      }
+    },
+    "shell.rlva.inventory_blocked_notice": {
+      "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المخزون مخفي بسبب قيد RLVa (@showinv)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Inventar ist durch eine RLVa-Einschränkung ausgeblendet (@showinv)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inventory is hidden by an RLVa restriction (@showinv)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El inventario está oculto por una restricción de RLVa (@showinv)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'inventaire est masqué par une restriction RLVa (@showinv)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'inventario è nascosto da una restrizione RLVa (@showinv)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インベントリは RLVa 制限により非表示になっています (@showinv)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인벤토리가 RLVa 제한으로 숨겨져 있습니다 (@showinv)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O inventário está oculto por uma restrição do RLVa (@showinv)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инвентарь скрыт ограничением RLVa (@showinv)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "物品栏已被 RLVa 限制隐藏 (@showinv)。"
+          }
+        }
+      }
+    },
     "shell.rlva.issuing_objects": {
       "localizations": {
         "ar": {
@@ -198164,6 +198377,77 @@
         }
       }
     },
+    "shell.rlva.receive_im_blocked_notice": {
+      "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استقبال الرسائل الفورية محظور بسبب قيد RLVa (@recvim)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Empfangen von IMs ist durch eine RLVa-Einschränkung blockiert (@recvim)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receiving IMs is blocked by an RLVa restriction (@recvim)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibir mensajes instantáneos está bloqueado por una restricción de RLVa (@recvim)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La réception de messages instantanés est bloquée par une restriction RLVa (@recvim)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricevere messaggi istantanei è bloccato da una restrizione RLVa (@recvim)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IM の受信は RLVa 制限によりブロックされています (@recvim)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IM 수신이 RLVa 제한으로 차단되어 있습니다 (@recvim)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receber mensagens instantâneas está bloqueado por uma restrição do RLVa (@recvim)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получение мгновенных сообщений заблокировано ограничением RLVa (@recvim)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接收即时消息已被 RLVa 限制阻止 (@recvim)。"
+          }
+        }
+      }
+    },
     "shell.rlva.restricted": {
       "localizations": {
         "ar": {
@@ -198304,6 +198588,77 @@
         }
       }
     },
+    "shell.rlva.send_im_blocked_notice": {
+      "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال الرسائل الفورية محظور بسبب قيد RLVa (@sendim)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Senden von IMs ist durch eine RLVa-Einschränkung blockiert (@sendim)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending IMs is blocked by an RLVa restriction (@sendim)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar mensajes instantáneos está bloqueado por una restricción de RLVa (@sendim)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'envoi de messages instantanés est bloqué par une restriction RLVa (@sendim)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inviare messaggi istantanei è bloccato da una restrizione RLVa (@sendim)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IM の送信は RLVa 制限によりブロックされています (@sendim)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IM 전송이 RLVa 제한으로 차단되어 있습니다 (@sendim)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar mensagens instantâneas está bloqueado por uma restrição do RLVa (@sendim)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправка мгновенных сообщений заблокирована ограничением RLVa (@sendim)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送即时消息已被 RLVa 限制阻止 (@sendim)。"
+          }
+        }
+      }
+    },
     "shell.rlva.vision_sphere": {
       "localizations": {
         "ar": {
@@ -198370,6 +198725,148 @@
           "stringUnit": {
             "state": "translated",
             "value": "选项：Vision Sphere"
+          }
+        }
+      }
+    },
+    "shell.rlva.world_map_blocked_notice": {
+      "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خريطة العالم مخفية بسبب قيد RLVa (@showworldmap)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Weltkarte ist durch eine RLVa-Einschränkung ausgeblendet (@showworldmap)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The world map is hidden by an RLVa restriction (@showworldmap)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El mapa del mundo está oculto por una restricción de RLVa (@showworldmap)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carte du monde est masquée par une restriction RLVa (@showworldmap)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La mappa del mondo è nascosta da una restrizione RLVa (@showworldmap)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワールドマップは RLVa 制限により非表示になっています (@showworldmap)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "월드 맵이 RLVa 제한으로 숨겨져 있습니다 (@showworldmap)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O mapa do mundo está oculto por uma restrição do RLVa (@showworldmap)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карта мира скрыта ограничением RLVa (@showworldmap)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "世界地图已被 RLVa 限制隐藏 (@showworldmap)。"
+          }
+        }
+      }
+    },
+    "shell.rlva.world_touch_blocked_notice": {
+      "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لمس العناصر محظور بسبب قيد RLVa (@touchall)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Berühren von Objekten ist durch eine RLVa-Einschränkung blockiert (@touchall)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touching objects is blocked by an RLVa restriction (@touchall)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar objetos está bloqueado por una restricción de RLVa (@touchall)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toucher des objets est bloqué par une restriction RLVa (@touchall)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toccare gli oggetti è bloccato da una restrizione RLVa (@touchall)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オブジェクトへのタッチは RLVa 制限によりブロックされています (@touchall)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오브젝트를 터치하는 것이 RLVa 제한으로 차단되어 있습니다 (@touchall)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar em objetos está bloqueado por uma restrição do RLVa (@touchall)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Касание объектов заблокировано ограничением RLVa (@touchall)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触摸物体已被 RLVa 限制阻止 (@touchall)。"
           }
         }
       }
