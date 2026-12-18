@@ -1029,25 +1029,25 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertEqual(s.maxTouchDistanceMeters(), 2.5)
         XCTAssertEqual(
             RlvaUiGateDecision.farTouchBlockedNotice(
-                store: s, distanceMeters: 4, isHudOrSelfAttached: false),
+                maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4, isHudOrSelfAttached: false),
             "Touch is blocked by RLVa beyond 2.5 m.")
         // Within reach, at the epsilon edge, HUD-exempt and
         // unknown-distance touches all proceed.
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            store: s, distanceMeters: 2.5, isHudOrSelfAttached: false))
+            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 2.5, isHudOrSelfAttached: false))
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            store: s, distanceMeters: 99, isHudOrSelfAttached: true))
+            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: true))
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            store: s, distanceMeters: nil, isHudOrSelfAttached: false))
+            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: nil, isHudOrSelfAttached: false))
         // No limit set, and RLVa disabled: never blocks.
         let none = store([("touchall", "", "n")])
         XCTAssertNil(none.maxTouchDistanceMeters())
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            store: none, distanceMeters: 99, isHudOrSelfAttached: false))
+            maxTouchMeters: none.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: false))
         var off = s; off.enabled = false
         XCTAssertNil(off.maxTouchDistanceMeters())
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            store: off, distanceMeters: 99, isHudOrSelfAttached: false))
+            maxTouchMeters: off.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: false))
     }
 
     func testFarTouchNoticeLocalized() {
@@ -1055,14 +1055,14 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // No locale: shipped English, byte-for-byte.
         XCTAssertEqual(
             RlvaUiGateDecision.farTouchBlockedNotice(
-                store: s, distanceMeters: 4, isHudOrSelfAttached: false),
+                maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4, isHudOrSelfAttached: false),
             "Touch is blocked by RLVa beyond 2.5 m.")
         // Locale form resolves through the catalog key with
         // the limit substituted for {distance}.
         let en = Locale(identifier: "en")
         XCTAssertEqual(
             RlvaUiGateDecision.farTouchBlockedNotice(
-                store: s, distanceMeters: 4,
+                maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4,
                 isHudOrSelfAttached: false, locale: en),
             L10n.Shell.Rlva.farTouchBlockedNotice.formatted(
                 in: en, ["distance": "2.5"]))
@@ -1070,7 +1070,7 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
             L10n.Shell.Rlva.farTouchBlockedNotice))
         // Within reach stays nil in the locale form too.
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            store: s, distanceMeters: 2.5,
+            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 2.5,
             isHudOrSelfAttached: false, locale: en))
     }
 }

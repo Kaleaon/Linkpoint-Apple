@@ -2569,7 +2569,8 @@ struct WorldViewportHostView: View {
             return notice
         }
         return RlvaUiGateDecision.farTouchBlockedNotice(
-            store: commerceInventoryStore.rlvaRestrictions,
+            maxTouchMeters: commerceInventoryStore.rlvaRestrictions
+                .maxTouchDistanceMeters(),
             distanceMeters: pick.distanceMeters,
             isHudOrSelfAttached: false,
             locale: locale

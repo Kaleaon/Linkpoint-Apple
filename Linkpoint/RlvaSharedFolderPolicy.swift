@@ -1215,14 +1215,16 @@ struct RlvaUiGateDecision: Equatable {
     /// from the cycle-754 `SharedMediaTouchNoticePolicy`
     /// stands, so non-UI callers keep their text.
     /// HUD/self-attached touches are exempt and an unknown
-    /// distance never blocks.
+    /// distance never blocks. Hosts read the limit via
+    /// `RlvaRestrictionStore.maxTouchDistanceMeters()`
+    /// (session 1533: the store read lives at the host seam,
+    /// so the policy takes the value, like `touchAllowed`).
     static func farTouchBlockedNotice(
-        store: RlvaRestrictionStore,
+        maxTouchMeters limit: Float?,
         distanceMeters: Float?,
         isHudOrSelfAttached: Bool,
         locale: Locale? = nil
     ) -> String? {
-        let limit = store.maxTouchDistanceMeters()
         guard !touchAllowed(
             maxTouchMeters: limit,
             isHudOrSelfAttached: isHudOrSelfAttached,

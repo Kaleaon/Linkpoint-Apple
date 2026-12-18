@@ -349,7 +349,7 @@ enum WorldViewportActionCoordinator {
                     return .blockedByRlva(notice: notice)
                 }
                 if let notice = RlvaUiGateDecision.farTouchBlockedNotice(
-                    store: rlvaStore,
+                    maxTouchMeters: rlvaStore.maxTouchDistanceMeters(),
                     distanceMeters: pick.distanceMeters,
                     isHudOrSelfAttached: false,
                     locale: locale
