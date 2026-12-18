@@ -387,6 +387,12 @@ enum InventoryMultiSelectBulkPolicy {
             let isTrashRoot = folder.typeDefault == folderTypeTrash
                 || (trashId != nil && folder.id == trashId)
             let inTrash = snapshot.isFolderInTrash(folder.id)
+            let canShareFolder = !protectedFolder && !inTrash && !isTrashRoot
+            let folderHasNoCopy = canShareFolder && snapshot.subtreeFolderIds(folder.id).contains { folderId in
+                (snapshot.items[folderId] ?? []).contains { item in
+                    !item.isLink && (!item.canOwnerCopy || noCopyItemIds.contains(item.id))
+                }
+            }
             return InventoryBulkTargetFacts(
                 id: folder.id, isFolder: true,
                 isProtectedForBulk: protectedFolder,
@@ -394,8 +400,8 @@ enum InventoryMultiSelectBulkPolicy {
                 canMoveToTrash: !protectedFolder && trashId != nil
                     && !inTrash && !isTrashRoot,
                 canWearOrAdd: false, canDetach: false,
-                canShare: !protectedFolder && !inTrash && !isTrashRoot,
-                requiresNoCopyTransferConfirm: false
+                canShare: canShareFolder,
+                requiresNoCopyTransferConfirm: folderHasNoCopy
             )
         case .item(let item):
             let inTrash = snapshot.isItemInTrash(item)

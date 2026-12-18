@@ -1834,7 +1834,7 @@
                 on: sunEntity,
                 direction: -skyConfig.sunDirection,
                 color: skyConfig.sunColor,
-                intensity: 95_000.0,
+                intensity: skyConfig.sunIntensityLux,
                 castShadows: true,
                 shadowMapSize: 2048,
                 shadowCascades: UInt8(sunCascades),
@@ -3095,7 +3095,7 @@
                     on: sunEntity,
                     direction: -sunDir,
                     color: skyConfig.sunColor,
-                    intensity: 95_000.0,
+                    intensity: skyConfig.sunIntensityLux,
                     castShadows: sunShadowsActive,
                     shadowMapSize: UInt32(shadowMapSize),
                     shadowCascades: UInt8(sunCascades),
@@ -3104,7 +3104,12 @@
                     split2: 0.50
                 )
             } else {
-                bridge.updateLightIntensity(95_000.0, direction: -sunDir, color: skyConfig.sunColor, on: sunEntity)
+                bridge.updateLightIntensity(
+                    skyConfig.sunIntensityLux,
+                    direction: -sunDir,
+                    color: skyConfig.sunColor,
+                    on: sunEntity
+                )
             }
             if let terrainMi = sharedInstances["terrain"] {
                 bridge.setFloat3(skyConfig.sunDirection * 500.0 + SIMD3<Float>(128, 128, 128), forParameter: "uLightPos", on: terrainMi)
@@ -3265,12 +3270,16 @@
 
         private func rebuildIndirectLight(reflections: LPFilamentTexture?) {
             var bands = [Float](repeating: 0, count: 27)
-            bands[0] = skyConfig.horizonColor.x * 0.65
-            bands[1] = skyConfig.horizonColor.y * 0.65
-            bands[2] = skyConfig.horizonColor.z * 0.65
+            bands[0] = max(skyConfig.ambientColor.x * 0.70 + skyConfig.horizonColor.x * 0.30, 0.04)
+            bands[1] = max(skyConfig.ambientColor.y * 0.70 + skyConfig.horizonColor.y * 0.30, 0.04)
+            bands[2] = max(skyConfig.ambientColor.z * 0.70 + skyConfig.horizonColor.z * 0.30, 0.04)
             let newIbl = bands.withUnsafeBufferPointer { ptr -> LPFilamentIndirectLight? in
                 guard let base = ptr.baseAddress else { return nil }
-                return bridge.createIndirectLight(withReflections: reflections, irradianceBands: base, intensity: 30_000.0)
+                return bridge.createIndirectLight(
+                    withReflections: reflections,
+                    irradianceBands: base,
+                    intensity: skyConfig.iblIntensity
+                )
             }
             bridge.setIndirectLight(newIbl, on: scene)
             if let old = activeIndirectLight {

@@ -432,6 +432,7 @@ final class WorldViewportHostController {
         if let engine {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
+            engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
@@ -1076,6 +1077,12 @@ struct WorldViewportHostView: View {
         .onChange(of: renderingSettingsStore.graphicsRenderPreferences) { _, _ in
             syncHostFromStores()
         }
+        .onChange(of: renderingSettingsStore.quickPrefsSkyPreset) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.eepLocalPreview) { _, _ in
+            syncHostFromStores()
+        }
         .onChange(of: renderingSettingsStore.showLodDebug) { _, isEnabled in
             if isEnabled {
                 renderingSettingsStore.refreshLodDebugSnapshot()
@@ -1348,6 +1355,7 @@ struct WorldViewportHostView: View {
             aoStore: clientAoStore,
             aoAdapter: clientAoAdapter
         )
+        controller.engine?.skyConfig = renderingSettingsStore.resolvedWorldSkyConfig
         controller.engine?.updateSelfPoserOverrides(
             cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
         )
@@ -1999,10 +2007,16 @@ struct WorldViewportHostView: View {
                 if surface == .performanceMonitorOverlay {
                     if let sceneSnap {
                         Text(
-                            "Drawn \(sceneSnap.drawn)/\(sceneSnap.objectsInRegion)"
-                                + " · Culled \(sceneSnap.culled)"
-                                + " · Avatars \(sceneSnap.avatars)"
-                                + " · VRAM \(sceneSnap.vramUsedMb)MB"
+                            L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
+                                in: locale,
+                                values: [
+                                    "drawn": "\(sceneSnap.drawn)",
+                                    "total": "\(sceneSnap.objectsInRegion)",
+                                    "culled": "\(sceneSnap.culled)",
+                                    "avatars": "\(sceneSnap.avatars)",
+                                    "vram": "\(sceneSnap.vramUsedMb)",
+                                ]
+                            )
                         )
                         .linkpointMonospacedFont(.caption2)
                         .foregroundStyle(.secondary)

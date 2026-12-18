@@ -680,4 +680,69 @@ final class EepDraftStateTests: XCTestCase {
         store.resetForLogout()
         XCTAssertEqual(store.baseCapabilities, .none)
     }
+
+    @MainActor
+    func testRenderingSettingsStoreSkyPrecedenceAndQuickPresetClearsPreview() {
+        let store = RenderingSettingsStore()
+        let baseline = store.resolvedEepSkyState
+        XCTAssertEqual(store.quickPrefsSkyPreset, .region)
+        XCTAssertNil(store.eepLocalPreview)
+        XCTAssertEqual(baseline.presetLabel, "Region")
+
+        // Selecting a QuickSkyPreset updates resolved sky state and WorldSkyConfig.
+        store.applyQuickSkyPreset(.sunset)
+        let sunsetState = store.resolvedEepSkyState
+        XCTAssertEqual(store.quickPrefsSkyPreset, .sunset)
+        XCTAssertEqual(sunsetState.presetLabel, "Sunset")
+        XCTAssertNotEqual(sunsetState.worldSkyConfig, baseline.worldSkyConfig)
+
+        // Active eepLocalPreview overrides quickPrefsSkyPreset.
+        var customSky = EepSkyParameters.default
+        customSky.sunAzimuth = 310.0
+        customSky.sunElevation = 18.0
+        customSky.sunlightR = 0.96
+        customSky.sunlightG = 0.62
+        customSky.sunlightB = 0.30
+        customSky.ambientLevel = 0.42
+        var customWater = EepWaterParameters.default
+        customWater.fogR = 0.20
+        customWater.fogG = 0.40
+        customWater.fogB = 0.60
+        let preview = EepLocalPreviewPayload(
+            sky: customSky,
+            water: customWater,
+            useFourPhaseCycle: false,
+            dayLengthSeconds: 14_400,
+            timeOfDayFraction: 0.5,
+            assetName: "Amber Cove"
+        )
+        let prePreviewWater = store.currentWaterFogSettings
+        store.applyEepLocalPreview(preview)
+        XCTAssertEqual(store.eepLocalPreview, preview)
+        XCTAssertEqual(store.resolvedEepSkyState.presetLabel, "Amber Cove")
+        XCTAssertEqual(store.resolvedEepSkyState.sunAzimuthDegrees, 310.0, accuracy: 1e-4)
+
+        // Clearing local preview falls back to the active quickPrefsSkyPreset (.sunset).
+        store.clearEepLocalPreview()
+        XCTAssertNil(store.eepLocalPreview)
+        XCTAssertEqual(store.currentWaterFogSettings, prePreviewWater)
+        XCTAssertEqual(store.resolvedEepSkyState, sunsetState)
+
+        // Re-applying preview, then selecting another QuickSkyPreset clears the preview.
+        store.applyEepLocalPreview(preview)
+        XCTAssertNotNil(store.eepLocalPreview)
+        store.applyQuickSkyPreset(.midday)
+        XCTAssertNil(store.eepLocalPreview)
+        XCTAssertEqual(store.quickPrefsSkyPreset, .midday)
+        XCTAssertEqual(store.resolvedEepSkyState.presetLabel, "Midday")
+
+        // Selecting .region also clears any active preview and restores the region baseline.
+        store.applyEepLocalPreview(preview)
+        XCTAssertNotNil(store.eepLocalPreview)
+        store.applyQuickSkyPreset(.region)
+        XCTAssertNil(store.eepLocalPreview)
+        XCTAssertEqual(store.quickPrefsSkyPreset, .region)
+        XCTAssertEqual(store.currentWaterFogSettings, prePreviewWater)
+        XCTAssertEqual(store.resolvedEepSkyState, baseline)
+    }
 }

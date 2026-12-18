@@ -260,4 +260,95 @@ final class VisionOsSpatialSceneTests: XCTestCase {
         XCTAssertTrue(block.contains("ImageBasedLightComponent"))
         XCTAssertTrue(block.contains("ImageBasedLightReceiverComponent"))
     }
+
+    func testEepSkyResolverAzimuthElevationAxesAndMoonlightFloor() {
+        // Cardinal axes: SL (x, y, z) -> RealityKit (x, z, -y)
+        let eastSL = EepSkyResolver.sunDirectionInSecondLife(azimuthDegrees: 0, elevationDegrees: 0)
+        let eastRK = EepSkyResolver.sunDirectionInRealityKit(azimuthDegrees: 0, elevationDegrees: 0)
+        XCTAssertEqual(eastSL.x, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(eastSL.y, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(eastSL.z, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(eastRK.x, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(eastRK.y, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(eastRK.z, 0.0, accuracy: 1e-5)
+
+        let northSL = EepSkyResolver.sunDirectionInSecondLife(azimuthDegrees: 90, elevationDegrees: 0)
+        let northRK = EepSkyResolver.sunDirectionInRealityKit(azimuthDegrees: 90, elevationDegrees: 0)
+        XCTAssertEqual(northSL.x, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(northSL.y, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(northSL.z, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(northRK.x, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(northRK.y, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(northRK.z, -1.0, accuracy: 1e-5)
+
+        let zenithSL = EepSkyResolver.sunDirectionInSecondLife(azimuthDegrees: 0, elevationDegrees: 90)
+        let zenithRK = EepSkyResolver.sunDirectionInRealityKit(azimuthDegrees: 0, elevationDegrees: 90)
+        XCTAssertEqual(zenithSL.x, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(zenithSL.y, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(zenithSL.z, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(zenithRK.x, 0.0, accuracy: 1e-5)
+        XCTAssertEqual(zenithRK.y, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(zenithRK.z, 0.0, accuracy: 1e-5)
+
+        let portraitSL = EepSkyResolver.sunDirectionInSecondLife(azimuthDegrees: 42, elevationDegrees: 52)
+        let portraitRK = EepSkyResolver.sunDirectionInRealityKit(azimuthDegrees: 42, elevationDegrees: 52)
+        XCTAssertEqual(simd_length(portraitSL), 1.0, accuracy: 1e-5)
+        XCTAssertEqual(simd_length(portraitRK), 1.0, accuracy: 1e-5)
+        XCTAssertEqual(portraitRK.x, portraitSL.x, accuracy: 1e-5)
+        XCTAssertEqual(portraitRK.y, portraitSL.z, accuracy: 1e-5)
+        XCTAssertEqual(portraitRK.z, -portraitSL.y, accuracy: 1e-5)
+
+        // Shared resolver parity with VisionOsEepEnvironmentState for every preset.
+        for preset in QuickSkyPreset.allCases {
+            let shared = EepSkyResolver.resolve(skyPreset: preset, eepPreview: nil, waterSettings: .default)
+            let vision = VisionOsEepEnvironmentState.resolve(
+                skyPreset: preset,
+                eepPreview: nil,
+                waterSettings: .default
+            )
+            XCTAssertEqual(vision.presetLabel, shared.presetLabel)
+            XCTAssertEqual(vision.sunDirectionRealityKit, shared.sunDirectionRealityKit)
+            XCTAssertEqual(vision.sunColor, shared.sunColor)
+            XCTAssertEqual(vision.sunIntensityLux, shared.sunIntensityLux, accuracy: 1e-4)
+            XCTAssertEqual(vision.ambientColor, shared.ambientColor)
+            XCTAssertEqual(vision.horizonColor, shared.horizonColor)
+            XCTAssertEqual(vision.zenithColor, shared.zenithColor)
+            XCTAssertEqual(shared.worldSkyConfig.sunDirection, shared.sunDirectionSL)
+        }
+
+        // Minimum moonlight floor below -4 degrees elevation.
+        let midnight = EepSkyResolver.resolve(skyPreset: .midnight, eepPreview: nil, waterSettings: .default)
+        XCTAssertLessThan(midnight.sunElevationDegrees, -4.0)
+        XCTAssertGreaterThanOrEqual(midnight.sunIntensityLux, 650.0)
+        XCTAssertGreaterThanOrEqual(midnight.iblIntensity, 4_500.0)
+
+        var pitchBlackSky = EepSkyParameters.default
+        pitchBlackSky.sunElevation = -45.0
+        pitchBlackSky.sunlightR = 0.0
+        pitchBlackSky.sunlightG = 0.0
+        pitchBlackSky.sunlightB = 0.0
+        let darkPreview = EepLocalPreviewPayload(
+            sky: pitchBlackSky,
+            water: .default,
+            useFourPhaseCycle: false,
+            dayLengthSeconds: 14_400,
+            timeOfDayFraction: 0.0,
+            assetName: "Deep Night"
+        )
+        let resolvedDark = EepSkyResolver.resolve(
+            skyPreset: .region,
+            eepPreview: darkPreview,
+            waterSettings: .default
+        )
+        XCTAssertEqual(resolvedDark.sunIntensityLux, 650.0, accuracy: 1e-4)
+
+        // Preserve default WorldSkyConfig() values for existing callers.
+        let defaultSky = WorldSkyConfig()
+        XCTAssertEqual(defaultSky.zenithColor, SIMD4<Float>(0.14, 0.34, 0.68, 1.0))
+        XCTAssertEqual(defaultSky.horizonColor, SIMD4<Float>(0.68, 0.82, 0.94, 1.0))
+        XCTAssertEqual(defaultSky.groundColor, SIMD4<Float>(0.24, 0.32, 0.26, 1.0))
+        XCTAssertEqual(defaultSky.sunColor, SIMD3<Float>(1.0, 0.96, 0.86))
+        XCTAssertEqual(defaultSky.sunIntensityLux, 95_000.0, accuracy: 1e-3)
+        XCTAssertEqual(defaultSky.iblIntensity, 30_000.0, accuracy: 1e-3)
+    }
 }

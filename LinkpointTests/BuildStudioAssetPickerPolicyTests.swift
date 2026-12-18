@@ -228,4 +228,49 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
             ["My Inventory", "Materials", "Favorites"]
         )
     }
+
+    func testPickerSupportsAnimationAndNotecardConstantsLabelsAndDefaultFolders() {
+        let root = UUID()
+        let animations = UUID()
+        let notecards = UUID()
+        let folders = [
+            root: InventoryFolderInfo(
+                id: root, parentId: nil, name: "My Inventory",
+                typeDefault: -1, version: 1
+            ),
+            animations: InventoryFolderInfo(
+                id: animations, parentId: root, name: "Animations",
+                typeDefault: InventoryAssetPickerLogic.assetAnimation, version: 1
+            ),
+            notecards: InventoryFolderInfo(
+                id: notecards, parentId: root, name: "Notecards",
+                typeDefault: InventoryAssetPickerLogic.assetNotecard, version: 1
+            ),
+        ]
+        let snapshot = InventorySnapshot(
+            rootId: root,
+            folders: folders,
+            items: [:],
+            loaded: [root, animations, notecards]
+        )
+
+        XCTAssertEqual(InventoryAssetPickerLogic.assetNotecard, 7)
+        XCTAssertEqual(InventoryAssetPickerLogic.assetAnimation, 20)
+        XCTAssertEqual(InventoryAssetPickerLogic.assetTypeLabel(for: 7), "Notecard")
+        XCTAssertEqual(InventoryAssetPickerLogic.assetTypeLabel(for: 20), "Animation")
+        XCTAssertEqual(
+            InventoryAssetPickerLogic.defaultFolderId(
+                in: snapshot,
+                filterMode: .assetType(InventoryAssetPickerLogic.assetAnimation)
+            ),
+            animations
+        )
+        XCTAssertEqual(
+            InventoryAssetPickerLogic.defaultFolderId(
+                in: snapshot,
+                filterMode: .assetType(InventoryAssetPickerLogic.assetNotecard)
+            ),
+            notecards
+        )
+    }
 }

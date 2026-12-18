@@ -36,22 +36,41 @@ import SwiftUI
 // there is no floatPanel / drag / minimise on iOS, and
 // the entry point is this sheet, not a toolbar chip.
 // Every row is at least 48 pt tall (spec S16 / trap
-// T1, the iOS 48 pt touch floor). The inventory
-// animation picker is follow-up — the sheet adds by
-// asset UUID today (the TextMode UUID-entry precedent)
-// and says so, rather than faking a picker.
+// T1, the iOS 48 pt touch floor). Touch-first inventory
+// picking and ZHAO II notecard import are the primary
+// paths when connected with loaded inventory, while
+// manual UUID entry stays available inside a collapsed
+// disclosure section for offline or external-asset use.
+
+private enum AoInventoryPickerRequest: Identifiable {
+    case animation
+    case zhaoNotecard
+
+    var id: String {
+        switch self {
+        case .animation: return "animation"
+        case .zhaoNotecard: return "zhao_notecard"
+        }
+    }
+}
 
 struct ClientAoSettingsView: View {
     var store: ClientAoStore
     var adapter: ClientAoSessionAdapter
     var embeddedInNavigationStack: Bool = false
     var onStopAllAnimations: (() -> Void)?
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
     @State private var newAnimName: String = ""
     @State private var newAnimAssetId: String = ""
+    @State private var showManualUuidEntry: Bool = false
+    @State private var activeInventoryPicker: AoInventoryPickerRequest?
+    @State private var isImportingZhao: Bool = false
+    @State private var zhaoImportStatusMessage: String?
+    @State private var zhaoImportError: String?
     @State private var stopAnimationsStatusMessage: String?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
 
@@ -131,6 +150,36 @@ struct ClientAoSettingsView: View {
                         .help(L10n.Shell.Ui.deleteTheActiveSetTheLast.key)
                         .accessibilityIdentifier("ao_delete_set_button")
                     }
+                }
+                Button(L10n.Shell.Ao.importZhaoNotecard.key) {
+                    activeInventoryPicker = .zhaoNotecard
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .disabled(!canBrowseInventory || isImportingZhao)
+                .help(L10n.Shell.Ao.importZhaoNotecardHelp.key)
+                .accessibilityIdentifier("ao_import_zhao_button")
+                if isImportingZhao {
+                    AccessibleLoadingRow(
+                        L10n.Shell.Ao.importingZhaoNotecard.localized(in: locale),
+                        font: .footnote
+                    )
+                }
+                if !canBrowseInventory {
+                    Text(L10n.Shell.Ao.connectToBrowseInventoryHint.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let zhaoImportStatusMessage {
+                    Text(zhaoImportStatusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(zhaoImportStatusMessage)
+                }
+                if let zhaoImportError {
+                    Text(zhaoImportError)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.red)
                 }
             }
 
@@ -225,25 +274,46 @@ struct ClientAoSettingsView: View {
                         .frame(minHeight: 48)
                     }
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Ao.animationName.key,
-                        text: $newAnimName,
-                        minHeight: 48
-                    )
-                    AccessibleLabeledTextField(
-                        L10n.Shell.Ao.assetUuid.key,
-                        text: $newAnimAssetId,
-                        minHeight: 48
-                    )
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onSubmit { addAnimation() }
-                    Button(L10n.Shell.Common.add.key) { addAnimation() }
-                        .frame(minHeight: 48)
-                        .disabled(!canAddAnimation)
-                        .help(L10n.Shell.Ui.addThisAnimationToTheSelected.key)
+                Button(L10n.Shell.Ao.pickFromInventory.key) {
+                    activeInventoryPicker = .animation
                 }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .disabled(!canBrowseInventory)
+                .help(L10n.Shell.Ao.pickFromInventoryHelp.key)
+                .accessibilityIdentifier("ao_pick_from_inventory_button")
+                if !canBrowseInventory {
+                    Text(L10n.Shell.Ao.connectToBrowseInventoryHint.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                DisclosureGroup(
+                    L10n.Shell.Ao.addByUuid.key,
+                    isExpanded: $showManualUuidEntry
+                ) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        AccessibleLabeledTextField(
+                            L10n.Shell.Ao.animationName.key,
+                            text: $newAnimName,
+                            minHeight: 48
+                        )
+                        AccessibleLabeledTextField(
+                            L10n.Shell.Ao.assetUuid.key,
+                            text: $newAnimAssetId,
+                            minHeight: 48
+                        )
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onSubmit { addAnimation() }
+                        Button(L10n.Shell.Common.add.key) { addAnimation() }
+                            .frame(minHeight: 48)
+                            .disabled(!canAddAnimation)
+                            .help(L10n.Shell.Ui.addThisAnimationToTheSelected.key)
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("ao_add_by_uuid_disclosure")
             }
 
             Section(L10n.Shell.Ao.nowPlaying.key) {
@@ -298,6 +368,34 @@ struct ClientAoSettingsView: View {
             }
         }
         .destructiveConfirmation($pendingDestructiveAction)
+        .sheet(item: $activeInventoryPicker) { request in
+            switch request {
+            case .animation:
+                InventoryAssetPickerSheetView(
+                    filterMode: .assetType(InventoryAssetPickerLogic.assetAnimation),
+                    title: L10n.Shell.Ao.pickFromInventoryTitle.localized(in: locale),
+                    onSelectItem: { item in
+                        handlePickedAnimation(item)
+                    },
+                    onDismiss: {
+                        activeInventoryPicker = nil
+                    }
+                )
+                .environment(commerceInventoryStore)
+            case .zhaoNotecard:
+                InventoryAssetPickerSheetView(
+                    filterMode: .assetType(InventoryAssetPickerLogic.assetNotecard),
+                    title: L10n.Shell.Ao.importZhaoNotecardTitle.localized(in: locale),
+                    onSelectItem: { item in
+                        handlePickedZhaoNotecard(item)
+                    },
+                    onDismiss: {
+                        activeInventoryPicker = nil
+                    }
+                )
+                .environment(commerceInventoryStore)
+            }
+        }
         .linkpointFormSurface()
         .linkpointFont(.body)
     }
@@ -322,6 +420,10 @@ struct ClientAoSettingsView: View {
         return "Active · \(runtime.detectedSlot.shortLabel) (no override assigned)"
     }
 
+    private var canBrowseInventory: Bool {
+        adapter.isConnected && commerceInventoryStore.inventorySnapshot.rootId != nil
+    }
+
     private var canAddAnimation: Bool {
         !newAnimName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && UUID(uuidString: newAnimAssetId.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
@@ -341,5 +443,66 @@ struct ClientAoSettingsView: View {
         newAnimName = ""
         newAnimAssetId = ""
         adapter.reevaluate(profile: store.profile)
+    }
+
+    private func handlePickedAnimation(_ item: InventoryItemInfo) {
+        let snapshot = commerceInventoryStore.inventorySnapshot
+        guard let assetId = InventoryAssetPickerLogic.resolveAssetId(in: snapshot, item: item) else {
+            return
+        }
+        let trimmedName = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmedName.isEmpty ? assetId.uuidString.lowercased() : trimmedName
+        store.addAnimation(slot: selectedSlot, itemId: item.id, assetId: assetId, name: name)
+        adapter.reevaluate(profile: store.profile)
+    }
+
+    private func handlePickedZhaoNotecard(_ item: InventoryItemInfo) {
+        let snapshot = commerceInventoryStore.inventorySnapshot
+        guard let assetId = InventoryAssetPickerLogic.resolveAssetId(in: snapshot, item: item) else {
+            zhaoImportStatusMessage = nil
+            zhaoImportError = L10n.Shell.Ao.zhaoNotecardMissingAsset.localized(in: locale)
+            return
+        }
+        let setName = ClientAoZhaoParser.defaultSetName(forNotecardName: item.name)
+        let parentFolderId = item.parentId
+        isImportingZhao = true
+        zhaoImportError = nil
+        zhaoImportStatusMessage = nil
+
+        Task { @MainActor in
+            defer { isImportingZhao = false }
+            do {
+                let notecardText = try await fetchNotecardTextAsync(assetId: assetId)
+                if !commerceInventoryStore.inventorySnapshot.loaded.contains(parentFolderId) {
+                    try? await commerceInventoryStore.fetchInventoryFolder(id: parentFolderId)
+                }
+                let latestSnapshot = commerceInventoryStore.inventorySnapshot
+                let parsed = ClientAoZhaoParser.parse(notecardText)
+                let result = ClientAoZhaoParser.resolve(
+                    parsed,
+                    in: latestSnapshot,
+                    folderId: parentFolderId
+                )
+                guard store.importSet(name: setName, slots: result.slots) != nil else {
+                    return
+                }
+                adapter.reevaluate(profile: store.profile)
+                zhaoImportStatusMessage = result.summaryMessage(setName: setName)
+            } catch {
+                zhaoImportError = error.localizedDescription
+            }
+        }
+    }
+
+    private func fetchNotecardTextAsync(assetId: UUID) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            commerceInventoryStore.fetchNotecardText(assetId: assetId) { text, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: text ?? "")
+                }
+            }
+        }
     }
 }

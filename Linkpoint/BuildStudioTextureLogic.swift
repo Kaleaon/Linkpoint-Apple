@@ -1293,10 +1293,13 @@ enum InventoryAssetPickerLogic {
     typealias FilterMode = BuildStudioAssetPickerPolicy.PickerFilterMode
 
     static let assetTexture: Int = BuildStudioAssetPickerPolicy.assetTexture // 0
+    static let assetNotecard: Int = BuildStudioAssetPickerPolicy.assetNotecard // 7
+    static let assetAnimation: Int = BuildStudioAssetPickerPolicy.assetAnimation // 20
     static let assetMaterial: Int = BuildStudioAssetPickerPolicy.assetMaterial // 57
     static let assetLink: Int = BuildStudioAssetPickerPolicy.assetLink // 24
 
-    /// Picks the default folder for `assetType` (Textures `0` / Materials `57`), else root.
+    /// Picks the default folder for `assetType` (Textures `0`, Notecards `7`,
+    /// Animations `20`, Materials `57`), else root.
     static func defaultFolderId(
         in snapshot: InventorySnapshot,
         assetType: Int
@@ -1402,6 +1405,8 @@ enum InventoryAssetPickerLogic {
     static func assetTypeLabel(for assetType: Int) -> String {
         switch assetType {
         case assetTexture: return "Texture"
+        case assetNotecard: return "Notecard"
+        case assetAnimation: return "Animation"
         case assetMaterial: return "PBR Material"
         default: return "Asset"
         }
