@@ -636,31 +636,14 @@ private struct ImThreadDetailView: View {
                 ),
                 fallbackSenderName: displayPartnerName,
                 onOpenProfile: { line in openSenderProfile(for: line) },
-                linkLabelProvider: { span in
-                    viewerUriRouter.cachedEntityLabel(
-                        for: span,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore
-                    )
-                },
-                isLinkLoadingProvider: { span in
-                    socialChatStore.isViewerUriLookupInFlight(for: span)
-                },
-                onPrepareLinks: { spans in
-                    socialChatStore.prepareViewerUriLookups(for: spans)
-                },
-                onTapLink: { span, line in
-                    viewerUriRouter.openInlineLink(
-                        span,
-                        senderName: hideResidentNames && !line.outgoing
-                            ? nil
-                            : (line.fromName.isEmpty ? partnerName : line.fromName),
-                        body: line.text,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore,
-                        lifecycleStore: lifecycleStore
-                    )
-                },
+                inlineLinkWiring: ChatInlineLinkWiring(
+                    viewerUriRouter: viewerUriRouter,
+                    socialChatStore: socialChatStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore,
+                    hideResidentNames: hideResidentNames,
+                    fallbackSenderName: partnerName
+                ),
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .im, conversationId: partnerId
                 ),
@@ -675,20 +658,10 @@ private struct ImThreadDetailView: View {
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
-                HStack(spacing: 6) {
-                    Image(systemName: "ellipsis.bubble")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                    Text(typingText)
-                        .linkpointFont(.caption)
-                        .italic()
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .accessibilityIdentifier("im_typing_indicator")
+                ChatTypingIndicatorRow(
+                    text: typingText,
+                    accessibilityIdentifier: "im_typing_indicator"
+                )
             }
 
             if let receiveImBlockedNotice {
@@ -721,18 +694,11 @@ private struct ImThreadDetailView: View {
                         targetId: partnerId,
                         locale: locale
                     ),
-                mentionCandidatesProvider: { draft in
-                    // Mention completion would leak hidden names.
-                    guard !hideResidentNames else { return [] }
-                    guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
-                        return []
-                    }
-                    return MentionCompletion.candidates(
-                        prefix: prefix,
-                        names: socialChatStore.mentionCandidateNames,
-                        excluding: lifecycleStore.signedInDisplayName
-                    )
-                },
+                mentionCandidatesProvider: MentionCompletion.candidatesProvider(
+                    socialChatStore: socialChatStore,
+                    lifecycleStore: lifecycleStore,
+                    hideResidentNames: hideResidentNames
+                ),
                 textFieldAccessibilityIdentifier: "im_composer_field",
                 sendButtonAccessibilityIdentifier: "im_composer_send_button",
                 onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }

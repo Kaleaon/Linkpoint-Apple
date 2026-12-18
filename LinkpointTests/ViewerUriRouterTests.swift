@@ -311,4 +311,96 @@ final class ViewerUriRouterTests: XCTestCase {
         )
         XCTAssertEqual(lifecycleStore.pendingLoginDestination?.region, "Ahern")
     }
+
+    @MainActor
+    func testChatInlineLinkWiringSenderResolutionAndRouting() {
+        let router = ViewerUriRouter()
+        let socialChatStore = SocialChatStore()
+        let teleportStore = TeleportStore()
+        let suiteName = "ViewerUriRouterTests.Wiring.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let lifecycleStore = SessionLifecycleStore(defaults: defaults)
+
+        let imWiring = ChatInlineLinkWiring(
+            viewerUriRouter: router,
+            socialChatStore: socialChatStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            hideResidentNames: false,
+            fallbackSenderName: "Partner Resident"
+        )
+        XCTAssertEqual(
+            imWiring.resolvedSenderName(fromName: "Ada Resident", outgoing: false),
+            "Ada Resident"
+        )
+        XCTAssertEqual(
+            imWiring.resolvedSenderName(fromName: "", outgoing: false),
+            "Partner Resident"
+        )
+
+        let hiddenImWiring = ChatInlineLinkWiring(
+            viewerUriRouter: router,
+            socialChatStore: socialChatStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            hideResidentNames: true,
+            fallbackSenderName: "Partner Resident"
+        )
+        XCTAssertNil(
+            hiddenImWiring.resolvedSenderName(fromName: "Ada Resident", outgoing: false)
+        )
+        XCTAssertEqual(
+            hiddenImWiring.resolvedSenderName(fromName: "Me Resident", outgoing: true),
+            "Me Resident"
+        )
+        XCTAssertEqual(
+            hiddenImWiring.resolvedSenderName(fromName: "Vendor Box", outgoing: false, isObject: true),
+            "Vendor Box"
+        )
+
+        let groupWiring = ChatInlineLinkWiring(
+            viewerUriRouter: router,
+            socialChatStore: socialChatStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore,
+            hideResidentNames: false
+        )
+        XCTAssertNil(
+            groupWiring.resolvedSenderName(fromName: "", outgoing: false)
+        )
+
+        let spans = InlineChatLinkParser.parse("Check https://example.com")
+        XCTAssertEqual(spans.count, 1)
+        imWiring.openLink(
+            spans[0],
+            fromName: "",
+            outgoing: false,
+            body: "Check https://example.com"
+        )
+        XCTAssertEqual(socialChatStore.notifications.first?.senderName, "Partner Resident")
+    }
+
+    @MainActor
+    func testMentionCompletionCandidatesProviderRespectsHideResidentNames() {
+        let socialChatStore = SocialChatStore()
+        let suiteName = "ViewerUriRouterTests.Mentions.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let lifecycleStore = SessionLifecycleStore(defaults: defaults)
+
+        let provider = MentionCompletion.candidatesProvider(
+            socialChatStore: socialChatStore,
+            lifecycleStore: lifecycleStore,
+            hideResidentNames: false
+        )
+        XCTAssertEqual(provider("no mention here"), [])
+
+        let hiddenProvider = MentionCompletion.candidatesProvider(
+            socialChatStore: socialChatStore,
+            lifecycleStore: lifecycleStore,
+            hideResidentNames: true
+        )
+        XCTAssertEqual(hiddenProvider("hi @"), [])
+    }
 }
