@@ -260,6 +260,17 @@ final class CommerceInventoryStore {
     /// Mirrored into `rlvaOutfitGateBox` for thread-safe reads by `ViewerSession.outfitRlvaGate`.
     private(set) var rlvaRestrictions = RlvaRestrictionStore()
     @ObservationIgnored let rlvaOutfitGateBox = RlvaOutfitGateBox()
+    /// Most recent inline RLVa notice emitted when `sitOnGround`, `sitOnObject`,
+    /// or `standUp` is blocked by an active restriction.
+    private(set) var rlvaSitBlockedNotice: String?
+    /// Invoked whenever `rlvaRestrictions` mutates (owner-say, toggle, emergency clear,
+    /// session bind, or logout reset) so `RlvaRuntimeEnforcementCoordinator` stays synced.
+    @ObservationIgnored var onRlvaRestrictionsChanged: ((RlvaRestrictionStore) -> Void)?
+    /// Returns whether the self avatar is currently seated or ground-sitting.
+    @ObservationIgnored var onIsAvatarSeated: (() -> Bool)?
+    /// Returns the 3D avatar-to-target distance in meters for `@sittp` evaluation,
+    /// or `nil` when unknown (fail-closed under `@sittp`).
+    @ObservationIgnored var onAvatarDistanceToObject: ((UUID?, Int64) -> Double?)?
 
     /// Live Server-Side Appearance (SSA) upload / bake banner state for
     /// `OutfitsView` and `ShapeStudioSheet`.
@@ -688,7 +699,9 @@ final class CommerceInventoryStore {
         landmarkFavoritesStore.bindGrid(gridKey)
         pendingInventoryReveal = nil
         rlvaRestrictions.clearAll()
+        rlvaSitBlockedNotice = nil
         rlvaOutfitGateBox.update(rlvaRestrictions)
+        onRlvaRestrictionsChanged?(rlvaRestrictions)
         wearablesController.resetForLogin()
         cancelAppearanceSyncForLifecycleBoundary()
         activeGestureIds = []
@@ -738,10 +751,14 @@ final class CommerceInventoryStore {
     }
 
     /// Mutates RLVa restriction state and syncs the thread-safe snapshot
-    /// read by `ViewerSession.outfitRlvaGate`.
+    /// read by `ViewerSession.outfitRlvaGate` and `RlvaRuntimeEnforcementCoordinator`.
     func updateRlvaRestrictions(_ mutate: (inout RlvaRestrictionStore) -> Void) {
         mutate(&rlvaRestrictions)
         rlvaOutfitGateBox.update(rlvaRestrictions)
+        if !rlvaRestrictions.enabled || rlvaRestrictions.byObject.isEmpty {
+            rlvaSitBlockedNotice = nil
+        }
+        onRlvaRestrictionsChanged?(rlvaRestrictions)
     }
 
     /// Toggles opt-in RLVa enforcement. Disabling clears all active
@@ -1607,15 +1624,52 @@ final class CommerceInventoryStore {
     }
 
     func sitOnGround() {
-        onSitOnGround?()
+        let restrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(from: rlvaRestrictions)
+        let decision = RlvaRunSitLockPolicy.sitOnGroundDecision(
+            restrictions: restrictions,
+            isSeatedOrParented: onIsAvatarSeated?() ?? false
+        )
+        switch decision {
+        case .allow:
+            rlvaSitBlockedNotice = nil
+            onSitOnGround?()
+        case .blocked(let block):
+            rlvaSitBlockedNotice = RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: block)
+        }
     }
 
     @discardableResult
-    func sitOnObject(objectId: UUID?, localId: Int64) -> Bool {
-        onSitOnObject?(objectId, localId) ?? false
+    func sitOnObject(
+        objectId: UUID?,
+        localId: Int64,
+        avatarDistanceMeters: Double? = nil,
+        forceSit: Bool = false
+    ) -> Bool {
+        let restrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(from: rlvaRestrictions)
+        let resolvedDistance = avatarDistanceMeters ?? onAvatarDistanceToObject?(objectId, localId)
+        let decision = RlvaRunSitLockPolicy.sitOnDecision(
+            restrictions: restrictions,
+            avatarDistanceMeters: resolvedDistance,
+            isSeated: onIsAvatarSeated?() ?? false,
+            forceSit: forceSit
+        )
+        switch decision {
+        case .allow:
+            rlvaSitBlockedNotice = nil
+            return onSitOnObject?(objectId, localId) ?? false
+        case .blocked(let block):
+            rlvaSitBlockedNotice = RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: block)
+            return false
+        }
     }
 
     func standUp() {
+        let restrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(from: rlvaRestrictions)
+        guard restrictions.canUnsit else {
+            rlvaSitBlockedNotice = RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .unsitLocked)
+            return
+        }
+        rlvaSitBlockedNotice = nil
         onStandUp?()
     }
 
@@ -4581,7 +4635,9 @@ final class CommerceInventoryStore {
         activeGestureIds = []
         rlvaRestrictions.clearAll()
         rlvaRestrictions.enabled = false
+        rlvaSitBlockedNotice = nil
         rlvaOutfitGateBox.update(rlvaRestrictions)
+        onRlvaRestrictionsChanged?(rlvaRestrictions)
         wearablesController.resetForDisconnect()
         clearLiveShapePreview()
         cancelAppearanceSyncForLifecycleBoundary()

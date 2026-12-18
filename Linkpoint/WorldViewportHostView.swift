@@ -90,7 +90,22 @@ final class WorldViewportHostController {
     private(set) var isSnapshotPreviewPresented: Bool = false
     private(set) var isAvatarHealthPresented: Bool = false
     var hudHoverLabels: [UnifiedHudPresentationPolicy.HoverLabel] = []
+    /// Live camera distance in meters (`0` in mouselook), driving
+    /// `RlvaVisionSphereState.overlayAlpha(cameraDistanceMeters:)`.
+    var cameraDistanceMeters: Float = CameraRigCouplingPolicy.defaultDistance
     private var lastViewportSize = SIMD2<Float>(0, 0)
+
+    func syncCameraDistanceFromEngine() {
+        guard let engine else { return }
+        let nextDistance: Float = engine.cameraState.mode == .mouselook ? 0 : engine.cameraState.distance
+        if abs(cameraDistanceMeters - nextDistance) > 0.001 {
+            cameraDistanceMeters = nextDistance
+        }
+        let nextLabel = engine.cameraState.mode.label
+        if cockpit.cameraModeLabel != nextLabel {
+            cockpit.cameraModeLabel = nextLabel
+        }
+    }
 
     func updateViewportGeometry(size: CGSize, safeArea: EdgeInsets) {
         let nextSize = SIMD2<Float>(Float(max(size.width, 0)), Float(max(size.height, 0)))
@@ -437,6 +452,10 @@ final class WorldViewportHostController {
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
             )
+            engine.setRlvaCameraDistanceLimits(
+                minMeters: commerceStore.rlvaRestrictions.minCameraDistanceMeters(),
+                maxMeters: commerceStore.rlvaRestrictions.maxCameraDistanceMeters()
+            )
             syncLiveScene(
                 renderingStore: renderingStore,
                 teleportStore: teleportStore,
@@ -448,6 +467,7 @@ final class WorldViewportHostController {
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: commerceStore.rlvaRestrictions).hudHidden
             cockpit.cameraModeLabel = engine.cameraState.mode.label
+            syncCameraDistanceFromEngine()
         }
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
         cockpit.aoEnabled = aoStore.profile.enabled
@@ -526,6 +546,7 @@ final class WorldViewportHostController {
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: boundCommerceStore.rlvaRestrictions).hudHidden
         }
+        syncCameraDistanceFromEngine()
         refreshHudHoverLabels()
         renderingStore.noteViewportTelemetry(
             cameraEye: engine.cameraPose.eye,
@@ -908,6 +929,10 @@ struct WorldViewportHostView: View {
             // 1. Live MetalKit 3D viewport + shared transparent HUD overlay + accessible WorldSurfaceView
             viewportLayer
 
+            // 1a. Non-interactive RLVa @setsphere vision-sphere overlay above the 3D world
+            // and strictly below HUD, safe-area controls, and emergency RLVa escape sheets.
+            rlvaVisionSphereOverlay
+
             // 1b. Projected HUD llSetText hover labels inside safe-area bounds
             if !suppressHudForSnapshotCapture && !controller.hudHoverLabels.isEmpty {
                 hudHoverLabelsLayer
@@ -1015,12 +1040,16 @@ struct WorldViewportHostView: View {
             switch command {
             case .cycleCameraMode:
                 controller.engine?.cycleCameraMode()
+                controller.syncCameraDistanceFromEngine()
             case .setCameraMode(let mode):
                 controller.engine?.setCameraMode(mode)
+                controller.syncCameraDistanceFromEngine()
             case .snapCamera(let preset):
                 controller.engine?.snapCamera(preset: preset)
+                controller.syncCameraDistanceFromEngine()
             case .resetCamera:
                 controller.engine?.resetCamera()
+                controller.syncCameraDistanceFromEngine()
             case .captureSnapshot:
                 handleToolsMenuItem(.photo)
             case .standUp:
@@ -1119,11 +1148,25 @@ struct WorldViewportHostView: View {
             syncHostFromStores()
             syncEepConnectionState()
         }
+        .onChange(of: renderingSettingsStore.rlvaCameraMinDistanceMeters) { _, _ in
+            controller.engine?.setRlvaCameraDistanceLimits(
+                minMeters: renderingSettingsStore.rlvaCameraMinDistanceMeters,
+                maxMeters: renderingSettingsStore.rlvaCameraMaxDistanceMeters
+            )
+            controller.syncCameraDistanceFromEngine()
+        }
+        .onChange(of: renderingSettingsStore.rlvaCameraMaxDistanceMeters) { _, _ in
+            controller.engine?.setRlvaCameraDistanceLimits(
+                minMeters: renderingSettingsStore.rlvaCameraMinDistanceMeters,
+                maxMeters: renderingSettingsStore.rlvaCameraMaxDistanceMeters
+            )
+            controller.syncCameraDistanceFromEngine()
+        }
         .onChange(of: cameraDirectorStore.cameraState?.mode) { _, nextMode in
             guard let nextMode else { return }
             let rigMode = WorldViewportActionCoordinator.cameraRigMode(from: nextMode)
             controller.engine?.setCameraMode(rigMode)
-            controller.cockpit.cameraModeLabel = rigMode.label
+            controller.syncCameraDistanceFromEngine()
         }
         .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
             controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
@@ -1562,6 +1605,35 @@ struct WorldViewportHostView: View {
         }
         .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("world_viewport_failed")
+    }
+
+    @ViewBuilder
+    private var rlvaVisionSphereOverlay: some View {
+        let sphere = renderingSettingsStore.rlvaVisionSphereState.active
+            && commerceInventoryStore.rlvaRestrictions.enabled
+            ? renderingSettingsStore.rlvaVisionSphereState
+            : commerceInventoryStore.rlvaRestrictions.visionSphereState()
+        let alpha = sphere.overlayAlpha(cameraDistanceMeters: controller.cameraDistanceMeters)
+        if sphere.active && alpha > 0 {
+            let tint = Color(
+                red: Double(sphere.tintRed),
+                green: Double(sphere.tintGreen),
+                blue: Double(sphere.tintBlue)
+            )
+            RadialGradient(
+                gradient: Gradient(stops: [
+                    .init(color: tint.opacity(Double(alpha) * 0.85), location: 0.0),
+                    .init(color: tint.opacity(Double(alpha)), location: 1.0),
+                ]),
+                center: .center,
+                startRadius: 24,
+                endRadius: 520
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .accessibilityIdentifier("rlva_vision_sphere_overlay")
+        }
     }
 
     @ViewBuilder
@@ -2175,9 +2247,7 @@ struct WorldViewportHostView: View {
         WorldBottomEndActions(
             onZoomBy: { deltaMeters in
                 controller.engine?.zoomCamera(deltaMeters: deltaMeters)
-                if let label = controller.engine?.cameraState.mode.label {
-                    controller.cockpit.cameraModeLabel = label
-                }
+                controller.syncCameraDistanceFromEngine()
             },
             onSetHoverHeight: { height, syncImmediately in
                 renderingSettingsStore.setQuickPrefsHoverHeight(height, syncImmediately: syncImmediately)
@@ -2701,6 +2771,13 @@ struct WorldViewportHostView: View {
                         : "Sitting is only available on in-world objects."
                 )
                 .accessibilityIdentifier("world_pick_sit_button")
+
+                if let sitBlockedNotice = commerceInventoryStore.rlvaSitBlockedNotice {
+                    Text(sitBlockedNotice)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("world_pick_sit_rlva_notice")
+                }
 
                 Button {
                     if let resolvedPayTarget {

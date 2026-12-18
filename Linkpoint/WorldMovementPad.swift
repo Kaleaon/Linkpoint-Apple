@@ -145,6 +145,9 @@ struct WorldDPadColumn: View {
                     onPressedChanged: { setPressed(turnLeft: $0) },
                     onTapStep: { renderingSettingsStore.movementTapStep(.turn, direction: 1) }
                 )
+                let alwaysRunAllowed = RlvaRunSitLockPolicy.alwaysRunToggleEnabled(
+                    restrictions: renderingSettingsStore.rlvaRunSitRestrictions
+                )
                 Button {
                     let next = !renderingSettingsStore.quickPrefsAlwaysRun
                     renderingSettingsStore.setQuickPrefsAlwaysRun(next)
@@ -155,9 +158,14 @@ struct WorldDPadColumn: View {
                         .frame(width: 48, height: 48)
                 }
                 .buttonStyle(.bordered)
+                .disabled(!alwaysRunAllowed)
                 .tint(renderingSettingsStore.quickPrefsAlwaysRun ? .accentColor : nil)
                 .accessibilityLabel(L10n.Shell.WorldControls.run.key)
-                .accessibilityValue(renderingSettingsStore.quickPrefsAlwaysRun ? "On" : "Off")
+                .accessibilityValue(
+                    alwaysRunAllowed
+                        ? (renderingSettingsStore.quickPrefsAlwaysRun ? "On" : "Off")
+                        : RlvaRunSitLockPolicy.lockedStateLabel
+                )
                 .accessibilityHint(L10n.Shell.WorldControls.runToggleHint.key)
                 .accessibilityAddTraits(renderingSettingsStore.quickPrefsAlwaysRun ? .isSelected : [])
                 .accessibilityIdentifier("world_run_toggle")

@@ -134,5 +134,57 @@
       "kind": "zero-caller",
       "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
+  },
+  "required_policy_symbols": {
+    "Linkpoint/RlvaSharedFolderPolicy.swift": [
+      {
+        "symbol": "RlvaCameraClampPolicy",
+        "reason": "Camera rig must enforce RLVa @camdistmin/@camdistmax/@camzoommin/@camzoommax bounds"
+      },
+      {
+        "symbol": "maxCameraDistanceMeters",
+        "reason": "RLVa runtime coordinator must project @camdistmax/@camzoommax into camera state"
+      },
+      {
+        "symbol": "minCameraDistanceMeters",
+        "reason": "RLVa runtime coordinator must project @camdistmin/@camzoommin into camera state"
+      },
+      {
+        "symbol": "overlayAlpha",
+        "reason": "Viewport vision-sphere overlay must compute alpha from RlvaVisionSphereState.overlayAlpha(cameraDistanceMeters:)"
+      },
+      {
+        "symbol": "visionSphereState",
+        "exclude_callers": [
+          "Linkpoint/WorldPickActionPolicy.swift"
+        ],
+        "reason": "visionSphereState() must feed live runtime/overlay enforcement, not only the audit badge"
+      }
+    ],
+    "Linkpoint/RlvaRunSitLockPolicy.swift": [
+      {
+        "symbol": "applyRlvaRunSitRestrictions",
+        "defining_file": "Linkpoint/RenderingSettingsStore.swift",
+        "reason": "RlvaRuntimeEnforcementCoordinator must push projected run/sit locks into RenderingSettingsStore"
+      },
+      {
+        "symbol": "movementDecision",
+        "reason": "MovementDispatch must mask persistent and transient sprint flags via RlvaRunSitLockPolicy.movementDecision"
+      },
+      {
+        "symbol": "sitOnDecision",
+        "reason": "CommerceInventoryStore.sitOnObject must enforce @sit/@sittp/@unsit via RlvaRunSitLockPolicy.sitOnDecision"
+      },
+      {
+        "symbol": "sitOnGroundDecision",
+        "reason": "CommerceInventoryStore.sitOnGround must enforce @sit/@sitground/@unsit via RlvaRunSitLockPolicy.sitOnGroundDecision"
+      }
+    ],
+    "Linkpoint/RlvaRuntimeEnforcementCoordinator.swift": [
+      {
+        "symbol": "RlvaMacroGatePolicy",
+        "reason": "SessionBridge must gate macro scripts and console commands before session.runMacro/runMacroCommand"
+      }
+    ]
   }
 }

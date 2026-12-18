@@ -439,6 +439,18 @@ protocol MovementDispatchFeed: AnyObject {
     /// Orbit the camera rig by `radians` (the turn-pulse half).
     /// No-op until the renderer leg wires a rig verb.
     func movementOrbitByYaw(_ radians: Float)
+    /// Active RLVa run/sit restrictions for masking transient and persistent sprint flags.
+    var movementRlvaRunSitRestrictions: RlvaRunSitLockPolicy.Restrictions { get }
+    /// Current persistent Always Run preference for RLVa run masking.
+    var movementAlwaysRunPreference: Bool { get }
+}
+
+extension MovementDispatchFeed {
+    var movementRlvaRunSitRestrictions: RlvaRunSitLockPolicy.Restrictions {
+        RlvaRunSitLockPolicy.Restrictions()
+    }
+
+    var movementAlwaysRunPreference: Bool { false }
 }
 
 /// What the dispatch loop calls. Implemented by `SessionBridge`:
@@ -586,7 +598,8 @@ final class MovementDispatchLoop {
         // not 0, 7, 14. Do not move this line below the decide.
         refreshElapsedMs += stepMs
         let now = Date()
-        let current = MovementDispatcher.resolve(
+        let restrictions = feed.movementRlvaRunSitRestrictions
+        let resolved = MovementDispatcher.resolve(
             axes: feed.movementAxes,
             joystick: feed.movementJoystick,
             stepForward: now < stepForwardUntil ? stepForwardDir : 0,
@@ -598,6 +611,14 @@ final class MovementDispatchLoop {
             mouselook: feed.movementIsMouselook,
             yaw: feed.movementYaw
         )
+        let runDecision = RlvaRunSitLockPolicy.movementDecision(
+            fast: resolved.fast,
+            alwaysRunPreference: feed.movementAlwaysRunPreference,
+            movingHorizontally: resolved.forward != 0 || resolved.strafe != 0,
+            restrictions: restrictions
+        )
+        var current = resolved
+        current.fast = runDecision.fastRequested
         let yawDelta = current.yaw - lastDispatchedYaw
         if MovementDispatcher.shouldDispatch(
             previous: lastDispatched,

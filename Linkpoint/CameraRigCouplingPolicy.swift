@@ -191,6 +191,10 @@ struct CameraRigCouplingState: Equatable {
     var lockedYawOffset: Float = 0
     /// Session-only simulator sit camera override (cycle 549, PR #403).
     var sitOverride: SitCameraTransitionPolicy.Override?
+    /// Active RLVa `@camdistmin`/`@camzoommin` floor in meters (`nil` = unrestricted).
+    var rlvaMinDistanceMeters: Float?
+    /// Active RLVa `@camdistmax`/`@camzoommax` ceiling in meters (`nil` = unrestricted).
+    var rlvaMaxDistanceMeters: Float?
     /// Last VoiceOver announcement emitted by a sit-camera transition.
     private(set) var lastSitCameraAnnouncement: String?
 
@@ -203,6 +207,8 @@ struct CameraRigCouplingState: Equatable {
             && lhs.freeOffset == rhs.freeOffset
             && lhs.lockedYawOffset == rhs.lockedYawOffset
             && lhs.sitOverride == rhs.sitOverride
+            && lhs.rlvaMinDistanceMeters == rhs.rlvaMinDistanceMeters
+            && lhs.rlvaMaxDistanceMeters == rhs.rlvaMaxDistanceMeters
     }
 
     /// Raw init: mode+pitch are stored verbatim (no boundary
@@ -213,7 +219,9 @@ struct CameraRigCouplingState: Equatable {
          hasFocusTarget: Bool = false,
          freeOffset: CameraRigOffset = .zero,
          lockedYawOffset: Float = 0,
-         sitOverride: SitCameraTransitionPolicy.Override? = nil) {
+         sitOverride: SitCameraTransitionPolicy.Override? = nil,
+         rlvaMinDistanceMeters: Float? = nil,
+         rlvaMaxDistanceMeters: Float? = nil) {
         _mode = mode
         self.yaw = yaw
         self.pitch = pitch
@@ -222,6 +230,68 @@ struct CameraRigCouplingState: Equatable {
         self.freeOffset = freeOffset
         self.lockedYawOffset = lockedYawOffset
         self.sitOverride = sitOverride
+        self.rlvaMinDistanceMeters = rlvaMinDistanceMeters
+        self.rlvaMaxDistanceMeters = rlvaMaxDistanceMeters
+    }
+
+    /// Updates active RLVa camera distance limits and immediately re-clamps
+    /// distance and mouselook eligibility via `RlvaCameraClampPolicy`.
+    mutating func applyRlvaCameraDistanceLimits(minMeters: Float?, maxMeters: Float?) {
+        rlvaMinDistanceMeters = minMeters
+        rlvaMaxDistanceMeters = maxMeters
+        let effectiveMax = RlvaCameraClampPolicy.effectiveMax(
+            maxLimit: maxMeters,
+            rigMax: CameraRigCouplingPolicy.maxDistance
+        )
+        let allowsMouselook = RlvaCameraClampPolicy.allowsMouselookEntry(
+            minLimit: minMeters,
+            rigMin: CameraRigCouplingPolicy.minDistance
+        )
+        if mode == .mouselook {
+            if !allowsMouselook,
+               let exitDist = RlvaCameraClampPolicy.mouselookExitDistance(
+                   minLimit: minMeters,
+                   maxLimit: maxMeters,
+                   rigMin: CameraRigCouplingPolicy.minDistance,
+                   rigMax: CameraRigCouplingPolicy.maxDistance
+               ) {
+                mode = .follow
+                lockedYawOffset = 0
+                distance = exitDist
+            }
+            return
+        }
+        distance = clampDistance(distance)
+        if effectiveMax <= 0.05 && allowsMouselook {
+            mode = .mouselook
+            lockedYawOffset = 0
+        }
+    }
+
+    private func clampDistance(_ candidate: Float) -> Float {
+        RlvaCameraClampPolicy.clamp(
+            candidate,
+            minLimit: rlvaMinDistanceMeters,
+            maxLimit: rlvaMaxDistanceMeters,
+            rigMin: CameraRigCouplingPolicy.minDistance,
+            rigMax: CameraRigCouplingPolicy.maxDistance
+        )
+    }
+
+    private var canEnterMouselook: Bool {
+        RlvaCameraClampPolicy.allowsMouselookEntry(
+            minLimit: rlvaMinDistanceMeters,
+            rigMin: CameraRigCouplingPolicy.minDistance
+        )
+    }
+
+    private var mouselookExitDistance: Float? {
+        RlvaCameraClampPolicy.mouselookExitDistance(
+            minLimit: rlvaMinDistanceMeters,
+            maxLimit: rlvaMaxDistanceMeters,
+            rigMin: CameraRigCouplingPolicy.minDistance,
+            rigMax: CameraRigCouplingPolicy.maxDistance
+        )
     }
 
     @discardableResult
@@ -314,18 +384,22 @@ struct CameraRigCouplingState: Equatable {
     mutating func zoom(deltaMeters: Float) {
         clearSitOverride(for: .pinchZoom)
         if mode == .mouselook {
-            if deltaMeters > 0.2 {
+            if deltaMeters > 0.2, let exitDist = mouselookExitDistance {
                 mode = .follow
                 lockedYawOffset = 0
-                distance = 2.5
+                distance = exitDist
             }
             return
         }
-        distance = min(max(distance + deltaMeters,
-                           CameraRigCouplingPolicy.minDistance),
-                       CameraRigCouplingPolicy.maxDistance)
-        if distance <= CameraRigCouplingPolicy.minDistance + 0.05
-            && deltaMeters < 0 && mode == .follow {
+        distance = clampDistance(distance + deltaMeters)
+        let effectiveMin = RlvaCameraClampPolicy.effectiveMin(
+            minLimit: rlvaMinDistanceMeters,
+            maxLimit: rlvaMaxDistanceMeters,
+            rigMin: CameraRigCouplingPolicy.minDistance,
+            rigMax: CameraRigCouplingPolicy.maxDistance
+        )
+        if distance <= effectiveMin + 0.05
+            && deltaMeters < 0 && mode == .follow && canEnterMouselook {
             mode = .mouselook
             lockedYawOffset = 0
         }
@@ -333,38 +407,55 @@ struct CameraRigCouplingState: Equatable {
 
     mutating func enterMovementFollow(avatarYaw: Float) {
         clearSitOverride(for: .enterMovementFollow)
+        if mode == .mouselook, mouselookExitDistance == nil {
+            return
+        }
         mode = .follow
         hasFocusTarget = false
         freeOffset = .zero
         lockedYawOffset = 0
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw)
+        distance = clampDistance(distance)
     }
 
     mutating func enterCameraOnlyOrbit() {
         clearSitOverride(for: .enterCameraOnlyOrbit)
+        if mode == .mouselook, mouselookExitDistance == nil {
+            return
+        }
         mode = .freeOrbit
         hasFocusTarget = false
         freeOffset = .zero
+        distance = clampDistance(distance)
     }
 
     mutating func enterCameraOnlyPan() {
         clearSitOverride(for: .enterCameraOnlyPan)
+        if mode == .mouselook, mouselookExitDistance == nil {
+            return
+        }
         if mode != .cameraPan {
             mode = .cameraPan
             hasFocusTarget = false
             freeOffset = .zero
         }
+        distance = clampDistance(distance)
     }
 
     mutating func toggleMouselook() {
         clearSitOverride(for: .toggleMouselook)
         if mode == .mouselook {
+            guard mouselookExitDistance != nil else { return }
             mode = .follow
             lockedYawOffset = 0
             hasFocusTarget = false
             freeOffset = .zero
-            distance = max(distance, 4.5)
+            distance = clampDistance(max(distance, 4.5))
         } else {
+            guard canEnterMouselook else {
+                distance = clampDistance(distance)
+                return
+            }
             mode = .mouselook
             lockedYawOffset = 0
             hasFocusTarget = false
@@ -377,10 +468,22 @@ struct CameraRigCouplingState: Equatable {
     mutating func cycleMode(avatarYaw: Float? = nil) {
         clearSitOverride(for: .cycleMode)
         switch mode {
-        case .follow: mode = .freeOrbit
-        case .freeOrbit: mode = .cameraPan
-        case .cameraPan: mode = .mouselook
-        case .mouselook: mode = .follow
+        case .follow:
+            mode = .freeOrbit
+        case .freeOrbit:
+            mode = .cameraPan
+        case .cameraPan:
+            if canEnterMouselook {
+                mode = .mouselook
+            } else {
+                mode = .follow
+                distance = clampDistance(distance)
+            }
+        case .mouselook:
+            if let exitDist = mouselookExitDistance {
+                mode = .follow
+                distance = exitDist
+            }
         }
         hasFocusTarget = false
         freeOffset = .zero
@@ -392,6 +495,9 @@ struct CameraRigCouplingState: Equatable {
 
     mutating func snapToPreset(_ preset: CameraSnapPreset, avatarYaw: Float) {
         clearSitOverride(for: .snapToPreset(preset))
+        if mode == .mouselook, mouselookExitDistance == nil {
+            return
+        }
         hasFocusTarget = false
         freeOffset = .zero
         if preset.decouplesAvatar {
@@ -403,13 +509,14 @@ struct CameraRigCouplingState: Equatable {
         }
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + preset.yawOffsetRad)
         pitch = min(max(preset.pitchRad, -0.45), 1.42)
-        distance = min(max(preset.distanceMeters,
-                           CameraRigCouplingPolicy.minDistance),
-                       CameraRigCouplingPolicy.maxDistance)
+        distance = clampDistance(preset.distanceMeters)
     }
 
     mutating func snapToCustomAngle(_ angle: CameraSnapAngle, avatarYaw: Float) {
         clearSitOverride(for: .snapToCustomAngle(angle))
+        if mode == .mouselook, mouselookExitDistance == nil {
+            return
+        }
         hasFocusTarget = false
         freeOffset = .zero
         if angle.decouplesAvatar {
@@ -421,9 +528,7 @@ struct CameraRigCouplingState: Equatable {
         }
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + angle.yawOffsetRad)
         pitch = min(max(angle.pitchRad, -0.45), 1.42)
-        distance = min(max(angle.distanceMeters,
-                           CameraRigCouplingPolicy.minDistance),
-                       CameraRigCouplingPolicy.maxDistance)
+        distance = clampDistance(angle.distanceMeters)
     }
 
     func captureCustomAngle(avatarYaw: Float) -> CameraSnapAngle {
@@ -467,6 +572,8 @@ struct CameraRigCouplingState: Equatable {
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
         sitOverride = other.sitOverride
+        rlvaMinDistanceMeters = other.rlvaMinDistanceMeters
+        rlvaMaxDistanceMeters = other.rlvaMaxDistanceMeters
     }
 
     /// Raw persisted-pose restore (applyBookmark analogue).
@@ -480,10 +587,16 @@ struct CameraRigCouplingState: Equatable {
         case .cameraPan: bookmarkMode = .freePan
         }
         clearSitOverride(for: .applyBookmark(bookmarkMode))
-        _mode = mode
+        if mode == .mouselook && !canEnterMouselook {
+            _mode = .follow
+        } else if _mode == .mouselook && mode != .mouselook && mouselookExitDistance == nil {
+            _mode = .mouselook
+        } else {
+            _mode = mode
+        }
         self.yaw = yaw
         self.pitch = pitch
-        self.distance = distance
+        self.distance = clampDistance(distance)
     }
 
     func avatarHeadingForMovement(currentAvatarYaw: Float) -> Float {
@@ -494,11 +607,14 @@ struct CameraRigCouplingState: Equatable {
 
     mutating func resetToDefault(avatarYaw: Float? = nil) {
         clearSitOverride(for: .enterMovementFollow)
+        if mode == .mouselook, mouselookExitDistance == nil {
+            return
+        }
         mode = .follow
         hasFocusTarget = false
         freeOffset = .zero
         lockedYawOffset = 0
-        distance = CameraRigCouplingPolicy.defaultDistance
+        distance = clampDistance(CameraRigCouplingPolicy.defaultDistance)
         pitch = CameraRigCouplingPolicy.defaultPitch
         if let avatarYaw { yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw) }
     }

@@ -526,6 +526,7 @@
 		C589589589589460 /* StaticInstancingBatchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C589589589589461 /* StaticInstancingBatchPolicy.swift */; };
 		C590590590590460 /* ScriptWireIdPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C590590590590461 /* ScriptWireIdPolicy.swift */; };
 		C591591591591460 /* RlvaRunSitLockPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C591591591591461 /* RlvaRunSitLockPolicy.swift */; };
+		D9001A2B3C4D0001 /* RlvaRuntimeEnforcementCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9001A2B3C4D0002 /* RlvaRuntimeEnforcementCoordinator.swift */; };
 		C592592592592460 /* SurfaceInfoTouchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C592592592592461 /* SurfaceInfoTouchPolicy.swift */; };
 		C593593593593460 /* NotecardEmbeddedItemsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */; };
 		C594594594594460 /* ScaledSceneMetalTargetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */; };
@@ -619,6 +620,7 @@
 		C589589589589462 /* StaticInstancingBatchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C589589589589463 /* StaticInstancingBatchPolicyTests.swift */; };
 		C590590590590462 /* ScriptWireIdPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C590590590590463 /* ScriptWireIdPolicyTests.swift */; };
 		C591591591591462 /* RlvaRunSitLockPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C591591591591463 /* RlvaRunSitLockPolicyTests.swift */; };
+		D9001A2B3C4D0003 /* RlvaRuntimeEnforcementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9001A2B3C4D0004 /* RlvaRuntimeEnforcementTests.swift */; };
 		C592592592592462 /* SurfaceInfoTouchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */; };
 		C593593593593462 /* NotecardEmbeddedItemsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */; };
 		C594594594594462 /* ScaledSceneMetalTargetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */; };
@@ -1484,6 +1486,7 @@
 		C589589589589461 /* StaticInstancingBatchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaticInstancingBatchPolicy.swift; sourceTree = "<group>"; };
 		C590590590590461 /* ScriptWireIdPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptWireIdPolicy.swift; sourceTree = "<group>"; };
 		C591591591591461 /* RlvaRunSitLockPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaRunSitLockPolicy.swift; sourceTree = "<group>"; };
+		D9001A2B3C4D0002 /* RlvaRuntimeEnforcementCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaRuntimeEnforcementCoordinator.swift; sourceTree = "<group>"; };
 		C592592592592461 /* SurfaceInfoTouchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceInfoTouchPolicy.swift; sourceTree = "<group>"; };
 		C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardEmbeddedItemsPolicy.swift; sourceTree = "<group>"; };
 		C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaledSceneMetalTargetPolicy.swift; sourceTree = "<group>"; };
@@ -1577,6 +1580,7 @@
 		C589589589589463 /* StaticInstancingBatchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaticInstancingBatchPolicyTests.swift; sourceTree = "<group>"; };
 		C590590590590463 /* ScriptWireIdPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptWireIdPolicyTests.swift; sourceTree = "<group>"; };
 		C591591591591463 /* RlvaRunSitLockPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaRunSitLockPolicyTests.swift; sourceTree = "<group>"; };
+		D9001A2B3C4D0004 /* RlvaRuntimeEnforcementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaRuntimeEnforcementTests.swift; sourceTree = "<group>"; };
 		C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfaceInfoTouchPolicyTests.swift; sourceTree = "<group>"; };
 		C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardEmbeddedItemsPolicyTests.swift; sourceTree = "<group>"; };
 		C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaledSceneMetalTargetPolicyTests.swift; sourceTree = "<group>"; };
@@ -2196,6 +2200,7 @@
 				C589589589589461 /* StaticInstancingBatchPolicy.swift */,
 				C590590590590461 /* ScriptWireIdPolicy.swift */,
 				C591591591591461 /* RlvaRunSitLockPolicy.swift */,
+				D9001A2B3C4D0002 /* RlvaRuntimeEnforcementCoordinator.swift */,
 				C592592592592461 /* SurfaceInfoTouchPolicy.swift */,
 				C593593593593461 /* NotecardEmbeddedItemsPolicy.swift */,
 				C594594594594461 /* ScaledSceneMetalTargetPolicy.swift */,
@@ -2728,6 +2733,7 @@
 				C589589589589463 /* StaticInstancingBatchPolicyTests.swift */,
 				C590590590590463 /* ScriptWireIdPolicyTests.swift */,
 				C591591591591463 /* RlvaRunSitLockPolicyTests.swift */,
+				D9001A2B3C4D0004 /* RlvaRuntimeEnforcementTests.swift */,
 				C592592592592463 /* SurfaceInfoTouchPolicyTests.swift */,
 				C593593593593463 /* NotecardEmbeddedItemsPolicyTests.swift */,
 				C594594594594463 /* ScaledSceneMetalTargetPolicyTests.swift */,
@@ -3254,6 +3260,7 @@
 				C589589589589460 /* StaticInstancingBatchPolicy.swift in Sources */,
 				C590590590590460 /* ScriptWireIdPolicy.swift in Sources */,
 				C591591591591460 /* RlvaRunSitLockPolicy.swift in Sources */,
+				D9001A2B3C4D0001 /* RlvaRuntimeEnforcementCoordinator.swift in Sources */,
 				C592592592592460 /* SurfaceInfoTouchPolicy.swift in Sources */,
 				C593593593593460 /* NotecardEmbeddedItemsPolicy.swift in Sources */,
 				C594594594594460 /* ScaledSceneMetalTargetPolicy.swift in Sources */,
@@ -3760,6 +3767,7 @@
 				C589589589589462 /* StaticInstancingBatchPolicyTests.swift in Sources */,
 				C590590590590462 /* ScriptWireIdPolicyTests.swift in Sources */,
 				C591591591591462 /* RlvaRunSitLockPolicyTests.swift in Sources */,
+				D9001A2B3C4D0003 /* RlvaRuntimeEnforcementTests.swift in Sources */,
 				C592592592592462 /* SurfaceInfoTouchPolicyTests.swift in Sources */,
 				C593593593593462 /* NotecardEmbeddedItemsPolicyTests.swift in Sources */,
 				C594594594594462 /* ScaledSceneMetalTargetPolicyTests.swift in Sources */,
