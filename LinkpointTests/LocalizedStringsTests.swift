@@ -97,6 +97,40 @@ final class LocalizedStringsTests: XCTestCase {
         }
     }
 
+    func testOutfitVerbatimCatalogKeys() {
+        // Session 1517: ternary/notice strings Stitch's
+        // OutfitsView migration left verbatim joined the
+        // catalog (11-locale parity is covered by the
+        // allKeys catalog test).
+        let outfitKeys: [L10nKey] = [
+            L10n.Shell.Outfits.noMatchingWearables,
+            L10n.Shell.Outfits.noPinnedOutfits,
+            L10n.Shell.Outfits.noWearableItemsLoaded,
+            L10n.Shell.Outfits.openWorldViewportForThumbnail,
+            L10n.Shell.Outfits.pinToLookbookTop,
+            L10n.Shell.Outfits.pinToTop,
+            L10n.Shell.Outfits.replaceOutfitItemsDetail,
+            L10n.Shell.Outfits.switchToListView,
+            L10n.Shell.Outfits.switchToLookbookGridView,
+            L10n.Shell.Outfits.unpin,
+            L10n.Shell.Outfits.unpinFromLookbookTop,
+            L10n.Shell.Outfits.updateActiveOutfitDetail,
+        ]
+        XCTAssertEqual(
+            Set(outfitKeys.map(\.rawValue)).count,
+            outfitKeys.count
+        )
+        for key in outfitKeys {
+            XCTAssertTrue(
+                L10n.Shell.Outfits.allKeys.contains(key),
+                "Missing Outfits inventory entry \(key.rawValue)"
+            )
+            XCTAssertTrue(
+                key.rawValue.hasPrefix("shell.outfits.")
+            )
+        }
+    }
+
     func testTypedKeyInventoryCountsAndUniqueness() {
         XCTAssertEqual(LocalizedStrings.coreKeys.count, 395)
         XCTAssertFalse(LocalizedStrings.shellKeys.isEmpty)

@@ -243,12 +243,12 @@ private struct OutfitsContentView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(displayMode == .grid ? "Switch to list view" : "Switch to lookbook grid view")
+                    .accessibilityLabel(displayMode == .grid ? L10n.Shell.Outfits.switchToListView.key : L10n.Shell.Outfits.switchToLookbookGridView.key)
                     .accessibilityIdentifier("outfits_display_mode_toggle")
                 }
 
                 if lookbookEntries.isEmpty {
-                    Text(lookbookFilter == .pinned ? "No pinned outfits yet." : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
+                    Text(lookbookFilter == .pinned ? L10n.Shell.Outfits.noPinnedOutfits.localized(in: locale) : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 48)
@@ -284,7 +284,7 @@ private struct OutfitsContentView: View {
                                         lookbookStore.togglePin(entry.id)
                                     } label: {
                                         Label(
-                                            entry.isPinned ? "Unpin" : "Pin to Top",
+                                            entry.isPinned ? L10n.Shell.Outfits.unpin.key : L10n.Shell.Outfits.pinToTop.key,
                                             systemImage: entry.isPinned ? "pin.slash" : "pin.fill"
                                         )
                                     }
@@ -415,7 +415,7 @@ private struct OutfitsContentView: View {
                             Button {
                                 lookbookStore.togglePin(folder.id)
                             } label: {
-                                Label(entry.isPinned ? "Unpin" : "Pin to Top", systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
+                                Label(entry.isPinned ? L10n.Shell.Outfits.unpin.key : L10n.Shell.Outfits.pinToTop.key, systemImage: entry.isPinned ? "pin.slash" : "pin.fill")
                             }
                             if canCaptureViewportThumbnail {
                                 Button {
@@ -764,7 +764,7 @@ private struct OutfitsContentView: View {
     private func refreshOutfitThumbnail(for folder: InventoryFolderInfo) {
         #if canImport(UIKit)
             guard let capture = commerceInventoryStore.onCaptureViewportThumbnail else {
-                controller.recordNotice("Open the 3D World viewport to capture an outfit thumbnail.")
+                controller.recordNotice(L10n.Shell.Outfits.openWorldViewportForThumbnail.localized(in: locale))
                 return
             }
             Task { @MainActor in
@@ -1359,8 +1359,8 @@ private struct OutfitActionSheetView: View {
                             Text(L10n.Shell.Outfits.saveCurrentLookHere.key)
                             Text(
                                 isActive
-                                    ? "Update this active outfit in place"
-                                    : "Replace this outfit's items with what you wear now"
+                                    ? L10n.Shell.Outfits.updateActiveOutfitDetail.key
+                                    : L10n.Shell.Outfits.replaceOutfitItemsDetail.key
                             )
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -1376,7 +1376,7 @@ private struct OutfitActionSheetView: View {
                     onTogglePin()
                 } label: {
                     Label(
-                        isPinned ? "Unpin from Lookbook Top" : "Pin to Lookbook Top",
+                        isPinned ? L10n.Shell.Outfits.unpinFromLookbookTop.key : L10n.Shell.Outfits.pinToLookbookTop.key,
                         systemImage: isPinned ? "pin.slash" : "pin.fill"
                     )
                     .frame(minHeight: 48)
@@ -1537,8 +1537,8 @@ private struct OutfitItemPickerSheetView: View {
             Section {
                 if candidates.isEmpty {
                     Text(searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ? "No wearable or attachable items loaded in inventory yet."
-                        : "No matching wearables or attachments found.")
+                        ? L10n.Shell.Outfits.noWearableItemsLoaded.key
+                        : L10n.Shell.Outfits.noMatchingWearables.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 44)

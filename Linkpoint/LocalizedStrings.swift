@@ -350,7 +350,7 @@ public enum LocalizedStrings {
         public static let takeOffAllShort = L10nKey(rawValue: "outfits.take_off_all_short")
         public static let wearOutfit = L10nKey(rawValue: "outfits.wear_outfit")
         public static let wornAttachments = L10nKey(rawValue: "outfits.worn_attachments")
-        public static let allKeys: [L10nKey] = [editOutfit, resetSkeleton, saveAsNew, takeOffAll, takeOffAllShort, wearOutfit, wornAttachments]
+        public static let allKeys: [L10nKey] = [editOutfit, resetSkeleton, saveAsNew, takeOffAll, takeOffAllShort, wearOutfit, wornAttachments, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
     }
 
     public enum Parcel {
@@ -2592,6 +2592,18 @@ extension LocalizedStrings.Shell {
         public static let wearA11y = L10nKey(rawValue: "shell.outfits.wear_a11y")
         public static let wearHintA11y = L10nKey(rawValue: "shell.outfits.wear_hint_a11y")
         public static let wearReplace = L10nKey(rawValue: "shell.outfits.wear_replace")
+        public static let noMatchingWearables = L10nKey(rawValue: "shell.outfits.no_matching_wearables")
+        public static let noPinnedOutfits = L10nKey(rawValue: "shell.outfits.no_pinned_outfits")
+        public static let noWearableItemsLoaded = L10nKey(rawValue: "shell.outfits.no_wearable_items_loaded")
+        public static let openWorldViewportForThumbnail = L10nKey(rawValue: "shell.outfits.open_world_viewport_for_thumbnail")
+        public static let pinToLookbookTop = L10nKey(rawValue: "shell.outfits.pin_to_lookbook_top")
+        public static let pinToTop = L10nKey(rawValue: "shell.outfits.pin_to_top")
+        public static let replaceOutfitItemsDetail = L10nKey(rawValue: "shell.outfits.replace_outfit_items_detail")
+        public static let switchToListView = L10nKey(rawValue: "shell.outfits.switch_to_list_view")
+        public static let switchToLookbookGridView = L10nKey(rawValue: "shell.outfits.switch_to_lookbook_grid_view")
+        public static let unpin = L10nKey(rawValue: "shell.outfits.unpin")
+        public static let unpinFromLookbookTop = L10nKey(rawValue: "shell.outfits.unpin_from_lookbook_top")
+        public static let updateActiveOutfitDetail = L10nKey(rawValue: "shell.outfits.update_active_outfit_detail")
         public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noItemsInOutfit, noSavedOutfits, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace]
     }
 
