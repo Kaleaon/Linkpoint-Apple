@@ -1799,7 +1799,7 @@ struct DockedAreaSearchPanelHost: View {
                 accessibilityIdentifier: "area_search_query_field"
             )
             .textInputAutocapitalization(.never)
-            .disableAutocorrection(true)
+            .autocorrectionDisabled()
 
             AreaSearchRangeFilterBar(selection: $rangeFilter)
 
@@ -3408,7 +3408,7 @@ struct DockedGridConsolePanelHost: View {
                 HStack(spacing: 8) {
                     TextField(L10n.Shell.Docked.enterConsoleCommand.key, text: $commandLine)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                         .submitLabel(.send)
                         .onSubmit { runCommand() }
                         .frame(minHeight: 44)
