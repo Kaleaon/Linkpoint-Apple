@@ -1306,57 +1306,85 @@ extension LocalizedStrings.Shell {
     public enum Contacts {
         public static let addContact = L10nKey(rawValue: "shell.contacts.add_contact")
         public static let addLocalNoteForNameA11y = L10nKey(rawValue: "shell.contacts.add_local_note_for_name_a11y")
+        public static let addToContactSet = L10nKey(rawValue: "shell.contacts.add_to_contact_set")
+        public static let clearAlias = L10nKey(rawValue: "shell.contacts.clear_alias")
+        public static let createContactSet = L10nKey(rawValue: "shell.contacts.create_contact_set")
+        public static let deleteContactSet = L10nKey(rawValue: "shell.contacts.delete_contact_set")
+        public static let deleteContactSetTitle = L10nKey(rawValue: "shell.contacts.delete_contact_set_title")
+        public static let deleteSet = L10nKey(rawValue: "shell.contacts.delete_set")
         public static let detailsSection = L10nKey(rawValue: "shell.contacts.details_section")
         public static let editContact = L10nKey(rawValue: "shell.contacts.edit_contact")
         public static let editLocalContactNameA11y = L10nKey(rawValue: "shell.contacts.edit_local_contact_name_a11y")
         public static let editNameA11y = L10nKey(rawValue: "shell.contacts.edit_name_a11y")
+        public static let editSet = L10nKey(rawValue: "shell.contacts.edit_set")
         public static let emptySubtitle = L10nKey(rawValue: "shell.contacts.empty_subtitle")
         public static let gridFriendsSection = L10nKey(rawValue: "shell.contacts.grid_friends_section")
         public static let localStorageFooter = L10nKey(rawValue: "shell.contacts.local_storage_footer")
         public static let messageAction = L10nKey(rawValue: "shell.contacts.message_action")
         public static let messageNameA11y = L10nKey(rawValue: "shell.contacts.message_name_a11y")
         public static let newContact = L10nKey(rawValue: "shell.contacts.new_contact")
+        public static let newContactSet = L10nKey(rawValue: "shell.contacts.new_contact_set")
+        public static let newSet = L10nKey(rawValue: "shell.contacts.new_set")
         public static let noSavedContacts = L10nKey(rawValue: "shell.contacts.no_saved_contacts")
         public static let notesOptional = L10nKey(rawValue: "shell.contacts.notes_optional")
         public static let notesOptionalA11y = L10nKey(rawValue: "shell.contacts.notes_optional_a11y")
+        public static let offerTeleportOnlineCount = L10nKey(rawValue: "shell.contacts.offer_teleport_online_count")
+        public static let offerTeleportOnlineTitle = L10nKey(rawValue: "shell.contacts.offer_teleport_online_title")
         public static let offlineStatus = L10nKey(rawValue: "shell.contacts.offline_status")
         public static let onDeviceContactsSection = L10nKey(rawValue: "shell.contacts.on_device_contacts_section")
         public static let onlineStatus = L10nKey(rawValue: "shell.contacts.online_status")
         public static let openProfileForNameA11y = L10nKey(rawValue: "shell.contacts.open_profile_for_name_a11y")
         public static let openSlurlForNameA11y = L10nKey(rawValue: "shell.contacts.open_slurl_for_name_a11y")
+        public static let quickSelectContactSet = L10nKey(rawValue: "shell.contacts.quick_select_contact_set")
         public static let residentName = L10nKey(rawValue: "shell.contacts.resident_name")
         public static let residentSection = L10nKey(rawValue: "shell.contacts.resident_section")
         public static let residentUuidOptional = L10nKey(rawValue: "shell.contacts.resident_uuid_optional")
         public static let residentUuidOptionalA11y = L10nKey(rawValue: "shell.contacts.resident_uuid_optional_a11y")
         public static let searchPrompt = L10nKey(rawValue: "shell.contacts.search_prompt")
+        public static let sendTeleportOffersCount = L10nKey(rawValue: "shell.contacts.send_teleport_offers_count")
+        public static let setsLabel = L10nKey(rawValue: "shell.contacts.sets_label")
         public static let slurlLinkOptional = L10nKey(rawValue: "shell.contacts.slurl_link_optional")
         public static let slurlLinkOptionalA11y = L10nKey(rawValue: "shell.contacts.slurl_link_optional_a11y")
         public static let allKeys: [L10nKey] = [
             addContact,
             addLocalNoteForNameA11y,
+            addToContactSet,
+            clearAlias,
+            createContactSet,
+            deleteContactSet,
+            deleteContactSetTitle,
+            deleteSet,
             detailsSection,
             editContact,
             editLocalContactNameA11y,
             editNameA11y,
+            editSet,
             emptySubtitle,
             gridFriendsSection,
             localStorageFooter,
             messageAction,
             messageNameA11y,
             newContact,
+            newContactSet,
+            newSet,
             noSavedContacts,
             notesOptional,
             notesOptionalA11y,
+            offerTeleportOnlineCount,
+            offerTeleportOnlineTitle,
             offlineStatus,
             onDeviceContactsSection,
             onlineStatus,
             openProfileForNameA11y,
             openSlurlForNameA11y,
+            quickSelectContactSet,
             residentName,
             residentSection,
             residentUuidOptional,
             residentUuidOptionalA11y,
             searchPrompt,
+            sendTeleportOffersCount,
+            setsLabel,
             slurlLinkOptional,
             slurlLinkOptionalA11y,
         ]
