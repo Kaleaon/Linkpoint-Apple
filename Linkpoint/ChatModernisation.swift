@@ -452,7 +452,8 @@ enum TornOffConversations {
                     blockedNotice: RlvaUiGateDecision
                         .sendImBlockedNotice(
                             store: commerceInventoryStore.rlvaRestrictions,
-                            targetId: partnerId
+                            targetId: partnerId,
+                            locale: locale
                         ),
                     onSend: { draft in
                         socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)

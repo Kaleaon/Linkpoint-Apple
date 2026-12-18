@@ -359,7 +359,8 @@ struct RadarScreenView: View {
                             .sendImBlockedNotice(
                                 store: commerceInventoryStore
                                     .rlvaRestrictions,
-                                targetId: uuid
+                                targetId: uuid,
+                                locale: locale
                             )
                             ?? L10n.Shell.Radar.imSendFailed
                                 .localized(in: locale)

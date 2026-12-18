@@ -856,6 +856,23 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertEqual(
             RlvaUiGateDecision.inventoryBlockedNotice(store: s),
             "Inventory is hidden by an RLVa restriction (@showinv).")
+        // Cycle 734: touch/send-IM hosts pass their
+        // environment locale; the string form then
+        // resolves through the catalog key.
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            RlvaUiGateDecision.hudTouchBlockedNotice(
+                store: s, hudObjectId: nil, locale: en),
+            L10n.Shell.Rlva.hudHiddenNotice.localized(in: en))
+        XCTAssertEqual(
+            RlvaUiGateDecision.worldTouchBlockedNotice(
+                store: s, locale: en),
+            L10n.Shell.Rlva.worldTouchBlockedNotice
+                .localized(in: en))
+        XCTAssertEqual(
+            RlvaUiGateDecision.sendImBlockedNotice(
+                store: s, targetId: nil, locale: en),
+            L10n.Shell.Rlva.sendImBlockedNotice.localized(in: en))
     }
 
     func testChatSenderDisplayNameGate() {

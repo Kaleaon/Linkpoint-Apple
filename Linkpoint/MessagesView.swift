@@ -649,7 +649,8 @@ private struct ImThreadDetailView: View {
                 blockedNotice: RlvaUiGateDecision
                     .sendImBlockedNotice(
                         store: commerceInventoryStore.rlvaRestrictions,
-                        targetId: partnerId
+                        targetId: partnerId,
+                        locale: locale
                     ),
                 mentionCandidatesProvider: { draft in
                     // Mention completion would leak hidden names.

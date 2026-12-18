@@ -2203,11 +2203,13 @@ struct WorldViewportHostView: View {
         if pick.isHudPrim {
             return RlvaUiGateDecision.hudTouchBlockedNotice(
                 store: commerceInventoryStore.rlvaRestrictions,
-                hudObjectId: pick.fullId
+                hudObjectId: pick.fullId,
+                locale: locale
             )
         }
         return RlvaUiGateDecision.worldTouchBlockedNotice(
-            store: commerceInventoryStore.rlvaRestrictions
+            store: commerceInventoryStore.rlvaRestrictions,
+            locale: locale
         )
     }
 
