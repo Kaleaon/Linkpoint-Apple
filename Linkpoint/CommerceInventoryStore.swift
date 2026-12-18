@@ -532,6 +532,8 @@ final class CommerceInventoryStore {
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
         Int64(Date().timeIntervalSince1970 * 1_000)
     }
+    @ObservationIgnored private var paymentHistoryAccount: (gridKey: String, name: String)?
+    @ObservationIgnored var paymentHistoryFileStore: AccountFileStore = LindenPaymentHistoryStore.defaultFileStore
 
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
@@ -684,6 +686,15 @@ final class CommerceInventoryStore {
             nowMs: spendLedgerClockMs(),
             defaults: spendLedgerDefaults
         )
+        paymentHistoryAccount = (gridKey: gridKey, name: name)
+        latestTransactionRecords = []
+        nextLocalPaymentNoticeId = -1
+        paymentNotices = LindenPaymentHistoryStore.load(
+            gridKey: gridKey,
+            name: name,
+            nowMs: spendLedgerClockMs(),
+            fileStore: paymentHistoryFileStore
+        )
         outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
         landmarkFavoritesStore.bindGrid(gridKey)
         pendingInventoryReveal = nil
@@ -832,7 +843,11 @@ final class CommerceInventoryStore {
         if notices.isEmpty, !paymentNotices.isEmpty {
             return
         }
-        paymentNotices = Array(notices.prefix(100))
+        paymentNotices = LindenPaymentHistoryStore.reconcile(
+            existing: paymentNotices,
+            incoming: notices
+        )
+        persistPaymentHistory()
     }
 
     func applyTransactionHistoryRecords(_ records: [PaymentTransactionRecord]) {
@@ -973,6 +988,17 @@ final class CommerceInventoryStore {
             name: account.name,
             nowMs: nowMs,
             defaults: spendLedgerDefaults
+        )
+    }
+
+    private func persistPaymentHistory(nowMs: Int64? = nil) {
+        guard let account = paymentHistoryAccount else { return }
+        LindenPaymentHistoryStore.save(
+            paymentNotices,
+            gridKey: account.gridKey,
+            name: account.name,
+            nowMs: nowMs ?? spendLedgerClockMs(),
+            fileStore: paymentHistoryFileStore
         )
     }
 
@@ -1321,10 +1347,8 @@ final class CommerceInventoryStore {
             balanceAfter: lindenBalance.map { $0 - validatedAmount },
             timestampMs: timestampMs
         )
-        paymentNotices.insert(notice, at: 0)
-        if paymentNotices.count > 100 {
-            paymentNotices = Array(paymentNotices.prefix(100))
-        }
+        paymentNotices = LindenPaymentHistoryStore.record(notice, into: paymentNotices)
+        persistPaymentHistory(nowMs: max(spendLedgerClockMs(), timestampMs))
         recordOutgoingSpend(
             id: noticeId,
             amount: validatedAmount,
@@ -4590,6 +4614,7 @@ final class CommerceInventoryStore {
         resolvedLandmarkDestinations = [:]
         spendLedgerAccount = nil
         persistedSpendLedger = []
+        paymentHistoryAccount = nil
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
         pendingInventoryReveal = nil
