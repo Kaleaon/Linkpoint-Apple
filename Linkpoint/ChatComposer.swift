@@ -137,9 +137,15 @@ struct ChatComposerView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
+    @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     @State private var speechRange: LocalChatSpeechRange = .say
     @State private var channelInput = "0"
     @State private var lastOutcome: String?
+    @State private var autoReplaceController = ChatAutoReplaceController()
+
+    private var autoReplaceStore: ChatAutoReplaceStore {
+        injectedAutoReplaceStore ?? .shared
+    }
 
     /// Chat-bar focus state (W9, mirror cycle 347): the field
     /// gives up focus when a line is sent, so the viewport
@@ -205,6 +211,14 @@ struct ChatComposerView: View {
             .accessibilityLabel(L10n.Shell.Ui.speechRange.key)
             .accessibilityIdentifier("local_chat_speech_range_picker")
 
+            if let edit = autoReplaceController.pendingUndo {
+                ChatAutoReplaceUndoBanner(edit: edit) {
+                    if let restored = autoReplaceController.undo() {
+                        text = restored
+                    }
+                }
+            }
+
             HStack(spacing: 8) {
                 TextField(speechRange.placeholder, text: $text, onCommit: submit)
                     .textFieldStyle(.roundedBorder)
@@ -214,6 +228,18 @@ struct ChatComposerView: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.sentences)
                     .frame(minHeight: 44)
+                    .onChange(of: text) { oldValue, newValue in
+                        if let replaced = autoReplaceController.handleTextChange(
+                            from: oldValue,
+                            to: newValue,
+                            store: autoReplaceStore,
+                            isLocalChat: true,
+                            commandLineEnabled: selectedChannel == 0 && socialChatStore.cmdLinePreferences.enabled,
+                            isViewerCommandInput: { isViewerCommandInput($0) }
+                        ) {
+                            text = replaced
+                        }
+                    }
                     .accessibilityLabel(L10n.Chat.messagePlaceholder.key)
                     .accessibilityHint(L10n.Shell.Ui.typeAMessageMeWhisperShout.key)
                     .accessibilityIdentifier("local_chat_input_field")
@@ -231,6 +257,7 @@ struct ChatComposerView: View {
                         ForEach(mentionCandidates, id: \.self) { name in
                             Button("@\(name)") {
                                 text = MentionCompletion.completed(text: text, fullName: name)
+                                autoReplaceController.syncExternalText(text)
                             }
                             .buttonStyle(.bordered)
                             .frame(minHeight: 44)
@@ -286,34 +313,51 @@ struct ChatComposerView: View {
         }
     }
 
+    private func isViewerCommandInput(_ raw: String) -> Bool {
+        let first = CmdLineParsing.firstWord(raw)
+        guard !first.isEmpty else { return false }
+        return socialChatStore.cmdLinePreferences.commandForWord(first) != nil
+    }
+
     private func submit() {
-        let line = text
+        let line = autoReplaceController.expandForSend(
+            text,
+            store: autoReplaceStore,
+            isLocalChat: true,
+            commandLineEnabled: selectedChannel == 0 && socialChatStore.cmdLinePreferences.enabled,
+            isViewerCommandInput: { isViewerCommandInput($0) }
+        )
         let range = speechRange
         let channel = selectedChannel
         socialChatStore.sendChatLine(line, speechRange: range, channel: channel) { outcome in
             switch outcome {
             case .sent:
                 text = ""
+                autoReplaceController.resetTransientState()
                 fieldFocused = false
                 onMessageSent?()
                 lastOutcome = nil
             case .consumed:
                 text = ""
+                autoReplaceController.resetTransientState()
                 fieldFocused = false
                 onMessageSent?()
                 lastOutcome = "Command ran — the result is in chat."
             case .macro:
                 text = ""
+                autoReplaceController.resetTransientState()
                 fieldFocused = false
                 onMessageSent?()
                 lastOutcome = "Macro ran — see the Automation console for the result."
             case .navigationHandled(let notice):
                 text = ""
+                autoReplaceController.resetTransientState()
                 fieldFocused = false
                 onMessageSent?()
                 lastOutcome = notice ?? "Command ran."
             case .navigationNotice(let message):
                 text = ""
+                autoReplaceController.resetTransientState()
                 fieldFocused = false
                 onMessageSent?()
                 lastOutcome = message

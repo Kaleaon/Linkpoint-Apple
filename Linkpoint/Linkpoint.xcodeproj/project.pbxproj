@@ -936,6 +936,12 @@
 		D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000004 /* DesktopShellControlsTests.swift */; };
 		F44F349B6E86B994100317AC /* LoginDestinationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */; };
 		91FC19FFFD4D505D09CCF9A3 /* LoginDestinationStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */; };
+		2C7648215924C15F175F8DDC /* AutoReplaceLlsdCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1DADF86FAB2336EDEEE7F58 /* AutoReplaceLlsdCodec.swift */; };
+		744B15B485560309D98DE7FC /* ChatAutoReplaceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2388C9D7A5C072AF390BC3 /* ChatAutoReplaceEngine.swift */; };
+		1C9A9F7FC69A28EF09625C5A /* ChatAutoReplaceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F695F7AB71C45D246240EB67 /* ChatAutoReplaceSettingsView.swift */; };
+		7FD5BD5AEECBD97676B06EE3 /* ChatAutoReplaceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8C7E18B52F6C70AA2317420 /* ChatAutoReplaceStore.swift */; };
+		1AD9E450165F62458A8DE396 /* ChatAutoReplaceUndoBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3786DE20FAE4AA371B0D8B76 /* ChatAutoReplaceUndoBanner.swift */; };
+		3BE1FC618D9EFBEF44D185BE /* ChatAutoReplaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8767E2BB3C8DB03CA923851 /* ChatAutoReplaceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1899,6 +1905,12 @@
 		D35000000000000000000004 /* DesktopShellControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopShellControlsTests.swift; sourceTree = "<group>"; };
 		7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStore.swift; sourceTree = "<group>"; };
 		18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginDestinationStoreTests.swift; sourceTree = "<group>"; };
+		B1DADF86FAB2336EDEEE7F58 /* AutoReplaceLlsdCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoReplaceLlsdCodec.swift; sourceTree = "<group>"; };
+		DA2388C9D7A5C072AF390BC3 /* ChatAutoReplaceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAutoReplaceEngine.swift; sourceTree = "<group>"; };
+		F695F7AB71C45D246240EB67 /* ChatAutoReplaceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAutoReplaceSettingsView.swift; sourceTree = "<group>"; };
+		F8C7E18B52F6C70AA2317420 /* ChatAutoReplaceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAutoReplaceStore.swift; sourceTree = "<group>"; };
+		3786DE20FAE4AA371B0D8B76 /* ChatAutoReplaceUndoBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAutoReplaceUndoBanner.swift; sourceTree = "<group>"; };
+		D8767E2BB3C8DB03CA923851 /* ChatAutoReplaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAutoReplaceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2507,6 +2519,11 @@
 				A1B2C3D4E5F6F925 /* BiometricUnlockFeedbackPolicy.swift */,
 				D35000000000000000000002 /* DesktopShellControls.swift */,
 				7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */,
+				B1DADF86FAB2336EDEEE7F58 /* AutoReplaceLlsdCodec.swift */,
+				DA2388C9D7A5C072AF390BC3 /* ChatAutoReplaceEngine.swift */,
+				F695F7AB71C45D246240EB67 /* ChatAutoReplaceSettingsView.swift */,
+				F8C7E18B52F6C70AA2317420 /* ChatAutoReplaceStore.swift */,
+				3786DE20FAE4AA371B0D8B76 /* ChatAutoReplaceUndoBanner.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -2878,6 +2895,7 @@
 				A1B2C3D4E5F6F927 /* BiometricUnlockFeedbackPolicyTests.swift */,
 				D35000000000000000000004 /* DesktopShellControlsTests.swift */,
 				18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */,
+				D8767E2BB3C8DB03CA923851 /* ChatAutoReplaceTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3549,6 +3567,11 @@
 				A1B2C3D4E5F6F924 /* BiometricUnlockFeedbackPolicy.swift in Sources */,
 				D35000000000000000000001 /* DesktopShellControls.swift in Sources */,
 				F44F349B6E86B994100317AC /* LoginDestinationStore.swift in Sources */,
+				2C7648215924C15F175F8DDC /* AutoReplaceLlsdCodec.swift in Sources */,
+				744B15B485560309D98DE7FC /* ChatAutoReplaceEngine.swift in Sources */,
+				1C9A9F7FC69A28EF09625C5A /* ChatAutoReplaceSettingsView.swift in Sources */,
+				7FD5BD5AEECBD97676B06EE3 /* ChatAutoReplaceStore.swift in Sources */,
+				1AD9E450165F62458A8DE396 /* ChatAutoReplaceUndoBanner.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3911,6 +3934,7 @@
 				A1B2C3D4E5F6F926 /* BiometricUnlockFeedbackPolicyTests.swift in Sources */,
 				D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */,
 				91FC19FFFD4D505D09CCF9A3 /* LoginDestinationStoreTests.swift in Sources */,
+				3BE1FC618D9EFBEF44D185BE /* ChatAutoReplaceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

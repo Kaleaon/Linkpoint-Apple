@@ -3911,7 +3911,58 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [areaSqmLabel, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, Places.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum AutoReplace {
+        public static let addEntry = L10nKey(rawValue: "shell.auto_replace.add_entry")
+        public static let addEntryDialogTitle = L10nKey(rawValue: "shell.auto_replace.add_entry_dialog_title")
+        public static let bannerSummary = L10nKey(rawValue: "shell.auto_replace.banner_summary")
+        public static let cancel = L10nKey(rawValue: "shell.auto_replace.cancel")
+        public static let create = L10nKey(rawValue: "shell.auto_replace.create")
+        public static let deleteConfirm = L10nKey(rawValue: "shell.auto_replace.delete_confirm")
+        public static let deleteEntry = L10nKey(rawValue: "shell.auto_replace.delete_entry")
+        public static let deleteListA11y = L10nKey(rawValue: "shell.auto_replace.delete_list_a11y")
+        public static let deleteListMessage = L10nKey(rawValue: "shell.auto_replace.delete_list_message")
+        public static let deleteListTitle = L10nKey(rawValue: "shell.auto_replace.delete_list_title")
+        public static let editEntryA11y = L10nKey(rawValue: "shell.auto_replace.edit_entry_a11y")
+        public static let editEntryDialogTitle = L10nKey(rawValue: "shell.auto_replace.edit_entry_dialog_title")
+        public static let enableSubtitle = L10nKey(rawValue: "shell.auto_replace.enable_subtitle")
+        public static let enableTitle = L10nKey(rawValue: "shell.auto_replace.enable_title")
+        public static let entriesInList = L10nKey(rawValue: "shell.auto_replace.entries_in_list")
+        public static let entryCountOne = L10nKey(rawValue: "shell.auto_replace.entry_count_one")
+        public static let entryCountOther = L10nKey(rawValue: "shell.auto_replace.entry_count_other")
+        public static let exportFailed = L10nKey(rawValue: "shell.auto_replace.export_failed")
+        public static let exportList = L10nKey(rawValue: "shell.auto_replace.export_list")
+        public static let exportSuccess = L10nKey(rawValue: "shell.auto_replace.export_success")
+        public static let importEmpty = L10nKey(rawValue: "shell.auto_replace.import_empty")
+        public static let importInvalidSchema = L10nKey(rawValue: "shell.auto_replace.import_invalid_schema")
+        public static let importList = L10nKey(rawValue: "shell.auto_replace.import_list")
+        public static let importMalformed = L10nKey(rawValue: "shell.auto_replace.import_malformed")
+        public static let importNoLists = L10nKey(rawValue: "shell.auto_replace.import_no_lists")
+        public static let importReadError = L10nKey(rawValue: "shell.auto_replace.import_read_error")
+        public static let importSuccessOne = L10nKey(rawValue: "shell.auto_replace.import_success_one")
+        public static let importSuccessOther = L10nKey(rawValue: "shell.auto_replace.import_success_other")
+        public static let importTooLarge = L10nKey(rawValue: "shell.auto_replace.import_too_large")
+        public static let keywordEmptyError = L10nKey(rawValue: "shell.auto_replace.keyword_empty_error")
+        public static let keywordLabel = L10nKey(rawValue: "shell.auto_replace.keyword_label")
+        public static let listNameDuplicateError = L10nKey(rawValue: "shell.auto_replace.list_name_duplicate_error")
+        public static let listNameEmptyError = L10nKey(rawValue: "shell.auto_replace.list_name_empty_error")
+        public static let listNameLabel = L10nKey(rawValue: "shell.auto_replace.list_name_label")
+        public static let listsHeader = L10nKey(rawValue: "shell.auto_replace.lists_header")
+        public static let moveDownA11y = L10nKey(rawValue: "shell.auto_replace.move_down_a11y")
+        public static let moveUpA11y = L10nKey(rawValue: "shell.auto_replace.move_up_a11y")
+        public static let newList = L10nKey(rawValue: "shell.auto_replace.new_list")
+        public static let newListDialogTitle = L10nKey(rawValue: "shell.auto_replace.new_list_dialog_title")
+        public static let noEntries = L10nKey(rawValue: "shell.auto_replace.no_entries")
+        public static let noLists = L10nKey(rawValue: "shell.auto_replace.no_lists")
+        public static let replacementEmptyError = L10nKey(rawValue: "shell.auto_replace.replacement_empty_error")
+        public static let replacementLabel = L10nKey(rawValue: "shell.auto_replace.replacement_label")
+        public static let rowTitle = L10nKey(rawValue: "shell.auto_replace.row_title")
+        public static let save = L10nKey(rawValue: "shell.auto_replace.save")
+        public static let screenTitle = L10nKey(rawValue: "shell.auto_replace.screen_title")
+        public static let undo = L10nKey(rawValue: "shell.auto_replace.undo")
+        public static let allKeys: [L10nKey] = [addEntry, addEntryDialogTitle, bannerSummary, cancel, create, deleteConfirm, deleteEntry, deleteListA11y, deleteListMessage, deleteListTitle, editEntryA11y, editEntryDialogTitle, enableSubtitle, enableTitle, entriesInList, entryCountOne, entryCountOther, exportFailed, exportList, exportSuccess, importEmpty, importInvalidSchema, importList, importMalformed, importNoLists, importReadError, importSuccessOne, importSuccessOther, importTooLarge, keywordEmptyError, keywordLabel, listNameDuplicateError, listNameEmptyError, listNameLabel, listsHeader, moveDownA11y, moveUpA11y, newList, newListDialogTitle, noEntries, noLists, replacementEmptyError, replacementLabel, rowTitle, save, screenTitle, undo]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

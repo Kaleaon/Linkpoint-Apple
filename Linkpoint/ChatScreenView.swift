@@ -119,6 +119,7 @@ private struct LocalChatPaneView: View {
     var hideResidentNames: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     @Environment(\.locale) private var locale
     @State private var draft = ""
     @State private var chatMode: LocalChatMode = .say
@@ -126,7 +127,12 @@ private struct LocalChatPaneView: View {
     @State private var customChannelText = "0"
     @State private var showingChannelPopover = false
     @State private var lastOutcome: String?
+    @State private var autoReplaceController = ChatAutoReplaceController()
     @FocusState private var composerFocused: Bool
+
+    private var autoReplaceStore: ChatAutoReplaceStore {
+        injectedAutoReplaceStore ?? .shared
+    }
 
     private var mentionCandidates: [String] {
         // @shownames=n: completion would list the very names
@@ -222,6 +228,7 @@ private struct LocalChatPaneView: View {
 
                     Button {
                         draft = LocalChatInputParser.applyEmotePrefix(to: draft)
+                        autoReplaceController.syncExternalText(draft)
                         composerFocused = true
                     } label: {
                         Text(verbatim: "/me")
@@ -259,6 +266,15 @@ private struct LocalChatPaneView: View {
                 .padding(.horizontal, 12)
             }
 
+            if let edit = autoReplaceController.pendingUndo {
+                ChatAutoReplaceUndoBanner(edit: edit) {
+                    if let restored = autoReplaceController.undo() {
+                        draft = restored
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+
             HStack(spacing: 8) {
                 TextField(placeholderText, text: $draft)
                     .textFieldStyle(.roundedBorder)
@@ -269,6 +285,18 @@ private struct LocalChatPaneView: View {
                     .textInputAutocapitalization(.sentences)
                     .submitLabel(.send)
                     .onSubmit { submit() }
+                    .onChange(of: draft) { oldValue, newValue in
+                        if let replaced = autoReplaceController.handleTextChange(
+                            from: oldValue,
+                            to: newValue,
+                            store: autoReplaceStore,
+                            isLocalChat: true,
+                            commandLineEnabled: channel == 0 && socialChatStore.cmdLinePreferences.enabled,
+                            isViewerCommandInput: { isViewerCommandInput($0) }
+                        ) {
+                            draft = replaced
+                        }
+                    }
                     .accessibilityIdentifier("local_chat_input_field")
                     .accessibilityLabel(L10n.Shell.Chat.localMessageA11y.key)
                     .accessibilityHint(L10n.Shell.Chat.localMessageHint.key)
@@ -303,28 +331,45 @@ private struct LocalChatPaneView: View {
         return L10n.Shell.Chat.placeholderNearby.formatted(in: locale, values: ["mode": chatMode.label])
     }
 
+    private func isViewerCommandInput(_ raw: String) -> Bool {
+        let first = CmdLineParsing.firstWord(raw)
+        guard !first.isEmpty else { return false }
+        return socialChatStore.cmdLinePreferences.commandForWord(first) != nil
+    }
+
     private func submit() {
-        let line = draft
+        let line = autoReplaceController.expandForSend(
+            draft,
+            store: autoReplaceStore,
+            isLocalChat: true,
+            commandLineEnabled: channel == 0 && socialChatStore.cmdLinePreferences.enabled,
+            isViewerCommandInput: { isViewerCommandInput($0) }
+        )
         socialChatStore.sendChatLine(line, mode: chatMode, channel: channel) { outcome in
             switch outcome {
             case .sent:
                 draft = ""
+                autoReplaceController.resetTransientState()
                 composerFocused = false
                 lastOutcome = nil
             case .consumed:
                 draft = ""
+                autoReplaceController.resetTransientState()
                 composerFocused = false
                 lastOutcome = L10n.Shell.Chat.outcomeCommandRan.localized(in: locale)
             case .macro:
                 draft = ""
+                autoReplaceController.resetTransientState()
                 composerFocused = false
                 lastOutcome = L10n.Shell.Chat.outcomeMacroRan.localized(in: locale)
             case .navigationHandled(let notice):
                 draft = ""
+                autoReplaceController.resetTransientState()
                 composerFocused = false
                 lastOutcome = notice ?? L10n.Shell.Chat.outcomeCommandRan.localized(in: locale)
             case .navigationNotice(let message):
                 draft = ""
+                autoReplaceController.resetTransientState()
                 composerFocused = false
                 lastOutcome = message
             case .notConnected:
