@@ -213,6 +213,24 @@ struct LinkpointApp: App {
                             commerceInventoryStore: bridge.commerceInventoryStore,
                             bugReporter: AutoBugReporter.shared
                         )
+                        // Session 1495: register the bounded
+                        // stores as AssetCacheManager
+                        // external contributors (Android
+                        // ViewerHost list). Held by the
+                        // rendering store across per-account
+                        // manager rebuilds; replace-by-id
+                        // makes a repeated onAppear harmless.
+                        // No filamat contributor yet: iOS
+                        // has no material compiler cache.
+                        bridge.renderingSettingsStore
+                            .registerExternalStorageContributors([
+                                bridge.commerceInventoryStore
+                                    .outfitLookbookExternalStorageContributor(),
+                                AutoBugReporter.shared
+                                    .bugReportsExternalStorageContributor(),
+                                bridge.socialChatStore
+                                    .chatLogExternalStorageContributor(),
+                            ])
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
                             navigationCoordinator?.autoPilotState ?? .idle

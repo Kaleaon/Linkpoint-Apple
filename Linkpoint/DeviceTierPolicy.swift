@@ -4,10 +4,12 @@
 // ("Bound app-private stores and register them in
 // AssetCacheManager"): DeviceTier propagation to the three
 // bounded stores already on iOS — chat logs (c732), outfit
-// lookbook (c733), bug reports (s1492). AssetCacheManager
-// registration and MobileMaterialCompiler (filamat cache cap
-// 16 MiB default / 6 MiB constrained on Android) stay queued;
-// neither exists on iOS yet. Session 1494 wired the host
+// lookbook (c733), bug reports (s1492). Session 1495
+// registered the three stores as AssetCacheManager
+// external contributors; MobileMaterialCompiler (filamat
+// cache cap 16 MiB default / 6 MiB constrained on Android)
+// stays queued — no iOS material compiler yet. Session
+// 1494 wired the host
 // launch call-site: `LinkpointApp` applies the current tier
 // to the store owners at launch (see the owner overload of
 // `applyCurrentDeviceTier` below).

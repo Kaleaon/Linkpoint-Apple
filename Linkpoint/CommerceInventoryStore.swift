@@ -675,6 +675,35 @@ final class CommerceInventoryStore {
         )
     }
 
+    /// Session 1495 AssetCacheManager registration
+    /// (Android `CONTRIBUTOR_OUTFIT_LOOKBOOK`,
+    /// purgePriority 3). The lookbook store is
+    /// `@MainActor` while contributor reclaim may run
+    /// from a background purge, so both closures hop to
+    /// main synchronously; pinned thumbnails still
+    /// evict last inside the store's own reclaim.
+    func outfitLookbookExternalStorageContributor()
+        -> ExternalStorageContributor
+    {
+        let store = outfitLookbookStore
+        return ExternalStorageContributor(
+            id: AssetCacheManager.contributorOutfitLookbook,
+            purgePriority: 3,
+            bytesUsedProvider: {
+                linkpointOnMainSync { store.totalBytesOnDisk() }
+            },
+            reclaimer: { bytesToFree in
+                let result = linkpointOnMainSync {
+                    store.reclaimBytes(bytesToFree)
+                }
+                return PurgeResult(
+                    filesRemoved: result.filesRemoved,
+                    bytesFreed: result.bytesFreed
+                )
+            }
+        )
+    }
+
     /// Mutates RLVa restriction state and syncs the thread-safe snapshot
     /// read by `ViewerSession.outfitRlvaGate`.
     func updateRlvaRestrictions(_ mutate: (inout RlvaRestrictionStore) -> Void) {

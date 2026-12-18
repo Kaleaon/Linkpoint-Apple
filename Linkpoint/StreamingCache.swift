@@ -226,6 +226,69 @@ struct CacheOverview: Equatable, Sendable {
     var totalAutoPurgedBytes: Int64 = 0
     var lastAutoPurgeMs: Int64 = 0
     var lastPurgeReason: PurgeReason = .none
+    /// Session 1495: app-private stores registered as
+    /// external contributors (Android
+    /// `externalContributorBytes`), keyed by contributor
+    /// id. Deliberately NOT folded into `totalBytesUsed`:
+    /// Android reports shared contributor bytes beside the
+    /// active-grid bucket total, and each store already
+    /// enforces its own DeviceTier cap (s1493-s1494).
+    var externalContributorBytes: [String: Int64] = [:]
+    var externalContributorsTotalBytes: Int64 = 0
+}
+
+/// App-private storage outside the `CacheBucket`
+/// directories (Android `ExternalStorageContributor`,
+/// 5726655a): the bounded chat-log, outfit-lookbook and
+/// bug-report stores, and the filamat cache once an iOS
+/// material compiler exists. The manager includes
+/// contributors in the overview and reclaims from them
+/// ahead of the managed buckets during low-disk and
+/// global-budget sweeps (Android tier 2a). Providers and
+/// reclaimers run off the manager's locks and must never
+/// call back into the manager.
+struct ExternalStorageContributor {
+    let id: String
+    /// Lower values are reclaimed first (Android
+    /// `purgePriority`: filamat 2, lookbook 3, bug
+    /// reports 4, chat logs 5).
+    let purgePriority: Int
+    /// Shared bytes not attributable to one grid.
+    let bytesUsedProvider: () -> Int64
+    let reclaimer: (Int64) -> PurgeResult
+    /// Optional per-grid bytes, merged into the
+    /// contributor's overview total (Android
+    /// `perGridBytesProvider`; chat logs use it there).
+    let perGridBytesProvider: () -> [String: Int64]
+
+    init(
+        id: String,
+        purgePriority: Int = 0,
+        bytesUsedProvider: @escaping () -> Int64,
+        reclaimer: @escaping (Int64) -> PurgeResult = { _ in PurgeResult() },
+        perGridBytesProvider: @escaping () -> [String: Int64] = { [:] }
+    ) {
+        self.id = id
+        self.purgePriority = purgePriority
+        self.bytesUsedProvider = bytesUsedProvider
+        self.reclaimer = reclaimer
+        self.perGridBytesProvider = perGridBytesProvider
+    }
+}
+
+/// Run `body` on the main actor synchronously. The
+/// lookbook store is `@MainActor`, but contributor
+/// reclaim can be invoked from a background purge;
+/// dispatching to main (instead of assuming isolation)
+/// keeps that safe. Callers must not hold a lock the
+/// main thread may be waiting on.
+func linkpointOnMainSync<T>(_ body: @MainActor () -> T) -> T {
+    if Thread.isMainThread {
+        return MainActor.assumeIsolated(body)
+    }
+    return DispatchQueue.main.sync {
+        MainActor.assumeIsolated(body)
+    }
 }
 
 /// Thread-safe persistent LRU disk cache backed by atomic
@@ -866,6 +929,18 @@ final class AssetCacheManager: @unchecked Sendable {
     static let maxTotalCacheMb: Int = 100 * 1024 // 100 GiB = 102,400 MiB
     static let maxTotalCacheBytes: Int64 = 100 * bytesPerGib // 107,374,182,400 bytes
 
+    /// External contributor ids, verbatim from Android
+    /// `AssetCacheManager` (5726655a). The webview and
+    /// translation contributors predate that change on
+    /// Android and have no iOS store yet; filamat waits
+    /// on an iOS material compiler.
+    static let contributorWebViewProfiles = "webview_profiles"
+    static let contributorTranslationModels = "translation_models"
+    static let contributorFilamatCache = "filamat_cache"
+    static let contributorOutfitLookbook = "outfit_lookbook"
+    static let contributorBugReports = "bug_reports"
+    static let contributorChatLogs = "chat_logs"
+
     private let configLock = NSLock()
     private var rootDir: URL
     private var totalLimitBytesValue: Int64
@@ -883,6 +958,12 @@ final class AssetCacheManager: @unchecked Sendable {
     /// `BackgroundAssetCache.swift` for the box type).
     let cycle120PolicyState = AssetCacheManagerCycle120State()
 
+    /// Registered external contributors (s1495), guarded
+    /// by `configLock`; providers/reclaimers are always
+    /// invoked on a snapshot taken under the lock, never
+    /// while holding it.
+    private var externalContributors: [ExternalStorageContributor] = []
+
     private let externalBytesProvider: (CacheBucket) -> Int64
     private let externalEntryCountProvider: (CacheBucket) -> Int
     private let externalClearer: (CacheBucket) -> Void
@@ -895,6 +976,7 @@ final class AssetCacheManager: @unchecked Sendable {
         externalBytesProvider: @escaping (CacheBucket) -> Int64 = { _ in 0 },
         externalEntryCountProvider: @escaping (CacheBucket) -> Int = { _ in 0 },
         externalClearer: @escaping (CacheBucket) -> Void = { _ in },
+        externalContributors: [ExternalStorageContributor] = [],
         freeSpaceProvider: @escaping (URL) -> Int64 = { dir in
             (try? FileManager.default.attributesOfFileSystem(forPath: dir.path))?[.systemFreeSize] as? Int64 ?? 0
         }
@@ -909,6 +991,10 @@ final class AssetCacheManager: @unchecked Sendable {
         self.externalEntryCountProvider = externalEntryCountProvider
         self.externalClearer = externalClearer
         self.freeSpaceProvider = freeSpaceProvider
+        for contributor in externalContributors {
+            self.externalContributors.removeAll { $0.id == contributor.id }
+            self.externalContributors.append(contributor)
+        }
         var resolvedBucketEnabled: [CacheBucket: Bool] = [:]
         for bucket in CacheBucket.allCases {
             resolvedBucketEnabled[bucket] = bucketEnabled[bucket] ?? true
@@ -1088,6 +1174,89 @@ final class AssetCacheManager: @unchecked Sendable {
         recomputeLimits()
     }
 
+    // MARK: - External storage contributors (s1495)
+
+    /// Register (or replace, by id) an external
+    /// contributor. Re-registering the same id is how
+    /// the host refreshes owners after a scene rebuild;
+    /// it never double-counts (Android builds the list
+    /// once in ViewerHost, iOS managers are recreated
+    /// per account, so registration is a method here).
+    func registerExternalContributor(
+        _ contributor: ExternalStorageContributor
+    ) {
+        configLock.withLock {
+            externalContributors.removeAll { $0.id == contributor.id }
+            externalContributors.append(contributor)
+        }
+    }
+
+    func unregisterExternalContributor(id: String) {
+        configLock.withLock {
+            externalContributors.removeAll { $0.id == id }
+        }
+    }
+
+    /// Registered ids in reclaim order (purgePriority,
+    /// then id for a stable tie-break Android's
+    /// sortedBy leaves to list order).
+    var registeredExternalContributorIds: [String] {
+        externalContributorSnapshot().map(\.id)
+    }
+
+    private func externalContributorSnapshot()
+        -> [ExternalStorageContributor]
+    {
+        configLock.withLock { externalContributors }
+            .sorted {
+                ($0.purgePriority, $0.id) < ($1.purgePriority, $1.id)
+            }
+    }
+
+    /// Per-contributor bytes (shared + per-grid), clamped
+    /// at zero like Android's overview merge.
+    func externalContributorBytes() -> [String: Int64] {
+        var result: [String: Int64] = [:]
+        for contributor in externalContributorSnapshot() {
+            var total = max(0, contributor.bytesUsedProvider())
+            for bytes in contributor.perGridBytesProvider().values {
+                total += max(0, bytes)
+            }
+            result[contributor.id] = total
+        }
+        return result
+    }
+
+    func externalContributorsTotalBytes() -> Int64 {
+        externalContributorBytes().values.reduce(0, +)
+    }
+
+    /// Reclaim up to `bytesToFree` from contributors in
+    /// purgePriority order, each asked only for the
+    /// remaining need (Android
+    /// `reclaimExternalStorageContributors`).
+    @discardableResult
+    func reclaimExternalStorageContributors(
+        _ bytesToFree: Int64
+    ) -> PurgeResult {
+        guard bytesToFree > 0 else { return PurgeResult() }
+        var remaining = bytesToFree
+        var total = PurgeResult()
+        for contributor in externalContributorSnapshot() {
+            guard remaining > 0 else { break }
+            let res = contributor.reclaimer(remaining)
+            let freed = max(0, res.bytesFreed)
+            if freed > 0 || res.filesRemoved > 0 {
+                total += PurgeResult(
+                    filesRemoved: max(0, res.filesRemoved),
+                    bytesFreed: freed
+                )
+                remaining = max(0, remaining - freed)
+            }
+        }
+        return total
+    }
+
     func overview() -> CacheOverview {
         let (currentRoot, currentLimit, enabledMap) = configLock.withLock {
             (rootDir, totalLimitBytesValue, bucketEnabled)
@@ -1109,6 +1278,7 @@ final class AssetCacheManager: @unchecked Sendable {
             )
         }
         let totalUsed = buckets.reduce(0) { $0 + $1.bytesUsed }
+        let contributorBytes = externalContributorBytes()
         let freeDisk = max(0, freeSpaceProvider(currentRoot))
         let purgeState = cycle120OverviewState(freeDiskBytes: freeDisk)
         return CacheOverview(
@@ -1124,7 +1294,10 @@ final class AssetCacheManager: @unchecked Sendable {
             totalAutoPurgedFiles: purgeState.totalAutoPurgedFiles,
             totalAutoPurgedBytes: purgeState.totalAutoPurgedBytes,
             lastAutoPurgeMs: purgeState.lastAutoPurgeMs,
-            lastPurgeReason: purgeState.lastPurgeReason
+            lastPurgeReason: purgeState.lastPurgeReason,
+            externalContributorBytes: contributorBytes,
+            externalContributorsTotalBytes:
+                contributorBytes.values.reduce(0, +)
         )
     }
 
@@ -1240,6 +1413,16 @@ final class AssetCacheManager: @unchecked Sendable {
         guard bytesToFree > 0 else { return PurgeResult() }
         var remaining = bytesToFree
         var total = PurgeResult()
+        // Android tier 2a (s1495): registered app-private
+        // stores reclaim ahead of the managed buckets,
+        // in contributor purgePriority order. With none
+        // registered this is a no-op and the bucket order
+        // below is exactly as before.
+        let contributorFreed =
+            reclaimExternalStorageContributors(remaining)
+        total += contributorFreed
+        remaining = max(0, remaining - contributorFreed.bytesFreed)
+        guard remaining > 0 else { return total }
         let ordered = allDiskCaches().sorted { $0.0.purgePriority < $1.0.purgePriority }
         for (_, cache) in ordered {
             guard remaining > 0 else { break }
@@ -1312,7 +1495,15 @@ final class AssetCacheManager: @unchecked Sendable {
     /// that with the avatar-preserving order in 6bb511b5.)
     func enforceGlobalBudget() {
         recomputeLimits()
-        let overflow = max(0, totalBytesUsedLocked() - totalLimitBytes())
+        // Android counts contributors in the global
+        // overflow (allGridsTotalBytesUsed); the reclaim
+        // itself then takes contributors first (tier 2a).
+        let overflow = max(
+            0,
+            totalBytesUsedLocked()
+                + externalContributorsTotalBytes()
+                - totalLimitBytes()
+        )
         guard overflow > 0 else { return }
         _ = purgeOldestAcrossBucketsLocked(overflow)
     }

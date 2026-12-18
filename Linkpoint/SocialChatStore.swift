@@ -1505,6 +1505,38 @@ final class SocialChatStore {
         return (chatLogStore.maxLogBytes, chatLogStore.maxGlobalLogBytes)
     }
 
+    /// Session 1495 AssetCacheManager registration
+    /// (Android `CONTRIBUTOR_CHAT_LOGS`, purgePriority
+    /// 5 — chat transcripts are the most protected
+    /// bounded store). A nil store registers as zero
+    /// bytes with a no-op reclaimer, matching Android's
+    /// nullable-ref providers. Android splits shared
+    /// legacy vs per-grid bytes; the iOS store is one
+    /// root across accounts, so all bytes are shared
+    /// and the per-grid provider stays empty.
+    func chatLogExternalStorageContributor()
+        -> ExternalStorageContributor
+    {
+        let store = chatLogStore
+        return ExternalStorageContributor(
+            id: AssetCacheManager.contributorChatLogs,
+            purgePriority: 5,
+            bytesUsedProvider: {
+                store?.totalBytesOnDisk() ?? 0
+            },
+            reclaimer: { bytesToFree in
+                guard let store else { return PurgeResult() }
+                let result = store.reclaimBytes(
+                    bytesToFree: bytesToFree
+                )
+                return PurgeResult(
+                    filesRemoved: result.filesTrimmed,
+                    bytesFreed: result.bytesFreed
+                )
+            }
+        )
+    }
+
     func loadChatLogs() async -> [ChatLogRecord] {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
         return await store.loadAllAsync(accountKey: key)

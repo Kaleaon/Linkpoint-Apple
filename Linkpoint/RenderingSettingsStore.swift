@@ -194,6 +194,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var cachePreferences: CachePreferences = .default
     private(set) var isCacheReady: Bool = false
     @ObservationIgnored private var cacheManager: AssetCacheManager?
+    /// External contributors registered by the host
+    /// (s1495). Managers are recreated per account, so
+    /// registrations are held here and handed to every
+    /// new manager; registering also applies to the
+    /// live manager immediately.
+    @ObservationIgnored
+    private var pendingExternalContributors:
+        [ExternalStorageContributor] = []
     @ObservationIgnored private var streamingCacheController: StreamingCacheController?
     @ObservationIgnored private var cacheSessionGeneration: UInt64 = 0
     @ObservationIgnored private let cacheOverviewCoordinator = CacheOverviewRefreshCoordinator()
@@ -1223,6 +1231,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
         let key = CacheDirectory.accountKey(gridKey: gridKey, name: name)
         let hook = onCacheOperationExecuted
+        let contributors = pendingExternalContributors
         cacheOperationsCoordinator.enqueue(
             operation: {
                 hook?("setup", Thread.isMainThread)
@@ -1248,7 +1257,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                     externalClearer: { bucket in
                         guard bucket == .streaming else { return }
                         controllerBox.controller?.clearStreamingCache()
-                    }
+                    },
+                    externalContributors: contributors
                 )
                 let controller = StreamingCacheController(
                     rootDir: root,
@@ -1281,6 +1291,28 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 }
             }
         )
+    }
+
+    /// Register the bounded app-private stores with the
+    /// cache manager (Android ViewerHost contributor
+    /// list, s1495): replace-by-id, held for future
+    /// per-account managers, applied to the live one.
+    func registerExternalStorageContributors(
+        _ contributors: [ExternalStorageContributor]
+    ) {
+        for contributor in contributors {
+            pendingExternalContributors.removeAll {
+                $0.id == contributor.id
+            }
+            pendingExternalContributors.append(contributor)
+            cacheManager?.registerExternalContributor(contributor)
+        }
+    }
+
+    /// Contributor ids held for the next manager, in
+    /// registration order (readback for tests/host).
+    var registeredExternalContributorIds: [String] {
+        pendingExternalContributors.map(\.id)
     }
 
     func refreshCacheOverview() {

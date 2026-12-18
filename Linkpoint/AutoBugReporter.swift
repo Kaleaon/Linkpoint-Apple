@@ -799,6 +799,31 @@ final class AutoBugReporter {
     /// (Android `reclaimBytes`): only reviewed/sent non-crash
     /// reports are eligible, oldest first; the newest report
     /// and the unacknowledged crash are preserved.
+    /// Session 1495 AssetCacheManager registration
+    /// (Android `CONTRIBUTOR_BUG_REPORTS`,
+    /// purgePriority 4). Reclaim keeps the s1492
+    /// protections: only reviewed/sent non-crash
+    /// reports, newest and unacknowledged crash kept.
+    func bugReportsExternalStorageContributor()
+        -> ExternalStorageContributor
+    {
+        ExternalStorageContributor(
+            id: AssetCacheManager.contributorBugReports,
+            purgePriority: 4,
+            bytesUsedProvider: { [weak self] in
+                self?.totalReportsDirBytes() ?? 0
+            },
+            reclaimer: { [weak self] bytesToFree in
+                guard let self else { return PurgeResult() }
+                let result = reclaimStoredReportBytes(bytesToFree)
+                return PurgeResult(
+                    filesRemoved: result.filesRemoved,
+                    bytesFreed: result.bytesFreed
+                )
+            }
+        )
+    }
+
     @discardableResult
     func reclaimStoredReportBytes(
         _ bytesToFree: Int64
