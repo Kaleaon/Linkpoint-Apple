@@ -564,4 +564,43 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
                 ))
         }
     }
+
+    // MARK: - Group-notice cue policy (session 1506)
+
+    func testEventCuePolicyGroupNotice() {
+        let now: Int64 = 1_800_000_000
+        // A newly appearing fresh notice cues, at
+        // the freshness boundary and inside the
+        // future clock-skew allowance.
+        for timestamp in [now - 60, now - 900, now + 300] {
+            XCTAssertEqual(UiSoundEventCuePolicy
+                .effectForNewGroupNotice(
+                    isFirstEmission: false,
+                    alreadySeen: false,
+                    noticeTimestampSec: timestamp,
+                    nowSec: now
+                ), .groupNotice)
+        }
+        // Login seed, already-seen ids, fetched
+        // backlog past the window, implausibly
+        // future timestamps and missing timestamps
+        // stay silent.
+        for (first, seen, timestamp) in [
+            (true, false, now - 60),
+            (false, true, now - 60),
+            (false, false, now - 901),
+            (false, false, now - 86_400),
+            (false, false, now + 301),
+            (false, false, Int64(0)),
+            (false, false, Int64(-1)),
+        ] {
+            XCTAssertNil(UiSoundEventCuePolicy
+                .effectForNewGroupNotice(
+                    isFirstEmission: first,
+                    alreadySeen: seen,
+                    noticeTimestampSec: timestamp,
+                    nowSec: now
+                ))
+        }
+    }
 }

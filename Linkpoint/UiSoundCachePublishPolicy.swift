@@ -658,6 +658,47 @@ enum UiSoundEventCuePolicy {
         }
         return .payment
     }
+
+    /// Freshness window for the group-notice cue
+    /// (session 1506): a notice timestamped at most
+    /// this many seconds ago can still be news.
+    static let groupNoticeFreshnessWindowSec: Int64 = 900
+
+    /// Clock-skew allowance for the group-notice
+    /// cue: a notice timestamped slightly in the
+    /// future (sender/grid clock ahead of ours)
+    /// still cues.
+    static let groupNoticeClockSkewSec: Int64 = 300
+
+    /// A group notice that just arrived (session
+    /// 1506). The notices map also gains old notices
+    /// fetched on request (opening a group's notice
+    /// list), so a newly appearing id alone is not
+    /// news: only a notice timestamped within the
+    /// freshness window cues. The window covers
+    /// delivery/queueing delay and small clock skew
+    /// in either direction, and is far narrower
+    /// than any fetched backlog. A missing or zero
+    /// timestamp never cues -- freshness cannot be
+    /// shown. The first emission seeds silently,
+    /// as with offers and payments.
+    static func effectForNewGroupNotice(
+        isFirstEmission: Bool,
+        alreadySeen: Bool,
+        noticeTimestampSec: Int64,
+        nowSec: Int64
+    ) -> UiSoundEffect? {
+        guard !isFirstEmission, !alreadySeen,
+              noticeTimestampSec > 0 else {
+            return nil
+        }
+        let ageSec = nowSec - noticeTimestampSec
+        guard ageSec >= -groupNoticeClockSkewSec,
+              ageSec <= groupNoticeFreshnessWindowSec else {
+            return nil
+        }
+        return .groupNotice
+    }
 }
 
 /// Pure procedural synthesiser for the event effects:

@@ -346,6 +346,15 @@ final class SessionBridge {
     /// positional and shifts as entries prepend.
     private var seenPaymentCueKeys: Set<String> = []
     private var hasSeededPaymentCueKeys = false
+    /// Group-notice ids already evaluated for the
+    /// group-notice cue (session 1506): a newly
+    /// appearing notice plays the cue once, but
+    /// only when its timestamp is fresh -- old
+    /// notices fetched on request enter the same
+    /// map and must stay silent. The first notices
+    /// emission seeds this silently.
+    private var seenGroupNoticeCueIds: Set<UUID> = []
+    private var hasSeededGroupNoticeCueIds = false
 
     // MARK: - Static Grid & Preference Helpers (preserved for LoginView & baseline tests)
 
@@ -4427,6 +4436,8 @@ final class SessionBridge {
         previousTeleportWasCompleted = nil
         seenPaymentCueKeys.removeAll()
         hasSeededPaymentCueKeys = false
+        seenGroupNoticeCueIds.removeAll()
+        hasSeededGroupNoticeCueIds = false
     }
 
     // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
@@ -7451,6 +7462,55 @@ final class SessionBridge {
                 )
             }
             self?.latestCoreNoticesById = map
+            // Event cue (session 1506): a notice id
+            // not in the seen set whose timestamp is
+            // fresh just arrived; fetched backlog
+            // notices are old and stay silent. First
+            // emission seeds silently; one cue per
+            // emission, gate/cooldown in player.
+            if let self {
+                let isFirstEmission =
+                    !self.hasSeededGroupNoticeCueIds
+                let nowSec =
+                    Int64(Date().timeIntervalSince1970)
+                var cued = false
+                for row in rows {
+                    if !cued,
+                       UiSoundEventCuePolicy
+                           .effectForNewGroupNotice(
+                               isFirstEmission:
+                                   isFirstEmission,
+                               alreadySeen:
+                                   self.seenGroupNoticeCueIds
+                                       .contains(row.id),
+                               noticeTimestampSec:
+                                   row.timestampMs / 1000,
+                               nowSec: nowSec
+                           ) != nil {
+                        UiInteractionCuePlayer.shared
+                            .playEffect(
+                                .groupNotice,
+                                settings: self.voiceStore
+                                    .soundAudioSettings
+                            )
+                        cued = true
+                    }
+                }
+                self.seenGroupNoticeCueIds
+                    .formUnion(rows.map(\.id))
+                // Bound the seen set: once it outgrows
+                // any plausible notice window, keep
+                // only ids still in the map. The
+                // freshness rule still silences any
+                // old notice that reappears after.
+                if self.seenGroupNoticeCueIds.count > 1024 {
+                    self.seenGroupNoticeCueIds
+                        .formIntersection(
+                            Set(rows.map(\.id))
+                        )
+                }
+                self.hasSeededGroupNoticeCueIds = true
+            }
             socialChatStore?.applyGroupNotices(rows)
         }
 
