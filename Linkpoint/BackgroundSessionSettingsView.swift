@@ -94,9 +94,9 @@ struct NotificationsSettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             #if os(macOS)
-                                Text("macOS Notification Settings")
+                                Text(L10n.Shell.Notifications.macOsNotificationSettings.key)
                                     .foregroundStyle(.primary)
-                                Text("Manage banners, sounds, and badges in System Settings")
+                                Text(L10n.Shell.Notifications.macOsNotificationSettingsSubtitle.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             #else
@@ -121,7 +121,7 @@ struct NotificationsSettingsView: View {
                 Text(L10n.Shell.Notifications.systemNotifications.key)
             } footer: {
                 #if os(macOS)
-                    Text("macOS manages alert presentation for Linkpoint in System Settings > Notifications.")
+                    Text(L10n.Shell.Notifications.macOsSystemNotificationsBody.key)
                 #else
                     Text(L10n.Shell.Notifications.systemNotificationsBody.key)
                 #endif

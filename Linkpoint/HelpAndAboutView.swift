@@ -211,7 +211,7 @@ struct HelpAndAboutView: View {
                     showingReportAbuseSheet = true
                 } label: {
                     HStack {
-                        Label("Report Abuse", systemImage: "exclamationmark.shield")
+                        Label(L10n.Shell.AbuseReport.reportAbuse.key, systemImage: "exclamationmark.shield")
                         Spacer()
                         DirectionalIcon(.chevronForward)
                             .linkpointFont(.caption)
@@ -221,7 +221,7 @@ struct HelpAndAboutView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Report Abuse")
+                .accessibilityLabel(L10n.Shell.AbuseReport.reportAbuse.key)
                 .accessibilityIdentifier("help_report_abuse_button")
             } header: {
                 Text(L10n.Shell.Help.diagnosticsAndReportsSection.key)

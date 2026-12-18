@@ -1999,10 +1999,16 @@ struct WorldViewportHostView: View {
                 if surface == .performanceMonitorOverlay {
                     if let sceneSnap {
                         Text(
-                            "Drawn \(sceneSnap.drawn)/\(sceneSnap.objectsInRegion)"
-                                + " · Culled \(sceneSnap.culled)"
-                                + " · Avatars \(sceneSnap.avatars)"
-                                + " · VRAM \(sceneSnap.vramUsedMb)MB"
+                            L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
+                                in: locale,
+                                values: [
+                                    "drawn": "\(sceneSnap.drawn)",
+                                    "total": "\(sceneSnap.objectsInRegion)",
+                                    "culled": "\(sceneSnap.culled)",
+                                    "avatars": "\(sceneSnap.avatars)",
+                                    "vram": "\(sceneSnap.vramUsedMb)",
+                                ]
+                            )
                         )
                         .linkpointMonospacedFont(.caption2)
                         .foregroundStyle(.secondary)

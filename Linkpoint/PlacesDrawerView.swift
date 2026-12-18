@@ -202,7 +202,7 @@ struct PlacesDrawerView: View {
             teleportStore.cancelInspectorDetailLookup()
         }
         .alert(
-            "Rename Landmark",
+            L10n.Shell.Places.renameLandmarkTitle.key,
             isPresented: Binding(
                 get: { renamingLandmark != nil },
                 set: { presented in
@@ -213,20 +213,25 @@ struct PlacesDrawerView: View {
             ),
             presenting: renamingLandmark
         ) { landmark in
-            TextField("Landmark name", text: $renameDraft)
+            TextField(L10n.Shell.WorldMap.landmarkNameA11y.key, text: $renameDraft)
                 .accessibilityIdentifier("places_rename_landmark_input")
             Button(L10n.Common.cancel.key, role: .cancel) {
                 renamingLandmark = nil
             }
-            Button("Rename") {
+            Button(L10n.Shell.Inventory.rename.key) {
                 commitRename(landmark)
             }
             .accessibilityIdentifier("places_rename_landmark_confirm")
         } message: { landmark in
-            Text("Enter a new name for \"\(landmark.name)\".")
+            Text(
+                L10n.Shell.Places.renameLandmarkMessage.formatted(
+                    in: locale,
+                    values: ["name": landmark.name]
+                )
+            )
         }
         .alert(
-            "Delete Landmark Permanently?",
+            L10n.Shell.Places.deleteLandmarkPermanentlyTitle.key,
             isPresented: Binding(
                 get: { deletingLandmark != nil },
                 set: { presented in
@@ -240,12 +245,17 @@ struct PlacesDrawerView: View {
             Button(L10n.Common.cancel.key, role: .cancel) {
                 deletingLandmark = nil
             }
-            Button("Delete", role: .destructive) {
+            Button(L10n.Shell.Common.delete.key, role: .destructive) {
                 commitPermanentDelete(landmark)
             }
             .accessibilityIdentifier("places_delete_landmark_confirm")
         } message: { landmark in
-            Text("This permanently deletes \"\(landmark.name)\" from your inventory.")
+            Text(
+                L10n.Shell.Places.deleteLandmarkPermanentlyMessage.formatted(
+                    in: locale,
+                    values: ["name": landmark.name]
+                )
+            )
         }
         .sheet(item: $movingLandmark) { landmark in
             moveLandmarkFolderSheet(for: landmark)
@@ -276,14 +286,14 @@ struct PlacesDrawerView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Teleport Home")
+        .accessibilityLabel(L10n.Shell.AppShell.teleportHome.key)
         .accessibilityIdentifier("places_teleport_home_button")
     }
 
     private var slurlEntryBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                TextField("SLurl or Region/x/y/z", text: $slurlInput)
+                TextField(L10n.Shell.Automation.landmarkPlaceholder.key, text: $slurlInput)
                 #if canImport(UIKit)
                     .textInputAutocapitalization(.never)
                 #endif
@@ -295,7 +305,7 @@ struct PlacesDrawerView: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
                     .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("SLurl destination")
+                    .accessibilityLabel(L10n.Shell.Places.slurlDestinationA11y.key)
                     .accessibilityIdentifier("places_slurl_input")
 
                 if !slurlInput.isEmpty {
@@ -308,19 +318,19 @@ struct PlacesDrawerView: View {
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Clear SLurl input")
+                    .accessibilityLabel(L10n.Shell.Places.clearSlurlInputA11y.key)
                     .accessibilityIdentifier("places_slurl_clear_button")
                 }
 
                 Button {
                     submitSlurl()
                 } label: {
-                    Text("Go")
+                    Text(L10n.Shell.Common.go.key)
                         .linkpointFont(.subheadline, weight: .semibold)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel("Teleport to SLurl")
+                .accessibilityLabel(L10n.Shell.Places.teleportToSlurlA11y.key)
                 .accessibilityIdentifier("places_slurl_teleport_button")
             }
 
@@ -354,7 +364,12 @@ struct PlacesDrawerView: View {
                         }
                     )
                     .frame(minHeight: 44)
-                    .accessibilityLabel("\(segment.title) tab")
+                    .accessibilityLabel(
+                        L10n.Shell.Places.segmentTabA11y.formatted(
+                            in: locale,
+                            values: ["title": segment.title]
+                        )
+                    )
                 }
             }
         }
@@ -406,27 +421,27 @@ struct PlacesDrawerView: View {
                         .padding(.horizontal, 10)
                         .frame(minHeight: 44)
                         .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel("Landmark name")
+                        .accessibilityLabel(L10n.Shell.WorldMap.landmarkNameA11y.key)
                         .accessibilityIdentifier("places_create_landmark_name_input")
 
-                    TextField("Description (optional)", text: $newLandmarkDescription)
+                    TextField(L10n.Shell.WorldMap.descriptionOptional.key, text: $newLandmarkDescription)
                         .focused($focusedField, equals: .landmarkDescription)
                         .linkpointFont(.subheadline)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 44)
                         .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel("Landmark description")
+                        .accessibilityLabel(L10n.Shell.WorldMap.landmarkDescriptionA11y.key)
                         .accessibilityIdentifier("places_create_landmark_desc_input")
 
                     Button {
                         createLandmarkHere()
                     } label: {
-                        Label("Save Landmark", systemImage: "mappin.and.ellipse")
+                        Label(L10n.Shell.Places.saveLandmark.key, systemImage: "mappin.and.ellipse")
                             .linkpointFont(.subheadline, weight: .semibold)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Save landmark at current location")
+                    .accessibilityLabel(L10n.Shell.Places.saveLandmarkAtCurrentA11y.key)
                     .accessibilityIdentifier("places_create_landmark_submit")
                 }
                 .padding(10)
@@ -442,9 +457,14 @@ struct PlacesDrawerView: View {
 
             if !pinnedLandmarks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Pinned Favorites (\(pinnedLandmarks.count))")
-                        .linkpointFont(.caption, weight: .semibold)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        L10n.Shell.Places.pinnedFavoritesCount.formatted(
+                            in: locale,
+                            values: ["count": "\(pinnedLandmarks.count)"]
+                        )
+                    )
+                    .linkpointFont(.caption, weight: .semibold)
+                    .foregroundStyle(.secondary)
 
                     ForEach(Array(pinnedLandmarks.enumerated()), id: \.element.id) { index, landmark in
                         landmarkRow(
@@ -458,9 +478,14 @@ struct PlacesDrawerView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Saved Landmarks (\(allLandmarks.count))")
-                    .linkpointFont(.caption, weight: .semibold)
-                    .foregroundStyle(.secondary)
+                Text(
+                    L10n.Shell.Places.savedLandmarksCount.formatted(
+                        in: locale,
+                        values: ["count": "\(allLandmarks.count)"]
+                    )
+                )
+                .linkpointFont(.caption, weight: .semibold)
+                .foregroundStyle(.secondary)
 
                 if allLandmarks.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -510,7 +535,12 @@ struct PlacesDrawerView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Teleport to \(landmark.name)")
+            .accessibilityLabel(
+                L10n.Shell.Places.teleportToNameA11y.formatted(
+                    in: locale,
+                    values: ["name": landmark.name]
+                )
+            )
             .accessibilityIdentifier("places_landmark_teleport_\(landmark.id)")
 
             if let pinnedIndex {
@@ -523,7 +553,12 @@ struct PlacesDrawerView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(pinnedIndex == 0)
-                .accessibilityLabel("Move \(landmark.name) earlier in favorites")
+                .accessibilityLabel(
+                    L10n.Shell.Places.moveEarlierInFavoritesA11y.formatted(
+                        in: locale,
+                        values: ["name": landmark.name]
+                    )
+                )
                 .accessibilityIdentifier("places_landmark_move_up_\(landmark.id)")
 
                 Button {
@@ -535,7 +570,12 @@ struct PlacesDrawerView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(pinnedIndex + 1 >= pinnedCount)
-                .accessibilityLabel("Move \(landmark.name) later in favorites")
+                .accessibilityLabel(
+                    L10n.Shell.Places.moveLaterInFavoritesA11y.formatted(
+                        in: locale,
+                        values: ["name": landmark.name]
+                    )
+                )
                 .accessibilityIdentifier("places_landmark_move_down_\(landmark.id)")
             }
 
@@ -560,32 +600,37 @@ struct PlacesDrawerView: View {
                     renameDraft = landmark.name
                     renamingLandmark = landmark
                 } label: {
-                    Label("Rename", systemImage: "pencil")
+                    Label(L10n.Shell.Inventory.rename.key, systemImage: "pencil")
                 }
 
                 Button {
                     movingLandmark = landmark
                 } label: {
-                    Label("Move to Folder", systemImage: "folder")
+                    Label(L10n.Shell.Places.moveToFolder.key, systemImage: "folder")
                 }
 
                 Button {
                     trashLandmark(landmark)
                 } label: {
-                    Label("Move to Trash", systemImage: "trash")
+                    Label(L10n.Shell.Inventory.moveToTrash.key, systemImage: "trash")
                 }
 
                 Button(role: .destructive) {
                     deletingLandmark = landmark
                 } label: {
-                    Label("Delete Permanently", systemImage: "trash.fill")
+                    Label(L10n.Shell.Inventory.deletePermanently.key, systemImage: "trash.fill")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
             }
-            .accessibilityLabel("Manage \(landmark.name)")
+            .accessibilityLabel(
+                L10n.Shell.Places.manageLandmarkA11y.formatted(
+                    in: locale,
+                    values: ["name": landmark.name]
+                )
+            )
             .accessibilityIdentifier("places_landmark_actions_\(landmark.id)")
         }
         .padding(.horizontal, 8)
@@ -596,7 +641,7 @@ struct PlacesDrawerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if availableMoveFolders.isEmpty {
-                    Text("No inventory folders loaded yet.")
+                    Text(L10n.Shell.Places.noInventoryFoldersLoaded.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding()
@@ -621,7 +666,15 @@ struct PlacesDrawerView: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Move \(landmark.name) to \(folder.name)")
+                        .accessibilityLabel(
+                            L10n.Shell.Places.moveLandmarkToFolderA11y.formatted(
+                                in: locale,
+                                values: [
+                                    "name": landmark.name,
+                                    "folder": folder.name,
+                                ]
+                            )
+                        )
                         .accessibilityIdentifier("places_move_folder_\(folder.id.uuidString)")
                     }
                 }
@@ -647,26 +700,26 @@ struct PlacesDrawerView: View {
                     focusedField = nil
                     navigation.teleportBack()
                 } label: {
-                    Label("Back", systemImage: "chevron.backward")
+                    Label(L10n.Common.back.key, systemImage: "chevron.backward")
                         .linkpointFont(.subheadline, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!navigation.canGoBack)
-                .accessibilityLabel("Teleport Back")
+                .accessibilityLabel(L10n.Shell.Places.teleportBackA11y.key)
                 .accessibilityIdentifier("places_history_back_button")
 
                 Button {
                     focusedField = nil
                     navigation.teleportForward()
                 } label: {
-                    Label("Forward", systemImage: "chevron.forward")
+                    Label(L10n.Shell.Docked.forward.key, systemImage: "chevron.forward")
                         .linkpointFont(.subheadline, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!navigation.canGoForward)
-                .accessibilityLabel("Teleport Forward")
+                .accessibilityLabel(L10n.Shell.Places.teleportForwardA11y.key)
                 .accessibilityIdentifier("places_history_forward_button")
             }
 
@@ -721,7 +774,7 @@ struct PlacesDrawerView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Show all recent teleport locations")
+                    .accessibilityLabel(L10n.Shell.Places.showAllRecentTeleportsA11y.key)
                     .accessibilityIdentifier("places_history_show_all")
                 }
                 .padding(.vertical, 6)
@@ -808,7 +861,12 @@ struct PlacesDrawerView: View {
                                 onTap: { selectedDestinationCategory = category }
                             )
                             .frame(minHeight: 44)
-                            .accessibilityLabel("\(category) destinations category")
+                            .accessibilityLabel(
+                                L10n.Shell.Places.destinationsCategoryA11y.formatted(
+                                    in: locale,
+                                    values: ["category": category]
+                                )
+                            )
                         }
                     }
                 }
@@ -844,7 +902,7 @@ struct PlacesDrawerView: View {
                                 )
                             }
                             Spacer()
-                            Button("Teleport") {
+                            Button(L10n.Shell.AppShell.teleportAction.key) {
                                 focusedField = nil
                                 if let parsed = destination.parsedDestination {
                                     navigation.teleportToSlurl(parsed)
@@ -853,7 +911,12 @@ struct PlacesDrawerView: View {
                             .buttonStyle(.borderedProminent)
                             .frame(minWidth: 44, minHeight: 44)
                             .disabled(destination.parsedDestination == nil)
-                            .accessibilityLabel("Teleport to \(destination.name)")
+                            .accessibilityLabel(
+                                L10n.Shell.Places.teleportToNameA11y.formatted(
+                                    in: locale,
+                                    values: ["name": destination.name]
+                                )
+                            )
                             .accessibilityIdentifier("places_destination_teleport_\(destination.id)")
                         }
                     }
@@ -881,7 +944,7 @@ struct PlacesDrawerView: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
                     .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("Search grid places")
+                    .accessibilityLabel(L10n.Shell.Places.searchGridPlacesA11y.key)
                     .accessibilityIdentifier("places_search_input")
 
                 if !searchQuery.isEmpty {
@@ -894,16 +957,16 @@ struct PlacesDrawerView: View {
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Clear places search")
+                    .accessibilityLabel(L10n.Shell.Places.clearPlacesSearchA11y.key)
                     .accessibilityIdentifier("places_search_clear_button")
                 }
 
-                Button("Search") {
+                Button(L10n.Common.search.key) {
                     runPlacesSearch()
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minWidth: 44, minHeight: 44)
-                .accessibilityLabel("Search places")
+                .accessibilityLabel(L10n.Shell.Places.searchPlacesA11y.key)
                 .accessibilityIdentifier("places_search_submit_button")
             }
 
@@ -924,7 +987,7 @@ struct PlacesDrawerView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
             } else if teleportStore.gridSearchResults.places.isEmpty {
-                Text("No places found. Enter a query to search the grid directory.")
+                Text(L10n.Shell.Places.noPlacesFound.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 8)
@@ -973,12 +1036,17 @@ struct PlacesDrawerView: View {
                     focusedField = nil
                     teleportToSearchPlace(resolved)
                 } label: {
-                    Text("Teleport")
+                    Text(L10n.Shell.AppShell.teleportAction.key)
                         .linkpointFont(.caption, weight: .semibold)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel("Teleport to \(resolved.name)")
+                .accessibilityLabel(
+                    L10n.Shell.Places.teleportToNameA11y.formatted(
+                        in: locale,
+                        values: ["name": resolved.name]
+                    )
+                )
                 .accessibilityIdentifier("places_search_teleport_\(place.id)")
             }
 
@@ -1000,22 +1068,50 @@ struct PlacesDrawerView: View {
                     }
 
                     HStack(spacing: 12) {
-                        Text("Region: \(resolved.simName.isEmpty ? "Unknown" : resolved.simName)")
-                            .linkpointFont(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text("Rating: \(coords.maturityLabel)")
-                            .linkpointFont(.caption2)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            L10n.Shell.Places.regionLabel.formatted(
+                                in: locale,
+                                values: [
+                                    "region": resolved.simName.isEmpty
+                                        ? L10n.Shell.Docked.unknown.localized(in: locale)
+                                        : resolved.simName,
+                                ]
+                            )
+                        )
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(.secondary)
+                        Text(
+                            L10n.Shell.Places.ratingLabel.formatted(
+                                in: locale,
+                                values: ["rating": coords.maturityLabel]
+                            )
+                        )
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(.secondary)
                     }
 
                     HStack(spacing: 12) {
-                        Text("Landing: \(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))")
+                        Text(
+                            L10n.Shell.Places.landingLabel.formatted(
+                                in: locale,
+                                values: [
+                                    "x": "\(Int(coords.localX))",
+                                    "y": "\(Int(coords.localY))",
+                                    "z": "\(Int(coords.localZ))",
+                                ]
+                            )
+                        )
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(.secondary)
+                        if resolved.area > 0 {
+                            Text(
+                                L10n.Shell.Places.areaSqmLabel.formatted(
+                                    in: locale,
+                                    values: ["area": "\(resolved.area)"]
+                                )
+                            )
                             .linkpointFont(.caption2)
                             .foregroundStyle(.secondary)
-                        if resolved.area > 0 {
-                            Text("Area: \(resolved.area) m²")
-                                .linkpointFont(.caption2)
-                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -1199,6 +1295,7 @@ struct LandmarkFavoritesBarView: View {
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     var onOpenPlaces: () -> Void
 
@@ -1243,7 +1340,7 @@ struct LandmarkFavoritesBarView: View {
                                 onTap: onOpenPlaces
                             )
                             .frame(minHeight: 44)
-                            .accessibilityLabel("Open Places drawer to pin favorite landmarks")
+                            .accessibilityLabel(L10n.Shell.Places.openPlacesDrawerToPinA11y.key)
                         } else {
                             ForEach(pinnedLandmarks) { landmark in
                                 ThemedHudChip(
@@ -1259,7 +1356,12 @@ struct LandmarkFavoritesBarView: View {
                                     }
                                 )
                                 .frame(minHeight: 44)
-                                .accessibilityLabel("Teleport to favorite \(landmark.name)")
+                                .accessibilityLabel(
+                                    L10n.Shell.Places.teleportToFavoriteA11y.formatted(
+                                        in: locale,
+                                        values: ["name": landmark.name]
+                                    )
+                                )
                             }
                         }
                     }

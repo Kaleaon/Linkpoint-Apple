@@ -166,11 +166,16 @@ struct ResidentSocialActionsSection: View {
                         coordinates: coordinates
                     )
                 } label: {
-                    Label("Report Abuse", systemImage: "exclamationmark.shield")
+                    Label(L10n.Shell.AbuseReport.reportAbuse.key, systemImage: "exclamationmark.shield")
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Report Abuse for \(resolvedName)")
+                .accessibilityLabel(
+                    L10n.Shell.AbuseReport.reportAbuseForA11y.formatted(
+                        in: locale,
+                        values: ["name": resolvedName]
+                    )
+                )
                 .accessibilityIdentifier("social_action_report_abuse")
             }
             .accessibilityIdentifier("resident_social_actions_section")

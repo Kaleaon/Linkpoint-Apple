@@ -62,6 +62,7 @@ struct DiagnosticsSummaryView: View {
             ).hideLocation
         )
     }
+
     @State private var copyConfirmation: String?
 
     private func summaryLines(nowMs: Int64) -> [String] {
@@ -299,7 +300,7 @@ struct DiagnosticsSummaryView: View {
                 .linkpointMonospacedFont(.headline, weight: .semibold)
                 .foregroundStyle(valueColor)
             if isHistory {
-                Text("Stale")
+                Text(L10n.Shell.Diagnostics.staleBadge.key)
                     .linkpointFont(.caption2)
                     .foregroundStyle(theme.extra.mutedOnSurface.color)
             }

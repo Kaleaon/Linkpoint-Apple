@@ -338,7 +338,8 @@ struct NotecardEditorView: View {
 
     private var canSave: Bool {
         NotecardEditorRules.canSave(
-            isCreate: mode.isCreate, title: title, saving: saving, body: bodyText)
+            isCreate: mode.isCreate, title: title, saving: saving, body: bodyText
+        )
     }
 
     private var isOverLimit: Bool {
@@ -409,10 +410,15 @@ struct NotecardEditorView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             if overflowCount > 0 {
-                                Text("+\(overflowCount) more")
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(
+                                    L10n.Shell.Inventory.overflowMoreCount.formatted(
+                                        in: locale,
+                                        values: ["count": "\(overflowCount)"]
+                                    )
+                                )
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                         .accessibilityIdentifier("notecard_editor_embedded_items_list")
@@ -435,8 +441,9 @@ struct NotecardEditorView: View {
                     AppLocalization.string(
                         "notecard.bytes_utf8", locale: locale,
                         placeholders: [
-                            "count": "\(NotecardEditorRules.byteCount(bodyText))"
-                        ])
+                            "count": "\(NotecardEditorRules.byteCount(bodyText))",
+                        ]
+                    )
                         + " / \(NotecardEditorRules.maxBodyBytes)"
                 )
                 .linkpointFont(.caption)
@@ -451,10 +458,13 @@ struct NotecardEditorView: View {
             }
             if isOverLimit {
                 Text(
-                    "Notecard body exceeds the "
-                        + "\(NotecardEditorRules.maxBodyBytes)-byte Second Life "
-                        + "limit by \(NotecardEditorRules.overLimitBy(bodyText)) "
-                        + "bytes. Shorten it before saving."
+                    L10n.Shell.Inventory.notecardBodyOverLimit.formatted(
+                        in: locale,
+                        values: [
+                            "maxBytes": "\(NotecardEditorRules.maxBodyBytes)",
+                            "overBytes": "\(NotecardEditorRules.overLimitBy(bodyText))",
+                        ]
+                    )
                 )
                 .linkpointFont(.subheadline)
                 .foregroundStyle(.red)

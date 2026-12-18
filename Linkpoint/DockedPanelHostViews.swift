@@ -974,7 +974,7 @@ struct ObjectInteractionSheetView: View {
                         )
                     }
                 } label: {
-                    Label("Report Abuse", systemImage: "exclamationmark.shield")
+                    Label(L10n.Shell.AbuseReport.reportAbuse.key, systemImage: "exclamationmark.shield")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
