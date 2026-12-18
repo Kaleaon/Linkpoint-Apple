@@ -65,6 +65,23 @@ final class SessionBridge {
         weak var session: ViewerSession?
     }
 
+    private final class CircuitBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private weak var circuit: Circuit?
+
+        func set(_ newCircuit: Circuit?) {
+            lock.lock()
+            circuit = newCircuit
+            lock.unlock()
+        }
+
+        var current: Circuit? {
+            lock.lock()
+            defer { lock.unlock() }
+            return circuit
+        }
+    }
+
     private struct LiveRecordingConsentGateway: RecordingConsentGateway {
         let sessionBox: SessionBox
 
@@ -107,9 +124,13 @@ final class SessionBridge {
     }
 
     private let sessionBox: SessionBox
+    private let circuitBox = CircuitBox()
     private var session: ViewerSession? {
         didSet {
             sessionBox.session = session
+            if session == nil {
+                circuitBox.set(nil)
+            }
         }
     }
 
@@ -2640,6 +2661,16 @@ final class SessionBridge {
             let newAsset = try await session.saveNotecardText(itemId: itemUuid, bodyText: body)
             return UUID(uuidString: "\(newAsset)")
         }
+        commerceInventoryStore.onSendRawUdpMessage = { [weak self] wireId, body in
+            guard let circuit = self?.circuitBox.current else { return false }
+            let outgoing = Outgoing(
+                id: Int32(bitPattern: wireId),
+                body: Self.kotlinByteArray(from: body),
+                reliable: true
+            )
+            circuit.send(msg: outgoing)
+            return true
+        }
         commerceInventoryStore.onGiveInventoryItem = { [weak self] itemId, recipientId in
             guard let session = self?.session,
                   let itemUuid = Uuid.companion.parse(text: itemId.uuidString),
@@ -4478,11 +4509,13 @@ final class SessionBridge {
         let session = ViewerSession(
             http: sessionHttp,
             scope: sessionScope,
-            circuitFactory: { scope, host, port in
-                Circuit.companion.to(
+            circuitFactory: { [circuitBox] scope, host, port in
+                let circuit = Circuit.companion.to(
                     scope: scope, host: host, port: port.int32Value,
                     resendIntervalMs: 1_000, maxResends: 5, ackIntervalMs: 200
                 )
+                circuitBox.set(circuit)
+                return circuit
             },
             clock: { KotlinLong(value: Int64(Date().timeIntervalSince1970 * 1_000)) },
             handshakeTimeoutMs: 30_000,
@@ -4637,6 +4670,7 @@ final class SessionBridge {
                         endpointSecurityPolicy: gridPolicy,
                         buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
                     )
+                    self.commerceInventoryStore.activeSessionId = UUID(uuidString: result.sessionId)
                     self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()
 

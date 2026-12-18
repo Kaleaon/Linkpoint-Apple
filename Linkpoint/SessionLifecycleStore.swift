@@ -217,6 +217,7 @@ enum InventoryBridgeError: LocalizedError, Equatable {
     case badCapUrl
     case notecardFetchFailed(Int)
     case notecardUploadFailed(String)
+    case notecardCopyFailed(String)
     case notecardModifyPermissionDenied
     case notecardPayloadTooLarge(limit: Int, overBy: Int)
     case invalidCreatedFolderId
@@ -240,6 +241,8 @@ enum InventoryBridgeError: LocalizedError, Equatable {
         case .notecardFetchFailed(let status):
             return "Could not download notecard (HTTP \(status))."
         case .notecardUploadFailed(let reason):
+            return reason
+        case .notecardCopyFailed(let reason):
             return reason
         case .notecardModifyPermissionDenied:
             return "You do not have modify permission to edit this notecard."

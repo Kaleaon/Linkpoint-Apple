@@ -278,8 +278,13 @@ enum NotecardEditorRules {
         max(0, serializedByteCount(body, embeddedItemsBlock: embeddedItemsBlock) - maxBodyBytes)
     }
 
-    static func isDirty(isCreate: Bool, body: String, initialBody: String) -> Bool {
-        isCreate || body != initialBody
+    static func isDirty(
+        isCreate: Bool,
+        body: String,
+        initialBody: String,
+        attachmentsModified: Bool = false
+    ) -> Bool {
+        isCreate || body != initialBody || attachmentsModified
     }
 
     static func canSave(
@@ -357,9 +362,15 @@ enum NotecardEditorRules {
     static func shouldConfirmDiscard(
         isCreate: Bool,
         body: String,
-        initialBody: String
+        initialBody: String,
+        attachmentsModified: Bool = false
     ) -> Bool {
-        isDirty(isCreate: isCreate, body: body, initialBody: initialBody)
+        isDirty(
+            isCreate: isCreate,
+            body: body,
+            initialBody: initialBody,
+            attachmentsModified: attachmentsModified
+        )
     }
 
     /// Whether interactive swipe-down dismissal should be blocked in
@@ -368,9 +379,15 @@ enum NotecardEditorRules {
         isCreate: Bool,
         body: String,
         initialBody: String,
-        saving: Bool
+        saving: Bool,
+        attachmentsModified: Bool = false
     ) -> Bool {
-        saving || isDirty(isCreate: isCreate, body: body, initialBody: initialBody)
+        saving || isDirty(
+            isCreate: isCreate,
+            body: body,
+            initialBody: initialBody,
+            attachmentsModified: attachmentsModified
+        )
     }
 }
 

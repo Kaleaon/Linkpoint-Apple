@@ -125,6 +125,7 @@ struct AisItemMetadata: Equatable {
 enum InventoryStreaming {
     // Android Msg (Wire.kt low(n) = 0xFFFF0000 | n).
     static let objectBuyId: UInt32 = 0xFFFF_0000 | 102
+    static let copyInventoryFromNotecardId: UInt32 = 0xFFFF_0000 | 265
     static let updateCreateInventoryItemId: UInt32 = 0xFFFF_0000 | 267
     static let bulkUpdateInventoryId: UInt32 = 0xFFFF_0000 | 281
     static let rezObjectId: UInt32 = 0xFFFF_0000 | 293
@@ -402,6 +403,28 @@ enum InventoryStreaming {
     ) -> Data {
         var w = RadarWireWriter()
         w.uuid(agentId); w.uuid(sessionId); w.uuid(nullUuid)
+        return Data(w.bytes)
+    }
+
+    /// `CopyInventoryFromNotecard` (Low 265, `0xFFFF_0109`) body:
+    /// `AgentData` (`AgentID`, `SessionID`), `NotecardData` (`NotecardItemID`,
+    /// `ObjectID`), and `InventoryData` (Variable count 1: `ItemID`, `FolderID`).
+    static func copyInventoryFromNotecardBody(
+        agentId: UUID,
+        sessionId: UUID,
+        notecardItemId: UUID,
+        objectId: UUID = nullUuid,
+        itemId: UUID,
+        folderId: UUID
+    ) -> Data {
+        var w = RadarWireWriter()
+        w.uuid(agentId)
+        w.uuid(sessionId)
+        w.uuid(notecardItemId)
+        w.uuid(objectId)
+        w.u8(1)
+        w.uuid(itemId)
+        w.uuid(folderId)
         return Data(w.bytes)
     }
 
