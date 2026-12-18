@@ -87,11 +87,24 @@ public enum AreaSearchRangeModel {
     /// Maximum standard Second Life altitude in metres.
     public static let maxRegionAltitudeMetres: Double = 4096.0
 
+    /// Label for the one-tap Focus camera button.
+    public static let focusButtonLabel = "Focus"
+
     /// Label for the one-tap Teleport button.
     public static let teleportButtonLabel = "Teleport"
 
     /// Accessibility label for the range filter chip group.
     public static let rangeFilterGroupLabel = "Search range"
+
+    /// Accessibility label for a row's one-tap Focus camera button.
+    public static func focusButtonAccessibilityLabel(for name: String) -> String {
+        "Focus camera on \(name)"
+    }
+
+    /// Polite status message announced when focusing the 3D camera on an Area Search result.
+    public static func focusStartedStatus(for name: String, coordinates: String) -> String {
+        "Focusing camera on \(name) at \(coordinates)."
+    }
 
     /// Accessibility label for a row's one-tap Teleport button.
     public static func teleportButtonAccessibilityLabel(for name: String) -> String {

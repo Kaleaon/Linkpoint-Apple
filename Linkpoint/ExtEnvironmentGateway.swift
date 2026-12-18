@@ -16,9 +16,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 // MARK: - LLSD XML Codec
 
@@ -184,15 +181,13 @@ enum ExtEnvironmentLlsdCodec {
     /// Returns a server error message if the simulator explicitly responded
     /// with `success == false` (or `0`); returns `nil` when accepted or empty.
     static func parseServerRejectionMessage(from data: Data) -> String? {
-        guard !data.isEmpty else { return nil }
-        let delegate = ExtEnvironmentResponseParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        if let rawSuccess = delegate.topLevel["success"]?.lowercased(),
+        guard !data.isEmpty,
+              let topLevel = LlsdXmlCodec.parseTopLevelMap(data, options: .default) else {
+            return nil
+        }
+        if let rawSuccess = topLevel["success"]?.lowercased(),
            rawSuccess == "false" || rawSuccess == "0" {
-            let message = delegate.topLevel["message"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = topLevel["message"]?.trimmingCharacters(in: .whitespacesAndNewlines)
             if let message, !message.isEmpty {
                 return message
             }
@@ -202,92 +197,12 @@ enum ExtEnvironmentLlsdCodec {
     }
 
     static func xmlEscape(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
+        LlsdXmlCodec.xmlEscape(text)
     }
 
     private static func formatReal(_ value: Double) -> String {
         guard value.isFinite else { return "0.0" }
         return String(format: "%.6g", locale: Locale(identifier: "en_US_POSIX"), value)
-    }
-}
-
-private final class ExtEnvironmentResponseParserDelegate: NSObject, XMLParserDelegate {
-    private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date",
-    ]
-
-    var foundRootMap = false
-    var topLevel: [String: String] = [:]
-
-    private var mapDepth = 0
-    private var currentKey: String?
-    private var capturingKey = false
-    private var capturingValue = false
-    private var buffer = ""
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            }
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key" {
-            capturingKey = true
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), currentKey != nil {
-            capturingValue = true
-            buffer = ""
-        } else if tag == "undef", let key = currentKey {
-            topLevel[key] = ""
-            currentKey = nil
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingValue {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth = max(0, mapDepth - 1)
-            return
-        }
-        guard mapDepth == 1 else { return }
-        if tag == "key", capturingKey {
-            currentKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            capturingKey = false
-            buffer = ""
-        } else if Self.scalarTags.contains(tag), capturingValue {
-            if let key = currentKey {
-                topLevel[key] = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            capturingValue = false
-            currentKey = nil
-            buffer = ""
-        }
     }
 }
 
@@ -450,6 +365,174 @@ final class LiveExtEnvironmentGateway: ExtEnvironmentGateway {
             }
         } catch {
             return .failed("ExtEnvironment request failed: \(error.localizedDescription)")
+        }
+    }
+}
+
+// MARK: - EEP Grid Apply Coordinator
+
+/// Pure-Swift `@MainActor` coordinator shared by `DockedPanelHostViews` and
+/// `WorldViewportHostView` to synchronize `EepEditorSessionState` and
+/// orchestrate grid-apply publishing through `RenderingSettingsStore` fallback
+/// or `ExtEnvironmentGateway`.
+@MainActor
+enum EepGridApplyCoordinator {
+    /// Synchronizes connection, region, parcel, RLVa, capability, and
+    /// parcel/estate authority fields onto an `EepEditorSessionState`.
+    static func syncSessionState(
+        _ session: inout EepEditorSessionState,
+        isConnected: Bool,
+        regionName: String?,
+        parcel: ParcelSnapshot?,
+        rlvaEnabled: Bool,
+        rlvaCanSetEnvironment: Bool,
+        supportsInventoryAssetUpload: Bool,
+        supportsBaseEepGridApply: Bool,
+        sessionCapabilities: [String: String],
+        endpointSecurityPolicy: EndpointSecurityPolicy,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        estateOwnerId: UUID?,
+        isEstateManager: Bool,
+        isGodlike: Bool
+    ) {
+        session.isConnected = isConnected
+        session.regionName = regionName
+        session.parcelLocalId = parcel?.localId
+        session.parcelName = parcel?.displayName
+        session.rlvaEnabled = rlvaEnabled
+        session.rlvaCanSetEnvironment = rlvaCanSetEnvironment
+        session.supportsInventoryAssetUpload = supportsInventoryAssetUpload
+        let hasExtEnvCap = isConnected && (
+            ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+                from: sessionCapabilities,
+                policy: endpointSecurityPolicy
+            ) != nil || supportsBaseEepGridApply
+        )
+        session.updateGridApplySupport(
+            hasExtEnvironmentCapability: hasExtEnvCap,
+            parcel: parcel?.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isEstateManager: isEstateManager,
+            isGodlike: isGodlike
+        )
+    }
+
+    /// Orchestrates an EEP grid apply for either parcel or region scope:
+    /// guards `isWorking`, transitions via `beginGridApply`, falls back to
+    /// `renderingSettingsStore.applyEepToGrid` when direct `ExtEnvironment`
+    /// capability is absent, otherwise assembles `ParcelAdminAuthorityContext`
+    /// and invokes `gateway` (defaulting to `LiveExtEnvironmentGateway`).
+    static func applyToGrid(
+        scope: EepGridApplyScope,
+        draft: EepDraftState,
+        readSession: @MainActor () -> EepEditorSessionState,
+        updateSession: @MainActor ((inout EepEditorSessionState) -> Void) -> Void,
+        hasSession: Bool,
+        fallbackRegionName: String?,
+        parcel: ParcelSnapshot?,
+        lifecycleStore: SessionLifecycleStore,
+        renderingSettingsStore: RenderingSettingsStore,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        estateOwnerId: UUID?,
+        isEstateManager: Bool,
+        isGodlike: Bool,
+        onCapabilityGoneResync: @MainActor () -> Void,
+        gateway: (any ExtEnvironmentGateway)? = nil
+    ) async {
+        let initialSession = readSession()
+        guard !initialSession.isWorking else { return }
+        updateSession { $0.beginGridApply(scope) }
+
+        let parcelLocalId = initialSession.parcelLocalId ?? parcel?.localId
+        let hasDirectExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+            from: lifecycleStore.sessionCapabilities,
+            policy: lifecycleStore.endpointSecurityPolicy
+        ) != nil
+        if !hasDirectExtEnvCap && renderingSettingsStore.baseCapabilities.eepGridApply {
+            let result = await renderingSettingsStore.applyEepToGrid(
+                scope: scope,
+                parcelLocalId: parcelLocalId,
+                draft: draft
+            )
+            switch result {
+            case .success(let updated):
+                renderingSettingsStore.clearEepLocalPreview()
+                updateSession {
+                    $0.completeGridApply(
+                        scope: scope,
+                        updatedRegionEnvironment: updated
+                    )
+                }
+            case .failure(let error):
+                updateSession {
+                    $0.failGridApply(
+                        scope: scope,
+                        message: error.localizedDescription
+                    )
+                }
+            }
+            return
+        }
+
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel?.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+        let parcelName = initialSession.parcelName ?? parcel?.displayName
+        let regionName = initialSession.regionName ?? fallbackRegionName
+        let activeGateway: any ExtEnvironmentGateway = gateway ?? LiveExtEnvironmentGateway(
+            capabilitiesProvider: { lifecycleStore.sessionCapabilities },
+            endpointPolicyProvider: { lifecycleStore.endpointSecurityPolicy },
+            onCapabilityGone: { goneUrl in
+                lifecycleStore.forgetGoneCapability(
+                    ExtEnvironmentLlsdCodec.capabilityKey,
+                    matching: goneUrl
+                )
+            }
+        )
+
+        let outcome = await activeGateway.applyEnvironment(
+            draft: draft,
+            scope: scope,
+            parcelLocalId: parcelLocalId,
+            parcelName: parcelName,
+            regionName: regionName,
+            authority: authority,
+            isEstateManager: isEstateManager,
+            hasSession: hasSession
+        )
+        switch outcome {
+        case .applied(let updated):
+            renderingSettingsStore.clearEepLocalPreview()
+            updateSession {
+                $0.completeGridApply(
+                    scope: scope,
+                    updatedRegionEnvironment: updated
+                )
+            }
+        case .capabilityGone(let error):
+            onCapabilityGoneResync()
+            updateSession {
+                $0.failGridApply(
+                    scope: scope,
+                    message: "ExtEnvironment capability is unavailable on this region (HTTP \(error.status)). Local preview and saved presets remain active."
+                )
+            }
+        case .notAuthorized:
+            updateSession {
+                $0.failGridApply(scope: scope, message: nil)
+            }
+        case .unavailable(let message), .failed(let message):
+            updateSession {
+                $0.failGridApply(scope: scope, message: message)
+            }
         }
     }
 }

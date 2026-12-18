@@ -295,13 +295,21 @@ private struct NotificationCardRowView: View {
         #endif
     }
 
+    private var activeRegionRestart: RegionRestartState? {
+        guard item.isActive,
+              let state = lifecycleStore.regionRestartState,
+              state.notificationId == item.id else { return nil }
+        return state
+    }
+
     private var actionKind: NotificationCenterPolicy.CardAction {
         NotificationCenterPolicy.cardAction(
             item: item,
             hasLivePermission: matchingPermission != nil,
             hasLiveOffer: matchingOffer != nil,
             hasLiveDialog: matchingDialog != nil,
-            dialogIsTextBox: matchingDialog?.isTextBox ?? false
+            dialogIsTextBox: matchingDialog?.isTextBox ?? false,
+            isActiveRegionRestart: activeRegionRestart != nil
         )
     }
 
@@ -340,6 +348,10 @@ private struct NotificationCardRowView: View {
             if !item.body.isEmpty {
                 Text(item.body)
                     .linkpointFont(.subheadline)
+            }
+
+            if let restartState = activeRegionRestart {
+                RegionRestartCountdownBadgeView(restartAtMs: restartState.restartAtMs)
             }
 
             if let summary = item.resolutionSummary, item.isHistory {
@@ -476,6 +488,14 @@ private struct NotificationCardRowView: View {
                 .buttonStyle(.bordered)
                 .frame(minHeight: CGFloat(NotificationCenterPolicy.minTouchTargetPt))
             }
+        case .regionRestartEvacuation:
+            RegionRestartEvacuationControlsView(
+                notificationId: item.id,
+                surface: .notificationCard,
+                onDismissCard: { id in
+                    socialChatStore.dismissNotification(id: id)
+                }
+            )
         case .dismissOnly:
             Button(L10n.Common.dismiss.key) {
                 socialChatStore.dismissNotification(id: item.id)

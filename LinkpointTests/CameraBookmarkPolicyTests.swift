@@ -238,4 +238,57 @@ final class CameraBookmarkPolicyTests: XCTestCase {
         XCTAssertEqual(out[1].focusTarget,
                        CameraVec3(x: 1, y: 0, z: 1))
     }
+
+    func testUnconstrainedMaxDistanceAllows512MeterBookmarkRoundTrip() {
+        XCTAssertEqual(P.effectiveMaxDistance(disableCameraConstraints: false), P.maxDistance, accuracy: 1e-4)
+        XCTAssertEqual(
+            P.effectiveMaxDistance(disableCameraConstraints: true),
+            P.unconstrainedMaxDistance,
+            accuracy: 1e-4
+        )
+
+        let farBookmark = CameraBookmark(
+            id: "far-1",
+            name: "Region Overview",
+            yaw: 0.5,
+            pitch: 0.3,
+            distance: 320,
+            fovDegrees: 60,
+            mode: .focus
+        )
+        let overCeiling = CameraBookmark(
+            id: "far-2",
+            name: "Beyond Ceiling",
+            yaw: 0.5,
+            pitch: 0.3,
+            distance: 900,
+            fovDegrees: 60,
+            mode: .focus
+        )
+
+        // Default sanitize clamps both to 64 m.
+        let defaultSanitized = P.sanitize([farBookmark, overCeiling])
+        XCTAssertEqual(defaultSanitized.map(\.distance), [64, 64])
+
+        // Unconstrained 512 m ceiling preserves 320 m and caps 900 m at 512 m.
+        let unconstrainedSanitized = P.sanitize(
+            [farBookmark, overCeiling],
+            maxDistance: P.unconstrainedMaxDistance
+        )
+        XCTAssertEqual(unconstrainedSanitized.map(\.distance), [320, 512])
+
+        // Encode/decode round-trip preserves 320 m when unconstrained, and clamps to 64 m by default.
+        let encoded = P.encode(
+            [farBookmark, overCeiling],
+            maxDistance: P.unconstrainedMaxDistance
+        )
+        let decodedUnconstrained = P.decode(encoded, maxDistance: P.unconstrainedMaxDistance)
+        XCTAssertEqual(decodedUnconstrained.map(\.distance), [320, 512])
+        let decodedDefault = P.decode(encoded)
+        XCTAssertEqual(decodedDefault.map(\.distance), [64, 64])
+
+        // Non-finite maxDistance falls back cleanly to default 64 m clamp.
+        let nonFiniteMax = P.sanitize([farBookmark], maxDistance: .nan)
+        XCTAssertEqual(nonFiniteMax.first?.distance, P.maxDistance)
+    }
 }

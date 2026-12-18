@@ -101,8 +101,13 @@ struct MessagesView: View {
         .sheet(isPresented: $showingNewConferenceSheet) {
             NewConferenceSheet(
                 friends: socialChatStore.friendsList,
-                onStart: { participantIds in
-                    if let sessionId = socialChatStore.startConferenceIm(participantIds: participantIds) {
+                nearbyResidents: socialChatStore.nearbyResidents,
+                selfId: lifecycleStore.selfId,
+                onStart: { participantIds, title in
+                    if let sessionId = socialChatStore.startConferenceIm(
+                        participantIds: participantIds,
+                        title: title
+                    ) {
                         let resolvedName = socialChatStore.conferenceTarget?.name ?? "Conference"
                         openPartnerId = nil
                         openConferenceId = sessionId
@@ -636,31 +641,14 @@ private struct ImThreadDetailView: View {
                 ),
                 fallbackSenderName: displayPartnerName,
                 onOpenProfile: { line in openSenderProfile(for: line) },
-                linkLabelProvider: { span in
-                    viewerUriRouter.cachedEntityLabel(
-                        for: span,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore
-                    )
-                },
-                isLinkLoadingProvider: { span in
-                    socialChatStore.isViewerUriLookupInFlight(for: span)
-                },
-                onPrepareLinks: { spans in
-                    socialChatStore.prepareViewerUriLookups(for: spans)
-                },
-                onTapLink: { span, line in
-                    viewerUriRouter.openInlineLink(
-                        span,
-                        senderName: hideResidentNames && !line.outgoing
-                            ? nil
-                            : (line.fromName.isEmpty ? partnerName : line.fromName),
-                        body: line.text,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore,
-                        lifecycleStore: lifecycleStore
-                    )
-                },
+                inlineLinkWiring: ChatInlineLinkWiring(
+                    viewerUriRouter: viewerUriRouter,
+                    socialChatStore: socialChatStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore,
+                    hideResidentNames: hideResidentNames,
+                    fallbackSenderName: partnerName
+                ),
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .im, conversationId: partnerId
                 ),
@@ -675,20 +663,10 @@ private struct ImThreadDetailView: View {
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
-                HStack(spacing: 6) {
-                    Image(systemName: "ellipsis.bubble")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                    Text(typingText)
-                        .linkpointFont(.caption)
-                        .italic()
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .accessibilityIdentifier("im_typing_indicator")
+                ChatTypingIndicatorRow(
+                    text: typingText,
+                    accessibilityIdentifier: "im_typing_indicator"
+                )
             }
 
             if let receiveImBlockedNotice {
@@ -721,18 +699,11 @@ private struct ImThreadDetailView: View {
                         targetId: partnerId,
                         locale: locale
                     ),
-                mentionCandidatesProvider: { draft in
-                    // Mention completion would leak hidden names.
-                    guard !hideResidentNames else { return [] }
-                    guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
-                        return []
-                    }
-                    return MentionCompletion.candidates(
-                        prefix: prefix,
-                        names: socialChatStore.mentionCandidateNames,
-                        excluding: lifecycleStore.signedInDisplayName
-                    )
-                },
+                mentionCandidatesProvider: MentionCompletion.candidatesProvider(
+                    socialChatStore: socialChatStore,
+                    lifecycleStore: lifecycleStore,
+                    hideResidentNames: hideResidentNames
+                ),
                 textFieldAccessibilityIdentifier: "im_composer_field",
                 sendButtonAccessibilityIdentifier: "im_composer_send_button",
                 onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }
@@ -886,15 +857,35 @@ private struct ImThreadDetailView: View {
     }
 }
 
+private struct ConferenceParticipantCandidate: Identifiable, Equatable {
+    let id: UUID
+    let displayName: String
+    let isFriend: Bool
+    let isOnline: Bool
+}
+
 private struct NewConferenceSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(ContactSetsStore.self) private var contactSetsStore
     let friends: [FriendRow]
-    let onStart: ([UUID]) -> Void
+    let nearbyResidents: [NearbyResidentRow]
+    let selfId: UUID?
+    let onStart: ([UUID], String?) -> Void
 
     @State private var selectedIds: [UUID] = []
+    @State private var selectedSetId: UUID?
+    @State private var truncationNotice: String?
+    @State private var localContactsStore = LocalContactsStore()
+
+    private var effectiveHighContrast: Bool {
+        highContrast || theme.highContrast
+    }
 
     private var canStart: Bool {
-        ConferenceImSelectionPolicy.canStart(participantIds: selectedIds)
+        ConferenceImSelectionPolicy.canStart(participantIds: selectedIds, excluding: selfId)
     }
 
     private var atCap: Bool {
@@ -903,47 +894,152 @@ private struct NewConferenceSheet: View {
 
     private var sheetTitle: String { "New Conference" }
     private var selectionSummary: String {
-        "Select \(ConferenceImBounds.minParticipants)–\(ConferenceImBounds.maxParticipants) friends (\(selectedIds.count)/\(ConferenceImBounds.maxParticipants))"
+        "Select \(ConferenceImBounds.minParticipants)–\(ConferenceImBounds.maxParticipants) residents (\(selectedIds.count)/\(ConferenceImBounds.maxParticipants))"
     }
 
-    private var emptyFriendsMessage: String { "Add friends to start a conference IM." }
+    private var emptyParticipantsMessage: String { "Add friends or Contact Set members to start a conference IM." }
     private var startLabel: String { "Start Conference" }
+
+    private var candidates: [ConferenceParticipantCandidate] {
+        var seen: Set<UUID> = []
+        var list: [ConferenceParticipantCandidate] = []
+
+        func appendCandidate(id: UUID, gridName: String, isFriend: Bool, isOnline: Bool) {
+            if let selfId, id == selfId { return }
+            guard seen.insert(id).inserted else { return }
+            let resolved = contactSetsStore.displayName(for: id, gridName: gridName)
+            list.append(
+                ConferenceParticipantCandidate(
+                    id: id,
+                    displayName: resolved,
+                    isFriend: isFriend,
+                    isOnline: isOnline
+                )
+            )
+        }
+
+        for friend in FriendsDirectory.sortFriends(friends) {
+            appendCandidate(id: friend.id, gridName: friend.name, isFriend: true, isOnline: friend.online)
+        }
+        for contact in localContactsStore.contacts {
+            if let uuid = contact.parsedResidentUUID {
+                appendCandidate(id: uuid, gridName: contact.name, isFriend: false, isOnline: false)
+            }
+        }
+        for nearby in FriendsDirectory.sortNearby(nearbyResidents) {
+            appendCandidate(id: nearby.id, gridName: nearby.name, isFriend: nearby.isFriend, isOnline: true)
+        }
+        for id in selectedIds {
+            appendCandidate(id: id, gridName: id.uuidString.lowercased(), isFriend: false, isOnline: false)
+        }
+        for set in contactSetsStore.sets {
+            for id in set.memberIds {
+                appendCandidate(id: id, gridName: id.uuidString.lowercased(), isFriend: false, isOnline: false)
+            }
+        }
+        return list
+    }
 
     var body: some View {
         List {
+            if !contactSetsStore.sets.isEmpty {
+                Section(L10n.Shell.Contacts.quickSelectContactSet.key) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(contactSetsStore.sets) { set in
+                                let isChosen = selectedSetId == set.id
+                                let swatch = ContactSetsPolicy.resolvedColorRGB(
+                                    rawHex: set.colorHex,
+                                    against: theme.scheme.surface,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: effectiveHighContrast
+                                ).color
+                                let fg = ContactSetsPolicy.resolvedBadgeForegroundRGB(
+                                    rawHex: set.colorHex,
+                                    onSurface: theme.scheme.surface,
+                                    tintAlpha: isChosen ? 0.24 : 0.14,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: effectiveHighContrast
+                                ).color
+                                Button {
+                                    applyContactSet(set)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(swatch)
+                                            .frame(width: 8, height: 8)
+                                            .accessibilityHidden(true)
+                                        Text(verbatim: "\(set.name) (\(set.memberIds.count))")
+                                            .linkpointFont(.caption)
+                                            .fontWeight(isChosen ? .bold : .medium)
+                                            .lineLimit(1)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                                    .background(swatch.opacity(isChosen ? 0.24 : 0.14), in: Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(isChosen ? swatch : swatch.opacity(0.4), lineWidth: isChosen ? 2 : 1)
+                                    )
+                                    .foregroundStyle(fg)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(isChosen ? .isSelected : [])
+                                .accessibilityIdentifier("conference_set_chip_\(set.id.uuidString)")
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+
             Section {
                 Text(verbatim: selectionSummary)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("new_conference_selection_summary")
+                if let notice = truncationNotice {
+                    Text(verbatim: notice)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(theme.scheme.error.color)
+                        .accessibilityIdentifier("new_conference_truncation_notice")
+                }
             }
 
-            if friends.isEmpty {
-                Text(verbatim: emptyFriendsMessage)
+            if candidates.isEmpty {
+                Text(verbatim: emptyParticipantsMessage)
                     .linkpointFont(.body)
                     .foregroundStyle(.secondary)
             } else {
                 Section {
-                    ForEach(friends) { friend in
-                        let isSelected = selectedIds.contains(friend.id)
+                    ForEach(candidates) { participant in
+                        let isSelected = selectedIds.contains(participant.id)
                         let isDisabled = !isSelected && atCap
                         Button {
-                            toggleSelection(friend.id)
+                            toggleSelection(participant.id)
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: friend.name)
+                                    Text(verbatim: participant.displayName)
                                         .linkpointFont(.body)
                                         .foregroundStyle(isDisabled ? .secondary : .primary)
                                         .lineLimit(1)
-                                    if friend.online {
-                                        Text(L10n.Shell.Ui.online.key)
-                                            .linkpointFont(.caption)
-                                            .foregroundStyle(.secondary)
+                                    HStack(spacing: 6) {
+                                        if participant.isOnline {
+                                            Text(L10n.Shell.Ui.online.key)
+                                                .linkpointFont(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        if !participant.isFriend {
+                                            Text(verbatim: "Non-friend")
+                                                .linkpointFont(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
+                                    ContactSetBadgesRow(sets: contactSetsStore.sets(for: participant.id))
                                 }
                                 Spacer()
                             }
@@ -952,7 +1048,7 @@ private struct NewConferenceSheet: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(isDisabled)
-                        .accessibilityIdentifier("conference_friend_row_\(friend.id.uuidString)")
+                        .accessibilityIdentifier("conference_friend_row_\(participant.id.uuidString)")
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
@@ -967,7 +1063,8 @@ private struct NewConferenceSheet: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(startLabel) {
-                    onStart(selectedIds)
+                    let chosenSetName = selectedSetId.flatMap { contactSetsStore.set(id: $0)?.name }
+                    onStart(selectedIds, chosenSetName)
                 }
                 .disabled(!canStart)
                 .frame(minHeight: 48)
@@ -980,7 +1077,20 @@ private struct NewConferenceSheet: View {
         )
     }
 
+    private func applyContactSet(_ set: ContactSet) {
+        let selection = ContactSetsPolicy.conferenceSelection(forSet: set, excluding: selfId)
+        selectedSetId = set.id
+        selectedIds = selection.participantIds
+        if selection.wasTruncated {
+            truncationNotice = "Selected the first \(ConferenceImBounds.maxParticipants) of \(selection.totalEligibleCount) members in \"\(set.name)\" (conference limit is \(ConferenceImBounds.maxParticipants))."
+        } else {
+            truncationNotice = nil
+        }
+    }
+
     private func toggleSelection(_ id: UUID) {
+        selectedSetId = nil
+        truncationNotice = nil
         if let index = selectedIds.firstIndex(of: id) {
             selectedIds.remove(at: index)
         } else if selectedIds.count < ConferenceImBounds.maxParticipants {

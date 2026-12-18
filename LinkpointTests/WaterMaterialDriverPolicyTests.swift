@@ -29,6 +29,15 @@ final class WaterMaterialDriverPolicyTests: XCTestCase {
         XCTAssertEqual(P.underwaterUniformCount, 9)
     }
 
+    func testWaterFogSyncUniforms1525() {
+        // Surface fog pair mirrors the underwater fog pair, in
+        // the same order, so both instances fog identically.
+        XCTAssertEqual(P.waterFogSyncUniforms,
+                       ["uFogColor", "uFogDensity"])
+        XCTAssertEqual(Array(P.underwaterSyncUniforms.prefix(2)),
+                       P.waterFogSyncUniforms)
+    }
+
     func testIdentityGatedBinds() {
         XCTAssertEqual(P.bindAction(changed: false, hasTexture: true),
                        .noOpUnchanged)

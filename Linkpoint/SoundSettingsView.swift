@@ -171,6 +171,21 @@ struct SoundSettingsView: View {
                 }
                 .accessibilityIdentifier("sound_settings_parcel_stream_status")
 
+                if let nowPlayingText = parcelAudioPlayer.streamMetadata.displayText {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(L10n.Shell.Ao.nowPlaying.key)
+                        Spacer()
+                        Text(nowPlayingText)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(2)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(parcelAudioPlayer.streamMetadata.accessibilityDescription ?? nowPlayingText)
+                    .accessibilityIdentifier("sound_settings_parcel_stream_now_playing")
+                }
+
                 if isParcelAudioPausedForDataSaver {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {

@@ -267,28 +267,13 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
         }
     }
 
+    @MainActor
     private func ingestAndScheduleAnnouncement() {
         guard announcerIdentity != nil else { return }
-        let added = coalescer.ingest(accessibleEntries)
-        guard added || coalescer.hasPending else { return }
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
-            LinkpointAccessibilityAnnouncer.announcePolite(immediate)
-            return
-        }
-        let delayMs = coalescer.remainingDelayMs(nowMs: nowMs)
-        guard delayMs > 0 else { return }
-        announceTask?.cancel()
-        announceTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(delayMs))
-            guard !Task.isCancelled else { return }
-            let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            if let text = coalescer.flush(
-                nowMs: flushNowMs, force: true
-            ) {
-                LinkpointAccessibilityAnnouncer.announcePolite(text)
-            }
-        }
+        coalescer.ingestAndSchedulePoliteAnnouncement(
+            accessibleEntries,
+            announceTask: &announceTask
+        )
     }
 
     @ViewBuilder
@@ -814,6 +799,70 @@ struct SharedLinkListView: View {
                     .foregroundStyle(Color.accentColor)
                     .accessibilityLabel(a11yLabel)
                 }
+            }
+        }
+    }
+}
+
+// MARK: - Shared typing indicator row
+
+/// Reusable typing indicator row shared by `MessagesView` and
+/// `DetachedConversationSheet`.
+struct ChatTypingIndicatorRow: View {
+    let text: String
+    let accessibilityIdentifier: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "ellipsis.bubble")
+                .linkpointFont(.caption)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            Text(text)
+                .linkpointFont(.caption)
+                .italic()
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+}
+
+// MARK: - Shared VoiceOver announcement scheduling
+
+extension ChatAnnouncementCoalescer {
+    /// Ingests `entries` and either emits an immediate polite VoiceOver
+    /// announcement or schedules a single coalesced delayed flush in
+    /// `announceTask`.
+    @MainActor
+    func ingestAndSchedulePoliteAnnouncement(
+        _ entries: [AccessibleChatEntry],
+        announceTask: inout Task<Void, Never>?,
+        nowProvider: @escaping @MainActor () -> Int64 = {
+            Int64(Date().timeIntervalSince1970 * 1000)
+        },
+        announce: @escaping @MainActor (String) -> Void = {
+            LinkpointAccessibilityAnnouncer.announcePolite($0)
+        }
+    ) {
+        let added = ingest(entries)
+        guard added || hasPending else { return }
+        let nowMs = nowProvider()
+        if let immediate = flush(nowMs: nowMs, force: false) {
+            announce(immediate)
+            return
+        }
+        let delayMs = remainingDelayMs(nowMs: nowMs)
+        guard delayMs > 0 else { return }
+        announceTask?.cancel()
+        announceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled, let self else { return }
+            let flushNowMs = nowProvider()
+            if let text = self.flush(nowMs: flushNowMs, force: true) {
+                announce(text)
             }
         }
     }

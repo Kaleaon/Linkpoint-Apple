@@ -540,7 +540,7 @@ struct MinimapView: View {
                             .offset(y: -20)
                     }
                     if let distance = marker.distanceMetres {
-                        Text("\(Int(distance.rounded())) m")
+                        Text(MinimapDistanceLabel.text(metres: distance, locale: locale))
                             .linkpointFont(.caption2)
                             .foregroundStyle(mapPalette.overlayInk.color)
                             .minimapOverlayLabelScrim(mapPalette)
@@ -636,7 +636,7 @@ struct MinimapView: View {
                     // Edge arrow (§5.5): the triangle + the
                     // distance label. The label is the distance,
                     // not a name.
-                    Text("\(Int(distance.rounded())) m")
+                    Text(MinimapDistanceLabel.text(metres: distance, locale: locale))
                         .linkpointFont(.caption2)
                         .foregroundStyle(mapPalette.overlayInk.color)
                         .minimapOverlayLabelScrim(mapPalette)
@@ -679,7 +679,9 @@ struct MinimapView: View {
             let radians = (bearing - headingDegrees) * Double.pi / 180
             let point = (centre + sin(radians) * (size / 2 - 10), centre - cos(radians) * (size / 2 - 10))
             return AnyView(
-                flagGlyph(at: point, label: waypoint.regionName ?? "Unknown region")
+                flagGlyph(at: point, label: waypoint.regionName
+                    ?? L10n.Shell.Minimap.unknownRegion
+                        .localized(in: locale))
             )
         }
         guard let selfPosition = snapshot.selfPosition else {
@@ -699,7 +701,9 @@ struct MinimapView: View {
         return AnyView(
             flagGlyph(
                 at: (point.x, point.y),
-                label: "\(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
+                label: MinimapDistanceLabel.waypointFlagLabel(
+                    distanceMetres: distance,
+                    bearingDegrees: bearing, locale: locale)
             )
         )
     }
