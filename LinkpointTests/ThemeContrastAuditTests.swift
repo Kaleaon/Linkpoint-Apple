@@ -324,6 +324,36 @@ final class ThemeContrastAuditTests: XCTestCase {
         XCTAssertTrue(env.linkpointDifferentiateWithoutColor)
     }
 
+    func testMapLabelScrimMidLuminanceStillYieldsAaComposite() {
+        // Mirror cycle 725 (Android 28f2ea74): no ink is AA against
+        // a mid-grey scrim at label alpha over both a black and a
+        // white tile, so derivation must move the scrim itself.
+        XCTAssertEqual(MapCartographicPalette.labelScrimAlpha, 0.78)
+        for (raw, ink) in [
+            (LinkpointRGB(hex: 0xFF808080), LinkpointRGB.white),
+            (LinkpointRGB(hex: 0xFFB0B0B0), LinkpointRGB.black),
+        ] {
+            let scrim = MapCartographicPalette.labelScrim(raw)
+            XCTAssertNotEqual(scrim, raw)
+            for tile in [LinkpointRGB.black, LinkpointRGB.white] {
+                let composite = MapCartographicPalette.scrimComposite(
+                    scrim: scrim, tile: tile
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(ink, composite),
+                    ColorContrast.wcagAAText
+                )
+            }
+        }
+        // Scrims that already admit an AA ink are returned untouched.
+        XCTAssertEqual(
+            MapCartographicPalette.labelScrim(.black), LinkpointRGB.black
+        )
+        XCTAssertEqual(
+            MapCartographicPalette.labelScrim(.white), LinkpointRGB.white
+        )
+    }
+
     func testMapCartographicPaletteMeetsWcagContrastAcrossAllPalettesAndLayouts() {
         for palette in Palettes.all {
             for layout in LayoutPacks.all {
@@ -347,6 +377,23 @@ final class ThemeContrastAuditTests: XCTestCase {
                     ColorContrast.wcagAAText,
                     "mapCartographicPalette.overlayInk vs overlayScrimRGB failed for \(palette.key) + \(layout.key): \(overlayRatio)"
                 )
+
+                // Mirror cycle 725: labels render the scrim at
+                // labelScrimAlpha over arbitrary tiles, so the ink
+                // must stay AA against both tile-extreme composites.
+                for tile in [LinkpointRGB.black, LinkpointRGB.white] {
+                    let composite = MapCartographicPalette.scrimComposite(
+                        scrim: mapPalette.overlayScrimRGB, tile: tile
+                    )
+                    let compositeRatio = ColorContrast.contrastRatio(
+                        mapPalette.overlayInk, composite
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        compositeRatio,
+                        ColorContrast.wcagAAText,
+                        "mapCartographicPalette.overlayInk vs scrim composite failed for \(palette.key) + \(layout.key): \(compositeRatio)"
+                    )
+                }
 
                 let badgeRatio = ColorContrast.contrastRatio(mapPalette.badgeForeground, mapPalette.badgeBackgroundRGB)
                 XCTAssertGreaterThanOrEqual(

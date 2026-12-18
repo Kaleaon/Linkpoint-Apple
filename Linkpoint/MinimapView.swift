@@ -309,9 +309,22 @@ struct MinimapView: View {
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
                 if let region = snapshot.regionName {
+                    // Mirror cycle 725: the region label rides the
+                    // label scrim at the single-sourced alpha the
+                    // palette derivation enforces AA against, with
+                    // opaque ink -- bare translucent ink over an
+                    // arbitrary tile has no contrast guarantee.
                     Text(region)
                         .linkpointFont(.caption)
-                        .foregroundStyle(mapPalette.overlayInk.color.opacity(0.85))
+                        .foregroundStyle(mapPalette.overlayInk.color)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(
+                            mapPalette.overlayScrimRGB.color.opacity(
+                                MapCartographicPalette.labelScrimAlpha
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
                 }

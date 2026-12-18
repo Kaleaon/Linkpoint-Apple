@@ -1233,14 +1233,34 @@ struct LinkpointTheme: Equatable {
         // sky2 blended toward info; every ink/background pair is
         // enforced to WCAG AA text at derivation time. iOS has no
         // overlayScrim/onOverlayScrim tokens, so the scheme scrim
-        // is the opaque overlay backdrop and bestOnColor picks
-        // the ink (preferred, alternate, then ensured).
+        // is the overlay backdrop and bestOnColor picks the ink
+        // (preferred, alternate, then ensured).
+        // Mirror cycle 725: Android 28f2ea74. Map labels render the
+        // scrim translucently over arbitrary tiles, so the scrim is
+        // deepened/lightened until an ink can be AA against the
+        // rendered composite, and the ink is ensured against the
+        // opaque scrim plus both tile-extreme composites -- AA
+        // against the stored pair alone collapses over a bright
+        // tile showing through.
         let waterRGB = ColorContrast.blend(extra.sky2, extra.info, fraction: 0.35)
-        let overlayScrimRGB = scheme.scrim
-        let overlayInk = ColorContrast.bestOnColor(
+        let overlayScrimRGB = MapCartographicPalette.labelScrim(scheme.scrim)
+        let preferredInk = ColorContrast.bestOnColor(
             container: overlayScrimRGB,
             preferred: scheme.onSurface,
             alternate: scheme.inverseOnSurface
+        )
+        let overlayInk = ColorContrast.ensureMinContrastAgainstAll(
+            preferredInk,
+            backgrounds: [
+                overlayScrimRGB,
+                MapCartographicPalette.scrimComposite(
+                    scrim: overlayScrimRGB, tile: .black
+                ),
+                MapCartographicPalette.scrimComposite(
+                    scrim: overlayScrimRGB, tile: .white
+                ),
+            ],
+            minRatio: ColorContrast.wcagAAText
         )
         return MapCartographicPalette(
             waterRGB: waterRGB,
@@ -1267,12 +1287,62 @@ struct MapCartographicPalette: Equatable {
     /// Label/accent ink legible on `waterRGB` (WCAG AA text).
     let waterChromeAccentRGB: LinkpointRGB
 
-    /// Opaque chrome backdrop drawn over map tiles; hosts apply
-    /// alpha at use (Android e1ec2cc6 `overlayScrim`).
+    /// Alpha at which map label scrims are drawn over tiles
+    /// (Android `MAP_LABEL_SCRIM_ALPHA`, mirror cycle 725).
+    /// Single-sourced so derivation enforces ink contrast against
+    /// exactly the composite the labels render.
+    static let labelScrimAlpha = 0.78
+
+    /// Opaque chrome backdrop drawn over map tiles; label hosts
+    /// apply `labelScrimAlpha` at use. Derived by `labelScrim(_:)`
+    /// so an AA ink exists against the rendered composite.
     let overlayScrimRGB: LinkpointRGB
 
-    /// High-contrast ink over `overlayScrimRGB` (WCAG AA >= 4.5:1).
+    /// High-contrast ink over `overlayScrimRGB` at `labelScrimAlpha`
+    /// over any tile (WCAG AA >= 4.5:1 against the opaque scrim
+    /// and both tile-extreme composites).
     let overlayInk: LinkpointRGB
+
+    /// `scrim` at label alpha composited over an opaque `tile`.
+    static func scrimComposite(
+        scrim: LinkpointRGB, tile: LinkpointRGB
+    ) -> LinkpointRGB {
+        ColorContrast.blend(tile, scrim, fraction: labelScrimAlpha)
+    }
+
+    /// Returns `rawScrim` deepened toward black (lightened toward
+    /// white for a light scrim) only as far as needed for the
+    /// extreme ink (white on a dark scrim, black on a light one)
+    /// to meet AA against the worst-case label composite: a white
+    /// tile showing through a dark scrim, or a black tile through
+    /// a light one. A mid-luminance scrim admits no ink that is AA
+    /// against both tile extremes at label alpha, so the scrim
+    /// itself must move; scrims that already admit it are
+    /// returned untouched.
+    static func labelScrim(_ rawScrim: LinkpointRGB) -> LinkpointRGB {
+        let darkScrim = ColorContrast.relativeLuminance(rawScrim) <= 0.35
+        let extremeInk: LinkpointRGB = darkScrim ? .white : .black
+        let worstTile: LinkpointRGB = darkScrim ? .white : .black
+        func passes(_ candidate: LinkpointRGB) -> Bool {
+            ColorContrast.contrastRatio(
+                extremeInk,
+                scrimComposite(scrim: candidate, tile: worstTile)
+            ) >= ColorContrast.wcagAAText
+        }
+        if passes(rawScrim) { return rawScrim }
+        let target: LinkpointRGB = darkScrim ? .black : .white
+        var lo = 0.0
+        var hi = 1.0
+        for _ in 0 ..< 24 {
+            let mid = (lo + hi) * 0.5
+            if passes(ColorContrast.blend(rawScrim, target, fraction: mid)) {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return ColorContrast.blend(rawScrim, target, fraction: hi)
+    }
 
     /// WCAG AA foreground for badge labels, on `badgeBackgroundRGB`.
     let badgeForeground: LinkpointRGB
