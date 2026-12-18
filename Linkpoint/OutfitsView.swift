@@ -22,6 +22,7 @@ struct OutfitsView: View {
 
 private struct OutfitsContentView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -39,6 +40,7 @@ private struct OutfitsContentView: View {
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
     @State private var showingAvatarHealthSheet = false
+    @State private var editingAttachmentTarget: BuildStudioTarget?
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
 
@@ -163,12 +165,40 @@ private struct OutfitsContentView: View {
                         .frame(minHeight: 44)
                 } else {
                     ForEach(attachments) { item in
+                        let resolvedItem = snapshot.resolveLinkedItem(item)
+                        let liveAttachment = renderingSettingsStore.sceneStore.resolveSelfAttachment(
+                            forItem: item,
+                            resolvedItem: resolvedItem
+                        )
+                        let permissions = resolvedAttachmentPermissions(for: liveAttachment)
+                        let canEditAttachment = controller.supportsLiveWearablePackets
+                            && commerceInventoryStore.isConnected
+                            && liveAttachment != nil
+                            && permissions.modifyDenialStatus() == nil
                         WornAttachmentRow(
                             item: item,
-                            resolvedName: snapshot.resolveLinkedItem(item).name,
+                            resolvedName: resolvedItem.name,
+                            attachmentPointName: liveAttachment?.attachmentPointName,
                             livePacketsAvailable: controller.supportsLiveWearablePackets,
+                            canEdit: canEditAttachment,
                             onFindOriginal: {
                                 handleFindOriginalItem(item)
+                            },
+                            onEdit: {
+                                guard let liveAttachment else { return }
+                                editingAttachmentTarget = BuildStudioTarget(
+                                    localId: liveAttachment.localId,
+                                    objectId: liveAttachment.fullId,
+                                    label: WearableResolutionPolicy.isBlank(resolvedItem.name) ? item.name : resolvedItem.name,
+                                    initialFaceIndex: -1,
+                                    initialTab: .object,
+                                    initialTransform: liveAttachment.attachmentTransform,
+                                    selectedLocalIds: [liveAttachment.localId],
+                                    editLinked: false,
+                                    permissions: permissions,
+                                    coordinateSpace: .attachmentLocal,
+                                    attachmentPointName: liveAttachment.attachmentPointName
+                                )
                             },
                             onDetach: {
                                 Task {
@@ -649,6 +679,18 @@ private struct OutfitsContentView: View {
             )
             .environment(commerceInventoryStore)
         }
+        .sheet(item: $editingAttachmentTarget) { target in
+            BuildStudioSheetView(
+                target: target,
+                onObjectTransformCommitted: { localId, transform in
+                    renderingSettingsStore.sceneStore.updateSelfAttachmentTransform(
+                        localId: localId,
+                        transform: transform
+                    )
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
         .confirmationDialog(
             L10n.Shell.Outfits.saveCurrentLookHere.key,
             isPresented: Binding(
@@ -824,6 +866,37 @@ private struct OutfitsContentView: View {
         }
     }
 
+    private func resolvedAttachmentPermissions(
+        for attachment: SelfWornAttachmentRecord?
+    ) -> BuildStudioPermissions {
+        var perms = BuildStudioPermissions(
+            parcelAllowsBuild: true,
+            canModify: true,
+            canCopy: true,
+            canTransfer: true,
+            isLocked: false,
+            isOwner: true
+        )
+        guard let attachment else { return perms }
+        if let metadata = commerceInventoryStore.objectPropertiesByLocalId[attachment.localId] {
+            if metadata.ownerMask != 0 {
+                perms.ownerMask = metadata.ownerMask
+                perms.canModify = (metadata.ownerMask & BuildStudioPermissionMask.modify) != 0
+                perms.canCopy = (metadata.ownerMask & BuildStudioPermissionMask.copy) != 0
+                perms.canTransfer = (metadata.ownerMask & BuildStudioPermissionMask.transfer) != 0
+            }
+        } else if let fullId = attachment.fullId,
+                  let metadata = commerceInventoryStore.objectPropertiesById[fullId] {
+            if metadata.ownerMask != 0 {
+                perms.ownerMask = metadata.ownerMask
+                perms.canModify = (metadata.ownerMask & BuildStudioPermissionMask.modify) != 0
+                perms.canCopy = (metadata.ownerMask & BuildStudioPermissionMask.copy) != 0
+                perms.canTransfer = (metadata.ownerMask & BuildStudioPermissionMask.transfer) != 0
+            }
+        }
+        return perms
+    }
+
     private func folderOutcomeSummary(_ result: OutfitActionPolicy.FolderWearResult) -> String? {
         switch result {
         case .applied:
@@ -972,19 +1045,29 @@ private struct WornAttachmentRow: View {
     @Environment(\.locale) private var locale
     let item: InventoryItemInfo
     let resolvedName: String
+    let attachmentPointName: String?
     let livePacketsAvailable: Bool
+    let canEdit: Bool
     let onFindOriginal: () -> Void
+    let onEdit: () -> Void
     let onDetach: () -> Void
 
     var body: some View {
+        let displayName = WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName)
+                Text(displayName)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                Text(L10n.Shell.Outfits.attachment.key)
-                    .linkpointFont(.caption2)
-                    .foregroundStyle(.secondary)
+                if let attachmentPointName, !attachmentPointName.isEmpty {
+                    Text(attachmentPointName)
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(L10n.Shell.Outfits.attachment.key)
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -1000,10 +1083,27 @@ private struct WornAttachmentRow: View {
             .accessibilityLabel(
                 L10n.Shell.Outfits.findOriginalA11y.formatted(
                     in: locale,
-                    values: ["name": WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName]
+                    values: ["name": displayName]
                 )
             )
             .accessibilityIdentifier("outfits_find_original_attachment_\(item.id.uuidString)")
+
+            Button {
+                onEdit()
+            } label: {
+                Text(L10n.Shell.Outfits.edit.key)
+                    .linkpointFont(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canEdit)
+            .opacity(
+                canEdit
+                    ? 1.0
+                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+            )
+            .accessibilityIdentifier("outfits_edit_attachment_\(item.id.uuidString)")
 
             Button {
                 onDetach()

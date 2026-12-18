@@ -101,6 +101,50 @@ struct GestureListMetadata: Equatable, Sendable {
     let shortcutLabel: String?
 }
 
+/// Item+asset guard for metadata from an in-flight gesture fetch
+/// (session 1527; Android `GestureEngine.mergeLoadedActiveGestures`,
+/// 4e5eec5d). iOS has no active-gesture list to merge into \u2014 the
+/// list surface is `gestureMetadataByItemId`, keyed by item only \u2014
+/// so the same stale-load hazard applies there: a fetch that started
+/// for one asset must not overwrite the metadata of the same item
+/// after it was replaced with a new asset (or removed) while the
+/// fetch was in flight. Authored documents (create/save/initial
+/// draft) are the newest state and keep the unguarded cache path;
+/// only fetched metadata goes through this guard. The fetched
+/// document itself is still returned to its explicit caller \u2014
+/// opening/playing a gesture deliberately works while inactive,
+/// so a non-nil fetch is not proof the item still carries it.
+enum GestureLoadedMetadataPolicy {
+    static func shouldCacheLoadedMetadata(
+        fetchedAssetId: UUID,
+        currentAssetId: UUID?
+    ) -> Bool {
+        currentAssetId == fetchedAssetId
+    }
+
+    /// Batch form: merge fetched metadata into the cache only for
+    /// entries whose item still carries the fetched asset. Returns
+    /// `existing` unchanged when nothing matched, so callers do not
+    /// emit a spurious state update.
+    static func mergeLoadedMetadata(
+        existing: [UUID: GestureListMetadata],
+        loaded: [(itemId: UUID, assetId: UUID, metadata: GestureListMetadata)],
+        currentAssetIdByItemId: [UUID: UUID]
+    ) -> [UUID: GestureListMetadata] {
+        var next = existing
+        var changed = false
+        for entry in loaded
+        where shouldCacheLoadedMetadata(
+            fetchedAssetId: entry.assetId,
+            currentAssetId: currentAssetIdByItemId[entry.itemId]
+        ) {
+            next[entry.itemId] = entry.metadata
+            changed = true
+        }
+        return changed ? next : existing
+    }
+}
+
 /// Read-only formatter for Second Life `LLMultiGesture` shortcut key/mask metadata.
 enum GestureShortcutFormatter {
     static let maskControl = 0x0001

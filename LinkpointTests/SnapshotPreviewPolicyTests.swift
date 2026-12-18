@@ -313,4 +313,109 @@ final class SnapshotPreviewPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.primaryButtonTitle(state: gate.state),
                        "Confirm Upload (Free)")
     }
+
+    func testDestinationsAndFeeLabels() {
+        XCTAssertEqual(
+            Policy.Destination.allCases,
+            [.localSave, .photoAlbum, .profileFeed, .postcardEmail, .shareSheet]
+        )
+        XCTAssertEqual(Policy.feeText(destination: .localSave, state: .idle), "Fee: Free (L$0)")
+        XCTAssertEqual(Policy.feeText(destination: .shareSheet, state: .idle), "Fee: Free (L$0)")
+        XCTAssertEqual(Policy.feeText(destination: .profileFeed, state: .idle), "Fee: L$0 (Free)")
+        XCTAssertEqual(Policy.feeText(destination: .postcardEmail, state: .idle), "Fee: L$0 (Free)")
+        XCTAssertEqual(Policy.feeText(destination: .photoAlbum, state: .idle), "Fee: Quote on upload")
+        XCTAssertEqual(Policy.feeText(destination: .photoAlbum, state: .quoted(fee: 10, generation: 1)), "Fee: L$10")
+    }
+
+    func testCustomDimensionClampingAndThermalCaps() {
+        XCTAssertEqual(Policy.clampCustomDimension(10), 32)
+        XCTAssertEqual(Policy.clampCustomDimension(2560), 2560)
+        XCTAssertEqual(Policy.clampCustomDimension(9999), 6016)
+        XCTAssertEqual(Policy.clampCustomDimension(3000, maxDimension: 2048), 2048)
+
+        XCTAssertEqual(Policy.maxOffscreenDimension(thermalLevel: .nominal, isLowPowerMode: false), 4096)
+        XCTAssertEqual(Policy.maxOffscreenDimension(thermalLevel: .fair, isLowPowerMode: false), 4096)
+        XCTAssertEqual(Policy.maxOffscreenDimension(thermalLevel: .serious, isLowPowerMode: false), 2048)
+        XCTAssertEqual(Policy.maxOffscreenDimension(thermalLevel: .nominal, isLowPowerMode: true), 2048)
+        XCTAssertEqual(Policy.maxOffscreenDimension(thermalLevel: .critical, isLowPowerMode: false), 1024)
+        XCTAssertEqual(Policy.maxOffscreenDimension(thermalLevel: .nominal, isLowPowerMode: false, lowMemory: true), 1024)
+    }
+
+    func testAspectRatioLockMath() {
+        let lockedFromWidth = Policy.aspectLockedDimensions(
+            forWidth: 1600,
+            aspectRatio: 16.0 / 9.0
+        )
+        XCTAssertEqual(lockedFromWidth.width, 1600)
+        XCTAssertEqual(lockedFromWidth.height, 900)
+
+        let lockedFromHeight = Policy.aspectLockedDimensions(
+            forHeight: 1080,
+            aspectRatio: 16.0 / 9.0
+        )
+        XCTAssertEqual(lockedFromHeight.width, 1920)
+        XCTAssertEqual(lockedFromHeight.height, 1080)
+
+        // Clamped when exceeding max dimension while preserving bounds.
+        let capped = Policy.aspectLockedDimensions(
+            forWidth: 4096,
+            aspectRatio: 16.0 / 9.0,
+            maxDimension: 2048
+        )
+        XCTAssertEqual(capped.width, 2048)
+        XCTAssertEqual(capped.height, 1152)
+    }
+
+    func testCaptureVisibilityOptionsAndPureOffscreenEligibility() {
+        let clean3D = Policy.CaptureVisibilityOptions()
+        XCTAssertFalse(clean3D.includeInterfaceUI)
+        XCTAssertFalse(clean3D.includeHuds)
+        XCTAssertTrue(clean3D.includeNameTags)
+        XCTAssertTrue(clean3D.canUsePureOffscreenCapture)
+
+        let withHudsOnly = Policy.CaptureVisibilityOptions(
+            includeInterfaceUI: false,
+            includeHuds: true,
+            includeNameTags: false
+        )
+        XCTAssertTrue(withHudsOnly.canUsePureOffscreenCapture)
+
+        let withUI = Policy.CaptureVisibilityOptions(
+            includeInterfaceUI: true,
+            includeHuds: false,
+            includeNameTags: false
+        )
+        XCTAssertFalse(withUI.canUsePureOffscreenCapture)
+
+        let legacyHide = Policy.CaptureVisibilityOptions(hideHudBeforeCapture: true)
+        XCTAssertFalse(legacyHide.includeInterfaceUI)
+        XCTAssertFalse(legacyHide.includeHuds)
+        XCTAssertFalse(legacyHide.includeNameTags)
+        let legacyKeep = Policy.CaptureVisibilityOptions(hideHudBeforeCapture: false)
+        XCTAssertTrue(legacyKeep.includeInterfaceUI)
+        XCTAssertTrue(legacyKeep.includeHuds)
+        XCTAssertTrue(legacyKeep.includeNameTags)
+    }
+
+    func testProfileFeedLocationAndCaptionPolicies() {
+        let loc = Policy.ProfileFeedLocation(
+            regionName: "Ahern",
+            parcelName: "Welcome Area",
+            x: 128,
+            y: 64,
+            z: 24
+        )
+        XCTAssertEqual(loc.displayText, "Welcome Area — Ahern (128, 64, 24)")
+        XCTAssertEqual(loc.slurl, "https://maps.secondlife.com/secondlife/Ahern/128/64/24")
+
+        XCTAssertTrue(Policy.canPostToProfileFeed(isConnected: true, webProfileCapabilityURL: "https://my.secondlife.com/api"))
+        XCTAssertFalse(Policy.canPostToProfileFeed(isConnected: false, webProfileCapabilityURL: "https://my.secondlife.com/api"))
+        XCTAssertFalse(Policy.canPostToProfileFeed(isConnected: true, webProfileCapabilityURL: "  "))
+        XCTAssertFalse(Policy.canPostToProfileFeed(isConnected: true, webProfileCapabilityURL: nil))
+
+        let raw = "  Hello world  \n"
+        XCTAssertEqual(Policy.cleanProfileFeedCaption(raw), "Hello world")
+        let overlong = String(repeating: "a", count: Policy.maxProfileFeedCaptionLength + 50)
+        XCTAssertEqual(Policy.cleanProfileFeedCaption(overlong).count, Policy.maxProfileFeedCaptionLength)
+    }
 }

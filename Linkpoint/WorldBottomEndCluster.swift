@@ -84,10 +84,9 @@ enum WorldCameraConstants {
     static let zoomStepMeters: Float = 1.4
     /// HUD scale step (Android `HUD_SCALE_STEP`).
     static let hudScaleStep: Float = 0.15
-    /// Hover-height slider range, metres (Android
-    /// `valueRange = -0.5f..0.5f`).
-    static let hoverMinMeters: Float = -0.5
-    static let hoverMaxMeters: Float = 0.5
+    /// Hover-height slider range, metres (single source of truth in `HoverHeightSyncPolicy`).
+    static let hoverMinMeters: Float = HoverHeightSyncPolicy.hoverMin
+    static let hoverMaxMeters: Float = HoverHeightSyncPolicy.hoverMax
     /// Hover snap: |v| < 0.015 snaps to 0 (Android slider +
     /// staged-344 `QuickPrefsMath`, T6).
     static let hoverSnapMeters: Float = 0.015
@@ -189,15 +188,32 @@ struct WorldHoverDraftSync: Equatable {
     var isEditing: Bool = false
 
     static func clamped(_ meters: Float) -> Float {
-        min(max(meters, WorldCameraConstants.hoverMinMeters), WorldCameraConstants.hoverMaxMeters)
+        HoverHeightSyncPolicy.clampedHover(meters) ?? 0
     }
 
     static func snapped(_ draft: Double) -> Float {
+        guard draft.isFinite else { return 0 }
         var value = clamped(Float(draft))
         if abs(value) < WorldCameraConstants.hoverSnapMeters {
             value = 0
         }
         return value
+    }
+
+    static func formattedInput(_ meters: Float) -> String {
+        String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), clamped(meters))
+    }
+
+    mutating func applyNumericInput(_ text: String) -> Float? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let parsed = Float(trimmed),
+              let clampedValue = HoverHeightSyncPolicy.clampedHover(parsed) else {
+            return nil
+        }
+        isEditing = false
+        draft = Double(clampedValue)
+        return clampedValue
     }
 
     mutating func syncFromState(_ localHoverHeight: Float) {
@@ -283,6 +299,7 @@ struct WorldBottomEndCluster: View {
     /// the slider binds to the draft, commits on edit end, and stays in sync
     /// with stepper/reset taps and external `state.localHoverHeight` changes.
     @State private var hoverDraftSync = WorldHoverDraftSync()
+    @State private var hoverNumericText: String = "0.000"
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
@@ -409,9 +426,25 @@ struct WorldBottomEndCluster: View {
                 },
                 formatValue: { AccessibleControlsDefaults.formatSignedMeters($0) }
             )
-            .onAppear { hoverDraftSync.syncFromState(state.localHoverHeight) }
+            .onAppear {
+                hoverDraftSync.syncFromState(state.localHoverHeight)
+                hoverNumericText = WorldHoverDraftSync.formattedInput(state.localHoverHeight)
+            }
             .onChange(of: state.localHoverHeight) { _, newValue in
                 hoverDraftSync.syncFromState(newValue)
+                if !hoverDraftSync.isEditing {
+                    hoverNumericText = WorldHoverDraftSync.formattedInput(newValue)
+                }
+            }
+            AccessibleLabeledTextField(
+                L10n.Shell.Ui.hoverHeight.localized(in: locale),
+                text: $hoverNumericText,
+                prompt: "0.000",
+                accessibilityIdentifier: "world_hover_input"
+            )
+            .textFieldStyle(.roundedBorder)
+            .onSubmit {
+                commitHoverNumericInput()
             }
             HStack {
                 ThemedHudIconButton(
@@ -424,6 +457,7 @@ struct WorldBottomEndCluster: View {
                             from: state.localHoverHeight
                         )
                         state.localHoverHeight = next
+                        hoverNumericText = WorldHoverDraftSync.formattedInput(next)
                         actions.onSetHoverHeight(next, true)
                     }
                 )
@@ -434,6 +468,7 @@ struct WorldBottomEndCluster: View {
                     onTap: {
                         let next = hoverDraftSync.applyReset()
                         state.localHoverHeight = next
+                        hoverNumericText = WorldHoverDraftSync.formattedInput(next)
                         actions.onSetHoverHeight(next, true)
                     }
                 )
@@ -449,6 +484,7 @@ struct WorldBottomEndCluster: View {
                             from: state.localHoverHeight
                         )
                         state.localHoverHeight = next
+                        hoverNumericText = WorldHoverDraftSync.formattedInput(next)
                         actions.onSetHoverHeight(next, true)
                     }
                 )
@@ -469,7 +505,18 @@ struct WorldBottomEndCluster: View {
     private func commitHoverDraft() {
         let snapped = hoverDraftSync.commitDrag()
         state.localHoverHeight = snapped
+        hoverNumericText = WorldHoverDraftSync.formattedInput(snapped)
         actions.onSetHoverHeight(snapped, false)
+    }
+
+    private func commitHoverNumericInput() {
+        guard let next = hoverDraftSync.applyNumericInput(hoverNumericText) else {
+            hoverNumericText = WorldHoverDraftSync.formattedInput(state.localHoverHeight)
+            return
+        }
+        state.localHoverHeight = next
+        hoverNumericText = WorldHoverDraftSync.formattedInput(next)
+        actions.onSetHoverHeight(next, true)
     }
 
     // MARK: Fly Up/Down (only while flying)

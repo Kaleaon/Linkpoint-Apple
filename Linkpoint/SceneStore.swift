@@ -8,6 +8,34 @@
 import Foundation
 import simd
 
+/// Resolved self-worn attachment record stored in `SceneStore` for Build Studio attachment mode.
+struct SelfWornAttachmentRecord: Equatable, Sendable {
+    let localId: Int64
+    let fullId: UUID?
+    let parentId: Int64?
+    let attachmentPoint: Int
+    let name: String
+    var localPosition: SIMD3<Float>
+    var localRotation: simd_quatf
+    var scale: SIMD3<Float>
+    let inventoryItemId: UUID?
+    let isHud: Bool
+
+    var attachmentPointName: String? {
+        guard attachmentPoint > 0 else { return nil }
+        return OutfitActionPolicy.attachmentPoints.first { $0.id == attachmentPoint }?.label
+    }
+
+    var attachmentTransform: BuildStudioObjectTransform {
+        BuildStudioObjectTransform(
+            position: localPosition,
+            rotation: localRotation,
+            scale: scale,
+            coordinateSpace: .attachmentLocal
+        )
+    }
+}
+
 /// Pure-Swift LOD histogram counts computed from `SceneStore` for `LodDebugOverlay`.
 struct SceneLodCounts: Equatable {
     let lowest: Int
@@ -30,6 +58,7 @@ final class SceneStore: SceneCullIndex {
     private var objects: [Int64: SceneCullObject] = [:]
     private var avatarIds: Set<Int64> = []
     private var childrenByParent: [Int64: Set<Int64>] = [:]
+    private var selfAttachments: [Int64: SelfWornAttachmentRecord] = [:]
     private let octree = SpatialOctree()
     private var _version: Int64 = 0
 
@@ -86,6 +115,7 @@ final class SceneStore: SceneCullIndex {
             return
         }
         avatarIds.remove(localId)
+        selfAttachments.removeValue(forKey: localId)
         if let parentId = removed.parentId {
             childrenByParent[parentId]?.remove(localId)
             if childrenByParent[parentId]?.isEmpty == true {
@@ -103,6 +133,7 @@ final class SceneStore: SceneCullIndex {
         objects.removeAll()
         avatarIds.removeAll()
         childrenByParent.removeAll()
+        selfAttachments.removeAll()
         octree.clear()
         _version += 1
         lock.unlock()
@@ -112,6 +143,90 @@ final class SceneStore: SceneCullIndex {
     func allObjects() -> [SceneCullObject] {
         lock.lock(); defer { lock.unlock() }
         return Array(objects.values)
+    }
+
+    /// Replace the resolved self-worn attachment index from the latest scene snapshot.
+    func replaceSelfAttachments(_ records: [SelfWornAttachmentRecord]) {
+        lock.lock()
+        var next: [Int64: SelfWornAttachmentRecord] = [:]
+        next.reserveCapacity(records.count)
+        for record in records where record.localId > 0 {
+            next[record.localId] = record
+        }
+        selfAttachments = next
+        lock.unlock()
+    }
+
+    /// Look up a resolved self-worn attachment by its live scene `localId`.
+    func selfAttachment(localId: Int64) -> SelfWornAttachmentRecord? {
+        guard localId > 0 else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        return selfAttachments[localId]
+    }
+
+    /// Snapshot of all currently resolved self-worn attachments.
+    func allSelfAttachments() -> [SelfWornAttachmentRecord] {
+        lock.lock(); defer { lock.unlock() }
+        return selfAttachments.values.sorted { $0.localId < $1.localId }
+    }
+
+    /// Resolve a worn inventory item (and optional resolved link target) to a live self-worn attachment.
+    func resolveSelfAttachment(
+        forItem item: InventoryItemInfo,
+        resolvedItem: InventoryItemInfo? = nil
+    ) -> SelfWornAttachmentRecord? {
+        lock.lock()
+        let candidates = selfAttachments.values.sorted { $0.localId < $1.localId }
+        lock.unlock()
+        guard !candidates.isEmpty else { return nil }
+
+        let candidateIds: Set<UUID> = Set(
+            [item.id, item.linkedItemId, item.assetId, resolvedItem?.id, resolvedItem?.linkedItemId, resolvedItem?.assetId]
+                .compactMap { $0 }
+        )
+
+        if let byInventoryId = candidates.first(where: { record in
+            guard let invId = record.inventoryItemId else { return false }
+            return candidateIds.contains(invId)
+        }) {
+            return byInventoryId
+        }
+
+        if let byFullId = candidates.first(where: { record in
+            guard let fullId = record.fullId else { return false }
+            return candidateIds.contains(fullId)
+        }) {
+            return byFullId
+        }
+
+        let targetNames = [resolvedItem?.name, item.name]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        for targetName in targetNames {
+            if let byName = candidates.first(where: {
+                $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .caseInsensitiveCompare(targetName) == .orderedSame
+            }) {
+                return byName
+            }
+        }
+        return nil
+    }
+
+    /// Optimistically update a self-worn attachment's stored local offset, rotation, and scale.
+    func updateSelfAttachmentTransform(
+        localId: Int64,
+        transform: BuildStudioObjectTransform
+    ) {
+        guard localId > 0, transform.hasFiniteComponents else { return }
+        lock.lock()
+        if var existing = selfAttachments[localId] {
+            existing.localPosition = transform.position
+            existing.localRotation = transform.quaternion
+            existing.scale = transform.scale
+            selfAttachments[localId] = existing
+        }
+        lock.unlock()
     }
 
     /// Computes live mesh/prim LOD detail counts across all non-avatar, non-HUD

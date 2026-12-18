@@ -8,6 +8,7 @@
     /// Bottom-center 3D viewport local chat bar bound to `SocialChatStore`.
     struct WorldChatBar: View {
         @Environment(SocialChatStore.self) private var socialChatStore
+        @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.locale) private var locale
 
@@ -15,7 +16,12 @@
         @State private var range: WorldChatRange = .say
         @State private var feedExpanded = false
         @State private var statusMessage: String?
+        @State private var autoReplaceController = ChatAutoReplaceController()
         @FocusState private var isInputFocused: Bool
+
+        private var autoReplaceStore: ChatAutoReplaceStore {
+            injectedAutoReplaceStore ?? .shared
+        }
 
         /// Synchronizes `WorldInputFocusController.textInputFocused` while typing
         /// so viewport keyboard movement shortcuts pause cleanly.
@@ -69,6 +75,14 @@
                         .padding(.vertical, 4)
                         .background(fill.color, in: RoundedRectangle(cornerRadius: 8))
                         .linkpointPoliteStatus(statusMessage)
+                }
+
+                if let edit = autoReplaceController.pendingUndo {
+                    ChatAutoReplaceUndoBanner(edit: edit) {
+                        if let restored = autoReplaceController.undo() {
+                            draftText = restored
+                        }
+                    }
                 }
 
                 HStack(spacing: 6) {
@@ -125,6 +139,18 @@
                 .accessibilityIdentifier(WorldChatBarGeometry.barTestTag)
             }
             .frame(maxWidth: WorldChatBarGeometry.maxWidth)
+            .onChange(of: draftText) { oldValue, newValue in
+                if let replaced = autoReplaceController.handleTextChange(
+                    from: oldValue,
+                    to: newValue,
+                    store: autoReplaceStore,
+                    isLocalChat: true,
+                    commandLineEnabled: socialChatStore.cmdLinePreferences.enabled,
+                    isViewerCommandInput: { isViewerCommandInput($0) }
+                ) {
+                    draftText = replaced
+                }
+            }
             .onChange(of: isInputFocused) { _, focused in
                 onTextInputFocusChanged(focused)
             }
@@ -233,34 +259,52 @@
             .accessibilityIdentifier(WorldChatBarGeometry.feedTestTag)
         }
 
+        private func isViewerCommandInput(_ raw: String) -> Bool {
+            let first = ChatAutoReplaceEngine.firstWord(raw)
+            guard !first.isEmpty else { return false }
+            return socialChatStore.cmdLinePreferences.commandForWord(first) != nil
+        }
+
         private func sendCurrentLine() {
-            let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let expanded = autoReplaceController.expandForSend(
+                draftText,
+                store: autoReplaceStore,
+                isLocalChat: true,
+                commandLineEnabled: socialChatStore.cmdLinePreferences.enabled,
+                isViewerCommandInput: { isViewerCommandInput($0) }
+            )
+            let trimmed = expanded.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
 
             socialChatStore.sendChatLine(trimmed, speechRange: range.speechRange, channel: 0) { outcome in
                 switch outcome {
                 case .sent:
                     draftText = ""
+                    autoReplaceController.resetTransientState()
                     statusMessage = nil
                     isInputFocused = false
                     onMessageSent()
                 case .consumed:
                     draftText = ""
+                    autoReplaceController.resetTransientState()
                     statusMessage = L10n.Shell.Typed.Status.chatCommandRan.localized(in: locale)
                     isInputFocused = false
                     onMessageSent()
                 case .macro:
                     draftText = ""
+                    autoReplaceController.resetTransientState()
                     statusMessage = L10n.Shell.Typed.Status.chatMacroRan.localized(in: locale)
                     isInputFocused = false
                     onMessageSent()
                 case .navigationHandled(let notice):
                     draftText = ""
+                    autoReplaceController.resetTransientState()
                     statusMessage = notice ?? "Command ran."
                     isInputFocused = false
                     onMessageSent()
                 case .navigationNotice(let message):
                     draftText = ""
+                    autoReplaceController.resetTransientState()
                     statusMessage = message
                     isInputFocused = false
                     onMessageSent()
