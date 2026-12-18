@@ -1,0 +1,18 @@
+# Fail-closed, zero-slack, downward-only per-file ceiling ratchet for hardcoded
+# English UI literals in SwiftUI views under Linkpoint/.
+#
+# Modeled on tools/ci/source_scraping_test_allowlist.txt and enforced by
+# scripts/lint_localization.py (pass --previous-ceilings <merge-base copy> in CI
+# to also reject new entries and raised ceilings as upward re-baselines; a
+# missing ratchet file or unreadable --previous-ceilings file fails closed).
+#
+# Rules:
+#   * Do NOT add new files or raise ceilings here. Migrate UI literals to typed
+#     L10n.<Key> constants in Linkpoint/LocalizedStrings.swift and
+#     Linkpoint/Localizable.xcstrings instead.
+#   * Ceilings must equal the actual hardcoded UI literal count exactly: when a
+#     file's count drops, lower its ceiling in the same change; when it reaches
+#     zero, remove the entry.
+#   * Entries must be sorted lexicographically with no duplicates.
+#
+# Format: <repo-relative-path> <max_hardcoded_literals>

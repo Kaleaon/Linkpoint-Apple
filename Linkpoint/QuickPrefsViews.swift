@@ -666,6 +666,15 @@ enum QuickPrefsMath {
                 }
 
                 AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.disableCameraConstraints.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.disableCameraConstraints },
+                        set: { renderingSettingsStore.setDisableCameraConstraints($0) }
+                    ),
+                    accessibilityIdentifier: "quick_prefs_disable_camera_constraints"
+                )
+
+                AccessibleSwitchRow(
                     title: L10n.Shell.QuickPrefs.handheldGyroLook.localized(in: locale),
                     isOn: Binding(
                         get: { gyroPrefs.enabled },

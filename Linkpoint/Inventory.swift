@@ -1633,20 +1633,17 @@ enum NotecardParser {
         var embeddedItemsBlock: [UInt8]?
         var embeddedItemCount: Int
         var embeddedSectionPresent: Bool
-        var embeddedItems: [NotecardEmbeddedItem]
 
         init(
             bodyText: String,
             embeddedItemsBlock: [UInt8]? = nil,
             embeddedItemCount: Int = 0,
-            embeddedSectionPresent: Bool = false,
-            embeddedItems: [NotecardEmbeddedItem] = []
+            embeddedSectionPresent: Bool = false
         ) {
             self.bodyText = bodyText
             self.embeddedItemsBlock = embeddedItemsBlock
             self.embeddedItemCount = embeddedItemCount
             self.embeddedSectionPresent = embeddedSectionPresent
-            self.embeddedItems = embeddedItems
         }
     }
 
@@ -1700,17 +1697,13 @@ enum NotecardParser {
                         embeddedStart >= 0 && embeddedEnd > embeddedStart
                             ? Array(assetBytes[embeddedStart ..< embeddedEnd])
                             : nil
-                    let parsedItems = NotecardEmbeddedItemsPolicy.embeddedItems(
-                        from: embeddedBlock
-                    )
                     return ParsedNotecard(
                         bodyText: decodeCleanUtf8(
                             assetBytes, offset: bodyStart, length: safeLen
                         ),
                         embeddedItemsBlock: embeddedBlock,
                         embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
-                        embeddedSectionPresent: embeddedStart >= 0,
-                        embeddedItems: parsedItems
+                        embeddedSectionPresent: embeddedStart >= 0
                     )
                 }
             } else if braceDepth == 1 && !inEmbeddedBlock
@@ -1762,9 +1755,6 @@ enum NotecardParser {
             embeddedStart >= 0 && embeddedEnd > embeddedStart
                 ? Array(assetBytes[embeddedStart ..< embeddedEnd])
                 : nil
-        let parsedItems = NotecardEmbeddedItemsPolicy.embeddedItems(
-            from: embeddedBlock
-        )
         return ParsedNotecard(
             bodyText: decodeCleanUtf8(
                 assetBytes, offset: startOffset,
@@ -1772,81 +1762,12 @@ enum NotecardParser {
             ),
             embeddedItemsBlock: embeddedBlock,
             embeddedItemCount: embeddedBlock != nil ? embeddedCount : 0,
-            embeddedSectionPresent: embeddedStart >= 0,
-            embeddedItems: parsedItems
+            embeddedSectionPresent: embeddedStart >= 0
         )
     }
 
     static func extractBodyText(_ assetBytes: [UInt8]) -> String {
         parse(assetBytes).bodyText
-    }
-
-    private static func sanitizeLindenField(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "|", with: " ")
-    }
-
-    private static func formatHex8(_ value: UInt32) -> String {
-        let raw = String(value, radix: 16, uppercase: false)
-        if raw.count >= 8 { return raw }
-        return String(repeating: "0", count: 8 - raw.count) + raw
-    }
-
-    /// Serializes `items` into a Linden text version 2 `LLEmbeddedItems version 1`
-    /// block matching `LLNotecard::exportEmbeddedItemsStream` and
-    /// `LLInventoryItem::exportLegacyStream`.
-    static func encodeEmbeddedItemsBlock(_ items: [NotecardEmbeddedItem]) -> [UInt8] {
-        var out = "LLEmbeddedItems version 1\n{\ncount \(items.count)\n"
-        for (idx, item) in items.enumerated() {
-            out += "{\n"
-            out += "ext char index \(idx)\n"
-            out += "\tinv_item\t0\n\t{\n"
-            out += "\t\titem_id\t\(item.itemId.uuidString.lowercased())\n"
-            out += "\t\tparent_id\t\(item.parentId.uuidString.lowercased())\n"
-            out += "\tpermissions 0\n\t{\n"
-            out += "\t\tbase_mask\t\(formatHex8(item.baseMask))\n"
-            out += "\t\towner_mask\t\(formatHex8(item.ownerMask))\n"
-            out += "\t\tgroup_mask\t\(formatHex8(item.groupMask))\n"
-            out += "\t\teveryone_mask\t\(formatHex8(item.everyoneMask))\n"
-            out += "\t\tnext_owner_mask\t\(formatHex8(item.nextOwnerMask))\n"
-            out += "\t\tcreator_id\t\(item.creatorId.uuidString.lowercased())\n"
-            out += "\t\towner_id\t\(item.ownerId.uuidString.lowercased())\n"
-            out += "\t\tlast_owner_id\t\(item.lastOwnerId.uuidString.lowercased())\n"
-            out += "\t\tgroup_id\t\(item.groupId.uuidString.lowercased())\n"
-            out += "\t}\n"
-            if let assetId = item.assetId {
-                out += "\t\tasset_id\t\(assetId.uuidString.lowercased())\n"
-            } else if let shadowId = item.shadowId {
-                out += "\t\tshadow_id\t\(shadowId.uuidString.lowercased())\n"
-            } else {
-                out += "\t\tasset_id\t\(InventoryStreaming.nullUuid.uuidString.lowercased())\n"
-            }
-            let typeToken = item.assetTypeToken.isEmpty
-                ? NotecardEmbeddedItemsPolicy.assetTypeToken(for: item.assetType)
-                : item.assetTypeToken
-            out += "\t\ttype\t\(typeToken)\n"
-            let invToken = item.invTypeToken.isEmpty
-                ? NotecardEmbeddedItemsPolicy.invTypeToken(for: item.invType, assetType: item.assetType)
-                : item.invTypeToken
-            if !invToken.isEmpty {
-                out += "\t\tinv_type\t\(invToken)\n"
-            }
-            out += "\t\tflags\t\(formatHex8(item.flags))\n"
-            out += "\tsale_info\t0\n\t{\n"
-            out += "\t\tsale_type\t\(NotecardEmbeddedItemsPolicy.saleTypeToken(for: item.saleType))\n"
-            out += "\t\tsale_price\t\(item.salePrice)\n"
-            out += "\t}\n"
-            out += "\t\tname\t\(sanitizeLindenField(item.name))|\n"
-            out += "\t\tdesc\t\(sanitizeLindenField(item.description))|\n"
-            out += "\t\tcreation_date\t\(item.creationDate)\n"
-            out += "\t}\n"
-            out += "}\n"
-        }
-        out += "}\n"
-        return Array(out.utf8)
     }
 
     /// Encodes a plain UTF-8 string into a standard
@@ -1872,6 +1793,16 @@ enum NotecardParser {
         let textLengthLine = Array("Text length \(utf8Body.count)\n".utf8)
         return prefix + embedded + textLengthLine + utf8Body
             + Array("\n}\n".utf8)
+    }
+
+    /// Encodes a `Linden text version 2` notecard payload from structured
+    /// embedded items, preserving untouched entries' `rawEntryBytes` verbatim.
+    static func encodeLindenNotecard(
+        _ bodyText: String,
+        embeddedItems: [NotecardEmbeddedItemsPolicy.EmbeddedItem]
+    ) -> [UInt8] {
+        let block = NotecardEmbeddedItemsPolicy.encodeEmbeddedItemsBlock(embeddedItems)
+        return encodeLindenNotecard(bodyText, embeddedItemsBlock: block)
     }
 
     /// Extracts distinct SLurl destinations embedded inside

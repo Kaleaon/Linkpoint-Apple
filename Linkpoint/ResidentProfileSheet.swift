@@ -25,6 +25,7 @@ struct ResidentProfileSheet: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(ContactSetsStore.self) private var contactSetsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -37,6 +38,8 @@ struct ResidentProfileSheet: View {
     @State private var actionFeedback: AsyncActionFeedback = .idle
     @State private var showingEditSheet = false
     @State private var showingSharePicker = false
+    @State private var showingContactSetPicker = false
+    @State private var showingAliasEditor = false
     @State private var selectedPick: ResidentProfilePick?
     @State private var selectedClassified: ResidentProfileClassified?
 
@@ -267,6 +270,18 @@ struct ResidentProfileSheet: View {
                 postActionBanner(message, isError: false)
             }
         }
+        .sheet(isPresented: $showingContactSetPicker) {
+            ResidentContactSetPickerSheet(
+                residentId: profile.id,
+                residentName: resolvedName
+            )
+        }
+        .sheet(isPresented: $showingAliasEditor) {
+            ResidentAliasEditorSheet(
+                residentId: profile.id,
+                residentName: resolvedName
+            )
+        }
         .onAppear {
             if profile.hasValidUUID && profile.loadState == .loading {
                 socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
@@ -295,9 +310,13 @@ struct ResidentProfileSheet: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(resolvedName)
-                            .linkpointFont(.title3)
-                            .fontWeight(.bold)
+                        Text(
+                            profile.hasValidUUID && !isSelf
+                                ? contactSetsStore.displayName(for: profile.id, gridName: resolvedName)
+                                : resolvedName
+                        )
+                        .linkpointFont(.title3)
+                        .fontWeight(.bold)
                         if isSelf {
                             Text(LocalizedStringKey("profile.badge.you"))
                                 .linkpointFont(.caption)
@@ -307,6 +326,17 @@ struct ResidentProfileSheet: View {
                                 .background(Color.accentColor.opacity(0.2))
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
+                    }
+
+                    if profile.hasValidUUID, !isSelf,
+                       let gridSubtitle = contactSetsStore.secondaryGridName(for: profile.id, gridName: resolvedName) {
+                        Text(verbatim: gridSubtitle)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if profile.hasValidUUID, !isSelf {
+                        ContactSetBadgesRow(sets: contactSetsStore.sets(for: profile.id), maxVisible: 3)
                     }
 
                     statusLine
@@ -418,6 +448,27 @@ struct ResidentProfileSheet: View {
                 .buttonStyle(.bordered)
                 .accessibilityLabel(L10n.Shell.Ui.shareInventoryWith.formatted(in: locale, ["v1": "\(resolvedName)"]))
                 .accessibilityIdentifier("resident_profile_share_inventory_button")
+
+                Button {
+                    showingContactSetPicker = true
+                } label: {
+                    Label(L10n.Shell.Contacts.addToContactSet.key, systemImage: "tag.fill")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("resident_profile_contact_sets_button")
+
+                Button {
+                    showingAliasEditor = true
+                } label: {
+                    Label(
+                        contactSetsStore.alias(for: profile.id) == nil ? "Set Alias" : "Edit Alias",
+                        systemImage: "person.text.rectangle"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("resident_profile_set_alias_button")
 
                 #if canImport(UIKit)
                     ResidentSocialActionsSection(

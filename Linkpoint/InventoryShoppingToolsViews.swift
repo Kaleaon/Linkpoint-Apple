@@ -301,25 +301,26 @@ struct InventoryTexturePreviewView: View {
 /// pending error through this dialog's error line.
 struct NotecardEditorView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     let mode: NotecardEditMode
     let draftStore: NotecardDraftStore
-    let onSave: (String, String, NotecardEmbeddedItemsPolicy.EditContext?, [UInt8]?) async throws -> Void
+    let onSave: (String, String, [UInt8]?) async throws -> Void
     let onSaved: (String) -> Void
     let onDismiss: () -> Void
-    var onOpenEmbeddedItem: ((NotecardEmbeddedItem) -> Void)?
-    var onCopyEmbeddedItem: ((NotecardEmbeddedItem) async -> Result<String, Error>)?
+    var onOpenEmbeddedItem: ((NotecardEmbeddedItemsPolicy.EmbeddedItem) -> Void)?
+    var onCopyEmbeddedItem: ((NotecardEmbeddedItemsPolicy.EmbeddedItem) async -> Result<String, Error>)?
+    var attachmentPickerSheet: ((@escaping (InventoryItemInfo) -> Void, @escaping () -> Void) -> AnyView)?
 
     @State private var title: String
     @State private var bodyText: String
-    @State private var embeddedItems: [NotecardEmbeddedItem]
+    @State private var embeddedItems: [NotecardEmbeddedItemsPolicy.EmbeddedItem]
     @State private var attachmentsModified = false
-    @State private var showAttachItemPicker = false
+    @State private var showAttachmentPicker = false
     @State private var copyingItemId: String?
-    @State private var embeddedStatusMessage: String?
-    @State private var embeddedStatusIsError = false
+    @State private var attachmentStatusMessage: String?
+    @State private var attachmentErrorMessage: String?
+    @State private var pendingCopyPromptItem: NotecardEmbeddedItemsPolicy.EmbeddedItem?
     @State private var saving = false
     @State private var deferredSavePending = false
     @State private var error: String?
@@ -334,11 +335,12 @@ struct NotecardEditorView: View {
     init(
         mode: NotecardEditMode,
         draftStore: NotecardDraftStore = .shared,
-        onSave: @escaping (String, String, NotecardEmbeddedItemsPolicy.EditContext?, [UInt8]?) async throws -> Void,
+        onSave: @escaping (String, String, [UInt8]?) async throws -> Void,
         onSaved: @escaping (String) -> Void,
         onDismiss: @escaping () -> Void,
-        onOpenEmbeddedItem: ((NotecardEmbeddedItem) -> Void)? = nil,
-        onCopyEmbeddedItem: ((NotecardEmbeddedItem) async -> Result<String, Error>)? = nil
+        onOpenEmbeddedItem: ((NotecardEmbeddedItemsPolicy.EmbeddedItem) -> Void)? = nil,
+        onCopyEmbeddedItem: ((NotecardEmbeddedItemsPolicy.EmbeddedItem) async -> Result<String, Error>)? = nil,
+        attachmentPickerSheet: ((@escaping (InventoryItemInfo) -> Void, @escaping () -> Void) -> AnyView)? = nil
     ) {
         self.mode = mode
         self.draftStore = draftStore
@@ -347,6 +349,7 @@ struct NotecardEditorView: View {
         self.onDismiss = onDismiss
         self.onOpenEmbeddedItem = onOpenEmbeddedItem
         self.onCopyEmbeddedItem = onCopyEmbeddedItem
+        self.attachmentPickerSheet = attachmentPickerSheet
         _title = State(initialValue: mode.defaultTitle)
         _bodyText = State(initialValue: mode.initialBody)
         _embeddedItems = State(initialValue: mode.editContext?.embeddedItems ?? [])
@@ -366,20 +369,15 @@ struct NotecardEditorView: View {
         SimulatorConnectionGatePolicy.banner(state: connectionState, scene: sceneActivity)
     }
 
-    private var hasUnreadableEmbeddedSection: Bool {
-        guard let context = mode.editContext else { return false }
-        return context.embeddedSectionPresent && context.embeddedItemsBlock == nil
-    }
-
-    private var canEditAttachments: Bool {
-        (mode.isCreate || mode.canOwnerModify) && !hasUnreadableEmbeddedSection
+    private var isUnreadableEmbeddedSection: Bool {
+        mode.editContext?.isUnreadableSection ?? false
     }
 
     private var embeddedItemsBlock: [UInt8]? {
-        if attachmentsModified {
-            return NotecardParser.encodeEmbeddedItemsBlock(embeddedItems)
+        if isUnreadableEmbeddedSection || !attachmentsModified {
+            return mode.editContext?.embeddedItemsBlock
         }
-        return mode.editContext?.embeddedItemsBlock
+        return NotecardEmbeddedItemsPolicy.encodeEmbeddedItemsBlock(embeddedItems)
     }
 
     private var serializedByteCount: Int {
@@ -460,63 +458,24 @@ struct NotecardEditorView: View {
     }
 
     private var embeddedItemsNotice: String? {
-        guard !attachmentsModified, let context = mode.editContext else { return nil }
+        if isUnreadableEmbeddedSection {
+            return NotecardEmbeddedItemsPolicy.notice(
+                embeddedItemCount: mode.editContext?.embeddedItemCount ?? 0,
+                hasEmbeddedBlock: mode.editContext?.embeddedItemsBlock != nil
+                    || (mode.editContext?.embeddedSectionPresent ?? false)
+            )
+        }
+        if embeddedItems.isEmpty {
+            return nil
+        }
         return NotecardEmbeddedItemsPolicy.notice(
-            embeddedItemCount: context.embeddedItemCount,
-            hasEmbeddedBlock: context.embeddedItemsBlock != nil
+            embeddedItemCount: embeddedItems.count,
+            hasEmbeddedBlock: true
         )
     }
 
-    private func attachInventoryItem(_ item: InventoryItemInfo) {
-        switch NotecardEmbeddedItemsPolicy.attachEligibility(for: item) {
-        case .ineligible(let reason):
-            embeddedStatusMessage = reason
-            embeddedStatusIsError = true
-            return
-        case .eligible:
-            break
-        }
-        if embeddedItems.contains(where: { $0.itemId == item.id }) {
-            embeddedStatusMessage = "\"\(item.name)\" is already attached."
-            embeddedStatusIsError = true
-            return
-        }
-        let nextIndex = embeddedItems.count
-        embeddedItems.append(NotecardEmbeddedItem(from: item, extCharIndex: nextIndex))
-        attachmentsModified = true
-        embeddedStatusMessage = "Attached \"\(item.name)\"."
-        embeddedStatusIsError = false
-    }
-
-    private func removeEmbeddedItem(_ target: NotecardEmbeddedItem) {
-        embeddedItems.removeAll { $0.id == target.id }
-        embeddedItems = embeddedItems.enumerated().map { index, item in
-            var copy = item
-            copy.extCharIndex = index
-            return copy
-        }
-        attachmentsModified = true
-        embeddedStatusMessage = "Removed \"\(target.name)\"."
-        embeddedStatusIsError = false
-    }
-
-    private func copyEmbeddedItem(_ item: NotecardEmbeddedItem) {
-        guard let onCopyEmbeddedItem else { return }
-        copyingItemId = item.id
-        embeddedStatusMessage = nil
-        embeddedStatusIsError = false
-        Task { @MainActor in
-            let result = await onCopyEmbeddedItem(item)
-            copyingItemId = nil
-            switch result {
-            case .success(let message):
-                embeddedStatusMessage = message
-                embeddedStatusIsError = false
-            case .failure(let err):
-                embeddedStatusMessage = err.localizedDescription
-                embeddedStatusIsError = true
-            }
-        }
+    private var minAttachmentTouchTarget: CGFloat {
+        CGFloat(NotecardEmbeddedItemsPolicy.minimumTouchTarget)
     }
 
     private func localizedBannerText(_ banner: SimulatorConnectionGatePolicy.Banner) -> String {
@@ -622,36 +581,7 @@ struct NotecardEditorView: View {
             saving = true
             error = nil
             do {
-                let updatedContext: NotecardEmbeddedItemsPolicy.EditContext?
-                let createBlock: [UInt8]?
-                if mode.isCreate {
-                    updatedContext = nil
-                    createBlock = attachmentsModified && !embeddedItems.isEmpty
-                        ? NotecardParser.encodeEmbeddedItemsBlock(embeddedItems)
-                        : nil
-                } else {
-                    createBlock = nil
-                    if attachmentsModified {
-                        if let existing = mode.editContext {
-                            updatedContext = existing.withUpdatedAttachments(embeddedItems)
-                        } else if case .edit(let item, _, _) = mode {
-                            let base = NotecardEmbeddedItemsPolicy.EditContext(
-                                itemId: item.id.uuidString,
-                                embeddedItemsBlock: nil,
-                                embeddedItemCount: 0,
-                                embeddedSectionPresent: false,
-                                embeddedItems: [],
-                                attachmentsModified: false
-                            )
-                            updatedContext = base.withUpdatedAttachments(embeddedItems)
-                        } else {
-                            updatedContext = nil
-                        }
-                    } else {
-                        updatedContext = mode.editContext
-                    }
-                }
-                try await onSave(title, bodyText, updatedContext, createBlock)
+                try await onSave(title, bodyText, embeddedItemsBlock)
                 saving = false
                 clearDraftAndMarkCleared()
                 onSaved(bodyText)
@@ -659,6 +589,168 @@ struct NotecardEditorView: View {
                 saving = false
                 self.error = error.localizedDescription
             }
+        }
+    }
+
+    private func triggerCopyEmbeddedItem(_ item: NotecardEmbeddedItemsPolicy.EmbeddedItem) {
+        guard let onCopyEmbeddedItem, copyingItemId == nil else { return }
+        copyingItemId = item.id
+        attachmentStatusMessage = nil
+        attachmentErrorMessage = nil
+        Task {
+            let result = await onCopyEmbeddedItem(item)
+            copyingItemId = nil
+            switch result {
+            case .success(let message):
+                attachmentStatusMessage = message
+            case .failure(let err):
+                attachmentErrorMessage = err.localizedDescription
+            }
+        }
+    }
+
+    private func handleOpenEmbeddedItem(_ item: NotecardEmbeddedItemsPolicy.EmbeddedItem) {
+        if item.openBehavior == .promptCopyToInventory {
+            if !mode.isCreate && onCopyEmbeddedItem != nil {
+                pendingCopyPromptItem = item
+            }
+            return
+        }
+        onOpenEmbeddedItem?(item)
+    }
+
+    @ViewBuilder
+    private var attachmentsSection: some View {
+        let canModifyAttachments = mode.canOwnerModify && !isUnreadableEmbeddedSection
+        if isUnreadableEmbeddedSection || !embeddedItems.isEmpty || canModifyAttachments {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(L10n.Shell.Groups.attachmentLabel.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    if canModifyAttachments && attachmentPickerSheet != nil {
+                        Button {
+                            showAttachmentPicker = true
+                        } label: {
+                            Label(
+                                L10n.Shell.Groups.attachInventoryItem.key,
+                                systemImage: "paperclip"
+                            )
+                            .linkpointFont(.footnote)
+                            .frame(minHeight: minAttachmentTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(saving)
+                        .accessibilityLabel(L10n.Shell.Groups.attachInventoryItem.key)
+                        .accessibilityIdentifier("notecard_editor_attach_item_button")
+                    }
+                }
+
+                if let notice = embeddedItemsNotice {
+                    Text(notice)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier(
+                            NotecardEmbeddedItemsPolicy.noticeAccessibilityIdentifier
+                        )
+                }
+
+                if let statusMessage = attachmentStatusMessage {
+                    statusNoticeBanner(statusMessage, tint: Color.accentColor)
+                        .accessibilityIdentifier("notecard_editor_attachment_status_banner")
+                }
+
+                if let errorMessage = attachmentErrorMessage {
+                    statusNoticeBanner(errorMessage, tint: .red)
+                        .accessibilityIdentifier("notecard_editor_attachment_error_banner")
+                }
+
+                if !isUnreadableEmbeddedSection && !embeddedItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(embeddedItems.enumerated()), id: \.element.id) { index, item in
+                            let displayName = item.name.isEmpty
+                                ? assetTypeLabel(for: item.assetType)
+                                : item.name
+                            let typeWord = assetTypeLabel(for: item.assetType)
+                            HStack(spacing: 8) {
+                                Button {
+                                    handleOpenEmbeddedItem(item)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: NotecardEmbeddedItemsPolicy.systemImage(for: item.assetType))
+                                            .foregroundStyle(Color.accentColor)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(displayName)
+                                                .linkpointFont(.subheadline)
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                            Text(typeWord)
+                                                .linkpointFont(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .frame(minHeight: minAttachmentTouchTarget, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(onOpenEmbeddedItem == nil && onCopyEmbeddedItem == nil)
+                                .accessibilityLabel("\(displayName), \(typeWord)")
+                                .accessibilityIdentifier("notecard_editor_embedded_open_\(index)")
+
+                                if !mode.isCreate && onCopyEmbeddedItem != nil {
+                                    Button {
+                                        triggerCopyEmbeddedItem(item)
+                                    } label: {
+                                        Image(systemName: "square.and.arrow.down")
+                                            .frame(
+                                                minWidth: minAttachmentTouchTarget,
+                                                minHeight: minAttachmentTouchTarget
+                                            )
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(saving || copyingItemId != nil)
+                                    .accessibilityLabel(
+                                        "\(L10n.Shell.Ui.copyToInventory.localized(in: locale)): \(displayName)"
+                                    )
+                                    .accessibilityIdentifier("notecard_editor_embedded_copy_\(index)")
+                                }
+
+                                if canModifyAttachments {
+                                    Button(role: .destructive) {
+                                        embeddedItems.remove(at: index)
+                                        attachmentsModified = true
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .frame(
+                                                minWidth: minAttachmentTouchTarget,
+                                                minHeight: minAttachmentTouchTarget
+                                            )
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(saving)
+                                    .accessibilityLabel(
+                                        "\(L10n.Shell.Common.remove.localized(in: locale)): \(displayName)"
+                                    )
+                                    .accessibilityIdentifier("notecard_editor_embedded_remove_\(index)")
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                    .accessibilityIdentifier("notecard_editor_embedded_items_list")
+                }
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -717,23 +809,7 @@ struct NotecardEditorView: View {
                 .textFieldStyle(.roundedBorder)
                 .disabled(saving)
             }
-            if !embeddedItems.isEmpty || embeddedItemsNotice != nil || canEditAttachments {
-                NotecardEmbeddedItemsTrayView(
-                    items: embeddedItems,
-                    preservedNotice: embeddedItemsNotice,
-                    canCopyToInventory: !mode.isCreate && onCopyEmbeddedItem != nil,
-                    canEditAttachments: canEditAttachments,
-                    isBusy: saving,
-                    maxScrollHeight: 168,
-                    copyingItemId: copyingItemId,
-                    statusMessage: embeddedStatusMessage,
-                    statusIsError: embeddedStatusIsError,
-                    onOpenItem: onOpenEmbeddedItem,
-                    onCopyItem: onCopyEmbeddedItem != nil ? { copyEmbeddedItem($0) } : nil,
-                    onAttachTap: canEditAttachments ? { showAttachItemPicker = true } : nil,
-                    onRemoveItem: canEditAttachments ? { removeEmbeddedItem($0) } : nil
-                )
-            }
+            attachmentsSection
             TextEditor(text: $bodyText)
                 .linkpointFont(.body)
                 .frame(minHeight: 180)
@@ -886,16 +962,43 @@ struct NotecardEditorView: View {
                 attachmentsModified: attachmentsModified
             )
         )
-        .sheet(isPresented: $showAttachItemPicker) {
-            NotecardAttachItemPickerSheet(
-                snapshot: commerceInventoryStore.inventorySnapshot,
-                alreadyAttachedIds: Set(embeddedItems.map(\.itemId)),
-                onAttach: { item in
-                    attachInventoryItem(item)
-                    showAttachItemPicker = false
-                },
-                onDismiss: { showAttachItemPicker = false }
+        .sheet(isPresented: $showAttachmentPicker) {
+            if let attachmentPickerSheet {
+                attachmentPickerSheet(
+                    { selectedItem in
+                        let nextIndex = (embeddedItems.map(\.extCharIndex).max() ?? -1) + 1
+                        embeddedItems.append(
+                            NotecardEmbeddedItemsPolicy.EmbeddedItem(
+                                from: selectedItem,
+                                extCharIndex: nextIndex
+                            )
+                        )
+                        attachmentsModified = true
+                        showAttachmentPicker = false
+                    },
+                    { showAttachmentPicker = false }
+                )
+            }
+        }
+        .alert(
+            L10n.Shell.Ui.copyToInventory.key,
+            isPresented: Binding(
+                get: { pendingCopyPromptItem != nil },
+                set: { if !$0 { pendingCopyPromptItem = nil } }
             )
+        ) {
+            Button(L10n.Shell.Ui.copyToInventory.key) {
+                guard let item = pendingCopyPromptItem else { return }
+                pendingCopyPromptItem = nil
+                triggerCopyEmbeddedItem(item)
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingCopyPromptItem = nil
+            }
+        } message: {
+            if let item = pendingCopyPromptItem {
+                Text(item.name.isEmpty ? assetTypeLabel(for: item.assetType) : item.name)
+            }
         }
         .confirmationDialog(
             L10n.Shell.Ui.discardUnsavedChanges.key,
@@ -1015,362 +1118,5 @@ struct InventoryUnpackStatusBanner: View {
         case .error: return .red
         case .idle: return .clear
         }
-    }
-}
-
-// MARK: - Interactive Notecard Embedded Items Tray & Attachment Picker
-
-/// Interactive tray displaying all embedded inventory items in a notecard
-/// without any five-item cap. Shared by `InventoryNotecardReaderView` and
-/// `NotecardEditorView`.
-struct NotecardEmbeddedItemsTrayView: View {
-    let items: [NotecardEmbeddedItem]
-    var preservedNotice: String?
-    var canCopyToInventory: Bool = true
-    var canEditAttachments: Bool = false
-    var isBusy: Bool = false
-    var maxScrollHeight: CGFloat?
-    var copyingItemId: String?
-    var statusMessage: String?
-    var statusIsError: Bool = false
-    var onOpenItem: ((NotecardEmbeddedItem) -> Void)?
-    var onCopyItem: ((NotecardEmbeddedItem) -> Void)?
-    var onAttachTap: (() -> Void)?
-    var onRemoveItem: ((NotecardEmbeddedItem) -> Void)?
-
-    @Environment(\.locale) private var locale
-
-    private var touchTarget: CGFloat {
-        CGFloat(NotecardEmbeddedItemsPolicy.minimumTouchTarget)
-    }
-
-    private func openHint(for item: NotecardEmbeddedItem) -> String {
-        switch NotecardEmbeddedItemsPolicy.openAction(forAssetType: item.assetType) {
-        case .previewTexture:
-            return "Double tap to preview texture"
-        case .teleportLandmark:
-            return "Double tap to teleport to landmark"
-        case .openNotecard:
-            return "Double tap to open nested notecard"
-        case .copyToInventory:
-            return "Double tap to copy to inventory"
-        }
-    }
-
-    @ViewBuilder
-    private var itemRows: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(items) { item in
-                HStack(spacing: 8) {
-                    Button {
-                        onOpenItem?(item)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(
-                                systemName: NotecardEmbeddedItemsPolicy.iconName(
-                                    forAssetType: item.assetType
-                                )
-                            )
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 24)
-                            .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name.isEmpty ? "Untitled Item" : item.name)
-                                    .linkpointFont(.subheadline)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                                Text(InventoryActionLogic.assetTypeLabel(item.assetType))
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: touchTarget, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isBusy || onOpenItem == nil)
-                    .accessibilityLabel(
-                        "\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)"
-                    )
-                    .accessibilityHint(openHint(for: item))
-                    .accessibilityIdentifier("notecard_embedded_item_open_\(item.extCharIndex)")
-
-                    if canCopyToInventory, let onCopyItem {
-                        Button {
-                            onCopyItem(item)
-                        } label: {
-                            Image(
-                                systemName: copyingItemId == item.id
-                                    ? "arrow.triangle.2.circlepath"
-                                    : "square.and.arrow.down"
-                            )
-                            .frame(minWidth: touchTarget, minHeight: touchTarget)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(isBusy || copyingItemId == item.id)
-                        .accessibilityLabel(L10n.Shell.Inventory.notecardCopyItemA11y.formatted(in: locale, ["name": item.name]))
-                        .accessibilityIdentifier("notecard_embedded_item_copy_\(item.extCharIndex)")
-                    }
-
-                    if canEditAttachments, let onRemoveItem {
-                        Button(role: .destructive) {
-                            onRemoveItem(item)
-                        } label: {
-                            Image(systemName: "minus.circle")
-                                .frame(minWidth: touchTarget, minHeight: touchTarget)
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(isBusy)
-                        .accessibilityLabel(L10n.Shell.Inventory.notecardRemoveItemA11y.formatted(in: locale, ["name": item.name]))
-                        .accessibilityIdentifier("notecard_embedded_item_remove_\(item.extCharIndex)")
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-            }
-        }
-        .accessibilityIdentifier("notecard_editor_embedded_items_list")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(
-                    items.isEmpty
-                        ? "Embedded Items"
-                        : "Embedded Items (\(items.count))"
-                )
-                .linkpointFont(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.primary)
-                Spacer()
-                if canEditAttachments, let onAttachTap {
-                    Button {
-                        onAttachTap()
-                    } label: {
-                        Label(L10n.Shell.Inventory.notecardAttachItem.key, systemImage: "plus.circle")
-                            .linkpointFont(.footnote)
-                            .frame(minHeight: touchTarget)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(isBusy)
-                    .accessibilityLabel(L10n.Shell.Inventory.notecardAttachItemA11y.key)
-                    .accessibilityIdentifier("notecard_editor_attach_item_button")
-                }
-            }
-
-            if let notice = preservedNotice {
-                Text(notice)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier(
-                        NotecardEmbeddedItemsPolicy.noticeAccessibilityIdentifier
-                    )
-            }
-
-            if let statusMessage {
-                Text(statusMessage)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(statusIsError ? .red : .green)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .linkpointPoliteStatus(statusMessage)
-                    .accessibilityIdentifier("notecard_embedded_items_status")
-            }
-
-            if !items.isEmpty {
-                if let maxScrollHeight {
-                    ScrollView {
-                        itemRows
-                    }
-                    .frame(maxHeight: maxScrollHeight)
-                } else {
-                    itemRows
-                }
-            }
-        }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 10)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityIdentifier("notecard_embedded_items_tray")
-    }
-}
-
-/// Inventory item picker for attaching items to an editable notecard.
-/// Validates Firestorm next-owner Modify/Copy/Transfer permissions and displays
-/// a clear inline reason when an ineligible item is tapped.
-struct NotecardAttachItemPickerSheet: View {
-    let snapshot: InventorySnapshot
-    let alreadyAttachedIds: Set<UUID>
-    let onAttach: (InventoryItemInfo) -> Void
-    let onDismiss: () -> Void
-
-    @Environment(\.locale) private var locale
-    @Environment(\.linkpointTheme) private var theme
-
-    @State private var searchQuery = ""
-    @State private var blockedReason: String?
-
-    private func rowAccessibilityLabel(
-        for item: InventoryItemInfo,
-        isAlreadyAttached: Bool,
-        isEligible: Bool
-    ) -> String {
-        let args = [
-            "type": InventoryActionLogic.assetTypeLabel(item.assetType),
-            "name": item.name,
-        ]
-        if isAlreadyAttached {
-            return L10n.Shell.Inventory.notecardAttachItemRowAttachedA11y.formatted(in: locale, args)
-        }
-        if !isEligible {
-            return L10n.Shell.Inventory.notecardAttachItemRowRestrictedA11y.formatted(in: locale, args)
-        }
-        return L10n.Shell.Inventory.notecardAttachItemRowA11y.formatted(in: locale, args)
-    }
-
-    private var touchTarget: CGFloat {
-        CGFloat(NotecardEmbeddedItemsPolicy.minimumTouchTarget)
-    }
-
-    private var allItems: [InventoryItemInfo] {
-        var seen = Set<UUID>()
-        var result: [InventoryItemInfo] = []
-        for list in snapshot.items.values {
-            for item in list where seen.insert(item.id).inserted {
-                if !snapshot.isItemInTrash(item) {
-                    result.append(item)
-                }
-            }
-        }
-        result.sort {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-        }
-        return result
-    }
-
-    private var filteredItems: [InventoryItemInfo] {
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return allItems }
-        return allItems.filter { item in
-            item.name.localizedCaseInsensitiveContains(trimmed)
-                || InventoryActionLogic.assetTypeLabel(item.assetType)
-                .localizedCaseInsensitiveContains(trimmed)
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            AccessibleLabeledTextField(
-                "Search loaded inventory items",
-                text: $searchQuery,
-                accessibilityIdentifier: "notecard_attach_picker_search"
-            )
-            .textFieldStyle(.roundedBorder)
-            .padding(.horizontal)
-            .padding(.top, 8)
-
-            if let blockedReason {
-                Text(blockedReason)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.red)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    .padding(.horizontal)
-                    .linkpointPoliteStatus(blockedReason)
-                    .accessibilityIdentifier("notecard_attach_picker_blocked_reason")
-            }
-
-            if filteredItems.isEmpty {
-                VStack(spacing: 8) {
-                    Text(L10n.Shell.Inventory.notecardAttachNoMatches.key)
-                        .linkpointFont(.body)
-                        .foregroundStyle(.secondary)
-                    Text(L10n.Shell.Inventory.notecardAttachOpenFoldersHint.key)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List {
-                    ForEach(filteredItems) { item in
-                        let eligibility = NotecardEmbeddedItemsPolicy.attachEligibility(for: item)
-                        let isAlreadyAttached = alreadyAttachedIds.contains(item.id)
-                        Button {
-                            if isAlreadyAttached {
-                                blockedReason = "\"\(item.name)\" is already attached to this notecard."
-                                return
-                            }
-                            switch eligibility {
-                            case .eligible:
-                                blockedReason = nil
-                                onAttach(item)
-                            case .ineligible(let reason):
-                                blockedReason = reason
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(
-                                    systemName: NotecardEmbeddedItemsPolicy.iconName(
-                                        forAssetType: item.assetType
-                                    )
-                                )
-                                .foregroundStyle(eligibility.isEligible ? Color.accentColor : Color.secondary)
-                                .frame(width: 24)
-                                .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name)
-                                        .linkpointFont(.body)
-                                        .foregroundStyle(eligibility.isEligible ? .primary : .secondary)
-                                        .lineLimit(2)
-                                    Text(
-                                        "\(InventoryActionLogic.assetTypeLabel(item.assetType)) · \(snapshot.folderBreadcrumb(item.parentId))"
-                                    )
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                }
-                                Spacer(minLength: 4)
-                                if isAlreadyAttached {
-                                    Text(L10n.Shell.Inventory.notecardItemAttached.key)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
-                                } else if !eligibility.isEligible {
-                                    Text(L10n.Shell.Inventory.notecardItemRestricted.key)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.orange)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: touchTarget, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(
-                            rowAccessibilityLabel(
-                                for: item,
-                                isAlreadyAttached: isAlreadyAttached,
-                                isEligible: eligibility.isEligible
-                            )
-                        )
-                    }
-                }
-                .linkpointFormSurface()
-            }
-        }
-        .linkpointScreenSurface()
-        .linkpointFont(.body)
-        .linkpointSheetChrome(
-            title: "Attach Item",
-            dismissLabel: L10n.Common.cancel,
-            dismissPlacement: .cancellationAction,
-            onDismiss: onDismiss
-        )
     }
 }

@@ -575,403 +575,345 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         XCTAssertFalse(createCalled)
     }
 
-    func testStructuredEmbeddedItemParsingExtractsAllFields() {
+    func testStructuredEmbeddedItemParsingExtractsAllMetadataAndRawEntryBytes() {
         let itemId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
-        let parentId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let assetId = UUID(uuidString: "66666666-7777-8888-9999-aaaaaaaaaaaa")!
-        let creatorId = UUID(uuidString: "12345678-1234-1234-1234-1234567890ab")!
-        let ownerId = UUID(uuidString: "fedcba98-7654-3210-fedc-ba9876543210")!
-        let richBlock = Array((
+        let creatorId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+        let ownerId = UUID(uuidString: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff")!
+        let fullBlock = Array((
             "LLEmbeddedItems version 1\n{\ncount 2\n"
-                + "{\next char index 0\n\tinv_item\t0\n\t{\n"
+                + "{\n"
+                + "ext char index 0\n"
+                + "\tinv_item\t0\n"
+                + "\t{\n"
                 + "\t\titem_id\t\(itemId.uuidString.lowercased())\n"
-                + "\t\tparent_id\t\(parentId.uuidString.lowercased())\n"
-                + "\tpermissions 0\n\t{\n"
+                + "\t\tparent_id\t00000000-0000-0000-0000-000000000000\n"
+                + "\tpermissions 0\n"
+                + "\t{\n"
                 + "\t\tbase_mask\t7fffffff\n"
-                + "\t\towner_mask\t0000e000\n"
-                + "\t\tgroup_mask\t00008000\n"
+                + "\t\towner_mask\t0008e000\n"
+                + "\t\tgroup_mask\t00000000\n"
                 + "\t\teveryone_mask\t00000000\n"
-                + "\t\tnext_owner_mask\t0000a000\n"
+                + "\t\tnext_owner_mask\t00082000\n"
                 + "\t\tcreator_id\t\(creatorId.uuidString.lowercased())\n"
                 + "\t\towner_id\t\(ownerId.uuidString.lowercased())\n"
                 + "\t\tlast_owner_id\t00000000-0000-0000-0000-000000000000\n"
                 + "\t\tgroup_id\t00000000-0000-0000-0000-000000000000\n"
                 + "\t}\n"
                 + "\t\tasset_id\t\(assetId.uuidString.lowercased())\n"
-                + "\t\ttype\ttexture\n"
-                + "\t\tinv_type\ttexture\n"
+                + "\t\ttype\tlandmark\n"
+                + "\t\tinv_type\tlandmark\n"
                 + "\t\tflags\t00000001\n"
-                + "\tsale_info\t0\n\t{\n"
+                + "\tsale_info\t0\n"
+                + "\t{\n"
                 + "\t\tsale_type\tcopy\n"
                 + "\t\tsale_price\t25\n"
                 + "\t}\n"
-                + "\t\tname\tStore Banner — Café|\n"
-                + "\t\tdesc\tPromo poster|\n"
+                + "\t\tname\tStore Plaza|\n"
+                + "\t\tdesc\tMain event landing point|\n"
                 + "\t\tcreation_date\t1700000000\n"
-                + "\t}\n}\n"
-                + "{\next char index 1\n\tinv_item\t0\n\t{\n"
-                + "\t\titem_id\t\(UUID().uuidString.lowercased())\n"
-                + "\t\tasset_id\t\(UUID().uuidString.lowercased())\n"
-                + "\t\ttype\tlandmark\n"
-                + "\t\tinv_type\tlandmark\n"
-                + "\t\tname\tMainstore Landing|\n"
-                + "\t\tdesc\tWelcome plaza|\n"
-                + "\t}\n}\n}"
+                + "\t}\n"
+                + "}\n"
+                + "{\n"
+                + "ext char index 1\n"
+                + "\tinv_item\t0\n"
+                + "\t{\n"
+                + "\t\titem_id\t22222222-3333-4444-5555-666666666666\n"
+                + "\t\tasset_id\t77777777-8888-9999-aaaa-bbbbbbbbbbbb\n"
+                + "\t\ttype\ttexture\n"
+                + "\t\tinv_type\ttexture\n"
+                + "\t\tname\tEvent Flyer|\n"
+                + "\t}\n"
+                + "}\n"
+                + "}"
         ).utf8)
 
-        let parsed = NotecardParser.parse(wire(body: "Welcome!", block: richBlock))
-        XCTAssertEqual(parsed.embeddedItems.count, 2)
-        let first = parsed.embeddedItems[0]
-        XCTAssertEqual(first.extCharIndex, 0)
-        XCTAssertEqual(first.itemId, itemId)
-        XCTAssertEqual(first.parentId, parentId)
-        XCTAssertEqual(first.assetId, assetId)
-        XCTAssertEqual(first.name, "Store Banner — Café")
-        XCTAssertEqual(first.description, "Promo poster")
-        XCTAssertEqual(first.assetType, InventoryActionLogic.assetTexture)
-        XCTAssertEqual(first.invType, 0)
-        XCTAssertEqual(first.flags, 1)
-        XCTAssertEqual(first.baseMask, 0x7FFF_FFFF)
-        XCTAssertEqual(first.ownerMask, 0x0000_E000)
-        XCTAssertEqual(first.groupMask, 0x0000_8000)
-        XCTAssertEqual(first.everyoneMask, 0)
-        XCTAssertEqual(first.nextOwnerMask, 0x0000_A000)
-        XCTAssertEqual(first.creatorId, creatorId)
-        XCTAssertEqual(first.ownerId, ownerId)
-        XCTAssertEqual(first.saleType, 2)
-        XCTAssertEqual(first.salePrice, 25)
-        XCTAssertEqual(first.creationDate, 1_700_000_000)
+        let items = P.parseEmbeddedItems(from: fullBlock)
+        XCTAssertEqual(items.count, 2)
 
-        let second = parsed.embeddedItems[1]
-        XCTAssertEqual(second.extCharIndex, 1)
-        XCTAssertEqual(second.assetType, InventoryActionLogic.assetLandmark)
-        XCTAssertEqual(second.name, "Mainstore Landing")
-        XCTAssertEqual(second.description, "Welcome plaza")
+        let landmark = items[0]
+        XCTAssertEqual(landmark.itemId, itemId)
+        XCTAssertEqual(landmark.assetId, assetId)
+        XCTAssertEqual(landmark.creatorId, creatorId)
+        XCTAssertEqual(landmark.ownerId, ownerId)
+        XCTAssertEqual(landmark.name, "Store Plaza")
+        XCTAssertEqual(landmark.description, "Main event landing point")
+        XCTAssertEqual(landmark.assetType, 3)
+        XCTAssertEqual(landmark.invType, 3)
+        XCTAssertEqual(landmark.flags, 1)
+        XCTAssertEqual(landmark.baseMask, 0x7FFF_FFFF)
+        XCTAssertEqual(landmark.ownerMask, 0x0008_E000)
+        XCTAssertEqual(landmark.nextOwnerMask, 0x0008_2000)
+        XCTAssertEqual(landmark.saleType, 2)
+        XCTAssertEqual(landmark.salePrice, 25)
+        XCTAssertEqual(landmark.creationDate, 1_700_000_000)
+        XCTAssertEqual(landmark.extCharIndex, 0)
+        XCTAssertNotNil(landmark.rawEntryBytes)
+
+        let texture = items[1]
+        XCTAssertEqual(texture.name, "Event Flyer")
+        XCTAssertEqual(texture.assetType, 0)
+        XCTAssertEqual(texture.invType, 0)
+        XCTAssertEqual(texture.extCharIndex, 1)
     }
 
-    func testOpenActionDispatchMatchesAssetTypes() {
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetTexture), .previewTexture)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetLandmark), .teleportLandmark)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetNotecard), .openNotecard)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetObject), .copyToInventory)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetClothing), .copyToInventory)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetBodyPart), .copyToInventory)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetScript), .copyToInventory)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetAnimation), .copyToInventory)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetSound), .copyToInventory)
-        XCTAssertEqual(P.openAction(forAssetType: InventoryActionLogic.assetGesture), .copyToInventory)
-    }
+    func testModifiedEmbeddedItemsRoundTripPreservesUntouchedEntriesByteExact() {
+        let originalEntry = Array((
+            "{\r\next char index 0\r\n\tinv_item\t0\r\n\t{\r\n"
+                + "\t\titem_id\t11111111-2222-3333-4444-555555555555\r\n"
+                + "\t\tasset_id\t66666666-7777-8888-9999-aaaaaaaaaaaa\r\n"
+                + "\t\ttype\tlandmark\r\n"
+                + "\t\tinv_type\tlandmark\r\n"
+                + "\t\tname\tOriginal CRLF Landmark|\r\n"
+                + "\t}\r\n}"
+        ).utf8)
+        let originalBlock = Array("LLEmbeddedItems version 1\r\n{\r\ncount 1\r\n".utf8)
+            + originalEntry
+            + Array("\r\n}".utf8)
 
-    func testAttachEligibilityEnforcesNextOwnerPermissionsAndAssetTypes() {
-        let fullPermItem = InventoryItemInfo(
-            id: UUID(),
+        var items = P.parseEmbeddedItems(from: originalBlock)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].rawEntryBytes, originalEntry)
+
+        let attachedInventoryItem = InventoryItemInfo(
+            id: UUID(uuidString: "aaaaaaaa-1111-2222-3333-444444444444")!,
             parentId: UUID(),
-            name: "Gift Landmark",
-            assetType: InventoryActionLogic.assetLandmark,
-            description: "Store",
-            assetId: UUID(),
+            name: "Gift Box",
+            assetType: 6,
+            description: "Free gift",
+            assetId: UUID(uuidString: "bbbbbbbb-1111-2222-3333-444444444444")!,
+            invType: 6,
+            baseMask: InventoryPermissions.permAll,
             ownerMask: InventoryPermissions.permAll,
             nextOwnerMask: InventoryPermissions.permCMT
         )
-        XCTAssertEqual(P.attachEligibility(for: fullPermItem), .eligible)
+        items.append(P.EmbeddedItem(from: attachedInventoryItem, extCharIndex: 1))
 
-        let noTransferItem = InventoryItemInfo(
-            id: UUID(),
-            parentId: UUID(),
-            name: "No-Transfer Dress",
-            assetType: InventoryActionLogic.assetClothing,
-            description: "",
-            assetId: UUID(),
-            ownerMask: InventoryPermissions.permAll,
-            nextOwnerMask: InventoryPermissions.permCopy | InventoryPermissions.permModify
-        )
-        if case .ineligible(let reason) = P.attachEligibility(for: noTransferItem) {
-            XCTAssertTrue(reason.contains("Transfer"))
-        } else {
-            XCTFail("Expected no-transfer item to be ineligible")
+        let encodedNotecard = NotecardParser.encodeLindenNotecard("Welcome!", embeddedItems: items)
+        let reparsed = NotecardParser.parse(encodedNotecard)
+        XCTAssertEqual(reparsed.bodyText, "Welcome!")
+        XCTAssertEqual(reparsed.embeddedItemCount, 2)
+        XCTAssertTrue(P.isValidEmbeddedBlock(reparsed.embeddedItemsBlock ?? []))
+
+        let reparsedItems = P.parseEmbeddedItems(from: reparsed.embeddedItemsBlock)
+        XCTAssertEqual(reparsedItems.count, 2)
+        // Untouched entry retains exact CRLF bytes.
+        XCTAssertEqual(reparsedItems[0].rawEntryBytes, originalEntry)
+        // Newly attached entry round-trips cleanly.
+        XCTAssertEqual(reparsedItems[1].itemId, attachedInventoryItem.id)
+        XCTAssertEqual(reparsedItems[1].assetId, attachedInventoryItem.assetId)
+        XCTAssertEqual(reparsedItems[1].name, "Gift Box")
+        XCTAssertEqual(reparsedItems[1].description, "Free gift")
+        XCTAssertEqual(reparsedItems[1].assetType, 6)
+
+        // Removing all items produces a valid count-0 block.
+        let emptyBlock = P.encodeEmbeddedItemsBlock([])
+        XCTAssertTrue(P.isValidEmbeddedBlock(emptyBlock))
+        XCTAssertEqual(P.parseEmbeddedItems(from: emptyBlock), [])
+    }
+
+    func testOpenBehaviorRoutingMatchesFirestormRules() {
+        XCTAssertEqual(P.openBehavior(for: 0), .openTexture)
+        XCTAssertEqual(P.openBehavior(for: 3), .teleportLandmark)
+        XCTAssertEqual(P.openBehavior(for: 7), .openNotecard)
+        for copyPromptType in [5, 6, 10, 13, 20, 21, 49] {
+            XCTAssertEqual(
+                P.openBehavior(for: copyPromptType),
+                .promptCopyToInventory,
+                "Asset type \(copyPromptType) should prompt to copy to inventory"
+            )
+        }
+    }
+
+    func testNotecardAttachmentEligibilityEnforces14TypesAndUnrestrictedNextOwner() {
+        let rootId = UUID()
+        let trashId = UUID()
+        let folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: -1, version: 1),
+            trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+        ]
+
+        XCTAssertEqual(P.embeddableAssetTypes.count, 14)
+
+        for assetType in P.embeddableAssetTypes {
+            let eligible = InventoryItemInfo(
+                id: UUID(),
+                parentId: rootId,
+                name: "Item \(assetType)",
+                assetType: assetType,
+                description: "",
+                assetId: UUID(),
+                baseMask: InventoryPermissions.permAll,
+                ownerMask: InventoryPermissions.permAll,
+                nextOwnerMask: InventoryPermissions.permCMT
+            )
+            XCTAssertTrue(P.isEligibleForNotecardAttachment(eligible), "Type \(assetType) should be eligible")
         }
 
-        let noCopyItem = InventoryItemInfo(
+        // Restricted next-owner masks (missing copy, modify, or transfer) must be rejected.
+        let noModNext = InventoryItemInfo(
             id: UUID(),
-            parentId: UUID(),
-            name: "Gacha Box",
-            assetType: InventoryActionLogic.assetObject,
+            parentId: rootId,
+            name: "NoModNext",
+            assetType: 6,
             description: "",
             assetId: UUID(),
-            ownerMask: InventoryPermissions.permAll,
-            nextOwnerMask: InventoryPermissions.permModify | InventoryPermissions.permTransfer
-        )
-        if case .ineligible(let reason) = P.attachEligibility(for: noCopyItem) {
-            XCTAssertTrue(reason.contains("Copy"))
-        } else {
-            XCTFail("Expected no-copy item to be ineligible")
-        }
-
-        let noModifyItem = InventoryItemInfo(
-            id: UUID(),
-            parentId: UUID(),
-            name: "Locked Script",
-            assetType: InventoryActionLogic.assetScript,
-            description: "",
-            assetId: UUID(),
-            ownerMask: InventoryPermissions.permAll,
             nextOwnerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
         )
-        if case .ineligible(let reason) = P.attachEligibility(for: noModifyItem) {
-            XCTAssertTrue(reason.contains("Modify"))
-        } else {
-            XCTFail("Expected no-modify item to be ineligible")
-        }
-
+        let noCopyNext = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootId,
+            name: "NoCopyNext",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            nextOwnerMask: InventoryPermissions.permModify | InventoryPermissions.permTransfer
+        )
+        let noTransferNext = InventoryItemInfo(
+            id: UUID(),
+            parentId: rootId,
+            name: "NoTransNext",
+            assetType: 6,
+            description: "",
+            assetId: UUID(),
+            nextOwnerMask: InventoryPermissions.permCopy | InventoryPermissions.permModify
+        )
         let linkItem = InventoryItemInfo(
             id: UUID(),
-            parentId: UUID(),
-            name: "Outfit Link",
+            parentId: rootId,
+            name: "Link",
             assetType: 24,
             description: "",
             assetId: UUID(),
-            ownerMask: InventoryPermissions.permAll,
             nextOwnerMask: InventoryPermissions.permAll
         )
-        if case .ineligible(let reason) = P.attachEligibility(for: linkItem) {
-            XCTAssertTrue(reason.lowercased().contains("link"))
-        } else {
-            XCTFail("Expected inventory link to be ineligible")
-        }
-    }
-
-    func testEncodeEmbeddedItemsBlockRoundTripsMoreThanFiveItemsAndPassesValidation() {
-        let items: [NotecardEmbeddedItem] = (0 ..< 7).map { idx in
-            let isEven = idx % 2 == 0
-            let assetType = isEven ? InventoryActionLogic.assetTexture : InventoryActionLogic.assetLandmark
-            let invType = isEven ? 0 : 3
-            let created: Int32 = 1_700_000_100 + Int32(idx)
-            return NotecardEmbeddedItem(
-                extCharIndex: idx,
-                itemId: UUID(),
-                parentId: UUID(),
-                assetId: UUID(),
-                name: "Item #\(idx) | Gift\nLine",
-                description: "Desc \(idx)|extra",
-                assetType: assetType,
-                invType: invType,
-                flags: UInt32(idx),
-                baseMask: InventoryPermissions.permAll,
-                ownerMask: InventoryPermissions.permAll,
-                nextOwnerMask: InventoryPermissions.permCMT,
-                creatorId: UUID(),
-                ownerId: UUID(),
-                saleType: 0,
-                salePrice: 0,
-                creationDate: created
-            )
-        }
-
-        let encodedBlock = NotecardParser.encodeEmbeddedItemsBlock(items)
-        XCTAssertTrue(P.isValidEmbeddedBlock(encodedBlock))
-
-        let fullNotecard = NotecardParser.encodeLindenNotecard(
-            "Check out all 7 gifts!",
-            embeddedItemsBlock: encodedBlock
-        )
-        let reparsed = NotecardParser.parse(fullNotecard)
-        XCTAssertEqual(reparsed.bodyText, "Check out all 7 gifts!")
-        XCTAssertEqual(reparsed.embeddedItemCount, 7)
-        XCTAssertEqual(reparsed.embeddedItems.count, 7)
-        XCTAssertEqual(reparsed.embeddedItems[0].itemId, items[0].itemId)
-        XCTAssertEqual(reparsed.embeddedItems[0].assetId, items[0].assetId)
-        XCTAssertEqual(reparsed.embeddedItems[0].assetType, InventoryActionLogic.assetTexture)
-        XCTAssertFalse(reparsed.embeddedItems[0].name.contains("|"))
-        XCTAssertFalse(reparsed.embeddedItems[0].name.contains("\n"))
-        XCTAssertEqual(reparsed.embeddedItems[6].extCharIndex, 6)
-        XCTAssertEqual(reparsed.embeddedItems[6].itemId, items[6].itemId)
-
-        // Removing all items serializes a valid count 0 block.
-        let emptyBlock = NotecardParser.encodeEmbeddedItemsBlock([])
-        XCTAssertTrue(P.isValidEmbeddedBlock(emptyBlock))
-        let reparsedEmpty = NotecardParser.parse(
-            NotecardParser.encodeLindenNotecard("No attachments", embeddedItemsBlock: emptyBlock)
-        )
-        XCTAssertEqual(reparsedEmpty.embeddedItemCount, 0)
-        XCTAssertTrue(reparsedEmpty.embeddedItems.isEmpty)
-    }
-
-    func testEditContextWithUpdatedAttachmentsReindexesAndSerializes() {
-        let initial = NotecardParser.parse(wire(body: "Original", block: block))
-        let context = P.EditContext(itemId: "card-1", parsed: initial)
-        XCTAssertFalse(context.attachmentsModified)
-        XCTAssertEqual(context.embeddedItems.count, 1)
-
-        let added = InventoryItemInfo(
+        let trashedItem = InventoryItemInfo(
             id: UUID(),
-            parentId: UUID(),
-            name: "New Texture",
-            assetType: InventoryActionLogic.assetTexture,
-            description: "Poster",
-            assetId: UUID()
+            parentId: trashId,
+            name: "Trashed Landmark",
+            assetType: 3,
+            description: "",
+            assetId: UUID(),
+            nextOwnerMask: InventoryPermissions.permAll
         )
-        let updated = context.withUpdatedAttachments(
-            context.embeddedItems + [NotecardEmbeddedItem(from: added, extCharIndex: 1)]
+
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: [rootId: [noModNext, noCopyNext, noTransferNext, linkItem], trashId: [trashedItem]],
+            loaded: [rootId, trashId]
         )
-        XCTAssertTrue(updated.attachmentsModified)
-        XCTAssertEqual(updated.embeddedItemCount, 2)
-        XCTAssertEqual(updated.embeddedItems.count, 2)
-        XCTAssertNotNil(updated.embeddedItemsBlock)
-        XCTAssertTrue(P.isValidEmbeddedBlock(updated.embeddedItemsBlock ?? []))
+
+        XCTAssertFalse(P.isEligibleForNotecardAttachment(noModNext))
+        XCTAssertFalse(P.isEligibleForNotecardAttachment(noCopyNext))
+        XCTAssertFalse(P.isEligibleForNotecardAttachment(noTransferNext))
+        XCTAssertFalse(P.isEligibleForNotecardAttachment(linkItem))
+        XCTAssertNil(P.resolveEligibleAttachment(in: snapshot, item: trashedItem))
     }
 
-    func testEditorRulesMarkDirtyWhenAttachmentsModified() {
+    @MainActor
+    func testCopyInventoryFromNotecardSendsRequestAndRefreshesDestinationFolder() async throws {
+        let rootId = UUID()
+        let landmarksFolderId = UUID()
+        let notecardId = UUID()
+        let embeddedId = UUID()
+
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        store.inventorySnapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: -1, version: 1),
+                landmarksFolderId: InventoryFolderInfo(id: landmarksFolderId, parentId: rootId, name: "Landmarks", typeDefault: 3, version: 1),
+            ],
+            items: [:],
+            loaded: [rootId, landmarksFolderId]
+        )
+
+        var capturedArgs: (UUID, UUID, UUID, UUID)?
+        var refreshedFolders: [UUID] = []
+        store.onCopyInventoryFromNotecard = { cardId, objectId, itemId, folderId, completion in
+            capturedArgs = (cardId, objectId, itemId, folderId)
+            completion(nil)
+        }
+        store.onFetchInventoryFolder = { folderId, completion in
+            refreshedFolders.append(folderId)
+            completion(nil)
+        }
+
+        let embedded = P.EmbeddedItem(
+            itemId: embeddedId,
+            assetId: UUID(),
+            name: "Club Landmark",
+            assetType: 3,
+            invType: 3
+        )
+        let destFolder = try await store.copyInventoryFromNotecard(
+            notecardItemId: notecardId,
+            embeddedItem: embedded
+        )
+        XCTAssertEqual(destFolder, landmarksFolderId)
+        XCTAssertEqual(capturedArgs?.0, notecardId)
+        XCTAssertEqual(capturedArgs?.1, InventoryStreaming.nullUuid)
+        XCTAssertEqual(capturedArgs?.2, embeddedId)
+        XCTAssertEqual(capturedArgs?.3, landmarksFolderId)
+        XCTAssertEqual(refreshedFolders, [landmarksFolderId])
+
+        // Missing handler reports unsupportedVerb cleanly.
+        store.onCopyInventoryFromNotecard = nil
+        do {
+            _ = try await store.copyInventoryFromNotecard(
+                notecardItemId: notecardId,
+                embeddedItem: embedded
+            )
+            XCTFail("Expected unsupportedVerb when handler is absent")
+        } catch let err as InventoryBridgeError {
+            XCTAssertEqual(err, .unsupportedVerb)
+        }
+    }
+
+    func testNotecardEditorRulesTracksAttachmentModifications() {
         XCTAssertFalse(
             NotecardEditorRules.isDirty(
                 isCreate: false,
-                body: "Same",
-                initialBody: "Same",
+                body: "Hello",
+                initialBody: "Hello",
                 attachmentsModified: false
             )
         )
         XCTAssertTrue(
             NotecardEditorRules.isDirty(
                 isCreate: false,
-                body: "Same",
-                initialBody: "Same",
+                body: "Hello",
+                initialBody: "Hello",
                 attachmentsModified: true
             )
         )
         XCTAssertTrue(
             NotecardEditorRules.shouldConfirmDiscard(
                 isCreate: false,
-                body: "Same",
-                initialBody: "Same",
+                body: "Hello",
+                initialBody: "Hello",
                 attachmentsModified: true
             )
         )
         XCTAssertTrue(
             NotecardEditorRules.shouldPreventInteractiveDismiss(
                 isCreate: false,
-                body: "Same",
-                initialBody: "Same",
+                body: "Hello",
+                initialBody: "Hello",
                 saving: false,
                 attachmentsModified: true
             )
         )
-    }
-
-    func testCopyInventoryFromNotecardBodyEncodingLayout() {
-        let agentId = UUID(uuidString: "01020304-0506-0708-090a-0b0c0d0e0f10")!
-        let sessionId = UUID(uuidString: "11121314-1516-1718-191a-1b1c1d1e1f20")!
-        let notecardId = UUID(uuidString: "21222324-2526-2728-292a-2b2c2d2e2f30")!
-        let itemId = UUID(uuidString: "31323334-3536-3738-393a-3b3c3d3e3f40")!
-        let folderId = UUID(uuidString: "41424344-4546-4748-494a-4b4c4d4e4f50")!
-
-        XCTAssertEqual(InventoryStreaming.copyInventoryFromNotecardId, 0xFFFF_0109)
-
-        let body = InventoryStreaming.copyInventoryFromNotecardBody(
-            agentId: agentId,
-            sessionId: sessionId,
-            notecardItemId: notecardId,
-            objectId: InventoryStreaming.nullUuid,
-            itemId: itemId,
-            folderId: folderId
-        )
-        XCTAssertEqual(body.count, 97)
-
-        var reader = RadarWireReader(body)
-        XCTAssertEqual(reader.uuid(), agentId)
-        XCTAssertEqual(reader.uuid(), sessionId)
-        XCTAssertEqual(reader.uuid(), notecardId)
-        XCTAssertEqual(reader.uuid(), InventoryStreaming.nullUuid)
-        XCTAssertEqual(reader.u8(), 1)
-        XCTAssertEqual(reader.uuid(), itemId)
-        XCTAssertEqual(reader.uuid(), folderId)
-    }
-
-    @MainActor
-    func testCopyEmbeddedItemFromNotecardTransmitsUdpAndRefreshesTargetFolder() async throws {
-        let agentId = UUID()
-        let sessionId = UUID()
-        let notecardId = UUID()
-        let embeddedItemId = UUID()
-        let rootId = UUID()
-        let landmarksFolderId = UUID()
-
-        let store = CommerceInventoryStore()
-        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: agentId)
-        store.activeSessionId = sessionId
-        store.inventorySnapshot = InventorySnapshot(
-            rootId: rootId,
-            folders: [
-                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
-                landmarksFolderId: InventoryFolderInfo(
-                    id: landmarksFolderId,
-                    parentId: rootId,
-                    name: "Landmarks",
-                    typeDefault: InventoryActionLogic.assetLandmark,
-                    version: 1
-                ),
-            ],
-            items: [:],
-            loaded: [rootId, landmarksFolderId]
-        )
-
-        var sentWireId: UInt32?
-        var sentBody: Data?
-        store.onSendRawUdpMessage = { wireId, body in
-            sentWireId = wireId
-            sentBody = body
-            return true
-        }
-
-        var refreshedFolderId: UUID?
-        store.onFetchInventoryFolder = { folderId, completion in
-            refreshedFolderId = folderId
-            completion(nil)
-        }
-
-        let embedded = NotecardEmbeddedItem(
-            extCharIndex: 0,
-            itemId: embeddedItemId,
-            assetId: UUID(),
-            name: "Event Plaza",
-            assetType: InventoryActionLogic.assetLandmark
-        )
-
-        let resolvedFolder = try await store.copyEmbeddedItemFromNotecard(
-            notecardItemId: notecardId,
-            embeddedItem: embedded
-        )
-        XCTAssertEqual(resolvedFolder, landmarksFolderId)
-        XCTAssertEqual(sentWireId, InventoryStreaming.copyInventoryFromNotecardId)
-        XCTAssertEqual(refreshedFolderId, landmarksFolderId)
-
-        let body = try XCTUnwrap(sentBody)
-        XCTAssertEqual(body.count, 97)
-        var reader = RadarWireReader(body)
-        XCTAssertEqual(reader.uuid(), agentId)
-        XCTAssertEqual(reader.uuid(), sessionId)
-        XCTAssertEqual(reader.uuid(), notecardId)
-        XCTAssertEqual(reader.uuid(), InventoryStreaming.nullUuid)
-        XCTAssertEqual(reader.u8(), 1)
-        XCTAssertEqual(reader.uuid(), embeddedItemId)
-        XCTAssertEqual(reader.uuid(), landmarksFolderId)
-    }
-
-    @MainActor
-    func testCreateNotecardRejectsMalformedEmbeddedBlockFailClosed() async {
-        let store = CommerceInventoryStore()
-        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
-        let badBlock = Array("corrupt embedded block".utf8)
-        do {
-            try await store.createNotecard(
-                folderId: UUID(),
-                name: "Bad Note",
-                body: "Body",
-                embeddedItemsBlock: badBlock
+        XCTAssertFalse(
+            NotecardEditorRules.shouldPreventInteractiveDismiss(
+                isCreate: false,
+                body: "Hello",
+                initialBody: "Hello",
+                saving: false,
+                attachmentsModified: false
             )
-            XCTFail("Expected malformed embedded block on create to fail closed")
-        } catch let error as InventoryBridgeError {
-            XCTAssertEqual(error, .notecardUploadFailed("invalid embedded items block"))
-        } catch {
-            XCTFail("Unexpected error: \(error)")
-        }
+        )
     }
 }

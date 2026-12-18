@@ -90,6 +90,93 @@ final class ParcelAudioAndLiveGatewaysTests: XCTestCase {
         XCTAssertTrue(unplugged.statusLabel.contains("Headset Unplugged"))
     }
 
+    func testParseIcyStreamTitleStandardArtistAndTitle() {
+        let parsed = ParcelAudioPolicy.parseIcyStreamTitle("Daft Punk - Digital Love")
+        XCTAssertEqual(parsed.artist, "Daft Punk")
+        XCTAssertEqual(parsed.trackTitle, "Digital Love")
+        XCTAssertEqual(parsed.rawStreamTitle, "Daft Punk - Digital Love")
+        XCTAssertNil(parsed.stationName)
+        XCTAssertTrue(parsed.hasTrackInfo)
+        XCTAssertEqual(parsed.displayText, "Daft Punk \u{2014} Digital Love")
+        XCTAssertEqual(parsed.accessibilityDescription, "Now playing: Digital Love by Daft Punk")
+    }
+
+    func testParseIcyStreamTitleSingleFieldAndExtraHyphens() {
+        let titleOnly = ParcelAudioPolicy.parseIcyStreamTitle("Ambient Live Mix")
+        XCTAssertNil(titleOnly.artist)
+        XCTAssertEqual(titleOnly.trackTitle, "Ambient Live Mix")
+        XCTAssertEqual(titleOnly.rawStreamTitle, "Ambient Live Mix")
+        XCTAssertEqual(titleOnly.displayText, "Ambient Live Mix")
+        XCTAssertEqual(titleOnly.accessibilityDescription, "Now playing: Ambient Live Mix")
+
+        let hyphenInTitleOnly = ParcelAudioPolicy.parseIcyStreamTitle("Lo-Fi Chill Beats")
+        XCTAssertNil(hyphenInTitleOnly.artist)
+        XCTAssertEqual(hyphenInTitleOnly.trackTitle, "Lo-Fi Chill Beats")
+
+        let extraHyphens = ParcelAudioPolicy.parseIcyStreamTitle(
+            "Jean-Michel Jarre - Oxygene - Part IV",
+            stationName: "  Club Synth Radio  "
+        )
+        XCTAssertEqual(extraHyphens.artist, "Jean-Michel Jarre")
+        XCTAssertEqual(extraHyphens.trackTitle, "Oxygene - Part IV")
+        XCTAssertEqual(extraHyphens.stationName, "Club Synth Radio")
+        XCTAssertEqual(extraHyphens.rawStreamTitle, "Jean-Michel Jarre - Oxygene - Part IV")
+    }
+
+    func testParseIcyStreamTitleEmptyAndWhitespaceTrimming() {
+        XCTAssertEqual(ParcelAudioPolicy.parseIcyStreamTitle(nil), .empty)
+        XCTAssertEqual(ParcelAudioPolicy.parseIcyStreamTitle(""), .empty)
+        XCTAssertEqual(ParcelAudioPolicy.parseIcyStreamTitle("   \t\n  "), .empty)
+        XCTAssertFalse(ParcelAudioPolicy.parseIcyStreamTitle("   ").hasTrackInfo)
+        XCTAssertNil(ParcelAudioPolicy.parseIcyStreamTitle("   ").displayText)
+        XCTAssertNil(ParcelAudioPolicy.parseIcyStreamTitle("   ").accessibilityDescription)
+
+        let padded = ParcelAudioPolicy.parseIcyStreamTitle("  Boards of Canada  -  Roygbiv  ")
+        XCTAssertEqual(padded.artist, "Boards of Canada")
+        XCTAssertEqual(padded.trackTitle, "Roygbiv")
+        XCTAssertEqual(padded.rawStreamTitle, "Boards of Canada  -  Roygbiv")
+    }
+
+    func testResolveStreamMetadataSeparateFieldsAndVoiceStoreReset() {
+        let separate = ParcelAudioPolicy.resolveStreamMetadata(
+            rawStreamTitle: nil,
+            title: "  Midnight City ",
+            artist: " M83  ",
+            stationName: "Nightwave FM"
+        )
+        XCTAssertEqual(separate.artist, "M83")
+        XCTAssertEqual(separate.trackTitle, "Midnight City")
+        XCTAssertEqual(separate.stationName, "Nightwave FM")
+        XCTAssertEqual(separate.rawStreamTitle, "M83 - Midnight City")
+
+        let state = ParcelAudioState(
+            streamURL: "https://radio.example.org/stream",
+            status: .playing,
+            mediaAudioState: .gained,
+            suspensionReason: .none,
+            effectiveVolume: 0.8,
+            userRequestedPlayback: true,
+            trackTitle: separate.trackTitle,
+            artist: separate.artist,
+            stationName: separate.stationName,
+            rawStreamTitle: separate.rawStreamTitle
+        )
+        XCTAssertEqual(state.streamMetadata, separate)
+        XCTAssertEqual(
+            state.streamMetadata.accessibilityDescription,
+            "Now playing: Midnight City by M83"
+        )
+
+        let store = VoiceStore()
+        store.applyParcelAudioState(state)
+        XCTAssertEqual(store.parcelAudioState.trackTitle, "Midnight City")
+        XCTAssertEqual(store.parcelAudioState.artist, "M83")
+        store.resetForLogout()
+        XCTAssertNil(store.parcelAudioState.trackTitle)
+        XCTAssertNil(store.parcelAudioState.artist)
+        XCTAssertEqual(store.parcelAudioState.streamMetadata, .empty)
+    }
+
     // MARK: - ParcelAdminGateway & TeleportStore ParcelSaveSyncWait
 
     private final class MockParcelAdminGateway: ParcelAdminGateway {
