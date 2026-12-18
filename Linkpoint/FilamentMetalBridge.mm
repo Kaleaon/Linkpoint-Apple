@@ -1005,6 +1005,20 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     }
 }
 
+- (void)setMaskThreshold:(float)threshold onMaterialInstance:(LPFilamentMaterialInstance *)instance {
+    if (!_engine || _destroyed || !instance.native) {
+        return;
+    }
+    instance.native->setMaskThreshold(threshold);
+}
+
+- (void)setDoubleSided:(BOOL)doubleSided onMaterialInstance:(LPFilamentMaterialInstance *)instance {
+    if (!_engine || _destroyed || !instance.native) {
+        return;
+    }
+    instance.native->setDoubleSided(doubleSided == YES);
+}
+
 // MARK: Textures & RenderTargets
 
 - (BOOL)isR11G11B10FCubemapSupported {
@@ -1065,6 +1079,86 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     wrapper.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
     self.estimatedGpuBytes += wrapper.estimatedBytes;
     return wrapper;
+}
+
+- (void)update2DRGBA8Texture:(LPFilamentTexture *)texture width:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps {
+    if (!_engine || _destroyed || !texture.native || width == 0 || height == 0 || rgbaBytes.length == 0) {
+        return;
+    }
+    size_t byteSize = 0;
+    void *copy = lpCopyDataToHeap(rgbaBytes, &byteSize);
+    if (!copy) {
+        return;
+    }
+    Texture::PixelBufferDescriptor desc(
+        copy,
+        byteSize,
+        Texture::Format::RGBA,
+        Texture::Type::UBYTE,
+        lpFreeHeapBuffer
+    );
+    texture.native->setImage(*_engine, 0, std::move(desc));
+    if (generateMipmaps && texture.levels > 1) {
+        texture.native->generateMipmaps(*_engine);
+    }
+}
+
+- (nullable LPFilamentTexture *)create2DArrayRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height layers:(uint32_t)layers generateMipmaps:(BOOL)generateMipmaps {
+    if (!_engine || _destroyed || width == 0 || height == 0 || layers == 0) {
+        return nil;
+    }
+    uint8_t levels = 1;
+    if (generateMipmaps) {
+        uint32_t maxDim = width > height ? width : height;
+        while (maxDim > 1) {
+            maxDim >>= 1;
+            levels++;
+        }
+    }
+    Texture *native = Texture::Builder()
+        .width(width)
+        .height(height)
+        .depth(layers)
+        .levels(levels)
+        .sampler(Texture::Sampler::SAMPLER_2D_ARRAY)
+        .format(Texture::InternalFormat::RGBA8)
+        .usage(Texture::Usage::DEFAULT)
+        .build(*_engine);
+    if (!native) {
+        return nil;
+    }
+
+    LPFilamentTexture *wrapper = [[LPFilamentTexture alloc] init];
+    wrapper.native = native;
+    wrapper.width = width;
+    wrapper.height = height;
+    wrapper.levels = levels;
+    wrapper.cubemap = NO;
+    wrapper.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * static_cast<NSUInteger>(layers) * 4;
+    self.estimatedGpuBytes += wrapper.estimatedBytes;
+    return wrapper;
+}
+
+- (void)upload2DArrayLayer:(uint32_t)layer width:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps toTexture:(LPFilamentTexture *)texture {
+    if (!_engine || _destroyed || !texture.native || width == 0 || height == 0 || rgbaBytes.length == 0) {
+        return;
+    }
+    size_t byteSize = 0;
+    void *copy = lpCopyDataToHeap(rgbaBytes, &byteSize);
+    if (!copy) {
+        return;
+    }
+    Texture::PixelBufferDescriptor desc(
+        copy,
+        byteSize,
+        Texture::Format::RGBA,
+        Texture::Type::UBYTE,
+        lpFreeHeapBuffer
+    );
+    texture.native->setImage(*_engine, 0, 0, 0, layer, width, height, 1, std::move(desc));
+    if (generateMipmaps && texture.levels > 1) {
+        texture.native->generateMipmaps(*_engine);
+    }
 }
 
 - (nullable LPFilamentTexture *)createCubemapR11G11B10FWithSize:(uint32_t)size levels:(uint8_t)levels {
@@ -1493,6 +1587,44 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     return wrapper;
 }
 
+- (nullable LPFilamentVertexBuffer *)createParticleVertexBufferWithVertexCount:(uint32_t)vertexCount {
+    if (!_engine || _destroyed || vertexCount == 0) {
+        return nil;
+    }
+    // float3 pos (12) + ubyte4 normalized color (4) + float2 uv0 (8) = 24 bytes
+    constexpr uint8_t kStride = 24;
+    VertexBuffer *native = VertexBuffer::Builder()
+        .vertexCount(vertexCount)
+        .bufferCount(1)
+        .attribute(VertexAttribute::POSITION, 0, VertexBuffer::AttributeType::FLOAT3, 0, kStride)
+        .attribute(VertexAttribute::COLOR, 0, VertexBuffer::AttributeType::UBYTE4, 12, kStride)
+        .normalized(VertexAttribute::COLOR)
+        .attribute(VertexAttribute::UV0, 0, VertexBuffer::AttributeType::FLOAT2, 16, kStride)
+        .build(*_engine);
+    if (!native) {
+        return nil;
+    }
+
+    LPFilamentVertexBuffer *wrapper = [[LPFilamentVertexBuffer alloc] init];
+    wrapper.native = native;
+    wrapper.vertexCount = vertexCount;
+    wrapper.estimatedBytes = static_cast<NSUInteger>(vertexCount) * kStride;
+    self.estimatedGpuBytes += wrapper.estimatedBytes;
+    return wrapper;
+}
+
+- (void)updateParticleVertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer withData:(NSData *)vertexData {
+    if (!_engine || _destroyed || !vertexBuffer.native || vertexData.length == 0) {
+        return;
+    }
+    size_t byteSize = 0;
+    void *copy = lpCopyDataToHeap(vertexData, &byteSize);
+    if (!copy) {
+        return;
+    }
+    vertexBuffer.native->setBufferAt(*_engine, 0, VertexBuffer::BufferDescriptor(copy, byteSize, lpFreeHeapBuffer));
+}
+
 - (void)destroyVertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer {
     if (!_engine || _destroyed || !vertexBuffer.native) {
         vertexBuffer.native = nullptr;
@@ -1595,6 +1727,28 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     auto inst = rm.getInstance(entity.native);
     if (inst) {
         rm.setMaterialInstanceAt(inst, static_cast<size_t>(primitiveIndex), materialInstance.native);
+    }
+}
+
+- (void)setGeometryIndexCount:(uint32_t)indexCount
+                     onEntity:(LPFilamentEntity *)entity
+                 vertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer
+                  indexBuffer:(LPFilamentIndexBuffer *)indexBuffer {
+    if (!_engine || _destroyed || entity.native.isNull() || !vertexBuffer.native || !indexBuffer.native) {
+        return;
+    }
+    auto &rm = _engine->getRenderableManager();
+    auto inst = rm.getInstance(entity.native);
+    if (inst) {
+        rm.setGeometryAt(
+            inst,
+            0,
+            RenderableManager::PrimitiveType::TRIANGLES,
+            vertexBuffer.native,
+            indexBuffer.native,
+            0,
+            static_cast<size_t>(indexCount)
+        );
     }
 }
 

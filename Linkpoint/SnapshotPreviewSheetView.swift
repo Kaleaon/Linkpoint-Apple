@@ -609,7 +609,8 @@
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Text(SnapshotPreviewPolicy.estimatedSizePrefix + ": " + state.estimatedFileSizeText)
+                    let estimatedSizePrefix = SnapshotPreviewPolicy.estimatedSizePrefix
+                    Text("\(estimatedSizePrefix): \(state.estimatedFileSizeText)")
                         .linkpointFont(.caption)
                         .fontWeight(.medium)
                         .foregroundStyle(.secondary)
@@ -2189,7 +2190,8 @@
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(SnapshotPreviewPolicy.estimatedSizePrefix + ": " + state.estimatedFileSizeText)
+                    let estimatedSizePrefix = SnapshotPreviewPolicy.estimatedSizePrefix
+                    Text("\(estimatedSizePrefix): \(state.estimatedFileSizeText)")
                         .linkpointFont(.caption)
                         .fontWeight(.medium)
                         .foregroundStyle(.secondary)

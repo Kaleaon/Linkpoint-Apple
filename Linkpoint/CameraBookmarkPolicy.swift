@@ -96,6 +96,10 @@ enum CameraBookmarkPolicy {
     static let v1Key = "camera_bookmarks_v1"
     static let legacyKey = "phototools_camera_bookmarks_json"
 
+    static func effectiveMaxDistance(disableCameraConstraints: Bool) -> Float {
+        disableCameraConstraints ? unconstrainedMaxDistance : maxDistance
+    }
+
     static func clampFovDegrees(_ degrees: Float) -> Float {
         degrees.isFinite
             ? min(max(degrees, minFovDegrees), maxFovDegrees)
@@ -458,11 +462,16 @@ enum CameraBookmarkPolicy {
     }
 
     @discardableResult
-    static func remove(id: String,
-                       from defaults: UserDefaults = .standard)
-        -> [CameraBookmark] {
-        let stored = load(from: defaults).filter { $0.id != id }
-        save(stored, to: defaults)
+    static func remove(
+        id: String,
+        from defaults: UserDefaults = .standard,
+        maxDistance: Float = CameraBookmarkPolicy.maxDistance
+    ) -> [CameraBookmark] {
+        let stored = load(
+            from: defaults,
+            maxDistance: maxDistance
+        ).filter { $0.id != id }
+        save(stored, to: defaults, maxDistance: maxDistance)
         return stored
     }
 }

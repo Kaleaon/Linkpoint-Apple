@@ -3144,7 +3144,13 @@ private struct InventoryNotecardReaderView: View {
                    embeddedItemCount: editContext?.embeddedItemCount ?? 0,
                    hasEmbeddedBlock: editContext?.embeddedSectionPresent ?? false
                ) {
-                Text(fallbackNotice)
+                let fallbackNames = NotecardEmbeddedItemsPolicy.embeddedItemNames(
+                    from: editContext?.embeddedItemsBlock
+                )
+                let displayNotice = fallbackNames.isEmpty
+                    ? fallbackNotice
+                    : "\(fallbackNotice) (\(fallbackNames.joined(separator: ", ")))"
+                Text(displayNotice)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("notecard_reader_unreadable_attachments_notice")
