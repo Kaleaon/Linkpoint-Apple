@@ -1075,6 +1075,97 @@ struct KeywordAlertMatcher: Equatable {
     }
 }
 
+/// `UserDefaults` persistence for
+/// `KeywordAlertConfig` (session 1511; Android
+/// `Prefs.loadKeywordAlertConfig` + its
+/// `keyword_alerts_*` keys, same defaults:
+/// disabled, empty list, avatar name on,
+/// whole words on, all scopes watched, amber).
+/// Keys follow the iOS `linkpoint.sound.*`
+/// namespace precedent. A missing or mistyped
+/// value falls back to the config default for
+/// that field only, and an unknown highlight
+/// style resolves through `fromKey` to amber,
+/// so a corrupt store can never silently turn
+/// alerts on. Settings UI and the chat-router
+/// cue call site are the following slices;
+/// `VoiceStore` owns the loaded config.
+enum KeywordAlertSettingsStore {
+    private enum Keys {
+        static let enabled =
+            "linkpoint.keywordAlerts.enabled"
+        static let rawKeywords =
+            "linkpoint.keywordAlerts.list"
+        static let includeAvatarName =
+            "linkpoint.keywordAlerts.includeAvatarName"
+        static let wholeWordsOnly =
+            "linkpoint.keywordAlerts.wholeWords"
+        static let watchLocalChat =
+            "linkpoint.keywordAlerts.watchLocal"
+        static let watchPrivateIm =
+            "linkpoint.keywordAlerts.watchPrivateIm"
+        static let watchGroupChat =
+            "linkpoint.keywordAlerts.watchGroup"
+        static let highlightStyle =
+            "linkpoint.keywordAlerts.highlightStyle"
+    }
+
+    static func load(
+        defaults: UserDefaults = .standard
+    ) -> KeywordAlertConfig {
+        let fallback = KeywordAlertConfig()
+        return KeywordAlertConfig(
+            enabled: defaults.object(
+                forKey: Keys.enabled
+            ) as? Bool ?? fallback.enabled,
+            rawKeywords: defaults.object(
+                forKey: Keys.rawKeywords
+            ) as? String ?? fallback.rawKeywords,
+            includeAvatarName: defaults.object(
+                forKey: Keys.includeAvatarName
+            ) as? Bool ?? fallback.includeAvatarName,
+            wholeWordsOnly: defaults.object(
+                forKey: Keys.wholeWordsOnly
+            ) as? Bool ?? fallback.wholeWordsOnly,
+            watchLocalChat: defaults.object(
+                forKey: Keys.watchLocalChat
+            ) as? Bool ?? fallback.watchLocalChat,
+            watchPrivateIm: defaults.object(
+                forKey: Keys.watchPrivateIm
+            ) as? Bool ?? fallback.watchPrivateIm,
+            watchGroupChat: defaults.object(
+                forKey: Keys.watchGroupChat
+            ) as? Bool ?? fallback.watchGroupChat,
+            highlightStyle: KeywordHighlightStyle
+                .fromKey(defaults.object(
+                    forKey: Keys.highlightStyle
+                ) as? String)
+        )
+    }
+
+    static func save(
+        _ config: KeywordAlertConfig,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(config.enabled,
+                     forKey: Keys.enabled)
+        defaults.set(config.rawKeywords,
+                     forKey: Keys.rawKeywords)
+        defaults.set(config.includeAvatarName,
+                     forKey: Keys.includeAvatarName)
+        defaults.set(config.wholeWordsOnly,
+                     forKey: Keys.wholeWordsOnly)
+        defaults.set(config.watchLocalChat,
+                     forKey: Keys.watchLocalChat)
+        defaults.set(config.watchPrivateIm,
+                     forKey: Keys.watchPrivateIm)
+        defaults.set(config.watchGroupChat,
+                     forKey: Keys.watchGroupChat)
+        defaults.set(config.highlightStyle.rawValue,
+                     forKey: Keys.highlightStyle)
+    }
+}
+
 /// Pure procedural synthesiser for the event effects:
 /// Android `LocalUiSounds.synthesize` at unit base gain,
 /// primitive for primitive (single tone / two-tone chime /

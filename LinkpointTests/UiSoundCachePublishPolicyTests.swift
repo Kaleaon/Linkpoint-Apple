@@ -826,4 +826,71 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             ),
         ])
     }
+
+    func testKeywordAlertSettingsStore() {
+        let suite = "linkpoint.keywordAlerts.tests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer {
+            defaults.removePersistentDomain(
+                forName: suite
+            )
+        }
+        // Empty store: Android Prefs defaults.
+        XCTAssertEqual(
+            KeywordAlertSettingsStore.load(
+                defaults: defaults
+            ),
+            KeywordAlertConfig()
+        )
+        // Round-trip every field.
+        var config = KeywordAlertConfig(
+            enabled: true,
+            rawKeywords: "plaza, live music",
+            includeAvatarName: false,
+            wholeWordsOnly: false,
+            watchLocalChat: false,
+            watchPrivateIm: true,
+            watchGroupChat: false,
+            highlightStyle: .tertiary
+        )
+        KeywordAlertSettingsStore.save(
+            config, defaults: defaults
+        )
+        XCTAssertEqual(
+            KeywordAlertSettingsStore.load(
+                defaults: defaults
+            ),
+            config
+        )
+        // Unknown style key falls back to amber;
+        // other fields survive.
+        defaults.set(
+            "bogus",
+            forKey: "linkpoint.keywordAlerts.highlightStyle"
+        )
+        config.highlightStyle = .amber
+        XCTAssertEqual(
+            KeywordAlertSettingsStore.load(
+                defaults: defaults
+            ),
+            config
+        )
+        // Mistyped values fall back per-field and
+        // can never turn alerts on.
+        defaults.set(
+            "yes",
+            forKey: "linkpoint.keywordAlerts.enabled"
+        )
+        defaults.set(
+            42,
+            forKey: "linkpoint.keywordAlerts.list"
+        )
+        let loaded = KeywordAlertSettingsStore.load(
+            defaults: defaults
+        )
+        XCTAssertFalse(loaded.enabled)
+        XCTAssertEqual(loaded.rawKeywords, "")
+        XCTAssertFalse(loaded.includeAvatarName)
+    }
 }

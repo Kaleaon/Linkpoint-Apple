@@ -32,6 +32,13 @@ final class VoiceStore {
     private(set) var voiceStatusMessage: String?
     private(set) var voicePeerGains: [String: Float] = [:]
     private(set) var soundAudioSettings: SoundAudioSettings = SoundAudioSettingsStore.load()
+    /// Keyword-alert configuration (session 1511):
+    /// loaded once from `KeywordAlertSettingsStore`,
+    /// replaced wholesale by the settings UI via
+    /// `updateKeywordAlertConfig`. The chat-router
+    /// cue call site reads it from here.
+    private(set) var keywordAlertConfig: KeywordAlertConfig =
+        KeywordAlertSettingsStore.load()
     private(set) var spatialAudioStatus: HeadTrackedSpatialAudioPolicy.Status = {
         var initial = HeadTrackedSpatialAudioPolicy.Status()
         initial.userPreferenceEnabled = SoundAudioSettingsStore.load().headTrackedSpatialAudio
@@ -477,6 +484,16 @@ final class VoiceStore {
         soundAudioSettings = clamped
         SoundAudioSettingsStore.save(clamped)
         onApplySoundAudioSettings?(clamped)
+    }
+
+    /// Replaces and persists the keyword-alert
+    /// configuration (session 1511), mirroring
+    /// `updateSoundAudioSettings` above.
+    func updateKeywordAlertConfig(
+        _ next: KeywordAlertConfig
+    ) {
+        keywordAlertConfig = next
+        KeywordAlertSettingsStore.save(next)
     }
 
     func setMainMuted(_ muted: Bool) {
