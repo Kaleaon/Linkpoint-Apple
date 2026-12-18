@@ -759,6 +759,320 @@ enum UiSoundEventCuePolicy {
         }
         return .alert
     }
+
+    /// Keyword-alert match (session 1510): a
+    /// matched incoming message cues
+    /// `.keywordAlert`, the last unwired effect.
+    /// The match decision itself (enabled, scope,
+    /// whole-word) lives in `KeywordAlertMatcher`
+    /// below; this only maps its verdict, so a
+    /// non-match stays silent and the player gate
+    /// (UI toggle/gain/cooldown) applies as usual.
+    static func effectForKeywordMatch(
+        matched: Bool
+    ) -> UiSoundEffect? {
+        matched ? .keywordAlert : nil
+    }
+}
+
+// MARK: - Keyword alerts (session 1510)
+
+/// Chat channel scopes that can independently
+/// participate in custom keyword matching
+/// (Android `KeywordAlertScope`).
+enum KeywordAlertScope: Equatable {
+    case localChat
+    case privateIm
+    case groupChat
+}
+
+/// Themed highlight accent style for matched
+/// chat messages and inline keyword spans
+/// (Android `KeywordHighlightStyle`). Resolved
+/// to palette tokens in the UI layer so every
+/// palette family stays legible; the raw value
+/// is the persisted key.
+enum KeywordHighlightStyle: String, CaseIterable, Equatable {
+    case amber
+    case primary
+    case tertiary
+    case error
+
+    static func fromKey(
+        _ raw: String?
+    ) -> KeywordHighlightStyle {
+        let key = raw?.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        return allCases.first {
+            $0.rawValue == key
+        } ?? .amber
+    }
+}
+
+/// Immutable user configuration for custom chat
+/// keyword alerts (Android `KeywordAlertConfig`,
+/// same defaults).
+struct KeywordAlertConfig: Equatable {
+    var enabled = false
+    var rawKeywords = ""
+    var includeAvatarName = true
+    var wholeWordsOnly = true
+    var watchLocalChat = true
+    var watchPrivateIm = true
+    var watchGroupChat = true
+    var highlightStyle = KeywordHighlightStyle.amber
+
+    func isScopeEnabled(
+        _ scope: KeywordAlertScope
+    ) -> Bool {
+        switch scope {
+        case .localChat: return watchLocalChat
+        case .privateIm: return watchPrivateIm
+        case .groupChat: return watchGroupChat
+        }
+    }
+}
+
+/// Half-open `[start, end)` span of a matched
+/// keyword. Offsets are UTF-16, matching both
+/// Android's char spans and
+/// `NSRegularExpression` ranges, so a span can
+/// drive highlighting without re-scanning.
+struct KeywordMatchSpan: Equatable {
+    let start: Int
+    let end: Int
+    let matchedText: String
+}
+
+/// Precompiled keyword matcher (Android
+/// `KeywordAlertMatcher`, session 1510 first
+/// slice of the keyword-alert port): one
+/// alternation pattern of escaped literal terms
+/// (no user regex injection), longest-first so
+/// multi-word phrases win over shorter
+/// prefixes, case-insensitive, whole-word
+/// boundaries only where the term edge is a
+/// word character. Settings persistence, badge/
+/// highlight rendering and the chat-router cue
+/// call site are the following slices; the cue
+/// decision is `effectForKeywordMatch` above.
+struct KeywordAlertMatcher: Equatable {
+    let config: KeywordAlertConfig
+    let effectiveKeywords: [String]
+    private let pattern: NSRegularExpression?
+
+    private init(
+        config: KeywordAlertConfig,
+        effectiveKeywords: [String],
+        pattern: NSRegularExpression?
+    ) {
+        self.config = config
+        self.effectiveKeywords = effectiveKeywords
+        self.pattern = pattern
+    }
+
+    /// Android equality: config + effective
+    /// keywords; the compiled pattern is derived.
+    static func == (
+        lhs: KeywordAlertMatcher,
+        rhs: KeywordAlertMatcher
+    ) -> Bool {
+        lhs.config == rhs.config
+            && lhs.effectiveKeywords
+                == rhs.effectiveKeywords
+    }
+
+    /// True if alerts are enabled, `scope` is
+    /// watched, and `text` matches.
+    func matches(
+        _ text: String,
+        scope: KeywordAlertScope
+    ) -> Bool {
+        guard config.enabled,
+            config.isScopeEnabled(scope)
+        else { return false }
+        return matchesCompiled(text)
+    }
+
+    /// Non-overlapping matched spans when
+    /// enabled and `scope` is watched.
+    func findMatches(
+        _ text: String,
+        scope: KeywordAlertScope
+    ) -> [KeywordMatchSpan] {
+        guard config.enabled,
+            config.isScopeEnabled(scope)
+        else { return [] }
+        return findMatchesCompiled(text)
+    }
+
+    /// Spans regardless of enabled/scope, for
+    /// the Settings live-preview bubble.
+    func findMatchesForPreview(
+        _ text: String
+    ) -> [KeywordMatchSpan] {
+        findMatchesCompiled(text)
+    }
+
+    private func matchesCompiled(
+        _ text: String
+    ) -> Bool {
+        guard let pattern, !text.isEmpty else {
+            return false
+        }
+        let range = NSRange(
+            location: 0,
+            length: (text as NSString).length
+        )
+        return pattern.firstMatch(
+            in: text, range: range
+        ) != nil
+    }
+
+    private func findMatchesCompiled(
+        _ text: String
+    ) -> [KeywordMatchSpan] {
+        guard let pattern, !text.isEmpty else {
+            return []
+        }
+        let nsText = text as NSString
+        let range = NSRange(
+            location: 0, length: nsText.length
+        )
+        return pattern.matches(
+            in: text, range: range
+        ).map { match in
+            KeywordMatchSpan(
+                start: match.range.location,
+                end: match.range.location
+                    + match.range.length,
+                matchedText: nsText.substring(
+                    with: match.range
+                )
+            )
+        }
+    }
+
+    /// Parses comma- or newline-separated
+    /// keywords, trimming whitespace, ignoring
+    /// blanks, deduplicating case-insensitively
+    /// while preserving order.
+    static func parseKeywords(
+        _ raw: String
+    ) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        let delimiters = CharacterSet(
+            charactersIn: ",\r\n"
+        )
+        for token in raw.components(
+            separatedBy: delimiters
+        ) {
+            let trimmed = token.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            if trimmed.isEmpty { continue }
+            if seen.insert(
+                trimmed.lowercased()
+            ).inserted {
+                result.append(trimmed)
+            }
+        }
+        return result
+    }
+
+    /// Compiles a matcher for `config` and the
+    /// optional signed-in `avatarName` (legacy
+    /// " Resident" suffix also matches its base).
+    static func compile(
+        config: KeywordAlertConfig,
+        avatarName: String? = nil
+    ) -> KeywordAlertMatcher {
+        var seen = Set<String>()
+        var terms: [String] = []
+        func addTerm(_ raw: String?) {
+            let trimmed = raw?.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ) ?? ""
+            if trimmed.isEmpty { return }
+            if seen.insert(
+                trimmed.lowercased()
+            ).inserted {
+                terms.append(trimmed)
+            }
+        }
+        for keyword in parseKeywords(
+            config.rawKeywords
+        ) {
+            addTerm(keyword)
+        }
+        if config.includeAvatarName {
+            let cleanAvatar = avatarName?
+                .trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                )
+            if let cleanAvatar,
+                !cleanAvatar.isEmpty,
+                cleanAvatar != "\u{2014}"
+            {
+                addTerm(cleanAvatar)
+                let suffix = " resident"
+                if cleanAvatar.lowercased()
+                    .hasSuffix(suffix)
+                {
+                    addTerm(String(
+                        cleanAvatar.dropLast(
+                            suffix.count
+                        )
+                    ))
+                }
+            }
+        }
+        guard !terms.isEmpty else {
+            return KeywordAlertMatcher(
+                config: config,
+                effectiveKeywords: [],
+                pattern: nil
+            )
+        }
+        let ordered = terms.sorted {
+            $0.count > $1.count
+        }
+        let alternation = ordered.map { term in
+            let quoted = NSRegularExpression
+                .escapedPattern(for: term)
+            guard config.wholeWordsOnly else {
+                return quoted
+            }
+            let start = isWordChar(term.first)
+                ? "(?<![\\p{L}\\p{N}_])" : ""
+            let end = isWordChar(term.last)
+                ? "(?![\\p{L}\\p{N}_])" : ""
+            return start + quoted + end
+        }.joined(separator: "|")
+        // Terms are escaped literals, so compile
+        // failure should be impossible; a nil
+        // pattern simply never matches.
+        let pattern = try? NSRegularExpression(
+            pattern: alternation,
+            options: [.caseInsensitive]
+        )
+        return KeywordAlertMatcher(
+            config: config,
+            effectiveKeywords: terms,
+            pattern: pattern
+        )
+    }
+
+    private static func isWordChar(
+        _ character: Character?
+    ) -> Bool {
+        guard let character else { return false }
+        return character.isLetter
+            || character.isNumber
+            || character == "_"
+    }
 }
 
 /// Pure procedural synthesiser for the event effects:

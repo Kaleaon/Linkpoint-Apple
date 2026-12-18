@@ -658,4 +658,172 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
                 mainMuted: true
             ))
     }
+
+    // MARK: - Keyword alerts (session 1510)
+
+    func testKeywordAlertParseAndCue() {
+        XCTAssertEqual(
+            KeywordAlertMatcher.parseKeywords(
+                "  Kalea, music , , \n event\r\n"
+                    + "MUSIC,\n  teleport  "
+            ),
+            ["Kalea", "music", "event", "teleport"]
+        )
+        XCTAssertTrue(KeywordAlertMatcher
+            .parseKeywords("   , \n ,  ").isEmpty)
+        XCTAssertTrue(KeywordAlertMatcher
+            .parseKeywords("").isEmpty)
+        XCTAssertEqual(
+            KeywordHighlightStyle.fromKey(" Primary "),
+            .primary
+        )
+        XCTAssertEqual(
+            KeywordHighlightStyle.fromKey("bogus"),
+            .amber
+        )
+        XCTAssertEqual(
+            KeywordHighlightStyle.fromKey(nil), .amber
+        )
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForKeywordMatch(matched: true),
+            .keywordAlert)
+        XCTAssertNil(UiSoundEventCuePolicy
+            .effectForKeywordMatch(matched: false))
+    }
+
+    func testKeywordAlertMatching() {
+        let matcher = KeywordAlertMatcher.compile(
+            config: KeywordAlertConfig(
+                enabled: true,
+                rawKeywords: "event, music, teleport",
+                includeAvatarName: false,
+                wholeWordsOnly: true
+            )
+        )
+        XCTAssertTrue(matcher.matches(
+            "The EVENT! starts soon", scope: .localChat
+        ))
+        XCTAssertTrue(matcher.matches(
+            "Live (Music) tonight", scope: .localChat
+        ))
+        XCTAssertFalse(matcher.matches(
+            "Eventually we will arrive",
+            scope: .localChat
+        ))
+        XCTAssertFalse(matcher.matches(
+            "Musical chairs", scope: .localChat
+        ))
+        XCTAssertFalse(matcher.matches(
+            "Teleporting now", scope: .localChat
+        ))
+
+        let substring = KeywordAlertMatcher.compile(
+            config: KeywordAlertConfig(
+                enabled: true,
+                rawKeywords: "music, tele",
+                includeAvatarName: false,
+                wholeWordsOnly: false
+            )
+        )
+        XCTAssertTrue(substring.matches(
+            "Musical chairs", scope: .groupChat
+        ))
+        XCTAssertTrue(substring.matches(
+            "Teleporting now", scope: .groupChat
+        ))
+    }
+
+    func testKeywordAlertAvatarScopeAndSpans() {
+        let avatar = KeywordAlertMatcher.compile(
+            config: KeywordAlertConfig(
+                enabled: true,
+                rawKeywords: "",
+                includeAvatarName: true,
+                wholeWordsOnly: true
+            ),
+            avatarName: "Kalea Resident"
+        )
+        XCTAssertEqual(
+            avatar.effectiveKeywords,
+            ["Kalea Resident", "Kalea"]
+        )
+        XCTAssertTrue(avatar.matches(
+            "Hey Kalea, are you here?",
+            scope: .localChat
+        ))
+        XCTAssertTrue(avatar.matches(
+            "Welcome Kalea Resident!",
+            scope: .localChat
+        ))
+        XCTAssertFalse(avatar.matches(
+            "Hey Kaleidoscope!", scope: .localChat
+        ))
+
+        var scopedConfig = KeywordAlertConfig(
+            enabled: true,
+            rawKeywords: "plaza",
+            includeAvatarName: false
+        )
+        scopedConfig.watchPrivateIm = false
+        scopedConfig.watchGroupChat = false
+        let scoped = KeywordAlertMatcher.compile(
+            config: scopedConfig
+        )
+        XCTAssertTrue(scoped.matches(
+            "Meet at the plaza", scope: .localChat
+        ))
+        XCTAssertFalse(scoped.matches(
+            "Meet at the plaza", scope: .privateIm
+        ))
+        XCTAssertFalse(scoped.matches(
+            "Meet at the plaza", scope: .groupChat
+        ))
+        var disabledConfig = scopedConfig
+        disabledConfig.enabled = false
+        let disabled = KeywordAlertMatcher.compile(
+            config: disabledConfig
+        )
+        XCTAssertFalse(disabled.matches(
+            "Meet at the plaza", scope: .localChat
+        ))
+        XCTAssertTrue(disabled.findMatches(
+            "Meet at the plaza", scope: .localChat
+        ).isEmpty)
+        XCTAssertEqual(disabled.findMatchesForPreview(
+            "Meet at the plaza"
+        ).count, 1)
+
+        let escaped = KeywordAlertMatcher.compile(
+            config: KeywordAlertConfig(
+                enabled: true,
+                rawKeywords:
+                    "L$100, [VIP], live music, music",
+                includeAvatarName: false,
+                wholeWordsOnly: true
+            )
+        )
+        XCTAssertTrue(escaped.matches(
+            "Prize is L$100 today", scope: .localChat
+        ))
+        XCTAssertTrue(escaped.matches(
+            "Welcome [VIP] guest", scope: .localChat
+        ))
+        XCTAssertFalse(escaped.matches(
+            "Welcome VIP guest", scope: .localChat
+        ))
+        let spans = escaped.findMatches(
+            "Hey, the live music and more music!",
+            scope: .localChat
+        )
+        XCTAssertEqual(spans, [
+            KeywordMatchSpan(
+                start: 9, end: 19,
+                matchedText: "live music"
+            ),
+            KeywordMatchSpan(
+                start: 29, end: 34,
+                matchedText: "music"
+            ),
+        ])
+    }
 }
