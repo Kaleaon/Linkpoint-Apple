@@ -38,6 +38,7 @@ private struct OutfitsContentView: View {
     @State private var showingShapeStudio = false
     @State private var openShapeStudioInSaveAs = false
     @State private var showingAvatarHealthSheet = false
+    @State private var linkManagerRequest: LinkManagerLaunchRequest?
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
 
@@ -138,6 +139,22 @@ private struct OutfitsContentView: View {
                             onFindOriginal: {
                                 handleFindOriginalDirect(itemId: entry.itemId, label: entry.name)
                             },
+                            onFindAllLinks: {
+                                let source: LinkManagerSource
+                                if let item = snapshot.findItem(id: entry.itemId) {
+                                    source = InventoryLinkScanner.linkManagerSource(for: item, in: snapshot)
+                                } else {
+                                    source = LinkManagerSource(
+                                        targetId: entry.itemId,
+                                        displayName: entry.name,
+                                        folderBreadcrumb: "Inventory"
+                                    )
+                                }
+                                linkManagerRequest = LinkManagerLaunchRequest(
+                                    initialTab: .findLinks,
+                                    source: source
+                                )
+                            },
                             onEditShape: {
                                 openShapeStudioInSaveAs = false
                                 showingShapeStudio = true
@@ -168,6 +185,13 @@ private struct OutfitsContentView: View {
                             livePacketsAvailable: controller.supportsLiveWearablePackets,
                             onFindOriginal: {
                                 handleFindOriginalItem(item)
+                            },
+                            onFindAllLinks: {
+                                let source = InventoryLinkScanner.linkManagerSource(for: item, in: snapshot)
+                                linkManagerRequest = LinkManagerLaunchRequest(
+                                    initialTab: .findLinks,
+                                    source: source
+                                )
                             },
                             onDetach: {
                                 Task {
@@ -472,6 +496,18 @@ private struct OutfitsContentView: View {
                 .accessibilityIdentifier("outfits_rebake_button")
 
                 Button {
+                    linkManagerRequest = LinkManagerLaunchRequest(
+                        initialTab: .brokenLinks,
+                        initialBrokenScope: .myOutfits
+                    )
+                } label: {
+                    Image(systemName: "link")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(L10n.Shell.LinkManager.auditBrokenLinksA11y.key)
+                .accessibilityIdentifier("outfits_broken_links_button")
+
+                Button {
                     showingAvatarHealthSheet = true
                 } label: {
                     Image(systemName: "heart.text.square.fill")
@@ -530,6 +566,18 @@ private struct OutfitsContentView: View {
         .sheet(isPresented: $showingAvatarHealthSheet) {
             AvatarHealthSheetView()
         }
+        .sheet(item: $linkManagerRequest) { request in
+            InventoryLinkManagerSheetView(
+                request: request,
+                onRevealLink: { link in
+                    linkManagerRequest = nil
+                    commerceInventoryStore.revealInventoryLink(link)
+                }
+            )
+            .environment(commerceInventoryStore)
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: $selectedOutfitFolder) { folder in
             let replaceOutcome = commerceInventoryStore.evaluateFolderWearAction(
                 folder: folder,
@@ -580,6 +628,14 @@ private struct OutfitsContentView: View {
                 onFindOriginalItem: { item in
                     selectedOutfitFolder = nil
                     handleFindOriginalItem(item)
+                },
+                onFindAllLinksItem: { item in
+                    selectedOutfitFolder = nil
+                    let source = InventoryLinkScanner.linkManagerSource(for: item, in: snapshot)
+                    linkManagerRequest = LinkManagerLaunchRequest(
+                        initialTab: .findLinks,
+                        source: source
+                    )
                 },
                 onRename: {
                     selectedOutfitFolder = nil
@@ -835,6 +891,7 @@ private struct WornWearableRow: View {
     let entry: WearableResolutionPolicy.Worn
     let livePacketsAvailable: Bool
     let onFindOriginal: () -> Void
+    let onFindAllLinks: () -> Void
     let onEditShape: () -> Void
     let onTakeOff: () -> Void
 
@@ -918,6 +975,23 @@ private struct WornWearableRow: View {
             )
             .accessibilityIdentifier("outfits_find_original_slot_\(entry.slot.code)")
 
+            Button {
+                onFindAllLinks()
+            } label: {
+                Image(systemName: "link")
+                    .linkpointFont(.body)
+                    .frame(minWidth: 44, minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                L10n.Shell.LinkManager.findAllLinksA11y.formatted(
+                    in: locale,
+                    values: ["name": displayEntryName]
+                )
+            )
+            .accessibilityIdentifier("outfits_find_all_links_slot_\(entry.slot.code)")
+
             if chipActions.editInShapeStudio {
                 Button {
                     onEditShape()
@@ -962,6 +1036,7 @@ private struct WornAttachmentRow: View {
     let resolvedName: String
     let livePacketsAvailable: Bool
     let onFindOriginal: () -> Void
+    let onFindAllLinks: () -> Void
     let onDetach: () -> Void
 
     var body: some View {
@@ -992,6 +1067,23 @@ private struct WornAttachmentRow: View {
                 )
             )
             .accessibilityIdentifier("outfits_find_original_attachment_\(item.id.uuidString)")
+
+            Button {
+                onFindAllLinks()
+            } label: {
+                Image(systemName: "link")
+                    .linkpointFont(.body)
+                    .frame(minWidth: 44, minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                L10n.Shell.LinkManager.findAllLinksA11y.formatted(
+                    in: locale,
+                    values: ["name": WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName]
+                )
+            )
+            .accessibilityIdentifier("outfits_find_all_links_attachment_\(item.id.uuidString)")
 
             Button {
                 onDetach()
@@ -1266,6 +1358,7 @@ private struct OutfitActionSheetView: View {
     let onTogglePin: () -> Void
     let onRefreshThumbnail: () -> Void
     let onFindOriginalItem: (InventoryItemInfo) -> Void
+    let onFindAllLinksItem: (InventoryItemInfo) -> Void
     let onRename: () -> Void
     let onDelete: () -> Void
 
@@ -1442,6 +1535,23 @@ private struct OutfitActionSheetView: View {
                             .buttonStyle(.bordered)
                             .accessibilityLabel(L10n.Shell.Outfits.findOriginalA11y.formatted(in: locale, values: ["name": item.name]))
                             .accessibilityIdentifier("outfits_sheet_find_original_\(item.id.uuidString)")
+
+                            Button {
+                                onFindAllLinksItem(item)
+                            } label: {
+                                Image(systemName: "link")
+                                    .linkpointFont(.body)
+                                    .frame(minWidth: 44, minHeight: 48)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel(
+                                L10n.Shell.LinkManager.findAllLinksA11y.formatted(
+                                    in: locale,
+                                    values: ["name": item.name]
+                                )
+                            )
+                            .accessibilityIdentifier("outfits_sheet_find_all_links_\(item.id.uuidString)")
 
                             if item.assetType == OutfitActionPolicy.assetLink, item.parentId == folder.id {
                                 Button(role: .destructive) {

@@ -33,7 +33,7 @@ public enum WearableResolutionPolicy {
     static let invTypeWearable = 18
     static let outfitAttachPoint = 0x80 // wearOutfit; was 0
 
-    public enum Slot: Int, CaseIterable, Equatable {
+    public enum Slot: Int, CaseIterable, Equatable, Sendable {
         case shape = 0, skin, hair, eyes, shirt, pants, shoes
         case socks, jacket, gloves, undershirt, underpants
         case skirt, alpha, tattoo, physics, universal
