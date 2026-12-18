@@ -332,6 +332,10 @@ final class SessionLifecycleStore {
     enum AltSwitchOutcome: Equatable {
         case autoSignedIn
         case fallbackToLogin(reason: AltSwitchFallbackReason)
+        /// A biometric unlock prompt is already in flight
+        /// (mirror cycle 727 attempt guard); the second tap
+        /// launches nothing and disturbs nothing.
+        case alreadyInFlight
     }
 
     enum AltSwitchFallbackReason: Equatable {
@@ -362,6 +366,11 @@ final class SessionLifecycleStore {
     /// `TextModeView`.
     private(set) var viewerNotices: [ViewerNoticeItem] = []
     @ObservationIgnored private let viewerNoticeQueue = ViewerNoticeQueue()
+    /// One alt-switch biometric prompt at a time (mirror
+    /// cycle 727); LoginView's own unlock already guards via
+    /// `isUnlockingSavedPassword` + stale-account check.
+    @ObservationIgnored private var biometricUnlockAttemptGuard =
+        BiometricUnlockAttemptGuard()
     /// Active app locale provider wired by `SessionBridge` to
     /// `renderingSettingsStore.appLocale`.
     @ObservationIgnored var appLocaleProvider: (() -> Locale)?
@@ -1208,7 +1217,20 @@ final class SessionLifecycleStore {
         biometricReason: String? = nil
     ) async -> AltSwitchOutcome {
         let target = resolveSwitchTarget(for: profile)
+        let accountKey = KeychainStore.savedPasswordAccount(
+            gridKey: target.profile.gridKey,
+            avatarName: target.profile.name
+        )
+        guard let attempt = biometricUnlockAttemptGuard.begin(
+            accountKey: accountKey
+        ) else {
+            return .alreadyInFlight
+        }
         if let ineligibleReason = preflightAltSwitchEligibility(target) {
+            _ = biometricUnlockAttemptGuard.complete(
+                attempt: attempt,
+                currentAccountKey: accountKey
+            )
             fallbackSwitchToLoginForm(target)
             return .fallbackToLogin(reason: ineligibleReason)
         }
@@ -1219,6 +1241,12 @@ final class SessionLifecycleStore {
             avatarName: target.profile.name,
             reason: promptReason
         )
+        guard biometricUnlockAttemptGuard.complete(
+            attempt: attempt,
+            currentAccountKey: accountKey
+        ) else {
+            return .alreadyInFlight
+        }
         switch unlockOutcome {
         case .unlocked(let unlockedPassword):
             resetNotificationPresentation()

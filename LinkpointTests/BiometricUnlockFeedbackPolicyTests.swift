@@ -109,6 +109,37 @@ final class BiometricUnlockFeedbackPolicyTests: XCTestCase {
         }
     }
 
+    func testAttemptGuardRejectsDoubleLaunchAndStaleCallbacks() {
+        // Mirror cycle 727 (Android e0eab023 vectors).
+        var guardState = BiometricUnlockAttemptGuard()
+        let first = guardState.begin(accountKey: "agni|alice resident")
+        XCTAssertNotNil(first)
+        XCTAssertNil(
+            guardState.begin(accountKey: "agni|alice resident")
+        )
+        XCTAssertFalse(
+            guardState.complete(
+                attempt: first!,
+                currentAccountKey: "agni|bob resident"
+            )
+        )
+        let second = guardState.begin(accountKey: "agni|bob resident")
+        XCTAssertNotNil(second)
+        XCTAssertNotEqual(second, first)
+        XCTAssertFalse(
+            guardState.complete(
+                attempt: first!,
+                currentAccountKey: "agni|bob resident"
+            )
+        )
+        XCTAssertTrue(
+            guardState.complete(
+                attempt: second!,
+                currentAccountKey: "agni|bob resident"
+            )
+        )
+    }
+
     func testProfileSelectionNeverAutoUnlocks() {
         XCTAssertFalse(BiometricUnlockFeedbackPolicy.autoUnlockOnProfileSelection)
     }

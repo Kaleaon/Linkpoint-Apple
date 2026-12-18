@@ -25,6 +25,37 @@ enum BiometricUnlockFeedbackResetEvent: Equatable {
     case loginOrReconnectSubmitted
 }
 
+/// Generation + in-flight guard for one saved-password unlock
+/// attempt at a time (Android `BiometricUnlockAttemptGuard`,
+/// e0eab023, mirror cycle 727). `begin` returns nil while a
+/// prompt is already in flight, so a double-tap cannot launch
+/// a second Face ID / Touch ID prompt; `complete` accepts a
+/// callback only for the current generation and only while
+/// the form still shows the attempt's account, so a stale
+/// prompt can never write another account's password or
+/// feedback. Value type, main-actor confined by its owner.
+struct BiometricUnlockAttemptGuard: Equatable {
+    private var generation = 0
+    private var inFlightKey: String?
+
+    mutating func begin(accountKey: String) -> Int? {
+        guard inFlightKey == nil else { return nil }
+        inFlightKey = accountKey
+        generation += 1
+        return generation
+    }
+
+    mutating func complete(
+        attempt: Int,
+        currentAccountKey: String
+    ) -> Bool {
+        guard attempt == generation else { return false }
+        let accepted = inFlightKey == currentAccountKey
+        inFlightKey = nil
+        return accepted
+    }
+}
+
 /// Shared policy mapping every `BiometricUnlockOutcome` case to localized inline feedback,
 /// VoiceOver announcement priority, retry eligibility, and manual password-focus behavior
 /// across both `LoginView` and `ReconnectRecoveryBannerView`.

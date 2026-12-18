@@ -124,6 +124,52 @@ final class BiometricPaymentGateTests: XCTestCase {
         )
     }
 
+    func testSavedAccountGateFailsClosedWhenUnavailable() {
+        // Mirror cycle 727 (Android e0eab023): unavailable
+        // authentication blocks saved-credential release even
+        // though the same decision lets a payment proceed
+        // without a prompt.
+        for capability in [
+            BiometricPaymentCapability.noneEnrolled,
+            .noHardware,
+            .unavailable,
+        ] {
+            let decision = BiometricPaymentGatePolicy
+                .evaluateSavedAccount(
+                    enabled: true,
+                    hasSavedCredential: true,
+                    capability: capability
+                )
+            XCTAssertEqual(decision, .fallbackUnavailable(capability))
+            XCTAssertTrue(decision.shouldProceedWithoutPrompt)
+            XCTAssertTrue(decision.blocksCredentialRelease)
+        }
+        let prompt = BiometricPaymentGatePolicy.evaluateSavedAccount(
+            enabled: true,
+            hasSavedCredential: true,
+            capability: .available
+        )
+        XCTAssertEqual(prompt, .requirePrompt)
+        XCTAssertFalse(prompt.shouldProceedWithoutPrompt)
+        XCTAssertTrue(prompt.blocksCredentialRelease)
+        // Only a disabled gate or nothing stored releases.
+        for decision in [
+            BiometricPaymentGatePolicy.evaluateSavedAccount(
+                enabled: false,
+                hasSavedCredential: true,
+                capability: .noneEnrolled
+            ),
+            BiometricPaymentGatePolicy.evaluateSavedAccount(
+                enabled: true,
+                hasSavedCredential: false,
+                capability: .noneEnrolled
+            ),
+        ] {
+            XCTAssertEqual(decision, .allowDirectly)
+            XCTAssertFalse(decision.blocksCredentialRelease)
+        }
+    }
+
     func testPreferenceSaveLoadRoundtripClampsThreshold() {
         let suite = "BiometricPaymentGateTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

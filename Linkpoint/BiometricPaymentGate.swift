@@ -53,9 +53,27 @@ enum BiometricPaymentGateDecision: Equatable {
     case allowDirectly
     /// Gate active and the device can authenticate.
     case requirePrompt
-    /// Gate active but nothing is enrolled; the caller falls
-    /// back cleanly instead of dead-ending the payment.
+    /// Gate active but nothing is enrolled. Payment callers
+    /// fall back cleanly instead of dead-ending the payment;
+    /// saved-credential callers must fail closed (see
+    /// `blocksCredentialRelease`) so removing Face ID / Touch
+    /// ID and the passcode never silently downgrades the
+    /// unlock gate (Android e0eab023, mirror cycle 727).
     case fallbackUnavailable(BiometricPaymentCapability)
+
+    /// Payment semantics: only `requirePrompt` waits.
+    var shouldProceedWithoutPrompt: Bool {
+        self != .requirePrompt
+    }
+
+    /// Saved-credential semantics: a stored password must not
+    /// be released without a successful prompt, so both
+    /// `requirePrompt` and `fallbackUnavailable` block. Only
+    /// `allowDirectly` (gate disabled / nothing stored)
+    /// releases.
+    var blocksCredentialRelease: Bool {
+        self != .allowDirectly
+    }
 }
 
 /// Result delivered by `BiometricPaymentGate.authenticate`.
@@ -97,6 +115,31 @@ enum BiometricPaymentGatePolicy {
     ) -> BiometricPaymentGateDecision {
         guard enabled else { return .allowDirectly }
         guard amountLinden >= clampThreshold(thresholdLinden) else {
+            return .allowDirectly
+        }
+        guard capability.isAvailable else {
+            return .fallbackUnavailable(capability)
+        }
+        return .requirePrompt
+    }
+
+    /// Saved-account unlock gate, mirroring Android
+    /// `BiometricGatePolicy.evaluateSavedAccountGate`. The
+    /// decision value is shared with the payment gate; the
+    /// caller distinction is `blocksCredentialRelease`:
+    /// unavailable authentication fails closed for a saved
+    /// credential while payments keep their clean fallback.
+    /// The live evaluator already returns `.unavailable`
+    /// without reading the Keychain when the device cannot
+    /// evaluate `.deviceOwnerAuthentication`; this pins the
+    /// contract so no future release site can treat
+    /// `fallbackUnavailable` as permission.
+    static func evaluateSavedAccount(
+        enabled: Bool,
+        hasSavedCredential: Bool,
+        capability: BiometricPaymentCapability
+    ) -> BiometricPaymentGateDecision {
+        guard enabled, hasSavedCredential else {
             return .allowDirectly
         }
         guard capability.isAvailable else {
