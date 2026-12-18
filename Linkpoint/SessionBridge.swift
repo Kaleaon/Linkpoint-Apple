@@ -310,6 +310,13 @@ final class SessionBridge {
     /// commands and those suppressed from the local chat log.
     private var processedRlvaChatEntryIds: Set<Int64> = []
     private var suppressedRlvaChatEntryIds: Set<Int64> = []
+    /// Incoming 1:1 IM entries first seen while `@recvim=n`
+    /// blocked their sender (session 1475). Suppression is
+    /// decided at first sight, like owner-say suppression, so
+    /// a restriction that starts later never retro-hides IMs
+    /// already received, and one that lifts later never
+    /// resurrects IMs blocked while it stood.
+    private var suppressedRecvimChatEntryIds: Set<Int64> = []
 
     // MARK: - Static Grid & Preference Helpers (preserved for LoginView & baseline tests)
 
@@ -4375,6 +4382,7 @@ final class SessionBridge {
         lastIngestedSceneLocalIds.removeAll()
         processedRlvaChatEntryIds.removeAll()
         suppressedRlvaChatEntryIds.removeAll()
+        suppressedRecvimChatEntryIds.removeAll()
     }
 
     // MARK: - Thin Teleport Transport (driven by SessionBridgeNavigationDriver)
@@ -7381,9 +7389,32 @@ final class SessionBridge {
         ) { [weak self, weak socialChatStore] entries in
             let list = entries ?? []
             if let self {
+                let recvimGroupIds = Set(
+                    (socialChatStore?.groupMemberships ?? []).map(\.id)
+                ).union(
+                    (socialChatStore?.groupChatSessions ?? []).map(\.id)
+                )
                 for entry in list {
                     guard self.processedRlvaChatEntryIds.insert(entry.id).inserted else {
                         continue
+                    }
+                    // `@recvim=n` host (session 1475): incoming
+                    // non-history 1:1 IMs only -- group sessions
+                    // and outgoing/history entries are untouched,
+                    // and a per-sender `@recvim:<uuid>=add`
+                    // exception receives normally.
+                    if !entry.outgoing, !entry.history,
+                       entry.kind == linkpoint_base.ChatKind.im,
+                       let sessionId = entry.sessionId,
+                       let partnerId = UUID(uuidString: "\(sessionId)"),
+                       !recvimGroupIds.contains(partnerId) {
+                        let senderId = entry.fromId.flatMap {
+                            UUID(uuidString: "\($0)")
+                        } ?? partnerId
+                        if !self.commerceInventoryStore.rlvaRestrictions
+                            .canReceiveIm(senderId: senderId) {
+                            self.suppressedRecvimChatEntryIds.insert(entry.id)
+                        }
                     }
                     guard !entry.outgoing, !entry.history,
                           entry.kind == linkpoint_base.ChatKind.local
@@ -7401,6 +7432,7 @@ final class SessionBridge {
                 }
             }
             let suppressedIds = self?.suppressedRlvaChatEntryIds ?? []
+            let suppressedRecvimIds = self?.suppressedRecvimChatEntryIds ?? []
             let mentionName = self?.lifecycleStore.signedInDisplayName
             let localEntries = list.compactMap { entry -> LocalChatEntry? in
                 if suppressedIds.contains(entry.id) {
@@ -7468,6 +7500,7 @@ final class SessionBridge {
             )
             let imEntries = list.compactMap { entry -> ImChatEntry? in
                 guard entry.kind == linkpoint_base.ChatKind.im,
+                      !suppressedRecvimIds.contains(entry.id),
                       let sessionId = entry.sessionId,
                       let partnerId = UUID(uuidString: "\(sessionId)"),
                       !groupIds.contains(partnerId) else { return nil }
@@ -7493,7 +7526,8 @@ final class SessionBridge {
                 )
             }
             let logRecords = list.compactMap { entry -> ChatLogRecord? in
-                if suppressedIds.contains(entry.id) {
+                if suppressedIds.contains(entry.id)
+                    || suppressedRecvimIds.contains(entry.id) {
                     return nil
                 }
                 let sessionUuid = entry.sessionId.flatMap { UUID(uuidString: "\($0)") }
@@ -7524,7 +7558,9 @@ final class SessionBridge {
             socialChatStore?.applyGroupChatEntries(groupEntries, logRecords: logRecords)
             socialChatStore?.applyImChatEntries(imEntries)
             self?.evaluateBackgroundNotifications(
-                chatRows: list,
+                chatRows: list.filter {
+                    !suppressedRecvimIds.contains($0.id)
+                },
                 groupIds: groupIds,
                 membershipNames: Dictionary(uniqueKeysWithValues: membershipNames.map { ($0.key.uuidString, $0.value) })
             )

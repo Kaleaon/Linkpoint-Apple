@@ -297,6 +297,38 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertNil(RlvaUiGateDecision.worldTouchBlockedNotice(store: s))
     }
 
+    func testReceiveImGateAndNotice() {
+        let senderA = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+        let senderB = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "recvim", option: "", param: "n")
+        // Disabled RLVa receives everything.
+        XCTAssertTrue(s.canReceiveIm(senderId: senderA))
+        XCTAssertNil(RlvaUiGateDecision.receiveImBlockedNotice(
+            store: s, senderId: senderA))
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imReceiveBlocked)
+        s.enabled = true
+        XCTAssertFalse(s.canReceiveIm(senderId: senderA))
+        XCTAssertTrue(RlvaUiGateDecision.decide(store: s).imReceiveBlocked)
+        XCTAssertTrue(RlvaUiGateDecision.receiveImBlockedNotice(
+            store: s, senderId: senderA)?.contains("@recvim") == true)
+        XCTAssertNotNil(RlvaUiGateDecision.receiveImBlockedNotice(
+            store: s, senderId: nil))
+        // A per-sender exception receives normally; others stay blocked.
+        _ = s.handle(object: obj2, behaviour: "recvim",
+                     option: senderA.uuidString, param: "add")
+        XCTAssertTrue(s.canReceiveIm(senderId: senderA))
+        XCTAssertNil(RlvaUiGateDecision.receiveImBlockedNotice(
+            store: s, senderId: senderA))
+        XCTAssertFalse(s.canReceiveIm(senderId: senderB))
+        // Lifting the lock restores receiving for everyone.
+        _ = s.handle(object: obj, behaviour: "recvim", option: "", param: "y")
+        XCTAssertTrue(s.canReceiveIm(senderId: senderB))
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imReceiveBlocked)
+        XCTAssertNil(RlvaUiGateDecision.receiveImBlockedNotice(
+            store: s, senderId: senderB))
+    }
+
     func testClearAndReleaseDropSphere() {
         var s = store([("setsphere", "", "n"), ("fly", "", "n")])
         XCTAssertTrue(s.visionSphereState().active)

@@ -862,6 +862,7 @@ struct RlvaUiGateDecision: Equatable {
     var lureAcceptBlocked: Bool
     var hudHidden: Bool = false
     var hudTouchLocked: Bool = false
+    var imReceiveBlocked: Bool = false
     var emergencyControlsAvailable: Bool = true
 
     static func decide(store: RlvaRestrictionStore,
@@ -875,7 +876,8 @@ struct RlvaUiGateDecision: Equatable {
             environmentLocked: on && !store.canSetEnvironment(),
             lureAcceptBlocked: on && !store.canAcceptTeleportLure(senderId: lureSenderId),
             hudHidden: on && !store.canShowHud(),
-            hudTouchLocked: on && store.canShowHud() && !store.canTouchHud()
+            hudTouchLocked: on && store.canShowHud() && !store.canTouchHud(),
+            imReceiveBlocked: on && !store.canReceiveIm()
         )
     }
 
@@ -909,6 +911,22 @@ struct RlvaUiGateDecision: Equatable {
             return nil
         }
         return "Touching objects is blocked by an RLVa restriction (@touchall)."
+    }
+
+    /// Blocked-receive notice for a 1:1 IM under `@recvim=n`,
+    /// or nil when the IM may be received (session 1475 host
+    /// consumption). A per-sender `@recvim:<uuid>=add`
+    /// exception yields nil for that sender even while the
+    /// global lock stands.
+    static func receiveImBlockedNotice(
+        store: RlvaRestrictionStore,
+        senderId: UUID?
+    ) -> String? {
+        guard store.enabled,
+              !store.canReceiveIm(senderId: senderId) else {
+            return nil
+        }
+        return "Receiving IMs is blocked by an RLVa restriction (@recvim)."
     }
 
     /// `@fartouch` touch gate: HUD/self-attached exempt;
