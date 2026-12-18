@@ -4821,6 +4821,7 @@ final class CommerceInventoryStore {
         targetFolderId: UUID? = nil,
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
+        animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -4830,7 +4831,9 @@ final class CommerceInventoryStore {
                 name: name,
                 description: description,
                 bytes: bytes,
-                inspection: inspection
+                inspection: inspection,
+                fileName: fileName,
+                animationOptions: animationOptions
             )
             let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
             return try await uploadNewFileAgentInventory(
@@ -4865,7 +4868,11 @@ final class CommerceInventoryStore {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload
             }
-            payload = try AssetUploadLogic.prepareAnimationPayload(bytes: bytes, fileName: fileName)
+            payload = try AssetUploadLogic.prepareAnimationPayload(
+                bytes: bytes,
+                fileName: fileName,
+                options: animationOptions
+            )
         } else {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload
