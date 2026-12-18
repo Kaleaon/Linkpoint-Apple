@@ -1742,6 +1742,16 @@ enum InventoryAssetPickerLogic {
         GroupNoticeAttachmentEligibility.resolveEligibleItem(in: snapshot, item: item)
     }
 
+    /// Resolves the eligible `InventoryItemInfo` for a notecard attachment selection,
+    /// unwrapping loaded `AT_LINK` items and validating unrestricted next-owner permissions
+    /// across the 14 embeddable Second Life asset types.
+    static func resolveNotecardAttachmentItem(
+        in snapshot: InventorySnapshot,
+        item: InventoryItemInfo
+    ) -> InventoryItemInfo? {
+        NotecardEmbeddedItemsPolicy.resolveEligibleAttachment(in: snapshot, item: item)
+    }
+
     /// Filters folders and matching items for `currentFolderId`, or searches across all loaded
     /// items by name/description when `query` is non-empty.
     static func filterEntries(

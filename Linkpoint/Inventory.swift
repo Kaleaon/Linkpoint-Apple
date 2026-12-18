@@ -1840,6 +1840,16 @@ enum NotecardParser {
             + Array("\n}\n".utf8)
     }
 
+    /// Encodes a `Linden text version 2` notecard payload from structured
+    /// embedded items, preserving untouched entries' `rawEntryBytes` verbatim.
+    static func encodeLindenNotecard(
+        _ bodyText: String,
+        embeddedItems: [NotecardEmbeddedItemsPolicy.EmbeddedItem]
+    ) -> [UInt8] {
+        let block = NotecardEmbeddedItemsPolicy.encodeEmbeddedItemsBlock(embeddedItems)
+        return encodeLindenNotecard(bodyText, embeddedItemsBlock: block)
+    }
+
     /// Extracts distinct SLurl destinations embedded inside
     /// notecard body text (trunk tools/NotecardParser.kt:
     /// findAll, trim trailing `.` `,` `)` `]`, parse, distinct,

@@ -450,4 +450,501 @@ final class ExtEnvironmentAndParcelAdminTests: XCTestCase {
         XCTAssertTrue(ownerReturnOk)
         XCTAssertEqual(receivedReturn?.mode, .nonGroup)
     }
+
+    // MARK: - EepGridApplyCoordinator
+
+    func testEepGridApplyCoordinatorSyncSessionStateUpdatesFieldsAndSupport() {
+        let ownerId = UUID()
+        let estateOwnerId = UUID()
+        let parcel = ParcelSnapshot(localId: 14, name: "Harbor", descriptionText: "", ownerId: ownerId)
+        let capUrl = "https://sim1042.agni.lindenlab.com:12043/cap/env-sync"
+        var session = EepEditorSessionState(environment: .fallback)
+
+        EepGridApplyCoordinator.syncSessionState(
+            &session,
+            isConnected: true,
+            regionName: "Caldera",
+            parcel: parcel,
+            rlvaEnabled: true,
+            rlvaCanSetEnvironment: false,
+            supportsInventoryAssetUpload: true,
+            supportsBaseEepGridApply: false,
+            sessionCapabilities: ["ExtEnvironment": capUrl],
+            endpointSecurityPolicy: .publicOnly,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: estateOwnerId,
+            isEstateManager: false,
+            isGodlike: false
+        )
+
+        XCTAssertTrue(session.isConnected)
+        XCTAssertEqual(session.regionName, "Caldera")
+        XCTAssertEqual(session.parcelLocalId, 14)
+        XCTAssertEqual(session.parcelName, "Harbor")
+        XCTAssertTrue(session.rlvaEnabled)
+        XCTAssertFalse(session.rlvaCanSetEnvironment)
+        XCTAssertTrue(session.supportsInventoryAssetUpload)
+        XCTAssertTrue(session.supportsParcelGridApply)
+        XCTAssertFalse(session.supportsRegionGridApply)
+
+        // Base capability fallback enables both parcel and region for estate managers even without direct HTTP cap.
+        EepGridApplyCoordinator.syncSessionState(
+            &session,
+            isConnected: true,
+            regionName: "Caldera",
+            parcel: parcel,
+            rlvaEnabled: false,
+            rlvaCanSetEnvironment: true,
+            supportsInventoryAssetUpload: false,
+            supportsBaseEepGridApply: true,
+            sessionCapabilities: [:],
+            endpointSecurityPolicy: .publicOnly,
+            selfId: UUID(),
+            groups: [],
+            estateOwnerId: estateOwnerId,
+            isEstateManager: true,
+            isGodlike: false
+        )
+        XCTAssertTrue(session.supportsParcelGridApply)
+        XCTAssertTrue(session.supportsRegionGridApply)
+
+        // Disconnected session disables grid apply even when capabilities and godlike flag are set.
+        EepGridApplyCoordinator.syncSessionState(
+            &session,
+            isConnected: false,
+            regionName: nil,
+            parcel: parcel,
+            rlvaEnabled: false,
+            rlvaCanSetEnvironment: true,
+            supportsInventoryAssetUpload: false,
+            supportsBaseEepGridApply: true,
+            sessionCapabilities: ["ExtEnvironment": capUrl],
+            endpointSecurityPolicy: .publicOnly,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: estateOwnerId,
+            isEstateManager: true,
+            isGodlike: true
+        )
+        XCTAssertFalse(session.isConnected)
+        XCTAssertFalse(session.supportsParcelGridApply)
+        XCTAssertFalse(session.supportsRegionGridApply)
+    }
+
+    func testEepGridApplyCoordinatorDirectGatewayApplyAndIsWorkingGuard() async {
+        let ownerId = UUID()
+        let groupId = UUID()
+        let estateOwnerId = UUID()
+        let parcel = ParcelSnapshot(localId: 21, name: "Pier", descriptionText: "", ownerId: ownerId)
+        let groups = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landOptions.rawValue)]
+        let capUrl = "https://sim1042.agni.lindenlab.com:12043/cap/env-direct"
+
+        let lifecycle = SessionLifecycleStore()
+        lifecycle.applyCapabilities(["ExtEnvironment": capUrl])
+        let rendering = RenderingSettingsStore()
+        rendering.bindSession(gridKey: "sl", name: "Owner")
+
+        var session = EepEditorSessionState(
+            environment: EepEnvironmentSnapshot(regionName: "Caldera", parcelLocalId: 21, parcelName: "Pier"),
+            isConnected: true,
+            supportsParcelGridApply: true
+        )
+        let preview = session.updateDraftAndPreview { $0.sunElevation = 24 }
+        rendering.applyEepLocalPreview(preview)
+        XCTAssertNotNil(rendering.eepLocalPreview)
+
+        let updatedSnapshot = EepEnvironmentSnapshot(
+            sky: session.draft.buildSky(),
+            water: session.draft.buildWater(),
+            dayLengthSeconds: session.draft.dayLengthSeconds,
+            regionName: "Caldera",
+            parcelLocalId: 21,
+            parcelName: "Pier"
+        )
+        let stubGateway = StubExtEnvironmentGateway(outcome: .applied(updatedSnapshot))
+
+        // While already working, applyToGrid exits early without invoking the gateway.
+        session.isWorking = true
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "FallbackRegion",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: stubGateway
+        )
+        XCTAssertTrue(stubGateway.calls.isEmpty)
+
+        // When idle, applyToGrid assembles ParcelAdminAuthorityContext, invokes gateway, and clears preview.
+        session.isWorking = false
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "FallbackRegion",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isEstateManager: true,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: stubGateway
+        )
+
+        XCTAssertEqual(stubGateway.calls.count, 1)
+        let call = stubGateway.calls[0]
+        XCTAssertEqual(call.scope, .parcel)
+        XCTAssertEqual(call.parcelLocalId, 21)
+        XCTAssertEqual(call.parcelName, "Pier")
+        XCTAssertEqual(call.regionName, "Caldera")
+        XCTAssertEqual(
+            call.authority,
+            ParcelAdminAuthorityContext(
+                parcel: parcel.adminParcel,
+                selfId: ownerId,
+                groups: groups,
+                estateOwnerId: estateOwnerId,
+                isGodlike: false
+            )
+        )
+        XCTAssertTrue(call.isEstateManager)
+        XCTAssertTrue(call.hasSession)
+        XCTAssertNil(rendering.eepLocalPreview)
+        XCTAssertFalse(session.isWorking)
+        XCTAssertFalse(session.hasLocalOverride)
+        XCTAssertEqual(session.statusMessage, "Applied EEP to parcel")
+        XCTAssertEqual(session.draft.sunElevation, 24, accuracy: 1e-4)
+    }
+
+    func testEepGridApplyCoordinatorFallsBackToBaseCapabilitiesEepGridApply() async {
+        let ownerId = UUID()
+        let parcel = ParcelSnapshot(localId: 31, name: "Terrace", descriptionText: "", ownerId: ownerId)
+        let lifecycle = SessionLifecycleStore()
+        let rendering = RenderingSettingsStore()
+        rendering.bindSession(gridKey: "sl", name: "Owner")
+        rendering.applyBaseCapabilities(.allLive)
+
+        var session = EepEditorSessionState(
+            environment: EepEnvironmentSnapshot(regionName: "Solstice", parcelLocalId: 31, parcelName: "Terrace"),
+            isConnected: true,
+            supportsParcelGridApply: true
+        )
+        let preview = session.updateDraftAndPreview { $0.sunAzimuth = 140 }
+        rendering.applyEepLocalPreview(preview)
+
+        var fallbackScope: EepGridApplyScope?
+        var fallbackParcelId: Int?
+        let expectedUpdated = EepEnvironmentSnapshot(
+            sky: session.draft.buildSky(),
+            water: session.draft.buildWater(),
+            dayLengthSeconds: session.draft.dayLengthSeconds,
+            regionName: "Solstice",
+            parcelLocalId: 31,
+            parcelName: "Terrace"
+        )
+        rendering.onApplyEepToGrid = { scope, parcelLocalId, _ in
+            fallbackScope = scope
+            fallbackParcelId = parcelLocalId
+            return .success(expectedUpdated)
+        }
+        let unusedGateway = StubExtEnvironmentGateway(outcome: .failed("Should not be called"))
+
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "Solstice",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: nil,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: unusedGateway
+        )
+
+        XCTAssertTrue(unusedGateway.calls.isEmpty)
+        XCTAssertEqual(fallbackScope, .parcel)
+        XCTAssertEqual(fallbackParcelId, 31)
+        XCTAssertNil(rendering.eepLocalPreview)
+        XCTAssertFalse(session.isWorking)
+        XCTAssertFalse(session.hasLocalOverride)
+        XCTAssertEqual(session.statusMessage, "Applied EEP to parcel")
+
+        // Fallback failure maps error message and keeps draft edits intact.
+        _ = session.updateDraftAndPreview { $0.sunAzimuth = 200 }
+        rendering.onApplyEepToGrid = { _, _, _ in
+            .failure(EepGridWriteError.missingParcel)
+        }
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "Solstice",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: nil,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: unusedGateway
+        )
+
+        XCTAssertFalse(session.isWorking)
+        XCTAssertTrue(session.hasLocalOverride)
+        XCTAssertEqual(session.errorMessage, EepGridWriteError.missingParcel.localizedDescription)
+    }
+
+    func testEepGridApplyCoordinatorCapabilityGoneResyncsAndReportsHttpStatus() async {
+        let ownerId = UUID()
+        let parcel = ParcelSnapshot(localId: 8, name: "Overlook", descriptionText: "", ownerId: ownerId)
+        let capUrl = "https://sim1042.agni.lindenlab.com:12043/cap/env-gone"
+        let lifecycle = SessionLifecycleStore()
+        lifecycle.applyCapabilities(["ExtEnvironment": capUrl])
+        let rendering = RenderingSettingsStore()
+
+        var session = EepEditorSessionState(
+            environment: EepEnvironmentSnapshot(regionName: "Caldera", parcelLocalId: 8, parcelName: "Overlook"),
+            isConnected: true,
+            supportsParcelGridApply: true
+        )
+        _ = session.updateDraftAndPreview { $0.gamma = 1.4 }
+
+        let liveGoneGateway = LiveExtEnvironmentGateway(
+            capabilitiesProvider: { lifecycle.sessionCapabilities },
+            endpointPolicyProvider: { lifecycle.endpointSecurityPolicy },
+            onCapabilityGone: { goneUrl in
+                lifecycle.forgetGoneCapability(
+                    ExtEnvironmentLlsdCodec.capabilityKey,
+                    matching: goneUrl
+                )
+            },
+            dataLoader: { _ in (Data(), 410) }
+        )
+        var resyncCount = 0
+
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "Caldera",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: nil,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {
+                resyncCount += 1
+                EepGridApplyCoordinator.syncSessionState(
+                    &session,
+                    isConnected: true,
+                    regionName: "Caldera",
+                    parcel: parcel,
+                    rlvaEnabled: false,
+                    rlvaCanSetEnvironment: true,
+                    supportsInventoryAssetUpload: false,
+                    supportsBaseEepGridApply: false,
+                    sessionCapabilities: lifecycle.sessionCapabilities,
+                    endpointSecurityPolicy: lifecycle.endpointSecurityPolicy,
+                    selfId: ownerId,
+                    groups: [],
+                    estateOwnerId: nil,
+                    isEstateManager: false,
+                    isGodlike: false
+                )
+            },
+            gateway: liveGoneGateway
+        )
+
+        XCTAssertEqual(resyncCount, 1)
+        XCTAssertNil(lifecycle.sessionCapabilities["ExtEnvironment"])
+        XCTAssertFalse(session.supportsParcelGridApply)
+        XCTAssertFalse(session.isWorking)
+        XCTAssertTrue(session.hasLocalOverride)
+        XCTAssertEqual(
+            session.errorMessage,
+            "ExtEnvironment capability is unavailable on this region (HTTP 410). Local preview and saved presets remain active."
+        )
+    }
+
+    func testEepGridApplyCoordinatorMapsNotAuthorizedUnavailableAndFailedOutcomes() async {
+        let ownerId = UUID()
+        let parcel = ParcelSnapshot(localId: 44, name: "Atrium", descriptionText: "", ownerId: ownerId)
+        let lifecycle = SessionLifecycleStore()
+        lifecycle.applyCapabilities([
+            "ExtEnvironment": "https://sim1042.agni.lindenlab.com:12043/cap/env-outcomes",
+        ])
+        let rendering = RenderingSettingsStore()
+
+        var session = EepEditorSessionState(
+            environment: EepEnvironmentSnapshot(regionName: "Caldera", parcelLocalId: 44, parcelName: "Atrium"),
+            isConnected: true
+        )
+
+        // .notAuthorized (parcel)
+        let notAuthorizedGateway = StubExtEnvironmentGateway(outcome: .notAuthorized)
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "Caldera",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: nil,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: notAuthorizedGateway
+        )
+        XCTAssertFalse(session.isWorking)
+        XCTAssertEqual(session.errorMessage, "Parcel EEP update denied")
+
+        // .notAuthorized (region)
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .region,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "Caldera",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: nil,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: notAuthorizedGateway
+        )
+        XCTAssertEqual(session.errorMessage, "Region EEP update requires estate manager")
+
+        // .unavailable
+        let unavailableGateway = StubExtEnvironmentGateway(
+            outcome: .unavailable("ExtEnvironment capability is unavailable on this region.")
+        )
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "Caldera",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: nil,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: unavailableGateway
+        )
+        XCTAssertEqual(session.errorMessage, "ExtEnvironment capability is unavailable on this region.")
+
+        // .failed
+        let failedGateway = StubExtEnvironmentGateway(
+            outcome: .failed("Simulator rejected the ExtEnvironment update.")
+        )
+        await EepGridApplyCoordinator.applyToGrid(
+            scope: .parcel,
+            draft: session.draft,
+            readSession: { session },
+            updateSession: { mutate in mutate(&session) },
+            hasSession: true,
+            fallbackRegionName: "Caldera",
+            parcel: parcel,
+            lifecycleStore: lifecycle,
+            renderingSettingsStore: rendering,
+            selfId: ownerId,
+            groups: [],
+            estateOwnerId: nil,
+            isEstateManager: false,
+            isGodlike: false,
+            onCapabilityGoneResync: {},
+            gateway: failedGateway
+        )
+        XCTAssertEqual(session.errorMessage, "Simulator rejected the ExtEnvironment update.")
+    }
+}
+
+private final class StubExtEnvironmentGateway: ExtEnvironmentGateway {
+    struct RecordedCall: Equatable {
+        let scope: EepGridApplyScope
+        let parcelLocalId: Int?
+        let parcelName: String?
+        let regionName: String?
+        let authority: ParcelAdminAuthorityContext
+        let isEstateManager: Bool
+        let hasSession: Bool
+    }
+
+    var outcome: ExtEnvironmentApplyOutcome
+    private(set) var calls: [RecordedCall] = []
+
+    init(outcome: ExtEnvironmentApplyOutcome) {
+        self.outcome = outcome
+    }
+
+    func applyEnvironment(
+        draft: EepDraftState,
+        scope: EepGridApplyScope,
+        parcelLocalId: Int?,
+        parcelName: String?,
+        regionName: String?,
+        authority: ParcelAdminAuthorityContext,
+        isEstateManager: Bool,
+        hasSession: Bool
+    ) async -> ExtEnvironmentApplyOutcome {
+        calls.append(
+            RecordedCall(
+                scope: scope,
+                parcelLocalId: parcelLocalId,
+                parcelName: parcelName,
+                regionName: regionName,
+                authority: authority,
+                isEstateManager: isEstateManager,
+                hasSession: hasSession
+            )
+        )
+        return outcome
+    }
 }
