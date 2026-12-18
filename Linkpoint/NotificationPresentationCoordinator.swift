@@ -173,6 +173,27 @@ public final class NotificationPresentationCoordinator {
         }
     }
 
+    /// Removes a modal simulator alert from the active slot or queue without
+    /// marking it read (used when a region restart is cancelled, superseded,
+    /// or cleared by leaving the region).
+    public func removeModalAlert(id: String) {
+        if activeModalAlert?.id == id {
+            if modalAlertQueue.first?.id == id {
+                modalAlertQueue.removeFirst()
+            } else {
+                modalAlertQueue.removeAll { $0.id == id }
+            }
+            activeModalAlert = nil
+            syncModalState()
+        } else {
+            let before = modalAlertQueue.count
+            modalAlertQueue.removeAll { $0.id == id }
+            if modalAlertQueue.count != before {
+                syncModalState()
+            }
+        }
+    }
+
     /// Manually opens `LoadUrlCautionModalView` (e.g. from the Notification
     /// Center drawer). Pauses any currently visible modal alert at the head of
     /// `modalAlertQueue` so modals never overlap.
@@ -231,7 +252,17 @@ public final class NotificationPresentationCoordinator {
     // MARK: - Internal Queue & Timer Management
 
     private func enqueueModalAlert(_ record: NotificationRecord) {
-        if activeModalAlert?.id == record.id || modalAlertQueue.contains(where: { $0.id == record.id }) {
+        if activeModalAlert?.id == record.id {
+            activeModalAlert = record
+            if let index = modalAlertQueue.firstIndex(where: { $0.id == record.id }) {
+                modalAlertQueue[index] = record
+                pendingModalAlerts = modalAlertQueue
+            }
+            return
+        }
+        if let index = modalAlertQueue.firstIndex(where: { $0.id == record.id }) {
+            modalAlertQueue[index] = record
+            syncModalState()
             return
         }
         modalAlertQueue.append(record)

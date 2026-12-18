@@ -99,6 +99,7 @@ let package = Package(
                 "ChatScreenView.swift",
                 "ClientAoSettings.swift",
                 "CmdLinePreferences.swift",
+                "ContactSetsViews.swift",
                 "ContactsView.swift",
                 "CustomThemeStudioView.swift",
                 "DeveloperSettingsView.swift",
