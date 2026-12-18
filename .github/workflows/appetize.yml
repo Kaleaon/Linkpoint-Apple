@@ -128,7 +128,7 @@ jobs:
 
   package:
     name: Build simulator .app, run tests, and zip for Appetize
-    needs: [detect-changes, static-guardrails]
+    needs: detect-changes
     if: needs.detect-changes.outputs.should_build == 'true'
     runs-on: macos-15
     timeout-minutes: 60
@@ -373,7 +373,7 @@ jobs:
 
   attest-and-publish:
     name: Verify checksum, attest provenance, and publish to Appetize
-    needs: package
+    needs: [static-guardrails, package]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1002,7 +1002,7 @@ jobs:
     name: CI gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [detect-changes, package, device-release, macos, visionos]
+    needs: [detect-changes, static-guardrails, package, device-release, macos, visionos]
     if: always()
     steps:
       - name: Verify required checks
@@ -1010,6 +1010,7 @@ jobs:
         env:
           DETECT_RESULT: ${{ needs.detect-changes.result }}
           SHOULD_BUILD: ${{ needs.detect-changes.outputs.should_build }}
+          STATIC_GUARDRAILS_RESULT: ${{ needs.static-guardrails.result }}
           PACKAGE_RESULT: ${{ needs.package.result }}
           DEVICE_RELEASE_RESULT: ${{ needs.device-release.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
@@ -1017,6 +1018,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "detect-changes result: ${DETECT_RESULT} (should_build=${SHOULD_BUILD})"
+          echo "static-guardrails result: ${STATIC_GUARDRAILS_RESULT}"
           echo "package result: ${PACKAGE_RESULT}"
           echo "device-release result: ${DEVICE_RELEASE_RESULT}"
           echo "macos result: ${MACOS_RESULT}"
@@ -1028,22 +1030,27 @@ jobs:
           fi
 
           if [ "${SHOULD_BUILD}" = "false" ] \
+            && [ "${STATIC_GUARDRAILS_RESULT}" = "skipped" ] \
             && [ "${PACKAGE_RESULT}" = "skipped" ] \
             && [ "${DEVICE_RELEASE_RESULT}" = "skipped" ] \
             && [ "${MACOS_RESULT}" = "skipped" ] \
             && [ "${VISIONOS_RESULT}" = "skipped" ]; then
-            echo "No build-impacting files changed; package, device-release, macos, and visionos jobs intentionally skipped."
+            echo "No build-impacting files changed; static-guardrails, package, device-release, macos, and visionos jobs intentionally skipped."
             exit 0
           fi
 
-          if [ "${PACKAGE_RESULT}" = "success" ] \
+          if [ "${STATIC_GUARDRAILS_RESULT}" = "success" ] \
+            && [ "${PACKAGE_RESULT}" = "success" ] \
             && [ "${DEVICE_RELEASE_RESULT}" = "success" ] \
             && [ "${MACOS_RESULT}" = "success" ] \
             && [ "${VISIONOS_RESULT}" = "success" ]; then
-            echo "package, device-release, macos, and visionos jobs all succeeded."
+            echo "static-guardrails, package, device-release, macos, and visionos jobs all succeeded."
             exit 0
           fi
 
+          if [ "${STATIC_GUARDRAILS_RESULT}" != "success" ]; then
+            echo "::error::static-guardrails job did not succeed (${STATIC_GUARDRAILS_RESULT})."
+          fi
           if [ "${PACKAGE_RESULT}" != "success" ]; then
             echo "::error::package job did not succeed (${PACKAGE_RESULT})."
           fi

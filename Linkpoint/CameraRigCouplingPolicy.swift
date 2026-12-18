@@ -193,6 +193,8 @@ struct CameraRigCouplingState: Equatable {
     var freeOffset = CameraRigOffset.zero
     /// Relative yaw kept in coupled follow (0 = directly behind head).
     var lockedYawOffset: Float = 0
+    /// When true, lifts the camera distance ceiling from 64 m to 512 m.
+    var disableCameraConstraints = false
     /// Session-only simulator sit camera override (cycle 549, PR #403).
     var sitOverride: SitCameraTransitionPolicy.Override?
     /// Last VoiceOver announcement emitted by a sit-camera transition.
@@ -207,6 +209,7 @@ struct CameraRigCouplingState: Equatable {
             && lhs.focusTarget == rhs.focusTarget
             && lhs.freeOffset == rhs.freeOffset
             && lhs.lockedYawOffset == rhs.lockedYawOffset
+            && lhs.disableCameraConstraints == rhs.disableCameraConstraints
             && lhs.sitOverride == rhs.sitOverride
     }
 
@@ -219,6 +222,7 @@ struct CameraRigCouplingState: Equatable {
          focusTarget: CameraVec3? = nil,
          freeOffset: CameraRigOffset = .zero,
          lockedYawOffset: Float = 0,
+         disableCameraConstraints: Bool = false,
          sitOverride: SitCameraTransitionPolicy.Override? = nil) {
         _mode = mode
         self.yaw = yaw
@@ -228,6 +232,7 @@ struct CameraRigCouplingState: Equatable {
         self.focusTarget = focusTarget
         self.freeOffset = freeOffset
         self.lockedYawOffset = lockedYawOffset
+        self.disableCameraConstraints = disableCameraConstraints
         self.sitOverride = sitOverride
     }
 
@@ -318,7 +323,7 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
-    mutating func zoom(deltaMeters: Float, constraintsDisabled: Bool = false) {
+    mutating func zoom(deltaMeters: Float, constraintsDisabled: Bool? = nil) {
         guard deltaMeters.isFinite else { return }
         clearSitOverride(for: .pinchZoom)
         if mode == .mouselook {
@@ -330,7 +335,7 @@ struct CameraRigCouplingState: Equatable {
             return
         }
         let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
-            constraintsDisabled: constraintsDisabled
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
         )
         let baseDistance = distance.isFinite ? distance : CameraRigCouplingPolicy.defaultDistance
         distance = min(max(baseDistance + deltaMeters,
@@ -340,6 +345,60 @@ struct CameraRigCouplingState: Equatable {
             && deltaMeters < 0 && mode == .follow {
             mode = .mouselook
             lockedYawOffset = 0
+        }
+    }
+
+    /// Focuses the camera rig on an arbitrary world-space target point in `.freeOrbit` mode.
+    /// Computes `freeOffset` relative to the avatar's head reference point so
+    /// `WorldCameraMath.resolveCameraPose` centers on `(targetX, targetY, targetZ)`.
+    mutating func focusOnWorldPoint(
+        targetX: Float,
+        targetY: Float,
+        targetZ: Float,
+        avatarX: Float,
+        avatarY: Float,
+        avatarZ: Float,
+        avatarHeadHeight: Float = CameraRigCouplingPolicy.defaultAvatarHeadHeight,
+        viewingDistance: Float = CameraRigCouplingPolicy.defaultFocusDistance,
+        constraintsDisabled: Bool? = nil
+    ) {
+        guard targetX.isFinite, targetY.isFinite, targetZ.isFinite,
+              avatarX.isFinite, avatarY.isFinite, avatarZ.isFinite,
+              avatarHeadHeight.isFinite, viewingDistance.isFinite else { return }
+        clearSitOverride(for: .focusOn)
+        mode = .freeOrbit
+        hasFocusTarget = true
+        focusTarget = nil
+        lockedYawOffset = 0
+        let dx = targetX - avatarX
+        let dy = targetY - avatarY
+        freeOffset = CameraRigOffset(
+            x: dx,
+            y: dy,
+            z: targetZ - (avatarZ + avatarHeadHeight)
+        )
+        if hypot(dx, dy) > 1e-3 {
+            yaw = CameraRigCouplingPolicy.wrapAngle(atan2(dy, dx))
+        }
+        pitch = CameraRigCouplingPolicy.defaultPitch
+        let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
+        )
+        distance = min(max(viewingDistance, CameraRigCouplingPolicy.minDistance), maxDistance)
+    }
+
+    /// Clears any active focus target and resets `freeOffset` (used on region switch).
+    mutating func clearFocusTarget(avatarYaw: Float? = nil) {
+        let wasFocused = hasFocusTarget
+        hasFocusTarget = false
+        focusTarget = nil
+        freeOffset = .zero
+        if wasFocused {
+            mode = .follow
+            lockedYawOffset = 0
+            if let avatarYaw {
+                yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw)
+            }
         }
     }
 
@@ -355,9 +414,12 @@ struct CameraRigCouplingState: Equatable {
         freeOffset = .zero
         lockedYawOffset = 0
         if distance.isFinite {
+            let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
+                constraintsDisabled: disableCameraConstraints
+            )
             self.distance = min(
                 max(distance, CameraRigCouplingPolicy.minDistance),
-                CameraRigCouplingPolicy.maxDistance
+                maxDistance
             )
         }
     }
@@ -430,7 +492,7 @@ struct CameraRigCouplingState: Equatable {
     mutating func snapToPreset(
         _ preset: CameraSnapPreset,
         avatarYaw: Float,
-        constraintsDisabled: Bool = false
+        constraintsDisabled: Bool? = nil
     ) {
         clearSitOverride(for: .snapToPreset(preset))
         hasFocusTarget = false
@@ -444,7 +506,7 @@ struct CameraRigCouplingState: Equatable {
             lockedYawOffset = preset.yawOffsetRad
         }
         let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
-            constraintsDisabled: constraintsDisabled
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
         )
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw + preset.yawOffsetRad)
         pitch = min(max(preset.pitchRad, -0.45), 1.42)
@@ -456,7 +518,7 @@ struct CameraRigCouplingState: Equatable {
     mutating func snapToCustomAngle(
         _ angle: CameraSnapAngle,
         avatarYaw: Float,
-        constraintsDisabled: Bool = false
+        constraintsDisabled: Bool? = nil
     ) {
         clearSitOverride(for: .snapToCustomAngle(angle))
         hasFocusTarget = false
@@ -470,7 +532,7 @@ struct CameraRigCouplingState: Equatable {
             lockedYawOffset = CameraRigCouplingPolicy.wrapAngle(angle.yawOffsetRad)
         }
         let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
-            constraintsDisabled: constraintsDisabled
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
         )
         let safeDistance = angle.distanceMeters.isFinite
             ? angle.distanceMeters
@@ -484,13 +546,13 @@ struct CameraRigCouplingState: Equatable {
 
     func captureCustomAngle(
         avatarYaw: Float,
-        constraintsDisabled: Bool = false
+        constraintsDisabled: Bool? = nil
     ) -> CameraSnapAngle {
         // Snap angles live in orbit space; negate mouselook pitch
         // so snapToCustomAngle restores the same look direction.
         let orbitPitch = mode == .mouselook ? -pitch : pitch
         let maxDistance = CameraRigCouplingPolicy.effectiveMaxDistance(
-            constraintsDisabled: constraintsDisabled
+            constraintsDisabled: constraintsDisabled ?? self.disableCameraConstraints
         )
         let safeDistance = distance.isFinite ? distance : CameraRigCouplingPolicy.defaultDistance
         return CameraSnapAngle(
@@ -530,6 +592,7 @@ struct CameraRigCouplingState: Equatable {
         focusTarget = other.focusTarget
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
+        disableCameraConstraints = other.disableCameraConstraints
         sitOverride = other.sitOverride
     }
 
@@ -576,6 +639,7 @@ enum CameraRigCouplingPolicy {
     static let unconstrainedMaxDistance: Float = 512
     static let defaultDistance: Float = 7.5
     static let defaultFocusDistance: Float = 2.6
+    static let defaultAvatarHeadHeight: Float = 1.65
     static let defaultPitch: Float = 0.32
 
     static func effectiveMaxDistance(constraintsDisabled: Bool) -> Float {

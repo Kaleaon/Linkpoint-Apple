@@ -9681,6 +9681,9 @@ final class SessionBridge {
                 objectId: rawObjectId,
                 items: [(itemId: rawItemId, folderId: rawTargetFolderId)]
             )
+            guard packet.id == InventoryStreaming.copyInventoryFromNotecardId else {
+                return false
+            }
             let imp = obj.method(for: rawUdpSelector)
             typealias SendRawUdpIMP = @convention(c) (
                 AnyObject, Selector, UInt32, NSData, ObjCBool, ObjCBool
