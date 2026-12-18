@@ -320,8 +320,10 @@ final class WorldCockpitTests: XCTestCase {
     func testCameraConstants() {
         XCTAssertEqual(WorldCameraConstants.zoomStepMeters, 1.4)
         XCTAssertEqual(WorldCameraConstants.hudScaleStep, 0.15)
-        XCTAssertEqual(WorldCameraConstants.hoverMinMeters, -0.5)
-        XCTAssertEqual(WorldCameraConstants.hoverMaxMeters, 0.5)
+        XCTAssertEqual(WorldCameraConstants.hoverMinMeters, -3.0)
+        XCTAssertEqual(WorldCameraConstants.hoverMaxMeters, 3.0)
+        XCTAssertEqual(WorldCameraConstants.hoverMinMeters, HoverHeightSyncPolicy.hoverMin)
+        XCTAssertEqual(WorldCameraConstants.hoverMaxMeters, HoverHeightSyncPolicy.hoverMax)
         XCTAssertEqual(WorldCameraConstants.hoverSnapMeters, 0.015)
         XCTAssertEqual(WorldCameraConstants.hoverDeadZoneMeters, 0.004)
         XCTAssertEqual(WorldCameraConstants.hoverStepMeters, 0.01)
@@ -352,12 +354,29 @@ final class WorldCockpitTests: XCTestCase {
 
     func testHoverDraftSyncUpdatesFromExternalStateWhenNotEditing() {
         var sync = WorldHoverDraftSync()
-        sync.syncFromState(0.25)
-        XCTAssertEqual(sync.draft, 0.25, accuracy: 0.0001)
-        sync.syncFromState(0.9)
+        sync.syncFromState(1.75)
+        XCTAssertEqual(sync.draft, 1.75, accuracy: 0.0001)
+        sync.syncFromState(4.2)
         XCTAssertEqual(sync.draft, Double(WorldCameraConstants.hoverMaxMeters), accuracy: 0.0001)
-        sync.syncFromState(-0.9)
+        sync.syncFromState(-4.2)
         XCTAssertEqual(sync.draft, Double(WorldCameraConstants.hoverMinMeters), accuracy: 0.0001)
+        XCTAssertEqual(WorldHoverDraftSync.clamped(.nan), 0, accuracy: 0.0001)
+        XCTAssertEqual(WorldHoverDraftSync.clamped(.infinity), 0, accuracy: 0.0001)
+        XCTAssertEqual(WorldHoverDraftSync.snapped(.nan), 0, accuracy: 0.0001)
+    }
+
+    func testHoverDraftSyncNumericInputMillimeterPrecision() {
+        var sync = WorldHoverDraftSync()
+        let applied = sync.applyNumericInput("-2.145")
+        XCTAssertEqual(applied ?? 0, -2.145, accuracy: 0.0001)
+        XCTAssertEqual(sync.draft, -2.145, accuracy: 0.0001)
+        XCTAssertFalse(sync.isEditing)
+
+        let clamped = sync.applyNumericInput("5.5")
+        XCTAssertEqual(clamped ?? 0, 3.0, accuracy: 0.0001)
+        XCTAssertNil(sync.applyNumericInput("NaN"))
+        XCTAssertNil(sync.applyNumericInput("infinity"))
+        XCTAssertNil(sync.applyNumericInput("abc"))
     }
 
     func testHoverDraftSyncDoesNotClobberActiveDrag() {

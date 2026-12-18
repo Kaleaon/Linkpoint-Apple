@@ -694,7 +694,6 @@
     ],
     "Linkpoint/HoverHeightSyncPolicy.swift": [
       "HoverHeightSyncPolicy.agentPreferencesPayload",
-      "HoverHeightSyncPolicy.clampedHover",
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",

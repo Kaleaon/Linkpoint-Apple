@@ -363,6 +363,10 @@ enum SnapshotUploadError: Error, LocalizedError, Equatable {
             return "Unexpected server response: \(detail)"
         }
     }
+
+    static var offlineDestinationMessage: String {
+        SnapshotPreviewPolicy.offlineDestinationMessage
+    }
 }
 
 /// Parsed Step 1 (`NewFileAgentInventory`) server quote response.
