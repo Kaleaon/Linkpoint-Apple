@@ -1742,6 +1742,19 @@ enum InventoryAssetPickerLogic {
         GroupNoticeAttachmentEligibility.resolveEligibleItem(in: snapshot, item: item)
     }
 
+    /// The 14 Second Life asset types eligible for notecard attachment.
+    static let notecardEmbeddableAssetTypes: Set<Int> = NotecardEmbeddedItemsPolicy.embeddableAssetTypes
+
+    /// Returns whether `item` meets notecard attachment asset-type and permission rules.
+    static func isNotecardAttachmentEligible(_ item: InventoryItemInfo) -> Bool {
+        NotecardEmbeddedItemsPolicy.isEligibleForNotecardAttachment(item)
+    }
+
+    /// Extracts display names from a raw `LLEmbeddedItems` block.
+    static func notecardEmbeddedItemNames(from block: [UInt8]?) -> [String] {
+        NotecardEmbeddedItemsPolicy.embeddedItemNames(from: block)
+    }
+
     /// Resolves the eligible `InventoryItemInfo` for a notecard attachment selection,
     /// unwrapping loaded `AT_LINK` items and validating unrestricted next-owner permissions
     /// across the 14 embeddable Second Life asset types.

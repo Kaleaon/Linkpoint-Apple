@@ -78,7 +78,8 @@ struct DiagnosticsSummaryView: View {
             logCapacity: DiagnosticsLogBuffer.capacity,
             simTelemetry: snapshot,
             simTelemetryNowMs: nowMs,
-            simTelemetryLastUpdateText: lastUpdateText
+            simTelemetryLastUpdateText: lastUpdateText,
+            platformLabel: SharedStateSimStatsPolicy.platformAppLabel()
         )
             // Mirror cycle 177 (trunk `24c0ee3d`): the active render
             // backend + detected GPU, from the live probe status —

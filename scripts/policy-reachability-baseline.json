@@ -105,7 +105,7 @@
       "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   },
-  "max_unwired_policy_symbols": 1921,
+  "max_unwired_policy_symbols": 1903,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -519,7 +519,6 @@
     ],
     "Linkpoint/EndpointSecurityPolicy.swift": [
       "EndpointPolicyRedirectDelegate.resolveRedirect",
-      "EndpointSecurityPolicy.allowLocal",
       "EndpointSecurityPolicy.atsAllowsArbitraryLoads",
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
       "EndpointSecurityPolicy.isDisallowedIpv4",
@@ -803,8 +802,6 @@
       "InventoryBfsHydrationPlanner.nextWave"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
-      "InventoryFindOriginalPolicy.isLibraryFolder",
-      "InventoryFindOriginalPolicy.isLibraryItem",
       "InventoryFindOriginalPolicy.resolveRevealTargetById",
       "InventoryFindOriginalPolicy.zeroUuid"
     ],
@@ -831,8 +828,7 @@
       "InventoryRecentTimeWindow.cutoffEpochSec"
     ],
     "Linkpoint/InventorySharePickerPolicy.swift": [
-      "InventorySharePickerPolicy.canOpenForRecipient",
-      "InventorySharePickerPolicy.isLibraryFolder"
+      "InventorySharePickerPolicy.canOpenForRecipient"
     ],
     "Linkpoint/InventoryStreamingPolicy.swift": [
       "InventoryStreaming.aisItemMetadata",
@@ -891,8 +887,6 @@
       "LindenSpendGuardrailConfig.maxDuplicateWindowSeconds",
       "LindenSpendGuardrailConfig.toJson",
       "LindenSpendGuardrailEvaluator.findRecentDuplicate",
-      "LindenSpendLedgerStore.reconciliationWindowMs",
-      "LindenSpendLedgerStore.retentionCalendarDays",
       "SpendGuardrailMode.fromWireName"
     ],
     "Linkpoint/LitBlendMaterialPolicy.swift": [
@@ -1328,9 +1322,6 @@
       "NetworkHandoverRecoveryPolicy.teleportTimeoutMs",
       "NetworkHandoverRecoveryPolicy.watchdogAction"
     ],
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": [
-      "NotecardEmbeddedItemsPolicy.isValidEmbeddedBlock"
-    ],
     "Linkpoint/NotificationCenterPolicy.swift": [
       "NotificationCenterPolicy.agentAlertMessageLow",
       "NotificationCenterPolicy.alertMessageLow",
@@ -1338,8 +1329,6 @@
       "NotificationCenterPolicy.cautionPermissions",
       "NotificationCenterPolicy.drawerWidthFraction",
       "NotificationCenterPolicy.imFriendshipOffered",
-      "NotificationCenterPolicy.imFromTaskAsAlert",
-      "NotificationCenterPolicy.imMessageBox",
       "NotificationCenterPolicy.imTypingStart",
       "NotificationCenterPolicy.imTypingStop",
       "NotificationCenterPolicy.loadURLLow",
@@ -1718,7 +1707,6 @@
       "RlvaRestrictionStore.canOpenWorldMap",
       "RlvaRestrictionStore.canShowHud",
       "RlvaRestrictionStore.canShowLocation",
-      "RlvaRestrictionStore.canShowNames",
       "RlvaRestrictionStore.canTeleportHome",
       "RlvaRestrictionStore.canTouchHud",
       "RlvaRestrictionStore.canTouchWorldObject",
@@ -2037,21 +2025,15 @@
       "RegionRestartCountdownPolicy.announcesPerTick",
       "RegionRestartCountdownPolicy.cancelledKey",
       "RegionRestartCountdownPolicy.countdownLabelKey",
-      "RegionRestartCountdownPolicy.countdownText",
       "RegionRestartCountdownPolicy.dismissKey",
-      "RegionRestartCountdownPolicy.remainingSeconds",
       "RegionRestartCountdownPolicy.stayKey",
       "RegionRestartCountdownPolicy.teleportHomeKey",
       "RegionRestartCountdownPolicy.teleportLandmarkKey",
       "RegionRestartCountdownPolicy.textDurationSeconds",
-      "RegionRestartCountdownPolicy.tickIntervalSeconds",
       "RegionRestartCountdownPolicy.unknownCountdownKey",
       "RegionRestartCountdownPolicy.usesTabularNumerals",
       "RegionRestartCountdownPolicy.validatedSeconds",
-      "RegionRestartEvacuationPolicy.actionPlan",
-      "RegionRestartEvacuationPolicy.evacuationLandmarks",
       "RegionRestartEvacuationPolicy.nullAssetId",
-      "RegionRestartStateMachine.handshake",
       "ScreenSubViewRegistry.activeSubView",
       "ScreenSubViewRegistry.csub",
       "ScreenSubViewRegistry.entriesFor",
@@ -2156,7 +2138,6 @@
     ],
     "Linkpoint/UiSoundCachePublishPolicy.swift": [
       "KeywordAlertConfig.isScopeEnabled",
-      "KeywordAlertMatcher.findMatches",
       "KeywordAlertMatcher.parseKeywords",
       "UiSoundCachePublishPolicy.planPublish",
       "UiSoundCachePublishPolicy.shouldReleaseDuplicate",
@@ -2246,7 +2227,6 @@
       "WearableCodecPolicy.minSupportedVersion",
       "WearableCodecPolicy.permAll",
       "WearableCodecPolicy.permDefaultNextOwner",
-      "WearableCodecPolicy.sanitizeSingleLine",
       "WearableCodecPolicy.sliderById",
       "WearableCodecPolicy.sliderFor",
       "WearableCodecPolicy.slidersFor"
