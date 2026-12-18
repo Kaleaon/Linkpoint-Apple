@@ -175,10 +175,12 @@ enum BuildStudioAssetPickerPolicy {
         case assetType(Int)
         /// Group notice attachment mode: matches any copyable, transferable attachable inventory item.
         case noticeAttachment
+        /// Notecard attachment mode: matches the 14 embeddable asset types with unrestricted next-owner permissions.
+        case notecardAttachment
     }
 
     /// Initial folder for a picker filter mode: system folder matching `assetType`,
-    /// or inventory root for multi-type notice attachments.
+    /// or inventory root for multi-type attachments.
     static func defaultFolderId(
         in snapshot: InventorySnapshot,
         filterMode: PickerFilterMode
@@ -186,7 +188,7 @@ enum BuildStudioAssetPickerPolicy {
         switch filterMode {
         case .assetType(let assetType):
             return defaultFolderId(in: snapshot, assetType: assetType)
-        case .noticeAttachment:
+        case .noticeAttachment, .notecardAttachment:
             return snapshot.rootId
         }
     }
@@ -238,6 +240,11 @@ enum BuildStudioAssetPickerPolicy {
             return matchesAsset(in: snapshot, item: item, assetType: assetType)
         case .noticeAttachment:
             return GroupNoticeAttachmentEligibility.resolveEligibleItem(
+                in: snapshot,
+                item: item
+            ) != nil
+        case .notecardAttachment:
+            return NotecardEmbeddedItemsPolicy.resolveEligibleAttachment(
                 in: snapshot,
                 item: item
             ) != nil

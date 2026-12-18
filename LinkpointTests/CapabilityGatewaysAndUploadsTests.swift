@@ -63,6 +63,47 @@ private final class MockTextureFetchSource: TextureFetchSource {
     }
 }
 
+private final class StubCapabilityHTTPTransport: CapabilityHTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedURLs: [String] = []
+    private var recordedBodies: [Data] = []
+    private let handler: (URLRequest, Int) throws -> (Data, Int)
+
+    init(handler: @escaping (URLRequest, Int) throws -> (Data, Int)) {
+        self.handler = handler
+    }
+
+    var urls: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedURLs
+    }
+
+    var bodies: [Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedBodies
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let callIndex: Int
+        lock.lock()
+        callIndex = recordedURLs.count
+        recordedURLs.append(request.url?.absoluteString ?? "")
+        recordedBodies.append(request.httpBody ?? Data())
+        lock.unlock()
+
+        let (data, status) = try handler(request, callIndex)
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://sim.example.com")!,
+            statusCode: status,
+            httpVersion: "HTTP/1.1",
+            headerFields: nil
+        )!
+        return (data, response)
+    }
+}
+
 final class CapabilityGatewaysAndUploadsTests: XCTestCase {
     // MARK: - NewFileAgentInventory LLSD Codec & Client
 
@@ -78,7 +119,7 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
             ("notecard", "notecard", 0),
         ]
         for (assetType, inventoryType, cost) in pairs {
-            let req = NewFileAgentInventoryQuoteRequest(
+            let req = NewFileAgentInventoryRequest(
                 folderId: folderId,
                 name: "Test <Asset> & Co",
                 description: "Desc \"quoted\"",
@@ -86,26 +127,40 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
                 inventoryType: inventoryType,
                 expectedUploadCost: cost
             )
-            let xml = String(decoding: NewFileAgentInventoryLlsdCodec.encodeQuoteRequest(req), as: UTF8.self)
+            let xml = String(
+                decoding: InventoryUploadLlsdCodec.encodeNewFileAgentInventoryRequest(req),
+                as: UTF8.self
+            )
             XCTAssertTrue(xml.contains("<key>asset_type</key><string>\(assetType)</string>"))
             XCTAssertTrue(xml.contains("<key>inventory_type</key><string>\(inventoryType)</string>"))
             XCTAssertTrue(xml.contains("<key>expected_upload_cost</key><integer>\(cost)</integer>"))
             XCTAssertTrue(xml.contains("<key>folder_id</key><uuid>\(folderId.uuidString.lowercased())</uuid>"))
             XCTAssertTrue(xml.contains("Test &lt;Asset&gt; &amp; Co"))
         }
+
+        let negativeCostReq = NewFileAgentInventoryRequest(
+            folderId: folderId,
+            name: "Free Note",
+            description: "",
+            assetType: "notecard",
+            inventoryType: "notecard",
+            expectedUploadCost: -25
+        )
+        XCTAssertEqual(negativeCostReq.expectedUploadCost, 0)
+        let negativeCostXml = String(
+            decoding: InventoryUploadLlsdCodec.encodeNewFileAgentInventoryRequest(negativeCostReq),
+            as: UTF8.self
+        )
+        XCTAssertTrue(negativeCostXml.contains("<key>expected_upload_cost</key><integer>0</integer>"))
     }
 
-    func testNewFileAgentInventoryClientTwoStepUploadSuccess() async throws {
+    func testInventoryCapabilityUploadClientTwoStepUploadSuccess() async throws {
         let expectedAssetId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let expectedItemId = UUID(uuidString: "99999999-8888-7777-6666-555555555555")!
         let uploaderUrl = "https://sim.example.com/cap/upload-once-123"
-        var recordedURLs: [String] = []
-        var recordedBodies: [Data] = []
 
-        let client = NewFileAgentInventoryClient(transport: { request in
-            recordedURLs.append(request.url?.absoluteString ?? "")
-            recordedBodies.append(request.httpBody ?? Data())
-            if recordedURLs.count == 1 {
+        let transport = StubCapabilityHTTPTransport { _, callIndex in
+            if callIndex == 0 {
                 let quoteXml = """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <llsd><map>
@@ -115,80 +170,92 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
                 </map></llsd>
                 """
                 return (Data(quoteXml.utf8), 200)
-            } else {
-                let confirmXml = """
-                <?xml version="1.0" encoding="UTF-8"?>
-                <llsd><map>
-                    <key>state</key><string>complete</string>
-                    <key>new_asset</key><uuid>\(expectedAssetId.uuidString.lowercased())</uuid>
-                    <key>new_inventory_item</key><uuid>\(expectedItemId.uuidString.lowercased())</uuid>
-                </map></llsd>
-                """
-                return (Data(confirmXml.utf8), 200)
             }
-        })
+            let confirmXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>
+                <key>state</key><string>complete</string>
+                <key>new_asset</key><uuid>\(expectedAssetId.uuidString.lowercased())</uuid>
+                <key>new_inventory_item</key><uuid>\(expectedItemId.uuidString.lowercased())</uuid>
+            </map></llsd>
+            """
+            return (Data(confirmXml.utf8), 200)
+        }
+        let client = InventoryCapabilityUploadClient(transport: transport)
 
         let payload = Data([0x01, 0x02, 0x03, 0x04])
-        let confirm = try await client.upload(
-            capabilityUrl: "https://sim.example.com/cap/new-file-agent-inventory",
-            request: NewFileAgentInventoryQuoteRequest(
+        let confirm = try await client.uploadNewFileAgentInventory(
+            capUrl: "https://sim.example.com/cap/new-file-agent-inventory",
+            request: NewFileAgentInventoryRequest(
                 folderId: UUID(),
                 name: "Wall Texture",
                 description: "Brick",
                 assetType: "texture",
                 inventoryType: "texture"
             ),
-            bytes: payload,
+            payload: payload,
             endpointPolicy: .publicOnly
         )
         XCTAssertEqual(confirm.assetId, expectedAssetId)
         XCTAssertEqual(confirm.inventoryItemId, expectedItemId)
-        XCTAssertEqual(recordedURLs, [
+        XCTAssertEqual(transport.urls, [
             "https://sim.example.com/cap/new-file-agent-inventory",
             uploaderUrl,
         ])
-        XCTAssertEqual(recordedBodies.last, payload)
+        XCTAssertEqual(transport.bodies.last, payload)
     }
 
-    func testNewFileAgentInventoryClientEnforcesEndpointSecurityPolicy() async {
-        let client = NewFileAgentInventoryClient(transport: { _ in
+    func testInventoryCapabilityUploadClientEnforcesEndpointSecurityPolicy() async {
+        let transport = StubCapabilityHTTPTransport { _, _ in
             XCTFail("Transport must not be called for blocked endpoint")
             return (Data(), 200)
-        })
-        do {
-            _ = try await client.upload(
-                capabilityUrl: "http://127.0.0.1:9000/cap/new-file",
-                request: NewFileAgentInventoryQuoteRequest(
-                    folderId: UUID(),
-                    name: "Blocked",
-                    description: "",
-                    assetType: "notecard",
-                    inventoryType: "notecard",
-                    expectedUploadCost: 0
-                ),
-                bytes: Data("hello".utf8),
-                endpointPolicy: .publicOnly
-            )
-            XCTFail("Expected EndpointSecurityPolicy rejection")
-        } catch let error as AssetUploadBridgeError {
-            if case .blockedBySecurityPolicy = error {
-                // expected
-            } else {
-                XCTFail("Unexpected error: \(error)")
+        }
+        let client = InventoryCapabilityUploadClient(transport: transport)
+        let request = NewFileAgentInventoryRequest(
+            folderId: UUID(),
+            name: "Blocked",
+            description: "",
+            assetType: "notecard",
+            inventoryType: "notecard",
+            expectedUploadCost: 0
+        )
+
+        let blockedCases: [(String, EndpointSecurityPolicy)] = [
+            ("http://127.0.0.1:9000/cap/new-file", .publicOnly),
+            ("http://sim.example.com/cap/new-file", .publicOnly),
+            ("http://sim.example.com/cap/new-file", .allowLocal),
+        ]
+        for (capUrl, policy) in blockedCases {
+            do {
+                _ = try await client.uploadNewFileAgentInventory(
+                    capUrl: capUrl,
+                    request: request,
+                    payload: Data("hello".utf8),
+                    endpointPolicy: policy
+                )
+                XCTFail("Expected EndpointSecurityPolicy rejection for \(capUrl)")
+            } catch let error as AssetUploadBridgeError {
+                if case .blockedBySecurityPolicy = error {
+                    // expected
+                } else {
+                    XCTFail("Unexpected error for \(capUrl): \(error)")
+                }
+            } catch {
+                XCTFail("Unexpected error type for \(capUrl): \(error)")
             }
-        } catch {
-            XCTFail("Unexpected error type: \(error)")
         }
     }
 
-    func testNewFileAgentInventoryClientReportsHttpAndServerErrors() async {
-        let httpErrorClient = NewFileAgentInventoryClient(transport: { _ in
-            (Data(), 503)
-        })
+    func testInventoryCapabilityUploadClientReportsHttpAndServerErrors() async {
+        let httpErrorClient = InventoryCapabilityUploadClient(
+            transport: StubCapabilityHTTPTransport { _, _ in
+                (Data(), 503)
+            }
+        )
         do {
-            _ = try await httpErrorClient.requestQuote(
-                capabilityUrl: "https://sim.example.com/cap/upload",
-                request: NewFileAgentInventoryQuoteRequest(
+            _ = try await httpErrorClient.requestNewFileAgentInventoryQuote(
+                capUrl: "https://sim.example.com/cap/upload",
+                request: NewFileAgentInventoryRequest(
                     folderId: UUID(),
                     name: "Sound",
                     description: "",
@@ -203,19 +270,21 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
 
-        let serverErrorClient = NewFileAgentInventoryClient(transport: { _ in
-            let xml = """
-            <llsd><map>
-                <key>state</key><string>error</string>
-                <key>message</key><string>Insufficient funds</string>
-            </map></llsd>
-            """
-            return (Data(xml.utf8), 200)
-        })
+        let serverErrorClient = InventoryCapabilityUploadClient(
+            transport: StubCapabilityHTTPTransport { _, _ in
+                let xml = """
+                <llsd><map>
+                    <key>state</key><string>error</string>
+                    <key>message</key><string>Insufficient funds</string>
+                </map></llsd>
+                """
+                return (Data(xml.utf8), 200)
+            }
+        )
         do {
-            _ = try await serverErrorClient.requestQuote(
-                capabilityUrl: "https://sim.example.com/cap/upload",
-                request: NewFileAgentInventoryQuoteRequest(
+            _ = try await serverErrorClient.requestNewFileAgentInventoryQuote(
+                capUrl: "https://sim.example.com/cap/upload",
+                request: NewFileAgentInventoryRequest(
                     folderId: UUID(),
                     name: "Mesh",
                     description: "",
@@ -234,7 +303,7 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
     @MainActor
     func testCommerceInventoryStoreUploadNewFileAgentInventoryLiveAndOffline() async throws {
         let expectedId = UUID()
-        let client = NewFileAgentInventoryClient(transport: { request in
+        let transport = StubCapabilityHTTPTransport { request, _ in
             if request.url?.absoluteString.contains("quote") == true {
                 let xml = """
                 <llsd><map>
@@ -252,8 +321,8 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
             </map></llsd>
             """
             return (Data(xml.utf8), 200)
-        })
-        let store = CommerceInventoryStore(uploadClient: client)
+        }
+        let store = CommerceInventoryStore(uploadTransport: transport)
 
         // Offline fails with .noSession
         do {

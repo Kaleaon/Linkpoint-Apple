@@ -446,4 +446,298 @@ final class LiveTaskInventoryAndLSLEditorTests: XCTestCase {
         XCTAssertTrue(dispatchedOutcome.didDispatch)
         XCTAssertFalse(localRunning)
     }
+
+    // MARK: - LSL Syntax Tokenization
+
+    func testLSLTokenizerClassifiesTypesKeywordsEventsBuiltinsConstantsStringsNumbersAndComments() {
+        let script = """
+        // Single-line comment with llSay and integer
+        /* Multi-line
+           block comment with "string" */
+        integer gCount = 42;
+        float gRate = 1.5e-2;
+        vector gPos = ZERO_VECTOR;
+        default
+        {
+            state_entry()
+            {
+                if (gCount != 0x10 && TRUE)
+                {
+                    llSay(PUBLIC_CHANNEL, "Hello \\"World\\"!");
+                }
+                else
+                {
+                    return;
+                }
+            }
+
+            touch_start(integer total_number)
+            {
+                llOwnerSay("Touched");
+            }
+        }
+        """
+
+        let tokens = LSLEditorRules.tokenizeLSL(script)
+        let nsScript = script as NSString
+        let pairs: [(LSLTokenKind, String)] = tokens.map { ($0.kind, nsScript.substring(with: $0.range)) }
+
+        XCTAssertTrue(pairs.contains { $0.0 == .comment && $0.1 == "// Single-line comment with llSay and integer" })
+        XCTAssertTrue(pairs.contains { $0.0 == .comment && $0.1.hasPrefix("/* Multi-line") && $0.1.hasSuffix("*/") })
+        XCTAssertTrue(pairs.contains { $0.0 == .type && $0.1 == "integer" })
+        XCTAssertTrue(pairs.contains { $0.0 == .type && $0.1 == "float" })
+        XCTAssertTrue(pairs.contains { $0.0 == .type && $0.1 == "vector" })
+        XCTAssertTrue(pairs.contains { $0.0 == .number && $0.1 == "42" })
+        XCTAssertTrue(pairs.contains { $0.0 == .number && $0.1 == "1.5e-2" })
+        XCTAssertTrue(pairs.contains { $0.0 == .number && $0.1 == "0x10" })
+        XCTAssertTrue(pairs.contains { $0.0 == .constant && $0.1 == "ZERO_VECTOR" })
+        XCTAssertTrue(pairs.contains { $0.0 == .constant && $0.1 == "TRUE" })
+        XCTAssertTrue(pairs.contains { $0.0 == .constant && $0.1 == "PUBLIC_CHANNEL" })
+        XCTAssertTrue(pairs.contains { $0.0 == .keyword && $0.1 == "default" })
+        XCTAssertTrue(pairs.contains { $0.0 == .keyword && $0.1 == "if" })
+        XCTAssertTrue(pairs.contains { $0.0 == .keyword && $0.1 == "else" })
+        XCTAssertTrue(pairs.contains { $0.0 == .keyword && $0.1 == "return" })
+        XCTAssertTrue(pairs.contains { $0.0 == .event && $0.1 == "state_entry" })
+        XCTAssertTrue(pairs.contains { $0.0 == .event && $0.1 == "touch_start" })
+        XCTAssertTrue(pairs.contains { $0.0 == .builtinFunction && $0.1 == "llSay" })
+        XCTAssertTrue(pairs.contains { $0.0 == .builtinFunction && $0.1 == "llOwnerSay" })
+        XCTAssertTrue(pairs.contains { $0.0 == .string && $0.1 == "\"Hello \\\"World\\\"!\"" })
+
+        // Verify ranges are strictly non-overlapping and sorted
+        var prevEnd = 0
+        for token in tokens {
+            XCTAssertGreaterThanOrEqual(token.range.location, prevEnd)
+            XCTAssertGreaterThan(token.range.length, 0)
+            prevEnd = token.range.location + token.range.length
+        }
+        XCTAssertLessThanOrEqual(prevEnd, nsScript.length)
+    }
+
+    func testLSLTokenizerHandlesUnicodeUTF16OffsetsUnclosedCommentsAndLargeScripts() {
+        let unicodeScript = "string msg = \"🚀 Hello\";\nllSay(0, msg); /* unclosed"
+        let tokens = LSLEditorRules.tokenizeLSL(unicodeScript)
+        let nsScript = unicodeScript as NSString
+
+        guard let sayToken = tokens.first(where: { $0.kind == .builtinFunction }) else {
+            XCTFail("Expected llSay builtin token")
+            return
+        }
+        XCTAssertEqual(nsScript.substring(with: sayToken.range), "llSay")
+
+        guard let commentToken = tokens.last else {
+            XCTFail("Expected trailing unclosed block comment token")
+            return
+        }
+        XCTAssertEqual(commentToken.kind, .comment)
+        XCTAssertEqual(nsScript.substring(with: commentToken.range), "/* unclosed")
+
+        // 1,000-line script smoke test
+        let block = "    llSay(PUBLIC_CHANNEL, \"Line\"); // comment\n"
+        let largeScript = "default {\nstate_entry() {\n" + String(repeating: block, count: 1_000) + "}\n}\n"
+        let largeTokens = LSLEditorRules.tokenizeLSL(largeScript)
+        XCTAssertGreaterThanOrEqual(largeTokens.count, 4_000)
+    }
+
+    // MARK: - Line / Column <-> UTF-16 Offset Mapping
+
+    func testLSLLineAndColumnOffsetMapping() {
+        let empty = ""
+        XCTAssertEqual(LSLEditorRules.lineCount(in: empty), 1)
+        XCTAssertEqual(LSLEditorRules.cursorPosition(atUTF16Offset: 0, in: empty), LSLCursorPosition(line: 1, column: 1))
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 1, column: 1, in: empty), 0)
+
+        let source = "default\n{\n    llSay(0, \"🚀\");\n}\n"
+        XCTAssertEqual(LSLEditorRules.lineCount(in: source), 5)
+
+        // Line 1, Col 1 -> offset 0
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 1, column: 1, in: source), 0)
+        // Line 2, Col 1 -> '{' at offset 8
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 2, column: 1, in: source), 8)
+        // Line 3, Col 5 -> 'l' in "llSay" at offset 14
+        let line3Col5 = LSLEditorRules.utf16Offset(line: 3, column: 5, in: source)
+        XCTAssertEqual((source as NSString).substring(with: NSRange(location: line3Col5, length: 5)), "llSay")
+        XCTAssertEqual(LSLEditorRules.cursorPosition(atUTF16Offset: line3Col5, in: source), LSLCursorPosition(line: 3, column: 5))
+
+        // Clamping out-of-range lines and columns
+        let clampedLine = LSLEditorRules.utf16Offset(line: 999, column: 1, in: source)
+        XCTAssertEqual(clampedLine, (source as NSString).length)
+        let clampedCol = LSLEditorRules.utf16Offset(line: 1, column: 999, in: source)
+        XCTAssertEqual(clampedCol, 7) // end of "default" before '\n'
+
+        // CRLF handling
+        let crlf = "line1\r\nline2\r\nline3"
+        XCTAssertEqual(LSLEditorRules.lineCount(in: crlf), 3)
+        let line2Start = LSLEditorRules.utf16Offset(line: 2, column: 1, in: crlf)
+        XCTAssertEqual((crlf as NSString).substring(with: NSRange(location: line2Start, length: 5)), "line2")
+        XCTAssertEqual(LSLEditorRules.cursorPosition(atUTF16Offset: line2Start + 2, in: crlf), LSLCursorPosition(line: 2, column: 3))
+    }
+
+    // MARK: - Find & Replace
+
+    func testLSLFindAndReplaceOperations() {
+        let initial = "integer count = 0;\ninteger COUNT = 1;\nllSay(0, (string)count);\n"
+
+        // Case-insensitive search finds 3 matches
+        let insensitive = LSLEditorRules.findMatches(query: "count", in: initial, caseSensitive: false)
+        XCTAssertEqual(insensitive.count, 3)
+
+        // Case-sensitive search finds 2 matches
+        let sensitive = LSLEditorRules.findMatches(query: "count", in: initial, caseSensitive: true)
+        XCTAssertEqual(sensitive.count, 2)
+
+        // Empty query returns no matches
+        XCTAssertTrue(LSLEditorRules.findMatches(query: "", in: initial, caseSensitive: false).isEmpty)
+
+        // Forward and backward wrap-around navigation
+        XCTAssertEqual(LSLEditorRules.nextMatchIndex(current: nil, count: 3, forward: true), 0)
+        XCTAssertEqual(LSLEditorRules.nextMatchIndex(current: nil, count: 3, forward: false), 2)
+        XCTAssertEqual(LSLEditorRules.nextMatchIndex(current: 2, count: 3, forward: true), 0)
+        XCTAssertEqual(LSLEditorRules.nextMatchIndex(current: 0, count: 3, forward: false), 2)
+        XCTAssertNil(LSLEditorRules.nextMatchIndex(current: 0, count: 0, forward: true))
+
+        // Single Replace updates source and triggers dirty state
+        guard let replacedSingle = LSLEditorRules.replaceMatch(
+            at: sensitive[0],
+            with: "total",
+            in: initial
+        ) else {
+            XCTFail("Expected single replace to succeed")
+            return
+        }
+        XCTAssertTrue(LSLEditorRules.isDirty(source: replacedSingle.updatedSource, initialSource: initial))
+        XCTAssertTrue(replacedSingle.updatedSource.hasPrefix("integer total = 0;"))
+        XCTAssertEqual(
+            (replacedSingle.updatedSource as NSString).substring(with: replacedSingle.insertedRange),
+            "total"
+        )
+
+        // Replace All updates all case-sensitive matches
+        let replacedAll = LSLEditorRules.replaceAll(
+            query: "count",
+            with: "total",
+            in: initial,
+            caseSensitive: true
+        )
+        XCTAssertEqual(replacedAll.count, 2)
+        XCTAssertEqual(
+            replacedAll.updatedSource,
+            "integer total = 0;\ninteger COUNT = 1;\nllSay(0, (string)total);\n"
+        )
+        XCTAssertTrue(LSLEditorRules.isDirty(source: replacedAll.updatedSource, initialSource: initial))
+    }
+
+    // MARK: - Compiler Diagnostic Parsing
+
+    func testLSLCompileDiagnosticParserExtractsCoordinatesAndPreservesNonCoordinateLines() {
+        let syntaxErr = LSLEditorRules.parseCompileDiagnostic("(12, 5) : ERROR : Syntax error")
+        XCTAssertTrue(syntaxErr.isNavigable)
+        XCTAssertEqual(syntaxErr.location, LSLDiagnosticLocation(line: 12, column: 5))
+        XCTAssertEqual(syntaxErr.message, "ERROR : Syntax error")
+
+        let compactErr = LSLEditorRules.parseCompileDiagnostic("(4,19): Name not defined within scope")
+        XCTAssertTrue(compactErr.isNavigable)
+        XCTAssertEqual(compactErr.location, LSLDiagnosticLocation(line: 4, column: 19))
+        XCTAssertEqual(compactErr.message, "Name not defined within scope")
+
+        let zeroBasedErr = LSLEditorRules.parseCompileDiagnostic("(0, 0) : ERROR : Unexpected EOF")
+        XCTAssertTrue(zeroBasedErr.isNavigable)
+        XCTAssertEqual(zeroBasedErr.location, LSLDiagnosticLocation(line: 1, column: 1))
+
+        let plainLine = LSLEditorRules.parseCompileDiagnostic("Compile successful.")
+        XCTAssertFalse(plainLine.isNavigable)
+        XCTAssertNil(plainLine.location)
+        XCTAssertEqual(plainLine.message, "Compile successful.")
+
+        let invalidNegative = LSLEditorRules.parseCompileDiagnostic("(-1, 5) : not a valid coordinate")
+        XCTAssertFalse(invalidNegative.isNavigable)
+        XCTAssertNil(invalidNegative.location)
+
+        let prefixedErr = LSLEditorRules.parseCompileDiagnostic("ERROR: (7, 3): Unexpected token")
+        XCTAssertTrue(prefixedErr.isNavigable)
+        XCTAssertEqual(prefixedErr.location, LSLDiagnosticLocation(line: 7, column: 3))
+        XCTAssertEqual(prefixedErr.message, "Unexpected token")
+
+        let labeledErr = LSLEditorRules.parseCompileDiagnostic("Line 9, Col 14: Missing semicolon")
+        XCTAssertTrue(labeledErr.isNavigable)
+        XCTAssertEqual(labeledErr.location, LSLDiagnosticLocation(line: 9, column: 14))
+        XCTAssertEqual(labeledErr.message, "Missing semicolon")
+
+        let verboseLabeledErr = LSLEditorRules.parseCompileDiagnostic("line 2, column 8 - Type mismatch")
+        XCTAssertTrue(verboseLabeledErr.isNavigable)
+        XCTAssertEqual(verboseLabeledErr.location, LSLDiagnosticLocation(line: 2, column: 8))
+        XCTAssertEqual(verboseLabeledErr.message, "Type mismatch")
+
+        let errorLines = LSLEditorRules.errorLineNumbers(from: [
+            "(12, 5) : ERROR : Syntax error",
+            "Script compilation failed.",
+            "(4, 19) : ERROR : Name not defined",
+            "Line 9, Col 14: Missing semicolon",
+            "(12, 9) : ERROR : Secondary error on same line",
+        ])
+        XCTAssertEqual(errorLines, Set([4, 9, 12]))
+    }
+
+    func testLSLCursorMappingHandlesCRLFAndEmojiSurrogatePairs() {
+        let source = "a\r\n🚀b\r\nc"
+        XCTAssertEqual(LSLEditorRules.lineCount(in: source), 3)
+        // Line 1: "a" (offset 0), "\r\n" (offsets 1, 2)
+        // Line 2: "🚀" (UTF-16 offsets 3, 4), "b" (offset 5), "\r\n" (offsets 6, 7)
+        // Line 3: "c" (offset 8)
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 2, column: 1, in: source), 3)
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 2, column: 3, in: source), 5)
+        XCTAssertEqual(LSLEditorRules.utf16Offset(line: 3, column: 1, in: source), 8)
+        XCTAssertEqual(
+            LSLEditorRules.cursorPosition(atUTF16Offset: 5, in: source),
+            LSLCursorPosition(line: 2, column: 3)
+        )
+    }
+
+    func testLSLTokenizerHandlesUnterminatedStringsAndBlockComments() {
+        let unterminatedString = "string s = \"unterminated"
+        let stringTokens = LSLEditorRules.tokenizeLSL(unterminatedString)
+        XCTAssertTrue(stringTokens.contains { $0.kind == .type })
+        XCTAssertTrue(stringTokens.contains { $0.kind == .string })
+
+        let unterminatedComment = "integer x = 1; /* block comment to EOF"
+        let commentTokens = LSLEditorRules.tokenizeLSL(unterminatedComment)
+        XCTAssertTrue(commentTokens.contains { $0.kind == .type })
+        XCTAssertTrue(commentTokens.contains { $0.kind == .number })
+        XCTAssertTrue(commentTokens.contains { $0.kind == .comment })
+    }
+
+    #if canImport(SwiftUI)
+        func testLSLSyntaxPaletteMaintainsWCAGContrastAcrossAppearances() {
+            let darkTheme = LinkpointTheme.resolve(paletteKey: "sl_dark", layoutKey: nil, highContrast: false)
+            let lightTheme = LinkpointTheme.resolve(paletteKey: "sl_light", layoutKey: nil, highContrast: false)
+            let highContrastTheme = LinkpointTheme.resolve(paletteKey: "sl_dark", layoutKey: nil, highContrast: true)
+
+            for (theme, minRatio) in [
+                (darkTheme, ColorContrast.wcagAAText),
+                (lightTheme, ColorContrast.wcagAAText),
+                (highContrastTheme, ColorContrast.wcagAAAText),
+            ] {
+                let palette = LSLSyntaxPalette.resolve(theme: theme)
+                for kind in LSLTokenKind.allCases {
+                    let ratio = ColorContrast.contrastRatio(palette.color(for: kind), palette.background)
+                    XCTAssertGreaterThanOrEqual(
+                        ratio,
+                        minRatio - 0.01,
+                        "Token kind \(kind) contrast \(ratio) below \(minRatio)"
+                    )
+                }
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(palette.gutterText, palette.gutterBackground),
+                    minRatio - 0.01
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(palette.gutterActiveLineText, palette.gutterActiveLineBackground),
+                    minRatio - 0.01
+                )
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(palette.gutterErrorText, palette.gutterErrorBackground),
+                    minRatio - 0.01
+                )
+            }
+        }
+    #endif
 }

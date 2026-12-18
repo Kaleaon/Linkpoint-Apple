@@ -116,6 +116,15 @@ enum WaterMaterialDriverPolicy {
     ]
     static let initUnderwaterUniforms = ["uLightDir", "uVolumetric"]
 
+    /// Surface (water.mat) fog uniforms written every sync
+    /// (session 1525, G-715-1 remainder): water.mat declares
+    /// uFogColor/uFogDensity and drives its refracted colour,
+    /// refraction fog mix and opacity from them, but the engine
+    /// only ever wrote them on the underwater instance, so the
+    /// surface ran on the .mat defaults (black fog colour, zero
+    /// density). Same waterState values as the underwater pair.
+    static let waterFogSyncUniforms = ["uFogColor", "uFogDensity"]
+
     /// All 9 underwater uniforms written every sync, Android order.
     static let underwaterSyncUniforms = [
         "uFogColor", "uFogDensity", "uFogKS", "uWaterHeight",

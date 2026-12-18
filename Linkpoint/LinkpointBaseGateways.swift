@@ -466,10 +466,6 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         "returnParcelObjectsLocalId:returnType:"
     static let requestEstateCovenantTimeoutSelector =
         "requestEstateCovenantTimeoutMs:completionHandler:"
-    static let requestEstateCovenantSelector =
-        "requestEstateCovenantWithCompletionHandler:"
-    static let requestEstateCovenantSyncSelector =
-        "requestEstateCovenant"
     static let buyParcelSelector =
         "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:"
     static let deedParcelSelector =
@@ -508,49 +504,6 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         ObjCBool
     ) -> ObjCBool
 
-    private typealias RequestCovenantTimeoutIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int64,
-        @escaping (AnyObject?, NSError?) -> Void
-    ) -> Void
-
-    private typealias RequestCovenantCompletionIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        @escaping (AnyObject?, NSError?) -> Void
-    ) -> Void
-
-    private typealias RequestCovenantSyncIMP = @convention(c) (
-        AnyObject,
-        Selector
-    ) -> AnyObject?
-
-    private typealias BuyParcelIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int32,
-        ObjCBool,
-        AnyObject?,
-        ObjCBool,
-        Int32,
-        Int32
-    ) -> ObjCBool
-
-    private typealias DeedParcelIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int32,
-        AnyObject,
-        ObjCBool
-    ) -> ObjCBool
-
-    private typealias AbandonParcelIMP = @convention(c) (
-        AnyObject,
-        Selector,
-        Int32
-    ) -> ObjCBool
-
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
@@ -561,6 +514,7 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             || session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesWithSaleSelector))
             || session.responds(to: NSSelectorFromString(Self.updateParcelAccessListSelector))
             || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector))
+            || session.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.deedParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector)) {
@@ -740,58 +694,25 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         hasSession: Bool
     ) async -> ParcelCovenantGatewayOutcome {
         _ = parcelLocalId
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-
-        let timeoutSel = NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector)
-        if session.responds(to: timeoutSel), let imp = session.method(for: timeoutSel) {
-            let invoke = unsafeBitCast(imp, to: RequestCovenantTimeoutIMP.self)
-            return await withCheckedContinuation { continuation in
-                invoke(
-                    session,
-                    timeoutSel,
-                    Int64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs)
-                ) { rawReply, error in
-                    if let error {
-                        continuation.resume(returning: .failed(error.localizedDescription))
-                    } else if let obj = rawReply as? NSObject {
-                        continuation.resume(returning: .loaded(Self.parseCovenantReply(obj)))
-                    } else {
-                        continuation.resume(returning: .loaded(ParcelCovenantReply()))
-                    }
-                }
-            }
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector)) else {
+            return .unsupported(
+                "Estate covenant request verbs are not yet exported by this linkpoint-base build."
+            )
         }
-
-        let completionSel = NSSelectorFromString(Self.requestEstateCovenantSelector)
-        if session.responds(to: completionSel), let imp = session.method(for: completionSel) {
-            let invoke = unsafeBitCast(imp, to: RequestCovenantCompletionIMP.self)
-            return await withCheckedContinuation { continuation in
-                invoke(session, completionSel) { rawReply, error in
-                    if let error {
-                        continuation.resume(returning: .failed(error.localizedDescription))
-                    } else if let obj = rawReply as? NSObject {
-                        continuation.resume(returning: .loaded(Self.parseCovenantReply(obj)))
-                    } else {
-                        continuation.resume(returning: .loaded(ParcelCovenantReply()))
-                    }
-                }
+        do {
+            guard let info = try await session.requestEstateCovenant(
+                timeoutMs: Int64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs)
+            ) else {
+                return .failed("Timed out waiting for estate covenant reply.")
             }
+            return .loaded(Self.mapCovenantInfo(info))
+        } catch {
+            return .failed(error.localizedDescription)
         }
-
-        let syncSel = NSSelectorFromString(Self.requestEstateCovenantSyncSelector)
-        if session.responds(to: syncSel), let imp = session.method(for: syncSel) {
-            let invoke = unsafeBitCast(imp, to: RequestCovenantSyncIMP.self)
-            if let obj = invoke(session, syncSel) as? NSObject {
-                return .loaded(Self.parseCovenantReply(obj))
-            }
-            return .loaded(ParcelCovenantReply())
-        }
-
-        return .unsupported(
-            "Estate covenant request verbs are not yet exported by this linkpoint-base build."
-        )
     }
 
     func buyParcel(
@@ -803,27 +724,24 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
            !ParcelAdminGatingPolicy.canBuyForGroup(groupId: request.groupId, groups: groups) {
             return .notAuthorized
         }
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        let sel = NSSelectorFromString(Self.buyParcelSelector)
-        guard session.responds(to: sel), let imp = session.method(for: sel) else {
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.buyParcelSelector)) else {
             return .unsupported(
                 "Parcel purchase verbs are not yet exported by this linkpoint-base build."
             )
         }
-        let coreGroupId: AnyObject? = request.groupId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
-        let invoke = unsafeBitCast(imp, to: BuyParcelIMP.self)
-        let sent = invoke(
-            session,
-            sel,
-            Int32(truncatingIfNeeded: request.parcelLocalId),
-            ObjCBool(request.forGroup),
-            coreGroupId,
-            ObjCBool(request.removeContribution),
-            Int32(truncatingIfNeeded: request.parcelArea),
-            Int32(truncatingIfNeeded: request.parcelPrice)
-        ).boolValue
+        let coreGroupId = request.groupId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        let sent = session.buyParcel(
+            localId: Int32(truncatingIfNeeded: request.parcelLocalId),
+            forGroup: request.forGroup,
+            groupId: coreGroupId,
+            removeContribution: request.removeContribution,
+            parcelArea: Int32(truncatingIfNeeded: request.parcelArea),
+            parcelPrice: Int32(truncatingIfNeeded: request.parcelPrice)
+        )
         return sent ? .sent : .failed("Failed to send parcel purchase request to simulator.")
     }
 
@@ -835,11 +753,11 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(.deedToGroup) else {
             return .notAuthorized
         }
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        let sel = NSSelectorFromString(Self.deedParcelSelector)
-        guard session.responds(to: sel), let imp = session.method(for: sel) else {
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.deedParcelSelector)) else {
             return .unsupported(
                 "Parcel deeding verbs are not yet exported by this linkpoint-base build."
             )
@@ -847,14 +765,11 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard let coreGroupId = Uuid.companion.parse(text: request.groupId.uuidString) else {
             return .failed("Invalid target group ID for parcel deed.")
         }
-        let invoke = unsafeBitCast(imp, to: DeedParcelIMP.self)
-        let sent = invoke(
-            session,
-            sel,
-            Int32(truncatingIfNeeded: request.parcelLocalId),
-            coreGroupId,
-            ObjCBool(request.contributeWithDeed)
-        ).boolValue
+        let sent = session.deedParcelToGroup(
+            localId: Int32(truncatingIfNeeded: request.parcelLocalId),
+            groupId: coreGroupId,
+            contributeWithDeed: request.contributeWithDeed
+        )
         return sent ? .sent : .failed("Failed to send parcel deed request to simulator.")
     }
 
@@ -866,56 +781,37 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard authority.canPerform(.abandonLand) else {
             return .notAuthorized
         }
-        guard hasSession, let session = sessionProvider() as NSObject? else {
+        guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
-        let sel = NSSelectorFromString(Self.abandonParcelSelector)
-        guard session.responds(to: sel), let imp = session.method(for: sel) else {
+        let obj = session as NSObject
+        guard obj.responds(to: NSSelectorFromString(Self.abandonParcelSelector)) else {
             return .unsupported(
                 "Parcel abandonment verbs are not yet exported by this linkpoint-base build."
             )
         }
-        let invoke = unsafeBitCast(imp, to: AbandonParcelIMP.self)
-        let sent = invoke(
-            session,
-            sel,
-            Int32(truncatingIfNeeded: request.parcelLocalId)
-        ).boolValue
+        let sent = session.abandonParcel(
+            localId: Int32(truncatingIfNeeded: request.parcelLocalId)
+        )
         return sent ? .sent : .failed("Failed to send parcel abandon request to simulator.")
     }
 
-    private static func parseCovenantReply(_ obj: NSObject) -> ParcelCovenantReply {
-        func stringProp(_ keys: [String]) -> String? {
-            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-                if let value = obj.value(forKey: key) as? String {
-                    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty { return trimmed }
-                }
-            }
-            return nil
+    private static func mapCovenantInfo(_ info: EstateCovenantInfo) -> ParcelCovenantReply {
+        let rawCovenantId = "\(info.covenantId)".trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsedCovenantId = UUID(uuidString: rawCovenantId).flatMap {
+            $0.uuidString == "00000000-0000-0000-0000-000000000000" ? nil : $0
         }
-        func uuidProp(_ keys: [String]) -> UUID? {
-            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-                guard let raw = obj.value(forKey: key) else { continue }
-                let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
-                if let parsed = UUID(uuidString: text) { return parsed }
-            }
-            return nil
-        }
-        func int64Prop(_ keys: [String]) -> Int64? {
-            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-                if let number = obj.value(forKey: key) as? NSNumber {
-                    return number.int64Value
-                }
-            }
-            return nil
-        }
+        let trimmedText = info.covenantText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedEstateName = info.estateName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedOwnerName = info.estateOwnerName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ownerName = (trimmedOwnerName?.isEmpty == false) ? trimmedOwnerName : nil
+        let timestamp: Int64? = info.covenantTimestamp > 0 ? info.covenantTimestamp : nil
         return ParcelCovenantReply(
-            covenantId: uuidProp(["covenantId", "covenantID", "id"]),
-            covenantText: stringProp(["covenantText", "text", "body"]) ?? "",
-            estateName: stringProp(["estateName", "estate"]) ?? "",
-            estateOwnerName: stringProp(["estateOwnerName", "ownerName"]),
-            updatedTimestamp: int64Prop(["covenantTimestamp", "updatedTimestamp", "timestamp"])
+            covenantId: parsedCovenantId,
+            covenantText: trimmedText,
+            estateName: trimmedEstateName,
+            estateOwnerName: ownerName,
+            updatedTimestamp: timestamp
         )
     }
 }
