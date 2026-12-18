@@ -743,6 +743,9 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
     public var insigniaId: UUID?
     public var founderId: UUID?
     public var founderName: String?
+    public var showInList: Bool
+    public var allowPublish: Bool
+    public var maturePublish: Bool
 
     public init(
         id: UUID,
@@ -756,7 +759,10 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
         memberTitle: String = "",
         insigniaId: UUID? = nil,
         founderId: UUID? = nil,
-        founderName: String? = nil
+        founderName: String? = nil,
+        showInList: Bool = true,
+        allowPublish: Bool = false,
+        maturePublish: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -770,6 +776,9 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
         self.insigniaId = insigniaId
         self.founderId = founderId
         self.founderName = founderName
+        self.showInList = showInList
+        self.allowPublish = allowPublish
+        self.maturePublish = maturePublish
     }
 
     public func toModalProfile() -> SearchActionsPolicy.GroupModalProfile {
