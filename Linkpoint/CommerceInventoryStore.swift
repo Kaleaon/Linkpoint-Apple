@@ -416,6 +416,25 @@ final class CommerceInventoryStore {
         return uploadCapabilityUrl != nil
     }
 
+    /// Profile Feed snapshot capability URL (`ProfileFeed`, `PostToProfileFeed`, or `SnapshotConfig`).
+    var profileFeedCapabilityUrl: String? {
+        for key in SnapshotPreviewPolicy.profileFeedCapabilities {
+            if let url = capabilities[key], !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return url
+            }
+        }
+        return nil
+    }
+
+    /// The `SendPostcard` capability URL from the reactive `capabilities` StateFlow.
+    var sendPostcardCapabilityUrl: String? {
+        guard let url = capabilities[SnapshotPreviewPolicy.sendPostcardCapability],
+              !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return url
+    }
+
     /// The `ViewerAsset` capability URL from the reactive `capabilities` StateFlow.
     var viewerAssetCapUrl: String? {
         guard let url = capabilities["ViewerAsset"], !url.isEmpty else { return nil }
@@ -4020,6 +4039,154 @@ final class CommerceInventoryStore {
             throw SnapshotUploadError.httpStatus(status)
         }
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+    }
+
+    /// Posts a filtered snapshot image to the resident's Second Life Profile Feed
+    /// when the region advertises a Profile Feed capability (`ProfileFeed`,
+    /// `PostToProfileFeed`, or `SnapshotConfig`).
+    func uploadSnapshotToProfileFeed(
+        caption: String,
+        description: String,
+        imageFormat: SnapshotPreviewPolicy.LocalFormat = .jpeg,
+        imageData: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotShareServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard let capUrlString = profileFeedCapabilityUrl, !capUrlString.isEmpty else {
+            throw SnapshotUploadError.missingProfileFeedCapability
+        }
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
+        let body = SnapshotLlsdCodec.encodeProfileFeedRequest(
+            caption: SnapshotCaptureLogic.resolvedUploadName(caption),
+            description: SnapshotCaptureLogic.resolvedUploadDescription(description),
+            imageFormat: imageFormat,
+            imageBytes: imageData
+        )
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        return try SnapshotLlsdCodec.parseProfileFeedResponse(data).get()
+    }
+
+    /// Sends a snapshot postcard by email via the region's `SendPostcard` capability.
+    /// Supports both direct LLSD completion and two-step one-time `uploader` POST.
+    func sendSnapshotPostcard(
+        to recipientEmail: String,
+        subject: String,
+        message: String,
+        senderName: String,
+        jpegData: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotShareServerResponse {
+        guard hasActiveSession else {
+            throw SnapshotUploadError.notConnected
+        }
+        guard let capUrlString = sendPostcardCapabilityUrl, !capUrlString.isEmpty else {
+            throw SnapshotUploadError.missingSendPostcardCapability
+        }
+        guard SnapshotCaptureLogic.isValidEmail(recipientEmail) else {
+            throw SnapshotUploadError.invalidRecipientEmail
+        }
+        guard let capURL = try? endpointSecurityPolicy.validateUrl(capUrlString) else {
+            throw SnapshotUploadError.invalidCapabilityURL
+        }
+        let body = SnapshotLlsdCodec.encodeSendPostcardRequest(
+            to: recipientEmail,
+            subject: SnapshotCaptureLogic.resolvedUploadName(subject),
+            message: SnapshotCaptureLogic.resolvedUploadDescription(message),
+            senderName: senderName.trimmingCharacters(in: .whitespacesAndNewlines),
+            imageBytes: jpegData
+        )
+        var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = body
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw SnapshotUploadError.httpStatus(status)
+        }
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal && capURL.scheme?.lowercased() == "http"
+        let parsed = try SnapshotLlsdCodec.parseSendPostcardResponse(
+            data,
+            allowInsecureLocalHttp: allowLocalHttp
+        ).get()
+        switch parsed {
+        case .completed(let shareResponse):
+            return shareResponse
+        case .requiresUpload(let uploaderURL):
+            guard let validatedUploaderURL = try? endpointSecurityPolicy.validateUrl(uploaderURL.absoluteString) else {
+                throw SnapshotUploadError.invalidUploaderURL
+            }
+            var uploadRequest = NotecardFetchSession.makeRequest(url: validatedUploaderURL)
+            uploadRequest.httpMethod = "POST"
+            uploadRequest.setValue(SnapshotPreviewPolicy.LocalFormat.jpeg.mimeType, forHTTPHeaderField: "Content-Type")
+            uploadRequest.setValue(SnapshotLlsdCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+            uploadRequest.httpBody = jpegData
+
+            let (uploadData, uploadResponse): (Data, URLResponse)
+            if let urlSession {
+                (uploadData, uploadResponse) = try await urlSession.boundedData(
+                    for: uploadRequest,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            } else {
+                (uploadData, uploadResponse) = try await capabilityHttpSessionHolder.boundedData(
+                    for: uploadRequest,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            }
+            let uploadStatus = (uploadResponse as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(uploadStatus) else {
+                throw SnapshotUploadError.httpStatus(uploadStatus)
+            }
+            let finalParsed = try SnapshotLlsdCodec.parseSendPostcardResponse(
+                uploadData,
+                allowInsecureLocalHttp: allowLocalHttp
+            ).get()
+            switch finalParsed {
+            case .completed(let shareResponse):
+                return shareResponse
+            case .requiresUpload:
+                return SnapshotShareServerResponse(statusMessage: "Postcard sent.", referenceID: nil)
+            }
+        }
     }
 
     /// Step 1 for `AssetUploadView`: validates raw encoding support before any
