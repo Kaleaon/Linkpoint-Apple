@@ -42,6 +42,7 @@
         var cameraPosition: SIMD4<Float>
         var sunDirection: SIMD4<Float>
         var sunColor: SIMD4<Float>
+        var ambientColor: SIMD4<Float>
         var zenithColor: SIMD4<Float>
         var horizonColor: SIMD4<Float>
         var groundColor: SIMD4<Float>
@@ -78,6 +79,7 @@
         float4 cameraPosition;
         float4 sunDirection;
         float4 sunColor;
+        float4 ambientColor;
         float4 zenithColor;
         float4 horizonColor;
         float4 groundColor;
@@ -139,10 +141,13 @@
         float3 rayDir = normalize((farWorld.xyz / max(farWorld.w, 1e-5)) - (nearWorld.xyz / max(nearWorld.w, 1e-5)));
 
         float elev = clamp(rayDir.z, -1.0, 1.0);
+        float haze = clamp(frame.sunDirection.w, 0.0, 0.75);
         float3 skyCol;
         if (elev >= 0.0) {
             float t = pow(clamp(elev, 0.0, 1.0), 0.55);
-            skyCol = mix(frame.horizonColor.rgb, frame.zenithColor.rgb, t);
+            float hazeBlend = haze * (1.0 - t);
+            float3 mixedHorizon = mix(frame.horizonColor.rgb, frame.ambientColor.rgb, hazeBlend);
+            skyCol = mix(mixedHorizon, frame.zenithColor.rgb, t);
         } else {
             float t = clamp(-elev * 2.5, 0.0, 1.0);
             skyCol = mix(frame.horizonColor.rgb, frame.groundColor.rgb, t);
@@ -150,9 +155,10 @@
 
         float3 sunDir = normalize(frame.sunDirection.xyz);
         float sunDot = max(dot(rayDir, sunDir), 0.0);
+        float sunGlowScale = sunDir.z >= -0.07 ? clamp(frame.sunColor.w, 0.2, 1.35) : 0.18;
         float sunDisc = smoothstep(0.9965, 0.9992, sunDot);
         float sunGlow = pow(sunDot, 24.0) * 0.28;
-        skyCol += frame.sunColor.rgb * (sunDisc * 1.15 + sunGlow);
+        skyCol += frame.sunColor.rgb * (sunDisc * 1.15 + sunGlow) * sunGlowScale;
 
         return float4(skyCol, 1.0);
     }
@@ -213,10 +219,11 @@
             float3 l = normalize(frame.sunDirection.xyz);
             float ndotl = max(dot(n, l), 0.0);
 
-            // Hemisphere ambient (sky from +Z, ground bounce from -Z)
+            // Hemisphere ambient blended with resolved EEP ambient color
             float hemi = n.z * 0.5 + 0.5;
-            float3 ambient = mix(frame.groundColor.rgb * 0.65, frame.horizonColor.rgb * 0.58, hemi);
-            float3 diffuse = frame.sunColor.rgb * ndotl * 0.85;
+            float3 skyBounce = mix(frame.groundColor.rgb * 0.55, frame.horizonColor.rgb * 0.50, hemi);
+            float3 ambient = mix(skyBounce, frame.ambientColor.rgb, 0.55);
+            float3 diffuse = frame.sunColor.rgb * (ndotl * 0.85 * clamp(frame.sunColor.w, 0.12, 1.35));
             if (frame.studioLightColorAndIntensity.w > 0.001) {
                 float3 toLight = frame.studioLightPosAndRadius.xyz - in.worldPos;
                 float lightDist = length(toLight);
@@ -287,7 +294,7 @@
         float3 sunDir = normalize(frame.sunDirection.xyz);
         float3 halfVec = normalize(sunDir + viewVec);
         float spec = pow(max(dot(n, halfVec), 0.0), 96.0) * 0.85;
-        waterCol += frame.sunColor.rgb * spec;
+        waterCol += frame.sunColor.rgb * (spec * clamp(frame.sunColor.w, 0.12, 1.35));
 
         float dist = length(in.worldPos - frame.cameraPosition.xyz);
         float fogFactor = clamp((dist - 56.0) / 220.0, 0.0, 0.78);
@@ -1410,12 +1417,29 @@
                 studioLightColorAndIntensity = SIMD4<Float>(0, 0, 0, 0)
             }
 
+            let sunIntensityFactor = min(max(sqrt(max(skyConfig.sunIntensityLux, 0.0) / 60_000.0), 0.12), 1.35)
             var frameUniforms = MetalFrameUniforms(
                 viewProjection: viewProj,
                 invViewProjection: invViewProj,
                 cameraPosition: SIMD4<Float>(pose.eye.x, pose.eye.y, pose.eye.z, 1.0),
-                sunDirection: SIMD4<Float>(skyConfig.sunDirection.x, skyConfig.sunDirection.y, skyConfig.sunDirection.z, 0.0),
-                sunColor: SIMD4<Float>(skyConfig.sunColor.x, skyConfig.sunColor.y, skyConfig.sunColor.z, 1.0),
+                sunDirection: SIMD4<Float>(
+                    skyConfig.sunDirection.x,
+                    skyConfig.sunDirection.y,
+                    skyConfig.sunDirection.z,
+                    skyConfig.hazeHorizon
+                ),
+                sunColor: SIMD4<Float>(
+                    skyConfig.sunColor.x,
+                    skyConfig.sunColor.y,
+                    skyConfig.sunColor.z,
+                    sunIntensityFactor
+                ),
+                ambientColor: SIMD4<Float>(
+                    skyConfig.ambientColor.x,
+                    skyConfig.ambientColor.y,
+                    skyConfig.ambientColor.z,
+                    skyConfig.starBrightness
+                ),
                 zenithColor: skyConfig.zenithColor,
                 horizonColor: skyConfig.horizonColor,
                 groundColor: skyConfig.groundColor,

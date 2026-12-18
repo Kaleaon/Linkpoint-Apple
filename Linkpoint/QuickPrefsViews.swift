@@ -814,13 +814,6 @@ enum QuickPrefsMath {
                         }
                     }
                 }
-                // The selection is held, not applied: no base verb for a
-                // fixed environment exists yet (U-67 in flight). The
-                // numbers in QuickSkyPreset are the application payload
-                // for that verb when it lands.
-                Text(L10n.Shell.QuickPrefs.skyChoiceIsSavedFor.key)
-                    .linkpointFont(.footnote)
-                    .foregroundStyle(.secondary)
             }
         }
 
