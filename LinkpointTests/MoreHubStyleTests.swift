@@ -385,19 +385,20 @@ final class MoreHubStyleTests: XCTestCase {
 
     // MARK: Hub search
 
-    func testMoreHubSearchCatalogContainsAllTwentyFourSettingsDestinations() {
+    func testMoreHubSearchCatalogContainsAllTwentyFiveSettingsDestinations() {
         let ids = MoreHubSearch.allSettingsItems.map(\.destinationId)
-        XCTAssertEqual(ids.count, 24)
-        XCTAssertEqual(Set(ids).count, 24)
+        XCTAssertEqual(ids.count, 25)
+        XCTAssertEqual(Set(ids).count, 25)
         XCTAssertTrue(ids.contains("sound"))
         XCTAssertTrue(ids.contains("presence"))
         XCTAssertTrue(ids.contains("paymentSecurity"))
         XCTAssertTrue(ids.contains("spendGuardrails"))
+        XCTAssertTrue(ids.contains("chatAutoReplace"))
         XCTAssertTrue(ids.contains("developerSettings"))
     }
 
     func testMoreHubSearchFiltersSettingsByTitleSubtitleSectionAndKeywords() {
-        XCTAssertEqual(MoreHubSearch.filterSettings(query: "").count, 24)
+        XCTAssertEqual(MoreHubSearch.filterSettings(query: "").count, 25)
 
         let audioMatches = MoreHubSearch.filterSettings(query: "volume")
         XCTAssertTrue(audioMatches.contains { $0.destinationId == "sound" })

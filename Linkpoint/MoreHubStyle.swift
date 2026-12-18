@@ -1182,6 +1182,14 @@ enum MoreHubSearch {
             keywords: ["omnifilter", "filter", "spam", "chat", "auto-reply", "rules", "triggers"]
         ),
         SettingsSearchItem(
+            destinationId: "chatAutoReplace",
+            title: "Auto-Replace chat keywords",
+            subtitle: "Expand chat keywords automatically as you type",
+            sectionTitle: "Controls, Voice & Privacy",
+            systemImage: "text.badge.checkmark",
+            keywords: ["autoreplace", "auto-replace", "abbreviations", "spelling", "chat", "firestorm", "xml", "keywords"]
+        ),
+        SettingsSearchItem(
             destinationId: "savedAccounts",
             title: "Saved accounts",
             subtitle: "Switch or remove saved logins",
