@@ -11,12 +11,26 @@ struct ContactsView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ContactSetsStore.self) private var contactSetsStore
 
     @State private var store = LocalContactsStore()
     @State private var searchQuery = ""
+    @State private var selectedSetId: UUID?
     @State private var showingAddSheet = false
+    @State private var showingCreateSetSheet = false
+    @State private var editingSet: ContactSet?
     @State private var editingContact: LocalContact?
     @State private var prefilledDraft: ContactEditorDraft?
+    @State private var setPickerTarget: ContactSetResidentTarget?
+    @State private var aliasTarget: ContactSetResidentTarget?
+    @State private var pendingBatchTeleport: ContactSetBatchTeleportPlan?
+    @State private var batchTeleportFeedback: String?
+
+    private var activeContactSet: ContactSet? {
+        guard let selectedSetId else { return nil }
+        return contactSetsStore.set(id: selectedSetId)
+    }
 
     private var allEntries: [ContactDirectoryEntry] {
         ContactsDirectoryMerger.merge(
@@ -27,10 +41,11 @@ struct ContactsView: View {
     }
 
     private var filteredEntries: [ContactDirectoryEntry] {
-        ContactsDirectoryMerger.merge(
-            friends: socialChatStore.friendsList,
-            localContacts: store.contacts,
-            query: searchQuery
+        ContactSetsPolicy.filterContacts(
+            allEntries,
+            query: searchQuery,
+            set: activeContactSet,
+            aliases: contactSetsStore.aliases
         )
     }
 
@@ -43,44 +58,102 @@ struct ContactsView: View {
     }
 
     var body: some View {
-        Group {
-            if allEntries.isEmpty {
-                emptyStateView
-            } else if filteredEntries.isEmpty {
-                ContentUnavailableView.search(text: searchQuery)
-            } else {
-                List {
-                    if !filteredFriends.isEmpty {
-                        Section(
-                            L10n.Shell.Contacts.gridFriendsSection.formatted(
-                                in: locale,
-                                values: ["count": "\(filteredFriends.count)"]
-                            )
-                        ) {
-                            ForEach(filteredFriends) { entry in
-                                contactRow(entry)
-                            }
-                        }
-                    }
+        VStack(spacing: 0) {
+            if !allEntries.isEmpty || !contactSetsStore.sets.isEmpty {
+                ContactSetFilterBar(
+                    sets: contactSetsStore.sets,
+                    selectedSetId: $selectedSetId,
+                    onCreateSet: { showingCreateSetSheet = true }
+                )
 
-                    if !filteredLocalOnly.isEmpty {
-                        Section(
-                            L10n.Shell.Contacts.onDeviceContactsSection.formatted(
-                                in: locale,
-                                values: ["count": "\(filteredLocalOnly.count)"]
-                            )
-                        ) {
-                            ForEach(filteredLocalOnly) { entry in
-                                contactRow(entry)
+                if let activeSet = activeContactSet {
+                    let plan = ContactSetsPolicy.batchTeleportPlan(
+                        forSet: activeSet,
+                        friends: socialChatStore.friendsList,
+                        excluding: lifecycleStore.selfId
+                    )
+                    ContactSetActiveHeaderBar(
+                        set: activeSet,
+                        onlineFriendCount: plan.count,
+                        isConnected: socialChatStore.isSessionConnected,
+                        onOfferTeleport: {
+                            guard plan.count > 0 else { return }
+                            pendingBatchTeleport = plan
+                        },
+                        onEditSet: { editingSet = activeSet }
+                    )
+                }
+
+                if let feedback = batchTeleportFeedback, !feedback.isEmpty {
+                    HStack(spacing: 8) {
+                        Text(verbatim: feedback)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button(L10n.Common.dismiss.key) {
+                            batchTeleportFeedback = nil
+                        }
+                        .linkpointFont(.footnote)
+                        .frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                }
+
+                Divider()
+            }
+
+            Group {
+                if allEntries.isEmpty {
+                    emptyStateView
+                } else if filteredEntries.isEmpty {
+                    if activeContactSet != nil && searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        VStack(spacing: 12) {
+                            Spacer()
+                            Text(verbatim: "No contacts in this set yet.")
+                                .linkpointFont(.body)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .linkpointScreenSurface()
+                    } else {
+                        ContentUnavailableView.search(text: searchQuery)
+                    }
+                } else {
+                    List {
+                        if !filteredFriends.isEmpty {
+                            Section(
+                                L10n.Shell.Contacts.gridFriendsSection.formatted(
+                                    in: locale,
+                                    values: ["count": "\(filteredFriends.count)"]
+                                )
+                            ) {
+                                ForEach(filteredFriends) { entry in
+                                    contactRow(entry)
+                                }
                             }
-                            .onDelete { offsets in
-                                let ids = offsets.compactMap { filteredLocalOnly[$0].localContact?.id }
-                                store.delete(ids: ids)
+                        }
+
+                        if !filteredLocalOnly.isEmpty {
+                            Section(
+                                L10n.Shell.Contacts.onDeviceContactsSection.formatted(
+                                    in: locale,
+                                    values: ["count": "\(filteredLocalOnly.count)"]
+                                )
+                            ) {
+                                ForEach(filteredLocalOnly) { entry in
+                                    contactRow(entry)
+                                }
+                                .onDelete { offsets in
+                                    let ids = offsets.compactMap { filteredLocalOnly[$0].localContact?.id }
+                                    store.delete(ids: ids)
+                                }
                             }
                         }
                     }
+                    .linkpointFormSurface()
                 }
-                .linkpointFormSurface()
             }
         }
         .linkpointFont(.body)
@@ -126,6 +199,75 @@ struct ContactsView: View {
                 store.add(name: name, residentUUID: uuid, notes: notes, slurl: slurl)
             }
         }
+        .sheet(isPresented: $showingCreateSetSheet) {
+            ContactSetEditorSheet(existingSet: nil) { name, hex in
+                if let created = contactSetsStore.createSet(name: name, colorHex: hex) {
+                    selectedSetId = created.id
+                }
+            }
+        }
+        .sheet(item: $editingSet) { set in
+            ContactSetEditorSheet(
+                existingSet: set,
+                onSave: { name, hex in
+                    contactSetsStore.renameSet(id: set.id, name: name)
+                    contactSetsStore.recolorSet(id: set.id, colorHex: hex)
+                },
+                onDelete: {
+                    contactSetsStore.deleteSet(id: set.id)
+                    if selectedSetId == set.id {
+                        selectedSetId = nil
+                    }
+                }
+            )
+        }
+        .sheet(item: $setPickerTarget) { target in
+            ResidentContactSetPickerSheet(
+                residentId: target.id,
+                residentName: target.name
+            )
+        }
+        .sheet(item: $aliasTarget) { target in
+            ResidentAliasEditorSheet(
+                residentId: target.id,
+                residentName: target.name
+            )
+        }
+        .confirmationDialog(
+            L10n.Shell.Contacts.offerTeleportOnlineTitle.key,
+            isPresented: Binding(
+                get: { pendingBatchTeleport != nil },
+                set: { isPresented in
+                    if !isPresented { pendingBatchTeleport = nil }
+                }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let plan = pendingBatchTeleport {
+                Button(
+                    L10n.Shell.Contacts.sendTeleportOffersCount.formatted(
+                        in: locale,
+                        values: ["count": "\(plan.count)"]
+                    )
+                ) {
+                    dispatchBatchTeleport(plan)
+                    pendingBatchTeleport = nil
+                }
+                .accessibilityIdentifier("contacts_confirm_batch_teleport")
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingBatchTeleport = nil
+                }
+            }
+        } message: {
+            if let plan = pendingBatchTeleport {
+                if plan.requiresLargeSetWarning {
+                    Text(verbatim: "This set has \(plan.count) online friends (more than \(ContactSetBatchTeleportPlan.spamWarningThreshold)). Sending many teleport offers at once may be perceived as spam. Continue?")
+                } else {
+                    Text(verbatim: "Send a teleport offer to \(plan.count) online friend\(plan.count == 1 ? "" : "s") in \"\(plan.setName)\"?")
+                }
+            }
+        }
+        .linkpointPoliteStatus(batchTeleportFeedback)
         .linkpointSheetChrome(
             verbatimTitle: MoreScreen.contacts.label,
             showsDismissButton: false
@@ -165,7 +307,14 @@ struct ContactsView: View {
 
     private func contactRow(_ entry: ContactDirectoryEntry) -> some View {
         let rowSpec = NarrowRowMigrationPolicy.spec(for: .moreContact)
-        let resolvedName = NarrowRowMigrationPolicy.displayName(entry.displayName)
+        let gridName = NarrowRowMigrationPolicy.displayName(entry.displayName)
+        let resolvedName = entry.residentId.map {
+            contactSetsStore.displayName(for: $0, gridName: gridName)
+        } ?? gridName
+        let subtitleGridName = entry.residentId.flatMap {
+            contactSetsStore.secondaryGridName(for: $0, gridName: gridName)
+        }
+        let memberSets = entry.residentId.map { contactSetsStore.sets(for: $0) } ?? []
         let rowMinHeight = CGFloat(
             SafeListRowPolicy.layoutHeight(
                 tallestSlotHeight: 44,
@@ -201,6 +350,15 @@ struct ContactsView: View {
                             .foregroundStyle(entry.isOnline ? .green : .secondary)
                         }
                     }
+
+                    if let subtitleGridName {
+                        Text(verbatim: subtitleGridName)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    ContactSetBadgesRow(sets: memberSets)
 
                     if let residentId = entry.residentId {
                         Text(residentId.uuidString.lowercased())
@@ -296,6 +454,31 @@ struct ContactsView: View {
                     )
                     .accessibilityIdentifier("contact_message_\(entry.id)")
                 }
+
+                HStack(spacing: 8) {
+                    Button {
+                        setPickerTarget = ContactSetResidentTarget(id: residentId, name: gridName)
+                    } label: {
+                        Label(L10n.Shell.Contacts.setsLabel.key, systemImage: "tag.fill")
+                            .linkpointFont(.caption)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("contact_sets_\(entry.id)")
+
+                    Button {
+                        aliasTarget = ContactSetResidentTarget(id: residentId, name: gridName)
+                    } label: {
+                        Label(
+                            contactSetsStore.alias(for: residentId) == nil ? "Alias" : "Edit Alias",
+                            systemImage: "person.text.rectangle"
+                        )
+                        .linkpointFont(.caption)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("contact_alias_\(entry.id)")
+                }
             }
 
             if let url = entry.validSlurlURL {
@@ -320,6 +503,17 @@ struct ContactsView: View {
         }
         .padding(.vertical, 4)
         .accessibilityIdentifier("contact_row_\(entry.id)")
+    }
+
+    private func dispatchBatchTeleport(_ plan: ContactSetBatchTeleportPlan) {
+        var sent = 0
+        for member in plan.recipients {
+            let result = socialChatStore.offerTeleport(toId: member.id, name: member.name)
+            if case .succeeded = result {
+                sent += 1
+            }
+        }
+        batchTeleportFeedback = "Sent \(sent) of \(plan.count) teleport offer\(plan.count == 1 ? "" : "s") for \"\(plan.setName)\"."
     }
 }
 

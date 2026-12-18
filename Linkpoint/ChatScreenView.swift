@@ -648,6 +648,7 @@ private struct LocalChatRowView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ContactSetsStore.self) private var contactSetsStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
@@ -665,11 +666,20 @@ private struct LocalChatRowView: View {
     let onTapLink: (InlineChatLinkSpan) -> Void
 
     private var senderDisplayName: String {
-        RlvaUiGateDecision.chatSenderDisplayName(
+        let baseName = RlvaUiGateDecision.chatSenderDisplayName(
             line.fromName,
             outgoing: line.outgoing,
             isObject: line.kind == .objectIm,
             hideNames: hideResidentNames,
+            fallback: L10n.Shell.Chat.residentFallback.localized(in: locale)
+        )
+        guard line.kind == .local, !line.outgoing, !hideResidentNames, let fromId = line.fromId else {
+            return baseName
+        }
+        return contactSetsStore.displayName(
+            for: fromId,
+            gridName: baseName,
+            hideResidentNames: hideResidentNames,
             fallback: L10n.Shell.Chat.residentFallback.localized(in: locale)
         )
     }
@@ -702,6 +712,18 @@ private struct LocalChatRowView: View {
     }
 
     private var senderColor: Color {
+        if line.kind == .local, !line.outgoing, !hideResidentNames, let fromId = line.fromId {
+            let isBlocked = socialChatStore.isResidentMuted(fromId, name: line.fromName)
+            if !isBlocked,
+               let resolvedSetColor = contactSetsStore.resolvedColorRGB(
+                   for: fromId,
+                   against: theme.scheme.surface,
+                   colourblindPreset: colourblindPreset,
+                   highContrast: effectiveHighContrast
+               ) {
+                return resolvedSetColor.color
+            }
+        }
         let cue: AccessibilityCue
         let fallback: LinkpointRGB
         if line.kind == .objectIm {
