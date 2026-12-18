@@ -973,6 +973,44 @@ struct RlvaUiGateDecision: Equatable {
         return "The world map is hidden by an RLVa restriction (@showworldmap)."
     }
 
+    /// Resident name as it may be displayed under
+    /// `@shownames=n` / `@shownametags=n` (session 1481 host
+    /// consumption; `hideNames` had no host consumer before
+    /// this). Nil while names are hidden, so hosts fall back
+    /// to their unresolved-name label and no surface — list,
+    /// scope, summary, or action sheet — can leak the real
+    /// name. The resident id is untouched: actions by id
+    /// (pay, follow, profile) keep working.
+    static func displayResidentName(
+        _ name: String?,
+        store: RlvaRestrictionStore
+    ) -> String? {
+        guard store.enabled, !store.canShowNames() else {
+            return name
+        }
+        return nil
+    }
+
+    /// Location (region/parcel) name as it may be displayed
+    /// under `@showloc=n` (session 1481 host consumption;
+    /// `hideLocation` had no host consumer before this).
+    /// The caller's fallback while location is hidden or
+    /// the name is missing/blank; the trimmed name otherwise.
+    /// Display only — teleport and session state keep the
+    /// real region name.
+    static func displayLocationName(
+        _ name: String?,
+        store: RlvaRestrictionStore,
+        fallback: String
+    ) -> String {
+        guard !store.enabled || store.canShowLocation() else {
+            return fallback
+        }
+        let trimmed = name?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? fallback : trimmed
+    }
+
     /// `@fartouch` touch gate: HUD/self-attached exempt;
     /// unknown positions never block (Android behaviour).
     static func touchAllowed(maxTouchMeters: Float?,

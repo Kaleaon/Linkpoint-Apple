@@ -819,4 +819,49 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(s.canOpenWorldMap())
         XCTAssertNil(RlvaUiGateDecision.worldMapBlockedNotice(store: s))
     }
+
+    func testShowNamesAndShowLocDisplayGates() {
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "shownames",
+                     option: "", param: "n")
+        _ = s.handle(object: obj, behaviour: "showloc",
+                     option: "", param: "n")
+        // Disabled RLVa shows everything.
+        XCTAssertEqual(RlvaUiGateDecision.displayResidentName(
+            "Ada Resident", store: s), "Ada Resident")
+        XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
+            "Beta", store: s, fallback: "Unknown"), "Beta")
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).hideNames)
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).hideLocation)
+        s.enabled = true
+        XCTAssertFalse(s.canShowNames())
+        XCTAssertFalse(s.canShowLocation())
+        XCTAssertTrue(RlvaUiGateDecision.decide(store: s).hideNames)
+        XCTAssertTrue(RlvaUiGateDecision.decide(store: s).hideLocation)
+        XCTAssertNil(RlvaUiGateDecision.displayResidentName(
+            "Ada Resident", store: s))
+        XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
+            "Beta", store: s, fallback: "Unknown"), "Unknown")
+        // @shownametags alone keeps names hidden.
+        _ = s.handle(object: obj, behaviour: "shownames",
+                     option: "", param: "y")
+        _ = s.handle(object: obj, behaviour: "shownametags",
+                     option: "", param: "n")
+        XCTAssertNil(RlvaUiGateDecision.displayResidentName(
+            "Ada Resident", store: s))
+        // Lifting the locks restores display; blank location
+        // names keep the fallback and real names are trimmed.
+        _ = s.handle(object: obj, behaviour: "shownametags",
+                     option: "", param: "y")
+        _ = s.handle(object: obj, behaviour: "showloc",
+                     option: "", param: "y")
+        XCTAssertEqual(RlvaUiGateDecision.displayResidentName(
+            "Ada Resident", store: s), "Ada Resident")
+        XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
+            "  Beta  ", store: s, fallback: "Unknown"), "Beta")
+        XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
+            "   ", store: s, fallback: "Unknown"), "Unknown")
+        XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
+            nil, store: s, fallback: "Unknown"), "Unknown")
+    }
 }

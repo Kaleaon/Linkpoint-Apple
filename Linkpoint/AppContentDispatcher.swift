@@ -206,7 +206,28 @@ struct RadarScreenView: View {
         var body: some View {
             @Bindable var navigation = navigation
             let snapshot = teleportStore.minimapSnapshot
-            let residents = snapshot.map(RadarScreenModel.residents(from:)) ?? []
+            // @shownames=n anonymises at the source (session
+            // 1481): scope labels, the resident list, the
+            // VoiceOver summary, and the action sheet all read
+            // these values, so none can leak a real name while
+            // ids (pay/follow/profile) stay intact.
+            let residents = (snapshot.map(RadarScreenModel.residents(from:)) ?? [])
+                .map { resident in
+                    RadarResident(
+                        id: resident.id,
+                        name: RlvaUiGateDecision.displayResidentName(
+                            resident.name,
+                            store: commerceInventoryStore.rlvaRestrictions
+                        ),
+                        kind: resident.kind,
+                        x: resident.x,
+                        y: resident.y,
+                        z: resident.z,
+                        distanceMetres: resident.distanceMetres,
+                        bearingDegrees: resident.bearingDegrees,
+                        altitudeMark: resident.altitudeMark
+                    )
+                }
             let polarObjects = RadarPolarScopeModel.polarObjects(
                 from: nearbySceneObjects,
                 selfPosition: snapshot?.selfPosition

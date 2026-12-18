@@ -256,6 +256,7 @@ struct DockedTeleportPanelHost: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @State private var statusMessage: String?
 
@@ -277,11 +278,18 @@ struct DockedTeleportPanelHost: View {
         } else {
             List {
                 Section {
+                    // @showloc=n hides the region name here
+                    // (session 1481); teleport actions and
+                    // session state are unaffected.
                     LabeledContent(
                         L10n.Shell.Docked.currentRegion.key,
-                        value: teleportStore.minimapSnapshot?.regionName
-                            ?? session.regionName
-                            ?? L10n.Shell.Docked.unknown.localized(in: locale)
+                        value: RlvaUiGateDecision.displayLocationName(
+                            teleportStore.minimapSnapshot?.regionName
+                                ?? session.regionName,
+                            store: commerceInventoryStore.rlvaRestrictions,
+                            fallback: L10n.Shell.Docked.unknown
+                                .localized(in: locale)
+                        )
                     )
                     LabeledContent(
                         L10n.Shell.Docked.session.key,
