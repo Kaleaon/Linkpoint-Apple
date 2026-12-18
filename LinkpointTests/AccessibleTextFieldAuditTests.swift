@@ -51,10 +51,6 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         "AppContentDispatcher.swift": [
             "L10n.Shell.Radar.messagePlaceholder.formatted(",
         ],
-        "ChatComposer.swift": [
-            "TextField(speechRange.placeholder, text: $text, onCommit: submit)",
-            "TextField(\"0\", text: $channelInput)",
-        ],
         "ChatScreenView.swift": [
             "TextField(placeholderText, text: $draft)",
             "TextField(L10n.Shell.Chat.channelNumberPlaceholder.key, text: $customChannelText)",
