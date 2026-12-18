@@ -970,3 +970,42 @@ extension URLSession {
         )
     }
 }
+
+/// Per-request HTTP deadline accounting (mirror cycle 746;
+/// Android 16c53341 `UrlConnectionHttp`): the deadline
+/// starts before dispatch, so time spent queueing --
+/// endpoint validation, cache lookup, request building,
+/// pool/session queueing -- counts against the caller's
+/// budget instead of silently extending it. A request
+/// whose budget is already spent at dispatch fails with
+/// `URLError.timedOut` and never reaches the network.
+/// A nil or non-positive interval means no deadline
+/// (Android `timeoutMs <= 0` -> unbounded). Elapsed time
+/// is clamped at zero so a backwards clock sample can
+/// never extend the budget past the caller's interval.
+///
+/// iOS parameters: `URLRequest.timeoutInterval` is an
+/// idle-gap timeout owned by URLSession, not a total
+/// transfer deadline; shrinking it by the pre-dispatch
+/// elapsed time makes queueing count toward that budget.
+/// The eager half of the Android change (TLS factory
+/// resolved at construction) is already the iOS shape:
+/// `CachingHttp` builds its `URLSession` and redirect
+/// delegate in `init`, never per request.
+enum HttpDeadlinePolicy {
+    static func remainingInterval(
+        timeoutInterval: TimeInterval?,
+        startedAt: TimeInterval,
+        now: TimeInterval
+    ) throws -> TimeInterval? {
+        guard let timeoutInterval, timeoutInterval > 0 else {
+            return nil
+        }
+        let elapsed = max(0, now - startedAt)
+        let remaining = timeoutInterval - elapsed
+        guard remaining > 0 else {
+            throw URLError(.timedOut)
+        }
+        return remaining
+    }
+}

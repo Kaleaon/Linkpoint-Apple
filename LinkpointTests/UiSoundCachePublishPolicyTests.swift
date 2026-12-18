@@ -368,6 +368,29 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
         ))
     }
 
+    func testEffectGateEveryEffectIsolatedAtSameInstant() {
+        // Mirror cycle 746 (Android 4d898205): the Android
+        // concurrent test coupled 11 effects into 7 shared
+        // cooldown buckets, so a delayed worker was
+        // cooldown-rejected by a bucket-mate. The iOS gate
+        // is per-effect by construction; pin that every
+        // effect is accepted at the same instant, and each
+        // is then cooled down only against itself.
+        var gate = UiSoundEffectGate()
+        let settings = SoundAudioSettings.default
+        XCTAssertEqual(UiSoundEffect.allCases.count, 11)
+        for effect in UiSoundEffect.allCases {
+            XCTAssertTrue(gate.shouldPlay(
+                effect, nowMs: 1000, settings: settings
+            ))
+        }
+        for effect in UiSoundEffect.allCases {
+            XCTAssertFalse(gate.shouldPlay(
+                effect, nowMs: 1001, settings: settings
+            ))
+        }
+    }
+
     func testPlayerPoolEvictsOldestAndIgnoresStaleRelease() {
         var pool = UiSoundPlayerPoolPolicy(capacity: 2)
         let first = pool.acquire(.chatMessage, nowMs: 100)

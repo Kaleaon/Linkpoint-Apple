@@ -793,4 +793,42 @@ final class HttpResponseCapPolicyTests: XCTestCase {
             XCTAssertTrue(failure.message.contains("1 KiB"))
         }
     }
+
+    func testHttpDeadlineCountsQueueingBeforeDispatch() throws {
+        // No deadline: nil or non-positive interval.
+        XCTAssertNil(try HttpDeadlinePolicy.remainingInterval(
+            timeoutInterval: nil, startedAt: 100, now: 500
+        ))
+        XCTAssertNil(try HttpDeadlinePolicy.remainingInterval(
+            timeoutInterval: 0, startedAt: 100, now: 500
+        ))
+        // Queueing counts: 0.25 s spent of a 1 s budget
+        // leaves 0.75 s at dispatch, not a fresh 1 s.
+        XCTAssertEqual(
+            try HttpDeadlinePolicy.remainingInterval(
+                timeoutInterval: 1, startedAt: 100, now: 100.25
+            ),
+            0.75
+        )
+        // Backwards clock sample never extends the budget.
+        XCTAssertEqual(
+            try HttpDeadlinePolicy.remainingInterval(
+                timeoutInterval: 1, startedAt: 100, now: 99
+            ),
+            1
+        )
+        // Budget spent (exactly or past) at dispatch:
+        // timed out before any network leg.
+        for now in [101.0, 102.5] {
+            XCTAssertThrowsError(
+                try HttpDeadlinePolicy.remainingInterval(
+                    timeoutInterval: 1, startedAt: 100, now: now
+                )
+            ) {
+                XCTAssertEqual(
+                    ($0 as? URLError)?.code, .timedOut
+                )
+            }
+        }
+    }
 }

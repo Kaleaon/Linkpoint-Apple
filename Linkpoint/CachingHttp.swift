@@ -179,6 +179,9 @@ final class CachingHttp: @unchecked Sendable {
         timeoutInterval: TimeInterval? = nil,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (statusCode: Int, body: Data) {
+        // Deadline starts at entry (c746): validation and
+        // cache-lookup queueing count against the budget.
+        let startedAt = ProcessInfo.processInfo.systemUptime
         try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
         try endpointPolicy.validateUrl(url.absoluteString)
         let cacheable = CachingHttp.isCacheableGet(url: url, headers: headers)
@@ -193,9 +196,11 @@ final class CachingHttp: @unchecked Sendable {
             return (200, cached)
         }
         var request = URLRequest(url: url)
-        if let timeoutInterval, timeoutInterval > 0 {
-            request.timeoutInterval = timeoutInterval
-        }
+        try applyDeadline(
+            to: &request,
+            timeoutInterval: timeoutInterval,
+            startedAt: startedAt
+        )
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
@@ -220,14 +225,17 @@ final class CachingHttp: @unchecked Sendable {
         timeoutInterval: TimeInterval? = nil,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (statusCode: Int, body: Data) {
+        let startedAt = ProcessInfo.processInfo.systemUptime
         try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
         try endpointPolicy.validateUrl(url.absoluteString)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = body
-        if let timeoutInterval, timeoutInterval > 0 {
-            request.timeoutInterval = timeoutInterval
-        }
+        try applyDeadline(
+            to: &request,
+            timeoutInterval: timeoutInterval,
+            startedAt: startedAt
+        )
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
@@ -269,13 +277,16 @@ final class CachingHttp: @unchecked Sendable {
                 maxResponseBytes: maxResponseBytes
             )
         }
+        let startedAt = ProcessInfo.processInfo.systemUptime
         try HttpResponseCapPolicy.validate(maxResponseBytes: maxResponseBytes)
         try endpointPolicy.validateUrl(url.absoluteString)
         var request = URLRequest(url: url)
         request.httpMethod = normalizedMethod
-        if let timeoutInterval, timeoutInterval > 0 {
-            request.timeoutInterval = timeoutInterval
-        }
+        try applyDeadline(
+            to: &request,
+            timeoutInterval: timeoutInterval,
+            startedAt: startedAt
+        )
         for (field, value) in headers {
             request.setValue(value, forHTTPHeaderField: field)
         }
@@ -290,6 +301,26 @@ final class CachingHttp: @unchecked Sendable {
             request,
             maxResponseBytes: maxResponseBytes
         )
+    }
+
+    /// Shrinks `request.timeoutInterval` by the time
+    /// already spent since entry (c746), throwing
+    /// `URLError.timedOut` when the budget is spent
+    /// before dispatch. Cache hits return before this
+    /// point and are never deadline-gated: no network
+    /// queueing is being budgeted there.
+    private func applyDeadline(
+        to request: inout URLRequest,
+        timeoutInterval: TimeInterval?,
+        startedAt: TimeInterval
+    ) throws {
+        if let remaining = try HttpDeadlinePolicy.remainingInterval(
+            timeoutInterval: timeoutInterval,
+            startedAt: startedAt,
+            now: ProcessInfo.processInfo.systemUptime
+        ) {
+            request.timeoutInterval = remaining
+        }
     }
 
     private func executeBoundedRequest(
