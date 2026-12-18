@@ -4277,7 +4277,53 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [countdown, countdownUnknown, teleportLandmark, teleportHome, stay, dismiss, cancelled]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum Thumbnail {
+        public static let aisUnavailableNotice = L10nKey(rawValue: "shell.thumbnail.ais_unavailable_notice")
+        public static let captureFailedNotice = L10nKey(rawValue: "shell.thumbnail.capture_failed_notice")
+        public static let captureViewport = L10nKey(rawValue: "shell.thumbnail.capture_viewport")
+        public static let captureViewportHint = L10nKey(rawValue: "shell.thumbnail.capture_viewport_hint")
+        public static let captureViewportSubtitle = L10nKey(rawValue: "shell.thumbnail.capture_viewport_subtitle")
+        public static let changeThumbnail = L10nKey(rawValue: "shell.thumbnail.change_thumbnail")
+        public static let changeThumbnailA11y = L10nKey(rawValue: "shell.thumbnail.change_thumbnail_a11y")
+        public static let changeThumbnailHint = L10nKey(rawValue: "shell.thumbnail.change_thumbnail_hint")
+        public static let chooseDevicePhoto = L10nKey(rawValue: "shell.thumbnail.choose_device_photo")
+        public static let chooseDevicePhotoHint = L10nKey(rawValue: "shell.thumbnail.choose_device_photo_hint")
+        public static let chooseDevicePhotoSubtitle = L10nKey(rawValue: "shell.thumbnail.choose_device_photo_subtitle")
+        public static let chooseInventoryTexture = L10nKey(rawValue: "shell.thumbnail.choose_inventory_texture")
+        public static let chooseInventoryTextureHint = L10nKey(rawValue: "shell.thumbnail.choose_inventory_texture_hint")
+        public static let chooseInventoryTextureSubtitle = L10nKey(rawValue: "shell.thumbnail.choose_inventory_texture_subtitle")
+        public static let clearThumbnail = L10nKey(rawValue: "shell.thumbnail.clear_thumbnail")
+        public static let clearThumbnailHint = L10nKey(rawValue: "shell.thumbnail.clear_thumbnail_hint")
+        public static let clearThumbnailSubtitle = L10nKey(rawValue: "shell.thumbnail.clear_thumbnail_subtitle")
+        public static let clearedNotice = L10nKey(rawValue: "shell.thumbnail.cleared_notice")
+        public static let confirmUploadAction = L10nKey(rawValue: "shell.thumbnail.confirm_upload_action")
+        public static let confirmUploadFreeAction = L10nKey(rawValue: "shell.thumbnail.confirm_upload_free_action")
+        public static let confirmUploadFreeMessage = L10nKey(rawValue: "shell.thumbnail.confirm_upload_free_message")
+        public static let confirmUploadMessage = L10nKey(rawValue: "shell.thumbnail.confirm_upload_message")
+        public static let confirmUploadTitle = L10nKey(rawValue: "shell.thumbnail.confirm_upload_title")
+        public static let currentPreviewA11y = L10nKey(rawValue: "shell.thumbnail.current_preview_a11y")
+        public static let encodeFailedNotice = L10nKey(rawValue: "shell.thumbnail.encode_failed_notice")
+        public static let errorFolderInTrash = L10nKey(rawValue: "shell.thumbnail.error_folder_in_trash")
+        public static let errorInventoryLinkReadOnly = L10nKey(rawValue: "shell.thumbnail.error_inventory_link_read_only")
+        public static let errorItemInCurrentOutfit = L10nKey(rawValue: "shell.thumbnail.error_item_in_current_outfit")
+        public static let errorItemInTrash = L10nKey(rawValue: "shell.thumbnail.error_item_in_trash")
+        public static let errorLibraryFolderReadOnly = L10nKey(rawValue: "shell.thumbnail.error_library_folder_read_only")
+        public static let errorLibraryItemReadOnly = L10nKey(rawValue: "shell.thumbnail.error_library_item_read_only")
+        public static let localOnlyOutfitStatusLabel = L10nKey(rawValue: "shell.thumbnail.local_only_outfit_status_label")
+        public static let noThumbnailPlaceholderA11y = L10nKey(rawValue: "shell.thumbnail.no_thumbnail_placeholder_a11y")
+        public static let pickTextureTitle = L10nKey(rawValue: "shell.thumbnail.pick_texture_title")
+        public static let quotingFeeStatus = L10nKey(rawValue: "shell.thumbnail.quoting_fee_status")
+        public static let savingStatus = L10nKey(rawValue: "shell.thumbnail.saving_status")
+        public static let syncedStatusLabel = L10nKey(rawValue: "shell.thumbnail.synced_status_label")
+        public static let updateFailedNotice = L10nKey(rawValue: "shell.thumbnail.update_failed_notice")
+        public static let updatedLocalNotice = L10nKey(rawValue: "shell.thumbnail.updated_local_notice")
+        public static let updatedNotice = L10nKey(rawValue: "shell.thumbnail.updated_notice")
+        public static let uploadCapabilityUnavailable = L10nKey(rawValue: "shell.thumbnail.upload_capability_unavailable")
+        public static let uploadingStatus = L10nKey(rawValue: "shell.thumbnail.uploading_status")
+        public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadCapabilityUnavailable, uploadingStatus]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BuildStudio.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

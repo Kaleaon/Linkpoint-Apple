@@ -172,6 +172,9 @@ final class CommerceInventoryStore {
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
     private(set) var inventorySnapshot = InventorySnapshot()
+    @ObservationIgnored private var folderThumbnailOverlay: [UUID: UUID?] = [:]
+    @ObservationIgnored private var itemThumbnailOverlay: [UUID: UUID?] = [:]
+    @ObservationIgnored private var hydratedThumbnailFolderIds: Set<UUID> = []
     var currentInventoryFolderId: UUID?
     private(set) var activeGestureIds: Set<UUID> = []
     private(set) var gestureMetadataByItemId: [UUID: GestureListMetadata] = [:]
@@ -524,6 +527,18 @@ final class CommerceInventoryStore {
         return url
     }
 
+    /// True when connected and the current grid advertises a valid `InventoryAPIv3`
+    /// capability URL for two-way AISv3 thumbnail sync.
+    var isAisThumbnailSupported: Bool {
+        guard hasActiveSession,
+              let cap = inventoryApiV3CapUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cap.isEmpty,
+              (try? endpointSecurityPolicy.validateUrl(cap)) != nil else {
+            return false
+        }
+        return true
+    }
+
     /// Bulk inventory transport mode derived from `inventoryApiV3CapUrl`:
     /// `.ais` when the region advertises a non-blank `InventoryAPIv3` capability,
     /// otherwise `.udpFallback` (which paces mutations with the 50 ms UDP throttle).
@@ -593,6 +608,7 @@ final class CommerceInventoryStore {
         if !inventoryClipboardItems.isEmpty { return inventoryClipboardItems }
         return inventoryClipboard.map { [$0] } ?? []
     }
+
     #if canImport(UIKit)
         @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
     #endif
@@ -1096,12 +1112,58 @@ final class CommerceInventoryStore {
     }
 
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
-        inventorySnapshot = snapshot
-        if let myOutfitsId = snapshot.myOutfitsFolderId(),
-           snapshot.loaded.contains(myOutfitsId) {
-            let validFolderIds = Set(snapshot.children(of: myOutfitsId).map(\.id))
+        inventorySnapshot = applyThumbnailOverlay(to: snapshot)
+        if let myOutfitsId = inventorySnapshot.myOutfitsFolderId(),
+           inventorySnapshot.loaded.contains(myOutfitsId) {
+            let validFolderIds = Set(inventorySnapshot.children(of: myOutfitsId).map(\.id))
             outfitLookbookStore.pruneOrphans(validFolderIds: validFolderIds)
         }
+    }
+
+    private func applyThumbnailOverlay(to snapshot: InventorySnapshot) -> InventorySnapshot {
+        guard !folderThumbnailOverlay.isEmpty || !itemThumbnailOverlay.isEmpty else {
+            return snapshot
+        }
+        var updatedFolders = snapshot.folders
+        var foldersChanged = false
+        for (folderId, overlayThumb) in folderThumbnailOverlay {
+            guard var folder = updatedFolders[folderId] else { continue }
+            let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
+            if folder.thumbnailId != normalized {
+                folder.thumbnailId = normalized
+                updatedFolders[folderId] = folder
+                foldersChanged = true
+            }
+        }
+        var updatedItems = snapshot.items
+        var itemsChanged = false
+        if !itemThumbnailOverlay.isEmpty {
+            for (parentId, list) in snapshot.items {
+                var newList = list
+                var listChanged = false
+                for index in newList.indices {
+                    let itemId = newList[index].id
+                    if let overlayThumb = itemThumbnailOverlay[itemId] {
+                        let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
+                        if newList[index].thumbnailId != normalized {
+                            newList[index].thumbnailId = normalized
+                            listChanged = true
+                        }
+                    }
+                }
+                if listChanged {
+                    updatedItems[parentId] = newList
+                    itemsChanged = true
+                }
+            }
+        }
+        guard foldersChanged || itemsChanged else { return snapshot }
+        return InventorySnapshot(
+            rootId: snapshot.rootId,
+            folders: updatedFolders,
+            items: updatedItems,
+            loaded: snapshot.loaded
+        )
     }
 
     func requestInventoryReveal(_ request: InventoryRevealRequest) {
@@ -5756,6 +5818,9 @@ final class CommerceInventoryStore {
         capabilities = [:]
         clearPaymentState()
         inventorySnapshot = InventorySnapshot()
+        folderThumbnailOverlay = [:]
+        itemThumbnailOverlay = [:]
+        hydratedThumbnailFolderIds = []
         currentInventoryFolderId = nil
         activeGestureIds = []
         gestureMetadataByItemId = [:]
@@ -6128,6 +6193,229 @@ extension CommerceInventoryStore: WearablesTransport {
         }
 
         return results
+    }
+
+    // MARK: - AISv3 Thumbnail Sync (GET hydration, PATCH writes & texture upload)
+
+    /// Hydrates `thumbnail.asset_id` metadata for `folderId`, its direct child
+    /// folders, and its direct items via AISv3 `GET /category/{folderId}`.
+    /// Returns `true` when metadata was fetched and merged.
+    @discardableResult
+    func hydrateCategoryThumbnails(folderId: UUID, force: Bool = false) async -> Bool {
+        guard isAisThumbnailSupported,
+              let cap = inventoryApiV3CapUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cap.isEmpty else {
+            return false
+        }
+        if !force, hydratedThumbnailFolderIds.contains(folderId) {
+            return true
+        }
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        let targetUrlString = "\(trimmedCap)/category/\(folderId.uuidString.lowercased())"
+        guard let url = try? endpointSecurityPolicy.validateUrl(targetUrlString) else {
+            return false
+        }
+
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = "GET"
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+
+        do {
+            let (data, status) = try await performAisHttpRequest(request)
+            guard (200 ... 299).contains(status),
+                  let parsed = LlsdXmlCodec.parseAisCategoryThumbnails(data) else {
+                return false
+            }
+            if parsed.hasCategoryThumbnail {
+                folderThumbnailOverlay[parsed.categoryId ?? folderId] = parsed.categoryThumbnailId
+            }
+            for (childId, thumb) in parsed.childFolderThumbnails {
+                folderThumbnailOverlay[childId] = thumb
+            }
+            for (itemId, thumb) in parsed.itemThumbnails {
+                itemThumbnailOverlay[itemId] = thumb
+            }
+            hydratedThumbnailFolderIds.insert(folderId)
+            inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+
+            if folderId == inventorySnapshot.myOutfitsFolderId() {
+                await syncOutfitLookbookThumbnails(for: inventorySnapshot.children(of: folderId))
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Reconciles `OutfitLookbookStore` cached outfit previews against server-synced
+    /// `thumbnailId` values, downloading missing or changed textures via
+    /// `ViewerAssetTextureFetchSource` (which honors `noAssetFetch`).
+    func syncOutfitLookbookThumbnails(for folders: [InventoryFolderInfo]) async {
+        for folder in folders {
+            let remoteThumb = LlsdXmlCodec.normalizeThumbnailId(folder.thumbnailId)
+            if remoteThumb == nil {
+                outfitLookbookStore.clearSyncedThumbnailIfRemovedRemotely(
+                    for: folder.id,
+                    remoteAssetId: nil
+                )
+                continue
+            }
+            guard let assetId = remoteThumb,
+                  outfitLookbookStore.needsSyncedThumbnailDownload(
+                      for: folder.id,
+                      remoteAssetId: assetId
+                  ) else {
+                continue
+            }
+            #if canImport(UIKit)
+                let result = await textureFetchSource.fetchDecodedImage(
+                    id: assetId,
+                    maxDimension: 256,
+                    isPreviewMip: false
+                )
+                if case .success(let decoded) = result {
+                    let image = UIImage(cgImage: decoded.cgImage)
+                    _ = outfitLookbookStore.saveSyncedThumbnail(
+                        image: image,
+                        assetId: assetId,
+                        for: folder.id
+                    )
+                }
+            #endif
+        }
+    }
+
+    /// Updates or clears an inventory folder's synced AISv3 thumbnail
+    /// (`PATCH /category/{folderId}`). Returns `true` when persisted via AISv3,
+    /// or `false` when `InventoryAPIv3` is unavailable on the current grid.
+    @discardableResult
+    func updateInventoryFolderThumbnail(
+        folderId: UUID,
+        thumbnailId: UUID?
+    ) async throws -> Bool {
+        guard hasActiveSession else {
+            throw InventoryThumbnailError.notConnected
+        }
+        _ = try InventoryThumbnailLogic.validateFolderThumbnailEdit(
+            folderId: folderId,
+            in: inventorySnapshot
+        )
+        guard let cap = inventoryApiV3CapUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cap.isEmpty else {
+            return false
+        }
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        let targetUrlString = "\(trimmedCap)/category/\(folderId.uuidString.lowercased())"
+        guard let url = try? endpointSecurityPolicy.validateUrl(targetUrlString) else {
+            throw InventoryThumbnailError.invalidCapabilityUrl
+        }
+
+        let effectiveThumb = LlsdXmlCodec.normalizeThumbnailId(thumbnailId)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = "PATCH"
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        request.httpBody = LlsdXmlCodec.encodeThumbnailPatch(thumbnailId: effectiveThumb)
+
+        let (_, status): (Data, Int)
+        do {
+            (_, status) = try await performAisHttpRequest(request)
+        } catch {
+            throw InventoryThumbnailError.networkFailure(error.localizedDescription)
+        }
+        guard (200 ... 299).contains(status) else {
+            throw InventoryThumbnailError.httpStatus(status)
+        }
+
+        folderThumbnailOverlay[folderId] = effectiveThumb
+        inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+        if effectiveThumb == nil {
+            outfitLookbookStore.removeThumbnail(for: folderId)
+        }
+        return true
+    }
+
+    /// Updates or clears an inventory item's synced AISv3 thumbnail
+    /// (`PATCH /item/{itemId}`). Returns `true` when persisted via AISv3,
+    /// or `false` when `InventoryAPIv3` is unavailable on the current grid.
+    @discardableResult
+    func updateInventoryItemThumbnail(
+        itemId: UUID,
+        thumbnailId: UUID?
+    ) async throws -> Bool {
+        guard hasActiveSession else {
+            throw InventoryThumbnailError.notConnected
+        }
+        _ = try InventoryThumbnailLogic.validateItemThumbnailEdit(
+            itemId: itemId,
+            in: inventorySnapshot
+        )
+        guard let cap = inventoryApiV3CapUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cap.isEmpty else {
+            return false
+        }
+        let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+        let targetUrlString = "\(trimmedCap)/item/\(itemId.uuidString.lowercased())"
+        guard let url = try? endpointSecurityPolicy.validateUrl(targetUrlString) else {
+            throw InventoryThumbnailError.invalidCapabilityUrl
+        }
+
+        let effectiveThumb = LlsdXmlCodec.normalizeThumbnailId(thumbnailId)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = "PATCH"
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+        request.httpBody = LlsdXmlCodec.encodeThumbnailPatch(thumbnailId: effectiveThumb)
+
+        let (_, status): (Data, Int)
+        do {
+            (_, status) = try await performAisHttpRequest(request)
+        } catch {
+            throw InventoryThumbnailError.networkFailure(error.localizedDescription)
+        }
+        guard (200 ... 299).contains(status) else {
+            throw InventoryThumbnailError.httpStatus(status)
+        }
+
+        itemThumbnailOverlay[itemId] = effectiveThumb
+        inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+        return true
+    }
+
+    /// Step 1 of uploading a new thumbnail image: requests an L$ fee quote and
+    /// one-time uploader URL from `NewFileAgentInventory` targeting the Textures
+    /// folder (`typeDefault == 0`). Charges `L$0` until `completeThumbnailUpload`
+    /// is explicitly called after user confirmation.
+    func requestThumbnailUploadQuote(
+        targetName: String,
+        expectedUploadCost: Int = 10,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryQuote {
+        let texturesFolderId = uploadFolderId(forTypeDefault: 0)
+        return try await requestNewFileAgentInventoryQuote(
+            name: InventoryThumbnailLogic.uploadTextureName(for: targetName),
+            description: "",
+            assetType: "texture",
+            inventoryType: "texture",
+            expectedUploadCost: expectedUploadCost,
+            targetFolderId: texturesFolderId,
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask,
+            urlSession: urlSession
+        )
+    }
+
+    /// Step 2 of uploading a new thumbnail image: uploads validated `.j2c` bytes
+    /// to the confirmed one-time uploader URL and returns the created `assetId`.
+    func completeThumbnailUpload(
+        quote: NewFileAgentInventoryQuote,
+        j2cBytes: Data,
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryCompletion {
+        try await confirmNewFileAgentInventoryUpload(
+            quote: quote,
+            payload: j2cBytes,
+            urlSession: urlSession
+        )
     }
 
     private func performAisHttpRequest(_ request: URLRequest) async throws -> (Data, Int) {

@@ -215,6 +215,21 @@ final class OutfitLookbookStore {
         "\(folderId.uuidString.lowercased()).\(format.fileExtension)"
     }
 
+    /// Sidecar file name storing the synced Second Life texture asset UUID
+    /// for an outfit folder (matches Android's `<folderId>.asset_id`).
+    static func syncedAssetIdFileName(folderId: UUID) -> String {
+        "\(folderId.uuidString.lowercased()).asset_id"
+    }
+
+    /// Parses a thumbnail or `.asset_id` sidecar file name back to its outfit folder UUID.
+    static func folderId(fromSidecarFileName fileName: String) -> UUID? {
+        let lower = fileName.lowercased()
+        let suffix = ".asset_id"
+        guard lower.hasSuffix(suffix) else { return nil }
+        let stem = String(lower.dropLast(suffix.count))
+        return UUID(uuidString: stem)
+    }
+
     /// Parses a thumbnail file name back to its outfit folder UUID when valid.
     static func folderId(fromThumbnailFileName fileName: String) -> UUID? {
         let lower = fileName.lowercased()
@@ -269,12 +284,99 @@ final class OutfitLookbookStore {
     // MARK: - Thumbnail Storage
 
     /// Saves pre-encoded thumbnail bytes (JPEG/HEIC/PNG) for `folderId` under the
-    /// active account, removing any stale sibling format file for the same folder.
+    /// active account as a local-only preview, removing any stale sibling format
+    /// file and any `.asset_id` synced sidecar for the same folder.
     @discardableResult
     func saveThumbnailData(
         _ data: Data,
         for folderId: UUID,
         format: OutfitLookbookThumbnailFormat = .jpeg
+    ) -> Bool {
+        let saved = saveThumbnailDataInternal(data, for: folderId, format: format)
+        if saved, let account = activeAccount {
+            fileStore.remove(
+                fileName: Self.syncedAssetIdFileName(folderId: folderId),
+                gridKey: account.gridKey,
+                name: account.name,
+                missingSucceeds: true
+            )
+            thumbnailRevision &+= 1
+        }
+        return saved
+    }
+
+    /// Saves pre-encoded thumbnail bytes (JPEG/HEIC/PNG) for `folderId` and
+    /// records `assetId` as the synced Second Life texture UUID so repeated
+    /// loads reuse the cached image without re-downloading.
+    @discardableResult
+    func saveSyncedThumbnailData(
+        _ data: Data,
+        assetId: UUID,
+        for folderId: UUID,
+        format: OutfitLookbookThumbnailFormat = .jpeg
+    ) -> Bool {
+        guard let normalizedAssetId = LlsdXmlCodec.normalizeThumbnailId(assetId),
+              let account = activeAccount else {
+            return false
+        }
+        let saved = saveThumbnailDataInternal(data, for: folderId, format: format)
+        if saved {
+            _ = fileStore.saveData(
+                Data(normalizedAssetId.uuidString.lowercased().utf8),
+                fileName: Self.syncedAssetIdFileName(folderId: folderId),
+                gridKey: account.gridKey,
+                name: account.name
+            )
+            thumbnailRevision &+= 1
+        }
+        return saved
+    }
+
+    /// Returns the synced Second Life texture asset UUID cached for `folderId`
+    /// under the active account, or `nil` when absent or local-only.
+    func syncedThumbnailAssetId(for folderId: UUID) -> UUID? {
+        guard let account = activeAccount,
+              let data = fileStore.loadData(
+                  fileName: Self.syncedAssetIdFileName(folderId: folderId),
+                  gridKey: account.gridKey,
+                  name: account.name
+              ),
+              let raw = String(data: data, encoding: .utf8)?
+                  .trimmingCharacters(in: .whitespacesAndNewlines),
+              let parsed = UUID(uuidString: raw) else {
+            return nil
+        }
+        return LlsdXmlCodec.normalizeThumbnailId(parsed)
+    }
+
+    /// Returns `true` when `remoteAssetId` is a non-nil texture UUID that is
+    /// not yet cached on disk for `folderId` (or whose cached asset UUID differs).
+    func needsSyncedThumbnailDownload(for folderId: UUID, remoteAssetId: UUID?) -> Bool {
+        guard let normalized = LlsdXmlCodec.normalizeThumbnailId(remoteAssetId) else {
+            return false
+        }
+        if hasThumbnail(for: folderId), syncedThumbnailAssetId(for: folderId) == normalized {
+            return false
+        }
+        return true
+    }
+
+    /// Reconciles local cache when the server reports `remoteAssetId == nil`:
+    /// removes a previously synced thumbnail (preserving local-only thumbnails).
+    @discardableResult
+    func clearSyncedThumbnailIfRemovedRemotely(for folderId: UUID, remoteAssetId: UUID?) -> Bool {
+        guard LlsdXmlCodec.normalizeThumbnailId(remoteAssetId) == nil,
+              syncedThumbnailAssetId(for: folderId) != nil else {
+            return false
+        }
+        removeThumbnail(for: folderId)
+        return true
+    }
+
+    private func saveThumbnailDataInternal(
+        _ data: Data,
+        for folderId: UUID,
+        format: OutfitLookbookThumbnailFormat
     ) -> Bool {
         guard !data.isEmpty, let account = activeAccount else {
             return false
@@ -308,7 +410,6 @@ final class OutfitLookbookStore {
                 ),
                 protectedURL: protectedURL
             )
-            thumbnailRevision &+= 1
         }
         return saved
     }
@@ -368,6 +469,16 @@ final class OutfitLookbookStore {
                 removedAny = true
             }
         }
+        let sidecarName = Self.syncedAssetIdFileName(folderId: folderId)
+        if fileStore.exists(fileName: sidecarName, gridKey: account.gridKey, name: account.name),
+           fileStore.remove(
+               fileName: sidecarName,
+               gridKey: account.gridKey,
+               name: account.name,
+               missingSucceeds: true
+           ) {
+            removedAny = true
+        }
         if removedAny {
             thumbnailRevision &+= 1
         }
@@ -383,6 +494,21 @@ final class OutfitLookbookStore {
             return saveThumbnailData(encoded.data, for: folderId, format: encoded.format)
         }
 
+        /// Proportionally downscales `image` to `<= 256x320` px, persists it for
+        /// `folderId`, and records `assetId` as the synced Second Life texture UUID.
+        @discardableResult
+        func saveSyncedThumbnail(image: UIImage, assetId: UUID, for folderId: UUID) -> Bool {
+            guard let encoded = OutfitLookbookThumbnailBounds.encodeThumbnail(from: image) else {
+                return false
+            }
+            return saveSyncedThumbnailData(
+                encoded.data,
+                assetId: assetId,
+                for: folderId,
+                format: encoded.format
+            )
+        }
+
         /// Loads the stored thumbnail `UIImage` for `folderId`, or `nil` when absent.
         func thumbnailImage(for folderId: UUID) -> UIImage? {
             guard let data = thumbnailData(for: folderId) else {
@@ -391,7 +517,6 @@ final class OutfitLookbookStore {
             return UIImage(data: data)
         }
     #endif
-
 
     // MARK: - Bounded Store (Android 5726655a)
 
@@ -574,7 +699,7 @@ final class OutfitLookbookStore {
     private func pruneEmptyAccountDir(_ dir: URL, protectedDir: URL?) {
         guard dir.standardizedFileURL.path != protectedDir?.standardizedFileURL.path,
               dir.standardizedFileURL.path
-                  != fileStore.categoryDirectory()?.standardizedFileURL.path,
+              != fileStore.categoryDirectory()?.standardizedFileURL.path,
               let children = try? fileManager.contentsOfDirectory(
                   at: dir,
                   includingPropertiesForKeys: nil
@@ -612,7 +737,9 @@ final class OutfitLookbookStore {
 
         var removedThumbnail = false
         for fileName in fileStore.listFileNames(gridKey: account.gridKey, name: account.name) {
-            guard let folderId = Self.folderId(fromThumbnailFileName: fileName) else {
+            let folderId = Self.folderId(fromThumbnailFileName: fileName)
+                ?? Self.folderId(fromSidecarFileName: fileName)
+            guard let folderId else {
                 continue
             }
             if !validFolderIds.contains(folderId) {

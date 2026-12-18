@@ -94,6 +94,7 @@ let package = Package(
                 "BackgroundSessionSettingsView.swift",
                 "BuildStudioSheetView.swift",
                 "CalendarEventComposerView.swift",
+                "ChangeThumbnailSheetView.swift",
                 "ChatAutoReplaceSettingsView.swift",
                 "ChatAutoReplaceUndoBanner.swift",
                 "ChatComposer.swift",

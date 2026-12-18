@@ -118,6 +118,8 @@ struct InventoryFolderInfo: Identifiable, Equatable, Hashable, Sendable {
     /// non-negative type; FT_TRASH = 14.
     let typeDefault: Int
     let version: Int
+    /// Synced AISv3 thumbnail texture asset UUID (`thumbnail.asset_id`), or `nil` when unset.
+    var thumbnailId: UUID?
 
     /// System root and default-typed folders (`typeDefault != -1`)
     /// cannot be renamed, moved, or deleted (trunk Models.kt).
@@ -161,6 +163,8 @@ struct InventoryItemInfo: Identifiable, Equatable, Hashable, Sendable {
     var salePrice: Int = 0
     var creationDate: Int32 = 0
     var crc32: UInt32 = 0
+    /// Synced AISv3 thumbnail texture asset UUID (`thumbnail.asset_id`), or `nil` when unset.
+    var thumbnailId: UUID?
 
     /// Authentic CRC32 for UDP messages (`RezObject` /
     /// `UpdateCreateInventoryItem`), computed per
