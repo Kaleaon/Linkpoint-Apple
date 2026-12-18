@@ -1057,6 +1057,40 @@ final class SlurlAndMinimapTests: XCTestCase {
             "Teleport transition progress")
     }
 
+    func testMinimapDistanceLabelsLocalized1524() {
+        let en = Locale(identifier: "en")
+        let de = Locale(identifier: "de")
+        let ru = Locale(identifier: "ru")
+        let ar = Locale(identifier: "ar")
+        let zh = Locale(identifier: "zh-Hans")
+        // Nil locale (existing callers) keeps shipped English;
+        // English and Latin-m locales render the same label.
+        XCTAssertEqual(MinimapDistanceLabel.text(metres: 12.6), "13 m")
+        XCTAssertEqual(
+            MinimapDistanceLabel.text(metres: 12.4, locale: en), "12 m")
+        XCTAssertEqual(
+            MinimapDistanceLabel.text(metres: 12.4, locale: de), "12 m")
+        // Locales whose metre symbol differs speak it.
+        XCTAssertEqual(
+            MinimapDistanceLabel.text(metres: 12.4, locale: ru),
+            "12 \u{043C}")
+        XCTAssertEqual(
+            MinimapDistanceLabel.text(metres: 12.4, locale: ar),
+            "12 \u{0645}")
+        XCTAssertEqual(
+            MinimapDistanceLabel.text(metres: 12.4, locale: zh),
+            "12 \u{7C73}")
+        XCTAssertEqual(
+            MinimapDistanceLabel.waypointFlagLabel(
+                distanceMetres: 12.4, bearingDegrees: 44.6),
+            "12 m \u{00B7} 45\u{00B0}")
+        XCTAssertEqual(
+            MinimapDistanceLabel.waypointFlagLabel(
+                distanceMetres: 12.4, bearingDegrees: 44.6,
+                locale: ru),
+            "12 \u{043C} \u{00B7} 45\u{00B0}")
+    }
+
     func testMinimapStatusLineAndWaypointSlurlDestination() {
         let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
         let otherHandle = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)
