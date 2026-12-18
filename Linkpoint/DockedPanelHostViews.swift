@@ -2761,15 +2761,9 @@ struct DockedPhotoToolsPanelHost: View {
 
     private func applyQuickSkyPreview(_ preset: QuickSkyPreset) {
         renderingSettingsStore.applyQuickSkyPreset(preset)
-        guard let azimuth = preset.azimuthDegrees, let elevation = preset.elevationDegrees else {
-            renderingSettingsStore.clearEepLocalPreview()
+        if preset == .region {
             eepSessionState.revert(to: .fallback)
-            return
         }
-        var draft = EepDraftState.fromEnvironment(.fallback, assetName: preset.label)
-        draft.sunAzimuth = Float(azimuth)
-        draft.sunElevation = Float(elevation)
-        renderingSettingsStore.applyEepLocalPreview(draft.buildPreviewPayload())
     }
 
     #if canImport(UIKit)
@@ -2882,7 +2876,10 @@ struct DockedPhotoToolsPanelHost: View {
                 LabeledContent(L10n.Shell.Docked.directorTracks.key, value: "\(cameraDirectorStore.directorTrackNames.count)")
                 LabeledContent(
                     L10n.Shell.Docked.localSkyPreview.key,
-                    value: renderingSettingsStore.eepLocalPreview?.assetName ?? "Region Default"
+                    value: renderingSettingsStore.eepLocalPreview?.assetName
+                        ?? (renderingSettingsStore.quickPrefsSkyPreset == .region
+                            ? "Region Default"
+                            : renderingSettingsStore.quickPrefsSkyPreset.label)
                 )
             } header: {
                 Text(L10n.Shell.Docked.captureLightingContext.key)
