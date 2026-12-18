@@ -155,6 +155,7 @@ let package = Package(
                 "ParcelAudioPlayerController.swift",
                 "ParcelInfoView.swift",
                 "ParcelVideoPlayerSheetView.swift",
+                "PhotoToolsLookControlsView.swift",
                 "PlacesDrawerView.swift",
                 "ResidentProfileSheet.swift",
                 "ResidentSocialActionsSection.swift",
