@@ -12,6 +12,9 @@
     import AVFoundation
 #endif
 import Foundation
+#if canImport(MediaPlayer)
+    import MediaPlayer
+#endif
 import Observation
 
 @MainActor
@@ -42,6 +45,17 @@ final class ParcelAudioPlayerController {
     /// True while an in-app parcel video player holds media focus so the
     /// parcel audio stream yields cleanly and restores when video closes.
     private(set) var isPausedForParcelVideo = false
+    /// Live ICY / timed stream metadata for the active parcel stream.
+    private(set) var streamMetadata: ParcelAudioStreamMetadata = .empty
+    /// Display name of the current parcel for Now Playing context fallback.
+    private(set) var currentParcelName: String?
+
+    var trackTitle: String? { streamMetadata.trackTitle }
+    var artist: String? { streamMetadata.artist }
+    var stationName: String? { streamMetadata.stationName }
+    var rawStreamTitle: String? { streamMetadata.rawStreamTitle }
+
+    @ObservationIgnored var onParcelAudioStateChanged: ((ParcelAudioState) -> Void)?
 
     @ObservationIgnored private let audioSessionCoordinator: AvAudioSessionCoordinator
     @ObservationIgnored private var soundSettings: SoundAudioSettings = .default
@@ -52,6 +66,15 @@ final class ParcelAudioPlayerController {
         @ObservationIgnored private var player: AVPlayer?
         @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
         @ObservationIgnored private var itemFailureObserver: NSObjectProtocol?
+        @ObservationIgnored private var metadataOutput: AVPlayerItemMetadataOutput?
+        @ObservationIgnored private var metadataOutputDelegate: ParcelAudioMetadataOutputDelegate?
+        @ObservationIgnored private weak var metadataObservedItem: AVPlayerItem?
+    #endif
+
+    #if canImport(MediaPlayer)
+        @ObservationIgnored private var remotePlayCommandTarget: Any?
+        @ObservationIgnored private var remotePauseCommandTarget: Any?
+        @ObservationIgnored private var remoteTogglePlayPauseCommandTarget: Any?
     #endif
 
     init(audioSessionCoordinator: AvAudioSessionCoordinator) {
@@ -65,8 +88,28 @@ final class ParcelAudioPlayerController {
             if let observer = itemFailureObserver {
                 NotificationCenter.default.removeObserver(observer)
             }
+            if let output = metadataOutput {
+                output.setDelegate(nil, queue: nil)
+                metadataObservedItem?.remove(output)
+            }
             player?.pause()
             player?.replaceCurrentItem(with: nil)
+        #endif
+        #if canImport(MediaPlayer)
+            let commandCenter = MPRemoteCommandCenter.shared()
+            if let target = remotePlayCommandTarget {
+                commandCenter.playCommand.removeTarget(target)
+                commandCenter.playCommand.isEnabled = false
+            }
+            if let target = remotePauseCommandTarget {
+                commandCenter.pauseCommand.removeTarget(target)
+                commandCenter.pauseCommand.isEnabled = false
+            }
+            if let target = remoteTogglePlayPauseCommandTarget {
+                commandCenter.togglePlayPauseCommand.removeTarget(target)
+                commandCenter.togglePlayPauseCommand.isEnabled = false
+            }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         #endif
     }
 
@@ -127,6 +170,8 @@ final class ParcelAudioPlayerController {
                 player?.pause()
             #endif
             playbackState = .pausedByFocus(suspension)
+            updateNowPlayingInfo()
+            publishParcelAudioState()
         case .ducked:
             #if canImport(AVFoundation)
                 if player != nil {
@@ -138,6 +183,8 @@ final class ParcelAudioPlayerController {
             if playbackState != .loading {
                 playbackState = .ducked
             }
+            updateNowPlayingInfo()
+            publishParcelAudioState()
         case .gained:
             #if canImport(AVFoundation)
                 if player != nil {
@@ -149,11 +196,16 @@ final class ParcelAudioPlayerController {
             if playbackState != .loading {
                 playbackState = .playing
             }
+            updateNowPlayingInfo()
+            publishParcelAudioState()
         }
     }
 
     /// Handles `TeleportStore.currentParcel` updates across parcel crossings.
     func handleParcelChanged(_ parcel: ParcelSnapshot?) {
+        let trimmedParcelName = parcel?.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        currentParcelName = (trimmedParcelName?.isEmpty == false) ? trimmedParcelName : nil
+
         let normalizedRaw = ParcelAudioStreamURLValidator.hasNonEmptyRawURL(parcel?.musicUrl)
             ? parcel?.musicUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
             : nil
@@ -166,28 +218,38 @@ final class ParcelAudioPlayerController {
         switch validation {
         case .empty:
             validatedStreamUrl = nil
+            clearStreamMetadataAndNowPlaying()
             tearDownPlayer(deactivateFocus: true)
             playbackState = .idle
+            publishParcelAudioState()
         case .blockedCleartextAts(_, let message):
             validatedStreamUrl = nil
+            clearStreamMetadataAndNowPlaying()
             tearDownPlayer(deactivateFocus: true)
             playbackState = .blocked(message)
+            publishParcelAudioState()
         case .blocked(let reason):
             validatedStreamUrl = nil
+            clearStreamMetadataAndNowPlaying()
             tearDownPlayer(deactivateFocus: true)
             playbackState = .blocked(reason)
+            publishParcelAudioState()
         case .allowed(let url):
             let previousUrl = validatedStreamUrl
             validatedStreamUrl = url
             if previousUrl == url, isStreamEnabled, playbackState.isPlayingOrLoading {
                 recomputeVolume()
+                updateNowPlayingInfo()
+                publishParcelAudioState()
                 return
             }
+            clearStreamMetadataAndNowPlaying()
             if isStreamEnabled && !isPausedByDataSaver {
                 beginPlayback(for: url)
             } else {
                 tearDownPlayer(deactivateFocus: true)
                 playbackState = .stopped
+                publishParcelAudioState()
             }
         }
     }
@@ -211,6 +273,7 @@ final class ParcelAudioPlayerController {
     /// Pauses parcel audio playback and releases media audio focus when idle.
     func pause() {
         isStreamEnabled = false
+        clearStreamMetadataAndNowPlaying()
         tearDownPlayer(deactivateFocus: true)
         if validatedStreamUrl != nil {
             playbackState = .stopped
@@ -219,6 +282,7 @@ final class ParcelAudioPlayerController {
         } else {
             playbackState = .idle
         }
+        publishParcelAudioState()
     }
 
     func togglePlayPause() {
@@ -255,10 +319,12 @@ final class ParcelAudioPlayerController {
                 isPausedByFocus = false
             }
             if playbackState.isPlayingOrLoading || isPausedByFocus {
+                clearStreamMetadataAndNowPlaying()
                 tearDownPlayer(deactivateFocus: true)
                 if validatedStreamUrl != nil {
                     playbackState = .stopped
                 }
+                publishParcelAudioState()
             }
         } else if wasPaused, isStreamEnabled, let url = validatedStreamUrl, !playbackState.isPlayingOrLoading {
             beginPlayback(for: url)
@@ -273,10 +339,12 @@ final class ParcelAudioPlayerController {
         isPausedForParcelVideo = active
         if active {
             if playbackState.isPlayingOrLoading {
+                clearStreamMetadataAndNowPlaying()
                 tearDownPlayer(deactivateFocus: false)
                 if validatedStreamUrl != nil {
                     playbackState = .stopped
                 }
+                publishParcelAudioState()
             }
         } else if isStreamEnabled, !isPausedByDataSaver, let url = validatedStreamUrl,
                   !playbackState.isPlayingOrLoading {
@@ -298,6 +366,8 @@ final class ParcelAudioPlayerController {
             }
             recomputeVolume()
             playbackState = .pausedByFocus(suspensionReason)
+            updateNowPlayingInfo()
+            publishParcelAudioState()
         }
     }
 
@@ -320,11 +390,15 @@ final class ParcelAudioPlayerController {
             if player != nil {
                 player?.play()
                 playbackState = currentMediaState == .ducked ? .ducked : .playing
+                updateNowPlayingInfo()
+                publishParcelAudioState()
             } else if let url = validatedStreamUrl {
                 startPlayer(for: url)
             }
         #else
             playbackState = currentMediaState == .ducked ? .ducked : .playing
+            updateNowPlayingInfo()
+            publishParcelAudioState()
         #endif
     }
 
@@ -332,6 +406,7 @@ final class ParcelAudioPlayerController {
     /// audio session when idle.
     func stopAndResetForLogout() {
         currentParcelUrl = nil
+        currentParcelName = nil
         validatedStreamUrl = nil
         isParcelMuted = false
         isPausedByDataSaver = false
@@ -339,17 +414,21 @@ final class ParcelAudioPlayerController {
         isPausedForParcelVideo = false
         mediaAudioState = .gained
         suspensionReason = .none
+        clearStreamMetadataAndNowPlaying()
         tearDownPlayer(deactivateFocus: true)
         playbackState = .idle
         recomputeVolume()
+        publishParcelAudioState()
     }
 
     // MARK: - Private AVPlayer Lifecycle
 
     private func beginPlayback(for url: URL) {
         if isPausedByDataSaver || isPausedForParcelVideo {
+            clearStreamMetadataAndNowPlaying()
             tearDownPlayer(deactivateFocus: true)
             playbackState = .stopped
+            publishParcelAudioState()
             return
         }
         audioSessionCoordinator.setParcelMediaWanted(true)
@@ -362,6 +441,8 @@ final class ParcelAudioPlayerController {
         if currentMediaState == .paused {
             tearDownPlayer(deactivateFocus: false)
             playbackState = .pausedByFocus(currentSuspension)
+            updateNowPlayingInfo()
+            publishParcelAudioState()
             return
         }
         startPlayer(for: url)
@@ -372,6 +453,19 @@ final class ParcelAudioPlayerController {
             tearDownPlayer(deactivateFocus: false)
 
             let item = AVPlayerItem(url: url)
+            let metadataOutput = AVPlayerItemMetadataOutput(identifiers: nil)
+            let metadataDelegate = ParcelAudioMetadataOutputDelegate { [weak self, weak item] groups in
+                Task { @MainActor [weak self, weak item] in
+                    guard let self, let item else { return }
+                    await self.handleTimedMetadataGroups(groups, for: item)
+                }
+            }
+            metadataOutput.setDelegate(metadataDelegate, queue: .main)
+            item.add(metadataOutput)
+            self.metadataOutput = metadataOutput
+            self.metadataOutputDelegate = metadataDelegate
+            self.metadataObservedItem = item
+
             let newPlayer = AVPlayer(playerItem: item)
             newPlayer.automaticallyWaitsToMinimizeStalling = true
             newPlayer.volume = effectiveVolume
@@ -398,6 +492,9 @@ final class ParcelAudioPlayerController {
         #else
             playbackState = mediaAudioState == .ducked ? .ducked : .playing
         #endif
+        registerRemoteCommandsIfNeeded()
+        updateNowPlayingInfo()
+        publishParcelAudioState()
     }
 
     #if canImport(AVFoundation)
@@ -412,20 +509,77 @@ final class ParcelAudioPlayerController {
                 } else {
                     playbackState = mediaAudioState == .ducked ? .ducked : .playing
                 }
+                updateNowPlayingInfo()
+                publishParcelAudioState()
             case .failed:
                 let message = item.error?.localizedDescription ?? "Unable to play parcel audio stream."
                 handlePlayerFailure(message)
             case .unknown:
                 playbackState = .loading
+                updateNowPlayingInfo()
+                publishParcelAudioState()
             @unknown default:
                 break
             }
         }
+
+        private func handleTimedMetadataGroups(_ groups: [AVTimedMetadataGroup], for item: AVPlayerItem) async {
+            guard player?.currentItem === item else { return }
+
+            var foundRelevantMetadata = false
+            var rawIcyStreamTitle: String?
+            var commonTitle: String?
+            var commonArtist: String?
+            var stationName: String?
+
+            for group in groups {
+                for metadataItem in group.items {
+                    let isIcyStreamTitle = metadataItem.identifier == .icyMetadataStreamTitle
+                        || (metadataItem.key as? String)?.caseInsensitiveCompare("StreamTitle") == .orderedSame
+                    let commonKey = metadataItem.commonKey
+                    let isRelevant = isIcyStreamTitle
+                        || commonKey == .commonKeyTitle
+                        || commonKey == .commonKeyArtist
+                        || commonKey == .commonKeyAlbumName
+                    guard isRelevant else { continue }
+
+                    let value = try? await metadataItem.load(.stringValue)
+                    if isIcyStreamTitle {
+                        foundRelevantMetadata = true
+                        rawIcyStreamTitle = value ?? ""
+                    } else if commonKey == .commonKeyTitle {
+                        foundRelevantMetadata = true
+                        commonTitle = value
+                    } else if commonKey == .commonKeyArtist {
+                        foundRelevantMetadata = true
+                        commonArtist = value
+                    } else if commonKey == .commonKeyAlbumName {
+                        foundRelevantMetadata = true
+                        stationName = value
+                    }
+                }
+            }
+
+            guard foundRelevantMetadata, player?.currentItem === item else { return }
+
+            let nextMetadata = ParcelAudioPolicy.resolveStreamMetadata(
+                rawStreamTitle: rawIcyStreamTitle,
+                title: commonTitle,
+                artist: commonArtist,
+                stationName: stationName ?? streamMetadata.stationName
+            )
+            guard nextMetadata != streamMetadata else { return }
+            streamMetadata = nextMetadata
+            updateNowPlayingInfo()
+            publishParcelAudioState()
+        }
     #endif
 
     private func handlePlayerFailure(_ message: String) {
+        clearStreamMetadataAndNowPlaying()
         tearDownPlayer(deactivateFocus: true)
         playbackState = .failed(message)
+        publishParcelAudioState()
     }
 
     private func tearDownPlayer(deactivateFocus: Bool) {
@@ -436,6 +590,13 @@ final class ParcelAudioPlayerController {
                 NotificationCenter.default.removeObserver(observer)
                 itemFailureObserver = nil
             }
+            if let output = metadataOutput {
+                output.setDelegate(nil, queue: nil)
+                metadataObservedItem?.remove(output)
+                metadataOutput = nil
+            }
+            metadataOutputDelegate = nil
+            metadataObservedItem = nil
             player?.pause()
             player?.replaceCurrentItem(with: nil)
             player = nil
@@ -454,5 +615,167 @@ final class ParcelAudioPlayerController {
         #if canImport(AVFoundation)
             player?.volume = computed
         #endif
+        publishParcelAudioState()
+    }
+
+    // MARK: - Metadata, VoiceStore Mirroring & iOS Now Playing
+
+    private func clearStreamMetadataAndNowPlaying() {
+        streamMetadata = .empty
+        clearNowPlayingInfo()
+    }
+
+    private func registerRemoteCommandsIfNeeded() {
+        #if canImport(MediaPlayer)
+            let commandCenter = MPRemoteCommandCenter.shared()
+            if remotePlayCommandTarget == nil {
+                commandCenter.playCommand.isEnabled = true
+                remotePlayCommandTarget = commandCenter.playCommand.addTarget { [weak self] _ in
+                    guard let self else { return .commandFailed }
+                    Task { @MainActor in
+                        self.play()
+                    }
+                    return .success
+                }
+            }
+            if remotePauseCommandTarget == nil {
+                commandCenter.pauseCommand.isEnabled = true
+                remotePauseCommandTarget = commandCenter.pauseCommand.addTarget { [weak self] _ in
+                    guard let self else { return .commandFailed }
+                    Task { @MainActor in
+                        self.pause()
+                    }
+                    return .success
+                }
+            }
+            if remoteTogglePlayPauseCommandTarget == nil {
+                commandCenter.togglePlayPauseCommand.isEnabled = true
+                remoteTogglePlayPauseCommandTarget = commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
+                    guard let self else { return .commandFailed }
+                    Task { @MainActor in
+                        self.togglePlayPause()
+                    }
+                    return .success
+                }
+            }
+        #endif
+    }
+
+    private func unregisterRemoteCommands() {
+        #if canImport(MediaPlayer)
+            let commandCenter = MPRemoteCommandCenter.shared()
+            if let target = remotePlayCommandTarget {
+                commandCenter.playCommand.removeTarget(target)
+                commandCenter.playCommand.isEnabled = false
+                remotePlayCommandTarget = nil
+            }
+            if let target = remotePauseCommandTarget {
+                commandCenter.pauseCommand.removeTarget(target)
+                commandCenter.pauseCommand.isEnabled = false
+                remotePauseCommandTarget = nil
+            }
+            if let target = remoteTogglePlayPauseCommandTarget {
+                commandCenter.togglePlayPauseCommand.removeTarget(target)
+                commandCenter.togglePlayPauseCommand.isEnabled = false
+                remoteTogglePlayPauseCommandTarget = nil
+            }
+        #endif
+    }
+
+    private func updateNowPlayingInfo() {
+        #if canImport(MediaPlayer)
+            guard validatedStreamUrl != nil else {
+                clearNowPlayingInfo()
+                return
+            }
+            let isActivelyPlaying: Bool
+            switch playbackState {
+            case .playing, .ducked:
+                isActivelyPlaying = true
+            case .loading, .pausedByFocus:
+                isActivelyPlaying = false
+            case .idle, .stopped, .blocked, .failed:
+                clearNowPlayingInfo()
+                return
+            }
+
+            registerRemoteCommandsIfNeeded()
+
+            let fallbackTitle = currentParcelName ?? "Parcel Audio Stream"
+            var info: [String: Any] = [
+                MPMediaItemPropertyTitle: streamMetadata.trackTitle ?? fallbackTitle,
+                MPNowPlayingInfoPropertyIsLiveStream: true,
+                MPNowPlayingInfoPropertyPlaybackRate: isActivelyPlaying ? 1.0 : 0.0,
+            ]
+            if let artist = streamMetadata.artist {
+                info[MPMediaItemPropertyArtist] = artist
+            } else if streamMetadata.trackTitle != nil, let context = streamMetadata.stationName ?? currentParcelName {
+                info[MPMediaItemPropertyArtist] = context
+            }
+            if let album = streamMetadata.stationName ?? currentParcelName,
+               album != (info[MPMediaItemPropertyTitle] as? String) {
+                info[MPMediaItemPropertyAlbumTitle] = album
+            }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #endif
+    }
+
+    private func clearNowPlayingInfo() {
+        #if canImport(MediaPlayer)
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            unregisterRemoteCommands()
+        #endif
+    }
+
+    private func publishParcelAudioState() {
+        let mappedStatus: ParcelAudioPlaybackStatus
+        switch playbackState {
+        case .idle:
+            mappedStatus = .idle
+        case .stopped:
+            mappedStatus = .paused
+        case .loading:
+            mappedStatus = .buffering
+        case .playing, .ducked:
+            mappedStatus = .playing
+        case .pausedByFocus(let reason):
+            mappedStatus = .suspended(reason)
+        case .blocked(let reason):
+            mappedStatus = .failed(reason)
+        case .failed(let message):
+            mappedStatus = .failed(message)
+        }
+
+        let snapshot = ParcelAudioState(
+            streamURL: currentParcelUrl,
+            status: mappedStatus,
+            mediaAudioState: mediaAudioState,
+            suspensionReason: suspensionReason,
+            effectiveVolume: effectiveVolume,
+            userRequestedPlayback: isStreamEnabled,
+            trackTitle: streamMetadata.trackTitle,
+            artist: streamMetadata.artist,
+            stationName: streamMetadata.stationName,
+            rawStreamTitle: streamMetadata.rawStreamTitle
+        )
+        onParcelAudioStateChanged?(snapshot)
     }
 }
+
+#if canImport(AVFoundation)
+    private final class ParcelAudioMetadataOutputDelegate: NSObject, AVPlayerItemMetadataOutputPushDelegate {
+        private let onTimedMetadataGroups: ([AVTimedMetadataGroup]) -> Void
+
+        init(onTimedMetadataGroups: @escaping ([AVTimedMetadataGroup]) -> Void) {
+            self.onTimedMetadataGroups = onTimedMetadataGroups
+        }
+
+        func metadataOutput(
+            _ output: AVPlayerItemMetadataOutput,
+            didOutputTimedMetadataGroups groups: [AVTimedMetadataGroup],
+            from track: AVPlayerItemTrack?
+        ) {
+            onTimedMetadataGroups(groups)
+        }
+    }
+#endif

@@ -934,6 +934,9 @@ final class SessionBridge {
 
         wireStoreCallbacks()
         wireMcpBridgeHostActions()
+        self.parcelAudioPlayer.onParcelAudioStateChanged = { [weak self] state in
+            self?.voiceStore.applyParcelAudioState(state)
+        }
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in

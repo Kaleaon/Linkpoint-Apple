@@ -774,6 +774,7 @@ struct ParcelInfoView: View {
         let state = parcelAudioPlayer.playbackState
         let isPlayingOrLoading = state.isPlayingOrLoading
         let isMuted = parcelAudioPlayer.isParcelMuted
+        let streamMetadata = parcelAudioPlayer.streamMetadata
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -784,6 +785,31 @@ struct ParcelInfoView: View {
                     .linkpointFont(.caption, weight: .semibold)
                     .foregroundStyle(audioStatusColor(for: state))
                     .accessibilityIdentifier("parcel_audio_status_label")
+            }
+
+            if streamMetadata.hasTrackInfo {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "music.note")
+                        .linkpointFont(.footnote, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let trackTitle = streamMetadata.trackTitle {
+                            Text(trackTitle)
+                                .linkpointFont(.subheadline, weight: .semibold)
+                                .lineLimit(2)
+                        }
+                        if let artist = streamMetadata.artist {
+                            Text(artist)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(streamMetadata.accessibilityDescription ?? "")
+                .accessibilityIdentifier("parcel_audio_now_playing")
             }
 
             Text(musicUrl)
