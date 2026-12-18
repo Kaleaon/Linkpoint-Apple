@@ -192,11 +192,12 @@ final class SessionBridge {
     /// Asset blacklist lives in `SocialChatStore` (mirror cycle 529;
     /// unified cycle 616, G-615-1). SessionBridge is not
     /// `@Observable`, so a stored snapshot here was read by
-    /// `AssetBlacklistManagerView` with no invalidation, and this
-    /// second store diverged from the social store's. Forwarding
-    /// to the tracked `SocialChatStore.assetBlacklistSnapshot`
-    /// registers the view's read with Observation, so blacklist
-    /// changes invalidate exactly the readers of the snapshot.
+    /// `MuteAndBlacklistView` and other blacklist snapshot readers
+    /// with no invalidation, and this second store diverged from the
+    /// social store's. Forwarding to the tracked
+    /// `SocialChatStore.assetBlacklistSnapshot` registers the view's
+    /// read with Observation, so blacklist changes invalidate exactly
+    /// the readers of the snapshot.
     var assetBlacklistStore: AssetBlacklistStore {
         socialChatStore.assetBlacklistStore
     }
@@ -938,6 +939,9 @@ final class SessionBridge {
 
         wireStoreCallbacks()
         wireMcpBridgeHostActions()
+        self.parcelAudioPlayer.onParcelAudioStateChanged = { [weak self] state in
+            self?.voiceStore.applyParcelAudioState(state)
+        }
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in

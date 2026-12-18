@@ -131,14 +131,11 @@ private struct LocalChatPaneView: View {
     private var mentionCandidates: [String] {
         // @shownames=n: completion would list the very names
         // the lock hides (session 1482).
-        guard !hideResidentNames else { return [] }
-        guard let prefix = MentionCompletion.trailingMentionPrefix(in: draft) else {
-            return []
-        }
-        return MentionCompletion.candidates(
-            prefix: prefix,
-            names: socialChatStore.mentionCandidateNames,
-            excluding: lifecycleStore.signedInDisplayName
+        MentionCompletion.candidates(
+            in: draft,
+            socialChatStore: socialChatStore,
+            lifecycleStore: lifecycleStore,
+            hideResidentNames: hideResidentNames
         )
     }
 
@@ -455,6 +452,13 @@ private struct LocalChatTranscriptView: View {
                             .foregroundStyle(.secondary)
                             .padding(14)
                     }
+                    let linkWiring = ChatInlineLinkWiring(
+                        viewerUriRouter: viewerUriRouter,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore,
+                        lifecycleStore: lifecycleStore,
+                        hideResidentNames: hideResidentNames
+                    )
                     ForEach(lines) { line in
                         LocalChatRowView(
                             line: line,
@@ -470,17 +474,17 @@ private struct LocalChatTranscriptView: View {
                                 voiceStore.keywordAlertConfig
                                     .highlightStyle,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
-                            linkLabelProvider: { span in
-                                viewerUriRouter.cachedEntityLabel(
-                                    for: span,
-                                    socialChatStore: socialChatStore,
-                                    teleportStore: teleportStore
+                            linkLabelProvider: linkWiring.linkLabelProvider,
+                            isLinkLoadingProvider: linkWiring.isLinkLoadingProvider,
+                            onTapLink: { span in
+                                linkWiring.openLink(
+                                    span,
+                                    fromName: line.fromName,
+                                    outgoing: line.outgoing,
+                                    isObject: line.kind == .objectIm,
+                                    body: line.text
                                 )
-                            },
-                            isLinkLoadingProvider: { span in
-                                socialChatStore.isViewerUriLookupInFlight(for: span)
-                            },
-                            onTapLink: { span in handleInlineLink(span, for: line) }
+                            }
                         )
                         .id(line.id)
                         .padding(.horizontal, 12)
@@ -572,39 +576,12 @@ private struct LocalChatTranscriptView: View {
         ).accessibleEntry
     }
 
-    private func handleInlineLink(_ span: InlineChatLinkSpan, for line: LocalChatEntry) {
-        viewerUriRouter.openInlineLink(
-            span,
-            senderName: (line.fromName.isEmpty
-                || (hideResidentNames && !line.outgoing
-                    && line.kind != .objectIm))
-                ? nil : line.fromName,
-            body: line.text,
-            socialChatStore: socialChatStore,
-            teleportStore: teleportStore,
-            lifecycleStore: lifecycleStore
-        )
-    }
-
+    @MainActor
     private func ingestAndScheduleAnnouncement() {
-        let added = coalescer.ingest(lines.map { announcedEntry(for: $0) })
-        guard added || coalescer.hasPending else { return }
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        if let immediate = coalescer.flush(nowMs: nowMs, force: false) {
-            LinkpointAccessibilityAnnouncer.announcePolite(immediate)
-            return
-        }
-        let delayMs = coalescer.remainingDelayMs(nowMs: nowMs)
-        guard delayMs > 0 else { return }
-        announceTask?.cancel()
-        announceTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(delayMs))
-            guard !Task.isCancelled else { return }
-            let flushNowMs = Int64(Date().timeIntervalSince1970 * 1000)
-            if let text = coalescer.flush(nowMs: flushNowMs, force: true) {
-                LinkpointAccessibilityAnnouncer.announcePolite(text)
-            }
-        }
+        coalescer.ingestAndSchedulePoliteAnnouncement(
+            lines.map { announcedEntry(for: $0) },
+            announceTask: &announceTask
+        )
     }
 }
 

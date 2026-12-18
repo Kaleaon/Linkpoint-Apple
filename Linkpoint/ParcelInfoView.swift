@@ -456,14 +456,14 @@ struct ParcelInfoView: View {
                                 accessibilityIdentifier: "parcel_music_url_input"
                             )
                             .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
+                            .autocorrectionDisabled()
                             AccessibleLabeledTextField(
                                 "Parcel Media URL",
                                 text: $draftMediaUrl,
                                 accessibilityIdentifier: "parcel_media_url_input"
                             )
                             .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
+                            .autocorrectionDisabled()
                         }
                         if let musicUrl = parcel.musicUrl {
                             parcelAudioStreamSection(musicUrl: musicUrl)
@@ -774,6 +774,7 @@ struct ParcelInfoView: View {
         let state = parcelAudioPlayer.playbackState
         let isPlayingOrLoading = state.isPlayingOrLoading
         let isMuted = parcelAudioPlayer.isParcelMuted
+        let streamMetadata = parcelAudioPlayer.streamMetadata
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -784,6 +785,31 @@ struct ParcelInfoView: View {
                     .linkpointFont(.caption, weight: .semibold)
                     .foregroundStyle(audioStatusColor(for: state))
                     .accessibilityIdentifier("parcel_audio_status_label")
+            }
+
+            if streamMetadata.hasTrackInfo {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "music.note")
+                        .linkpointFont(.footnote, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let trackTitle = streamMetadata.trackTitle {
+                            Text(trackTitle)
+                                .linkpointFont(.subheadline, weight: .semibold)
+                                .lineLimit(2)
+                        }
+                        if let artist = streamMetadata.artist {
+                            Text(artist)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(streamMetadata.accessibilityDescription ?? "")
+                .accessibilityIdentifier("parcel_audio_now_playing")
             }
 
             Text(musicUrl)
@@ -1251,7 +1277,7 @@ private struct ParcelAccessListSheetView: View {
                 Section {
                     AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                     AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
                     Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": selectedTab.labelKey.localized(in: locale)])) {
                         addEntry()

@@ -33,9 +33,6 @@
 // documentation only.
 
 import SwiftUI
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 /// The Diagnostics sheet: live `SimStats (Low 140)` telemetry tiles,
 /// C.17 freshness status line, session summary lines, and redacted
@@ -81,7 +78,8 @@ struct DiagnosticsSummaryView: View {
             logCapacity: DiagnosticsLogBuffer.capacity,
             simTelemetry: snapshot,
             simTelemetryNowMs: nowMs,
-            simTelemetryLastUpdateText: lastUpdateText
+            simTelemetryLastUpdateText: lastUpdateText,
+            platformLabel: SharedStateSimStatsPolicy.platformAppLabel()
         )
             // Mirror cycle 177 (trunk `24c0ee3d`): the active render
             // backend + detected GPU, from the live probe status —
@@ -144,9 +142,7 @@ struct DiagnosticsSummaryView: View {
 
                 Section {
                     Button {
-                        #if canImport(UIKit)
-                            UIPasteboard.general.string = telemetryText
-                        #endif
+                        PlatformBridge.copyToClipboard(telemetryText)
                         copyConfirmation = L10n.Shell.Diagnostics.summaryCopied.localized(in: locale)
                     } label: {
                         Label(
@@ -160,9 +156,7 @@ struct DiagnosticsSummaryView: View {
                     .accessibilityIdentifier("diagnostics_copy_telemetry_snapshot_button")
 
                     Button {
-                        #if canImport(UIKit)
-                            UIPasteboard.general.string = exportText
-                        #endif
+                        PlatformBridge.copyToClipboard(exportText)
                         copyConfirmation = L10n.Shell.Diagnostics.summaryCopied.localized(in: locale)
                     } label: {
                         Label(L10n.Shell.Diagnostics.copySummary.key, systemImage: "doc.on.doc")
