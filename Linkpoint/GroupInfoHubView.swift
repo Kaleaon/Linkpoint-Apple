@@ -31,6 +31,7 @@ struct GroupInfoHubSheet: View {
 
     let groupId: UUID
     let groupName: String
+    var hideResidentNames: Bool = false
     var initialProfile: GridSearchGroupResult?
     var isLoadingExternalProfile: Bool = false
     var externalProfileError: String?
@@ -44,6 +45,10 @@ struct GroupInfoHubSheet: View {
     @State private var showingBatchInvite = false
     @State private var editingRoleDraft: GroupRoleDraft?
     @State private var showingAddBan = false
+    @State private var isEditingSettings = false
+    @State private var charterDraft = ""
+    @State private var openEnrollmentDraft = false
+    @State private var membershipFeeText = "0"
     @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var localStatus: (message: String, isError: Bool)?
 
@@ -105,11 +110,20 @@ struct GroupInfoHubSheet: View {
 
     private var hasAnyAdminPower: Bool {
         guard let membership else { return false }
-        return membership.canInviteMembers
+        return membership.canEditGroupIdentity
+            || membership.canInviteMembers
             || membership.canEjectMembers
             || membership.canBanMembers
             || membership.canManageRoles
             || membership.canModifyMemberRoles
+    }
+
+    private func displayName(for member: GroupMemberRow) -> String {
+        hideResidentNames ? "Resident" : member.displayName
+    }
+
+    private func displayFounderName(_ rawName: String) -> String {
+        hideResidentNames ? "Resident" : rawName
     }
 
     var body: some View {
@@ -220,6 +234,7 @@ struct GroupInfoHubSheet: View {
                 roles: roles,
                 membership: membership,
                 isConnected: isConnected,
+                hideResidentNames: hideResidentNames,
                 onActionOutcome: { outcome in
                     localStatus = (outcome.message, !outcome.isSuccess)
                 }
@@ -271,19 +286,23 @@ struct GroupInfoHubSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 if isLoadingExternalProfile || socialChatStore.loadingGroupProfileIds.contains(groupId) {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
-                } else if let errorMessage = externalProfileError, !errorMessage.isEmpty {
+                } else if let errorMessage = externalProfileError ?? socialChatStore.groupProfileErrorByGroup[groupId],
+                          !errorMessage.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(errorMessage)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                        if let onRetryExternalProfile {
-                            Button(L10n.Common.retry.key) {
+                        Button(L10n.Common.retry.key) {
+                            if let onRetryExternalProfile, externalProfileError != nil {
                                 onRetryExternalProfile()
+                            } else {
+                                socialChatStore.refreshGroupProfile(groupId: groupId)
                             }
-                            .buttonStyle(.bordered)
-                            .frame(minHeight: 48)
-                            .accessibilityIdentifier("viewer_uri_group_retry")
                         }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                        .disabled(!isConnected && onRetryExternalProfile == nil)
+                        .accessibilityIdentifier("viewer_uri_group_retry")
                     }
                 }
 
@@ -325,8 +344,9 @@ struct GroupInfoHubSheet: View {
                             Text(L10n.Shell.Groups.feeLabel.key)
                         }
                         if let founderName = profile.founderName, !founderName.isEmpty {
+                            let resolvedFounder = displayFounderName(founderName)
                             LabeledContent {
-                                Text(founderName)
+                                Text(resolvedFounder)
                             } label: {
                                 Text(L10n.Shell.Groups.founderLabel.key)
                             }
@@ -334,9 +354,153 @@ struct GroupInfoHubSheet: View {
                     }
                     .padding(12)
                     .linkpointCardSurface(cornerRadius: 10)
+
+                    if membership?.canEditGroupIdentity == true {
+                        if isEditingSettings {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(L10n.Shell.Groups.editGroupSettings.key)
+                                    .linkpointFont(.headline)
+                                    .linkpointHeading(.h2)
+
+                                AccessibleLabeledTextField(
+                                    L10n.Shell.Groups.charterHeading.key,
+                                    text: $charterDraft,
+                                    prompt: L10n.Shell.Groups.charterPlaceholder.key,
+                                    axis: .vertical,
+                                    accessibilityIdentifier: "group_info_charter_field",
+                                    minHeight: 48
+                                )
+
+                                AccessibleSwitchRow(
+                                    title: L10n.Shell.Groups.openEnrollmentToggle.localized(in: locale),
+                                    isOn: $openEnrollmentDraft,
+                                    summary: L10n.Shell.Groups.openEnrollmentSummary.localized(in: locale),
+                                    enabled: isConnected,
+                                    accessibilityIdentifier: "group_info_open_enrollment_toggle"
+                                )
+
+                                AccessibleLabeledTextField(
+                                    L10n.Shell.Groups.feeLabel.key,
+                                    text: $membershipFeeText,
+                                    prompt: L10n.Shell.Groups.membershipFeePlaceholder.key,
+                                    accessibilityIdentifier: "group_info_fee_field",
+                                    minHeight: 48
+                                )
+
+                                HStack(spacing: 10) {
+                                    Button(L10n.Shell.Groups.saveGroupSettings.key) {
+                                        let trimmedFee = membershipFeeText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        guard let parsedFee = Int(trimmedFee) else {
+                                            localStatus = ("Enter a whole-number L$ membership fee.", true)
+                                            return
+                                        }
+                                        let draft = GroupInfoEditDraft(
+                                            charter: charterDraft,
+                                            openEnrollment: openEnrollmentDraft,
+                                            membershipFee: parsedFee,
+                                            showInList: profile.showInList,
+                                            allowPublish: profile.allowPublish,
+                                            maturePublish: profile.maturePublish,
+                                            insigniaId: profile.insigniaId
+                                        )
+                                        socialChatStore.updateGroupInfo(groupId: groupId, draft: draft) { outcome in
+                                            localStatus = (outcome.message, !outcome.isSuccess)
+                                            if outcome.isSuccess {
+                                                isEditingSettings = false
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .frame(minHeight: 48)
+                                    .disabled(!isConnected)
+                                    .accessibilityIdentifier("group_info_save_settings_button")
+
+                                    Button(L10n.Common.cancel.key) {
+                                        isEditingSettings = false
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .frame(minHeight: 48)
+                                    .accessibilityIdentifier("group_info_cancel_settings_button")
+                                }
+                            }
+                            .padding(12)
+                            .linkpointCardSurface(cornerRadius: 10)
+                        } else {
+                            Button {
+                                charterDraft = profile.charter
+                                openEnrollmentDraft = profile.openEnrollment
+                                membershipFeeText = "\(profile.membershipFee)"
+                                isEditingSettings = true
+                            } label: {
+                                Label(L10n.Shell.Groups.editGroupSettings.key, systemImage: "pencil")
+                                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!isConnected)
+                            .accessibilityIdentifier("group_info_edit_settings_button")
+                        }
+                    }
                 }
 
-                if isMember {
+                if let membership {
+                    VStack(alignment: .leading, spacing: 8) {
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Groups.receiveNotices.localized(in: locale),
+                            isOn: Binding(
+                                get: { membership.acceptNotices },
+                                set: { enabled in
+                                    let updated = socialChatStore.setGroupAcceptNotices(
+                                        groupId: groupId,
+                                        acceptNotices: enabled
+                                    )
+                                    if updated {
+                                        localStatus = (
+                                            enabled ? "Receiving group notices." : "Group notices muted.",
+                                            false
+                                        )
+                                    } else {
+                                        localStatus = (
+                                            "Updating group notice preferences is not supported on this grid or base build.",
+                                            true
+                                        )
+                                    }
+                                }
+                            ),
+                            summary: L10n.Shell.Groups.receiveNoticesSummary.localized(in: locale),
+                            enabled: isConnected && socialChatStore.supportsSetGroupAcceptNotices,
+                            accessibilityIdentifier: "group_info_receive_notices_toggle"
+                        )
+
+                        AccessibleSwitchRow(
+                            title: L10n.Shell.Groups.showInProfile.localized(in: locale),
+                            isOn: Binding(
+                                get: { membership.listInProfile },
+                                set: { enabled in
+                                    let updated = socialChatStore.setGroupListInProfile(
+                                        groupId: groupId,
+                                        listInProfile: enabled
+                                    )
+                                    if updated {
+                                        localStatus = (
+                                            enabled ? "Group shown in your profile." : "Group hidden from your profile.",
+                                            false
+                                        )
+                                    } else {
+                                        localStatus = (
+                                            "Updating profile visibility is not supported on this grid or base build.",
+                                            true
+                                        )
+                                    }
+                                }
+                            ),
+                            summary: L10n.Shell.Groups.showInProfileSummary.localized(in: locale),
+                            enabled: isConnected && socialChatStore.supportsSetGroupAcceptNotices,
+                            accessibilityIdentifier: "group_info_show_in_profile_toggle"
+                        )
+                    }
+                    .padding(12)
+                    .linkpointCardSurface(cornerRadius: 10)
+
                     Button {
                         socialChatStore.activateGroupTag(groupId: groupId, name: resolvedTitle) { ok, message in
                             localStatus = (message, !ok)
@@ -357,8 +521,30 @@ struct GroupInfoHubSheet: View {
                             .linkpointFont(.headline)
                             .linkpointHeading(.h2)
 
+                        if let activeTitle = socialChatStore.activeGroupTitle(for: groupId) {
+                            LabeledContent {
+                                Text(activeTitle)
+                            } label: {
+                                Text(L10n.Shell.Groups.currentActiveTitle.key)
+                            }
+                            .accessibilityIdentifier("group_info_current_active_title")
+                        }
+
                         if socialChatStore.loadingGroupTitlesIds.contains(groupId) {
                             AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+                        } else if let titleError = socialChatStore.groupTitlesErrorByGroup[groupId], titles.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(titleError)
+                                    .linkpointFont(.footnote)
+                                    .foregroundStyle(.secondary)
+                                Button(L10n.Common.retry.key) {
+                                    socialChatStore.refreshGroupTitles(groupId: groupId)
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minHeight: 48)
+                                .disabled(!isConnected)
+                                .accessibilityIdentifier("group_info_titles_retry_button")
+                            }
                         } else if titles.isEmpty {
                             Text(L10n.Shell.Groups.noRoleTitlesLoaded.key)
                                 .linkpointFont(.footnote)
@@ -444,6 +630,19 @@ struct GroupInfoHubSheet: View {
             List {
                 if socialChatStore.loadingGroupMembersIds.contains(groupId) && members.isEmpty {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+                } else if let membersError = socialChatStore.groupMembersErrorByGroup[groupId], members.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(membersError)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button(L10n.Common.retry.key) {
+                            socialChatStore.refreshGroupMembers(groupId: groupId)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                        .disabled(!isConnected)
+                        .accessibilityIdentifier("group_info_members_retry_button")
+                    }
                 } else if members.isEmpty {
                     Text(L10n.Shell.Groups.noMembersLoaded.key)
                         .linkpointFont(.footnote)
@@ -454,6 +653,7 @@ struct GroupInfoHubSheet: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(page.items) { member in
+                        let resolvedMemberName = displayName(for: member)
                         Button {
                             selectedMember = member
                         } label: {
@@ -464,7 +664,7 @@ struct GroupInfoHubSheet: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 6) {
-                                        Text(member.displayName)
+                                        Text(resolvedMemberName)
                                             .linkpointFont(.body)
                                             .fontWeight(.semibold)
                                         if member.isOwner {
@@ -543,6 +743,19 @@ struct GroupInfoHubSheet: View {
             List {
                 if socialChatStore.loadingGroupRolesIds.contains(groupId) && roles.isEmpty {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+                } else if let rolesError = socialChatStore.groupRolesErrorByGroup[groupId], roles.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(rolesError)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button(L10n.Common.retry.key) {
+                            socialChatStore.refreshGroupRoles(groupId: groupId)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                        .disabled(!isConnected)
+                        .accessibilityIdentifier("group_info_roles_retry_button")
+                    }
                 } else if roles.isEmpty {
                     Text(L10n.Shell.Groups.noRolesLoaded.key)
                         .linkpointFont(.footnote)
@@ -676,6 +889,19 @@ struct GroupInfoHubSheet: View {
             List {
                 if socialChatStore.loadingGroupBansIds.contains(groupId) && bans.isEmpty {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+                } else if let bansError = socialChatStore.groupBansErrorByGroup[groupId], bans.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(bansError)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button(L10n.Common.retry.key) {
+                            socialChatStore.refreshGroupBans(groupId: groupId)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                        .disabled(!isConnected)
+                        .accessibilityIdentifier("group_info_bans_retry_button")
+                    }
                 } else if bans.isEmpty {
                     Text(L10n.Shell.Groups.noBansLoaded.key)
                         .linkpointFont(.footnote)
@@ -784,6 +1010,7 @@ private struct GroupMemberDetailSheet: View {
     let roles: [GroupRoleRow]
     let membership: GroupMembership?
     let isConnected: Bool
+    let hideResidentNames: Bool
     let onActionOutcome: (GroupAdminActionOutcome) -> Void
 
     @State private var selectedRoleIds: Set<UUID>
@@ -795,6 +1022,7 @@ private struct GroupMemberDetailSheet: View {
         roles: [GroupRoleRow],
         membership: GroupMembership?,
         isConnected: Bool,
+        hideResidentNames: Bool = false,
         onActionOutcome: @escaping (GroupAdminActionOutcome) -> Void
     ) {
         self.groupId = groupId
@@ -802,8 +1030,13 @@ private struct GroupMemberDetailSheet: View {
         self.roles = roles
         self.membership = membership
         self.isConnected = isConnected
+        self.hideResidentNames = hideResidentNames
         self.onActionOutcome = onActionOutcome
         self._selectedRoleIds = State(initialValue: member.roleIds)
+    }
+
+    private var resolvedMemberName: String {
+        hideResidentNames ? "Resident" : member.displayName
     }
 
     private var canEditRoles: Bool {
@@ -814,7 +1047,7 @@ private struct GroupMemberDetailSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(member.displayName)
+                    Text(resolvedMemberName)
                         .linkpointFont(.title3, weight: .semibold)
                     if !member.title.isEmpty {
                         Text(member.title)
@@ -856,16 +1089,29 @@ private struct GroupMemberDetailSheet: View {
                         Button {
                             let added = Array(selectedRoleIds.subtracting(member.roleIds))
                             let removed = Array(member.roleIds.subtracting(selectedRoleIds))
-                            socialChatStore.updateGroupMemberRoles(
-                                groupId: groupId,
-                                memberId: member.id,
-                                addRoleIds: added,
-                                removeRoleIds: removed
-                            ) { outcome in
-                                onActionOutcome(outcome)
-                                if outcome.isSuccess {
-                                    dismiss()
+                            let applyChanges = {
+                                socialChatStore.updateGroupMemberRoles(
+                                    groupId: groupId,
+                                    memberId: member.id,
+                                    addRoleIds: added,
+                                    removeRoleIds: removed
+                                ) { outcome in
+                                    onActionOutcome(outcome)
+                                    if outcome.isSuccess {
+                                        dismiss()
+                                    }
                                 }
+                            }
+                            if !removed.isEmpty && socialChatStore.signedInAgentId == member.id {
+                                pendingDestructiveAction = PendingDestructiveAction(
+                                    title: L10n.Shell.Groups.removeOwnRoleTitle.localized(in: locale),
+                                    message: L10n.Shell.Groups.removeOwnRoleMessage.localized(in: locale),
+                                    confirmLabel: L10n.Shell.Groups.removeOwnRoleConfirm.localized(in: locale),
+                                    confirmAccessibilityLabel: L10n.Shell.Groups.removeOwnRoleConfirm.localized(in: locale),
+                                    onConfirm: applyChanges
+                                )
+                            } else {
+                                applyChanges()
                             }
                         } label: {
                             Text(L10n.Shell.Groups.saveRoles.key)
@@ -882,9 +1128,9 @@ private struct GroupMemberDetailSheet: View {
                         Button(role: .destructive) {
                             pendingDestructiveAction = PendingDestructiveAction(
                                 title: L10n.Shell.Groups.ejectMember.localized(in: locale),
-                                message: member.displayName,
+                                message: resolvedMemberName,
                                 confirmLabel: L10n.Shell.Groups.ejectMember.localized(in: locale),
-                                confirmAccessibilityLabel: "\(L10n.Shell.Groups.ejectMember.localized(in: locale)) \(member.displayName)",
+                                confirmAccessibilityLabel: "\(L10n.Shell.Groups.ejectMember.localized(in: locale)) \(resolvedMemberName)",
                                 onConfirm: {
                                     socialChatStore.ejectGroupMembers(
                                         groupId: groupId,
@@ -910,9 +1156,9 @@ private struct GroupMemberDetailSheet: View {
                         Button(role: .destructive) {
                             pendingDestructiveAction = PendingDestructiveAction(
                                 title: L10n.Shell.Groups.banMember.localized(in: locale),
-                                message: member.displayName,
+                                message: resolvedMemberName,
                                 confirmLabel: L10n.Shell.Groups.banMember.localized(in: locale),
-                                confirmAccessibilityLabel: "\(L10n.Shell.Groups.banMember.localized(in: locale)) \(member.displayName)",
+                                confirmAccessibilityLabel: "\(L10n.Shell.Groups.banMember.localized(in: locale)) \(resolvedMemberName)",
                                 onConfirm: {
                                     socialChatStore.addGroupBans(
                                         groupId: groupId,
