@@ -13,16 +13,23 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
 
     func testClampAndRejectNonFinite() {
         XCTAssertEqual(P.clampedHover(0.25), 0.25)
-        XCTAssertEqual(P.clampedHover(2.0), 0.50)
-        XCTAssertEqual(P.clampedHover(-2.0), -0.50)
+        XCTAssertEqual(P.clampedHover(2.0), 2.0)
+        XCTAssertEqual(P.clampedHover(-2.0), -2.0)
+        XCTAssertEqual(P.clampedHover(3.0), 3.0)
+        XCTAssertEqual(P.clampedHover(-3.0), -3.0)
+        XCTAssertEqual(P.clampedHover(4.5), 3.0)
+        XCTAssertEqual(P.clampedHover(-4.5), -3.0)
         XCTAssertNil(P.clampedHover(.nan))
         XCTAssertNil(P.clampedHover(.infinity))
+        XCTAssertNil(P.clampedHover(-.infinity))
     }
 
     func testResolvedHoverSingleSource() {
         XCTAssertEqual(P.resolvedHover(hoverZ: 0.3), 0.3)
-        XCTAssertEqual(P.resolvedHover(hoverZ: 5), 2.0)
-        XCTAssertEqual(P.resolvedHover(hoverZ: -5), -2.0)
+        XCTAssertEqual(P.resolvedHover(hoverZ: 2.75), 2.75)
+        XCTAssertEqual(P.resolvedHover(hoverZ: -2.75), -2.75)
+        XCTAssertEqual(P.resolvedHover(hoverZ: 5), 3.0)
+        XCTAssertEqual(P.resolvedHover(hoverZ: -5), -3.0)
         XCTAssertEqual(P.resolvedHover(hoverZ: .nan), 0)
         XCTAssertEqual(P.resolvedHover(hoverZ: .infinity), 0)
     }
@@ -34,7 +41,9 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
         XCTAssertTrue(body!.contains("<real>0.250000</real>"))
         // Clamped before encoding; non-finite rejected.
         XCTAssertTrue(P.agentPreferencesPayload(hoverMetres: 9)!
-            .contains("<real>0.500000</real>"))
+            .contains("<real>3.000000</real>"))
+        XCTAssertTrue(P.agentPreferencesPayload(hoverMetres: -9)!
+            .contains("<real>-3.000000</real>"))
         XCTAssertNil(P.agentPreferencesPayload(hoverMetres: .nan))
     }
 

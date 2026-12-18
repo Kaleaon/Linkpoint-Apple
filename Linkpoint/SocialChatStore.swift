@@ -64,12 +64,18 @@ final class SocialChatStore {
     private(set) var groupMembersByGroup: [UUID: [GroupMemberRow]] = [:]
     private(set) var groupRolesByGroup: [UUID: [GroupRoleRow]] = [:]
     private(set) var groupTitlesByGroup: [UUID: [GroupTitleChoiceRow]] = [:]
+    private(set) var groupOwnTitlesByGroup: [UUID: String] = [:]
     private(set) var groupBansByGroup: [UUID: [GroupBanRow]] = [:]
     private(set) var loadingGroupProfileIds: Set<UUID> = []
     private(set) var loadingGroupMembersIds: Set<UUID> = []
     private(set) var loadingGroupRolesIds: Set<UUID> = []
     private(set) var loadingGroupTitlesIds: Set<UUID> = []
     private(set) var loadingGroupBansIds: Set<UUID> = []
+    private(set) var groupProfileErrorByGroup: [UUID: String] = [:]
+    private(set) var groupMembersErrorByGroup: [UUID: String] = [:]
+    private(set) var groupRolesErrorByGroup: [UUID: String] = [:]
+    private(set) var groupTitlesErrorByGroup: [UUID: String] = [:]
+    private(set) var groupBansErrorByGroup: [UUID: String] = [:]
     private(set) var groupAdminStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
@@ -175,6 +181,10 @@ final class SocialChatStore {
         muteCapabilities.groupRoleMutations
     }
 
+    var supportsGroupInfoUpdate: Bool {
+        muteCapabilities.groupInfoUpdate
+    }
+
     /// Memberships where the resident holds `GP_MEMBER_INVITE` (`1 << 1`).
     var invitableGroups: [GroupMembership] {
         groupMemberships.filter(\.canInviteMembers)
@@ -182,6 +192,33 @@ final class SocialChatStore {
 
     func membership(for groupId: UUID) -> GroupMembership? {
         groupMemberships.first(where: { $0.id == groupId })
+    }
+
+    func canEditGroupIdentity(groupId: UUID) -> Bool {
+        hasActiveSession && (membership(for: groupId)?.canEditGroupIdentity == true)
+    }
+
+    /// Resolves the resident's active title in `groupId` from `ownTitles`,
+    /// the selected `titleChoices` row, or the hydrated group profile.
+    func activeGroupTitle(for groupId: UUID) -> String? {
+        if let own = groupOwnTitlesByGroup[groupId]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !own.isEmpty {
+            return own
+        }
+        if let selected = groupTitlesByGroup[groupId]?
+            .first(where: \.isSelected)?
+            .title
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !selected.isEmpty {
+            return selected
+        }
+        if let memberTitle = groupProfilesByGroup[groupId]?
+            .memberTitle
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !memberTitle.isEmpty {
+            return memberTitle
+        }
+        return nil
     }
 
     func canInviteToGroup(groupId: UUID) -> Bool {
@@ -343,6 +380,7 @@ final class SocialChatStore {
     @ObservationIgnored var onRequestGroupRoles: ((UUID, @escaping @MainActor (Result<[GroupRoleRow], Error>) -> Void) -> Void)?
     @ObservationIgnored var onRequestGroupTitles: ((UUID, @escaping @MainActor (Result<[GroupTitleChoiceRow], Error>) -> Void) -> Void)?
     @ObservationIgnored var onRequestGroupBans: ((UUID, @escaping @MainActor (Result<[GroupBanRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onUpdateGroupInfo: ((UUID, GroupInfoEditDraft, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onSetActiveGroupTitle: ((UUID, UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onInviteGroupMembers: ((UUID, UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onEjectGroupMembers: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
@@ -1056,12 +1094,18 @@ final class SocialChatStore {
         groupMembersByGroup = [:]
         groupRolesByGroup = [:]
         groupTitlesByGroup = [:]
+        groupOwnTitlesByGroup = [:]
         groupBansByGroup = [:]
         loadingGroupProfileIds = []
         loadingGroupMembersIds = []
         loadingGroupRolesIds = []
         loadingGroupTitlesIds = []
         loadingGroupBansIds = []
+        groupProfileErrorByGroup = [:]
+        groupMembersErrorByGroup = [:]
+        groupRolesErrorByGroup = [:]
+        groupTitlesErrorByGroup = [:]
+        groupBansErrorByGroup = [:]
         groupAdminStatusByGroup = [:]
         answeredNoticeAttachments = [:]
         groupChatInvites = []
@@ -1291,12 +1335,18 @@ final class SocialChatStore {
                 self.groupMembersByGroup.removeValue(forKey: groupId)
                 self.groupRolesByGroup.removeValue(forKey: groupId)
                 self.groupTitlesByGroup.removeValue(forKey: groupId)
+                self.groupOwnTitlesByGroup.removeValue(forKey: groupId)
                 self.groupBansByGroup.removeValue(forKey: groupId)
                 self.loadingGroupProfileIds.remove(groupId)
                 self.loadingGroupMembersIds.remove(groupId)
                 self.loadingGroupRolesIds.remove(groupId)
                 self.loadingGroupTitlesIds.remove(groupId)
                 self.loadingGroupBansIds.remove(groupId)
+                self.groupProfileErrorByGroup.removeValue(forKey: groupId)
+                self.groupMembersErrorByGroup.removeValue(forKey: groupId)
+                self.groupRolesErrorByGroup.removeValue(forKey: groupId)
+                self.groupTitlesErrorByGroup.removeValue(forKey: groupId)
+                self.groupBansErrorByGroup.removeValue(forKey: groupId)
                 self.groupAdminStatusByGroup.removeValue(forKey: groupId)
                 self.groupUnreadCounts.removeValue(forKey: groupId)
                 if self.groupTarget?.id == groupId {
@@ -1319,8 +1369,13 @@ final class SocialChatStore {
     func applyGroupProfile(_ profile: GridSearchGroupResult) {
         groupProfilesByGroup[profile.id] = profile
         loadingGroupProfileIds.remove(profile.id)
+        groupProfileErrorByGroup.removeValue(forKey: profile.id)
         if let clean = GroupInviteNameResolver.sanitizedGroupName(profile.name) {
             resolvedGroupNames[profile.id] = clean
+        }
+        let trimmedTitle = profile.memberTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedTitle.isEmpty {
+            groupOwnTitlesByGroup[profile.id] = trimmedTitle
         }
     }
 
@@ -1347,6 +1402,7 @@ final class SocialChatStore {
             groupMembersByGroup[groupId] = rows
         }
         loadingGroupMembersIds.remove(groupId)
+        groupMembersErrorByGroup.removeValue(forKey: groupId)
     }
 
     /// Applies group roles for `groupId`.
@@ -1361,12 +1417,38 @@ final class SocialChatStore {
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
         loadingGroupRolesIds.remove(groupId)
+        groupRolesErrorByGroup.removeValue(forKey: groupId)
     }
 
     /// Applies selectable role titles for `groupId`.
     func applyGroupTitles(_ titles: [GroupTitleChoiceRow], for groupId: UUID) {
         groupTitlesByGroup[groupId] = titles
         loadingGroupTitlesIds.remove(groupId)
+        groupTitlesErrorByGroup.removeValue(forKey: groupId)
+        if let selected = titles.first(where: \.isSelected) {
+            let trimmed = selected.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                groupOwnTitlesByGroup[groupId] = trimmed
+            }
+        }
+    }
+
+    /// Applies the resident's active group titles map from `groupStore.ownTitles`.
+    func applyGroupOwnTitles(_ titlesByGroup: [UUID: String]) {
+        for (groupId, title) in titlesByGroup {
+            applyGroupOwnTitle(title, for: groupId)
+        }
+    }
+
+    /// Records the resident's active title for `groupId`.
+    func applyGroupOwnTitle(_ title: String, for groupId: UUID) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        groupOwnTitlesByGroup[groupId] = trimmed
+        if var profile = groupProfilesByGroup[groupId] {
+            profile.memberTitle = trimmed
+            groupProfilesByGroup[groupId] = profile
+        }
     }
 
     /// Applies banned residents for `groupId`, sorted most-recent first.
@@ -1378,6 +1460,7 @@ final class SocialChatStore {
             return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
         }
         loadingGroupBansIds.remove(groupId)
+        groupBansErrorByGroup.removeValue(forKey: groupId)
     }
 
     func clearGroupAdminStatus(for groupId: UUID) {
@@ -1407,13 +1490,16 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupProfile else {
+            let message = "Group profile details are unavailable on this grid or base build."
+            groupProfileErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group profile details are unavailable on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupProfileErrorByGroup.removeValue(forKey: groupId)
         loadingGroupProfileIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
@@ -1423,6 +1509,7 @@ final class SocialChatStore {
                 self.applyGroupProfile(profile)
                 completion?(.succeeded("Loaded group profile."))
             case .failure(let error):
+                self.groupProfileErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1438,24 +1525,29 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupMembers else {
+            let message = "Member roster loading is not supported on this grid or base build."
+            groupMembersErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Member roster loading is not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupMembersErrorByGroup.removeValue(forKey: groupId)
         loadingGroupMembersIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupMembersIds.remove(groupId)
             switch result {
             case .success(let rows):
+                self.groupMembersErrorByGroup.removeValue(forKey: groupId)
                 if !rows.isEmpty || self.groupMembersByGroup[groupId] == nil {
                     self.applyGroupMembers(rows, for: groupId, append: false)
                 }
                 completion?(.succeeded("Loaded member roster."))
             case .failure(let error):
+                self.groupMembersErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1471,24 +1563,29 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupRoles else {
+            let message = "Group roles are not supported on this grid or base build."
+            groupRolesErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group roles are not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupRolesErrorByGroup.removeValue(forKey: groupId)
         loadingGroupRolesIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupRolesIds.remove(groupId)
             switch result {
             case .success(let roles):
+                self.groupRolesErrorByGroup.removeValue(forKey: groupId)
                 if !roles.isEmpty || self.groupRolesByGroup[groupId] == nil {
                     self.applyGroupRoles(roles, for: groupId)
                 }
                 completion?(.succeeded("Loaded group roles."))
             case .failure(let error):
+                self.groupRolesErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1504,24 +1601,29 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupTitles else {
+            let message = "Group role titles are not supported on this grid or base build."
+            groupTitlesErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group role titles are not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupTitlesErrorByGroup.removeValue(forKey: groupId)
         loadingGroupTitlesIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupTitlesIds.remove(groupId)
             switch result {
             case .success(let titles):
+                self.groupTitlesErrorByGroup.removeValue(forKey: groupId)
                 if !titles.isEmpty || self.groupTitlesByGroup[groupId] == nil {
                     self.applyGroupTitles(titles, for: groupId)
                 }
                 completion?(.succeeded("Loaded group titles."))
             case .failure(let error):
+                self.groupTitlesErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1537,23 +1639,90 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupBans else {
+            let message = "Group ban lists are not supported on this grid or base build."
+            groupBansErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group ban lists are not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupBansErrorByGroup.removeValue(forKey: groupId)
         loadingGroupBansIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupBansIds.remove(groupId)
             switch result {
             case .success(let bans):
+                self.groupBansErrorByGroup.removeValue(forKey: groupId)
                 if !bans.isEmpty || self.groupBansByGroup[groupId] == nil {
                     self.applyGroupBans(bans, for: groupId)
                 }
                 completion?(.succeeded("Loaded group ban list."))
+            case .failure(let error):
+                self.groupBansErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Updates a group's charter, open enrollment, and membership fee (`UpdateGroupInfo`).
+    /// Requires `GP_GROUP_CHANGE_IDENTITY` (`1 << 11`) and bridge support.
+    func updateGroupInfo(
+        groupId: UUID,
+        draft: GroupInfoEditDraft,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canEditGroupIdentity == true else {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to edit group settings."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        let validated: GroupInfoEditDraft
+        switch GroupInfoEditValidation.validate(draft) {
+        case .valid(let normalized):
+            validated = normalized
+        case .invalid(let reason):
+            recordGroupAdminOutcome(.invalidInput(reason), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onUpdateGroupInfo else {
+            recordGroupAdminOutcome(
+                .unsupported("Updating group settings is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, validated) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if var existing = self.groupProfilesByGroup[groupId] {
+                    existing.charter = validated.charter
+                    existing.openEnrollment = validated.openEnrollment
+                    existing.membershipFee = validated.membershipFee
+                    existing.showInList = validated.showInList
+                    existing.allowPublish = validated.allowPublish
+                    existing.maturePublish = validated.maturePublish
+                    self.groupProfilesByGroup[groupId] = existing
+                }
+                self.recordGroupAdminOutcome(
+                    .succeeded("Updated group settings."),
+                    for: groupId,
+                    completion: completion
+                )
+                if self.onRequestGroupProfile != nil {
+                    self.refreshGroupProfile(groupId: groupId)
+                }
             case .failure(let error):
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
@@ -1600,10 +1769,8 @@ final class SocialChatStore {
                         )
                     }
                     self.groupTitlesByGroup[groupId] = updated
-                    if let chosen = updated.first(where: { $0.roleId == roleId }),
-                       var profile = self.groupProfilesByGroup[groupId] {
-                        profile.memberTitle = chosen.title
-                        self.groupProfilesByGroup[groupId] = profile
+                    if let chosen = updated.first(where: { $0.roleId == roleId }) {
+                        self.applyGroupOwnTitle(chosen.title, for: groupId)
                     }
                 }
                 self.activeGroupId = groupId
@@ -2163,15 +2330,22 @@ final class SocialChatStore {
         return handler(groupId)
     }
 
-    /// Updates whether the resident receives notices for `groupId`, preserving
-    /// `listInProfile` and updating the local membership mirror on success.
+    /// Updates whether the resident receives notices and/or lists `groupId` in
+    /// their public profile, sending both current flags via `SetGroupAcceptNotices`
+    /// and updating the local `GroupMembership` mirror on success.
     @discardableResult
-    func setGroupAcceptNotices(groupId: UUID, acceptNotices: Bool) -> Bool {
+    func setGroupAcceptNotices(
+        groupId: UUID,
+        acceptNotices: Bool,
+        listInProfile: Bool? = nil
+    ) -> Bool {
         guard supportsSetGroupAcceptNotices, let handler = onSetGroupAcceptNotices else {
             return false
         }
-        let listInProfile = groupMemberships.first(where: { $0.id == groupId })?.listInProfile ?? true
-        guard handler(groupId, acceptNotices, listInProfile) else {
+        let resolvedListInProfile = listInProfile
+            ?? groupMemberships.first(where: { $0.id == groupId })?.listInProfile
+            ?? true
+        guard handler(groupId, acceptNotices, resolvedListInProfile) else {
             return false
         }
         if let index = groupMemberships.firstIndex(where: { $0.id == groupId }) {
@@ -2181,10 +2355,22 @@ final class SocialChatStore {
                 name: current.name,
                 acceptNotices: acceptNotices,
                 powers: current.powers,
-                listInProfile: current.listInProfile
+                listInProfile: resolvedListInProfile
             )
         }
         return true
+    }
+
+    /// Updates whether `groupId` is listed in the resident's public profile,
+    /// preserving the current `acceptNotices` flag.
+    @discardableResult
+    func setGroupListInProfile(groupId: UUID, listInProfile: Bool) -> Bool {
+        let currentAcceptNotices = groupMemberships.first(where: { $0.id == groupId })?.acceptNotices ?? true
+        return setGroupAcceptNotices(
+            groupId: groupId,
+            acceptNotices: currentAcceptNotices,
+            listInProfile: listInProfile
+        )
     }
 
     /// Records a resolved group name from `CommerceInventoryStore` callbacks
@@ -2518,8 +2704,7 @@ final class SocialChatStore {
     /// root across accounts, so all bytes are shared
     /// and the per-grid provider stays empty.
     func chatLogExternalStorageContributor()
-        -> ExternalStorageContributor
-    {
+        -> ExternalStorageContributor {
         let store = chatLogStore
         return ExternalStorageContributor(
             id: AssetCacheManager.contributorChatLogs,
@@ -4519,4 +4704,3 @@ final class SocialChatStore {
         #endif
     }
 }
-

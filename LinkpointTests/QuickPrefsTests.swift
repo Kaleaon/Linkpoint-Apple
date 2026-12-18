@@ -42,11 +42,30 @@ final class QuickPrefsTests: XCTestCase {
     }
 
     func testHoverClampConstants() {
-        XCTAssertEqual(QuickPrefsMath.hoverMin, -0.50, accuracy: 0.0001)
-        XCTAssertEqual(QuickPrefsMath.hoverMax, 0.50, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.hoverMin, -3.0, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.hoverMax, 3.0, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.hoverMin, HoverHeightSyncPolicy.hoverMin, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.hoverMax, HoverHeightSyncPolicy.hoverMax, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.hoverStepMeters, 0.01, accuracy: 0.0001)
         // The three dead-zones stay distinct (T6) — snap 0.015 is
         // NOT the reset/host epsilon 0.004.
         XCTAssertNotEqual(QuickPrefsMath.hoverSnapEpsilon, QuickPrefsMath.hoverResetEpsilon)
+    }
+
+    func testHoverClampedAndNumericInputParsing() {
+        XCTAssertEqual(QuickPrefsMath.clampedHover(2.345) ?? 0, 2.345, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.clampedHover(-2.75) ?? 0, -2.75, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.clampedHover(5.0) ?? 0, 3.0, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.clampedHover(-5.0) ?? 0, -3.0, accuracy: 0.0001)
+        XCTAssertNil(QuickPrefsMath.clampedHover(.nan))
+        XCTAssertNil(QuickPrefsMath.clampedHover(.infinity))
+
+        XCTAssertEqual(QuickPrefsMath.parseHoverInput("-1.235") ?? 0, -1.235, accuracy: 0.0001)
+        XCTAssertEqual(QuickPrefsMath.parseHoverInput(" 4.2 ") ?? 0, 3.0, accuracy: 0.0001)
+        XCTAssertNil(QuickPrefsMath.parseHoverInput("nan"))
+        XCTAssertNil(QuickPrefsMath.parseHoverInput("inf"))
+        XCTAssertNil(QuickPrefsMath.parseHoverInput(""))
+        XCTAssertEqual(QuickPrefsMath.formatHoverInput(-1.235), "-1.235")
     }
 
     // MARK: - Hover label format (V8)

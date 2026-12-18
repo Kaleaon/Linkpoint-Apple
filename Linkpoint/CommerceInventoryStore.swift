@@ -135,11 +135,18 @@ final class CommerceInventoryStore {
     }
 
     private(set) var selfId: UUID?
+    private(set) var activeSessionId: UUID?
     private(set) var activeGridKey: String?
     /// Validated HTTPS currency purchase URL for the active grid
     /// (`agni` / `aditi` -> LindeX; `nil` on custom/OpenSim grids unless
     /// explicitly configured with a valid HTTPS URL). Cleared on logout.
     private(set) var buyCurrencyUrl: URL?
+    /// Validated HTTPS Marketplace URL for the active grid
+    /// (`agni` / `aditi` -> `https://marketplace.secondlife.com/`; `nil` on
+    /// custom/OpenSim grids unless explicitly configured with a valid HTTPS URL).
+    /// Cleared on logout.
+    private(set) var marketplaceUrl: URL?
+    @ObservationIgnored var lindeXQuoteService = LindeXQuoteService()
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
     /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
@@ -417,14 +424,26 @@ final class CommerceInventoryStore {
         return uploadCapabilityUrl != nil
     }
 
-    /// Profile Feed snapshot capability URL (`ProfileFeed`, `PostToProfileFeed`, or `SnapshotConfig`).
+    /// Web Profile / Profile Feed upload endpoint resolved from active session capabilities.
+    var webProfileUploadCapabilityUrl: String? {
+        SnapshotProfileFeedCodec.resolveEndpointURL(from: capabilities)
+    }
+
+    /// True when connected and the session advertises Web Profile upload support.
+    var hasWebProfileUploadCapability: Bool {
+        guard hasActiveSession else { return false }
+        return webProfileUploadCapabilityUrl != nil
+    }
+
+    /// Profile Feed snapshot capability URL (`ProfileFeed`, `PostToProfileFeed`, `SnapshotConfig`,
+    /// or fallback to Web Profile upload capability).
     var profileFeedCapabilityUrl: String? {
         for key in SnapshotPreviewPolicy.profileFeedCapabilities {
             if let url = capabilities[key], !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return url
             }
         }
-        return nil
+        return webProfileUploadCapabilityUrl
     }
 
     /// The `SendPostcard` capability URL from the reactive `capabilities` StateFlow.
@@ -565,6 +584,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
         Int64(Date().timeIntervalSince1970 * 1_000)
     }
+
     @ObservationIgnored private var paymentHistoryAccount: (gridKey: String, name: String)?
     @ObservationIgnored var paymentHistoryFileStore: AccountFileStore = LindenPaymentHistoryStore.defaultFileStore
 
@@ -698,14 +718,21 @@ final class CommerceInventoryStore {
         gridKey: String,
         name: String,
         agentId: UUID?,
+        sessionId: UUID? = nil,
         endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
-        buyCurrencyUrl: String? = nil
+        buyCurrencyUrl: String? = nil,
+        marketplaceUrl: String? = nil
     ) {
         hasActiveSession = true
         activeGridKey = gridKey
+        activeSessionId = sessionId
         self.buyCurrencyUrl = BuyLindenShortfallPolicy.resolvedBuyCurrencyURL(
             gridKey: gridKey,
             configuredRawURL: buyCurrencyUrl
+        )
+        self.marketplaceUrl = MarketplacePolicy.resolvedMarketplaceURL(
+            gridKey: gridKey,
+            configuredRawURL: marketplaceUrl
         )
         selfId = agentId
         sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
@@ -765,8 +792,7 @@ final class CommerceInventoryStore {
     /// main synchronously; pinned thumbnails still
     /// evict last inside the store's own reclaim.
     func outfitLookbookExternalStorageContributor()
-        -> ExternalStorageContributor
-    {
+        -> ExternalStorageContributor {
         let store = outfitLookbookStore
         return ExternalStorageContributor(
             id: AssetCacheManager.contributorOutfitLookbook,
@@ -1106,12 +1132,48 @@ final class CommerceInventoryStore {
         buyCurrencyUrl = BuyLindenShortfallPolicy.validatedURL(raw: rawURL)
     }
 
+    func applyMarketplaceUrl(_ rawURL: String?) {
+        marketplaceUrl = MarketplacePolicy.validatedURL(raw: rawURL)
+    }
+
+    /// Fetches a read-only LindeX USD quote for `amount` L$ on `agni`/`aditi`.
+    /// Returns `.idle` on non-Second Life grids and degrades cleanly to
+    /// `.unavailable` when offline or unauthenticated.
+    func fetchLindeXQuote(amount: Int) async -> LindeXQuoteState {
+        await lindeXQuoteService.quote(
+            gridKey: activeGridKey,
+            amount: amount,
+            agentId: selfId,
+            sessionId: activeSessionId
+        )
+    }
+
+    /// Refreshes both L$ balance and the Received Items inventory folder after
+    /// dismissing the in-app Marketplace Safari sheet.
+    func refreshAfterMarketplaceDismissal() {
+        let plan = MarketplacePolicy.returnPlan
+        if plan.refreshBalance {
+            refreshLindenBalance()
+        }
+        if plan.refreshReceivedItems {
+            let folderId = InventoryTabsPolicy.receivedItemsFolderId(inventorySnapshot)
+                ?? inventorySnapshot.rootFolderId
+            if let folderId {
+                fetchInventoryFolder(id: folderId) { _ in }
+            }
+        }
+    }
+
     func clearPaymentState() {
         lindenBalance = nil
         paymentNotices = []
         paymentTarget = nil
         activeGridKey = nil
+        activeSessionId = nil
         buyCurrencyUrl = nil
+        marketplaceUrl = nil
+        let quoteService = lindeXQuoteService
+        Task { await quoteService.clearCache() }
         objectOwnerIds = [:]
         groupOwnedObjects = [:]
         groupNames = [:]
@@ -1544,8 +1606,32 @@ final class CommerceInventoryStore {
         return item
     }
 
+    /// Records metadata from a fetched gesture asset, guarded by
+    /// item+asset (session 1527): if the item was replaced with a
+    /// new asset or removed while the fetch was in flight, the stale
+    /// metadata is dropped instead of overwriting the current
+    /// entry. Returns whether the metadata was cached.
+    @discardableResult
+    func cacheGestureMetadata(
+        itemId: UUID,
+        fetchedAssetId: UUID,
+        from asset: GestureAsset
+    ) -> Bool {
+        guard GestureLoadedMetadataPolicy.shouldCacheLoadedMetadata(
+            fetchedAssetId: fetchedAssetId,
+            currentAssetId: inventoryItemForGesture(id: itemId)?.assetId
+        ) else {
+            return false
+        }
+        cacheGestureMetadata(itemId: itemId, from: asset)
+        return true
+    }
+
     /// Records parsed trigger/shortcut metadata for a gesture item so the list
     /// displays badges immediately after loading or saving in the editor.
+    /// Unguarded: for authored documents (create/save/initial draft),
+    /// which are the newest state. Fetched assets use the
+    /// `fetchedAssetId` overload above.
     func cacheGestureMetadata(itemId: UUID, from asset: GestureAsset) {
         let trimmedTrigger = asset.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedReplace = asset.replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2104,11 +2190,29 @@ final class CommerceInventoryStore {
         transform: BuildStudioObjectTransform,
         typeMask: Int = MultipleObjectUpdateTypeMask.allTransforms
     ) -> Bool {
-        guard hasActiveSession, localId > 0, (typeMask & 0x07) != 0,
+        guard hasActiveSession,
+              localId > 0,
+              (typeMask & 0x07) != 0,
+              transform.hasFiniteComponents,
               let handler = onUpdateObjectTransform else {
             return false
         }
         return handler(localId, transform, typeMask)
+    }
+
+    /// Updates a prim or linked child transform (`MultipleObjectUpdate`, Medium 2).
+    /// When `isLinkedChild` is false, sets `MultipleObjectUpdateTypeMask.linkedSet` (`0x08`)
+    /// so the simulator transforms the entire linkset; when true, omits `0x08` to edit only the target prim.
+    @discardableResult
+    func updateObjectTransform(
+        localId: Int64,
+        transform: BuildStudioObjectTransform,
+        isLinkedChild: Bool
+    ) -> Bool {
+        let mask = isLinkedChild
+            ? MultipleObjectUpdateTypeMask.allTransforms
+            : (MultipleObjectUpdateTypeMask.allTransforms | MultipleObjectUpdateTypeMask.linkedSet)
+        return updateObjectTransform(localId: localId, transform: transform, typeMask: mask)
     }
 
     /// Updates a prim's geometric shape parameters (`ObjectShape`, Low 98).
@@ -4493,6 +4597,66 @@ final class CommerceInventoryStore {
         return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
     }
 
+    // MARK: - Phototools Free Profile Feed Upload (L$0)
+
+    /// Uploads a JPEG/PNG snapshot with caption and optional region/parcel location
+    /// metadata to the resident's Second Life Profile Feed at `L$0`.
+    func postSnapshotToProfileFeed(
+        imageData: Data,
+        format: SnapshotPreviewPolicy.LocalFormat,
+        caption: String,
+        includeLocation: Bool,
+        location: SnapshotPreviewPolicy.ProfileFeedLocation?,
+        endpointOverride: String? = nil,
+        urlSession: URLSession? = nil
+    ) async throws -> SnapshotProfileFeedResponse {
+        let endpointString = endpointOverride ?? webProfileUploadCapabilityUrl ?? profileFeedCapabilityUrl
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal
+        let validatedRequest = try SnapshotProfileFeedCodec.validateRequest(
+            isConnected: hasActiveSession,
+            endpointURLString: endpointString,
+            imageData: imageData,
+            format: format,
+            caption: caption,
+            includeLocation: includeLocation,
+            location: location,
+            allowInsecureLocalHttp: allowLocalHttp
+        ).get()
+
+        guard let validatedURL = try? endpointSecurityPolicy.validateUrl(validatedRequest.endpointURL.absoluteString) else {
+            throw SnapshotProfileFeedError.invalidEndpointURL
+        }
+
+        let boundary = "LinkpointProfileFeed-\(UUID().uuidString)"
+        let multipartBody = await Task.detached(priority: .userInitiated) {
+            SnapshotProfileFeedCodec.encodeMultipartBody(
+                request: validatedRequest,
+                boundary: boundary
+            )
+        }.value
+
+        var httpRequest = NotecardFetchSession.makeRequest(url: validatedURL)
+        httpRequest.httpMethod = "POST"
+        httpRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        httpRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        httpRequest.httpBody = multipartBody
+
+        let (data, response): (Data, URLResponse)
+        if let urlSession {
+            (data, response) = try await urlSession.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: httpRequest,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return try SnapshotProfileFeedCodec.parseResponse(statusCode: status, data: data).get()
+    }
+
     /// Posts a filtered snapshot image to the resident's Second Life Profile Feed
     /// when the region advertises a Profile Feed capability (`ProfileFeed`,
     /// `PostToProfileFeed`, or `SnapshotConfig`).
@@ -4699,6 +4863,7 @@ final class CommerceInventoryStore {
         targetFolderId: UUID? = nil,
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
+        animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -4708,7 +4873,9 @@ final class CommerceInventoryStore {
                 name: name,
                 description: description,
                 bytes: bytes,
-                inspection: inspection
+                inspection: inspection,
+                fileName: fileName,
+                animationOptions: animationOptions
             )
             let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
             return try await uploadNewFileAgentInventory(
@@ -4743,7 +4910,11 @@ final class CommerceInventoryStore {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload
             }
-            payload = try AssetUploadLogic.prepareAnimationPayload(bytes: bytes, fileName: fileName)
+            payload = try AssetUploadLogic.prepareAnimationPayload(
+                bytes: bytes,
+                fileName: fileName,
+                options: animationOptions
+            )
         } else {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload
@@ -5684,4 +5855,3 @@ extension CommerceInventoryStore: WearablesTransport {
         return nil
     }
 }
-

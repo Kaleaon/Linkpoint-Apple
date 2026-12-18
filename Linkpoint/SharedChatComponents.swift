@@ -495,6 +495,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
 /// minimum touch targets.
 struct ChatMessageComposerView: View {
     @Environment(\.locale) private var locale
+    @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     let hint: String
     var failureMessage: String = "Could not send message. Check your connection and try again."
     /// Live restriction notice (session 1477, `@sendim=n`):
@@ -510,6 +511,11 @@ struct ChatMessageComposerView: View {
 
     @State private var text = ""
     @State private var errorFeedback = ActionErrorFeedbackState()
+    @State private var autoReplaceController = ChatAutoReplaceController()
+
+    private var autoReplaceStore: ChatAutoReplaceStore {
+        injectedAutoReplaceStore ?? .shared
+    }
 
     /// Pure send guard: rejects empty or whitespace/newline-only drafts.
     static func canSend(_ draft: String) -> Bool {
@@ -561,6 +567,7 @@ struct ChatMessageComposerView: View {
                         ForEach(mentionCandidates, id: \.self) { name in
                             Button("@\(name)") {
                                 text = MentionCompletion.completed(text: text, fullName: name)
+                                autoReplaceController.syncExternalText(text)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -571,6 +578,15 @@ struct ChatMessageComposerView: View {
                     .padding(.horizontal, 12)
                 }
             }
+            #if !SWIFT_PACKAGE
+                if let edit = autoReplaceController.pendingUndo {
+                    ChatAutoReplaceUndoBanner(edit: edit) {
+                        if let restored = autoReplaceController.undo() {
+                            text = restored
+                        }
+                    }
+                }
+            #endif
             HStack(spacing: 8) {
                 composerTextField
                 sendButton
@@ -578,6 +594,16 @@ struct ChatMessageComposerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .onChange(of: text) { oldValue, newValue in
+            if let replaced = autoReplaceController.handleTextChange(
+                from: oldValue,
+                to: newValue,
+                store: autoReplaceStore,
+                isLocalChat: false
+            ) {
+                text = replaced
+            }
+        }
     }
 
     @ViewBuilder
@@ -611,10 +637,15 @@ struct ChatMessageComposerView: View {
     }
 
     private func send() {
-        let draft = text
+        let draft = autoReplaceController.expandForSend(
+            text,
+            store: autoReplaceStore,
+            isLocalChat: false
+        )
         guard Self.canSend(draft) else { return }
         if onSend(draft) {
             text = ""
+            autoReplaceController.resetTransientState()
             errorFeedback.dismiss()
         } else {
             errorFeedback.show(

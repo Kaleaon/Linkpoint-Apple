@@ -1206,6 +1206,10 @@ struct ObjectInteractionSheetView: View {
                     ? taskItems
                     : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
                 buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+                gridKey: commerceInventoryStore.activeGridKey,
+                fetchCurrencyQuote: { amount in
+                    await commerceInventoryStore.fetchLindeXQuote(amount: amount)
+                },
                 objectId: objectUUID,
                 spendGuardrailConfig: spendGuardrailConfig,
                 spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,
@@ -3052,8 +3056,10 @@ struct DockedPhotoToolsPanelHost: View {
                 hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
                 isConnected: isSessionConnected,
                 uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl,
                 profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
                 sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                locationMetadata: currentDockedSnapshotLocation(),
                 onRetake: { _, _ in
                     let frame = captureActiveWindowImage()
                     if UiSoundEventCuePolicy
@@ -3075,6 +3081,22 @@ struct DockedPhotoToolsPanelHost: View {
         .linkpointSheetChrome(
             title: L10n.Shell.Docked.photoToolsTitle,
             presentationContext: .dockedPanel
+        )
+    }
+
+    private func currentDockedSnapshotLocation() -> SnapshotPreviewPolicy.ProfileFeedLocation? {
+        guard case .connected(let session) = lifecycleStore.state,
+              let region = session.regionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !region.isEmpty
+        else {
+            return nil
+        }
+        return SnapshotPreviewPolicy.ProfileFeedLocation(
+            regionName: region,
+            parcelName: teleportStore.currentParcel?.displayName,
+            x: 128,
+            y: 128,
+            z: 25
         )
     }
 
