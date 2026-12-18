@@ -201,34 +201,54 @@ enum MultipleObjectUpdateTypeMask {
     static let allTransforms: Int = position | rotation | scale
 }
 
-/// Clamped numeric transform for an in-world prim (region coordinates, Euler degrees, scale meters).
+/// Coordinate space for `BuildStudioObjectTransform` position clamping and UI presentation.
+enum BuildStudioCoordinateSpace: String, Equatable, Sendable {
+    /// World/region coordinates: X/Y in `[0, 256]` m, Z in `[0, 4096]` m.
+    case region
+    /// Bone-relative attachment local offsets: X/Y/Z in `[-3.5, +3.5]` m.
+    case attachmentLocal
+}
+
+/// Clamped numeric transform for an in-world prim or worn attachment
+/// (region coordinates or bone-relative local offset, Euler degrees, scale meters).
 struct BuildStudioObjectTransform: Equatable, Sendable {
     static let minRegionXY: Float = 0.0
     static let maxRegionXY: Float = 256.0
     static let minRegionZ: Float = 0.0
     static let maxRegionZ: Float = 4096.0
+    static let minAttachmentOffsetMeters: Float = -3.5
+    static let maxAttachmentOffsetMeters: Float = 3.5
     static let minScaleMeters: Float = 0.01
     static let maxScaleMeters: Float = 64.0
 
     var position: SIMD3<Float>
     var rotationDegrees: SIMD3<Float>
     var scale: SIMD3<Float>
+    var coordinateSpace: BuildStudioCoordinateSpace
 
     init(
         position: SIMD3<Float> = SIMD3<Float>(128, 128, 25),
         rotationDegrees: SIMD3<Float> = .zero,
-        scale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5)
+        scale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5),
+        coordinateSpace: BuildStudioCoordinateSpace = .region
     ) {
-        self.position = Self.clampPosition(position)
+        self.coordinateSpace = coordinateSpace
+        self.position = Self.clampPosition(position, coordinateSpace: coordinateSpace)
         self.rotationDegrees = Self.normalizeEulerDegrees(rotationDegrees)
         self.scale = Self.clampScale(scale)
     }
 
-    init(position: SIMD3<Float>, rotation: simd_quatf, scale: SIMD3<Float>) {
+    init(
+        position: SIMD3<Float>,
+        rotation: simd_quatf,
+        scale: SIMD3<Float>,
+        coordinateSpace: BuildStudioCoordinateSpace = .region
+    ) {
         self.init(
             position: position,
             rotationDegrees: Self.eulerDegrees(from: rotation),
-            scale: scale
+            scale: scale,
+            coordinateSpace: coordinateSpace
         )
     }
 
@@ -243,12 +263,33 @@ struct BuildStudioObjectTransform: Equatable, Sendable {
         return SIMD3<Float>(q.imag.x * sign, q.imag.y * sign, q.imag.z * sign)
     }
 
-    static func clampPosition(_ value: SIMD3<Float>) -> SIMD3<Float> {
-        SIMD3<Float>(
-            clamp(value.x, min: minRegionXY, max: maxRegionXY, fallback: 128),
-            clamp(value.y, min: minRegionXY, max: maxRegionXY, fallback: 128),
-            clamp(value.z, min: minRegionZ, max: maxRegionZ, fallback: 25)
-        )
+    /// Returns true iff every position, rotation, packed quaternion, and scale component is finite.
+    var hasFiniteComponents: Bool {
+        let packed = packedQuaternionXYZ
+        return position.x.isFinite && position.y.isFinite && position.z.isFinite
+            && rotationDegrees.x.isFinite && rotationDegrees.y.isFinite && rotationDegrees.z.isFinite
+            && scale.x.isFinite && scale.y.isFinite && scale.z.isFinite
+            && packed.x.isFinite && packed.y.isFinite && packed.z.isFinite
+    }
+
+    static func clampPosition(
+        _ value: SIMD3<Float>,
+        coordinateSpace: BuildStudioCoordinateSpace = .region
+    ) -> SIMD3<Float> {
+        switch coordinateSpace {
+        case .region:
+            return SIMD3<Float>(
+                clamp(value.x, min: minRegionXY, max: maxRegionXY, fallback: 128),
+                clamp(value.y, min: minRegionXY, max: maxRegionXY, fallback: 128),
+                clamp(value.z, min: minRegionZ, max: maxRegionZ, fallback: 25)
+            )
+        case .attachmentLocal:
+            return SIMD3<Float>(
+                clamp(value.x, min: minAttachmentOffsetMeters, max: maxAttachmentOffsetMeters, fallback: 0),
+                clamp(value.y, min: minAttachmentOffsetMeters, max: maxAttachmentOffsetMeters, fallback: 0),
+                clamp(value.z, min: minAttachmentOffsetMeters, max: maxAttachmentOffsetMeters, fallback: 0)
+            )
+        }
     }
 
     static func clampScale(_ value: SIMD3<Float>) -> SIMD3<Float> {
@@ -1758,6 +1799,18 @@ enum InventoryAssetPickerLogic {
             return nil
         }
         return resolved
+    }
+
+    static var notecardEmbeddableAssetTypes: Set<Int> {
+        NotecardEmbeddedItemsPolicy.embeddableAssetTypes
+    }
+
+    static func isNotecardAttachmentEligible(_ item: InventoryItemInfo) -> Bool {
+        NotecardEmbeddedItemsPolicy.isEligibleForNotecardAttachment(item)
+    }
+
+    static func notecardEmbeddedItemNames(from block: [UInt8]?) -> [String] {
+        NotecardEmbeddedItemsPolicy.embeddedItemNames(from: block)
     }
 
     /// Filters folders and matching items for `currentFolderId`, or searches across all loaded

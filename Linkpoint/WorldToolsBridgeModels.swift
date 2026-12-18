@@ -77,6 +77,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var groupEject: Bool
     public var groupBans: Bool
     public var groupRoleMutations: Bool
+    public var groupInfoUpdate: Bool
 
     public init(
         objectProperties: Bool = false,
@@ -133,7 +134,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupInvites: Bool = false,
         groupEject: Bool = false,
         groupBans: Bool = false,
-        groupRoleMutations: Bool = false
+        groupRoleMutations: Bool = false,
+        groupInfoUpdate: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -187,6 +189,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.groupEject = groupEject
         self.groupBans = groupBans
         self.groupRoleMutations = groupRoleMutations
+        self.groupInfoUpdate = groupInfoUpdate
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -243,7 +246,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupInvites: true,
         groupEject: true,
         groupBans: true,
-        groupRoleMutations: true
+        groupRoleMutations: true,
+        groupInfoUpdate: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -496,6 +500,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "setGroupAcceptNoticesGroupId:acceptNotices:listInProfile:",
             ]),
             groupMembers: hasAny([
+                "requestGroupMembersGroupId:completionHandler:",
                 "requestGroupMembersGroupId:",
                 "requestGroupMemberDataGroupId:",
                 "requestGroupMembersAsyncGroupId:timeoutMs:completionHandler:",
@@ -506,15 +511,18 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             groupTitles: hasAny([
                 "requestGroupTitlesGroupId:",
+                "setGroupTitleRoleGroupId:roleId:",
                 "setGroupTitleGroupId:roleId:",
                 "updateGroupTitleGroupId:roleId:",
             ]),
             groupInvites: hasAny([
+                "inviteToGroupGroupId:inviteeId:roleId:",
                 "inviteGroupMembersGroupId:roleId:agentIds:",
                 "sendGroupInvitesGroupId:roleId:agentIds:",
                 "inviteToGroupGroupId:roleId:agentIds:",
             ]),
             groupEject: hasAny([
+                "ejectGroupMemberGroupId:memberId:",
                 "ejectGroupMembersGroupId:agentIds:",
                 "ejectGroupMemberGroupId:agentId:",
             ]),
@@ -525,10 +533,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "updateGroupBansGroupId:action:agentIds:",
             ]),
             groupRoleMutations: hasAny([
+                "setGroupRoleMembershipGroupId:roleId:memberId:add:",
                 "updateGroupMemberRolesGroupId:agentId:addRoleIds:removeRoleIds:",
                 "createGroupRoleGroupId:name:title:description:powers:",
                 "updateGroupRoleGroupId:roleId:name:title:description:powers:",
                 "deleteGroupRoleGroupId:roleId:",
+            ]),
+            groupInfoUpdate: hasAny([
+                "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:",
             ])
         )
     }

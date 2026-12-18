@@ -2547,6 +2547,7 @@ extension EnvironmentValues {
                         accountLabel: more.accountLabel,
                         presenceStatus: more.presenceStatus,
                         parcelMutationAvailable: teleportStore.supportsParcelMutation,
+                        marketplaceAvailable: commerceInventoryStore.marketplaceUrl != nil,
                         onOpenProfile: {
                             socialChatStore.openMyProfile(
                                 id: lifecycleStore.selfId,

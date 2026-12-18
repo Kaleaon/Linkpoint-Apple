@@ -499,7 +499,11 @@ struct GestureEditorSheetView: View {
             let loaded = try await commerceInventoryStore.fetchGestureAsset(assetId: assetId)
             document = loaded
             hasUnsavedChanges = false
-            commerceInventoryStore.cacheGestureMetadata(itemId: item.id, from: loaded)
+            commerceInventoryStore.cacheGestureMetadata(
+                itemId: item.id,
+                fetchedAssetId: assetId,
+                from: loaded
+            )
         } catch {
             loadError = error.localizedDescription
         }

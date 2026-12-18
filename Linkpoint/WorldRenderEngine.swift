@@ -461,6 +461,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isSelfAvatar: Bool
     var isWaterPrim: Bool
     var attachmentPoint: Int
+    var attachmentLocalOffset: SIMD3<Float>?
     var hasSkin: Bool
     var isFlying: Bool
     var velocity: SIMD3<Float>
@@ -492,6 +493,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isSelfAvatar: Bool = false,
         isWaterPrim: Bool = false,
         attachmentPoint: Int = 0,
+        attachmentLocalOffset: SIMD3<Float>? = nil,
         hasSkin: Bool = false,
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
@@ -520,6 +522,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isSelfAvatar = isSelfAvatar
         self.isWaterPrim = isWaterPrim
         self.attachmentPoint = attachmentPoint
+        self.attachmentLocalOffset = attachmentLocalOffset
         self.hasSkin = hasSkin
         self.isFlying = isFlying
         self.velocity = velocity
@@ -1045,6 +1048,9 @@ protocol WorldRenderEngine: AnyObject {
     func focusOn(target: SIMD3<Float>, distance: Float)
     /// Reset camera to default follow framing behind the avatar.
     func resetCamera()
+    /// Apply live RLVa `@camdistmin`/`@camdistmax`/`@camzoommin`/`@camzoommax` bounds
+    /// and immediately re-clamp active camera distance and mouselook eligibility.
+    func setRlvaCameraDistanceLimits(minMeters: Float?, maxMeters: Float?)
 
     /// Step worn HUD scale by `delta`, clamped to [0.4, 1.9].
     func adjustHudScale(delta: Float)
@@ -1109,8 +1115,27 @@ protocol WorldRenderEngine: AnyObject {
         rotation: simd_quatf,
         scale: SIMD3<Float>
     )
+    /// Apply an optimistic `BuildStudioObjectTransform` (respecting `.region` vs `.attachmentLocal`).
+    func applyOptimisticPrimTransform(
+        localId: Int64,
+        transform: BuildStudioObjectTransform
+    )
     /// Resolve a world-space terrain/parcel rez point from a viewport tap.
     func pickTerrainPoint(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> SIMD3<Float>
+    /// Render a clean 3D frame offscreen at the requested pixel dimensions without
+    /// altering live viewport swapchain state. Returns `nil` when unsupported or unavailable.
+    func captureOffscreenSnapshot(
+        request: SnapshotOffscreenCaptureRequest
+    ) async -> SnapshotOffscreenFrame?
+}
+
+extension WorldRenderEngine {
+    func captureOffscreenSnapshot(
+        request: SnapshotOffscreenCaptureRequest
+    ) async -> SnapshotOffscreenFrame? {
+        _ = request
+        return nil
+    }
 }
 
 // MARK: - Camera & Projection Math (Z-up SL world -> Metal clip space)
@@ -1186,9 +1211,12 @@ enum WorldCameraMath {
         let safeDistance = cameraState.distance.isFinite
             ? cameraState.distance
             : CameraRigCouplingPolicy.defaultDistance
-        let distance = min(
-            max(safeDistance, CameraRigCouplingPolicy.minDistance),
-            maxDistance
+        let distance = RlvaCameraClampPolicy.clamp(
+            safeDistance,
+            minLimit: cameraState.rlvaMinDistanceMeters,
+            maxLimit: cameraState.rlvaMaxDistanceMeters,
+            rigMin: CameraRigCouplingPolicy.minDistance,
+            rigMax: maxDistance
         )
         let eye = headTarget - forward * distance
         return WorldEngineCameraPose(
@@ -2408,10 +2436,16 @@ enum WorldAvatarRigBuilder {
             isFlying: isFlying
         )
         let worldBonePos = rigBasePos + parentAvatar.rotation.act(boneLocalOffset)
-        let deltaFromParent = attachment.position - parentAvatar.position
-        let localAttachmentOffset: SIMD3<Float> = simd_length(deltaFromParent) <= 4.0
-            ? deltaFromParent
-            : SIMD3<Float>(0, 0, 0)
+        let localAttachmentOffset: SIMD3<Float>
+        if let explicitOffset = attachment.attachmentLocalOffset,
+           explicitOffset.x.isFinite && explicitOffset.y.isFinite && explicitOffset.z.isFinite {
+            localAttachmentOffset = parentAvatar.rotation.act(explicitOffset)
+        } else {
+            let deltaFromParent = attachment.position - parentAvatar.position
+            localAttachmentOffset = simd_length(deltaFromParent) <= 4.0
+                ? deltaFromParent
+                : SIMD3<Float>(0, 0, 0)
+        }
         return WorldCameraMath.modelMatrix(
             position: worldBonePos + localAttachmentOffset,
             rotation: attachment.rotation,
@@ -4146,6 +4180,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    func setRlvaCameraDistanceLimits(minMeters: Float?, maxMeters: Float?) {
+        cameraState.applyRlvaCameraDistanceLimits(minMeters: minMeters, maxMeters: maxMeters)
+    }
+
     func adjustHudScale(delta: Float) {
         hudLayout.adjustScale(delta: delta)
         noteHudOverlayChanged()
@@ -5266,11 +5304,15 @@ enum WorldGizmoMath {
             if snap.enabled {
                 delta = snapValue(delta, step: snap.gridStepMeters)
             }
-            let nextPos = BuildStudioObjectTransform.clampPosition(anchor + axisDir * delta)
+            let nextPos = BuildStudioObjectTransform.clampPosition(
+                anchor + axisDir * delta,
+                coordinateSpace: initialTransform.coordinateSpace
+            )
             return BuildStudioObjectTransform(
                 position: nextPos,
                 rotationDegrees: initialTransform.rotationDegrees,
-                scale: initialTransform.scale
+                scale: initialTransform.scale,
+                coordinateSpace: initialTransform.coordinateSpace
             )
         case .scale:
             let t0 = closestParamOnAxis(rayOrigin: startRay.origin, rayDir: startRay.direction, axisOrigin: anchor, axisDir: axisDir)
@@ -5288,7 +5330,8 @@ enum WorldGizmoMath {
             return BuildStudioObjectTransform(
                 position: initialTransform.position,
                 rotationDegrees: initialTransform.rotationDegrees,
-                scale: BuildStudioObjectTransform.clampScale(nextScale)
+                scale: BuildStudioObjectTransform.clampScale(nextScale),
+                coordinateSpace: initialTransform.coordinateSpace
             )
         case .rotate:
             let deltaDeg: Float
@@ -5320,7 +5363,8 @@ enum WorldGizmoMath {
             return BuildStudioObjectTransform(
                 position: initialTransform.position,
                 rotationDegrees: BuildStudioObjectTransform.normalizeEulerDegrees(nextRot),
-                scale: initialTransform.scale
+                scale: initialTransform.scale,
+                coordinateSpace: initialTransform.coordinateSpace
             )
         }
     }
@@ -5412,6 +5456,33 @@ extension BaseWorldRenderEngine {
             viewportSize: viewportSize,
             pose: cameraPose,
             gizmoState: gizmoState
+        )
+    }
+
+    func applyOptimisticPrimTransform(
+        localId: Int64,
+        transform: BuildStudioObjectTransform
+    ) {
+        guard transform.hasFiniteComponents,
+              let idx = scenePrims.firstIndex(where: { $0.localId == localId }) else { return }
+        if transform.coordinateSpace == .attachmentLocal {
+            scenePrims[idx].attachmentLocalOffset = transform.position
+            scenePrims[idx].rotation = transform.quaternion
+            scenePrims[idx].scale = transform.scale
+            let parentId = scenePrims[idx].parentId
+            if let parentAvatar = scenePrims.first(where: { $0.isAvatar && $0.localId == parentId })
+                ?? scenePrims.first(where: { $0.isSelfAvatar }) {
+                scenePrims[idx].position = parentAvatar.position + parentAvatar.rotation.act(transform.position)
+            }
+            rebuildSceneCaches()
+            onScenePrimsUpdated?(scenePrims)
+            return
+        }
+        applyOptimisticPrimTransform(
+            localId: localId,
+            position: transform.position,
+            rotation: transform.quaternion,
+            scale: transform.scale
         )
     }
 
