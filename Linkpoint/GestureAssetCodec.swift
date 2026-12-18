@@ -1,196 +1,400 @@
-// Linkpoint for Apple — Pure-Swift Second Life LLMultiGesture v2 codec.
+// Linkpoint for iOS — Second Life Gesture v2 (`LLMultiGesture`) parser,
+// serializer, shortcut badge formatter, ViewerAsset URL builder, and
+// gesture list search/filter helpers.
 //
-// Foundation-only value types and codec compiled into `LinkpointCore`
-// (SwiftPM) as well as the Xcode app targets so parsing, serialization,
-// step capping, wait clamping, and single-line sanitization are unit-tested
-// without UIKit or `linkpoint_base`.
-//
-// Mirrors `Linkpoint-Android/core/src/main/kotlin/app/linkpoint/core/tools/GestureEngine.kt`.
+// Pure Swift (included in `LinkpointCore` for cross-platform `swift test`
+// verification). Matches Firestorm / Second Life `llmultigesture.cpp` v2
+// line-oriented asset payloads:
+//   version (2)
+//   key (U8; 0 = KEY_NONE)
+//   mask (U32; 1 = Ctrl, 2 = Alt, 4 = Shift)
+//   trigger (single line)
+//   replace_with (single line)
+//   step_count (Int)
+//   steps:
+//     0 = STEP_ANIMATION (anim_name, asset_id, flags: 0=start, 1=stop)
+//     1 = STEP_SOUND     (sound_name, asset_id, flags)
+//     2 = STEP_CHAT      (chat_text, flags)
+//     3 = STEP_WAIT      (wait_seconds, flags: 1=time, 2=all_anim)
+//     4 = STEP_EOF       (optional sentinel)
 
 import Foundation
 
-/// One step inside a decoded Second Life gesture asset (`AssetType = 21`).
-enum GestureStep: Equatable, Hashable, Sendable {
-    case animation(name: String, assetId: UUID, stop: Bool = false)
-    case sound(name: String, assetId: UUID)
-    case chat(text: String)
-    case wait(waitSeconds: Float, waitForAnimations: Bool = false, waitForTime: Bool = true)
+/// Second Life gesture step payload matching Firestorm `LLGestureStep` variants.
+enum GestureStepKind: Equatable, Sendable {
+    /// Step type 0 (`STEP_ANIMATION`): start (`stop == false`, flags 0) or stop (`stop == true`, flags 1).
+    case animation(name: String, assetId: UUID, stop: Bool)
+    /// Step type 1 (`STEP_SOUND`): play sound asset.
+    case sound(name: String, assetId: UUID, flags: Int)
+    /// Step type 2 (`STEP_CHAT`): say a line in local chat.
+    case chat(text: String, flags: Int)
+    /// Step type 3 (`STEP_WAIT`): pause for duration and/or until animations finish.
+    case wait(seconds: Double, waitForTime: Bool, waitForAnimations: Bool)
+
+    var wireTypeCode: Int {
+        switch self {
+        case .animation: return 0
+        case .sound: return 1
+        case .chat: return 2
+        case .wait: return 3
+        }
+    }
 }
 
-/// A decoded Second Life `LLMultiGesture` asset (version 2).
-struct GestureAsset: Equatable, Hashable, Sendable {
-    var version: Int = GestureAssetCodec.version
-    var key: Int = 0
-    var mask: Int = 0
-    var trigger: String = ""
-    var replaceWith: String = ""
-    var steps: [GestureStep] = []
+/// One ordered step in a Second Life gesture asset.
+struct GestureStep: Identifiable, Equatable, Sendable {
+    let id: UUID
+    var kind: GestureStepKind
+
+    init(id: UUID = UUID(), kind: GestureStepKind) {
+        self.id = id
+        self.kind = kind
+    }
 }
 
-/// Pure-Swift Second Life `LLMultiGesture` v2 parser and serializer.
+/// Parsed or authored Second Life v2 gesture asset (`LLMultiGesture`).
+struct GestureAsset: Equatable, Sendable {
+    static let currentVersion = 2
+    static let nullUuid = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    /// SL `KEY_*` code (0 = `KEY_NONE`).
+    var key: Int
+    /// SL `MASK_*` bitmask (1 = Ctrl, 2 = Alt, 4 = Shift).
+    var mask: Int
+    /// Local chat trigger string (empty when none).
+    var trigger: String
+    /// Replacement chat text when trigger fires (empty when none).
+    var replaceWith: String
+    /// Ordered animation, sound, chat, and wait steps.
+    var steps: [GestureStep]
+
+    init(
+        key: Int = 0,
+        mask: Int = 0,
+        trigger: String = "",
+        replaceWith: String = "",
+        steps: [GestureStep] = []
+    ) {
+        self.key = key
+        self.mask = mask
+        self.trigger = trigger
+        self.replaceWith = replaceWith
+        self.steps = steps
+    }
+
+    /// Empty default gesture ready for new-gesture creation.
+    static var empty: GestureAsset {
+        GestureAsset()
+    }
+
+    /// Read-only human-readable shortcut label (for example `Ctrl+F2`), or
+    /// `nil` when no shortcut key is bound (`key == 0`).
+    var shortcutDisplayLabel: String? {
+        GestureShortcutFormatter.displayLabel(key: key, mask: mask)
+    }
+}
+
+/// Cached gesture metadata extracted from fetched/saved assets for list display.
+struct GestureListMetadata: Equatable, Sendable {
+    let trigger: String?
+    let replaceWith: String?
+    let shortcutLabel: String?
+}
+
+/// Read-only formatter for Second Life `LLMultiGesture` shortcut key/mask metadata.
+enum GestureShortcutFormatter {
+    static let maskControl = 0x0001
+    static let maskAlt = 0x0002
+    static let maskShift = 0x0004
+
+    // Second Life `indra_constants.h` function-key range (`KEY_F1 = 0x82` ... `KEY_F12 = 0x8D`).
+    private static let slKeyF1 = 0x82
+    private static let slKeyF12 = 0x8D
+
+    static func displayLabel(key: Int, mask: Int) -> String? {
+        guard key > 0 else { return nil }
+        let keyName: String
+        if (slKeyF1 ... slKeyF12).contains(key) {
+            keyName = "F\(key - slKeyF1 + 1)"
+        } else if (0x21 ... 0x7E).contains(key), let scalar = UnicodeScalar(key) {
+            keyName = String(Character(scalar)).uppercased()
+        } else {
+            keyName = "Key \(key)"
+        }
+
+        var parts: [String] = []
+        if (mask & maskControl) != 0 {
+            parts.append("Ctrl")
+        }
+        if (mask & maskAlt) != 0 {
+            parts.append("Alt")
+        }
+        if (mask & maskShift) != 0 {
+            parts.append("Shift")
+        }
+        parts.append(keyName)
+        return parts.joined(separator: "+")
+    }
+}
+
+/// Pure-Swift Second Life v2 Gesture (`LLMultiGesture`) parser and serializer.
 enum GestureAssetCodec {
-    static let version = 2
+    static let version = GestureAsset.currentVersion
     static let maxSteps = 64
-    static let maxWaitSeconds: Float = 30.0
+    static let maxWaitSeconds: Double = 30.0
     static let animFlagStop = 0x01
     static let waitFlagTime = 0x01
     static let waitFlagAllAnim = 0x02
-    static let nullUuid = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+    static let nullUuid = GestureAsset.nullUuid
 
-    /// Sanitizes single-line header and step text fields so embedded CR/LF
-    /// characters cannot corrupt the line-delimited `LLMultiGesture` v2 format.
-    static func sanitizeSingleLine(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    private static let stepAnimation = 0
+    private static let stepSound = 1
+    private static let stepChat = 2
+    private static let stepWait = 3
+    private static let stepEof = 4
 
-    /// Clamps a wait duration to `[0, maxWaitSeconds]`, mapping non-finite
-    /// values (`NaN`, `±infinity`) to `0`.
-    static func clampWaitSeconds(_ value: Float) -> Float {
+    /// Clamps a wait duration to Second Life's `[0, maxWaitSeconds]` range,
+    /// replacing non-finite values with `0`.
+    static func clampWaitSeconds(_ value: Double) -> Double {
         guard value.isFinite else { return 0 }
         return min(max(value, 0), maxWaitSeconds)
     }
 
-    /// Serializes a `GestureAsset` into the official Second Life
-    /// `LLMultiGesture` v2 UTF-8 text payload, enforcing the 64-step cap,
-    /// `0...30` wait-second clamping, and single-line text sanitization while
-    /// preserving `asset.key` and `asset.mask`.
-    static func serialize(_ asset: GestureAsset) -> Data {
-        let normalizedSteps = asset.steps.filter { step in
-            if case .chat(let text) = step {
-                return !sanitizeSingleLine(text).isEmpty
-            }
-            return true
-        }.prefix(maxSteps)
-
-        var output = ""
-        output.reserveCapacity(256)
-        output += "\(version)\n"
-        output += "\(asset.key)\n"
-        output += "\(asset.mask)\n"
-        output += "\(sanitizeSingleLine(asset.trigger))\n"
-        output += "\(sanitizeSingleLine(asset.replaceWith))\n"
-        output += "\(normalizedSteps.count)\n"
-
-        for step in normalizedSteps {
-            switch step {
-            case .animation(let name, let assetId, let stop):
-                let flags = stop ? animFlagStop : 0
-                output += "0\n"
-                output += "\(sanitizeSingleLine(name))\n"
-                output += "\(assetId.uuidString.lowercased())\n"
-                output += "\(flags)\n"
-            case .sound(let name, let assetId):
-                output += "1\n"
-                output += "\(sanitizeSingleLine(name))\n"
-                output += "\(assetId.uuidString.lowercased())\n"
-                output += "0\n"
-            case .chat(let text):
-                output += "2\n"
-                output += "\(sanitizeSingleLine(text))\n"
-                output += "0\n"
-            case .wait(let waitSeconds, let waitForAnimations, let waitForTime):
-                let clamped = clampWaitSeconds(waitSeconds)
-                let flags = (waitForTime ? waitFlagTime : 0)
-                    | (waitForAnimations ? waitFlagAllAnim : 0)
-                let encodedSeconds: Float = (flags == 0) ? 0 : clamped
-                output += "3\n"
-                output += "\(encodedSeconds)\n"
-                output += "\(flags)\n"
-            }
-        }
-        return Data(output.utf8)
+    /// Parses UTF-8 Second Life v2 gesture asset bytes. Returns `nil` when the
+    /// payload has an unsupported version, unknown step type, or is truncated.
+    static func parse(_ data: Data) -> GestureAsset? {
+        guard !data.isEmpty else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+        return parse(text)
     }
 
-    /// Parses raw UTF-8 `LLMultiGesture` v2 bytes into a `GestureAsset`, or
-    /// returns `nil` if the header is truncated or lacks a valid integer version.
-    static func parse(_ rawData: Data) -> GestureAsset? {
-        guard let text = String(data: rawData, encoding: .utf8) else { return nil }
-        let normalized = text
-            .replacingOccurrences(of: "\r\n", with: "\n")
+    /// Parses a Second Life v2 gesture text payload.
+    static func parse(_ text: String) -> GestureAsset? {
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
-        let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
-        guard lines.count >= 6 else { return nil }
+        var lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if lines.last == "" {
+            lines.removeLast()
+        }
 
-        guard let version = Int(lines[0].trimmingCharacters(in: .whitespacesAndNewlines)) else {
+        var cursor = 0
+        func nextLine() -> String? {
+            guard cursor < lines.count else { return nil }
+            let value = lines[cursor]
+            cursor += 1
+            return value
+        }
+
+        guard let versionLine = nextLine(),
+              let version = Int(versionLine.trimmingCharacters(in: .whitespaces)),
+              version == GestureAsset.currentVersion,
+              let keyLine = nextLine(),
+              let key = Int(keyLine.trimmingCharacters(in: .whitespaces)),
+              let maskLine = nextLine(),
+              let mask = Int(maskLine.trimmingCharacters(in: .whitespaces)),
+              let trigger = nextLine(),
+              let replaceWith = nextLine(),
+              let countLine = nextLine(),
+              let rawStepCount = Int(countLine.trimmingCharacters(in: .whitespaces)),
+              rawStepCount >= 0 else {
             return nil
         }
-        let key = Int(lines[1].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let mask = Int(lines[2].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let trigger = lines[3].trimmingCharacters(in: .whitespacesAndNewlines)
-        let replaceWith = lines[4].trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawCount = Int(lines[5].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let count = min(max(rawCount, 0), maxSteps)
 
-        var idx = 6
+        let stepCount = min(rawStepCount, maxSteps)
         var steps: [GestureStep] = []
-        steps.reserveCapacity(count)
+        steps.reserveCapacity(stepCount)
 
-        for _ in 0 ..< count {
-            guard idx < lines.count,
-                  let stepType = Int(lines[idx].trimmingCharacters(in: .whitespacesAndNewlines)) else {
-                break
+        for _ in 0 ..< stepCount {
+            guard let typeLine = nextLine(),
+                  let stepType = Int(typeLine.trimmingCharacters(in: .whitespaces)) else {
+                return nil
             }
-            idx += 1
-
             switch stepType {
-            case 0: // Animation
-                guard idx + 2 < lines.count else { idx = lines.count; break }
-                let animName = lines[idx].trimmingCharacters(in: .whitespacesAndNewlines)
-                let animUuidStr = lines[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
-                let flagsStr = lines[idx + 2].trimmingCharacters(in: .whitespacesAndNewlines)
-                idx += 3
-                let animId = UUID(uuidString: animUuidStr) ?? nullUuid
-                let flags = Int(flagsStr) ?? 0
-                steps.append(.animation(name: animName, assetId: animId, stop: (flags & animFlagStop) != 0))
-
-            case 1: // Sound
-                guard idx + 2 < lines.count else { idx = lines.count; break }
-                let soundName = lines[idx].trimmingCharacters(in: .whitespacesAndNewlines)
-                let soundUuidStr = lines[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
-                idx += 3 // skip flags line
-                let soundId = UUID(uuidString: soundUuidStr) ?? nullUuid
-                steps.append(.sound(name: soundName, assetId: soundId))
-
-            case 2: // Chat
-                guard idx + 1 < lines.count else { idx = lines.count; break }
-                let chatText = lines[idx].trimmingCharacters(in: .whitespacesAndNewlines)
-                idx += 2 // skip flags line
-                if !chatText.isEmpty {
-                    steps.append(.chat(text: chatText))
+            case stepAnimation:
+                guard let name = nextLine(),
+                      let uuidRaw = nextLine(),
+                      let assetId = UUID(uuidString: uuidRaw.trimmingCharacters(in: .whitespaces)),
+                      let flagsLine = nextLine(),
+                      let flags = Int(flagsLine.trimmingCharacters(in: .whitespaces)) else {
+                    return nil
                 }
+                let isStop = (flags & animFlagStop) != 0
+                steps.append(GestureStep(kind: .animation(name: name, assetId: assetId, stop: isStop)))
 
-            case 3: // Wait
-                guard idx + 1 < lines.count else { idx = lines.count; break }
-                let waitStr = lines[idx].trimmingCharacters(in: .whitespacesAndNewlines)
-                let flagsStr = lines[idx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
-                idx += 2
-                let rawWait = Float(waitStr) ?? 0
-                let waitSec = clampWaitSeconds(rawWait)
-                let flags = Int(flagsStr) ?? 0
+            case stepSound:
+                guard let name = nextLine(),
+                      let uuidRaw = nextLine(),
+                      let assetId = UUID(uuidString: uuidRaw.trimmingCharacters(in: .whitespaces)),
+                      let flagsLine = nextLine(),
+                      let flags = Int(flagsLine.trimmingCharacters(in: .whitespaces)) else {
+                    return nil
+                }
+                steps.append(GestureStep(kind: .sound(name: name, assetId: assetId, flags: flags)))
+
+            case stepChat:
+                guard let chatText = nextLine(),
+                      let flagsLine = nextLine(),
+                      let flags = Int(flagsLine.trimmingCharacters(in: .whitespaces)) else {
+                    return nil
+                }
+                steps.append(GestureStep(kind: .chat(text: chatText, flags: flags)))
+
+            case stepWait:
+                guard let secondsLine = nextLine(),
+                      let seconds = Double(secondsLine.trimmingCharacters(in: .whitespaces)),
+                      seconds.isFinite,
+                      let flagsLine = nextLine(),
+                      let flags = Int(flagsLine.trimmingCharacters(in: .whitespaces)) else {
+                    return nil
+                }
+                let clampedSeconds = clampWaitSeconds(seconds)
                 let waitForAnimations = (flags & waitFlagAllAnim) != 0
-                let waitForTime = (flags & waitFlagTime) != 0 || (flags == 0 && waitSec > 0)
-                steps.append(.wait(
-                    waitSeconds: waitSec,
-                    waitForAnimations: waitForAnimations,
-                    waitForTime: waitForTime
-                ))
+                let waitForTime = (flags & waitFlagTime) != 0 || (flags == 0 && clampedSeconds > 0)
+                steps.append(
+                    GestureStep(
+                        kind: .wait(
+                            seconds: clampedSeconds,
+                            waitForTime: waitForTime,
+                            waitForAnimations: waitForAnimations
+                        )
+                    )
+                )
+
+            case stepEof:
+                return GestureAsset(
+                    key: key,
+                    mask: mask,
+                    trigger: trigger,
+                    replaceWith: replaceWith,
+                    steps: steps
+                )
 
             default:
-                idx = lines.count
+                return nil
             }
         }
 
         return GestureAsset(
-            version: version,
             key: key,
             mask: mask,
             trigger: trigger,
             replaceWith: replaceWith,
             steps: steps
         )
+    }
+
+    /// Serializes a `GestureAsset` to canonical Second Life v2 UTF-8 bytes.
+    static func serialize(_ asset: GestureAsset) -> Data {
+        Data(serializeToString(asset).utf8)
+    }
+
+    /// Serializes a `GestureAsset` to its canonical Second Life v2 string representation.
+    static func serializeToString(_ asset: GestureAsset) -> String {
+        let cappedSteps = Array(asset.steps.prefix(maxSteps))
+        var lines: [String] = [
+            String(GestureAsset.currentVersion),
+            String(max(asset.key, 0)),
+            String(max(asset.mask, 0)),
+            sanitizeSingleLine(asset.trigger),
+            sanitizeSingleLine(asset.replaceWith),
+            String(cappedSteps.count),
+        ]
+
+        for step in cappedSteps {
+            switch step.kind {
+            case .animation(let name, let assetId, let stop):
+                lines.append(String(stepAnimation))
+                lines.append(sanitizeSingleLine(name))
+                lines.append(assetId.uuidString.lowercased())
+                lines.append(String(stop ? animFlagStop : 0))
+
+            case .sound(let name, let assetId, let flags):
+                lines.append(String(stepSound))
+                lines.append(sanitizeSingleLine(name))
+                lines.append(assetId.uuidString.lowercased())
+                lines.append(String(flags))
+
+            case .chat(let text, let flags):
+                lines.append(String(stepChat))
+                lines.append(sanitizeSingleLine(text))
+                lines.append(String(flags))
+
+            case .wait(let seconds, let waitForTime, let waitForAnimations):
+                let clampedSeconds = clampWaitSeconds(seconds)
+                var flags = 0
+                if waitForTime { flags |= waitFlagTime }
+                if waitForAnimations { flags |= waitFlagAllAnim }
+                lines.append(String(stepWait))
+                lines.append(formatWaitSeconds(flags == 0 ? 0 : clampedSeconds))
+                lines.append(String(flags))
+            }
+        }
+
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    static func sanitizeSingleLine(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+    }
+
+    private static func formatWaitSeconds(_ seconds: Double) -> String {
+        String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), seconds)
+    }
+}
+
+/// Pure `ViewerAsset` gesture download URL builder (`?gesture_id=<uuid>`) with
+/// `EndpointSecurityPolicy` enforcement.
+enum GestureViewerAssetURL {
+    static func build(
+        capUrl: String,
+        assetId: UUID,
+        policy: EndpointSecurityPolicy
+    ) -> URL? {
+        let trimmed = capUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              (try? policy.validateUrl(trimmed)) != nil,
+              var components = URLComponents(string: trimmed) else {
+            return nil
+        }
+        var items = components.queryItems ?? []
+        items.removeAll { $0.name == "gesture_id" }
+        items.append(URLQueryItem(name: "gesture_id", value: assetId.uuidString.lowercased()))
+        components.queryItems = items
+        guard let url = components.url,
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            return nil
+        }
+        return url
+    }
+}
+
+/// Pure search and active-only filtering for `GesturesView`.
+enum GestureListFilter {
+    static func filter(
+        _ gestures: [TextModeGesture],
+        query: String,
+        activeOnly: Bool
+    ) -> [TextModeGesture] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return gestures.filter { gesture in
+            if activeOnly && !gesture.isActive {
+                return false
+            }
+            guard !trimmed.isEmpty else { return true }
+            if gesture.name.localizedCaseInsensitiveContains(trimmed) {
+                return true
+            }
+            if let trigger = gesture.trigger,
+               trigger.localizedCaseInsensitiveContains(trimmed) {
+                return true
+            }
+            if let replaceWith = gesture.replaceWith,
+               replaceWith.localizedCaseInsensitiveContains(trimmed) {
+                return true
+            }
+            return false
+        }
     }
 }

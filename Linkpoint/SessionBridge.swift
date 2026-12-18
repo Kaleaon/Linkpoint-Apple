@@ -2173,6 +2173,9 @@ final class SessionBridge {
             _ = session.activateGesture(itemId: item, active: active)
             completion(nil)
         }
+        commerceInventoryStore.onRefreshGestureTriggers = { [weak self] in
+            self?.session?.refreshActiveGestureTriggers()
+        }
         commerceInventoryStore.onHasLiveWearableCircuit = { [weak self] in
             self?.session != nil
         }
@@ -2293,45 +2296,6 @@ final class SessionBridge {
         commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
             fetchParsedNotecard(assetId, capUrl, notecardSession) { parsed, error in
                 completion(parsed?.bodyText, error)
-            }
-        }
-        commerceInventoryStore.onFetchGestureAsset = { [weak self] assetId, capUrl, gestureSession, completion in
-            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
-            guard (try? policy.validateUrl(capUrl)) != nil,
-                  var components = URLComponents(string: capUrl) else {
-                completion(nil, InventoryBridgeError.badCapUrl)
-                return
-            }
-            var items = components.queryItems ?? []
-            items.append(URLQueryItem(name: "gesture_id", value: assetId.uuidString.lowercased()))
-            components.queryItems = items
-            guard let url = components.url,
-                  (try? policy.validateUrl(url.absoluteString)) != nil else {
-                completion(nil, InventoryBridgeError.badCapUrl)
-                return
-            }
-            let request = NotecardFetchSession.makeRequest(url: url)
-            Task {
-                do {
-                    let (data, response) = try await gestureSession.boundedData(
-                        for: request,
-                        maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
-                    )
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200 ..< 300).contains(status) else {
-                        await MainActor.run { completion(nil, InventoryBridgeError.gestureFetchFailed(status)) }
-                        return
-                    }
-                    guard let parsed = GestureAssetCodec.parse(data) else {
-                        await MainActor.run {
-                            completion(nil, InventoryBridgeError.gestureUploadFailed("Could not parse gesture asset payload."))
-                        }
-                        return
-                    }
-                    await MainActor.run { completion(parsed, nil) }
-                } catch {
-                    await MainActor.run { completion(nil, error) }
-                }
             }
         }
         commerceInventoryStore.onUpdateGestureTrigger = { [weak self] itemId, asset, isActive in

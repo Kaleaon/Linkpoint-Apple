@@ -1175,6 +1175,21 @@ final class SocialChatStore {
         gestureTriggers = triggers
     }
 
+    func upsertGestureTrigger(_ trigger: LocalChatGestureTrigger) {
+        let trimmedTrigger = trigger.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
+        var updated = gestureTriggers.filter { $0.itemId != trigger.itemId }
+        if !trimmedTrigger.isEmpty {
+            updated.append(
+                LocalChatGestureTrigger(
+                    itemId: trigger.itemId,
+                    trigger: trimmedTrigger,
+                    replaceWith: trigger.replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+            )
+        }
+        gestureTriggers = updated
+    }
+
     func upsertGestureTrigger(
         itemId: UUID,
         trigger: String,
@@ -1182,17 +1197,24 @@ final class SocialChatStore {
         isActive: Bool
     ) {
         let sanitizedTrigger = GestureAssetCodec.sanitizeSingleLine(trigger)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let sanitizedReplace = GestureAssetCodec.sanitizeSingleLine(replaceWith)
-        gestureTriggers.removeAll { $0.itemId == itemId }
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         if isActive, !sanitizedTrigger.isEmpty {
-            gestureTriggers.append(
+            upsertGestureTrigger(
                 LocalChatGestureTrigger(
                     itemId: itemId,
                     trigger: sanitizedTrigger,
                     replaceWith: sanitizedReplace
                 )
             )
+        } else {
+            removeGestureTrigger(itemId: itemId)
         }
+    }
+
+    func removeGestureTrigger(itemId: UUID) {
+        gestureTriggers = gestureTriggers.filter { $0.itemId != itemId }
     }
 
     @discardableResult

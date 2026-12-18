@@ -29,13 +29,13 @@ enum GestureEditorTarget: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Identifiable wrapper around `GestureStep` for stable SwiftUI list editing
+/// Identifiable wrapper around `GestureStepKind` for stable SwiftUI list editing
 /// and reordering.
-struct EditableGestureStep: Identifiable, Equatable, Hashable, Sendable {
+struct EditableGestureStep: Identifiable, Equatable, Sendable {
     let id: UUID
-    var step: GestureStep
+    var step: GestureStepKind
 
-    init(id: UUID = UUID(), step: GestureStep) {
+    init(id: UUID = UUID(), step: GestureStepKind) {
         self.id = id
         self.step = step
     }
@@ -87,12 +87,12 @@ struct GestureEditorDraft: Equatable, Sendable {
         self.trigger = asset.trigger
         self.replaceWith = asset.replaceWith
         self.steps = asset.steps.prefix(GestureAssetCodec.maxSteps).map {
-            EditableGestureStep(step: $0)
+            EditableGestureStep(id: $0.id, step: $0.kind)
         }
         self.activateOnSave = activateOnSave
         self.key = asset.key
         self.mask = asset.mask
-        self.version = asset.version
+        self.version = GestureAsset.currentVersion
     }
 
     /// True when the draft can accept another step without exceeding the
@@ -103,7 +103,7 @@ struct GestureEditorDraft: Equatable, Sendable {
 
     /// Appends a step if below `GestureAssetCodec.maxSteps`. Returns `true` if added.
     @discardableResult
-    mutating func appendStep(_ step: GestureStep) -> Bool {
+    mutating func appendStep(_ step: GestureStepKind) -> Bool {
         guard canAddStep else { return false }
         steps.append(EditableGestureStep(step: step))
         return true
@@ -112,7 +112,7 @@ struct GestureEditorDraft: Equatable, Sendable {
     /// Inserts a step at `index` (clamped to `0 ... steps.count`) if below
     /// `GestureAssetCodec.maxSteps`. Returns `true` if inserted.
     @discardableResult
-    mutating func insertStep(_ step: GestureStep, at index: Int) -> Bool {
+    mutating func insertStep(_ step: GestureStepKind, at index: Int) -> Bool {
         guard canAddStep else { return false }
         let clamped = min(max(index, 0), steps.count)
         steps.insert(EditableGestureStep(step: step), at: clamped)
@@ -121,7 +121,7 @@ struct GestureEditorDraft: Equatable, Sendable {
 
     /// Replaces the step with matching `id`. Returns `true` if found and updated.
     @discardableResult
-    mutating func updateStep(id: UUID, with step: GestureStep) -> Bool {
+    mutating func updateStep(id: UUID, with step: GestureStepKind) -> Bool {
         guard let index = steps.firstIndex(where: { $0.id == id }) else { return false }
         steps[index].step = step
         return true
@@ -174,15 +174,14 @@ struct GestureEditorDraft: Equatable, Sendable {
         return true
     }
 
-    /// Converts the draft into a `GestureAsset` preserving `key`, `mask`, and `version`.
+    /// Converts the draft into a `GestureAsset` preserving `key` and `mask`.
     func toGestureAsset() -> GestureAsset {
         GestureAsset(
-            version: version,
             key: key,
             mask: mask,
-            trigger: GestureAssetCodec.sanitizeSingleLine(trigger),
-            replaceWith: GestureAssetCodec.sanitizeSingleLine(replaceWith),
-            steps: steps.prefix(GestureAssetCodec.maxSteps).map(\.step)
+            trigger: GestureAssetCodec.sanitizeSingleLine(trigger).trimmingCharacters(in: .whitespacesAndNewlines),
+            replaceWith: GestureAssetCodec.sanitizeSingleLine(replaceWith).trimmingCharacters(in: .whitespacesAndNewlines),
+            steps: steps.prefix(GestureAssetCodec.maxSteps).map { GestureStep(id: $0.id, kind: $0.step) }
         )
     }
 
@@ -226,13 +225,18 @@ enum GestureEditorLogic {
     /// Cleans a gesture name (single-line, trimmed, max 63 chars, fallback if blank).
     static func cleanedName(_ raw: String, fallback: String = defaultNewGestureName) -> String {
         let sanitized = GestureAssetCodec.sanitizeSingleLine(raw)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let resolved = sanitized.isEmpty ? fallback : sanitized
         return String(resolved.prefix(maxNameLength))
     }
 
     /// Cleans a gesture description (single-line, trimmed, max 127 chars).
     static func cleanedDescription(_ raw: String) -> String {
-        String(GestureAssetCodec.sanitizeSingleLine(raw).prefix(maxDescriptionLength))
+        String(
+            GestureAssetCodec.sanitizeSingleLine(raw)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(maxDescriptionLength)
+        )
     }
 
     /// Returns why `item` must open read-only, or `nil` if editable.
@@ -286,6 +290,7 @@ enum GestureEditorLogic {
     ) -> Bool {
         guard !isSaving, !isLoading, !isReadOnly else { return false }
         let trimmedName = GestureAssetCodec.sanitizeSingleLine(draft.name)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return false }
         if isCreate {
             return true

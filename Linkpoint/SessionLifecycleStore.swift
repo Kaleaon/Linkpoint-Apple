@@ -178,10 +178,42 @@ struct TextModeLandmark: Identifiable {
     let name: String
 }
 
-/// One gesture as the text-mode view sees it (U-60).
-struct TextModeGesture: Identifiable {
+/// One gesture as the Gestures sheet and text-mode view see it.
+struct TextModeGesture: Identifiable, Equatable, Sendable {
     let id: String
+    let itemId: UUID?
+    let assetId: UUID?
     let name: String
+    let description: String
+    let isActive: Bool
+    let trigger: String?
+    let replaceWith: String?
+    let shortcutLabel: String?
+    let canModify: Bool
+
+    init(
+        id: String,
+        itemId: UUID? = nil,
+        assetId: UUID? = nil,
+        name: String,
+        description: String = "",
+        isActive: Bool = false,
+        trigger: String? = nil,
+        replaceWith: String? = nil,
+        shortcutLabel: String? = nil,
+        canModify: Bool = true
+    ) {
+        self.id = id
+        self.itemId = itemId ?? UUID(uuidString: id)
+        self.assetId = assetId
+        self.name = name
+        self.description = description
+        self.isActive = isActive
+        self.trigger = trigger
+        self.replaceWith = replaceWith
+        self.shortcutLabel = shortcutLabel
+        self.canModify = canModify
+    }
 }
 
 /// One animation as the text-mode view sees it (U-60).
@@ -214,19 +246,21 @@ enum InventoryBridgeError: LocalizedError, Equatable {
     case noViewerAssetCap
     case noNewFileAgentInventoryCap
     case noUpdateNotecardCap
+    case noUpdateGestureCap
     case badCapUrl
     case notecardFetchFailed(Int)
     case notecardUploadFailed(String)
     case notecardModifyPermissionDenied
     case notecardPayloadTooLarge(limit: Int, overBy: Int)
-    case invalidCreatedFolderId
-    case notecardSaveUnavailable
-    case noUpdateGestureCap
     case gestureFetchFailed(Int)
     case gestureUploadFailed(String)
+    case gestureParseFailed
     case gestureReadOnlyLibrary
     case gestureModifyPermissionDenied
     case gestureAssetFetchDisabled
+    case gestureCreateUnavailable
+    case invalidCreatedFolderId
+    case notecardSaveUnavailable
     case unsupportedVerb
 
     var errorDescription: String? {
@@ -241,6 +275,8 @@ enum InventoryBridgeError: LocalizedError, Equatable {
             return "This region does not advertise the NewFileAgentInventory capability required to create inventory items."
         case .noUpdateNotecardCap:
             return "This region does not advertise the UpdateNotecardAgentInventory capability required to save notecard edits."
+        case .noUpdateGestureCap:
+            return "This region does not advertise the UpdateGestureAgentInventory capability required to save gesture edits."
         case .badCapUrl:
             return "The capability URL is not usable."
         case .notecardFetchFailed(let status):
@@ -251,22 +287,24 @@ enum InventoryBridgeError: LocalizedError, Equatable {
             return "You do not have modify permission to edit this notecard."
         case .notecardPayloadTooLarge(let limit, let overBy):
             return "Notecard payload exceeds the \(limit)-byte Second Life limit by \(overBy) bytes."
-        case .invalidCreatedFolderId:
-            return "The service did not return a new folder ID."
-        case .notecardSaveUnavailable:
-            return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
-        case .noUpdateGestureCap:
-            return "This region does not advertise the UpdateGestureAgentInventory capability required to save gesture edits."
         case .gestureFetchFailed(let status):
-            return "Could not download gesture asset (HTTP \(status))."
+            return "Could not download gesture (HTTP \(status))."
         case .gestureUploadFailed(let reason):
             return reason
+        case .gestureParseFailed:
+            return "The gesture asset could not be parsed."
         case .gestureReadOnlyLibrary:
             return "Library gestures are read-only. Copy the gesture to your inventory before editing."
         case .gestureModifyPermissionDenied:
             return "You do not have modify permission to edit this gesture."
         case .gestureAssetFetchDisabled:
             return "Text mode has asset fetching disabled. Turn off “No asset fetch” to load gesture contents."
+        case .gestureCreateUnavailable:
+            return "This region does not advertise the NewFileAgentInventory capability required to create gestures."
+        case .invalidCreatedFolderId:
+            return "The service did not return a new folder ID."
+        case .notecardSaveUnavailable:
+            return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
         case .unsupportedVerb:
             return "That inventory action is not available in this build yet (the shared core has no verb for it)."
         }

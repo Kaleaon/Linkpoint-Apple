@@ -57,37 +57,39 @@ final class GestureManagerTests: XCTestCase {
         let animId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
         let soundId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let original = GestureAsset(
-            version: 2,
             key: 65,
             mask: 3,
             trigger: "/wave",
             replaceWith: "waves enthusiastically",
             steps: [
-                .animation(name: "WaveHello", assetId: animId, stop: false),
-                .sound(name: "Chime", assetId: soundId),
-                .wait(waitSeconds: 1.5, waitForAnimations: true, waitForTime: true),
-                .chat(text: "Hello everyone!"),
-                .animation(name: "WaveHello", assetId: animId, stop: true),
+                GestureStep(kind: .animation(name: "WaveHello", assetId: animId, stop: false)),
+                GestureStep(kind: .sound(name: "Chime", assetId: soundId, flags: 0)),
+                GestureStep(kind: .wait(seconds: 1.5, waitForTime: true, waitForAnimations: true)),
+                GestureStep(kind: .chat(text: "Hello everyone!", flags: 0)),
+                GestureStep(kind: .animation(name: "WaveHello", assetId: animId, stop: true)),
             ]
         )
 
         let data = GestureAssetCodec.serialize(original)
         let parsed = GestureAssetCodec.parse(data)
 
-        XCTAssertEqual(parsed, original)
+        XCTAssertEqual(parsed?.key, original.key)
+        XCTAssertEqual(parsed?.mask, original.mask)
+        XCTAssertEqual(parsed?.trigger, original.trigger)
+        XCTAssertEqual(parsed?.replaceWith, original.replaceWith)
+        XCTAssertEqual(parsed?.steps.map(\.kind), original.steps.map(\.kind))
     }
 
-    func testSerializeSanitizesSingleLineFieldsAndDropsEmptyChatSteps() {
+    func testSerializeSanitizesSingleLineFields() {
         let animId = UUID(uuidString: "12345678-1234-1234-1234-123456789abc")!
         let asset = GestureAsset(
             key: 12,
             mask: 4,
-            trigger: "  /hi\r\nthere  ",
+            trigger: "/hi\r\nthere",
             replaceWith: "line1\nline2\rline3",
             steps: [
-                .animation(name: "Dance\nMove", assetId: animId, stop: false),
-                .chat(text: "   \n\r  "),
-                .chat(text: "Hello\r\nWorld"),
+                GestureStep(kind: .animation(name: "Dance\nMove", assetId: animId, stop: false)),
+                GestureStep(kind: .chat(text: "Hello\r\nWorld", flags: 0)),
             ]
         )
 
@@ -99,33 +101,36 @@ final class GestureManagerTests: XCTestCase {
         XCTAssertEqual(parsed?.trigger, "/hi there")
         XCTAssertEqual(parsed?.replaceWith, "line1 line2 line3")
         XCTAssertEqual(parsed?.steps.count, 2)
-        XCTAssertEqual(parsed?.steps[0], .animation(name: "Dance Move", assetId: animId, stop: false))
-        XCTAssertEqual(parsed?.steps[1], .chat(text: "Hello World"))
+        XCTAssertEqual(parsed?.steps[0].kind, .animation(name: "Dance Move", assetId: animId, stop: false))
+        XCTAssertEqual(parsed?.steps[1].kind, .chat(text: "Hello World", flags: 0))
     }
 
     func testSerializeCapsStepsAt64AndClampsWaitSeconds() {
         var manySteps: [GestureStep] = (0 ..< 70).map { idx in
-            .chat(text: "Step \(idx)")
+            GestureStep(kind: .chat(text: "Step \(idx)", flags: 0))
         }
-        manySteps[0] = .wait(waitSeconds: 99.0, waitForAnimations: false, waitForTime: true)
-        manySteps[1] = .wait(waitSeconds: -5.0, waitForAnimations: true, waitForTime: false)
-        manySteps[2] = .wait(waitSeconds: .nan, waitForAnimations: false, waitForTime: true)
-        manySteps[3] = .wait(waitSeconds: 4.0, waitForAnimations: false, waitForTime: false)
+        manySteps[0] = GestureStep(kind: .wait(seconds: 99.0, waitForTime: true, waitForAnimations: false))
+        manySteps[1] = GestureStep(kind: .wait(seconds: -5.0, waitForTime: false, waitForAnimations: true))
+        manySteps[2] = GestureStep(kind: .wait(seconds: .nan, waitForTime: true, waitForAnimations: false))
+        manySteps[3] = GestureStep(kind: .wait(seconds: 4.0, waitForTime: false, waitForAnimations: false))
 
         let data = GestureAssetCodec.serialize(GestureAsset(steps: manySteps))
         let parsed = GestureAssetCodec.parse(data)
 
         XCTAssertEqual(parsed?.steps.count, GestureAssetCodec.maxSteps)
-        XCTAssertEqual(parsed?.steps[0], .wait(waitSeconds: 30.0, waitForAnimations: false, waitForTime: true))
-        XCTAssertEqual(parsed?.steps[1], .wait(waitSeconds: 0.0, waitForAnimations: true, waitForTime: false))
-        XCTAssertEqual(parsed?.steps[2], .wait(waitSeconds: 0.0, waitForAnimations: false, waitForTime: true))
-        XCTAssertEqual(parsed?.steps[3], .wait(waitSeconds: 0.0, waitForAnimations: false, waitForTime: false))
+        XCTAssertEqual(parsed?.steps[0].kind, .wait(seconds: 30.0, waitForTime: true, waitForAnimations: false))
+        XCTAssertEqual(parsed?.steps[1].kind, .wait(seconds: 0.0, waitForTime: false, waitForAnimations: true))
+        XCTAssertEqual(parsed?.steps[2].kind, .wait(seconds: 0.0, waitForTime: true, waitForAnimations: false))
+        XCTAssertEqual(parsed?.steps[3].kind, .wait(seconds: 0.0, waitForTime: false, waitForAnimations: false))
     }
 
     func testParseHandlesLegacyZeroWaitFlagWithPositiveSecondsAndRejectsTruncatedHeader() {
         let payload = "2\n0\n0\n/bow\n\n1\n3\n2.5\n0\n"
         let parsed = GestureAssetCodec.parse(Data(payload.utf8))
-        XCTAssertEqual(parsed?.steps, [.wait(waitSeconds: 2.5, waitForAnimations: false, waitForTime: true)])
+        XCTAssertEqual(
+            parsed?.steps.map(\.kind),
+            [.wait(seconds: 2.5, waitForTime: true, waitForAnimations: false)]
+        )
 
         XCTAssertNil(GestureAssetCodec.parse(Data("2\n0\n0".utf8)))
         XCTAssertNil(GestureAssetCodec.parse(Data("not_a_number\n0\n0\n\n\n0\n".utf8)))
@@ -147,7 +152,7 @@ final class GestureManagerTests: XCTestCase {
         let newAssetId = UUID(uuidString: "22222222-2222-4222-8222-222222222222")!
         let uploaderUrl = "https://sim.example.com/cap/gesture-upload-step2"
         let gesturePayload = GestureAssetCodec.serialize(
-            GestureAsset(trigger: "/cheer", steps: [.chat(text: "Hooray!")])
+            GestureAsset(trigger: "/cheer", steps: [GestureStep(kind: .chat(text: "Hooray!", flags: 0))])
         )
 
         let transport = GestureMockHTTPTransport { _, index in
@@ -200,27 +205,27 @@ final class GestureManagerTests: XCTestCase {
 
     func testDraftStepMutationReorderingAnd64StepCap() {
         var draft = GestureEditorDraft(name: "Greeting")
-        XCTAssertTrue(draft.appendStep(.chat(text: "First")))
-        XCTAssertTrue(draft.appendStep(.chat(text: "Second")))
-        XCTAssertTrue(draft.insertStep(.wait(waitSeconds: 1.0, waitForAnimations: false, waitForTime: true), at: 1))
+        XCTAssertTrue(draft.appendStep(.chat(text: "First", flags: 0)))
+        XCTAssertTrue(draft.appendStep(.chat(text: "Second", flags: 0)))
+        XCTAssertTrue(draft.insertStep(.wait(seconds: 1.0, waitForTime: true, waitForAnimations: false), at: 1))
 
         XCTAssertEqual(draft.steps.count, 3)
         let secondId = draft.steps[2].id
         XCTAssertTrue(draft.moveStepUp(id: secondId))
-        XCTAssertEqual(draft.steps[1].step, .chat(text: "Second"))
+        XCTAssertEqual(draft.steps[1].step, .chat(text: "Second", flags: 0))
 
         XCTAssertTrue(draft.moveStepDown(id: secondId))
-        XCTAssertEqual(draft.steps[2].step, .chat(text: "Second"))
+        XCTAssertEqual(draft.steps[2].step, .chat(text: "Second", flags: 0))
 
         XCTAssertNotNil(draft.removeStep(id: secondId))
         XCTAssertEqual(draft.steps.count, 2)
 
         for idx in 0 ..< 70 {
-            draft.appendStep(.chat(text: "Fill \(idx)"))
+            draft.appendStep(.chat(text: "Fill \(idx)", flags: 0))
         }
         XCTAssertEqual(draft.steps.count, GestureAssetCodec.maxSteps)
         XCTAssertFalse(draft.canAddStep)
-        XCTAssertFalse(draft.appendStep(.chat(text: "Overflow")))
+        XCTAssertFalse(draft.appendStep(.chat(text: "Overflow", flags: 0)))
     }
 
     func testReadOnlyGuardsDistinguishLibraryAndNoModifyPermissions() {

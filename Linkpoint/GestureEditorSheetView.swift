@@ -51,6 +51,16 @@ struct GestureEditorSheetView: View {
         self.onDismiss = onDismiss
     }
 
+    init(
+        item: InventoryItemInfo,
+        initialDocument _: GestureAsset? = nil,
+        onSaved: (() -> Void)? = nil
+    ) {
+        self.target = .edit(item: item)
+        self.onSaved = onSaved
+        self.onDismiss = nil
+    }
+
     private var isCreate: Bool {
         if case .create = target { return true }
         return false
@@ -291,17 +301,17 @@ struct GestureEditorSheetView: View {
                     Label(L10n.Shell.Gestures.stepAnimation.key, systemImage: "figure.walk")
                 }
                 Button {
-                    appendStep(.sound(name: "", assetId: GestureAssetCodec.nullUuid))
+                    appendStep(.sound(name: "", assetId: GestureAssetCodec.nullUuid, flags: 0))
                 } label: {
                     Label(L10n.Shell.Gestures.stepSound.key, systemImage: "speaker.wave.2")
                 }
                 Button {
-                    appendStep(.chat(text: ""))
+                    appendStep(.chat(text: "", flags: 0))
                 } label: {
                     Label(L10n.Shell.Gestures.stepChat.key, systemImage: "text.bubble")
                 }
                 Button {
-                    appendStep(.wait(waitSeconds: 1.0, waitForAnimations: false, waitForTime: true))
+                    appendStep(.wait(seconds: 1.0, waitForTime: true, waitForAnimations: false))
                 } label: {
                     Label(L10n.Shell.Gestures.stepWait.key, systemImage: "clock")
                 }
@@ -462,7 +472,7 @@ struct GestureEditorSheetView: View {
                 accessibilityIdentifier: "gesture_step_anim_stop_\(index)"
             )
 
-        case .sound(let name, let assetId):
+        case .sound(let name, let assetId, _):
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(
@@ -495,13 +505,13 @@ struct GestureEditorSheetView: View {
                 }
             }
 
-        case .chat(let text):
+        case .chat(let text, let flags):
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.chatTextLabel.key,
                 text: Binding(
                     get: { text },
                     set: { newText in
-                        draft.updateStep(id: editableStep.id, with: .chat(text: newText))
+                        draft.updateStep(id: editableStep.id, with: .chat(text: newText, flags: flags))
                     }
                 ),
                 prompt: L10n.Shell.Gestures.chatTextPlaceholder.key,
@@ -509,21 +519,21 @@ struct GestureEditorSheetView: View {
             )
             .disabled(isReadOnly || saving)
 
-        case .wait(let waitSeconds, let waitForAnimations, let waitForTime):
+        case .wait(let waitSeconds, let waitForTime, let waitForAnimations):
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.waitSecondsLabel.key,
                 text: Binding(
                     get: { waitTextByStepId[editableStep.id] ?? formatWaitSeconds(waitSeconds) },
                     set: { raw in
                         waitTextByStepId[editableStep.id] = raw
-                        let parsed = Float(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                        let parsed = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
                         let clamped = GestureAssetCodec.clampWaitSeconds(parsed)
                         draft.updateStep(
                             id: editableStep.id,
                             with: .wait(
-                                waitSeconds: clamped,
-                                waitForAnimations: waitForAnimations,
-                                waitForTime: waitForTime
+                                seconds: clamped,
+                                waitForTime: waitForTime,
+                                waitForAnimations: waitForAnimations
                             )
                         )
                     }
@@ -541,9 +551,9 @@ struct GestureEditorSheetView: View {
                         draft.updateStep(
                             id: editableStep.id,
                             with: .wait(
-                                waitSeconds: waitSeconds,
-                                waitForAnimations: waitForAnimations,
-                                waitForTime: newVal
+                                seconds: waitSeconds,
+                                waitForTime: newVal,
+                                waitForAnimations: waitForAnimations
                             )
                         )
                     }
@@ -560,9 +570,9 @@ struct GestureEditorSheetView: View {
                         draft.updateStep(
                             id: editableStep.id,
                             with: .wait(
-                                waitSeconds: waitSeconds,
-                                waitForAnimations: newVal,
-                                waitForTime: waitForTime
+                                seconds: waitSeconds,
+                                waitForTime: waitForTime,
+                                waitForAnimations: newVal
                             )
                         )
                     }
@@ -584,7 +594,7 @@ struct GestureEditorSheetView: View {
         }
     }
 
-    private func stepTitleKey(for step: GestureStep) -> L10nKey {
+    private func stepTitleKey(for step: GestureStepKind) -> L10nKey {
         switch step {
         case .animation: return L10n.Shell.Gestures.stepAnimation
         case .sound: return L10n.Shell.Gestures.stepSound
@@ -593,7 +603,7 @@ struct GestureEditorSheetView: View {
         }
     }
 
-    private func stepSystemImage(for step: GestureStep) -> String {
+    private func stepSystemImage(for step: GestureStepKind) -> String {
         switch step {
         case .animation: return "figure.walk"
         case .sound: return "speaker.wave.2"
@@ -602,11 +612,11 @@ struct GestureEditorSheetView: View {
         }
     }
 
-    private func formatWaitSeconds(_ seconds: Float) -> String {
+    private func formatWaitSeconds(_ seconds: Double) -> String {
         String(format: "%.1f", GestureAssetCodec.clampWaitSeconds(seconds))
     }
 
-    private func appendStep(_ step: GestureStep) {
+    private func appendStep(_ step: GestureStepKind) {
         if draft.appendStep(step),
            let added = draft.steps.last,
            case .wait(let waitSeconds, _, _) = step {
@@ -624,8 +634,8 @@ struct GestureEditorSheetView: View {
         switch existing.step {
         case .animation(_, _, let stop) where assetType == InventoryAssetPickerLogic.assetAnimation:
             draft.updateStep(id: stepId, with: .animation(name: itemName, assetId: assetId, stop: stop))
-        case .sound where assetType == InventoryAssetPickerLogic.assetSound:
-            draft.updateStep(id: stepId, with: .sound(name: itemName, assetId: assetId))
+        case .sound(_, _, let flags) where assetType == InventoryAssetPickerLogic.assetSound:
+            draft.updateStep(id: stepId, with: .sound(name: itemName, assetId: assetId, flags: flags))
         default:
             break
         }
@@ -750,15 +760,16 @@ struct GestureEditorSheetView: View {
                             previewStartedAnimIds.append(assetId)
                         }
                     }
-                case .sound(_, let assetId):
+                case .sound(_, let assetId, _):
                     guard assetId != GestureAssetCodec.nullUuid else { continue }
                     commerceInventoryStore.triggerSoundPreview(assetId: assetId)
-                case .chat(let text):
+                case .chat(let text, _):
                     let clean = GestureAssetCodec.sanitizeSingleLine(text)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
                     if !clean.isEmpty {
                         statusMessage = L10n.Shell.Gestures.previewChatLine.formatted(in: locale, ["text": clean])
                     }
-                case .wait(let waitSeconds, _, let waitForTime):
+                case .wait(let waitSeconds, let waitForTime, _):
                     let clamped = GestureAssetCodec.clampWaitSeconds(waitSeconds)
                     if waitForTime, clamped > 0 {
                         let nanos = UInt64(clamped * 1_000_000_000)
