@@ -72,6 +72,7 @@ import Foundation
 enum SnapshotPreviewPolicy {
     static let maxNameLength = 63
     static let maxDescriptionLength = 127
+    static let maxProfileFeedCaptionLength = 1024
     static let photoAlbumTypeDefault = 15
     static let inventoryTypeCode = 15
     static let assetTypeCode = 0
@@ -81,12 +82,20 @@ enum SnapshotPreviewPolicy {
     static let defaultDescription = "Snapshot from Linkpoint"
     static let destinationLabel = "Photo Album"
     static let uploadCapability = "NewFileAgentInventory"
+    static let webProfileCapabilityKeys = [
+        "WebProfileURL",
+        "SnapshotConfig",
+        "OpenID",
+    ]
     static let profileFeedCapabilities = ["ProfileFeed", "PostToProfileFeed", "SnapshotConfig"]
     static let sendPostcardCapability = "SendPostcard"
     static let slMaxTextureDimension = 1024
     static let minPowerOfTwoDimension = 4
     static let minCustomDimension = 32
     static let maxCustomDimension = 6016
+    private static let nominalMaxOffscreenDimension = 4096
+    private static let thermalElevatedMaxOffscreenDimension = 2048
+    private static let thermalCriticalMaxOffscreenDimension = 1024
     static let minJpegQuality = 0
     static let maxJpegQuality = 100
     static let defaultJpegQuality = 92
@@ -97,6 +106,7 @@ enum SnapshotPreviewPolicy {
     static let offlineDestinationMessage = "Sign in to a region to share snapshots online, or use Local Save / Share Sheet."
     static let hideHudsLabel = "Hide HUDs"
     static let hideInterfaceLabel = "Hide Interface"
+    static let includeNameTagsLabel = "Name Tags"
     static let freezeFrameLabel = "Freeze Frame"
     static let autoRefreshLabel = "Auto-Refresh"
     static let refreshFrameLabel = "Refresh"
@@ -118,6 +128,75 @@ enum SnapshotPreviewPolicy {
     static let fallbackLocalSaveLabel = "Local Save"
     static let fallbackShareSheetLabel = "Share Sheet"
     static let minimumTouchTarget: Double = 44
+
+    struct CaptureVisibilityOptions: Equatable, Hashable, Sendable {
+        var includeInterfaceUI: Bool
+        var includeHuds: Bool
+        var includeNameTags: Bool
+
+        init(
+            includeInterfaceUI: Bool = false,
+            includeHuds: Bool = false,
+            includeNameTags: Bool = true
+        ) {
+            self.includeInterfaceUI = includeInterfaceUI
+            self.includeHuds = includeHuds
+            self.includeNameTags = includeNameTags
+        }
+
+        /// Compatibility bridge for legacy callers that only passed `hideHudBeforeCapture`.
+        init(hideHudBeforeCapture: Bool) {
+            self.includeInterfaceUI = !hideHudBeforeCapture
+            self.includeHuds = !hideHudBeforeCapture
+            self.includeNameTags = !hideHudBeforeCapture
+        }
+
+        /// True when pure 3D offscreen rendering can bypass screen-level HUD hiding.
+        var canUsePureOffscreenCapture: Bool {
+            !includeInterfaceUI
+        }
+    }
+
+    struct ProfileFeedLocation: Equatable, Hashable, Sendable {
+        var regionName: String
+        var parcelName: String?
+        var x: Int
+        var y: Int
+        var z: Int
+
+        init(
+            regionName: String,
+            parcelName: String? = nil,
+            x: Int,
+            y: Int,
+            z: Int
+        ) {
+            self.regionName = regionName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedParcel = parcelName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.parcelName = (trimmedParcel?.isEmpty == false) ? trimmedParcel : nil
+            self.x = min(max(x, 0), 255)
+            self.y = min(max(y, 0), 255)
+            self.z = min(max(z, 0), 4096)
+        }
+
+        var isValid: Bool {
+            !regionName.isEmpty
+        }
+
+        var displayText: String {
+            guard isValid else { return "" }
+            if let parcelName {
+                return "\(parcelName) — \(regionName) (\(x), \(y), \(z))"
+            }
+            return "\(regionName) (\(x), \(y), \(z))"
+        }
+
+        var slurl: String? {
+            guard isValid else { return nil }
+            let encodedRegion = regionName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? regionName
+            return "https://maps.secondlife.com/secondlife/\(encodedRegion)/\(x)/\(y)/\(z)"
+        }
+    }
 
     enum Resolution: String, CaseIterable, Equatable, Hashable, Sendable {
         case screen, hd1080p, square1080, hiRes2K, custom
@@ -210,6 +289,10 @@ enum SnapshotPreviewPolicy {
                 return true
             }
         }
+
+        var isFree: Bool {
+            self != .photoAlbum
+        }
     }
 
     struct CapabilityEndpoints: Equatable, Sendable {
@@ -226,6 +309,16 @@ enum SnapshotPreviewPolicy {
             self.profileFeedCapabilityURL = profileFeedCapabilityURL
             self.sendPostcardCapabilityURL = sendPostcardCapabilityURL
         }
+
+        init(
+            photoAlbumURL: String?,
+            profileFeedURL: String? = nil,
+            sendPostcardURL: String? = nil
+        ) {
+            self.uploadCapabilityURL = photoAlbumURL
+            self.profileFeedCapabilityURL = profileFeedURL
+            self.sendPostcardCapabilityURL = sendPostcardURL
+        }
     }
 
     enum DestinationAvailability: Equatable, Sendable {
@@ -241,6 +334,10 @@ enum SnapshotPreviewPolicy {
             if case .unavailable(let reason) = self { return reason }
             return nil
         }
+
+        var reason: String? {
+            unavailableReason
+        }
     }
 
     struct Rect: Equatable, Sendable {
@@ -253,10 +350,6 @@ enum SnapshotPreviewPolicy {
     struct Dimensions: Equatable, Sendable {
         var width: Int
         var height: Int
-    }
-
-    static func clampCustomDimension(_ value: Int) -> Int {
-        min(max(value, minCustomDimension), maxCustomDimension)
     }
 
     static func customDimensions(width: Int, height: Int) -> Dimensions {
@@ -291,7 +384,7 @@ enum SnapshotPreviewPolicy {
     static func formatEstimatedFileSize(byteCount: Int) -> String {
         let clamped = max(byteCount, 0)
         if clamped == 0 {
-            return "0 KB"
+            return "0 B"
         }
         if clamped < 1024 {
             return "\(clamped) B"
@@ -333,6 +426,121 @@ enum SnapshotPreviewPolicy {
         case .hd1080p, .square1080, .hiRes2K:
             return Dimensions(width: resolution.width, height: resolution.height)
         }
+    }
+
+    enum ThermalLevel: Equatable, Hashable {
+        case nominal
+        case fair
+        case serious
+        case critical
+    }
+
+    /// Maximum safe offscreen capture dimension along either axis under the
+    /// current thermal level, low-power mode, or low-memory pressure.
+    static func maxOffscreenDimension(
+        thermalLevel: ThermalLevel = .nominal,
+        isLowPowerMode: Bool = false,
+        lowMemory: Bool = false
+    ) -> Int {
+        if lowMemory || thermalLevel == .critical {
+            return thermalCriticalMaxOffscreenDimension
+        }
+        if isLowPowerMode || thermalLevel == .serious {
+            return thermalElevatedMaxOffscreenDimension
+        }
+        return nominalMaxOffscreenDimension
+    }
+
+    #if canImport(Darwin)
+        static func maxOffscreenDimension(
+            thermalState: ProcessInfo.ThermalState,
+            isLowPowerMode: Bool = false,
+            lowMemory: Bool = false
+        ) -> Int {
+            let level: ThermalLevel
+            switch thermalState {
+            case .nominal: level = .nominal
+            case .fair: level = .fair
+            case .serious: level = .serious
+            case .critical: level = .critical
+            @unknown default: level = .nominal
+            }
+            return maxOffscreenDimension(
+                thermalLevel: level,
+                isLowPowerMode: isLowPowerMode,
+                lowMemory: lowMemory
+            )
+        }
+    #endif
+
+    /// Clamps a custom snapshot dimension to safe GPU bounds `[64, maxDimension]`.
+    static func clampCustomDimension(
+        _ value: Int,
+        maxDimension: Int = maxCustomDimension
+    ) -> Int {
+        let upper = min(max(maxDimension, minCustomDimension), maxCustomDimension)
+        return min(max(value, minCustomDimension), upper)
+    }
+
+    /// Clamps a custom width/height pair to safe GPU bounds.
+    static func clampCustomDimensions(
+        width: Int,
+        height: Int,
+        maxDimension: Int = maxCustomDimension
+    ) -> Dimensions {
+        Dimensions(
+            width: clampCustomDimension(width, maxDimension: maxDimension),
+            height: clampCustomDimension(height, maxDimension: maxDimension)
+        )
+    }
+
+    /// Computes proportional height when width changes with aspect-ratio lock enabled.
+    static func aspectLockedDimensions(
+        forWidth width: Int,
+        aspectRatio: Double,
+        maxDimension: Int = maxCustomDimension
+    ) -> Dimensions {
+        let clampedW = clampCustomDimension(width, maxDimension: maxDimension)
+        let safeRatio = aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 1.0
+        let rawH = Int((Double(clampedW) / safeRatio).rounded())
+        let clampedH = clampCustomDimension(rawH, maxDimension: maxDimension)
+        return Dimensions(width: clampedW, height: clampedH)
+    }
+
+    /// Computes proportional width when height changes with aspect-ratio lock enabled.
+    static func aspectLockedDimensions(
+        forHeight height: Int,
+        aspectRatio: Double,
+        maxDimension: Int = maxCustomDimension
+    ) -> Dimensions {
+        let clampedH = clampCustomDimension(height, maxDimension: maxDimension)
+        let safeRatio = aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 1.0
+        let rawW = Int((Double(clampedH) * safeRatio).rounded())
+        let clampedW = clampCustomDimension(rawW, maxDimension: maxDimension)
+        return Dimensions(width: clampedW, height: clampedH)
+    }
+
+    /// Computes power-of-two `<= 1024×1024` .j2c upload dimensions from an explicit
+    /// target size (used for both quick presets and custom high-res dimensions).
+    static func j2kUploadDimensions(
+        targetDimensions target: Dimensions,
+        maxDimension: Int = slMaxTextureDimension
+    ) -> Dimensions {
+        let safeW = max(target.width, 1)
+        let safeH = max(target.height, 1)
+        let clampedMax = min(max(maxDimension, minPowerOfTwoDimension), slMaxTextureDimension)
+        var scaledW = safeW
+        var scaledH = safeH
+        let longest = max(safeW, safeH)
+        if longest > clampedMax {
+            let scale = Double(clampedMax) / Double(longest)
+            scaledW = min(max(Int((Double(safeW) * scale).rounded()), 1), clampedMax)
+            scaledH = min(max(Int((Double(safeH) * scale).rounded()), 1), clampedMax)
+        }
+        return Dimensions(
+            width: nearestPowerOfTwoClamped(scaledW, maxDimension: clampedMax),
+            height: nearestPowerOfTwoClamped(scaledH, maxDimension: clampedMax)
+        )
     }
 
     /// Largest centered crop of the source matching the target
@@ -425,6 +633,14 @@ enum SnapshotPreviewPolicy {
 
     static func sanitizeDescription(_ raw: String) -> String {
         String(raw.prefix(maxDescriptionLength))
+    }
+
+    static func sanitizeProfileFeedCaption(_ raw: String) -> String {
+        String(raw.prefix(maxProfileFeedCaptionLength))
+    }
+
+    static func cleanProfileFeedCaption(_ raw: String) -> String {
+        sanitizeProfileFeedCaption(raw.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     /// Trim, clamp, and fall back to a fresh timestamped
@@ -527,6 +743,24 @@ enum SnapshotPreviewPolicy {
                 return .available
             }
             return .unavailable(reason: isConnected ? postcardUnavailableMessage : offlineDestinationMessage)
+        }
+    }
+
+    static func canPostToProfileFeed(isConnected: Bool, webProfileCapabilityURL: String?) -> Bool {
+        isConnected && !(webProfileCapabilityURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func feeText(
+        destination: Destination,
+        state: SnapshotPreviewUploadGate.State
+    ) -> String {
+        switch destination {
+        case .localSave, .shareSheet:
+            return "Fee: Free (L$0)"
+        case .profileFeed, .postcardEmail:
+            return "Fee: L$0 (Free)"
+        case .photoAlbum:
+            return feeText(state: state)
         }
     }
 

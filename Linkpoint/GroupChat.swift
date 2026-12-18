@@ -763,6 +763,9 @@ struct GroupMembership: Identifiable, Equatable {
     /// Second Life `GP_ROLE_CHANGE_ACTIONS` group ability bit (`1 << 10`).
     static let changeRoleAbilitiesPowerBit: UInt64 = GroupAdminPowers.changeRoleAbilities
 
+    /// Second Life `GP_GROUP_CHANGE_IDENTITY` group ability bit (`1 << 11`).
+    static let changeIdentityPowerBit: UInt64 = GroupAdminPowers.changeIdentity
+
     /// Second Life `GP_GROUP_BAN_ACCESS` group ability bit (`1 << 54`).
     static let banMembersPowerBit: UInt64 = GroupAdminPowers.banMembers
 
@@ -840,6 +843,17 @@ struct GroupMembership: Identifiable, Equatable {
     /// True when the resident can modify member role assignments (assign or remove).
     var canModifyMemberRoles: Bool {
         canAssignRoles || canRemoveFromRoles
+    }
+
+    /// True when `powers` includes `GP_GROUP_CHANGE_IDENTITY` (`1 << 11`),
+    /// permitting edits to group charter, insignia, and enrollment settings.
+    var canEditGroupIdentity: Bool {
+        (powers & GroupAdminPowers.changeIdentity) != 0
+    }
+
+    /// Alias for `canEditGroupIdentity` (`GP_GROUP_CHANGE_IDENTITY`, `1 << 11`).
+    var canChangeIdentity: Bool {
+        canEditGroupIdentity
     }
 
     /// Projection consumed by `ParcelAdminGatingPolicy`.
@@ -1207,6 +1221,83 @@ enum GroupRosterFilter {
             totalMatches: sorted.count,
             hasMore: sorted.count > slice.count
         )
+    }
+}
+
+/// Editable draft for updating a group's charter and enrollment settings
+/// (`UpdateGroupInfo`).
+struct GroupInfoEditDraft: Equatable, Sendable {
+    var charter: String
+    var openEnrollment: Bool
+    var membershipFee: Int
+    var showInList: Bool
+    var allowPublish: Bool
+    var maturePublish: Bool
+    var insigniaId: UUID?
+
+    init(
+        charter: String = "",
+        openEnrollment: Bool = false,
+        membershipFee: Int = 0,
+        showInList: Bool = true,
+        allowPublish: Bool = false,
+        maturePublish: Bool = false,
+        insigniaId: UUID? = nil
+    ) {
+        self.charter = charter
+        self.openEnrollment = openEnrollment
+        self.membershipFee = membershipFee
+        self.showInList = showInList
+        self.allowPublish = allowPublish
+        self.maturePublish = maturePublish
+        self.insigniaId = insigniaId
+    }
+
+    static func fromProfile(_ profile: GridSearchGroupResult) -> GroupInfoEditDraft {
+        GroupInfoEditDraft(
+            charter: profile.charter,
+            openEnrollment: profile.openEnrollment,
+            membershipFee: profile.membershipFee,
+            showInList: profile.showInList,
+            allowPublish: profile.allowPublish,
+            maturePublish: profile.maturePublish,
+            insigniaId: profile.insigniaId
+        )
+    }
+}
+
+/// Pure-Swift validation for Second Life `UpdateGroupInfo` payloads.
+enum GroupInfoEditValidation {
+    /// Second Life viewer charter byte/character cap (`MAX_GROUP_CHARTER_LEN`).
+    static let maxCharterLength = 511
+    static let maxMembershipFee = 1_000_000
+
+    enum ValidationResult: Equatable, Sendable {
+        case valid(GroupInfoEditDraft)
+        case invalid(String)
+    }
+
+    static func validate(_ draft: GroupInfoEditDraft) -> ValidationResult {
+        let trimmedCharter = draft.charter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedCharter.count <= maxCharterLength else {
+            return .invalid("Group charter must be \(maxCharterLength) characters or fewer.")
+        }
+        guard draft.membershipFee >= 0 else {
+            return .invalid("Membership fee cannot be negative.")
+        }
+        guard draft.membershipFee <= maxMembershipFee else {
+            return .invalid("Membership fee must be L$\(maxMembershipFee) or less.")
+        }
+        let normalized = GroupInfoEditDraft(
+            charter: trimmedCharter,
+            openEnrollment: draft.openEnrollment,
+            membershipFee: draft.membershipFee,
+            showInList: draft.showInList,
+            allowPublish: draft.allowPublish,
+            maturePublish: draft.maturePublish,
+            insigniaId: draft.insigniaId
+        )
+        return .valid(normalized)
     }
 }
 

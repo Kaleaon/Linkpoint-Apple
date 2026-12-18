@@ -89,6 +89,7 @@ enum SessionModalDestination: Identifiable, Equatable {
     case gridSearch
     case areaSearch
     case outfits
+    case marketplace(URL)
     case voiceControls(SplitCockpitHeaderPolicy.VoiceHeaderPlan)
     case tool(SessionToolSheet)
     case hub(SessionHubSheet)
@@ -120,6 +121,8 @@ enum SessionModalDestination: Identifiable, Equatable {
             return "user_area_search"
         case .outfits:
             return "user_outfits"
+        case .marketplace(let url):
+            return "user_marketplace_\(url.absoluteString)"
         case .voiceControls:
             return "user_voice_controls"
         case .tool(let tool):
@@ -155,7 +158,7 @@ enum SessionModalDestination: Identifiable, Equatable {
         case .notificationDrawer:
             return 4
         case .accountHub, .residentProfile, .viewerUriGroupProfile, .viewerUriDetail, .messages, .gridSearch,
-             .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
+             .areaSearch, .outfits, .marketplace, .voiceControls, .tool, .hub, .unavailable:
             return nil
         }
     }

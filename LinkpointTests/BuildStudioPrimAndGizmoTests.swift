@@ -730,4 +730,181 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertEqual(parsedFace2.green, 0.8, accuracy: 1.0 / 255.0)
         XCTAssertEqual(parsedFace2.alpha, 1.0, accuracy: 1.0 / 255.0)
     }
+
+    // MARK: - Attachment Mode Coordinate Space & Resolver
+
+    func testAttachmentLocalTransformPreservesNegativeOffsetsAndClampsBounds() {
+        let local = BuildStudioObjectTransform(
+            position: SIMD3<Float>(-0.25, -1.5, -3.25),
+            rotationDegrees: SIMD3<Float>(10, -20, 45),
+            scale: SIMD3<Float>(0.2, 0.3, 0.4),
+            coordinateSpace: .attachmentLocal
+        )
+        XCTAssertEqual(local.coordinateSpace, .attachmentLocal)
+        XCTAssertEqual(local.position.x, -0.25, accuracy: 0.0001)
+        XCTAssertEqual(local.position.y, -1.5, accuracy: 0.0001)
+        XCTAssertEqual(local.position.z, -3.25, accuracy: 0.0001)
+        XCTAssertTrue(local.hasFiniteComponents)
+
+        let clamped = BuildStudioObjectTransform(
+            position: SIMD3<Float>(-10.0, 8.5, .nan),
+            rotationDegrees: .zero,
+            scale: SIMD3<Float>(0.5, 0.5, 0.5),
+            coordinateSpace: .attachmentLocal
+        )
+        XCTAssertEqual(clamped.position.x, -3.5, accuracy: 0.0001)
+        XCTAssertEqual(clamped.position.y, 3.5, accuracy: 0.0001)
+        XCTAssertEqual(clamped.position.z, 0.0, accuracy: 0.0001)
+
+        // Region mode still clamps to [0, 256] XY and [0, 4096] Z.
+        let region = BuildStudioObjectTransform(
+            position: SIMD3<Float>(-1.0, 300.0, -5.0),
+            coordinateSpace: .region
+        )
+        XCTAssertEqual(region.position.x, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(region.position.y, 256.0, accuracy: 0.0001)
+        XCTAssertEqual(region.position.z, 0.0, accuracy: 0.0001)
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreDispatchesAttachmentLocalTransformAndRejectsNonFinite() {
+        let store = CommerceInventoryStore()
+        store.hasActiveSession = true
+
+        var capturedLocalId: Int64?
+        var capturedTransform: BuildStudioObjectTransform?
+        var capturedTypeMask: Int?
+        store.onUpdateObjectTransform = { localId, transform, typeMask in
+            capturedLocalId = localId
+            capturedTransform = transform
+            capturedTypeMask = typeMask
+            return true
+        }
+
+        let attachmentTransform = BuildStudioObjectTransform(
+            position: SIMD3<Float>(-0.18, 0.04, -0.32),
+            rotationDegrees: SIMD3<Float>(0, 15, 90),
+            scale: SIMD3<Float>(0.4, 0.4, 0.4),
+            coordinateSpace: .attachmentLocal
+        )
+        XCTAssertTrue(store.updateObjectTransform(
+            localId: 777,
+            transform: attachmentTransform,
+            isLinkedChild: false
+        ))
+        XCTAssertEqual(capturedLocalId, 777)
+        XCTAssertEqual(capturedTransform?.position.x ?? 0, -0.18, accuracy: 0.0001)
+        XCTAssertEqual(capturedTransform?.position.z ?? 0, -0.32, accuracy: 0.0001)
+        XCTAssertEqual(
+            capturedTypeMask,
+            MultipleObjectUpdateTypeMask.allTransforms | MultipleObjectUpdateTypeMask.linkedSet
+        )
+
+        // Editing a linked child omits the linkedSet bit.
+        XCTAssertTrue(store.updateObjectTransform(
+            localId: 778,
+            transform: attachmentTransform,
+            isLinkedChild: true
+        ))
+        XCTAssertEqual(capturedTypeMask, MultipleObjectUpdateTypeMask.allTransforms)
+
+        // Non-finite mutated transform must be rejected before packet dispatch.
+        var badTransform = attachmentTransform
+        badTransform.position.x = .nan
+        capturedLocalId = nil
+        XCTAssertFalse(store.updateObjectTransform(localId: 779, transform: badTransform))
+        XCTAssertNil(capturedLocalId)
+    }
+
+    func testSceneStoreSelfAttachmentResolverAndOptimisticUpdate() {
+        let sceneStore = SceneStore()
+        let itemId = UUID()
+        let fullId = UUID()
+        let record = SelfWornAttachmentRecord(
+            localId: 901,
+            fullId: fullId,
+            parentId: 10,
+            attachmentPoint: 2,
+            name: "Mesh Hair",
+            localPosition: SIMD3<Float>(-0.12, 0.0, -0.05),
+            localRotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.35, 0.35, 0.35),
+            inventoryItemId: itemId,
+            isHud: false
+        )
+        sceneStore.replaceSelfAttachments([record])
+
+        let byLocal = sceneStore.selfAttachment(localId: 901)
+        XCTAssertEqual(byLocal?.attachmentPointName, "Skull")
+        XCTAssertEqual(byLocal?.attachmentTransform.coordinateSpace, .attachmentLocal)
+        XCTAssertEqual(byLocal?.attachmentTransform.position.x ?? 0, -0.12, accuracy: 0.0001)
+
+        let invItem = InventoryItemInfo(
+            id: itemId,
+            parentId: UUID(),
+            name: "Mesh Hair",
+            assetType: 6,
+            invType: 6,
+            assetId: UUID(),
+            description: ""
+        )
+        let resolvedById = sceneStore.resolveSelfAttachment(forItem: invItem)
+        XCTAssertEqual(resolvedById?.localId, 901)
+
+        let updated = BuildStudioObjectTransform(
+            position: SIMD3<Float>(-0.20, 0.05, -0.10),
+            rotationDegrees: SIMD3<Float>(0, 0, 30),
+            scale: SIMD3<Float>(0.40, 0.40, 0.40),
+            coordinateSpace: .attachmentLocal
+        )
+        sceneStore.updateSelfAttachmentTransform(localId: 901, transform: updated)
+        let afterUpdate = sceneStore.selfAttachment(localId: 901)
+        XCTAssertEqual(afterUpdate?.localPosition.x ?? 0, -0.20, accuracy: 0.0001)
+        XCTAssertEqual(afterUpdate?.localPosition.z ?? 0, -0.10, accuracy: 0.0001)
+
+        sceneStore.clear()
+        XCTAssertNil(sceneStore.selfAttachment(localId: 901))
+    }
+
+    func testRigidAttachmentModelMatrixUsesExplicitNegativeLocalOffset() {
+        let avatar = WorldRenderPrim(
+            localId: 10,
+            name: "Self",
+            position: SIMD3<Float>(128, 128, 25),
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+            scale: SIMD3<Float>(0.45, 0.6, 1.8),
+            isAvatar: true,
+            isSelfAvatar: true
+        )
+        let baseAttachment = WorldRenderPrim(
+            localId: 500,
+            name: "Hat",
+            position: SIMD3<Float>(128, 128, 25),
+            scale: SIMD3<Float>(0.3, 0.3, 0.3),
+            parentId: 10,
+            attachmentPoint: 2,
+            attachmentLocalOffset: SIMD3<Float>(0, 0, 0)
+        )
+        let shiftedAttachment = WorldRenderPrim(
+            localId: 500,
+            name: "Hat",
+            position: SIMD3<Float>(128, 128, 25),
+            scale: SIMD3<Float>(0.3, 0.3, 0.3),
+            parentId: 10,
+            attachmentPoint: 2,
+            attachmentLocalOffset: SIMD3<Float>(-0.15, 0.0, -0.25)
+        )
+        let m0 = BaseWorldRenderEngine.rigidAttachmentModelMatrix(
+            attachment: baseAttachment,
+            parentAvatar: avatar,
+            isFlying: false
+        )
+        let m1 = BaseWorldRenderEngine.rigidAttachmentModelMatrix(
+            attachment: shiftedAttachment,
+            parentAvatar: avatar,
+            isFlying: false
+        )
+        XCTAssertEqual(m1.columns.3.x - m0.columns.3.x, -0.15, accuracy: 0.0001)
+        XCTAssertEqual(m1.columns.3.z - m0.columns.3.z, -0.25, accuracy: 0.0001)
+    }
 }

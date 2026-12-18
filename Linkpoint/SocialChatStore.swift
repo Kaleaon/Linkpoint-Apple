@@ -64,12 +64,18 @@ final class SocialChatStore {
     private(set) var groupMembersByGroup: [UUID: [GroupMemberRow]] = [:]
     private(set) var groupRolesByGroup: [UUID: [GroupRoleRow]] = [:]
     private(set) var groupTitlesByGroup: [UUID: [GroupTitleChoiceRow]] = [:]
+    private(set) var groupOwnTitlesByGroup: [UUID: String] = [:]
     private(set) var groupBansByGroup: [UUID: [GroupBanRow]] = [:]
     private(set) var loadingGroupProfileIds: Set<UUID> = []
     private(set) var loadingGroupMembersIds: Set<UUID> = []
     private(set) var loadingGroupRolesIds: Set<UUID> = []
     private(set) var loadingGroupTitlesIds: Set<UUID> = []
     private(set) var loadingGroupBansIds: Set<UUID> = []
+    private(set) var groupProfileErrorByGroup: [UUID: String] = [:]
+    private(set) var groupMembersErrorByGroup: [UUID: String] = [:]
+    private(set) var groupRolesErrorByGroup: [UUID: String] = [:]
+    private(set) var groupTitlesErrorByGroup: [UUID: String] = [:]
+    private(set) var groupBansErrorByGroup: [UUID: String] = [:]
     private(set) var groupAdminStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
@@ -175,6 +181,10 @@ final class SocialChatStore {
         muteCapabilities.groupRoleMutations
     }
 
+    var supportsGroupInfoUpdate: Bool {
+        muteCapabilities.groupInfoUpdate
+    }
+
     /// Memberships where the resident holds `GP_MEMBER_INVITE` (`1 << 1`).
     var invitableGroups: [GroupMembership] {
         groupMemberships.filter(\.canInviteMembers)
@@ -182,6 +192,33 @@ final class SocialChatStore {
 
     func membership(for groupId: UUID) -> GroupMembership? {
         groupMemberships.first(where: { $0.id == groupId })
+    }
+
+    func canEditGroupIdentity(groupId: UUID) -> Bool {
+        hasActiveSession && (membership(for: groupId)?.canEditGroupIdentity == true)
+    }
+
+    /// Resolves the resident's active title in `groupId` from `ownTitles`,
+    /// the selected `titleChoices` row, or the hydrated group profile.
+    func activeGroupTitle(for groupId: UUID) -> String? {
+        if let own = groupOwnTitlesByGroup[groupId]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !own.isEmpty {
+            return own
+        }
+        if let selected = groupTitlesByGroup[groupId]?
+            .first(where: \.isSelected)?
+            .title
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !selected.isEmpty {
+            return selected
+        }
+        if let memberTitle = groupProfilesByGroup[groupId]?
+            .memberTitle
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !memberTitle.isEmpty {
+            return memberTitle
+        }
+        return nil
     }
 
     func canInviteToGroup(groupId: UUID) -> Bool {
@@ -257,6 +294,10 @@ final class SocialChatStore {
     @ObservationIgnored var onLiveSimulatorAlertNotification: ((NotificationRecord, [String: String]) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
+    @ObservationIgnored private var busyDndState = PresenceBusyDndPolicy.State()
+    @ObservationIgnored private(set) var idleAutoAwayState = PresenceIdleAutoAwayPolicy.State()
+    @ObservationIgnored private var idleAutoAwayTask: Task<Void, Never>?
+    @ObservationIgnored private var lastIdleRescheduleMs: Int64 = 0
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
     @ObservationIgnored private var lastGroupUnreadChatId: Int64 = Int64.min
     @ObservationIgnored private var notificationAccountId: String?
@@ -341,6 +382,7 @@ final class SocialChatStore {
     @ObservationIgnored var onRequestGroupRoles: ((UUID, @escaping @MainActor (Result<[GroupRoleRow], Error>) -> Void) -> Void)?
     @ObservationIgnored var onRequestGroupTitles: ((UUID, @escaping @MainActor (Result<[GroupTitleChoiceRow], Error>) -> Void) -> Void)?
     @ObservationIgnored var onRequestGroupBans: ((UUID, @escaping @MainActor (Result<[GroupBanRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onUpdateGroupInfo: ((UUID, GroupInfoEditDraft, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onSetActiveGroupTitle: ((UUID, UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onInviteGroupMembers: ((UUID, UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onEjectGroupMembers: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
@@ -355,6 +397,7 @@ final class SocialChatStore {
     @ObservationIgnored var onDismissGroupChatInvite: ((GroupChatInviteRow) -> Void)?
     @ObservationIgnored var onSendInstantMessage: ((UUID, String) -> Bool)?
     @ObservationIgnored var onSetPresenceStatus: ((PresenceStatus) -> Void)?
+    @ObservationIgnored var onSetNotificationDoNotDisturb: ((Bool) -> Void)?
     @ObservationIgnored var onClearFilterLog: (() -> Void)?
     @ObservationIgnored var onExportOmnifilterRuleSet: ((String) -> String?)?
     @ObservationIgnored var onOmnifilterSettingsText: (() -> String?)?
@@ -400,13 +443,9 @@ final class SocialChatStore {
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
-        let storedPresence = PresenceStore.load()
-        self.presenceConfig = PresenceConfig(
-            status: .online,
-            awayMessage: storedPresence.awayMessage,
-            busyMessage: storedPresence.busyMessage,
-            busyAutoDeclineTp: storedPresence.busyAutoDeclineTp
-        )
+        var initialPresence = PresenceStore.load()
+        initialPresence.status = .online
+        self.presenceConfig = initialPresence
     }
 
     // MARK: - Session Binding
@@ -418,6 +457,14 @@ final class SocialChatStore {
         displayName: String? = nil
     ) {
         hasActiveSession = true
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        if presenceConfig.status != .online {
+            applyPresenceStatus(.online, isAutomatic: true, nowMs: nowMs)
+        } else {
+            busyDndState = PresenceBusyDndPolicy.State()
+        }
+        PresenceIdleAutoAwayPolicy.recordSessionConnected(nowMs: nowMs, state: &idleAutoAwayState)
+        rescheduleIdleAutoAwayTimer(nowMs: nowMs)
         profileLoadStates = [:]
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
@@ -696,27 +743,147 @@ final class SocialChatStore {
         )
     }
 
-    // MARK: - Presence (mirror cycle 343)
+    // MARK: - Presence (mirror cycle 343 + shell sync / Busy DND / idle auto-away)
 
     func setPresenceStatus(_ status: PresenceStatus) {
-        presenceConfig = PresenceConfig(
-            status: status,
-            awayMessage: presenceConfig.awayMessage,
-            busyMessage: presenceConfig.busyMessage,
-            busyAutoDeclineTp: presenceConfig.busyAutoDeclineTp
+        applyPresenceStatus(status, isAutomatic: false)
+    }
+
+    private func applyPresenceStatus(
+        _ status: PresenceStatus,
+        isAutomatic: Bool,
+        nowMs: Int64? = nil
+    ) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let previousStatus = presenceConfig.status
+        var updated = presenceConfig
+        updated.status = status
+        presenceConfig = updated
+
+        let dndResult = PresenceBusyDndPolicy.handleStatusChange(
+            from: previousStatus,
+            to: status,
+            currentDoNotDisturb: notificationDoNotDisturb,
+            state: &busyDndState
         )
+        if let nextDnd = dndResult.nextDoNotDisturb {
+            notificationDoNotDisturb = nextDnd
+            persistNotifications()
+            onSetNotificationDoNotDisturb?(nextDnd)
+        }
+
+        if !isAutomatic {
+            PresenceIdleAutoAwayPolicy.recordManualStatusChange(
+                status,
+                nowMs: timestampMs,
+                state: &idleAutoAwayState
+            )
+        }
+        rescheduleIdleAutoAwayTimer(nowMs: timestampMs)
         onSetPresenceStatus?(status)
     }
 
-    func updatePresenceSettings(awayMessage: String, busyMessage: String, busyAutoDeclineTp: Bool) {
+    func updatePresenceSettings(
+        awayMessage: String,
+        busyMessage: String,
+        busyAutoDeclineTp: Bool,
+        busyAutoDeclineInventory: Bool? = nil,
+        busyAutoDeclineFriend: Bool? = nil,
+        busyAutoDeclineGroupInvite: Bool? = nil,
+        autoAwayTimeoutSeconds: Int? = nil
+    ) {
         let updated = PresenceConfig(
             status: presenceConfig.status,
             awayMessage: awayMessage,
             busyMessage: busyMessage,
-            busyAutoDeclineTp: busyAutoDeclineTp
+            busyAutoDeclineTp: busyAutoDeclineTp,
+            busyAutoDeclineInventory: busyAutoDeclineInventory ?? presenceConfig.busyAutoDeclineInventory,
+            busyAutoDeclineFriend: busyAutoDeclineFriend ?? presenceConfig.busyAutoDeclineFriend,
+            busyAutoDeclineGroupInvite: busyAutoDeclineGroupInvite ?? presenceConfig.busyAutoDeclineGroupInvite,
+            autoAwayTimeoutSeconds: autoAwayTimeoutSeconds ?? presenceConfig.autoAwayTimeoutSeconds
         )
         presenceConfig = updated
         PresenceStore.save(updated)
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        rescheduleIdleAutoAwayTimer(nowMs: nowMs)
+    }
+
+    func recordUserInteraction(nowMs: Int64? = nil) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let action = PresenceIdleAutoAwayPolicy.recordUserInteraction(
+            currentStatus: presenceConfig.status,
+            nowMs: timestampMs,
+            state: &idleAutoAwayState
+        )
+        if action == .restoreOnline {
+            applyPresenceStatus(.online, isAutomatic: true, nowMs: timestampMs)
+            return
+        }
+        guard idleAutoAwayState.isConnected,
+              idleAutoAwayState.isForegroundActive,
+              presenceConfig.status == .online,
+              presenceConfig.autoAwayTimeoutSeconds > 0
+        else {
+            return
+        }
+        if timestampMs - lastIdleRescheduleMs >= 1_000 || idleAutoAwayTask == nil {
+            rescheduleIdleAutoAwayTimer(nowMs: timestampMs)
+        }
+    }
+
+    func handleIdleScenePhaseChanged(isForegroundActive: Bool, nowMs: Int64? = nil) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        PresenceIdleAutoAwayPolicy.recordScenePhase(
+            isForegroundActive: isForegroundActive,
+            nowMs: timestampMs,
+            state: &idleAutoAwayState
+        )
+        if isForegroundActive {
+            rescheduleIdleAutoAwayTimer(nowMs: timestampMs)
+        } else {
+            cancelIdleAutoAwayTimer()
+        }
+    }
+
+    func evaluateIdleAutoAwayNow(nowMs: Int64? = nil) {
+        let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let action = PresenceIdleAutoAwayPolicy.evaluateTimeout(
+            currentStatus: presenceConfig.status,
+            timeoutSeconds: presenceConfig.autoAwayTimeoutSeconds,
+            nowMs: timestampMs,
+            state: &idleAutoAwayState
+        )
+        if action == .setAutoAway {
+            applyPresenceStatus(.away, isAutomatic: true, nowMs: timestampMs)
+        }
+    }
+
+    private func cancelIdleAutoAwayTimer() {
+        idleAutoAwayTask?.cancel()
+        idleAutoAwayTask = nil
+    }
+
+    private func rescheduleIdleAutoAwayTimer(nowMs: Int64) {
+        cancelIdleAutoAwayTimer()
+        guard let remainingMs = PresenceIdleAutoAwayPolicy.remainingMilliseconds(
+            currentStatus: presenceConfig.status,
+            timeoutSeconds: presenceConfig.autoAwayTimeoutSeconds,
+            nowMs: nowMs,
+            state: idleAutoAwayState
+        ) else {
+            return
+        }
+        lastIdleRescheduleMs = nowMs
+        let sleepNs = UInt64(max(1, remainingMs)) * 1_000_000
+        idleAutoAwayTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: sleepNs)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.evaluateIdleAutoAwayNow()
+        }
     }
 
     // MARK: - Group Chat / Offers / Snooze Verbs
@@ -929,12 +1096,18 @@ final class SocialChatStore {
         groupMembersByGroup = [:]
         groupRolesByGroup = [:]
         groupTitlesByGroup = [:]
+        groupOwnTitlesByGroup = [:]
         groupBansByGroup = [:]
         loadingGroupProfileIds = []
         loadingGroupMembersIds = []
         loadingGroupRolesIds = []
         loadingGroupTitlesIds = []
         loadingGroupBansIds = []
+        groupProfileErrorByGroup = [:]
+        groupMembersErrorByGroup = [:]
+        groupRolesErrorByGroup = [:]
+        groupTitlesErrorByGroup = [:]
+        groupBansErrorByGroup = [:]
         groupAdminStatusByGroup = [:]
         answeredNoticeAttachments = [:]
         groupChatInvites = []
@@ -1050,6 +1223,25 @@ final class SocialChatStore {
         gestureTriggers = triggers
     }
 
+    func upsertGestureTrigger(_ trigger: LocalChatGestureTrigger) {
+        let trimmedTrigger = trigger.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
+        var updated = gestureTriggers.filter { $0.itemId != trigger.itemId }
+        if !trimmedTrigger.isEmpty {
+            updated.append(
+                LocalChatGestureTrigger(
+                    itemId: trigger.itemId,
+                    trigger: trimmedTrigger,
+                    replaceWith: trigger.replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+            )
+        }
+        gestureTriggers = updated
+    }
+
+    func removeGestureTrigger(itemId: UUID) {
+        gestureTriggers = gestureTriggers.filter { $0.itemId != itemId }
+    }
+
     @discardableResult
     func sendGroupChat(groupId: UUID, text: String) -> Bool {
         onSendGroupChat?(groupId, text) ?? false
@@ -1147,12 +1339,18 @@ final class SocialChatStore {
                 self.groupMembersByGroup.removeValue(forKey: groupId)
                 self.groupRolesByGroup.removeValue(forKey: groupId)
                 self.groupTitlesByGroup.removeValue(forKey: groupId)
+                self.groupOwnTitlesByGroup.removeValue(forKey: groupId)
                 self.groupBansByGroup.removeValue(forKey: groupId)
                 self.loadingGroupProfileIds.remove(groupId)
                 self.loadingGroupMembersIds.remove(groupId)
                 self.loadingGroupRolesIds.remove(groupId)
                 self.loadingGroupTitlesIds.remove(groupId)
                 self.loadingGroupBansIds.remove(groupId)
+                self.groupProfileErrorByGroup.removeValue(forKey: groupId)
+                self.groupMembersErrorByGroup.removeValue(forKey: groupId)
+                self.groupRolesErrorByGroup.removeValue(forKey: groupId)
+                self.groupTitlesErrorByGroup.removeValue(forKey: groupId)
+                self.groupBansErrorByGroup.removeValue(forKey: groupId)
                 self.groupAdminStatusByGroup.removeValue(forKey: groupId)
                 self.groupUnreadCounts.removeValue(forKey: groupId)
                 if self.groupTarget?.id == groupId {
@@ -1175,8 +1373,13 @@ final class SocialChatStore {
     func applyGroupProfile(_ profile: GridSearchGroupResult) {
         groupProfilesByGroup[profile.id] = profile
         loadingGroupProfileIds.remove(profile.id)
+        groupProfileErrorByGroup.removeValue(forKey: profile.id)
         if let clean = GroupInviteNameResolver.sanitizedGroupName(profile.name) {
             resolvedGroupNames[profile.id] = clean
+        }
+        let trimmedTitle = profile.memberTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedTitle.isEmpty {
+            groupOwnTitlesByGroup[profile.id] = trimmedTitle
         }
     }
 
@@ -1203,6 +1406,7 @@ final class SocialChatStore {
             groupMembersByGroup[groupId] = rows
         }
         loadingGroupMembersIds.remove(groupId)
+        groupMembersErrorByGroup.removeValue(forKey: groupId)
     }
 
     /// Applies group roles for `groupId`.
@@ -1217,12 +1421,38 @@ final class SocialChatStore {
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
         loadingGroupRolesIds.remove(groupId)
+        groupRolesErrorByGroup.removeValue(forKey: groupId)
     }
 
     /// Applies selectable role titles for `groupId`.
     func applyGroupTitles(_ titles: [GroupTitleChoiceRow], for groupId: UUID) {
         groupTitlesByGroup[groupId] = titles
         loadingGroupTitlesIds.remove(groupId)
+        groupTitlesErrorByGroup.removeValue(forKey: groupId)
+        if let selected = titles.first(where: \.isSelected) {
+            let trimmed = selected.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                groupOwnTitlesByGroup[groupId] = trimmed
+            }
+        }
+    }
+
+    /// Applies the resident's active group titles map from `groupStore.ownTitles`.
+    func applyGroupOwnTitles(_ titlesByGroup: [UUID: String]) {
+        for (groupId, title) in titlesByGroup {
+            applyGroupOwnTitle(title, for: groupId)
+        }
+    }
+
+    /// Records the resident's active title for `groupId`.
+    func applyGroupOwnTitle(_ title: String, for groupId: UUID) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        groupOwnTitlesByGroup[groupId] = trimmed
+        if var profile = groupProfilesByGroup[groupId] {
+            profile.memberTitle = trimmed
+            groupProfilesByGroup[groupId] = profile
+        }
     }
 
     /// Applies banned residents for `groupId`, sorted most-recent first.
@@ -1234,6 +1464,7 @@ final class SocialChatStore {
             return lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName) == .orderedAscending
         }
         loadingGroupBansIds.remove(groupId)
+        groupBansErrorByGroup.removeValue(forKey: groupId)
     }
 
     func clearGroupAdminStatus(for groupId: UUID) {
@@ -1263,13 +1494,16 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupProfile else {
+            let message = "Group profile details are unavailable on this grid or base build."
+            groupProfileErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group profile details are unavailable on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupProfileErrorByGroup.removeValue(forKey: groupId)
         loadingGroupProfileIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
@@ -1279,6 +1513,7 @@ final class SocialChatStore {
                 self.applyGroupProfile(profile)
                 completion?(.succeeded("Loaded group profile."))
             case .failure(let error):
+                self.groupProfileErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1294,24 +1529,29 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupMembers else {
+            let message = "Member roster loading is not supported on this grid or base build."
+            groupMembersErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Member roster loading is not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupMembersErrorByGroup.removeValue(forKey: groupId)
         loadingGroupMembersIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupMembersIds.remove(groupId)
             switch result {
             case .success(let rows):
+                self.groupMembersErrorByGroup.removeValue(forKey: groupId)
                 if !rows.isEmpty || self.groupMembersByGroup[groupId] == nil {
                     self.applyGroupMembers(rows, for: groupId, append: false)
                 }
                 completion?(.succeeded("Loaded member roster."))
             case .failure(let error):
+                self.groupMembersErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1327,24 +1567,29 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupRoles else {
+            let message = "Group roles are not supported on this grid or base build."
+            groupRolesErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group roles are not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupRolesErrorByGroup.removeValue(forKey: groupId)
         loadingGroupRolesIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupRolesIds.remove(groupId)
             switch result {
             case .success(let roles):
+                self.groupRolesErrorByGroup.removeValue(forKey: groupId)
                 if !roles.isEmpty || self.groupRolesByGroup[groupId] == nil {
                     self.applyGroupRoles(roles, for: groupId)
                 }
                 completion?(.succeeded("Loaded group roles."))
             case .failure(let error):
+                self.groupRolesErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1360,24 +1605,29 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupTitles else {
+            let message = "Group role titles are not supported on this grid or base build."
+            groupTitlesErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group role titles are not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupTitlesErrorByGroup.removeValue(forKey: groupId)
         loadingGroupTitlesIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupTitlesIds.remove(groupId)
             switch result {
             case .success(let titles):
+                self.groupTitlesErrorByGroup.removeValue(forKey: groupId)
                 if !titles.isEmpty || self.groupTitlesByGroup[groupId] == nil {
                     self.applyGroupTitles(titles, for: groupId)
                 }
                 completion?(.succeeded("Loaded group titles."))
             case .failure(let error):
+                self.groupTitlesErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
@@ -1393,23 +1643,90 @@ final class SocialChatStore {
             return
         }
         guard let handler = onRequestGroupBans else {
+            let message = "Group ban lists are not supported on this grid or base build."
+            groupBansErrorByGroup[groupId] = message
             recordGroupAdminOutcome(
-                .unsupported("Group ban lists are not supported on this grid or base build."),
+                .unsupported(message),
                 for: groupId,
                 completion: completion
             )
             return
         }
+        groupBansErrorByGroup.removeValue(forKey: groupId)
         loadingGroupBansIds.insert(groupId)
         handler(groupId) { [weak self] result in
             guard let self else { return }
             self.loadingGroupBansIds.remove(groupId)
             switch result {
             case .success(let bans):
+                self.groupBansErrorByGroup.removeValue(forKey: groupId)
                 if !bans.isEmpty || self.groupBansByGroup[groupId] == nil {
                     self.applyGroupBans(bans, for: groupId)
                 }
                 completion?(.succeeded("Loaded group ban list."))
+            case .failure(let error):
+                self.groupBansErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Updates a group's charter, open enrollment, and membership fee (`UpdateGroupInfo`).
+    /// Requires `GP_GROUP_CHANGE_IDENTITY` (`1 << 11`) and bridge support.
+    func updateGroupInfo(
+        groupId: UUID,
+        draft: GroupInfoEditDraft,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canEditGroupIdentity == true else {
+            recordGroupAdminOutcome(
+                .unauthorized("Your role does not include permission to edit group settings."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        let validated: GroupInfoEditDraft
+        switch GroupInfoEditValidation.validate(draft) {
+        case .valid(let normalized):
+            validated = normalized
+        case .invalid(let reason):
+            recordGroupAdminOutcome(.invalidInput(reason), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onUpdateGroupInfo else {
+            recordGroupAdminOutcome(
+                .unsupported("Updating group settings is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        handler(groupId, validated) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                if var existing = self.groupProfilesByGroup[groupId] {
+                    existing.charter = validated.charter
+                    existing.openEnrollment = validated.openEnrollment
+                    existing.membershipFee = validated.membershipFee
+                    existing.showInList = validated.showInList
+                    existing.allowPublish = validated.allowPublish
+                    existing.maturePublish = validated.maturePublish
+                    self.groupProfilesByGroup[groupId] = existing
+                }
+                self.recordGroupAdminOutcome(
+                    .succeeded("Updated group settings."),
+                    for: groupId,
+                    completion: completion
+                )
+                if self.onRequestGroupProfile != nil {
+                    self.refreshGroupProfile(groupId: groupId)
+                }
             case .failure(let error):
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
@@ -1456,10 +1773,8 @@ final class SocialChatStore {
                         )
                     }
                     self.groupTitlesByGroup[groupId] = updated
-                    if let chosen = updated.first(where: { $0.roleId == roleId }),
-                       var profile = self.groupProfilesByGroup[groupId] {
-                        profile.memberTitle = chosen.title
-                        self.groupProfilesByGroup[groupId] = profile
+                    if let chosen = updated.first(where: { $0.roleId == roleId }) {
+                        self.applyGroupOwnTitle(chosen.title, for: groupId)
                     }
                 }
                 self.activeGroupId = groupId
@@ -2019,15 +2334,22 @@ final class SocialChatStore {
         return handler(groupId)
     }
 
-    /// Updates whether the resident receives notices for `groupId`, preserving
-    /// `listInProfile` and updating the local membership mirror on success.
+    /// Updates whether the resident receives notices and/or lists `groupId` in
+    /// their public profile, sending both current flags via `SetGroupAcceptNotices`
+    /// and updating the local `GroupMembership` mirror on success.
     @discardableResult
-    func setGroupAcceptNotices(groupId: UUID, acceptNotices: Bool) -> Bool {
+    func setGroupAcceptNotices(
+        groupId: UUID,
+        acceptNotices: Bool,
+        listInProfile: Bool? = nil
+    ) -> Bool {
         guard supportsSetGroupAcceptNotices, let handler = onSetGroupAcceptNotices else {
             return false
         }
-        let listInProfile = groupMemberships.first(where: { $0.id == groupId })?.listInProfile ?? true
-        guard handler(groupId, acceptNotices, listInProfile) else {
+        let resolvedListInProfile = listInProfile
+            ?? groupMemberships.first(where: { $0.id == groupId })?.listInProfile
+            ?? true
+        guard handler(groupId, acceptNotices, resolvedListInProfile) else {
             return false
         }
         if let index = groupMemberships.firstIndex(where: { $0.id == groupId }) {
@@ -2037,10 +2359,22 @@ final class SocialChatStore {
                 name: current.name,
                 acceptNotices: acceptNotices,
                 powers: current.powers,
-                listInProfile: current.listInProfile
+                listInProfile: resolvedListInProfile
             )
         }
         return true
+    }
+
+    /// Updates whether `groupId` is listed in the resident's public profile,
+    /// preserving the current `acceptNotices` flag.
+    @discardableResult
+    func setGroupListInProfile(groupId: UUID, listInProfile: Bool) -> Bool {
+        let currentAcceptNotices = groupMemberships.first(where: { $0.id == groupId })?.acceptNotices ?? true
+        return setGroupAcceptNotices(
+            groupId: groupId,
+            acceptNotices: currentAcceptNotices,
+            listInProfile: listInProfile
+        )
     }
 
     /// Records a resolved group name from `CommerceInventoryStore` callbacks
@@ -3066,7 +3400,9 @@ final class SocialChatStore {
         notificationAccountId = agentKey
         let restored = NotificationCenterStore.restoreForLogin(agentId: agentKey)
         notifications = restored.items
+        busyDndState = PresenceBusyDndPolicy.State()
         notificationDoNotDisturb = restored.doNotDisturb
+        onSetNotificationDoNotDisturb?(restored.doNotDisturb)
         showingNotificationDrawer = false
     }
 
@@ -3079,7 +3415,9 @@ final class SocialChatStore {
         }
         notificationAccountId = nil
         notifications = []
+        busyDndState = PresenceBusyDndPolicy.State()
         notificationDoNotDisturb = false
+        onSetNotificationDoNotDisturb?(false)
         showingNotificationDrawer = false
         pendingPaidOfferConfirmation = nil
         pendingScriptPermissions = []
@@ -3146,6 +3484,82 @@ final class SocialChatStore {
             fromName: fromName,
             text: text,
             senderId: fromId
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
+    func recordBusyAutoDeclinedFriend(
+        offerId: String,
+        fromId: String,
+        fromName: String,
+        text: String,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .friend,
+            fromName: fromName,
+            text: text,
+            senderId: fromId
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
+    func recordBusyAutoDeclinedInventory(
+        offerId: String,
+        fromId: String,
+        fromName: String,
+        text: String,
+        assetType: Int,
+        fromTask: Bool,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .inventoryOffer,
+            fromName: fromName,
+            text: text,
+            senderId: fromId,
+            assetTypeLabel: assetTypeLabel(for: assetType),
+            isTaskOffer: fromTask
+        )
+        resolvedRecord.status = .dismissed
+        resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
+        if recordedOfferNotificationIds.insert(offerId).inserted {
+            notifications = NotificationCenterPolicy.add(resolvedRecord, to: notifications)
+            persistNotifications()
+        }
+    }
+
+    func recordBusyAutoDeclinedGroupInvite(
+        offerId: String,
+        groupId: UUID,
+        fromName: String,
+        text: String,
+        fee: Int,
+        nowMs: Int64
+    ) {
+        var resolvedRecord = NotificationCenterPolicy.offerRecord(
+            offerId: offerId,
+            nowMs: nowMs,
+            kind: .groupInvitation,
+            fromName: fromName,
+            text: text,
+            senderId: groupId.uuidString,
+            groupName: resolveGroupName(for: groupId, inviteText: text),
+            membershipFee: fee
         )
         resolvedRecord.status = .dismissed
         resolvedRecord.resolutionSummary = "Auto-declined (Busy)"
@@ -3470,8 +3884,14 @@ final class SocialChatStore {
     }
 
     func setNotificationDoNotDisturb(_ enabled: Bool) {
+        PresenceBusyDndPolicy.handleManualDoNotDisturbChange(
+            enabled: enabled,
+            currentStatus: presenceConfig.status,
+            state: &busyDndState
+        )
         notificationDoNotDisturb = enabled
         persistNotifications()
+        onSetNotificationDoNotDisturb?(enabled)
     }
 
     func setNotificationsDoNotDisturb(_ enabled: Bool) {
@@ -4303,6 +4723,12 @@ final class SocialChatStore {
 
     func resetForLogout() {
         captureRetainedChatSnapshot()
+        cancelIdleAutoAwayTimer()
+        PresenceIdleAutoAwayPolicy.recordSessionDisconnected(state: &idleAutoAwayState)
+        busyDndState = PresenceBusyDndPolicy.State()
+        var resetPresence = presenceConfig
+        resetPresence.status = .online
+        presenceConfig = resetPresence
         hasActiveSession = false
         lastSocialActionMessage = nil
         signedInAgentId = nil

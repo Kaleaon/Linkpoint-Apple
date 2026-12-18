@@ -22,13 +22,6 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
     private let sessionProvider: @MainActor () -> ViewerSession?
     private let groupMembershipsProvider: @MainActor () -> [GroupMembership]
 
-    // DirFindFlags bit values matching `linkpoint-base` `DirFindFlags` / `llqueryflags.h`.
-    private static let groupsFlag: Int32 = 16
-    private static let dwellSortFlag: Int32 = 1024
-    private static let dateEventsFlag: Int32 = 32
-    private static let includeAllMaturitiesFlag: Int32 = 16_777_216 | 33_554_432 | 67_108_864
-    private static let parcelCategoryAny: Int32 = -1
-    private static let eventCategoryAll: Int32 = 0
     private static let inspectorTimeoutMs: Int64 = Int64(MapSearchTeleportPolicy.inspectorTimeoutSeconds * 1000)
     private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
 
@@ -48,11 +41,25 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
         hasSession: Bool,
         completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
     ) {
+        searchDirectory(
+            request: GridSearchRequest(tab: tab, query: query),
+            hasSession: hasSession,
+            completion: completion
+        )
+    }
+
+    func searchDirectory(
+        request: GridSearchRequest,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchResultsPage>) -> Void
+    ) {
         guard hasSession else {
             completion(.failed("Not connected to grid"))
             return
         }
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let queryStart = max(0, request.queryStart)
+        let pageSize = request.tab.pageSize
 
         Task { @MainActor [sessionProvider, groupMembershipsProvider] in
             guard let session = sessionProvider() else {
@@ -60,21 +67,21 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                 return
             }
 
-            switch tab {
+            switch request.tab {
             case .places:
                 do {
-                    let flags = Self.dwellSortFlag | Self.includeAllMaturitiesFlag
                     guard let page = try await session.searchPlaces(
                         text: trimmed,
-                        queryStart: 0,
-                        category: Self.parcelCategoryAny,
-                        flags: flags
+                        queryStart: Int32(queryStart),
+                        category: request.parcelCategory.rawValue,
+                        flags: request.placesQueryFlags
                     ) else {
                         completion(.unsupported)
                         return
                     }
                     let hits = (page.hits as? [PlaceHit]) ?? []
-                    let places = hits.map { hit in
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let places = hits.prefix(pageSize).map { hit in
                         GridSearchPlaceResult(
                             id: "\(hit.parcelId)",
                             name: hit.name,
@@ -83,25 +90,34 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = places.isEmpty ? "No places found." : nil
-                    completion(.live(GridSearchResultsPage(places: places, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        places: places,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
 
             case .people:
                 guard !trimmed.isEmpty else {
-                    completion(.live(GridSearchResultsPage(statusNote: "Enter a resident name to search.")))
+                    completion(.live(GridSearchResultsPage(
+                        queryStart: queryStart,
+                        statusNote: "Enter a resident name to search."
+                    )))
                     return
                 }
                 do {
                     guard let hits = try await session.searchPeople(
                         text: trimmed,
-                        queryStart: 0
+                        queryStart: Int32(queryStart)
                     ) else {
                         completion(.unsupported)
                         return
                     }
-                    let people = hits.map { hit in
+                    let hasMore = hits.count > pageSize
+                    let people = hits.prefix(pageSize).map { hit in
                         let fullName = "\(hit.firstName) \(hit.lastName)"
                             .trimmingCharacters(in: .whitespacesAndNewlines)
                         return GridSearchPersonResult(
@@ -113,26 +129,31 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = people.isEmpty ? "No residents found." : nil
-                    completion(.live(GridSearchResultsPage(people: people, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        people: people,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
 
             case .events:
                 do {
-                    let flags = Self.dateEventsFlag | Self.includeAllMaturitiesFlag
                     guard let page = try await session.searchEvents(
                         text: trimmed,
-                        queryStart: 0,
-                        day: "u",
-                        category: Self.eventCategoryAll,
-                        flags: flags
+                        queryStart: Int32(queryStart),
+                        day: request.eventDay.rawValue,
+                        category: request.eventCategory.rawValue,
+                        flags: request.eventsQueryFlags
                     ) else {
                         completion(.unsupported)
                         return
                     }
                     let hits = (page.hits as? [EventHit]) ?? []
-                    let events = hits.map { hit in
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let events = hits.prefix(pageSize).map { hit in
                         GridSearchEventResult(
                             id: UInt32(truncatingIfNeeded: hit.eventId),
                             name: hit.name,
@@ -142,25 +163,30 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = events.isEmpty ? "No events found." : nil
-                    completion(.live(GridSearchResultsPage(events: events, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        events: events,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
 
             case .groups:
                 do {
-                    let flags = Self.groupsFlag | Self.includeAllMaturitiesFlag
                     guard let page = try await session.searchGroups(
                         text: trimmed,
-                        queryStart: 0,
-                        flags: flags
+                        queryStart: Int32(queryStart),
+                        flags: request.groupsQueryFlags
                     ) else {
                         completion(.unsupported)
                         return
                     }
                     let memberIds = Set(groupMembershipsProvider().map(\.id))
                     let hits = (page.hits as? [GroupHit]) ?? []
-                    let groups: [GridSearchGroupResult] = hits.compactMap { hit in
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let groups: [GridSearchGroupResult] = hits.prefix(pageSize).compactMap { hit in
                         guard let groupId = UUID(uuidString: "\(hit.groupId)") else {
                             return nil
                         }
@@ -176,10 +202,155 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                         )
                     }
                     let note = groups.isEmpty ? "No groups found." : nil
-                    completion(.live(GridSearchResultsPage(groups: groups, statusNote: note)))
+                    completion(.live(GridSearchResultsPage(
+                        groups: groups,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
                 } catch {
                     completion(.failed(error.localizedDescription))
                 }
+
+            case .classifieds:
+                do {
+                    guard let page = try await session.searchClassifieds(
+                        text: trimmed,
+                        queryStart: Int32(queryStart),
+                        category: request.classifiedCategory.rawValue,
+                        flags: request.classifiedsQueryFlags
+                    ) else {
+                        completion(.unsupported)
+                        return
+                    }
+                    let hits = (page.hits as? [ClassifiedHit]) ?? []
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let classifieds: [GridSearchClassifiedResult] = hits.prefix(pageSize).compactMap { hit in
+                        guard let classifiedId = UUID(uuidString: "\(hit.classifiedId)") else {
+                            return nil
+                        }
+                        return GridSearchClassifiedResult(
+                            id: classifiedId,
+                            name: hit.name,
+                            category: Int(request.classifiedCategory.rawValue),
+                            classifiedFlags: Int(hit.classifiedFlags),
+                            priceForListing: max(0, Int(hit.priceForListing)),
+                            creationDate: hit.creationDate > 0 ? hit.creationDate : nil,
+                            expirationDate: hit.expirationDate > 0 ? hit.expirationDate : nil
+                        )
+                    }
+                    let note = classifieds.isEmpty ? "No classifieds found." : nil
+                    completion(.live(GridSearchResultsPage(
+                        classifieds: classifieds,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
+                } catch {
+                    completion(.failed(error.localizedDescription))
+                }
+
+            case .landSales:
+                do {
+                    guard let page = try await session.searchLand(
+                        queryStart: Int32(queryStart),
+                        searchType: request.landType.rawValue,
+                        price: Int32(request.landMaxPrice ?? 0),
+                        area: Int32(request.landMinArea ?? 0),
+                        flags: request.landQueryFlags
+                    ) else {
+                        completion(.unsupported)
+                        return
+                    }
+                    let hits = (page.hits as? [LandHit]) ?? []
+                    let hasMore = page.hasMore || hits.count > pageSize
+                    let allLand = hits.prefix(pageSize).map { hit in
+                        GridSearchLandSaleResult(
+                            id: "\(hit.parcelId)",
+                            name: hit.name,
+                            salePrice: max(0, Int(hit.salePrice)),
+                            area: max(0, Int(hit.actualArea)),
+                            isAuction: hit.auction,
+                            isForSale: hit.forSale
+                        )
+                    }
+                    let filteredLand = trimmed.isEmpty
+                        ? allLand
+                        : allLand.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+                    let note = filteredLand.isEmpty ? "No land listings found." : nil
+                    completion(.live(GridSearchResultsPage(
+                        landSales: filteredLand,
+                        queryStart: queryStart,
+                        hasMorePages: hasMore,
+                        statusNote: note
+                    )))
+                } catch {
+                    completion(.failed(error.localizedDescription))
+                }
+            }
+        }
+    }
+
+    func fetchClassifiedDetail(
+        classifiedId: UUID,
+        hasSession: Bool,
+        completion: @escaping (DirectoryGatewayOutcome<GridSearchClassifiedResult>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to grid"))
+            return
+        }
+        guard let coreId = Uuid.companion.parse(text: classifiedId.uuidString.lowercased()) else {
+            completion(.failed("Invalid classified identifier."))
+            return
+        }
+        Task { @MainActor [sessionProvider] in
+            guard let session = sessionProvider() else {
+                completion(.failed("Not connected to grid"))
+                return
+            }
+            var completed = false
+            let finish: @MainActor (DirectoryGatewayOutcome<GridSearchClassifiedResult>) -> Void = { outcome in
+                guard !completed else { return }
+                completed = true
+                completion(outcome)
+            }
+            let timeoutTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(MapSearchTeleportPolicy.inspectorTimeoutSeconds))
+                guard !Task.isCancelled else { return }
+                finish(.failed("Classified details timed out after \(Int(MapSearchTeleportPolicy.inspectorTimeoutSeconds)) seconds."))
+            }
+            do {
+                guard let detail = try await session.requestClassifiedDetail(classifiedId: coreId) else {
+                    timeoutTask.cancel()
+                    finish(.unsupported)
+                    return
+                }
+                timeoutTask.cancel()
+                let resolvedId = UUID(uuidString: "\(detail.id)") ?? classifiedId
+                let parcelUuid = UUID(uuidString: "\(detail.parcelId)")
+                let snapshotUuid = UUID(uuidString: "\(detail.snapshotId)")
+                let classified = GridSearchClassifiedResult(
+                    id: resolvedId,
+                    name: detail.name,
+                    description: detail.desc,
+                    category: Int(detail.category),
+                    classifiedFlags: Int(detail.classifiedFlags),
+                    priceForListing: max(0, Int(detail.priceForListing)),
+                    creationDate: detail.creationDate > 0 ? detail.creationDate : nil,
+                    expirationDate: detail.expirationDate > 0 ? detail.expirationDate : nil,
+                    simName: detail.simName,
+                    parcelName: detail.parcelName,
+                    parcelId: parcelUuid?.uuidString.lowercased() == Self.zeroUUIDString ? nil : parcelUuid,
+                    snapshotId: snapshotUuid?.uuidString.lowercased() == Self.zeroUUIDString ? nil : snapshotUuid,
+                    globalX: Double(detail.posGlobal.x),
+                    globalY: Double(detail.posGlobal.y),
+                    globalZ: Double(detail.posGlobal.z)
+                )
+                finish(.live(classified))
+            } catch {
+                timeoutTask.cancel()
+                finish(.failed(error.localizedDescription))
             }
         }
     }
@@ -425,7 +596,10 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                     memberTitle: profile.memberTitle,
                     insigniaId: insigniaId,
                     founderId: founderId,
-                    founderName: founderName
+                    founderName: founderName,
+                    showInList: profile.showInList,
+                    allowPublish: profile.allowPublish,
+                    maturePublish: profile.maturePublish
                 )
                 completion(.live(group))
             } catch {

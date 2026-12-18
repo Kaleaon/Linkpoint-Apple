@@ -327,6 +327,9 @@ final class SessionBridge {
     /// seeds this silently so a login backlog stays quiet.
     private var seenOfferCueIds: Set<String> = []
     private var hasSeededOfferCueIds = false
+    /// Currently active built-in presence posture animation (`awayAnimId` or
+    /// `busyAnimId`) started on the live simulator session.
+    private var activePresenceAnimationId: UUID?
     /// Compiled keyword-alert matcher cache (session
     /// 1512): recompiled only when the persisted
     /// config or the signed-in avatar name changes,
@@ -390,6 +393,10 @@ final class SessionBridge {
 
     static func buyCurrencyUrl(forGridKey gridKey: String, defaults: UserDefaults = .standard) -> String? {
         CustomGridStore.buyCurrencyURL(forGridKey: gridKey, in: defaults)
+    }
+
+    static func marketplaceUrl(forGridKey gridKey: String, defaults: UserDefaults = .standard) -> String? {
+        CustomGridStore.marketplaceURL(forGridKey: gridKey, in: defaults)
     }
 
     static var grids: [linkpoint_base.Grid] {
@@ -1248,6 +1255,88 @@ final class SessionBridge {
         teleportStore.waterHeightProvider = { [weak self] in
             Float(self?.renderingSettingsStore.waterFogBinding.parameters.waterHeight ?? 20.0)
         }
+        teleportStore.accountMaturityProvider = { [weak self] in
+            self?.accountMaturityLevel ?? .adult
+        }
+        teleportStore.directorySearchRequestHandler = { [weak self] request, completion in
+            guard let self else { return }
+            guard self.session != nil else {
+                if request.tab == .classifieds {
+                    completion(.success(GridSearchResultsPage(
+                        queryStart: request.queryStart,
+                        statusNote: "Offline — connect to a grid to search classifieds."
+                    )))
+                    return
+                }
+                if request.tab == .landSales {
+                    completion(.success(GridSearchResultsPage(
+                        queryStart: request.queryStart,
+                        statusNote: "Offline — connect to a grid to search land sales."
+                    )))
+                    return
+                }
+                let offlineFallback = self.teleportStore.localSessionSearchResults(
+                    query: request.query,
+                    statusNote: "Offline — showing cached session results."
+                )
+                completion(.success(offlineFallback))
+                return
+            }
+            self.directoryGateway.searchDirectory(request: request, hasSession: true) { [weak self] outcome in
+                Task { @MainActor in
+                    guard let self else { return }
+                    switch outcome {
+                    case .live(let page):
+                        completion(.success(page))
+                    case .unsupported:
+                        switch request.tab {
+                        case .classifieds:
+                            completion(.success(GridSearchResultsPage(
+                                queryStart: request.queryStart,
+                                statusNote: "Classifieds directory search is unavailable on this grid."
+                            )))
+                        case .landSales:
+                            completion(.success(GridSearchResultsPage(
+                                queryStart: request.queryStart,
+                                statusNote: "Land sales directory search is unavailable on this grid."
+                            )))
+                        case .groups:
+                            let fallback = self.teleportStore.localSessionSearchResults(
+                                query: request.query,
+                                statusNote: "Showing your joined groups — live group directory search is unavailable on this grid."
+                            )
+                            completion(.success(fallback))
+                        case .places, .people, .events:
+                            let fallback = self.teleportStore.localSessionSearchResults(
+                                query: request.query,
+                                statusNote: "Showing active session results — live directory queries are unavailable on this grid."
+                            )
+                            completion(.success(fallback))
+                        }
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
+        teleportStore.classifiedDetailHandler = { [weak self] classifiedId, completion in
+            guard let self else { return }
+            let hasSession = self.session != nil
+            self.directoryGateway.fetchClassifiedDetail(classifiedId: classifiedId, hasSession: hasSession) { outcome in
+                Task { @MainActor in
+                    switch outcome {
+                    case .live(let classified):
+                        completion(.success(classified))
+                    case .unsupported:
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Classified details are unavailable on this grid."
+                        )))
+                    case .failed(let message):
+                        completion(.failure(DirectoryBridgeError(message: message)))
+                    }
+                }
+            }
+        }
         teleportStore.directorySearchHandler = { [weak self] tab, query, completion in
             guard let self else { return }
             guard self.session != nil else {
@@ -2090,6 +2179,9 @@ final class SessionBridge {
             _ = session.activateGesture(itemId: item, active: active)
             completion(nil)
         }
+        commerceInventoryStore.onRefreshGestureTriggers = { [weak self] in
+            self?.session?.refreshActiveGestureTriggers()
+        }
         commerceInventoryStore.onHasLiveWearableCircuit = { [weak self] in
             self?.session != nil
         }
@@ -2777,7 +2869,9 @@ final class SessionBridge {
             )
         }
         commerceInventoryStore.onUpdateObjectTransform = { [weak self] localId, transform, typeMask in
-            guard let session = self?.session, localId > 0 else { return false }
+            guard let session = self?.session,
+                  localId > 0,
+                  transform.hasFiniteComponents else { return false }
             let quat = transform.packedQuaternionXYZ
             return session.updateObjectTransform(
                 localId: localId,
@@ -3113,9 +3207,18 @@ final class SessionBridge {
                     case .live(let profile):
                         completion(.success(profile))
                     case .unsupported:
-                        completion(.failure(DirectoryBridgeError(
-                            message: "Group profile details are not supported on this grid or base build."
-                        )))
+                        if let session = self.session,
+                           let coreGroupId = Uuid.companion.parse(text: groupId.uuidString),
+                           (session as NSObject).responds(to: NSSelectorFromString("requestGroupProfileGroupId:")) {
+                            session.requestGroupProfile(groupId: coreGroupId)
+                            if let cached = self.socialChatStore.groupProfilesByGroup[groupId] {
+                                completion(.success(cached))
+                            }
+                        } else {
+                            completion(.failure(DirectoryBridgeError(
+                                message: "Group profile details are not supported on this grid or base build."
+                            )))
+                        }
                     case .failed(let message):
                         completion(.failure(DirectoryBridgeError(message: message)))
                     }
@@ -3131,7 +3234,16 @@ final class SessionBridge {
                 completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
                 return
             }
-            if Self.invokeGroupUuidSelector(
+            if (session as NSObject).responds(to: NSSelectorFromString("requestGroupMembersGroupId:completionHandler:")) {
+                Task { @MainActor in
+                    do {
+                        try await session.requestGroupMembers(groupId: coreGroupId)
+                        completion(.success([]))
+                    } catch {
+                        completion(.failure(error))
+                    }
+                }
+            } else if Self.invokeGroupUuidSelector(
                 on: session,
                 selectors: ["requestGroupMembersGroupId:", "requestGroupMemberDataGroupId:"],
                 uuid: coreGroupId
@@ -3206,6 +3318,39 @@ final class SessionBridge {
                 )))
             }
         }
+        socialChatStore.onUpdateGroupInfo = { [weak self] groupId, draft, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString(
+                "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:"
+            )
+            if (session as NSObject).responds(to: selector) {
+                let coreInsigniaId = draft.insigniaId
+                    .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+                    ?? Uuid.companion.ZERO
+                session.updateGroupInfo(
+                    groupId: coreGroupId,
+                    charter: draft.charter,
+                    showInList: draft.showInList,
+                    insigniaId: coreInsigniaId,
+                    membershipFee: Int32(draft.membershipFee),
+                    openEnrollment: draft.openEnrollment,
+                    allowPublish: draft.allowPublish,
+                    maturePublish: draft.maturePublish
+                )
+                completion(.success(()))
+            } else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Updating group settings is not supported on this grid or base build."
+                )))
+            }
+        }
         socialChatStore.onSetActiveGroupTitle = { [weak self] groupId, roleId, completion in
             guard let self, let session = self.session else {
                 completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
@@ -3216,7 +3361,10 @@ final class SessionBridge {
                 completion(.failure(DirectoryBridgeError(message: "Invalid group or role identifier.")))
                 return
             }
-            if Self.invokeGroupTwoUuidSelector(
+            if (session as NSObject).responds(to: NSSelectorFromString("setGroupTitleRoleGroupId:roleId:")) {
+                session.setGroupTitleRole(groupId: coreGroupId, roleId: coreRoleId)
+                completion(.success(()))
+            } else if Self.invokeGroupTwoUuidSelector(
                 on: session,
                 selectors: ["setGroupTitleGroupId:roleId:", "updateGroupTitleGroupId:roleId:"],
                 first: coreGroupId,
@@ -3251,6 +3399,11 @@ final class SessionBridge {
                 agentIds: coreAgentIds
             ) {
                 completion(.success(()))
+            } else if (session as NSObject).responds(to: NSSelectorFromString("inviteToGroupGroupId:inviteeId:roleId:")) {
+                for agentId in coreAgentIds {
+                    session.inviteToGroup(groupId: coreGroupId, inviteeId: agentId, roleId: coreRoleId)
+                }
+                completion(.success(()))
             } else {
                 completion(.failure(DirectoryBridgeError(
                     message: "Sending group invitations is not supported on this grid or base build."
@@ -3277,6 +3430,11 @@ final class SessionBridge {
                 groupId: coreGroupId,
                 agentIds: coreAgentIds
             ) {
+                completion(.success(()))
+            } else if (session as NSObject).responds(to: NSSelectorFromString("ejectGroupMemberGroupId:memberId:")) {
+                for agentId in coreAgentIds {
+                    session.ejectGroupMember(groupId: coreGroupId, memberId: agentId)
+                }
                 completion(.success(()))
             } else if (session as NSObject).responds(to: NSSelectorFromString("ejectGroupMemberGroupId:agentId:")) {
                 for agentId in coreAgentIds {
@@ -3313,6 +3471,26 @@ final class SessionBridge {
                 addRoleIds: coreAdd,
                 removeRoleIds: coreRemove
             ) {
+                completion(.success(()))
+            } else if (session as NSObject).responds(
+                to: NSSelectorFromString("setGroupRoleMembershipGroupId:roleId:memberId:add:")
+            ) {
+                for roleId in coreAdd {
+                    session.setGroupRoleMembership(
+                        groupId: coreGroupId,
+                        roleId: roleId,
+                        memberId: coreMemberId,
+                        add: true
+                    )
+                }
+                for roleId in coreRemove {
+                    session.setGroupRoleMembership(
+                        groupId: coreGroupId,
+                        roleId: roleId,
+                        memberId: coreMemberId,
+                        add: false
+                    )
+                }
                 completion(.success(()))
             } else {
                 completion(.failure(DirectoryBridgeError(
@@ -3461,6 +3639,12 @@ final class SessionBridge {
         socialChatStore.onSetVoicePeerMuted = { [weak self] agentId, muted in
             guard let session = self?.session, let id = Uuid.companion.parse(text: agentId.uuidString) else { return }
             session.voice.setPeerMuted(agentId: id, muted: muted)
+        }
+        socialChatStore.onSetPresenceStatus = { [weak self] status in
+            self?.syncPresenceToSimulator(status: status)
+        }
+        socialChatStore.onSetNotificationDoNotDisturb = { [weak self] enabled in
+            self?.lifecycleStore.setDoNotDisturb(enabled)
         }
         teleportStore.onRequestResidentProfile = { [weak self] agentId, name in
             guard let self else {
@@ -4684,8 +4868,10 @@ final class SessionBridge {
                         gridKey: grid.key,
                         name: name,
                         agentId: agentUuid,
+                        sessionId: UUID(uuidString: result.sessionId),
                         endpointSecurityPolicy: gridPolicy,
-                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
+                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key),
+                        marketplaceUrl: Self.marketplaceUrl(forGridKey: grid.key)
                     )
                     self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()
@@ -4883,6 +5069,7 @@ final class SessionBridge {
         suppressedRecvimChatEntryIds.removeAll()
         seenOfferCueIds.removeAll()
         hasSeededOfferCueIds = false
+        activePresenceAnimationId = nil
         cachedKeywordMatcher = nil
         cachedKeywordAvatarName = nil
         lastKnownFriendOnline.removeAll()
@@ -6132,6 +6319,7 @@ final class SessionBridge {
         case .background:
             isSceneInBackground = true
             currentScenePhase = .background
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: false)
             localRegionRuntime.handleScenePhaseChanged(
                 .background,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6187,6 +6375,7 @@ final class SessionBridge {
             mcpBridgeCoordinator.handleScenePhaseChanged(.active)
             isSceneInBackground = false
             currentScenePhase = .active
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: true)
             localRegionRuntime.handleScenePhaseChanged(
                 .active,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6223,6 +6412,7 @@ final class SessionBridge {
             resumeDeferredIceRestartIfNeeded(trigger: .sceneBecameActive)
         case .inactive:
             currentScenePhase = .inactive
+            socialChatStore.handleIdleScenePhaseChanged(isForegroundActive: false)
             localRegionRuntime.handleScenePhaseChanged(
                 .inactive,
                 keepAliveInBackground: Self.keepsLocalRegionAliveInBackground
@@ -6817,7 +7007,8 @@ final class SessionBridge {
         backgroundController.evaluateIncomingMessages(
             chatEntries: nonGroupInputs,
             groupEntriesByGroup: groupedInputs,
-            groupNames: membershipNames
+            groupNames: membershipNames,
+            doNotDisturb: lifecycleStore.doNotDisturb || socialChatStore.notificationDoNotDisturb
         )
     }
 
@@ -8387,7 +8578,10 @@ final class SessionBridge {
                 let fromId = UUID(uuidString: "\(offer.fromId)") ?? UUID()
                 if offer is linkpoint_base.PendingOffer.Lure {
                     if let store = socialChatStore,
-                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .lure,
+                           config: store.presenceConfig
+                       ) {
                         self?.session?.declineOffer(offer: offer)
                         store.recordBusyAutoDeclinedLure(
                             offerId: idString,
@@ -8401,7 +8595,10 @@ final class SessionBridge {
                     offerRows.append(.lure(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.TeleportRequest {
                     if let store = socialChatStore,
-                       store.presenceConfig.status == .busy && store.presenceConfig.busyAutoDeclineTp {
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .teleportRequest,
+                           config: store.presenceConfig
+                       ) {
                         self?.session?.declineOffer(offer: offer)
                         store.recordBusyAutoDeclinedTeleportRequest(
                             offerId: idString,
@@ -8414,8 +8611,40 @@ final class SessionBridge {
                     }
                     offerRows.append(.teleportRequest(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if offer is linkpoint_base.PendingOffer.Friend {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .friend,
+                           config: store.presenceConfig
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedFriend(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.friend(id: uuid, fromId: fromId, fromName: offer.fromName, text: offer.text))
                 } else if let inventory = offer as? linkpoint_base.PendingOffer.Inventory {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .inventory,
+                           config: store.presenceConfig
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedInventory(
+                            offerId: idString,
+                            fromId: fromId.uuidString,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            assetType: Int(inventory.assetType),
+                            fromTask: inventory.fromTask,
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.inventory(
                         id: uuid,
                         fromId: fromId,
@@ -8426,6 +8655,23 @@ final class SessionBridge {
                         fromTask: inventory.fromTask
                     ))
                 } else if let invite = offer as? linkpoint_base.PendingOffer.GroupInvite {
+                    if let store = socialChatStore,
+                       PresenceOfferAutoDeclinePolicy.shouldAutoDeclineOffer(
+                           kind: .groupInvite,
+                           config: store.presenceConfig,
+                           isHistoricalOffline: invite.offline
+                       ) {
+                        self?.session?.declineOffer(offer: offer)
+                        store.recordBusyAutoDeclinedGroupInvite(
+                            offerId: idString,
+                            groupId: fromId,
+                            fromName: offer.fromName,
+                            text: offer.text,
+                            fee: Int(invite.fee),
+                            nowMs: nowMs
+                        )
+                        continue
+                    }
                     offerRows.append(.groupInvite(
                         id: uuid,
                         fromId: fromId,
@@ -9732,7 +9978,7 @@ final class SessionBridge {
             return function(
                 obj,
                 rawUdpSelector,
-                packet.id,
+                InventoryStreaming.copyInventoryFromNotecardId,
                 packet.body as NSData,
                 ObjCBool(packet.reliable),
                 ObjCBool(packet.zerocoded)
@@ -10498,13 +10744,68 @@ final class SessionBridge {
         socialChatStore: SocialChatStore?
     ) {
         let groupStoreObj = session.groupStore as NSObject
+        if groupStoreObj.responds(to: NSSelectorFromString("profiles")),
+           let flow = groupStoreObj.value(forKey: "profiles") as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore, weak session] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                let memberIds = Set((socialChatStore?.groupMemberships ?? []).map(\.id))
+                for (key, value) in dict {
+                    guard let obj = value as? NSObject,
+                          let groupId = Self.dynamicUuidProperty(obj, keys: ["id"]) ?? UUID(uuidString: "\(key)") else {
+                        continue
+                    }
+                    let name = Self.dynamicStringProperty(obj, keys: ["name"]) ?? ""
+                    let charter = Self.dynamicStringProperty(obj, keys: ["charter"]) ?? ""
+                    let memberCount = Self.dynamicIntProperty(obj, keys: ["memberCount"]) ?? 0
+                    let roleCount = Self.dynamicIntProperty(obj, keys: ["roleCount"]) ?? 0
+                    let openEnrollment = Self.dynamicBoolProperty(obj, keys: ["openEnrollment"])
+                    let membershipFee = Self.dynamicIntProperty(obj, keys: ["membershipFee"]) ?? 0
+                    let memberTitle = Self.dynamicStringProperty(obj, keys: ["memberTitle"]) ?? ""
+                    let showInList = obj.responds(to: NSSelectorFromString("showInList"))
+                        ? Self.dynamicBoolProperty(obj, keys: ["showInList"])
+                        : true
+                    let allowPublish = Self.dynamicBoolProperty(obj, keys: ["allowPublish"])
+                    let maturePublish = Self.dynamicBoolProperty(obj, keys: ["maturePublish"])
+                    let rawInsigniaId = Self.dynamicUuidProperty(obj, keys: ["insigniaId"])
+                    let insigniaId = rawInsigniaId == GroupAdminPowers.everyoneRoleId ? nil : rawInsigniaId
+                    let rawFounderId = Self.dynamicUuidProperty(obj, keys: ["founderId"])
+                    let founderId = rawFounderId == GroupAdminPowers.everyoneRoleId ? nil : rawFounderId
+                    let founderName: String? = founderId.flatMap { fid in
+                        guard let coreFounderId = Uuid.companion.parse(text: fid.uuidString) else { return nil }
+                        return session?.nameOf(id: coreFounderId)
+                    }
+                    let profile = GridSearchGroupResult(
+                        id: groupId,
+                        name: name,
+                        charter: charter,
+                        memberCount: memberCount,
+                        roleCount: roleCount,
+                        openEnrollment: openEnrollment,
+                        membershipFee: membershipFee,
+                        isMember: memberIds.contains(groupId),
+                        memberTitle: memberTitle,
+                        insigniaId: insigniaId,
+                        founderId: founderId,
+                        founderName: founderName,
+                        showInList: showInList,
+                        allowPublish: allowPublish,
+                        maturePublish: maturePublish
+                    )
+                    socialChatStore?.applyGroupProfile(profile)
+                }
+            }
+        }
         if groupStoreObj.responds(to: NSSelectorFromString("members")),
            let flow = groupStoreObj.value(forKey: "members") as? Kotlinx_coroutines_coreStateFlow {
             FlowBridge.collectStateFlow(
                 flow,
                 as: NSDictionary.self,
                 in: flowSubscriptions
-            ) { [weak socialChatStore] rawMap in
+            ) { [weak socialChatStore, weak session] rawMap in
                 guard let dict = rawMap as? [AnyHashable: Any] else { return }
                 for (key, value) in dict {
                     guard let groupId = UUID(uuidString: "\(key)"),
@@ -10514,7 +10815,10 @@ final class SessionBridge {
                               let memberId = Self.dynamicUuidProperty(obj, keys: ["agentId", "id"]) else {
                             return nil
                         }
-                        let name = Self.dynamicStringProperty(obj, keys: ["name", "displayName"]) ?? ""
+                        var name = Self.dynamicStringProperty(obj, keys: ["name", "displayName"]) ?? ""
+                        if name.isEmpty, let coreMemberId = Uuid.companion.parse(text: memberId.uuidString) {
+                            name = session?.nameOf(id: coreMemberId) ?? ""
+                        }
                         let title = Self.dynamicStringProperty(obj, keys: ["title", "roleTitle"]) ?? ""
                         let onlineStatus = Self.dynamicStringProperty(obj, keys: ["onlineStatus", "status"]) ?? ""
                         let isOnline = Self.dynamicBoolProperty(obj, keys: ["isOnline", "online"])
@@ -10532,7 +10836,7 @@ final class SessionBridge {
                             isOwner: isOwner
                         )
                     }
-                    socialChatStore?.applyGroupMembers(rows, for: groupId, append: true)
+                    socialChatStore?.applyGroupMembers(rows, for: groupId, append: false)
                 }
             }
         }
@@ -10574,8 +10878,11 @@ final class SessionBridge {
                 }
             }
         }
-        if groupStoreObj.responds(to: NSSelectorFromString("titles")),
-           let flow = groupStoreObj.value(forKey: "titles") as? Kotlinx_coroutines_coreStateFlow {
+        let titleChoicesKey: String? = ["titleChoices", "titles"].first {
+            groupStoreObj.responds(to: NSSelectorFromString($0))
+        }
+        if let titleChoicesKey,
+           let flow = groupStoreObj.value(forKey: titleChoicesKey) as? Kotlinx_coroutines_coreStateFlow {
             FlowBridge.collectStateFlow(
                 flow,
                 as: NSDictionary.self,
@@ -10600,6 +10907,25 @@ final class SessionBridge {
                         )
                     }
                     socialChatStore?.applyGroupTitles(titles, for: groupId)
+                }
+            }
+        }
+        if groupStoreObj.responds(to: NSSelectorFromString("ownTitles")),
+           let flow = groupStoreObj.value(forKey: "ownTitles") as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                var resolved: [UUID: String] = [:]
+                for (key, value) in dict {
+                    guard let groupId = UUID(uuidString: "\(key)"),
+                          let title = value as? String else { continue }
+                    resolved[groupId] = title
+                }
+                if !resolved.isEmpty {
+                    socialChatStore?.applyGroupOwnTitles(resolved)
                 }
             }
         }
@@ -10916,6 +11242,74 @@ final class SessionBridge {
         #endif
     }
 
+    /// Syncs Away/Busy posture animations (`PresenceStatus.awayAnimId` and
+    /// `PresenceStatus.busyAnimId`) to the active simulator session and probes
+    /// `linkpoint_base` for an optional presence / `AgentControl.AWAY` selector.
+    private func syncPresenceToSimulator(status: PresenceStatus) {
+        guard let session else { return }
+        let step = PresenceAnimationTransition.transition(
+            activeAnimId: activePresenceAnimationId,
+            to: status
+        )
+        if let stopId = step.stopAnimId,
+           let stopUuid = Uuid.companion.parse(text: stopId.uuidString) {
+            session.stopAnimation(animId: stopUuid)
+        }
+        if let startId = step.startAnimId,
+           let startUuid = Uuid.companion.parse(text: startId.uuidString) {
+            session.startAnimation(animId: startUuid)
+        }
+        activePresenceAnimationId = step.nextActiveAnimId
+        syncOptionalBasePresenceControl(session: session, status: status)
+    }
+
+    private func syncOptionalBasePresenceControl(session: ViewerSession, status: PresenceStatus) {
+        let sessionObj = session as NSObject
+        let isAwayControl = status != .online
+        let boolAwaySelectors = [
+            "setAgentControlAway:",
+            "setAwayEnabled:",
+            "setAway:",
+            "setPresenceAway:",
+        ]
+        for selectorName in boolAwaySelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard sessionObj.responds(to: selector),
+                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
+            else {
+                continue
+            }
+            var argType = [CChar](repeating: 0, count: 16)
+            method_getArgumentType(method, 2, &argType, argType.count)
+            let encoding = String(cString: argType)
+            guard encoding.hasPrefix("B") || encoding.hasPrefix("c") else { continue }
+            let imp = sessionObj.method(for: selector)
+            typealias SetAwayIMP = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
+            let function = unsafeBitCast(imp, to: SetAwayIMP.self)
+            function(sessionObj, selector, ObjCBool(isAwayControl))
+            return
+        }
+
+        let stringStatusSelectors = [
+            "setPresenceStatus:",
+            "setAgentPresence:",
+        ]
+        for selectorName in stringStatusSelectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard sessionObj.responds(to: selector),
+                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
+            else {
+                continue
+            }
+            var argType = [CChar](repeating: 0, count: 16)
+            method_getArgumentType(method, 2, &argType, argType.count)
+            let encoding = String(cString: argType)
+            guard encoding.hasPrefix("@") else { continue }
+            _ = sessionObj.perform(selector, with: status.rawValue as NSString)
+            return
+        }
+    }
+
     /// Guards `ViewerSession` notification-read synchronization by live
     /// connection state so disconnected sessions never invoke core verbs.
     private func syncNotificationReadWithSession(id: String) {
@@ -11015,6 +11409,7 @@ final class SessionBridge {
             rawObjectsByLocalId[Int64(obj.localId)] = obj
         }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
+        var selfAttachments: [SelfWornAttachmentRecord] = []
         var particleEmitters: [WorldParticleEmitterSpec] = []
         let waterPrimIdsByFullId: [UUID: WaterPrimDrawCommand] = Dictionary(
             uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.drawCommands().map { ($0.objectId, $0) }
@@ -11262,6 +11657,42 @@ final class SessionBridge {
 
             let hoverTextAlpha = resolveHoverTextAlpha(obj)
             let primTextureAnim = resolveTextureAnim(obj)
+            let rawLocalPos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
+            let rawLocalRot = simd_quatf(
+                ix: obj.rotation.x,
+                iy: obj.rotation.y,
+                iz: obj.rotation.z,
+                r: obj.rotation.w
+            )
+            let selfAttachmentPoint = resolveSelfAttachmentPoint(
+                for: obj,
+                effectiveAttachmentPoint: effectiveAttachmentPoint,
+                selfLocalId: selfAvatarLocalId,
+                objectsByLocalId: rawObjectsByLocalId,
+                session: session
+            )
+            if let selfAttachmentPoint {
+                let resolvedName = commerceInventoryStore.objectPropertiesByLocalId[localId]?.name
+                    ?? fullId.flatMap { commerceInventoryStore.objectPropertiesById[$0]?.name }
+                    ?? displayName
+                selfAttachments.append(SelfWornAttachmentRecord(
+                    localId: localId,
+                    fullId: fullId,
+                    parentId: parentId > 0 ? parentId : nil,
+                    attachmentPoint: selfAttachmentPoint,
+                    name: resolvedName,
+                    localPosition: rawLocalPos,
+                    localRotation: rawLocalRot,
+                    scale: scale,
+                    inventoryItemId: resolveAttachmentInventoryItemId(for: obj),
+                    isHud: isHud
+                ))
+            }
+
+            let rigidLocalOffset: SIMD3<Float>? = (!obj.isAvatar && effectiveAttachmentPoint > 0 && !isHud)
+                ? rawLocalPos
+                : nil
+
             if !isHud, let emitter = resolveParticleEmitter(
                 for: obj,
                 localId: localId,
@@ -11294,6 +11725,7 @@ final class SessionBridge {
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
                 attachmentPoint: effectiveAttachmentPoint,
+                attachmentLocalOffset: rigidLocalOffset,
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity
@@ -11306,6 +11738,7 @@ final class SessionBridge {
             } else if !cullObjects.isEmpty {
                 renderingSettingsStore.ingestSceneObjects(cullObjects)
             }
+            renderingSettingsStore.sceneStore.replaceSelfAttachments(selfAttachments)
             let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
             for killedId in killedIds {
                 renderingSettingsStore.removeSceneObject(localId: killedId)
@@ -11413,6 +11846,68 @@ final class SessionBridge {
             array.set(index: Int32(index), value: value)
         }
         return array
+    }
+
+    private func resolveSelfAttachmentPoint(
+        for obj: linkpoint_base.SimObject,
+        effectiveAttachmentPoint: Int,
+        selfLocalId: Int64?,
+        objectsByLocalId: [Int64: linkpoint_base.SimObject],
+        session: ViewerSession
+    ) -> Int? {
+        guard !obj.isAvatar else { return nil }
+        guard isAttachedToSelf(obj: obj, selfLocalId: selfLocalId, session: session) else {
+            return nil
+        }
+        if effectiveAttachmentPoint > 0 {
+            return effectiveAttachmentPoint
+        }
+        var visited: Set<Int64> = [Int64(obj.localId)]
+        var currentParentId = Int64(obj.parentId)
+        var hops = 0
+        while currentParentId > 0 && hops < 16 {
+            guard !visited.contains(currentParentId) else { break }
+            visited.insert(currentParentId)
+            guard let parent = objectsByLocalId[currentParentId]
+                ?? session.scene.get(localId: currentParentId) else {
+                break
+            }
+            if parent.isAvatar {
+                break
+            }
+            let parentPoint = Int(parent.state)
+            if parentPoint > 0 {
+                return parentPoint
+            }
+            currentParentId = Int64(parent.parentId)
+            hops += 1
+        }
+        return nil
+    }
+
+    private func resolveAttachmentInventoryItemId(for obj: linkpoint_base.SimObject) -> UUID? {
+        for key in ["attachItemId", "attachmentItemId", "inventoryItemId"] {
+            if obj.responds(to: NSSelectorFromString(key)),
+               let raw = obj.value(forKey: key) {
+                let text = "\(raw)".trimmingCharacters(in: .whitespacesAndNewlines)
+                if let uuid = UUID(uuidString: text), uuid != AssetBlacklistPolicy.zeroUUID {
+                    return uuid
+                }
+            }
+        }
+        if obj.responds(to: NSSelectorFromString("nameValues")),
+           let raw = obj.value(forKey: "nameValues") as? String {
+            for line in raw.components(separatedBy: .newlines) {
+                let parts = line.split(whereSeparator: { $0.isWhitespace })
+                if parts.count >= 5,
+                   parts[0].caseInsensitiveCompare("AttachItemID") == .orderedSame,
+                   let uuid = UUID(uuidString: String(parts[4])),
+                   uuid != AssetBlacklistPolicy.zeroUUID {
+                    return uuid
+                }
+            }
+        }
+        return nil
     }
 
     private func isAttachedToSelf(

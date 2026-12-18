@@ -6,11 +6,13 @@
 import Foundation
 
 /// Directory search categories for `GridSearchView`.
-public enum GridSearchTab: String, CaseIterable, Identifiable {
+public enum GridSearchTab: String, CaseIterable, Identifiable, Sendable {
     case places
     case people
     case events
     case groups
+    case classifieds
+    case landSales
 
     public var id: String { rawValue }
 
@@ -20,6 +22,8 @@ public enum GridSearchTab: String, CaseIterable, Identifiable {
         case .people: return "People"
         case .events: return "Events"
         case .groups: return "Groups"
+        case .classifieds: return "Classifieds"
+        case .landSales: return "Land Sales"
         }
     }
 
@@ -29,6 +33,8 @@ public enum GridSearchTab: String, CaseIterable, Identifiable {
         case .people: return "person.2"
         case .events: return "calendar"
         case .groups: return "person.3"
+        case .classifieds: return "megaphone"
+        case .landSales: return "map"
         }
     }
 
@@ -38,7 +44,473 @@ public enum GridSearchTab: String, CaseIterable, Identifiable {
         case .people: return "Search residents"
         case .events: return "Search grid events"
         case .groups: return "Search groups"
+        case .classifieds: return "Search classifieds"
+        case .landSales: return "Filter land listings by name"
         }
+    }
+
+    /// True for directory tabs whose wire protocol supports maturity bitmasks.
+    public var supportsMaturityFilter: Bool {
+        self != .people
+    }
+
+    /// True for directory tabs that expose category, date, sort, or land bounds filters.
+    public var supportsFilterSheet: Bool {
+        switch self {
+        case .places, .events, .classifieds, .landSales:
+            return true
+        case .people, .groups:
+            return false
+        }
+    }
+
+    /// Protocol page size used to step `QueryStart` forward and backward.
+    public var pageSize: Int {
+        GridSearchRequest.defaultPageSize
+    }
+}
+
+/// Parcel category values for `DirPlacesQuery` (`ParcelCategory` in `linkpoint_base`).
+public enum GridSearchParcelCategory: Int32, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case any = -1
+    case linden = 1
+    case adult = 2
+    case arts = 3
+    case business = 4
+    case educational = 5
+    case gaming = 6
+    case hangout = 7
+    case newcomer = 8
+    case park = 9
+    case residential = 10
+    case shopping = 11
+    case stage = 12
+    case other = 13
+
+    public var id: Int32 { rawValue }
+
+    public var title: String {
+        switch self {
+        case .any: return "Any Category"
+        case .linden: return "Linden Location"
+        case .adult: return "Adult"
+        case .arts: return "Arts & Culture"
+        case .business: return "Business"
+        case .educational: return "Educational"
+        case .gaming: return "Gaming"
+        case .hangout: return "Hangout"
+        case .newcomer: return "Newcomer Friendly"
+        case .park: return "Parks & Nature"
+        case .residential: return "Residential"
+        case .shopping: return "Shopping"
+        case .stage: return "Stage & Performance"
+        case .other: return "Other"
+        }
+    }
+}
+
+/// Classified category values for `DirClassifiedQuery` (`ClassifiedCategory` in `linkpoint_base`).
+public enum GridSearchClassifiedCategory: Int32, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case any = 0
+    case shopping = 1
+    case landRental = 2
+    case propertyRental = 3
+    case specialAttraction = 4
+    case newProducts = 5
+    case employment = 6
+    case wanted = 7
+    case service = 8
+    case personal = 9
+
+    public var id: Int32 { rawValue }
+
+    public var title: String {
+        switch self {
+        case .any: return "Any Category"
+        case .shopping: return "Shopping"
+        case .landRental: return "Land Rental"
+        case .propertyRental: return "Property Rental"
+        case .specialAttraction: return "Special Attraction"
+        case .newProducts: return "New Products"
+        case .employment: return "Employment"
+        case .wanted: return "Wanted"
+        case .service: return "Service"
+        case .personal: return "Personal"
+        }
+    }
+}
+
+/// Event category values packed into `DirFindQuery` (`EventCategory` in `linkpoint_base`).
+public enum GridSearchEventCategory: Int32, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case all = 0
+    case discussion = 18
+    case sports = 19
+    case liveMusic = 20
+    case commercial = 22
+    case nightlife = 23
+    case games = 24
+    case pageants = 25
+    case education = 26
+    case arts = 27
+    case charity = 28
+    case miscellaneous = 29
+
+    public var id: Int32 { rawValue }
+
+    public var title: String {
+        switch self {
+        case .all: return "All Categories"
+        case .discussion: return "Discussion"
+        case .sports: return "Sports"
+        case .liveMusic: return "Live Music"
+        case .commercial: return "Commercial"
+        case .nightlife: return "Nightlife / Entertainment"
+        case .games: return "Games / Contests"
+        case .pageants: return "Pageants"
+        case .education: return "Education"
+        case .arts: return "Arts & Culture"
+        case .charity: return "Charity / Support Groups"
+        case .miscellaneous: return "Miscellaneous"
+        }
+    }
+}
+
+/// Event day offset values packed into `DirFindQuery` (`"u"`, `"0"`, `"1"`, etc.).
+public enum GridSearchEventDayFilter: String, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case upcoming = "u"
+    case today = "0"
+    case tomorrow = "1"
+    case inTwoDays = "2"
+    case inThreeDays = "3"
+    case yesterday = "-1"
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .upcoming: return "Upcoming & In Progress"
+        case .today: return "Today"
+        case .tomorrow: return "Tomorrow"
+        case .inTwoDays: return "In 2 Days"
+        case .inThreeDays: return "In 3 Days"
+        case .yesterday: return "Yesterday"
+        }
+    }
+}
+
+/// Land sale `SearchType` values for `DirLandQuery` (`llqueryflags.h` `ST_*`).
+public enum GridSearchLandType: Int32, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case all = -1
+    case mainland = 8
+    case estate = 16
+    case auction = 2
+
+    public var id: Int32 { rawValue }
+
+    public var title: String {
+        switch self {
+        case .all: return "All Types"
+        case .mainland: return "Mainland"
+        case .estate: return "Estate"
+        case .auction: return "Auction"
+        }
+    }
+}
+
+/// Land sale sort keys for `DirLandQuery` (`DFQ_*_SORT`).
+public enum GridSearchLandSortKey: String, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case price
+    case pricePerSquareMeter
+    case area
+    case name
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .price: return "Price"
+        case .pricePerSquareMeter: return "Price per m²"
+        case .area: return "Area"
+        case .name: return "Name"
+        }
+    }
+
+    public var dirFindFlag: Int32 {
+        switch self {
+        case .price: return GridSearchRequest.dirFindPriceSortFlag
+        case .pricePerSquareMeter: return GridSearchRequest.dirFindPerMeterSortFlag
+        case .area: return GridSearchRequest.dirFindAreaSortFlag
+        case .name: return GridSearchRequest.dirFindNameSortFlag
+        }
+    }
+}
+
+/// Typed directory search request encoding maturity flags, per-tab filters,
+/// sort order, land bounds, and `QueryStart` pagination.
+public struct GridSearchRequest: Equatable, Sendable {
+    /// Standard Second Life / OpenSim directory page size (replies carry up to `PAGE_SIZE + 1` hits).
+    public static let defaultPageSize = 100
+
+    // DirFindFlags bit values matching `linkpoint-base` `DirFindFlags` / `llqueryflags.h`.
+    public static let dirFindGroupsFlag: Int32 = 16
+    public static let dirFindDateEventsFlag: Int32 = 32
+    public static let dirFindDwellSortFlag: Int32 = 1024
+    public static let dirFindPgSimsOnlyFlag: Int32 = 2048
+    public static let dirFindSortAscFlag: Int32 = 32_768
+    public static let dirFindPriceSortFlag: Int32 = 65_536
+    public static let dirFindPerMeterSortFlag: Int32 = 131_072
+    public static let dirFindAreaSortFlag: Int32 = 262_144
+    public static let dirFindNameSortFlag: Int32 = 524_288
+    public static let dirFindLimitByPriceFlag: Int32 = 1_048_576
+    public static let dirFindLimitByAreaFlag: Int32 = 2_097_152
+    public static let dirFindIncludeGeneralFlag: Int32 = 16_777_216
+    public static let dirFindIncludeModerateFlag: Int32 = 33_554_432
+    public static let dirFindIncludeAdultFlag: Int32 = 67_108_864
+
+    // ClassifiedQueryFlags bit values matching `llclassifiedflags.h` / `pack_classified_flags_request`.
+    public static let classifiedFilterMatureFlag: Int32 = 2
+    public static let classifiedIncludeGeneralFlag: Int32 = 4
+    public static let classifiedIncludeModerateFlag: Int32 = 8
+    public static let classifiedIncludeAdultFlag: Int32 = 64
+
+    public var tab: GridSearchTab
+    public var query: String
+    public var maturities: Set<DestinationGuideMaturity>
+    public var accountMaturity: MapAccountMaturity
+    public var parcelCategory: GridSearchParcelCategory
+    public var classifiedCategory: GridSearchClassifiedCategory
+    public var eventCategory: GridSearchEventCategory
+    public var eventDay: GridSearchEventDayFilter
+    public var landType: GridSearchLandType
+    public var landSortKey: GridSearchLandSortKey
+    public var landSortAscending: Bool
+    public var landMaxPrice: Int?
+    public var landMinArea: Int?
+    public var queryStart: Int
+
+    public init(
+        tab: GridSearchTab,
+        query: String = "",
+        maturities: Set<DestinationGuideMaturity> = Set(DestinationGuideMaturity.allCases),
+        accountMaturity: MapAccountMaturity = .adult,
+        parcelCategory: GridSearchParcelCategory = .any,
+        classifiedCategory: GridSearchClassifiedCategory = .any,
+        eventCategory: GridSearchEventCategory = .all,
+        eventDay: GridSearchEventDayFilter = .upcoming,
+        landType: GridSearchLandType = .all,
+        landSortKey: GridSearchLandSortKey = .price,
+        landSortAscending: Bool = true,
+        landMaxPrice: Int? = nil,
+        landMinArea: Int? = nil,
+        queryStart: Int = 0
+    ) {
+        self.tab = tab
+        self.query = query
+        self.maturities = maturities
+        self.accountMaturity = accountMaturity
+        self.parcelCategory = parcelCategory
+        self.classifiedCategory = classifiedCategory
+        self.eventCategory = eventCategory
+        self.eventDay = eventDay
+        self.landType = landType
+        self.landSortKey = landSortKey
+        self.landSortAscending = landSortAscending
+        if let landMaxPrice, landMaxPrice > 0 {
+            self.landMaxPrice = landMaxPrice
+        } else {
+            self.landMaxPrice = nil
+        }
+        if let landMinArea, landMinArea > 0 {
+            self.landMinArea = landMinArea
+        } else {
+            self.landMinArea = nil
+        }
+        self.queryStart = max(0, queryStart)
+    }
+
+    public static func isMaturityAllowed(
+        _ maturity: DestinationGuideMaturity,
+        for accountMaturity: MapAccountMaturity
+    ) -> Bool {
+        switch maturity {
+        case .general:
+            return true
+        case .moderate:
+            return accountMaturity >= .moderate
+        case .adult:
+            return accountMaturity >= .adult
+        }
+    }
+
+    public static func allowedMaturities(
+        for accountMaturity: MapAccountMaturity
+    ) -> Set<DestinationGuideMaturity> {
+        Set(DestinationGuideMaturity.allCases.filter { isMaturityAllowed($0, for: accountMaturity) })
+    }
+
+    /// Selected maturities clamped to the resident's `accountMaturity` limit.
+    /// Always includes at least `.general` so a valid wire query is formed.
+    public var effectiveMaturities: Set<DestinationGuideMaturity> {
+        let clamped = maturities.intersection(Self.allowedMaturities(for: accountMaturity))
+        return clamped.isEmpty ? [.general] : clamped
+    }
+
+    /// `DFQ_INC_PG` / `DFQ_INC_MATURE` / `DFQ_INC_ADULT` bitmask respecting `accountMaturity`.
+    public var dirFindMaturityFlags: Int32 {
+        let active = effectiveMaturities
+        var flags: Int32 = 0
+        if active.contains(.general) {
+            flags |= Self.dirFindIncludeGeneralFlag
+        }
+        if active.contains(.moderate) {
+            flags |= Self.dirFindIncludeModerateFlag
+        }
+        if active.contains(.adult) {
+            flags |= Self.dirFindIncludeAdultFlag
+        }
+        if accountMaturity == .general {
+            flags |= Self.dirFindPgSimsOnlyFlag
+        }
+        return flags
+    }
+
+    public var placesQueryFlags: Int32 {
+        Self.dirFindDwellSortFlag | dirFindMaturityFlags
+    }
+
+    public var eventsQueryFlags: Int32 {
+        Self.dirFindDateEventsFlag | dirFindMaturityFlags
+    }
+
+    public var groupsQueryFlags: Int32 {
+        Self.dirFindGroupsFlag | dirFindMaturityFlags
+    }
+
+    /// Encodes `DirClassifiedQuery` flags matching Firestorm `pack_classified_flags_request`.
+    public var classifiedsQueryFlags: Int32 {
+        let active = effectiveMaturities
+        let incPG = active.contains(.general)
+        let incMature = active.contains(.moderate)
+        let incAdult = active.contains(.adult)
+        var flags: Int32 = 0
+        if incPG {
+            flags |= Self.classifiedIncludeGeneralFlag
+        }
+        if incMature {
+            flags |= Self.classifiedIncludeModerateFlag
+        }
+        if incPG && !incMature {
+            flags |= Self.classifiedFilterMatureFlag
+        }
+        if incAdult {
+            flags |= Self.classifiedIncludeAdultFlag
+        }
+        return flags
+    }
+
+    /// Encodes `DirLandQuery` flags matching Firestorm `FSPanelSearchLand::find`.
+    public var landQueryFlags: Int32 {
+        var flags = dirFindMaturityFlags | landSortKey.dirFindFlag
+        if landSortAscending {
+            flags |= Self.dirFindSortAscFlag
+        }
+        if landMaxPrice != nil {
+            flags |= Self.dirFindLimitByPriceFlag
+        }
+        if landMinArea != nil {
+            flags |= Self.dirFindLimitByAreaFlag
+        }
+        return flags
+    }
+
+    /// Count of non-default filter-sheet options active for the current tab.
+    public var activeFilterCount: Int {
+        switch tab {
+        case .places:
+            return parcelCategory == .any ? 0 : 1
+        case .classifieds:
+            return classifiedCategory == .any ? 0 : 1
+        case .events:
+            var count = 0
+            if eventCategory != .all { count += 1 }
+            if eventDay != .upcoming { count += 1 }
+            return count
+        case .landSales:
+            var count = 0
+            if landType != .all { count += 1 }
+            if landSortKey != .price || !landSortAscending { count += 1 }
+            if landMaxPrice != nil { count += 1 }
+            if landMinArea != nil { count += 1 }
+            return count
+        case .people, .groups:
+            return 0
+        }
+    }
+
+    /// 1-based page number derived from `queryStart` and the tab's protocol page size.
+    public var pageNumber: Int {
+        (max(0, queryStart) / max(1, tab.pageSize)) + 1
+    }
+
+    public func resettingPagination() -> GridSearchRequest {
+        var copy = self
+        copy.queryStart = 0
+        return copy
+    }
+
+    public func nextPage(pageSize: Int = GridSearchRequest.defaultPageSize) -> GridSearchRequest {
+        var copy = self
+        copy.queryStart = max(0, queryStart) + max(1, pageSize)
+        return copy
+    }
+
+    public func previousPage(pageSize: Int = GridSearchRequest.defaultPageSize) -> GridSearchRequest {
+        var copy = self
+        copy.queryStart = max(0, queryStart - max(1, pageSize))
+        return copy
+    }
+
+    public func resettingFiltersForCurrentTab() -> GridSearchRequest {
+        var copy = self
+        switch tab {
+        case .places:
+            copy.parcelCategory = .any
+        case .classifieds:
+            copy.classifiedCategory = .any
+        case .events:
+            copy.eventCategory = .all
+            copy.eventDay = .upcoming
+        case .landSales:
+            copy.landType = .all
+            copy.landSortKey = .price
+            copy.landSortAscending = true
+            copy.landMaxPrice = nil
+            copy.landMinArea = nil
+        case .people, .groups:
+            break
+        }
+        copy.queryStart = 0
+        return copy
+    }
+
+    /// Toggles a maturity chip if permitted by `accountMaturity`, keeping at least
+    /// one maturity active and resetting pagination to 0.
+    public func togglingMaturity(_ maturity: DestinationGuideMaturity) -> GridSearchRequest {
+        guard Self.isMaturityAllowed(maturity, for: accountMaturity) else {
+            return self
+        }
+        var copy = self
+        var next = effectiveMaturities
+        if next.contains(maturity) {
+            if next.count > 1 {
+                next.remove(maturity)
+            }
+        } else {
+            next.insert(maturity)
+        }
+        copy.maturities = next
+        copy.queryStart = 0
+        return copy
     }
 }
 
@@ -271,6 +743,9 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
     public var insigniaId: UUID?
     public var founderId: UUID?
     public var founderName: String?
+    public var showInList: Bool
+    public var allowPublish: Bool
+    public var maturePublish: Bool
 
     public init(
         id: UUID,
@@ -284,7 +759,10 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
         memberTitle: String = "",
         insigniaId: UUID? = nil,
         founderId: UUID? = nil,
-        founderName: String? = nil
+        founderName: String? = nil,
+        showInList: Bool = true,
+        allowPublish: Bool = false,
+        maturePublish: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -298,6 +776,9 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
         self.insigniaId = insigniaId
         self.founderId = founderId
         self.founderName = founderName
+        self.showInList = showInList
+        self.allowPublish = allowPublish
+        self.maturePublish = maturePublish
     }
 
     public func toModalProfile() -> SearchActionsPolicy.GroupModalProfile {
@@ -315,12 +796,267 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
     }
 }
 
+/// A classified ad directory result (`DirClassifiedReply` / `ClassifiedInfoReply`).
+public struct GridSearchClassifiedResult: Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var description: String
+    public var category: Int
+    public var classifiedFlags: Int
+    public var priceForListing: Int
+    public var creationDate: Int64?
+    public var expirationDate: Int64?
+    public var simName: String
+    public var parcelName: String
+    public var parcelId: UUID?
+    public var snapshotId: UUID?
+    public var globalX: Double
+    public var globalY: Double
+    public var globalZ: Double
+
+    public init(
+        id: UUID,
+        name: String,
+        description: String = "",
+        category: Int = 0,
+        classifiedFlags: Int = 0,
+        priceForListing: Int = 0,
+        creationDate: Int64? = nil,
+        expirationDate: Int64? = nil,
+        simName: String = "",
+        parcelName: String = "",
+        parcelId: UUID? = nil,
+        snapshotId: UUID? = nil,
+        globalX: Double = 0,
+        globalY: Double = 0,
+        globalZ: Double = 25
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.category = category
+        self.classifiedFlags = classifiedFlags
+        self.priceForListing = max(0, priceForListing)
+        self.creationDate = creationDate
+        self.expirationDate = expirationDate
+        self.simName = simName
+        self.parcelName = parcelName
+        self.parcelId = parcelId
+        self.snapshotId = snapshotId
+        self.globalX = globalX
+        self.globalY = globalY
+        self.globalZ = globalZ
+    }
+
+    public var maturity: DestinationGuideMaturity {
+        if (classifiedFlags & Int(GridSearchRequest.classifiedIncludeAdultFlag)) != 0 {
+            return .adult
+        }
+        if (classifiedFlags & (Int(GridSearchRequest.classifiedFilterMatureFlag) | Int(GridSearchRequest.classifiedIncludeModerateFlag))) != 0 {
+            return .moderate
+        }
+        return .general
+    }
+
+    public var categoryTitle: String {
+        GridSearchClassifiedCategory(rawValue: Int32(category))?.title ?? "Classified"
+    }
+
+    public var directoryCoords: MapSearchTeleportPolicy.DirectoryCoords {
+        let maturityBits: Int64
+        switch maturity {
+        case .adult: maturityBits = 0x02
+        case .moderate: maturityBits = 0x01
+        case .general: maturityBits = 0x00
+        }
+        return MapSearchTeleportPolicy.directoryCoords(
+            globalX: globalX,
+            globalY: globalY,
+            globalZ: globalZ,
+            flags: maturityBits
+        )
+    }
+
+    public var inspectorTeleport: MapSearchTeleportPolicy.InspectorTeleport {
+        MapSearchTeleportPolicy.inspectorTeleport(
+            name: name,
+            simName: simName,
+            coords: directoryCoords
+        )
+    }
+
+    /// True when this hit came from `DirClassifiedReply` and has not yet been
+    /// hydrated via `ClassifiedInfoRequest`.
+    public var needsDetailHydration: Bool {
+        simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || inspectorTeleport == .unavailable
+    }
+
+    public var rowSubtitle: String {
+        var parts: [String] = []
+        if priceForListing > 0 {
+            parts.append("L$ \(priceForListing)")
+        }
+        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedSim.isEmpty {
+            parts.append(trimmedSim)
+        }
+        parts.append(maturity.rawValue)
+        return parts.joined(separator: " · ")
+    }
+
+    public func mergingDetails(_ details: GridSearchClassifiedResult) -> GridSearchClassifiedResult {
+        let hasCoords = details.globalX > 0 || details.globalY > 0
+        return GridSearchClassifiedResult(
+            id: details.id,
+            name: details.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : details.name,
+            description: details.description.isEmpty ? description : details.description,
+            category: details.category != 0 ? details.category : category,
+            classifiedFlags: details.classifiedFlags != 0 ? details.classifiedFlags : classifiedFlags,
+            priceForListing: details.priceForListing > 0 ? details.priceForListing : priceForListing,
+            creationDate: details.creationDate ?? creationDate,
+            expirationDate: details.expirationDate ?? expirationDate,
+            simName: details.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? simName : details.simName,
+            parcelName: details.parcelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? parcelName : details.parcelName,
+            parcelId: details.parcelId ?? parcelId,
+            snapshotId: details.snapshotId ?? snapshotId,
+            globalX: hasCoords ? details.globalX : globalX,
+            globalY: hasCoords ? details.globalY : globalY,
+            globalZ: hasCoords ? details.globalZ : globalZ
+        )
+    }
+}
+
+/// A land-for-sale directory result (`DirLandReply` / `ParcelInfoReply`).
+public struct GridSearchLandSaleResult: Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var description: String
+    public var simName: String
+    public var salePrice: Int
+    public var area: Int
+    public var isAuction: Bool
+    public var isForSale: Bool
+    public var globalX: Double
+    public var globalY: Double
+    public var globalZ: Double
+    public var flags: Int64
+    public var dwell: Float
+
+    public init(
+        id: String,
+        name: String,
+        description: String = "",
+        simName: String = "",
+        salePrice: Int = 0,
+        area: Int = 0,
+        isAuction: Bool = false,
+        isForSale: Bool = true,
+        globalX: Double = 0,
+        globalY: Double = 0,
+        globalZ: Double = 25,
+        flags: Int64 = 0,
+        dwell: Float = 0
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.simName = simName
+        self.salePrice = max(0, salePrice)
+        self.area = max(0, area)
+        self.isAuction = isAuction
+        self.isForSale = isForSale
+        self.globalX = globalX
+        self.globalY = globalY
+        self.globalZ = globalZ
+        self.flags = flags
+        self.dwell = dwell
+    }
+
+    public var pricePerSquareMeter: Double {
+        guard area > 0 else { return 0 }
+        return Double(salePrice) / Double(area)
+    }
+
+    public var formattedPricePerSquareMeter: String {
+        guard area > 0 else { return "—" }
+        return String(format: "L$ %.1f/m²", pricePerSquareMeter)
+    }
+
+    public var directoryCoords: MapSearchTeleportPolicy.DirectoryCoords {
+        MapSearchTeleportPolicy.directoryCoords(
+            globalX: globalX,
+            globalY: globalY,
+            globalZ: globalZ,
+            flags: flags
+        )
+    }
+
+    public var inspectorTeleport: MapSearchTeleportPolicy.InspectorTeleport {
+        MapSearchTeleportPolicy.inspectorTeleport(
+            name: name,
+            simName: simName,
+            coords: directoryCoords
+        )
+    }
+
+    public var needsDetailHydration: Bool {
+        guard UUID(uuidString: id) != nil else { return false }
+        return simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || inspectorTeleport == .unavailable
+    }
+
+    public var rowSubtitle: String {
+        var parts: [String] = []
+        if isAuction {
+            parts.append("Auction")
+        } else {
+            parts.append("L$ \(salePrice)")
+        }
+        if area > 0 {
+            parts.append("\(area) m²")
+            if !isAuction {
+                parts.append(formattedPricePerSquareMeter)
+            }
+        }
+        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedSim.isEmpty {
+            parts.append(trimmedSim)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Merges resolved `ParcelInfo` metadata onto this land sale hit.
+    public func mergingPlaceDetails(_ details: GridSearchPlaceResult) -> GridSearchLandSaleResult {
+        let hasCoords = details.globalX > 0 || details.globalY > 0
+        return GridSearchLandSaleResult(
+            id: details.id.isEmpty ? id : details.id,
+            name: details.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? name : details.name,
+            description: details.description.isEmpty ? description : details.description,
+            simName: details.simName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? simName : details.simName,
+            salePrice: salePrice,
+            area: details.area > 0 ? details.area : area,
+            isAuction: isAuction,
+            isForSale: isForSale,
+            globalX: hasCoords ? details.globalX : globalX,
+            globalY: hasCoords ? details.globalY : globalY,
+            globalZ: hasCoords ? details.globalZ : globalZ,
+            flags: details.flags != 0 ? details.flags : flags,
+            dwell: details.dwell > 0 ? details.dwell : dwell
+        )
+    }
+}
+
 /// Combined results container for a directory query.
 public struct GridSearchResultsPage: Equatable {
     public var places: [GridSearchPlaceResult]
     public var people: [GridSearchPersonResult]
     public var events: [GridSearchEventResult]
     public var groups: [GridSearchGroupResult]
+    public var classifieds: [GridSearchClassifiedResult]
+    public var landSales: [GridSearchLandSaleResult]
+    public var queryStart: Int
+    public var hasMorePages: Bool
     public var statusNote: String?
 
     public init(
@@ -328,12 +1064,20 @@ public struct GridSearchResultsPage: Equatable {
         people: [GridSearchPersonResult] = [],
         events: [GridSearchEventResult] = [],
         groups: [GridSearchGroupResult] = [],
+        classifieds: [GridSearchClassifiedResult] = [],
+        landSales: [GridSearchLandSaleResult] = [],
+        queryStart: Int = 0,
+        hasMorePages: Bool = false,
         statusNote: String? = nil
     ) {
         self.places = places
         self.people = people
         self.events = events
         self.groups = groups
+        self.classifieds = classifieds
+        self.landSales = landSales
+        self.queryStart = max(0, queryStart)
+        self.hasMorePages = hasMorePages
         self.statusNote = statusNote
     }
 
@@ -346,6 +1090,8 @@ public enum GridSearchInspectorSelection: Equatable, Identifiable {
     case person(GridSearchPersonResult)
     case event(GridSearchEventResult)
     case group(GridSearchGroupResult)
+    case classified(GridSearchClassifiedResult)
+    case landSale(GridSearchLandSaleResult)
 
     public var id: String {
         switch self {
@@ -353,6 +1099,8 @@ public enum GridSearchInspectorSelection: Equatable, Identifiable {
         case .person(let p): return "person-\(p.id)"
         case .event(let e): return "event-\(e.id)"
         case .group(let g): return "group-\(g.id.uuidString)"
+        case .classified(let c): return "classified-\(c.id.uuidString)"
+        case .landSale(let l): return "land-\(l.id)"
         }
     }
 }
@@ -428,6 +1176,36 @@ public enum GridSearchAccessibility {
             parts.append("open enrollment, fee L$ \(group.membershipFee)")
         } else {
             parts.append("open enrollment, free")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    public static func classifiedLabel(_ classified: GridSearchClassifiedResult) -> String {
+        var parts = [classified.name]
+        if classified.priceForListing > 0 {
+            parts.append("listing fee L$ \(classified.priceForListing)")
+        }
+        let sim = classified.simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !sim.isEmpty {
+            parts.append("in region \(sim)")
+        }
+        parts.append("rated \(classified.maturity.rawValue)")
+        return parts.joined(separator: ", ")
+    }
+
+    public static func landSaleLabel(_ land: GridSearchLandSaleResult) -> String {
+        var parts = [land.name]
+        if land.isAuction {
+            parts.append("auction")
+        } else {
+            parts.append("L$ \(land.salePrice)")
+        }
+        if land.area > 0 {
+            parts.append("\(land.area) square meters")
+        }
+        let sim = land.simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !sim.isEmpty {
+            parts.append("in region \(sim)")
         }
         return parts.joined(separator: ", ")
     }

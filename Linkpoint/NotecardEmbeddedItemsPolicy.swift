@@ -100,7 +100,7 @@ enum NotecardEmbeddedItemsPolicy {
     ]
 
     /// Unrestricted next-owner permission mask (`PERM_ITEM_UNRESTRICTED` = Copy | Modify | Transfer).
-    static let unrestrictedNextOwnerMask: UInt32 = InventoryPermissions.permCMT
+    private static let unrestrictedNextOwnerMask: UInt32 = InventoryPermissions.permCMT
 
     /// Primary open action routing for an embedded item, matching Firestorm's
     /// `LLViewerTextEditor::openEmbeddedItem`.

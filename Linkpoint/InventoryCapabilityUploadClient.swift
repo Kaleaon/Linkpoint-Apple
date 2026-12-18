@@ -83,6 +83,7 @@ enum AssetUploadPayloadPreparer {
         description: String,
         bytes: Data,
         inspection: AssetInspection? = nil,
+        fileName: String? = nil,
         animationOptions: BvhAnimationOptions = BvhAnimationOptions()
     ) throws -> PreparedAssetUploadPayload {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -133,12 +134,14 @@ enum AssetUploadPayloadPreparer {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.invalidPayload("Animation payload is empty.")
             }
-            if BvhToAnimEncoder.isBvhData(bytes, fileName: sanitizedName) {
+            let effectiveFileName = fileName ?? sanitizedName
+            if AssetUploadLogic.isBvhAnimation(bytes: bytes, fileName: effectiveFileName, inspection: inspection) ||
+                BvhToAnimEncoder.isBvhData(bytes, fileName: effectiveFileName) {
                 let encodedAnim: Data
                 do {
                     encodedAnim = try AssetUploadLogic.prepareAnimationPayload(
                         bytes: bytes,
-                        fileName: sanitizedName,
+                        fileName: effectiveFileName,
                         options: animationOptions
                     )
                 } catch {
@@ -157,7 +160,7 @@ enum AssetUploadPayloadPreparer {
             if case .animation(let existing) = inspection {
                 animInfo = existing
             } else {
-                animInfo = AssetUploadLogic.inspectAnimation(bytes: bytes, fileName: sanitizedName)
+                animInfo = AssetUploadLogic.inspectAnimation(bytes: bytes, fileName: effectiveFileName)
             }
             if let warning = animInfo.warning {
                 throw AssetUploadBridgeError.invalidPayload(warning)
@@ -274,6 +277,14 @@ enum InventoryUploadLlsdCodec {
     }
 
     static func encodeUpdateNotecardAgentInventoryRequest(itemId: UUID) -> Data {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+            + "<llsd><map>"
+            + "<key>item_id</key><uuid>\(itemId.uuidString.lowercased())</uuid>"
+            + "</map></llsd>"
+        return Data(xml.utf8)
+    }
+
+    static func encodeUpdateGestureAgentInventoryRequest(itemId: UUID) -> Data {
         let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
             + "<llsd><map>"
             + "<key>item_id</key><uuid>\(itemId.uuidString.lowercased())</uuid>"
@@ -523,6 +534,26 @@ final class InventoryCapabilityUploadClient: Sendable {
             endpointPolicy: endpointPolicy
         )
         return try await performStep2(uploaderURL: quote.uploaderURL, payload: encodedNotecardData)
+    }
+
+    /// Executes Step 1 + Step 2 of `UpdateGestureAgentInventory`.
+    func updateGestureAgentInventory(
+        capUrl: String,
+        itemId: UUID,
+        encodedGestureData: Data,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly
+    ) async throws -> CapabilityUploadCompletion {
+        guard !encodedGestureData.isEmpty else {
+            throw AssetUploadBridgeError.invalidPayload("Gesture payload is empty.")
+        }
+        let step1Url = try validateCapabilityURL(capUrl, endpointPolicy: endpointPolicy)
+        let step1Body = InventoryUploadLlsdCodec.encodeUpdateGestureAgentInventoryRequest(itemId: itemId)
+        let quote = try await performStep1(
+            capURL: step1Url,
+            body: step1Body,
+            endpointPolicy: endpointPolicy
+        )
+        return try await performStep2(uploaderURL: quote.uploaderURL, payload: encodedGestureData)
     }
 
     // MARK: - Private Two-Step Transport
