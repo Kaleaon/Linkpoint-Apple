@@ -142,7 +142,7 @@ struct WorldDPadColumn: View {
             )
             HStack(spacing: 4) {
                 WorldPadButton(
-                    label: L10n.Typed.WorldAction.turnLeft.localized(in: locale),
+                    label: L10n.Shell.Typed.WorldAction.turnLeft.localized(in: locale),
                     systemImage: "chevron.left",
                     accessibilityId: "world_turn_left",
                     onPressedChanged: { setPressed(turnLeft: $0) },
@@ -173,7 +173,7 @@ struct WorldDPadColumn: View {
                 .accessibilityAddTraits(renderingSettingsStore.quickPrefsAlwaysRun ? .isSelected : [])
                 .accessibilityIdentifier("world_run_toggle")
                 WorldPadButton(
-                    label: L10n.Typed.WorldAction.turnRight.localized(in: locale),
+                    label: L10n.Shell.Typed.WorldAction.turnRight.localized(in: locale),
                     systemImage: "chevron.right",
                     accessibilityId: "world_turn_right",
                     onPressedChanged: { setPressed(turnRight: $0) },
@@ -182,7 +182,7 @@ struct WorldDPadColumn: View {
             }
             HStack(spacing: 4) {
                 WorldPadButton(
-                    label: L10n.Typed.WorldAction.strafeLeft.localized(in: locale),
+                    label: L10n.Shell.Typed.WorldAction.strafeLeft.localized(in: locale),
                     systemImage: "arrow.left.to.line",
                     accessibilityId: "world_strafe_left",
                     onPressedChanged: { setPressed(strafeLeft: $0) },
@@ -196,7 +196,7 @@ struct WorldDPadColumn: View {
                     onTapStep: { renderingSettingsStore.movementTapStep(.forward, direction: -1) }
                 )
                 WorldPadButton(
-                    label: L10n.Typed.WorldAction.strafeRight.localized(in: locale),
+                    label: L10n.Shell.Typed.WorldAction.strafeRight.localized(in: locale),
                     systemImage: "arrow.right.to.line",
                     accessibilityId: "world_strafe_right",
                     onPressedChanged: { setPressed(strafeRight: $0) },

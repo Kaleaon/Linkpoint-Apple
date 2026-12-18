@@ -249,8 +249,8 @@ final class LocalizedStringsTests: XCTestCase {
             // Session 1535: movement-pad labels.
             XCTAssertEqual(L10n.Common.forward.localized(in: en), "Forward")
             XCTAssertEqual(L10n.Common.back.localized(in: en), "Back")
-            XCTAssertEqual(L10n.Typed.WorldAction.turnLeft.localized(in: en), "Turn Left")
-            XCTAssertEqual(L10n.Typed.WorldAction.strafeRight.localized(in: en), "Strafe Right")
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.turnLeft.localized(in: en), "Turn Left")
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.strafeRight.localized(in: en), "Strafe Right")
             XCTAssertEqual(L10n.Shell.WorldControls.runOn.localized(in: en), "Run on")
             XCTAssertEqual(L10n.Shell.WorldControls.runOff.localized(in: en), "Run off")
             XCTAssertEqual(L10n.Shell.WorldControls.switchToDPad.localized(in: en), "Switch to D-Pad")

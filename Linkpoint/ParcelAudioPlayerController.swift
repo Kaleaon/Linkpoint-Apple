@@ -451,6 +451,9 @@ final class ParcelAudioPlayerController {
     private func startPlayer(for url: URL) {
         #if canImport(AVFoundation)
             tearDownPlayer(deactivateFocus: false)
+            // Same-endpoint reopen: drop the stale track, keep the
+            // station (mirror cycle 756).
+            streamMetadata = streamMetadata.droppingTrackForReopen()
 
             let item = AVPlayerItem(url: url)
             let metadataOutput = AVPlayerItemMetadataOutput(identifiers: nil)
