@@ -24,7 +24,8 @@ struct WorldEngineCameraPose: Equatable {
     var fovDegrees: Float
 }
 
-/// Per-face appearance parameters for a renderable prim face.
+/// Per-face appearance parameters for a renderable prim face, including optional glTF 2.0 PBR
+/// material maps, scalar factors, alpha mode/cutoff, glow, and per-channel `KHR_texture_transform`.
 struct WorldPrimFaceAppearance: Equatable {
     var faceIndex: Int
     var textureId: UUID?
@@ -35,6 +36,21 @@ struct WorldPrimFaceAppearance: Equatable {
     var offsetV: Float
     var rotation: Float
     var fullbright: Bool
+    var pbrMaterialId: UUID?
+    var normalTextureId: UUID?
+    var metallicRoughnessTextureId: UUID?
+    var emissiveTextureId: UUID?
+    var roughnessFactor: Float
+    var metallicFactor: Float
+    var emissiveFactor: SIMD3<Float>
+    var glow: Float
+    var alphaMode: GltfPbrShadowPolicy.AlphaMode
+    var alphaCutoff: Float
+    var doubleSided: Bool
+    var baseColorTransform: WorldPbrTextureTransform
+    var normalTransform: WorldPbrTextureTransform
+    var metallicRoughnessTransform: WorldPbrTextureTransform
+    var emissiveTransform: WorldPbrTextureTransform
 
     init(
         faceIndex: Int = 0,
@@ -45,7 +61,22 @@ struct WorldPrimFaceAppearance: Equatable {
         offsetU: Float = 0,
         offsetV: Float = 0,
         rotation: Float = 0,
-        fullbright: Bool = false
+        fullbright: Bool = false,
+        pbrMaterialId: UUID? = nil,
+        normalTextureId: UUID? = nil,
+        metallicRoughnessTextureId: UUID? = nil,
+        emissiveTextureId: UUID? = nil,
+        roughnessFactor: Float = Float(GltfPbrShadowPolicy.defaultRoughness),
+        metallicFactor: Float = Float(GltfPbrShadowPolicy.defaultMetallic),
+        emissiveFactor: SIMD3<Float> = .zero,
+        glow: Float = 0,
+        alphaMode: GltfPbrShadowPolicy.AlphaMode = .opaque,
+        alphaCutoff: Float = 0.5,
+        doubleSided: Bool = false,
+        baseColorTransform: WorldPbrTextureTransform = .identity,
+        normalTransform: WorldPbrTextureTransform = .identity,
+        metallicRoughnessTransform: WorldPbrTextureTransform = .identity,
+        emissiveTransform: WorldPbrTextureTransform = .identity
     ) {
         self.faceIndex = faceIndex
         self.textureId = textureId
@@ -56,6 +87,21 @@ struct WorldPrimFaceAppearance: Equatable {
         self.offsetV = offsetV
         self.rotation = rotation
         self.fullbright = fullbright
+        self.pbrMaterialId = pbrMaterialId
+        self.normalTextureId = normalTextureId
+        self.metallicRoughnessTextureId = metallicRoughnessTextureId
+        self.emissiveTextureId = emissiveTextureId
+        self.roughnessFactor = roughnessFactor
+        self.metallicFactor = metallicFactor
+        self.emissiveFactor = emissiveFactor
+        self.glow = glow
+        self.alphaMode = alphaMode
+        self.alphaCutoff = alphaCutoff
+        self.doubleSided = doubleSided
+        self.baseColorTransform = baseColorTransform
+        self.normalTransform = normalTransform
+        self.metallicRoughnessTransform = metallicRoughnessTransform
+        self.emissiveTransform = emissiveTransform
     }
 }
 
@@ -349,9 +395,11 @@ struct WorldLiveSceneSnapshot: Equatable {
     var hudPrims: [WorldRenderPrim]
     var hudTextureIds: [Int64: UUID]
     var terrainHeights: [Float]
+    var terrainMetadata: WorldTerrainMetadata
     var waterState: WorldWaterSurfaceState
     var waterPrims: [WorldWaterPrimSurface]
     var animeshRecords: [WorldAnimeshRecord]
+    var particleEmitters: [WorldParticleEmitterSpec]
     var selfAvatarPosition: SIMD3<Float>?
     var selfAvatarLocalId: Int64?
 
@@ -363,9 +411,11 @@ struct WorldLiveSceneSnapshot: Equatable {
         hudPrims: [WorldRenderPrim] = [],
         hudTextureIds: [Int64: UUID] = [:],
         terrainHeights: [Float] = [],
+        terrainMetadata: WorldTerrainMetadata = .default,
         waterState: WorldWaterSurfaceState = .default,
         waterPrims: [WorldWaterPrimSurface] = [],
         animeshRecords: [WorldAnimeshRecord] = [],
+        particleEmitters: [WorldParticleEmitterSpec] = [],
         selfAvatarPosition: SIMD3<Float>? = nil,
         selfAvatarLocalId: Int64? = nil
     ) {
@@ -376,9 +426,11 @@ struct WorldLiveSceneSnapshot: Equatable {
         self.hudPrims = hudPrims
         self.hudTextureIds = hudTextureIds
         self.terrainHeights = terrainHeights
+        self.terrainMetadata = terrainMetadata
         self.waterState = waterState
         self.waterPrims = waterPrims
         self.animeshRecords = animeshRecords
+        self.particleEmitters = particleEmitters
         self.selfAvatarPosition = selfAvatarPosition
         self.selfAvatarLocalId = selfAvatarLocalId
     }
@@ -497,17 +549,9 @@ struct WorldRenderPrim: Equatable, Identifiable {
         if let fallbacks = AvatarTextureSlots.fallbackSlots[slot] {
             for fallbackSlot in fallbacks {
                 if let fallback = faceAppearances[fallbackSlot], fallback.textureId != nil {
-                    return WorldPrimFaceAppearance(
-                        faceIndex: slot,
-                        textureId: fallback.textureId,
-                        color: fallback.color,
-                        repeatU: fallback.repeatU,
-                        repeatV: fallback.repeatV,
-                        offsetU: fallback.offsetU,
-                        offsetV: fallback.offsetV,
-                        rotation: fallback.rotation,
-                        fullbright: fallback.fullbright
-                    )
+                    var copy = fallback
+                    copy.faceIndex = slot
+                    return copy
                 }
             }
         }
