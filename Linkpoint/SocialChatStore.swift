@@ -267,6 +267,8 @@ final class SocialChatStore {
     // MARK: - Layer A Social Suite & Notification Center
 
     private(set) var typingPeers: Set<String> = []
+    @ObservationIgnored private var typingPeerExpiry = TypingPeerExpiryPolicy()
+    @ObservationIgnored private var typingPeerExpiryTask: Task<Void, Never>?
     var imTargetPartner: (id: UUID, name: String)?
     private(set) var notifications: [NotificationRecord] = []
     private(set) var notificationDoNotDisturb: Bool = false
@@ -735,6 +737,8 @@ final class SocialChatStore {
                     from: senderId.uuidString.lowercased(),
                     fromGroup: false
                 )
+                typingPeerExpiry.noteStop(
+                    peer: senderId.uuidString.lowercased())
                 let resolvedSenderName = entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     ? (resolveViewerUriAgentName(for: entry.partnerId) ?? "Resident")
                     : entry.fromName
@@ -1231,6 +1235,7 @@ final class SocialChatStore {
         nearbyAvatarNames = []
         friendNames = []
         typingPeers = []
+        clearTypingPeerExpiry()
         activeOutgoingTypingPartners.removeAll()
         visibleImPartnerIds.removeAll()
         visibleGroupIds.removeAll()
@@ -3457,16 +3462,67 @@ final class SocialChatStore {
     }
 
     func noteTypingEvent(dialog: Int, from: String, fromGroup: Bool) {
+        let peer = from.lowercased()
         typingPeers = NotificationCenterPolicy.typingPeers(
             typingPeers,
             dialog: dialog,
-            from: from.lowercased(),
+            from: peer,
             fromGroup: fromGroup
         )
+        switch dialog {
+        case NotificationCenterPolicy.imTypingStart:
+            if typingPeers.contains(peer) {
+                typingPeerExpiry.noteStart(
+                    peer: peer, nowMs: Self.typingNowMs())
+                armTypingPeerExpiry()
+            }
+        case NotificationCenterPolicy.imTypingStop:
+            typingPeerExpiry.noteStop(peer: peer)
+        case 0 where !fromGroup:
+            typingPeerExpiry.noteStop(peer: peer)
+        default:
+            break
+        }
     }
 
     func clearTypingPeers() {
         typingPeers = []
+        clearTypingPeerExpiry()
+    }
+
+    private static func typingNowMs() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000)
+    }
+
+    /// One sleep task to the earliest deadline; a lost
+    /// TYPING_STOP no longer sticks "typing" for the session
+    /// (Android 55f6db85 parity, 20 s). Background suspension
+    /// can delay the wake; the absolute deadline still applies.
+    private func armTypingPeerExpiry() {
+        typingPeerExpiryTask?.cancel()
+        guard let deadline = typingPeerExpiry.nextDeadlineMs else {
+            typingPeerExpiryTask = nil
+            return
+        }
+        let delayMs = max(Int64(0), deadline - Self.typingNowMs())
+        typingPeerExpiryTask = Task { [weak self] in
+            try? await Task.sleep(
+                nanoseconds: UInt64(delayMs) * 1_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.expireTypingPeers()
+        }
+    }
+
+    private func expireTypingPeers() {
+        let due = typingPeerExpiry.expireDue(nowMs: Self.typingNowMs())
+        if !due.isEmpty { typingPeers.subtract(due) }
+        armTypingPeerExpiry()
+    }
+
+    private func clearTypingPeerExpiry() {
+        typingPeerExpiryTask?.cancel()
+        typingPeerExpiryTask = nil
+        typingPeerExpiry.clear()
     }
 
     func typingIndicatorText(for partnerId: UUID, partnerName: String) -> String? {
@@ -3574,6 +3630,7 @@ final class SocialChatStore {
         scriptPermissionErrorMessage = nil
         scriptPermissionAuditLog = []
         typingPeers = []
+        clearTypingPeerExpiry()
     }
 
     private func persistNotifications() {
