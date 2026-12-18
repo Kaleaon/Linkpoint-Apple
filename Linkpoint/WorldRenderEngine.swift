@@ -1048,6 +1048,9 @@ protocol WorldRenderEngine: AnyObject {
     func focusOn(target: SIMD3<Float>, distance: Float)
     /// Reset camera to default follow framing behind the avatar.
     func resetCamera()
+    /// Apply live RLVa `@camdistmin`/`@camdistmax`/`@camzoommin`/`@camzoommax` bounds
+    /// and immediately re-clamp active camera distance and mouselook eligibility.
+    func setRlvaCameraDistanceLimits(minMeters: Float?, maxMeters: Float?)
 
     /// Step worn HUD scale by `delta`, clamped to [0.4, 1.9].
     func adjustHudScale(delta: Float)
@@ -1208,9 +1211,12 @@ enum WorldCameraMath {
         let safeDistance = cameraState.distance.isFinite
             ? cameraState.distance
             : CameraRigCouplingPolicy.defaultDistance
-        let distance = min(
-            max(safeDistance, CameraRigCouplingPolicy.minDistance),
-            maxDistance
+        let distance = RlvaCameraClampPolicy.clamp(
+            safeDistance,
+            minLimit: cameraState.rlvaMinDistanceMeters,
+            maxLimit: cameraState.rlvaMaxDistanceMeters,
+            rigMin: CameraRigCouplingPolicy.minDistance,
+            rigMax: maxDistance
         )
         let eye = headTarget - forward * distance
         return WorldEngineCameraPose(
@@ -4172,6 +4178,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
+    }
+
+    func setRlvaCameraDistanceLimits(minMeters: Float?, maxMeters: Float?) {
+        cameraState.applyRlvaCameraDistanceLimits(minMeters: minMeters, maxMeters: maxMeters)
     }
 
     func adjustHudScale(delta: Float) {

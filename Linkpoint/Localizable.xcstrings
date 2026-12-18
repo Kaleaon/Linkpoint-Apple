@@ -193451,73 +193451,144 @@
         }
       }
     },
-    "shell.macro.enforcement_no_rlva_gate_exists": {
+    "shell.macro.enforcement_rlva_active": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ماكرو إجراءات follow ال same إذن checks كـ يدوي إجراءات. RLVa restriction enforcement هو غير متاح في هذا بناء بعد."
+            "value": "تخضع أوامر الماكرو لقيود RLVa النشطة ({count} قيد نشط). يتم حظر الأوامر المقيدة تلقائيًا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Makro Aktionen follow die same Berechtigung checks als manuell Aktionen. RLVa restriction enforcement ist nicht verfügbar in dies Bauen noch."
+            "value": "Makrobefehle unterliegen den aktiven RLVa-Einschränkungen ({count} aktiv). Gesperrte Befehle werden automatisch blockiert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macro actions follow the same permission checks as manual actions. RLVa restriction enforcement is not available in this build yet."
+            "value": "Macro actions enforce active RLVa restrictions ({count} active). Restricted commands are blocked automatically."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macro acciones follow el same permiso checks como manual acciones. RLVa restriction enforcement es no disponible en este construcción aún."
+            "value": "Las acciones de macro aplican las restricciones RLVa activas ({count} activas). Los comandos restringidos se bloquean automáticamente."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les actions de macro suivent les mêmes vérifications d’autorisation que les actions manuelles. L’application des restrictions RLVa n’est pas encore disponible dans cette version."
+            "value": "Les actions de macro appliquent les restrictions RLVa actives ({count} actives). Les commandes restreintes sont bloquées automatiquement."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macro azioni follow il same permesso checks come manuale azioni. RLVa restriction enforcement è non disponibile in questo costruzione ancora."
+            "value": "Le azioni macro applicano le restrizioni RLVa attive ({count} attive). I comandi limitati vengono bloccati automaticamente."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マクロ操作は手動操作と同じ権限チェックを通ります。RLVa制限の適用はこのバージョンではまだ利用できません。"
+            "value": "マクロ操作には有効なRLVa制限（{count}件有効）が適用されます。制限対象のコマンドは自動的にブロックされます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "매크로 작업 follow same 권한 checks 로 수동 작업. RLVa restriction enforcement 입니다 아님 사용 가능 에서 이 빌드 아직."
+            "value": "매크로 작업에 활성 RLVa 제한({count}개 활성)이 적용됩니다. 제한된 명령은 자동으로 차단됩니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macro ações follow o same permissão checks como manual ações. RLVa restriction enforcement é não disponível em este construção ainda."
+            "value": "As ações de macro aplicam as restrições RLVa ativas ({count} ativas). Comandos restritos são bloqueados automaticamente."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Макрос действия follow same разрешение checks как вручную действия. RLVa restriction enforcement является не доступно в этот строительство пока."
+            "value": "Действия макросов соблюдают активные ограничения RLVa (активно: {count}). Ограниченные команды блокируются автоматически."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "宏 操作 follow same 权限 checks 作为 手动 操作. RLVa restriction enforcement 是 不 可用 在 此 建造 尚未."
+            "value": "宏操作会强制执行当前生效的 RLVa 限制（{count} 项生效）。受限命令将被自动阻止。"
+          }
+        }
+      }
+    },
+    "shell.macro.enforcement_rlva_disabled": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تطبق أوامر الماكرو قيود RLVa تلقائيًا عند تفعيل RLVa من أدوات العالم."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makrobefehle erzwingen RLVa-Einschränkungen automatisch, sobald RLVa in den Weltwerkzeugen aktiviert ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macro actions enforce RLVa restrictions whenever RLVa is enabled in World Tools."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las acciones de macro aplican restricciones RLVa siempre que RLVa esté activado en Herramientas del mundo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les actions de macro appliquent les restrictions RLVa dès que RLVa est activé dans les Outils du monde."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le azioni macro applicano le restrizioni RLVa ogni volta che RLVa è abilitato negli Strumenti mondo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワールドツールでRLVaを有効にすると、マクロ操作にもRLVa制限が適用されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "월드 도구에서 RLVa를 활성화하면 매크로 작업에도 RLVa 제한이 적용됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As ações de macro aplicam restrições RLVa sempre que o RLVa estiver ativado nas Ferramentas do mundo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действия макросов соблюдают ограничения RLVa всякий раз, когда RLVa включён в инструментах мира."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在世界工具中启用 RLVa 后，宏操作将自动执行 RLVa 限制。"
           }
         }
       }
