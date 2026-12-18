@@ -12,8 +12,9 @@
 // the single-window touch shell, no file or audio side effects
 // here. Session 1499 adds the host store below
 // (UiSoundCacheStore: sandbox cache directory, prune-once,
-// atomic publish, strict WAV reuse); the synthesiser and
-// AVAudioPlayer pool remain follow-ups. Nothing here
+// atomic publish, strict WAV reuse); session 1500 adds
+// the effect synthesiser + cooldown gate below, leaving
+// only the AVAudioPlayer pool + call sites. Nothing here
 // invents protocol behaviour.
 //
 // Contract (Android LocalUiSounds, post-c735 contract B):
@@ -184,8 +185,8 @@ enum UiSoundCachePublishOutcome: Equatable {
 ///   strict mono-WAV header validation Android applies, so
 ///   a truncated or foreign file is re-synthesised instead
 ///   of played.
-/// Playback (AVAudioPlayer pool) and the synthesiser remain
-/// host follow-ups; this store owns bytes on disk only.
+/// Playback (AVAudioPlayer pool) remains a host follow-up;
+/// this store owns bytes on disk only.
 final class UiSoundCacheStore: @unchecked Sendable {
     static let cacheVersion = 1
     static let sampleRate = 44_100
@@ -451,5 +452,298 @@ final class UiSoundCacheStore: @unchecked Sendable {
             withUnsafeBytes(of: &le) { out.append(contentsOf: $0) }
         }
         return out
+    }
+}
+
+// MARK: - Event effects + synthesiser (session 1500)
+
+/// Android `UiSoundCategory`, carried so a future
+/// per-category settings surface gates the same groups.
+enum UiSoundCategory: Equatable {
+    case chat
+    case imAndGroups
+    case inventoryAndCommerce
+    case worldEvents
+    case cameraAndUi
+}
+
+/// Android `UiSoundEffect`: the eleven event cues. The
+/// cache key is the Android enum name lowercased, so the
+/// published file is e.g. `im_received_v1.wav` on both
+/// platforms; durations/cooldowns are Android
+/// `durationMsFor`/`cooldownMsFor` verbatim.
+enum UiSoundEffect: CaseIterable, Equatable {
+    case imReceived
+    case chatMessage
+    case groupNotice
+    case offerReceived
+    case payment
+    case inventoryUnpacked
+    case teleport
+    case snapshotShutter
+    case friendOnline
+    case alert
+    case keywordAlert
+
+    var category: UiSoundCategory {
+        switch self {
+        case .chatMessage:
+            return .chat
+        case .imReceived, .groupNotice:
+            return .imAndGroups
+        case .offerReceived, .payment, .inventoryUnpacked:
+            return .inventoryAndCommerce
+        case .teleport, .friendOnline, .alert, .keywordAlert:
+            return .worldEvents
+        case .snapshotShutter:
+            return .cameraAndUi
+        }
+    }
+
+    var cacheKey: String {
+        switch self {
+        case .imReceived: return "im_received"
+        case .chatMessage: return "chat_message"
+        case .groupNotice: return "group_notice"
+        case .offerReceived: return "offer_received"
+        case .payment: return "payment"
+        case .inventoryUnpacked: return "inventory_unpacked"
+        case .teleport: return "teleport"
+        case .snapshotShutter: return "snapshot_shutter"
+        case .friendOnline: return "friend_online"
+        case .alert: return "alert"
+        case .keywordAlert: return "keyword_alert"
+        }
+    }
+
+    var durationMs: Int {
+        switch self {
+        case .imReceived: return 290
+        case .chatMessage: return 45
+        case .groupNotice: return 260
+        case .offerReceived: return 280
+        case .payment: return 205
+        case .inventoryUnpacked: return 340
+        case .teleport: return 420
+        case .snapshotShutter: return 75
+        case .friendOnline: return 230
+        case .alert: return 160
+        case .keywordAlert: return 240
+        }
+    }
+
+    var cooldownMs: Int64 {
+        switch self {
+        case .chatMessage, .snapshotShutter:
+            return 150
+        case .imReceived, .groupNotice, .offerReceived,
+             .payment, .keywordAlert:
+            return 200
+        case .inventoryUnpacked, .friendOnline, .alert:
+            return 250
+        case .teleport:
+            return 300
+        }
+    }
+}
+
+/// Pure procedural synthesiser for the event effects:
+/// Android `LocalUiSounds.synthesize` at unit base gain,
+/// primitive for primitive (single tone / two-tone chime /
+/// staggered chord sweep / seeded shutter noise), so a
+/// cue sounds the same on both platforms. Output is
+/// 44.1 kHz mono 16-bit PCM, ready for
+/// `UiSoundCacheStore.encodeMonoWav`; playback gain is
+/// applied by the player, never baked in here.
+enum UiSoundSynthesizer {
+    /// Android `UNIT_BASE_GAIN`.
+    static let unitBaseGain: Float = 0.45
+
+    static func synthesize(_ effect: UiSoundEffect) -> [Int16] {
+        let gain = unitBaseGain
+        switch effect {
+        case .imReceived:
+            return twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
+        case .chatMessage:
+            return singleTone(740.0, 0.045, gain * 0.55, decay: 48.0)
+        case .groupNotice:
+            return twoToneChime(
+                659.25, 987.77, 0.10, 0.16, gain * 0.85
+            )
+        case .offerReceived:
+            return chordSweep(
+                [523.25, 659.25, 783.99], 0.28, gain * 0.85
+            )
+        case .payment:
+            return twoToneChime(
+                1046.50, 1567.98, 0.065, 0.14, gain * 0.8
+            )
+        case .inventoryUnpacked:
+            return chordSweep(
+                [440.0, 554.37, 659.25, 880.0], 0.34, gain * 0.8
+            )
+        case .teleport:
+            return chordSweep(
+                [392.0, 493.88, 587.33, 783.99], 0.42, gain * 0.75
+            )
+        case .snapshotShutter:
+            return shutterClick(gain)
+        case .friendOnline:
+            return twoToneChime(
+                523.25, 659.25, 0.09, 0.14, gain * 0.8
+            )
+        case .alert:
+            return singleTone(260.0, 0.16, gain * 0.85, decay: 12.0)
+        case .keywordAlert:
+            return twoToneChime(
+                880.0, 1318.51, 0.09, 0.15, gain * 0.9
+            )
+        }
+    }
+
+    /// Finished WAV bytes for one effect.
+    static func wavData(_ effect: UiSoundEffect) -> Data {
+        UiSoundCacheStore.encodeMonoWav(pcm: synthesize(effect))
+    }
+
+    private static func sample(_ value: Double) -> Int16 {
+        Int16(min(32767.0, max(-32767.0, value)))
+    }
+
+    private static func singleTone(
+        _ freqHz: Double, _ durSec: Double,
+        _ gain: Float, decay: Double = 22.0
+    ) -> [Int16] {
+        let rate = Double(UiSoundCacheStore.sampleRate)
+        let frames = max(1, Int(rate * durSec))
+        return (0 ..< frames).map { i in
+            let t = Double(i) / rate
+            let env = exp(-decay * t) * min(1.0, t / 0.004)
+            return sample(
+                sin(2.0 * Double.pi * freqHz * t)
+                    * env * Double(gain) * 32767.0
+            )
+        }
+    }
+
+    private static func twoToneChime(
+        _ f1: Double, _ f2: Double,
+        _ d1: Double, _ d2: Double, _ gain: Float
+    ) -> [Int16] {
+        let rate = Double(UiSoundCacheStore.sampleRate)
+        let n1 = Int(rate * d1)
+        let n2 = Int(rate * d2)
+        var out: [Int16] = []
+        out.reserveCapacity(n1 + n2)
+        for i in 0 ..< n1 {
+            let t = Double(i) / rate
+            let env = exp(-14.0 * t) * min(1.0, t / 0.005)
+            out.append(sample(
+                sin(2.0 * Double.pi * f1 * t)
+                    * env * Double(gain) * 32767.0
+            ))
+        }
+        for i in 0 ..< n2 {
+            let t = Double(i) / rate
+            let env = exp(-12.0 * t) * min(1.0, t / 0.005)
+            out.append(sample(
+                sin(2.0 * Double.pi * f2 * t)
+                    * env * Double(gain) * 32767.0
+            ))
+        }
+        return out
+    }
+
+    private static func chordSweep(
+        _ freqs: [Double], _ durSec: Double, _ gain: Float
+    ) -> [Int16] {
+        let rate = Double(UiSoundCacheStore.sampleRate)
+        let frames = Int(rate * durSec)
+        return (0 ..< frames).map { i in
+            let t = Double(i) / rate
+            let env = exp(-4.8 * t) * min(1.0, t / 0.015)
+            var sum = 0.0
+            for (k, freq) in freqs.enumerated() {
+                let onset = Double(k) * 0.035
+                if t >= onset {
+                    let lt = t - onset
+                    sum += sin(2.0 * Double.pi * freq * lt)
+                        * exp(-4.0 * lt)
+                }
+            }
+            return sample(
+                (sum / Double(freqs.count))
+                    * env * Double(gain) * 32767.0
+            )
+        }
+    }
+
+    private static func shutterClick(_ gain: Float) -> [Int16] {
+        let rate = Double(UiSoundCacheStore.sampleRate)
+        let frames = Int(rate * 0.075)
+        var rng: Int32 = 0x5A17_C311
+        return (0 ..< frames).map { i in
+            let t = Double(i) / rate
+            rng = rng &* 1664525 &+ 1013904223
+            let noise = Double(
+                (UInt32(bitPattern: rng) >> 16) & 0xFFFF
+            ) / 32768.0 - 1.0
+            let click1 = exp(-180.0 * t)
+            let click2 = t > 0.032
+                ? exp(-160.0 * (t - 0.032)) : 0.0
+            return sample(
+                noise * (click1 + click2 * 0.8)
+                    * Double(gain) * 32767.0
+            )
+        }
+    }
+}
+
+extension UiSoundCacheStore {
+    /// Cached file for an effect, synthesising and
+    /// publishing it first when the cache misses.
+    /// Synthesis runs here, outside the publish lock,
+    /// per the c736 contract. Nil only if the publish
+    /// was abandoned/invalid, which a fixed effect key
+    /// cannot be — callers treat nil as silent.
+    func url(for effect: UiSoundEffect) throws -> URL? {
+        if let cached = cachedURL(effectKey: effect.cacheKey) {
+            return cached
+        }
+        let outcome = try publish(
+            effectKey: effect.cacheKey,
+            wavData: UiSoundSynthesizer.wavData(effect)
+        )
+        if case let .published(url, _) = outcome {
+            return url
+        }
+        return cachedURL(effectKey: effect.cacheKey)
+    }
+}
+
+/// Whether an event cue may sound now: UI sounds on
+/// (master mute deliberately excluded, as for interaction
+/// cues), audible UI gain (Android `MIN_AUDIBLE_VOLUME`),
+/// and the per-effect cooldown elapsed. A backwards clock
+/// reads as still cooling down, never as a free replay.
+struct UiSoundEffectGate: Equatable {
+    static let minAudibleVolume: Float = 0.001
+
+    private var lastPlayMs: [UiSoundEffect: Int64] = [:]
+
+    mutating func shouldPlay(
+        _ effect: UiSoundEffect,
+        nowMs: Int64,
+        settings: SoundAudioSettings
+    ) -> Bool {
+        guard settings.effectiveUiOn,
+              settings.effectiveUiGain >= Self.minAudibleVolume
+        else { return false }
+        if let last = lastPlayMs[effect],
+           nowMs - last < effect.cooldownMs {
+            return false
+        }
+        lastPlayMs[effect] = nowMs
+        return true
     }
 }

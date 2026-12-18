@@ -267,4 +267,104 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             Data(wrongRate), fileLength: Int64(wav.count)
         ))
     }
+
+    // MARK: - Effect synthesiser + gate (session 1500)
+
+    func testEffectVocabularyMatchesAndroid() {
+        XCTAssertEqual(UiSoundEffect.allCases.count, 11)
+        XCTAssertEqual(
+            UiSoundEffect.allCases.map(\.cacheKey),
+            [
+                "im_received", "chat_message", "group_notice",
+                "offer_received", "payment",
+                "inventory_unpacked", "teleport",
+                "snapshot_shutter", "friend_online", "alert",
+                "keyword_alert",
+            ]
+        )
+        XCTAssertEqual(UiSoundEffect.imReceived.category, .imAndGroups)
+        XCTAssertEqual(UiSoundEffect.chatMessage.category, .chat)
+        XCTAssertEqual(
+            UiSoundEffect.snapshotShutter.category, .cameraAndUi
+        )
+        XCTAssertEqual(UiSoundEffect.teleport.durationMs, 420)
+        XCTAssertEqual(UiSoundEffect.teleport.cooldownMs, 300)
+        XCTAssertEqual(UiSoundEffect.chatMessage.cooldownMs, 150)
+    }
+
+    func testSynthesizedFrameCountsAndPeaks() {
+        let expectedFrames: [UiSoundEffect: Int] = [
+            .imReceived: 12789, .chatMessage: 1984,
+            .groupNotice: 11466, .offerReceived: 12348,
+            .payment: 9040, .inventoryUnpacked: 14994,
+            .teleport: 18522, .snapshotShutter: 3307,
+            .friendOnline: 10143, .alert: 7056,
+            .keywordAlert: 10584,
+        ]
+        for effect in UiSoundEffect.allCases {
+            let pcm = UiSoundSynthesizer.synthesize(effect)
+            XCTAssertEqual(
+                pcm.count, expectedFrames[effect],
+                "\(effect.cacheKey) frames"
+            )
+            let peak = pcm.map { abs(Int($0)) }.max() ?? 0
+            XCTAssertGreaterThan(peak, 1000, effect.cacheKey)
+            XCTAssertLessThanOrEqual(peak, 32767, effect.cacheKey)
+            // Deterministic: same effect, same bytes.
+            XCTAssertEqual(
+                pcm, UiSoundSynthesizer.synthesize(effect)
+            )
+            let wav = UiSoundSynthesizer.wavData(effect)
+            XCTAssertTrue(UiSoundCacheStore.isValidMonoWavHeader(
+                wav, fileLength: Int64(wav.count)
+            ))
+        }
+    }
+
+    func testStoreURLSynthesisesOnceThenReuses() throws {
+        let (store, _) = try makeStore()
+        let first = try store.url(for: .imReceived)
+        XCTAssertEqual(first?.lastPathComponent, "im_received_v1.wav")
+        let bytes = try Data(contentsOf: XCTUnwrap(first))
+        XCTAssertEqual(bytes, UiSoundSynthesizer.wavData(.imReceived))
+        XCTAssertEqual(try store.url(for: .imReceived), first)
+        XCTAssertEqual(store.totalBytes(), Int64(bytes.count))
+    }
+
+    func testEffectGateCooldownAndSettings() {
+        var gate = UiSoundEffectGate()
+        var settings = SoundAudioSettings.default
+        XCTAssertTrue(gate.shouldPlay(
+            .imReceived, nowMs: 1000, settings: settings
+        ))
+        // Inside the 200 ms cooldown, and a backwards clock.
+        XCTAssertFalse(gate.shouldPlay(
+            .imReceived, nowMs: 1150, settings: settings
+        ))
+        XCTAssertFalse(gate.shouldPlay(
+            .imReceived, nowMs: 900, settings: settings
+        ))
+        // A different effect is not cooled down.
+        XCTAssertTrue(gate.shouldPlay(
+            .alert, nowMs: 1150, settings: settings
+        ))
+        XCTAssertTrue(gate.shouldPlay(
+            .imReceived, nowMs: 1200, settings: settings
+        ))
+        // UI sounds off silences; master mute does not.
+        settings.uiSoundsOn = false
+        XCTAssertFalse(gate.shouldPlay(
+            .teleport, nowMs: 5000, settings: settings
+        ))
+        settings.uiSoundsOn = true
+        settings.mainMuted = true
+        XCTAssertTrue(gate.shouldPlay(
+            .teleport, nowMs: 5000, settings: settings
+        ))
+        // Inaudible UI volume silences.
+        settings.uiVolume = 0
+        XCTAssertFalse(gate.shouldPlay(
+            .payment, nowMs: 9000, settings: settings
+        ))
+    }
 }
