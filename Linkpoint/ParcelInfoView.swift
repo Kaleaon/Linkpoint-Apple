@@ -1792,6 +1792,7 @@ private struct BuyLandSheetView: View {
     @State private var submissionErrorBanner: String?
     @State private var submitting = false
     @State private var browserTripOutstanding = false
+    @State private var lindeXQuoteState: LindeXQuoteState = .idle
 
     init(
         parcel: ParcelSnapshot,
@@ -1927,6 +1928,10 @@ private struct BuyLandSheetView: View {
                         .accessibilityIdentifier("buy_land_shortfall_notice")
 
                         if let offer = buyLindenOffer {
+                            LindeXQuoteInlineView(
+                                state: lindeXQuoteState,
+                                accessibilityIdentifier: "buy_land_lindex_quote"
+                            )
                             BuyLindenShortfallButton(
                                 offer: offer,
                                 isDisabled: browserTripOutstanding
@@ -2030,6 +2035,15 @@ private struct BuyLandSheetView: View {
                     commerceInventoryStore.refreshLindenBalance()
                 }
             }
+        }
+        .task(id: shortfallAmount) {
+            guard let needed = shortfallAmount,
+                  LindeXQuoteService.supportsGrid(commerceInventoryStore.activeGridKey) else {
+                lindeXQuoteState = .idle
+                return
+            }
+            lindeXQuoteState = .loading(lindenAmount: needed)
+            lindeXQuoteState = await commerceInventoryStore.fetchLindeXQuote(amount: needed)
         }
         .linkpointSheetChrome(
             verbatimTitle: buyForGroup ? "Buy Land for Group" : "Buy Land",

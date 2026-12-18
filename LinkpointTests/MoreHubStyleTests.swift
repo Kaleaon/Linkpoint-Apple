@@ -23,8 +23,8 @@ final class MoreHubStyleTests: XCTestCase {
 
     // MARK: Inventory
 
-    func testEnumHasSeventeenEntriesInTrunkOrder() {
-        XCTAssertEqual(MoreScreen.allCases.count, 17)
+    func testEnumHasEighteenEntriesInTrunkOrder() {
+        XCTAssertEqual(MoreScreen.allCases.count, 18)
         XCTAssertEqual(MoreScreen.allCases.prefix(4).map { $0.rawValue },
                        ["inventory", "outfits", "groups", "gridSearch"])
         XCTAssertEqual(MoreScreen.allCases.last, .developerSettings)
@@ -35,9 +35,9 @@ final class MoreHubStyleTests: XCTestCase {
                        [.inventory, .outfits, .groups, .gridSearch])
     }
 
-    func testSectionCountsAreThreeSevenTwo() {
+    func testSectionCountsAreThreeEightTwo() {
         XCTAssertEqual(MoreSection.avatarCreation.items.count, 3)
-        XCTAssertEqual(MoreSection.worldSocial.items.count, 7)
+        XCTAssertEqual(MoreSection.worldSocial.items.count, 8)
         XCTAssertEqual(MoreSection.viewerSystem.items.count, 2)
     }
 
@@ -46,7 +46,7 @@ final class MoreHubStyleTests: XCTestCase {
                        [.gestures, .assetUpload, .controls])
         XCTAssertEqual(MoreSection.worldSocial.items,
                        [.areaSearch, .objects, .parcel, .sound,
-                        .contacts, .blocked, .calendar])
+                        .contacts, .blocked, .calendar, .marketplace])
         XCTAssertEqual(MoreSection.viewerSystem.items,
                        [.settings, .diagnostics])
     }
@@ -55,7 +55,23 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertNil(MoreScreen.developerSettings.section)
         XCTAssertFalse(MoreScreen.developerSettings.isQuickTile)
         XCTAssertFalse(MoreScreen.listedScreens.contains(.developerSettings))
-        XCTAssertEqual(MoreScreen.listedScreens.count, 16)
+        XCTAssertEqual(MoreScreen.listedScreens.count, 17)
+    }
+
+    func testMarketplaceHiddenWhenGridHasNoMarketplaceURL() {
+        let withMarketplace = MoreHubSearch.filterSectionItems(
+            .worldSocial,
+            query: "",
+            marketplaceAvailable: true
+        )
+        XCTAssertTrue(withMarketplace.contains(.marketplace))
+
+        let withoutMarketplace = MoreHubSearch.filterSectionItems(
+            .worldSocial,
+            query: "",
+            marketplaceAvailable: false
+        )
+        XCTAssertFalse(withoutMarketplace.contains(.marketplace))
     }
 
     func testLabelsAndSubtitles() {
@@ -93,7 +109,7 @@ final class MoreHubStyleTests: XCTestCase {
     func testSfSymbolsAreNonEmptyAndDistinct() {
         let symbols = MoreScreen.allCases.map { $0.sfSymbol }
         XCTAssertTrue(symbols.allSatisfy { !$0.isEmpty })
-        XCTAssertEqual(Set(symbols).count, 17)
+        XCTAssertEqual(Set(symbols).count, 18)
     }
 
     func testSfSymbolSpotValues() {
@@ -342,6 +358,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreScreen.contacts.route, .contacts)
         XCTAssertEqual(MoreScreen.blocked.route, .blocked)
         XCTAssertEqual(MoreScreen.calendar.route, .calendar)
+        XCTAssertEqual(MoreScreen.marketplace.route, .marketplace)
         XCTAssertEqual(MoreScreen.settings.route, .settings)
         XCTAssertEqual(MoreScreen.diagnostics.route, .diagnostics)
         XCTAssertEqual(MoreScreen.developerSettings.route, .developerSettings)

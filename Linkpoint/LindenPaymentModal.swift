@@ -820,6 +820,7 @@ private extension Array {
         @State private var submitError: String?
         @State private var rejectedReason: PaymentValidationResult?
         @State private var browserTripOutstanding = false
+        @State private var lindeXQuoteState: LindeXQuoteState = .idle
         @State private var loadTask: Task<Void, Never>?
         // Mirror cycle 682: per-account spend-guardrail config
         // (loaded in `load()`) and the amount the user has
@@ -917,6 +918,20 @@ private extension Array {
                 rejectedReason: rejectedReason,
                 rawBuyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString
             )
+        }
+
+        private var shortfallAmount: Int? {
+            if let amount = evaluation.effectiveAmount,
+               let needed = BuyLindenShortfallPolicy.shortfall(
+                   price: amount,
+                   balance: commerceInventoryStore.lindenBalance
+               ) {
+                return needed
+            }
+            if case .insufficientBalance(let available, let requested) = rejectedReason {
+                return BuyLindenShortfallPolicy.shortfall(price: requested, balance: available)
+            }
+            return nil
         }
 
         var body: some View {
@@ -1143,6 +1158,15 @@ private extension Array {
                     commerceInventoryStore.refreshLindenBalance()
                 }
             }
+            .task(id: shortfallAmount) {
+                guard let needed = shortfallAmount,
+                      LindeXQuoteService.supportsGrid(commerceInventoryStore.activeGridKey) else {
+                    lindeXQuoteState = .idle
+                    return
+                }
+                lindeXQuoteState = .loading(lindenAmount: needed)
+                lindeXQuoteState = await commerceInventoryStore.fetchLindeXQuote(amount: needed)
+            }
         }
 
         private func launchBuyLinden(_ offer: BuyLindenOffer) {
@@ -1227,6 +1251,10 @@ private extension Array {
                 }
                 spendGuardrailBanners
                 if let offer = buyLindenOffer, offer.placement == .paymentEntry {
+                    LindeXQuoteInlineView(
+                        state: lindeXQuoteState,
+                        accessibilityIdentifier: "payment_entry_lindex_quote"
+                    )
                     BuyLindenShortfallButton(
                         offer: offer,
                         isDisabled: browserTripOutstanding
@@ -1369,6 +1397,10 @@ private extension Array {
                         .accessibilityIdentifier("payment_confirm_error")
                 }
                 if let offer = buyLindenOffer, offer.placement == .paymentConfirm {
+                    LindeXQuoteInlineView(
+                        state: lindeXQuoteState,
+                        accessibilityIdentifier: "payment_confirm_lindex_quote"
+                    )
                     BuyLindenShortfallButton(
                         offer: offer,
                         isDisabled: browserTripOutstanding
@@ -1582,6 +1614,8 @@ private extension Array {
         @State private var noticeTarget: PaymentTarget?
         @State private var showingSpendGuardrails = false
         @State private var browserTripOutstanding = false
+        @State private var presentedMarketplace: MarketplaceSheetURL?
+        @State private var lindeXQuoteState: LindeXQuoteState = .idle
 
         private static let timeFormatter: DateFormatter = {
             let formatter = DateFormatter()
@@ -1604,6 +1638,15 @@ private extension Array {
                     if BuyLindenShortfallPolicy.returnPlan.refreshBalance {
                         commerceInventoryStore.refreshLindenBalance()
                     }
+                }
+                .task(id: commerceInventoryStore.activeGridKey) {
+                    guard LindeXQuoteService.supportsGrid(commerceInventoryStore.activeGridKey) else {
+                        lindeXQuoteState = .idle
+                        return
+                    }
+                    let amount = LindeXQuoteService.referenceQuoteAmount
+                    lindeXQuoteState = .loading(lindenAmount: amount)
+                    lindeXQuoteState = await commerceInventoryStore.fetchLindeXQuote(amount: amount)
                 }
         }
 
@@ -1634,6 +1677,10 @@ private extension Array {
                         if let buyCurrencyURL = BuyLindenShortfallPolicy.validatedURL(
                             raw: commerceInventoryStore.buyCurrencyUrl?.absoluteString
                         ) {
+                            LindeXQuoteInlineView(
+                                state: lindeXQuoteState,
+                                accessibilityIdentifier: "balance_dialog_lindex_quote"
+                            )
                             Button {
                                 switch BuyLindenShortfallPolicy.launchDecision(
                                     url: buyCurrencyURL,
@@ -1658,6 +1705,32 @@ private extension Array {
                             .disabled(browserTripOutstanding)
                             .accessibilityHint(BuyLindenShortfallPolicy.accessibilityHint)
                             .accessibilityIdentifier("balance_dialog_buy_linden_button")
+                        }
+                        if let marketplaceOffer = MarketplacePolicy.offer(
+                            url: commerceInventoryStore.marketplaceUrl,
+                            placement: .balanceSheet
+                        ) {
+                            MarketplaceShopButton(
+                                offer: marketplaceOffer,
+                                isDisabled: presentedMarketplace != nil
+                            ) {
+                                switch MarketplacePolicy.launchDecision(
+                                    offer: marketplaceOffer,
+                                    sheetPresented: presentedMarketplace != nil
+                                ) {
+                                case .present(let url):
+                                    presentedMarketplace = MarketplaceSheetURL(url: url)
+                                case .ignoreDuplicateTap, .unavailable:
+                                    break
+                                }
+                            }
+                        }
+                        if !commerceInventoryStore.canSendLiveLindenTransfer {
+                            AccessibleStatusBanner(
+                                L10n.Shell.Payment.transferDisabled.localized(in: locale),
+                                role: .status
+                            )
+                            .accessibilityIdentifier("balance_dialog_transfer_disabled_banner")
                         }
                         Button {
                             showingSpendGuardrails = true
@@ -1724,6 +1797,15 @@ private extension Array {
             .sheet(isPresented: $showingSpendGuardrails) {
                 LindenSpendGuardrailsSettingsView()
             }
+            .sheet(
+                item: $presentedMarketplace,
+                onDismiss: {
+                    commerceInventoryStore.refreshAfterMarketplaceDismissal()
+                },
+                content: { sheetURL in
+                    MarketplaceSafariSheetContainer(url: sheetURL.url)
+                }
+            )
         }
 
         private func paymentNoticeRow(_ notice: PaymentNotice) -> some View {

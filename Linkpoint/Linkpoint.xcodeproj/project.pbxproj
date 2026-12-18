@@ -520,6 +520,8 @@
 		C585585585585460 /* BoundedSessionCachesPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C585585585585461 /* BoundedSessionCachesPolicy.swift */; };
 		C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586461 /* LocalePackCatalogPolicy.swift */; };
 		C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587461 /* BuyLindenShortfallPolicy.swift */; };
+		D9A1B2C3D4E5F60718293A01 /* MarketplacePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */; };
+		D9A1B2C3D4E5F60718293A03 /* LindeXQuoteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */; };
 		C681681681681460 /* LindenSpendGuardrailPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C681681681681461 /* LindenSpendGuardrailPolicy.swift */; };
 		C682682682682460 /* LindenSpendGuardrailsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C682682682682461 /* LindenSpendGuardrailsSettingsView.swift */; };
 		C588588588588460 /* ProductionTransportBoundaryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C588588588588461 /* ProductionTransportBoundaryPolicy.swift */; };
@@ -614,6 +616,8 @@
 		C585585585585462 /* BoundedSessionCachesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C585585585585463 /* BoundedSessionCachesPolicyTests.swift */; };
 		C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586463 /* LocalePackCatalogPolicyTests.swift */; };
 		C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587463 /* BuyLindenShortfallPolicyTests.swift */; };
+		D9A1B2C3D4E5F60718293A05 /* MarketplacePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */; };
+		D9A1B2C3D4E5F60718293A07 /* LindeXQuoteServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */; };
 		C681681681681462 /* LindenSpendGuardrailPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */; };
 		C588588588588462 /* ProductionTransportBoundaryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C588588588588463 /* ProductionTransportBoundaryPolicyTests.swift */; };
 		C589589589589462 /* StaticInstancingBatchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C589589589589463 /* StaticInstancingBatchPolicyTests.swift */; };
@@ -1478,6 +1482,8 @@
 		C585585585585461 /* BoundedSessionCachesPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedSessionCachesPolicy.swift; sourceTree = "<group>"; };
 		C586586586586461 /* LocalePackCatalogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicy.swift; sourceTree = "<group>"; };
 		C587587587587461 /* BuyLindenShortfallPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicy.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplacePolicy.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindeXQuoteService.swift; sourceTree = "<group>"; };
 		C681681681681461 /* LindenSpendGuardrailPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGuardrailPolicy.swift; sourceTree = "<group>"; };
 		C682682682682461 /* LindenSpendGuardrailsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGuardrailsSettingsView.swift; sourceTree = "<group>"; };
 		C588588588588461 /* ProductionTransportBoundaryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionTransportBoundaryPolicy.swift; sourceTree = "<group>"; };
@@ -1572,6 +1578,8 @@
 		C585585585585463 /* BoundedSessionCachesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedSessionCachesPolicyTests.swift; sourceTree = "<group>"; };
 		C586586586586463 /* LocalePackCatalogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicyTests.swift; sourceTree = "<group>"; };
 		C587587587587463 /* BuyLindenShortfallPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicyTests.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplacePolicyTests.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindeXQuoteServiceTests.swift; sourceTree = "<group>"; };
 		C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGuardrailPolicyTests.swift; sourceTree = "<group>"; };
 		C588588588588463 /* ProductionTransportBoundaryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductionTransportBoundaryPolicyTests.swift; sourceTree = "<group>"; };
 		C589589589589463 /* StaticInstancingBatchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaticInstancingBatchPolicyTests.swift; sourceTree = "<group>"; };
@@ -2190,6 +2198,8 @@
 				C585585585585461 /* BoundedSessionCachesPolicy.swift */,
 				C586586586586461 /* LocalePackCatalogPolicy.swift */,
 				C587587587587461 /* BuyLindenShortfallPolicy.swift */,
+				D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */,
+				D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */,
 				C681681681681461 /* LindenSpendGuardrailPolicy.swift */,
 				C682682682682461 /* LindenSpendGuardrailsSettingsView.swift */,
 				C588588588588461 /* ProductionTransportBoundaryPolicy.swift */,
@@ -2723,6 +2733,8 @@
 				C585585585585463 /* BoundedSessionCachesPolicyTests.swift */,
 				C586586586586463 /* LocalePackCatalogPolicyTests.swift */,
 				C587587587587463 /* BuyLindenShortfallPolicyTests.swift */,
+				D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */,
+				D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */,
 				C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */,
 				C588588588588463 /* ProductionTransportBoundaryPolicyTests.swift */,
 				C589589589589463 /* StaticInstancingBatchPolicyTests.swift */,
@@ -3248,6 +3260,8 @@
 				C585585585585460 /* BoundedSessionCachesPolicy.swift in Sources */,
 				C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */,
 				C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */,
+				D9A1B2C3D4E5F60718293A01 /* MarketplacePolicy.swift in Sources */,
+				D9A1B2C3D4E5F60718293A03 /* LindeXQuoteService.swift in Sources */,
 				C681681681681460 /* LindenSpendGuardrailPolicy.swift in Sources */,
 				C682682682682460 /* LindenSpendGuardrailsSettingsView.swift in Sources */,
 				C588588588588460 /* ProductionTransportBoundaryPolicy.swift in Sources */,
@@ -3755,6 +3769,8 @@
 				C585585585585462 /* BoundedSessionCachesPolicyTests.swift in Sources */,
 				C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */,
 				C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */,
+				D9A1B2C3D4E5F60718293A05 /* MarketplacePolicyTests.swift in Sources */,
+				D9A1B2C3D4E5F60718293A07 /* LindeXQuoteServiceTests.swift in Sources */,
 				C681681681681462 /* LindenSpendGuardrailPolicyTests.swift in Sources */,
 				C588588588588462 /* ProductionTransportBoundaryPolicyTests.swift in Sources */,
 				C589589589589462 /* StaticInstancingBatchPolicyTests.swift in Sources */,
