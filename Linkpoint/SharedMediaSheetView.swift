@@ -34,23 +34,12 @@ enum GridWebStoreWebKitExecutor {
     /// Executes side-effect actions and returns the resolved `WKWebsiteDataStore`
     /// when a bind action was planned, or `nil` if attachment was rejected.
     @discardableResult
-    static func execute(
-        _ actions: [GridWebDataStorePolicy.Action],
-        store: SharedMediaStore? = nil,
-        viewID: String? = nil
-    ) -> WKWebsiteDataStore? {
+    static func execute(_ actions: [GridWebDataStorePolicy.Action]) -> WKWebsiteDataStore? {
         var resolvedStore: WKWebsiteDataStore?
         for action in actions {
             switch action {
             case .bindIdentifiedStore(_, let identifier):
-                if #available(iOS 17.0, macOS 14.0, visionOS 1.0, *) {
-                    resolvedStore = WKWebsiteDataStore(forIdentifier: identifier)
-                } else {
-                    if let store, let viewID {
-                        _ = store.bindFailed(viewID: viewID)
-                    }
-                    resolvedStore = WKWebsiteDataStore.nonPersistent()
-                }
+                resolvedStore = WKWebsiteDataStore(forIdentifier: identifier)
             case .bindNonPersistent:
                 resolvedStore = WKWebsiteDataStore.nonPersistent()
             case .clearData(let gridKey, let types):
@@ -80,26 +69,20 @@ enum GridWebStoreWebKitExecutor {
         gridKey: String,
         types: Set<GridWebDataStorePolicy.DataType>
     ) {
-        if #available(iOS 17.0, macOS 14.0, visionOS 1.0, *) {
-            let identifier = GridWebDataStorePolicy.storeIdentifier(forGridKey: gridKey)
-            let dataStore = WKWebsiteDataStore(forIdentifier: identifier)
-            let wkTypes = wkWebsiteDataTypes(from: types)
-            dataStore.removeData(ofTypes: wkTypes, modifiedSince: .distantPast) {}
-        }
+        let identifier = GridWebDataStorePolicy.storeIdentifier(forGridKey: gridKey)
+        let dataStore = WKWebsiteDataStore(forIdentifier: identifier)
+        let wkTypes = wkWebsiteDataTypes(from: types)
+        dataStore.removeData(ofTypes: wkTypes, modifiedSince: .distantPast) {}
     }
 
     private static func deleteIdentifiedStore(identifier: UUID) {
-        if #available(iOS 17.0, macOS 14.0, visionOS 1.0, *) {
-            WKWebsiteDataStore.remove(forIdentifier: identifier) { _ in }
-        }
+        WKWebsiteDataStore.remove(forIdentifier: identifier) { _ in }
     }
 
     private static func flushIdentifiedStoreCookies(gridKey: String) {
-        if #available(iOS 17.0, macOS 14.0, visionOS 1.0, *) {
-            let identifier = GridWebDataStorePolicy.storeIdentifier(forGridKey: gridKey)
-            let dataStore = WKWebsiteDataStore(forIdentifier: identifier)
-            dataStore.httpCookieStore.getAllCookies { _ in }
-        }
+        let identifier = GridWebDataStorePolicy.storeIdentifier(forGridKey: gridKey)
+        let dataStore = WKWebsiteDataStore(forIdentifier: identifier)
+        dataStore.httpCookieStore.getAllCookies { _ in }
     }
 
     private static func wkWebsiteDataTypes(
@@ -351,11 +334,7 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
                 gridKey: gridKey,
                 purpose: .gridContent
             )
-            let resolvedStore = GridWebStoreWebKitExecutor.execute(
-                actions,
-                store: sharedMediaStore,
-                viewID: controller.viewID
-            )
+            let resolvedStore = GridWebStoreWebKitExecutor.execute(actions)
             configuration.websiteDataStore = resolvedStore ?? WKWebsiteDataStore.nonPersistent()
             let allowAutoplay = preferences.autoplayEnabled && activeFace.autoPlay
             configuration.mediaTypesRequiringUserActionForPlayback = allowAutoplay ? [] : .all
@@ -426,11 +405,7 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
                 gridKey: gridKey,
                 purpose: .gridContent
             )
-            let resolvedStore = GridWebStoreWebKitExecutor.execute(
-                actions,
-                store: sharedMediaStore,
-                viewID: controller.viewID
-            )
+            let resolvedStore = GridWebStoreWebKitExecutor.execute(actions)
             configuration.websiteDataStore = resolvedStore ?? WKWebsiteDataStore.nonPersistent()
             let allowAutoplay = preferences.autoplayEnabled && activeFace.autoPlay
             configuration.mediaTypesRequiringUserActionForPlayback = allowAutoplay ? [] : .all

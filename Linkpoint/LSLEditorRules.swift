@@ -92,34 +92,6 @@ enum LSLEditorTarget: Identifiable, Equatable {
     }
 }
 
-/// Parsed 1-based line and column coordinates extracted from a simulator
-/// LSL compiler error line (e.g. `(12, 5) : ERROR : Syntax error`).
-struct LSLCompileErrorCoordinate: Equatable, Hashable, Sendable {
-    var line: Int
-    var column: Int
-    var message: String
-    var rawLine: String
-
-    init(line: Int, column: Int, message: String, rawLine: String) {
-        self.line = max(1, line)
-        self.column = max(1, column)
-        self.message = message
-        self.rawLine = rawLine
-    }
-
-    var cursorPosition: LSLCursorPosition {
-        LSLCursorPosition(line: line, column: column)
-    }
-
-    func utf16Offset(in source: String) -> Int {
-        LSLTextPositionMapper.utf16Offset(forLine: line, column: column, in: source)
-    }
-
-    func lineUTF16Range(in source: String) -> LSLUTF16Range {
-        LSLTextPositionMapper.lineUTF16Range(forLine: line, in: source)
-    }
-}
-
 /// Result returned after uploading and compiling an LSL script on the simulator.
 enum LSLCompileResult: Equatable, Sendable {
     case succeeded(logLines: [String], running: Bool, mono: Bool)
@@ -141,11 +113,6 @@ enum LSLCompileResult: Equatable, Sendable {
         case .unavailable(let reason), .failed(let reason):
             return [reason]
         }
-    }
-
-    /// Parsed simulator error coordinates extracted from `displayLines`.
-    var parsedErrors: [LSLCompileErrorCoordinate] {
-        displayLines.compactMap(LSLEditorRules.parseCompileErrorLine)
     }
 }
 
@@ -324,74 +291,539 @@ enum LSLEditorRules {
         }
         return nil
     }
+}
 
-    /// Parses 1-based `(line, column)` coordinates from a simulator LSL compiler
-    /// output line such as `(12, 5) : ERROR : Syntax error`, `(12,5): ...`,
-    /// `ERROR: (12, 5): ...`, or `Line 12, Col 5: ...`.
-    /// Coordinates of `0` are clamped to `1` so 0-based simulator reports such
-    /// as `(0, 0)` safely jump to line 1, column 1.
-    static func parseCompileErrorLine(_ rawLine: String) -> LSLCompileErrorCoordinate? {
-        let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+// MARK: - LSL Syntax Tokenization
 
-        // 1. Standard Second Life / OpenSim format: "(line, col) : ERROR : message"
-        //    or optional prefix like "ERROR: (line, col): message".
-        if let parenMatch = matchParenthesizedCoordinate(in: trimmed) {
-            let line = max(1, parenMatch.line)
-            let column = max(1, parenMatch.column)
-            let message = cleanedErrorMessage(parenMatch.remainder, fallback: trimmed)
-            return LSLCompileErrorCoordinate(
-                line: line,
-                column: column,
-                message: message,
-                rawLine: rawLine
-            )
+/// Semantic token category produced by `LSLEditorRules.tokenizeLSL(_:)`.
+enum LSLTokenKind: String, CaseIterable, Equatable, Sendable {
+    case type
+    case keyword
+    case event
+    case builtinFunction
+    case constant
+    case number
+    case string
+    case comment
+}
+
+/// A single syntax-highlighted token in UTF-16 `NSRange` coordinates for direct
+/// use with `NSAttributedString`, `UITextView`, and `NSTextView`.
+struct LSLSyntaxToken: Equatable, Sendable {
+    let kind: LSLTokenKind
+    let range: NSRange
+}
+
+// MARK: - Cursor & Diagnostic Models
+
+/// 1-based line and column cursor position inside an LSL script.
+struct LSLCursorPosition: Equatable, Sendable {
+    let line: Int
+    let column: Int
+
+    static let start = LSLCursorPosition(line: 1, column: 1)
+}
+
+/// Parsed 1-based `(line, col)` coordinate from a simulator compile diagnostic.
+struct LSLDiagnosticLocation: Equatable, Sendable {
+    let line: Int
+    let column: Int
+}
+
+/// Structured representation of a single line from `LSLCompileResult.compileErrors(logLines:)`.
+struct LSLCompileDiagnostic: Equatable, Sendable {
+    let rawLine: String
+    let location: LSLDiagnosticLocation?
+    let message: String
+
+    var isNavigable: Bool {
+        location != nil
+    }
+}
+
+// MARK: - Pure-Swift Tokenizer, Offset Mapping, Search & Diagnostics
+
+extension LSLEditorRules {
+    /// Built-in LSL primitive and collection types.
+    static let lslTypes: Set<String> = [
+        "integer",
+        "float",
+        "string",
+        "key",
+        "vector",
+        "rotation",
+        "quaternion",
+        "list",
+    ]
+
+    /// LSL control-flow and state declaration keywords.
+    static let lslFlowKeywords: Set<String> = [
+        "default",
+        "state",
+        "if",
+        "else",
+        "for",
+        "do",
+        "while",
+        "jump",
+        "return",
+        "print",
+    ]
+
+    /// Standard Second Life / OpenSimulator LSL event handler names.
+    static let lslEventHandlers: Set<String> = [
+        "at_rot_target",
+        "at_target",
+        "attach",
+        "changed",
+        "collision",
+        "collision_end",
+        "collision_start",
+        "control",
+        "dataserver",
+        "email",
+        "experience_permissions",
+        "experience_permissions_denied",
+        "final_damage",
+        "game_control",
+        "http_request",
+        "http_response",
+        "land_collision",
+        "land_collision_end",
+        "land_collision_start",
+        "link_message",
+        "linkset_data",
+        "listen",
+        "money",
+        "moving_end",
+        "moving_start",
+        "no_sensor",
+        "not_at_rot_target",
+        "not_at_target",
+        "object_rez",
+        "on_damage",
+        "on_death",
+        "on_rez",
+        "path_update",
+        "remote_data",
+        "run_time_permissions",
+        "sensor",
+        "state_entry",
+        "state_exit",
+        "timer",
+        "touch",
+        "touch_end",
+        "touch_start",
+        "transaction_result",
+    ]
+
+    /// Tokenizes an LSL source string in a single O(N) UTF-16 pass.
+    /// Returned ranges are non-overlapping, sorted by `location`, and use UTF-16
+    /// offsets directly compatible with `NSAttributedString`.
+    static func tokenizeLSL(_ source: String) -> [LSLSyntaxToken] {
+        let units = Array(source.utf16)
+        let count = units.count
+        guard count > 0 else { return [] }
+
+        var tokens: [LSLSyntaxToken] = []
+        tokens.reserveCapacity(min(count / 6, 4_096))
+
+        var i = 0
+        while i < count {
+            let ch = units[i]
+
+            // Single-line comment: // ...
+            if ch == 0x2F, i + 1 < count, units[i + 1] == 0x2F {
+                let start = i
+                i += 2
+                while i < count, units[i] != 0x0A, units[i] != 0x0D {
+                    i += 1
+                }
+                tokens.append(LSLSyntaxToken(kind: .comment, range: NSRange(location: start, length: i - start)))
+                continue
+            }
+
+            // Block comment: /* ... */
+            if ch == 0x2F, i + 1 < count, units[i + 1] == 0x2A {
+                let start = i
+                i += 2
+                while i < count {
+                    if units[i] == 0x2A, i + 1 < count, units[i + 1] == 0x2F {
+                        i += 2
+                        break
+                    }
+                    i += 1
+                }
+                tokens.append(LSLSyntaxToken(kind: .comment, range: NSRange(location: start, length: i - start)))
+                continue
+            }
+
+            // String literal: "..." with \" and \\ escapes
+            if ch == 0x22 {
+                let start = i
+                i += 1
+                while i < count {
+                    let cur = units[i]
+                    if cur == 0x5C, i + 1 < count {
+                        i += 2
+                        continue
+                    }
+                    i += 1
+                    if cur == 0x22 {
+                        break
+                    }
+                }
+                tokens.append(LSLSyntaxToken(kind: .string, range: NSRange(location: start, length: i - start)))
+                continue
+            }
+
+            // Numeric literal: integer, hex (0x...), or float (1.5, .5, 1e-3)
+            if isASCIIDigit(ch) || (ch == 0x2E && i + 1 < count && isASCIIDigit(units[i + 1])) {
+                let start = i
+                if ch == 0x30, i + 1 < count, units[i + 1] == 0x78 || units[i + 1] == 0x58 {
+                    i += 2
+                    while i < count, isASCIIHexDigit(units[i]) {
+                        i += 1
+                    }
+                } else {
+                    while i < count, isASCIIDigit(units[i]) {
+                        i += 1
+                    }
+                    if i < count, units[i] == 0x2E {
+                        i += 1
+                        while i < count, isASCIIDigit(units[i]) {
+                            i += 1
+                        }
+                    }
+                    if i < count, units[i] == 0x65 || units[i] == 0x45 {
+                        var exp = i + 1
+                        if exp < count, units[exp] == 0x2B || units[exp] == 0x2D {
+                            exp += 1
+                        }
+                        if exp < count, isASCIIDigit(units[exp]) {
+                            i = exp + 1
+                            while i < count, isASCIIDigit(units[i]) {
+                                i += 1
+                            }
+                        }
+                    }
+                }
+                tokens.append(LSLSyntaxToken(kind: .number, range: NSRange(location: start, length: i - start)))
+                continue
+            }
+
+            // Identifier: classify type, flow keyword, event, ll* builtin, or uppercase constant
+            if isIdentifierStart(ch) {
+                let start = i
+                i += 1
+                while i < count, isIdentifierContinue(units[i]) {
+                    i += 1
+                }
+                let length = i - start
+                if let kind = classifyIdentifier(units: units, start: start, length: length) {
+                    tokens.append(LSLSyntaxToken(kind: kind, range: NSRange(location: start, length: length)))
+                }
+                continue
+            }
+
+            i += 1
         }
 
-        // 2. Human-readable fallback format: "Line 12, Col 5: message" or "line 12, column 5 - message"
-        if let labeledMatch = matchLabeledCoordinate(in: trimmed) {
-            let line = max(1, labeledMatch.line)
-            let column = max(1, labeledMatch.column)
-            let message = cleanedErrorMessage(labeledMatch.remainder, fallback: trimmed)
-            return LSLCompileErrorCoordinate(
-                line: line,
-                column: column,
-                message: message,
-                rawLine: rawLine
-            )
+        return tokens
+    }
+
+    private static func isASCIIDigit(_ unit: UInt16) -> Bool {
+        unit >= 0x30 && unit <= 0x39
+    }
+
+    private static func isASCIIHexDigit(_ unit: UInt16) -> Bool {
+        isASCIIDigit(unit)
+            || (unit >= 0x41 && unit <= 0x46)
+            || (unit >= 0x61 && unit <= 0x66)
+    }
+
+    private static func isASCIIUpper(_ unit: UInt16) -> Bool {
+        unit >= 0x41 && unit <= 0x5A
+    }
+
+    private static func isASCIILower(_ unit: UInt16) -> Bool {
+        unit >= 0x61 && unit <= 0x7A
+    }
+
+    private static func isIdentifierStart(_ unit: UInt16) -> Bool {
+        isASCIIUpper(unit) || isASCIILower(unit) || unit == 0x5F
+    }
+
+    private static func isIdentifierContinue(_ unit: UInt16) -> Bool {
+        isIdentifierStart(unit) || isASCIIDigit(unit)
+    }
+
+    private static func classifyIdentifier(
+        units: [UInt16],
+        start: Int,
+        length: Int
+    ) -> LSLTokenKind? {
+        // Fast-path ll* built-in functions (e.g. llSay, llGetPos, llList2String)
+        if length >= 3,
+           units[start] == 0x6C,
+           units[start + 1] == 0x6C,
+           isASCIIUpper(units[start + 2]) {
+            return .builtinFunction
         }
 
+        // Fast-path uppercase LSL constants (e.g. TRUE, FALSE, ZERO_VECTOR, PRIM_SIZE, PI)
+        if length >= 2, isASCIIUpper(units[start]) {
+            var allUpperOrDigitOrUnderscore = true
+            for idx in (start + 1) ..< (start + length) {
+                let u = units[idx]
+                if !(isASCIIUpper(u) || isASCIIDigit(u) || u == 0x5F) {
+                    allUpperOrDigitOrUnderscore = false
+                    break
+                }
+            }
+            if allUpperOrDigitOrUnderscore {
+                return .constant
+            }
+        }
+
+        // Lowercase keywords, types, and event handlers
+        guard isASCIILower(units[start]) else { return nil }
+        let word = String(decoding: units[start ..< (start + length)], as: UTF16.self)
+        if lslTypes.contains(word) {
+            return .type
+        }
+        if lslFlowKeywords.contains(word) {
+            return .keyword
+        }
+        if lslEventHandlers.contains(word) {
+            return .event
+        }
         return nil
     }
 
-    private static func matchParenthesizedCoordinate(
-        in text: String
-    ) -> (line: Int, column: Int, remainder: String)? {
-        guard let regex = try? NSRegularExpression(
-            pattern: #"\(\s*(\d+)\s*,\s*(\d+)\s*\)"#
-        ) else {
-            return nil
+    // MARK: - Line / Column <-> UTF-16 Offset Mapping
+
+    /// Returns the UTF-16 offset of the start of every 1-based line in `source`.
+    /// Always contains at least `[0]` for line 1.
+    static func lineStartUTF16Offsets(in source: String) -> [Int] {
+        var starts: [Int] = [0]
+        let units = Array(source.utf16)
+        let count = units.count
+        var i = 0
+        while i < count {
+            if units[i] == 0x0A {
+                starts.append(i + 1)
+                i += 1
+            } else if units[i] == 0x0D {
+                if i + 1 < count, units[i + 1] == 0x0A {
+                    starts.append(i + 2)
+                    i += 2
+                } else {
+                    starts.append(i + 1)
+                    i += 1
+                }
+            } else {
+                i += 1
+            }
         }
-        let nsRange = NSRange(text.startIndex ..< text.endIndex, in: text)
-        guard let match = regex.firstMatch(in: text, range: nsRange),
-              match.numberOfRanges >= 3,
-              let lineRange = Range(match.range(at: 1), in: text),
-              let colRange = Range(match.range(at: 2), in: text),
-              let fullRange = Range(match.range(at: 0), in: text),
-              let line = Int(text[lineRange]),
-              let column = Int(text[colRange])
-        else {
-            return nil
-        }
-        let remainder = String(text[fullRange.upperBound...])
-        return (line, column, remainder)
+        return starts
     }
 
-    private static func matchLabeledCoordinate(
+    /// Total number of lines in `source` (minimum 1).
+    static func lineCount(in source: String) -> Int {
+        lineStartUTF16Offsets(in: source).count
+    }
+
+    /// Converts a UTF-16 offset into a 1-based `(line, column)` cursor position.
+    static func cursorPosition(atUTF16Offset offset: Int, in source: String) -> LSLCursorPosition {
+        let totalLength = source.utf16.count
+        let clampedOffset = min(max(offset, 0), totalLength)
+        let starts = lineStartUTF16Offsets(in: source)
+
+        // Binary search for the last line start <= clampedOffset
+        var lo = 0
+        var hi = starts.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if starts[mid] <= clampedOffset {
+                lo = mid
+            } else {
+                hi = mid - 1
+            }
+        }
+        let lineNumber = lo + 1
+        let columnNumber = (clampedOffset - starts[lo]) + 1
+        return LSLCursorPosition(line: lineNumber, column: columnNumber)
+    }
+
+    /// Converts a 1-based `(line, column)` coordinate into a clamped UTF-16 offset in `source`.
+    static func utf16Offset(line: Int, column: Int = 1, in source: String) -> Int {
+        let units = Array(source.utf16)
+        let starts = lineStartUTF16Offsets(in: source)
+        let lineIndex = min(max(line - 1, 0), starts.count - 1)
+        let lineStart = starts[lineIndex]
+
+        var lineEnd: Int
+        if lineIndex + 1 < starts.count {
+            lineEnd = starts[lineIndex + 1]
+            // Exclude trailing \n and preceding \r from the line content span
+            if lineEnd > lineStart, units[lineEnd - 1] == 0x0A {
+                lineEnd -= 1
+            }
+            if lineEnd > lineStart, units[lineEnd - 1] == 0x0D {
+                lineEnd -= 1
+            }
+        } else {
+            lineEnd = units.count
+        }
+
+        let colOffset = max(column - 1, 0)
+        return min(lineStart + colOffset, lineEnd)
+    }
+
+    // MARK: - Find & Replace
+
+    /// Finds all non-overlapping UTF-16 `NSRange` matches of `query` in `source`.
+    static func findMatches(
+        query: String,
+        in source: String,
+        caseSensitive: Bool
+    ) -> [NSRange] {
+        guard !query.isEmpty, !source.isEmpty else { return [] }
+        let nsSource = source as NSString
+        let totalLength = nsSource.length
+        let options: NSString.CompareOptions = caseSensitive ? [] : [.caseInsensitive]
+        var matches: [NSRange] = []
+        var searchLocation = 0
+
+        while searchLocation < totalLength {
+            let searchRange = NSRange(location: searchLocation, length: totalLength - searchLocation)
+            let found = nsSource.range(of: query, options: options, range: searchRange)
+            if found.location == NSNotFound || found.length == 0 {
+                break
+            }
+            matches.append(found)
+            searchLocation = found.location + found.length
+        }
+        return matches
+    }
+
+    /// Computes the next or previous match index with wrap-around, or `nil` when `count <= 0`.
+    static func nextMatchIndex(current: Int?, count: Int, forward: Bool) -> Int? {
+        guard count > 0 else { return nil }
+        guard let current else {
+            return forward ? 0 : count - 1
+        }
+        if forward {
+            return (current + 1) % count
+        }
+        return (current - 1 + count) % count
+    }
+
+    /// Replaces a single UTF-16 `NSRange` match in `source`, returning the updated source
+    /// and the UTF-16 range of the inserted replacement text.
+    static func replaceMatch(
+        at range: NSRange,
+        with replacement: String,
+        in source: String
+    ) -> (updatedSource: String, insertedRange: NSRange)? {
+        let nsSource = source as NSString
+        guard range.location >= 0,
+              range.length >= 0,
+              range.location + range.length <= nsSource.length else {
+            return nil
+        }
+        let updated = nsSource.replacingCharacters(in: range, with: replacement)
+        let insertedRange = NSRange(location: range.location, length: (replacement as NSString).length)
+        return (updated, insertedRange)
+    }
+
+    /// Replaces every non-overlapping match of `query` in `source` with `replacement`.
+    static func replaceAll(
+        query: String,
+        with replacement: String,
+        in source: String,
+        caseSensitive: Bool
+    ) -> (updatedSource: String, count: Int) {
+        let matches = findMatches(query: query, in: source, caseSensitive: caseSensitive)
+        guard !matches.isEmpty else { return (source, 0) }
+        let mutable = NSMutableString(string: source)
+        for match in matches.reversed() {
+            mutable.replaceCharacters(in: match, with: replacement)
+        }
+        return (mutable as String, matches.count)
+    }
+
+    // MARK: - Compiler Diagnostic Parsing
+
+    /// Parses a simulator compiler log line (such as `(12, 5) : ERROR : Syntax error`,
+    /// `ERROR: (12, 5): Syntax error`, or `Line 12, Col 5: Syntax error`)
+    /// into a structured `LSLCompileDiagnostic`. Lines without valid coordinates
+    /// return `location == nil` and remain non-interactive plain text.
+    static func parseCompileDiagnostic(_ rawLine: String) -> LSLCompileDiagnostic {
+        let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return LSLCompileDiagnostic(rawLine: rawLine, location: nil, message: trimmed)
+        }
+
+        // 1. Standard Second Life / OpenSim format: "(line, col) : ERROR : message"
+        //    or prefixed variant like "ERROR: (line, col): message".
+        if let openIndex = trimmed.firstIndex(of: "("),
+           let closeIndex = trimmed[trimmed.index(after: openIndex)...].firstIndex(of: ")") {
+            let coordContent = trimmed[trimmed.index(after: openIndex) ..< closeIndex]
+            let parts = coordContent.split(separator: ",", omittingEmptySubsequences: false)
+            if parts.count == 2 {
+                let lineStr = parts[0].trimmingCharacters(in: .whitespaces)
+                let colStr = parts[1].trimmingCharacters(in: .whitespaces)
+                if !lineStr.isEmpty,
+                   !colStr.isEmpty,
+                   lineStr.allSatisfy(\.isASCII),
+                   colStr.allSatisfy(\.isASCII),
+                   let rawLineNumber = Int(lineStr),
+                   let rawColNumber = Int(colStr),
+                   rawLineNumber >= 0,
+                   rawColNumber >= 0 {
+                    var remainder = String(trimmed[trimmed.index(after: closeIndex)...])
+                        .trimmingCharacters(in: .whitespaces)
+                    if remainder.hasPrefix(":") {
+                        remainder = String(remainder.dropFirst()).trimmingCharacters(in: .whitespaces)
+                    }
+                    let location = LSLDiagnosticLocation(
+                        line: max(1, rawLineNumber),
+                        column: max(1, rawColNumber)
+                    )
+                    return LSLCompileDiagnostic(
+                        rawLine: rawLine,
+                        location: location,
+                        message: remainder.isEmpty ? trimmed : remainder
+                    )
+                }
+            }
+        }
+
+        // 2. Human-readable fallback format: "Line 12, Col 5: message" or "line 12, column 5 - message".
+        if let labeled = matchLabeledDiagnosticCoordinate(in: trimmed) {
+            let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-"))
+            let message = labeled.remainder.trimmingCharacters(in: trimSet)
+            let location = LSLDiagnosticLocation(
+                line: max(1, labeled.line),
+                column: max(1, labeled.column)
+            )
+            return LSLCompileDiagnostic(
+                rawLine: rawLine,
+                location: location,
+                message: message.isEmpty ? trimmed : message
+            )
+        }
+
+        return LSLCompileDiagnostic(rawLine: rawLine, location: nil, message: trimmed)
+    }
+
+    private static func matchLabeledDiagnosticCoordinate(
         in text: String
     ) -> (line: Int, column: Int, remainder: String)? {
         guard let regex = try? NSRegularExpression(
-            pattern: #"\bline\s+(\d+)\s*,\s*(?:col(?:umn)?)\s+(\d+)\b"#,
+            pattern: #"\bline\s+(\d+)\s*,\s*col(?:umn)?\s+(\d+)\b"#,
             options: [.caseInsensitive]
         ) else {
             return nil
@@ -403,17 +835,156 @@ enum LSLEditorRules {
               let colRange = Range(match.range(at: 2), in: text),
               let fullRange = Range(match.range(at: 0), in: text),
               let line = Int(text[lineRange]),
-              let column = Int(text[colRange])
-        else {
+              let column = Int(text[colRange]) else {
             return nil
         }
         let remainder = String(text[fullRange.upperBound...])
         return (line, column, remainder)
     }
 
-    private static func cleanedErrorMessage(_ remainder: String, fallback: String) -> String {
-        let trimSet = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":-"))
-        let cleaned = remainder.trimmingCharacters(in: trimSet)
-        return cleaned.isEmpty ? fallback : cleaned
+    /// Extracts all 1-based line numbers referenced by compiler diagnostics in `logLines`.
+    static func errorLineNumbers(from logLines: [String]) -> Set<Int> {
+        var result: Set<Int> = []
+        for line in logLines {
+            if let loc = parseCompileDiagnostic(line).location {
+                result.insert(loc.line)
+            }
+        }
+        return result
     }
 }
+
+#if canImport(SwiftUI)
+    /// Contrast-verified semantic syntax highlighting and gutter colors derived from
+    /// `LinkpointTheme` so Light, Dark, and High Contrast appearances remain legible.
+    struct LSLSyntaxPalette: Equatable {
+        let background: LinkpointRGB
+        let plainText: LinkpointRGB
+        let gutterBackground: LinkpointRGB
+        let gutterText: LinkpointRGB
+        let gutterActiveLineText: LinkpointRGB
+        let gutterActiveLineBackground: LinkpointRGB
+        let gutterErrorText: LinkpointRGB
+        let gutterErrorBackground: LinkpointRGB
+        let gutterSeparator: LinkpointRGB
+        let searchMatchBackground: LinkpointRGB
+        let activeSearchMatchBackground: LinkpointRGB
+
+        let typeColor: LinkpointRGB
+        let keywordColor: LinkpointRGB
+        let eventColor: LinkpointRGB
+        let builtinColor: LinkpointRGB
+        let constantColor: LinkpointRGB
+        let numberColor: LinkpointRGB
+        let stringColor: LinkpointRGB
+        let commentColor: LinkpointRGB
+
+        static func resolve(theme: LinkpointTheme) -> LSLSyntaxPalette {
+            let bg = theme.scheme.surface
+            let gutterBg = theme.scheme.surfaceContainerLow
+            let minRatio = theme.highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+
+            let plain = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.onSurface,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let keyword = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.primary,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let type = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.tertiary,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let event = ColorContrast.ensureMinContrast(
+                fg: theme.extra.info,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let builtin = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.secondary,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let constant = ColorContrast.ensureMinContrast(
+                fg: theme.extra.warn,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let number = ColorContrast.ensureMinContrast(
+                fg: theme.extra.badge,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let string = ColorContrast.ensureMinContrast(
+                fg: theme.extra.ok,
+                bg: bg,
+                minRatio: minRatio
+            )
+            let comment = ColorContrast.ensureMinContrast(
+                fg: theme.extra.mutedOnSurface,
+                bg: bg,
+                minRatio: minRatio
+            )
+
+            let gutterText = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.onSurfaceVariant,
+                bg: gutterBg,
+                minRatio: minRatio
+            )
+            let gutterActiveBg = ColorContrast.blend(gutterBg, theme.scheme.primary, fraction: 0.16)
+            let gutterActiveText = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.onSurface,
+                bg: gutterActiveBg,
+                minRatio: minRatio
+            )
+            let gutterErrorBg = ColorContrast.blend(gutterBg, theme.scheme.error, fraction: 0.22)
+            let gutterErrorText = ColorContrast.ensureMinContrast(
+                fg: theme.scheme.error,
+                bg: gutterErrorBg,
+                minRatio: minRatio
+            )
+
+            let searchMatchBg = ColorContrast.blend(bg, theme.extra.warn, fraction: 0.25)
+            let activeSearchMatchBg = ColorContrast.blend(bg, theme.scheme.primary, fraction: 0.35)
+
+            return LSLSyntaxPalette(
+                background: bg,
+                plainText: plain,
+                gutterBackground: gutterBg,
+                gutterText: gutterText,
+                gutterActiveLineText: gutterActiveText,
+                gutterActiveLineBackground: gutterActiveBg,
+                gutterErrorText: gutterErrorText,
+                gutterErrorBackground: gutterErrorBg,
+                gutterSeparator: theme.scheme.outlineVariant,
+                searchMatchBackground: searchMatchBg,
+                activeSearchMatchBackground: activeSearchMatchBg,
+                typeColor: type,
+                keywordColor: keyword,
+                eventColor: event,
+                builtinColor: builtin,
+                constantColor: constant,
+                numberColor: number,
+                stringColor: string,
+                commentColor: comment
+            )
+        }
+
+        func color(for kind: LSLTokenKind) -> LinkpointRGB {
+            switch kind {
+            case .type: return typeColor
+            case .keyword: return keywordColor
+            case .event: return eventColor
+            case .builtinFunction: return builtinColor
+            case .constant: return constantColor
+            case .number: return numberColor
+            case .string: return stringColor
+            case .comment: return commentColor
+            }
+        }
+    }
+#endif

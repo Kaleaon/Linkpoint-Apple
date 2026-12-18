@@ -245,12 +245,14 @@ final class SocialChatStore {
 
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
+    @ObservationIgnored let localContactsStore: LocalContactsStore
     @ObservationIgnored private let muteStore: ResidentMuteStore
     @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
     @ObservationIgnored var onLiveWebLinkNotification: ((NotificationRecord) -> Void)?
+    @ObservationIgnored var onLiveSimulatorAlertNotification: ((NotificationRecord, [String: String]) -> Void)?
 
     @ObservationIgnored private let presenceAutoReplyPolicy = PresenceAutoReplyPolicy()
     @ObservationIgnored private var lastAutoReplyChatId: Int64 = Int64.min
@@ -392,6 +394,7 @@ final class SocialChatStore {
         muteDefaults: UserDefaults = .standard
     ) {
         self.chatLogStore = chatLogStore
+        self.localContactsStore = LocalContactsStore(defaults: muteDefaults)
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
@@ -416,6 +419,7 @@ final class SocialChatStore {
         profileLoadStates = [:]
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
+        localContactsStore.bindAccount(gridKey: gridKey, name: name)
         muteStore.bindAccount(gridKey: gridKey, avatarName: name)
         mutedResidents = muteStore.entries
         mutedResidentIds = Set(mutedResidents.map(\.id))
@@ -3208,13 +3212,15 @@ final class SocialChatStore {
         }
     }
 
+    @discardableResult
     func recordSimulatorAlert(
         message: String,
         modal: Bool = false,
         senderName: String = "",
         senderId: String? = nil,
-        senderIsObject: Bool = false
-    ) {
+        senderIsObject: Bool = false,
+        extraParams: [String: String] = [:]
+    ) -> NotificationRecord? {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         guard let record = NotificationCenterPolicy.alertRecord(
             nextId: nextNotificationId(),
@@ -3224,8 +3230,21 @@ final class SocialChatStore {
             senderName: senderName,
             senderId: senderId,
             senderIsObject: senderIsObject
-        ) else { return }
+        ) else { return nil }
         notifications = NotificationCenterPolicy.add(record, to: notifications)
+        persistNotifications()
+        onLiveSimulatorAlertNotification?(record, extraParams)
+        return record
+    }
+
+    /// Inserts or replaces a notification in place, optionally removing a
+    /// superseded temporary identifier so follow-up alerts update a single card.
+    func upsertNotification(_ record: NotificationRecord, replacingId: String? = nil) {
+        var base = notifications
+        if let replacingId, replacingId != record.id {
+            base.removeAll { $0.id == replacingId }
+        }
+        notifications = NotificationCenterPolicy.add(record, to: base)
         persistNotifications()
     }
 
@@ -4233,6 +4252,7 @@ final class SocialChatStore {
         lastSocialActionMessage = nil
         signedInAgentId = nil
         signedInDisplayName = nil
+        localContactsStore.resetForLogout()
         muteList = []
         muteListLoading = false
         muteListStatusMessage = nil

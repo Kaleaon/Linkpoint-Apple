@@ -1,0 +1,1148 @@
+// Linkpoint for iOS — Pure-Swift PBR appearance resolver, terrain composition builder,
+// and CPU billboard particle simulator (`LinkpointCore`).
+//
+// Compiles cleanly in both SwiftPM (`LinkpointCore`) and Xcode (`Linkpoint`) with
+// `Foundation` + `simd` only (no UIKit or GPU dependencies) so unit tests verify
+// PBR appearance mapping, terrain composition generation, particle simulation lifecycle,
+// and thermal/Low Power Mode throttling directly via `swift test`.
+
+import Foundation
+import simd
+
+// MARK: - glTF 2.0 KHR_texture_transform
+
+/// Per-channel glTF 2.0 `KHR_texture_transform` parameters.
+/// Matches `prim_lit.mat` / `terrain.mat` `khrUv(uv, xform, rotation)` where
+/// `xform = (offsetU, offsetV, scaleU, scaleV)` and scale -> rotate -> offset applies.
+struct WorldPbrTextureTransform: Equatable, Hashable {
+    var offsetU: Float
+    var offsetV: Float
+    var scaleU: Float
+    var scaleV: Float
+    var rotation: Float
+
+    static let identity = WorldPbrTextureTransform(
+        offsetU: 0,
+        offsetV: 0,
+        scaleU: 1,
+        scaleV: 1,
+        rotation: 0
+    )
+
+    init(
+        offsetU: Float = 0,
+        offsetV: Float = 0,
+        scaleU: Float = 1,
+        scaleV: Float = 1,
+        rotation: Float = 0
+    ) {
+        self.offsetU = offsetU.isFinite ? offsetU : 0
+        self.offsetV = offsetV.isFinite ? offsetV : 0
+        self.scaleU = scaleU.isFinite ? scaleU : 1
+        self.scaleV = scaleV.isFinite ? scaleV : 1
+        self.rotation = rotation.isFinite ? rotation : 0
+    }
+
+    /// Packed `(offsetU, offsetV, scaleU, scaleV)` uniform for `prim_lit.mat` and `terrain.mat`.
+    var khrXform: SIMD4<Float> {
+        SIMD4<Float>(offsetU, offsetV, scaleU, scaleV)
+    }
+
+    /// Evaluates the glTF `KHR_texture_transform` in CPU space (scale, rotate, offset).
+    func apply(to uv: SIMD2<Float>) -> SIMD2<Float> {
+        let scaled = SIMD2<Float>(uv.x * scaleU, uv.y * scaleV)
+        let cs = cos(rotation)
+        let sn = sin(rotation)
+        return SIMD2<Float>(
+            scaled.x * cs - scaled.y * sn + offsetU,
+            scaled.x * sn + scaled.y * cs + offsetV
+        )
+    }
+}
+
+// MARK: - Pure-Swift PBR Appearance Resolver
+
+/// Decoded glTF 2.0 PBR material fields extracted from a fetched/cached material asset.
+struct WorldPbrMaterialInput: Equatable {
+    var materialId: UUID
+    var baseColorTextureId: UUID?
+    var normalTextureId: UUID?
+    var metallicRoughnessTextureId: UUID?
+    var emissiveTextureId: UUID?
+    var baseColorFactor: SIMD4<Float>
+    var roughnessFactor: Float
+    var metallicFactor: Float
+    var emissiveFactor: SIMD3<Float>
+    var alphaMode: GltfPbrShadowPolicy.AlphaMode
+    var alphaCutoff: Float
+    var doubleSided: Bool
+    var baseColorTransform: WorldPbrTextureTransform
+    var normalTransform: WorldPbrTextureTransform
+    var metallicRoughnessTransform: WorldPbrTextureTransform
+    var emissiveTransform: WorldPbrTextureTransform
+
+    init(
+        materialId: UUID,
+        baseColorTextureId: UUID? = nil,
+        normalTextureId: UUID? = nil,
+        metallicRoughnessTextureId: UUID? = nil,
+        emissiveTextureId: UUID? = nil,
+        baseColorFactor: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 1),
+        roughnessFactor: Float = 1.0,
+        metallicFactor: Float = 1.0,
+        emissiveFactor: SIMD3<Float> = .zero,
+        alphaMode: GltfPbrShadowPolicy.AlphaMode = .opaque,
+        alphaCutoff: Float = 0.5,
+        doubleSided: Bool = false,
+        baseColorTransform: WorldPbrTextureTransform = .identity,
+        normalTransform: WorldPbrTextureTransform = .identity,
+        metallicRoughnessTransform: WorldPbrTextureTransform = .identity,
+        emissiveTransform: WorldPbrTextureTransform = .identity
+    ) {
+        self.materialId = materialId
+        self.baseColorTextureId = baseColorTextureId
+        self.normalTextureId = normalTextureId
+        self.metallicRoughnessTextureId = metallicRoughnessTextureId
+        self.emissiveTextureId = emissiveTextureId
+        self.baseColorFactor = baseColorFactor
+        self.roughnessFactor = roughnessFactor
+        self.metallicFactor = metallicFactor
+        self.emissiveFactor = emissiveFactor
+        self.alphaMode = alphaMode
+        self.alphaCutoff = alphaCutoff
+        self.doubleSided = doubleSided
+        self.baseColorTransform = baseColorTransform
+        self.normalTransform = normalTransform
+        self.metallicRoughnessTransform = metallicRoughnessTransform
+        self.emissiveTransform = emissiveTransform
+    }
+}
+
+/// Resolves a `WorldPrimFaceAppearance` by merging legacy TextureEntry face data with an optional
+/// glTF 2.0 PBR material, applying `GltfPbrShadowPolicy` clamps and alpha-mode semantics.
+enum WorldPbrAppearanceResolver {
+    static func resolve(
+        faceIndex: Int,
+        diffuseTextureId: UUID?,
+        color: SIMD4<Float>,
+        repeatU: Float = 1,
+        repeatV: Float = 1,
+        offsetU: Float = 0,
+        offsetV: Float = 0,
+        rotation: Float = 0,
+        fullbright: Bool = false,
+        glow: Float = 0,
+        pbrMaterialId: UUID? = nil,
+        pbrMaterial: WorldPbrMaterialInput? = nil
+    ) -> WorldPrimFaceAppearance {
+        let clampedGlow = glow.isFinite ? min(max(glow, 0), 1) : 0
+        guard let pbr = pbrMaterial else {
+            let inferredAlphaMode: GltfPbrShadowPolicy.AlphaMode = color.w < 0.99 ? .blend : .opaque
+            return WorldPrimFaceAppearance(
+                faceIndex: faceIndex,
+                textureId: diffuseTextureId,
+                color: color,
+                repeatU: repeatU,
+                repeatV: repeatV,
+                offsetU: offsetU,
+                offsetV: offsetV,
+                rotation: rotation,
+                fullbright: fullbright,
+                pbrMaterialId: pbrMaterialId,
+                roughnessFactor: Float(GltfPbrShadowPolicy.defaultRoughness),
+                metallicFactor: Float(GltfPbrShadowPolicy.defaultMetallic),
+                emissiveFactor: .zero,
+                glow: clampedGlow,
+                alphaMode: inferredAlphaMode,
+                alphaCutoff: 0.5,
+                doubleSided: false
+            )
+        }
+
+        let resolvedBaseTex = pbr.baseColorTextureId ?? diffuseTextureId
+        let resolvedColor = SIMD4<Float>(
+            color.x * pbr.baseColorFactor.x,
+            color.y * pbr.baseColorFactor.y,
+            color.z * pbr.baseColorFactor.z,
+            color.w * pbr.baseColorFactor.w
+        )
+        let clampedRoughness = Float(GltfPbrShadowPolicy.clampRoughness(Double(pbr.roughnessFactor)))
+        let clampedMetallic = Float(GltfPbrShadowPolicy.clampMetallic(Double(pbr.metallicFactor)))
+        let clampedEmissive = SIMD3<Float>(
+            pbr.emissiveFactor.x.isFinite ? max(pbr.emissiveFactor.x, 0) : 0,
+            pbr.emissiveFactor.y.isFinite ? max(pbr.emissiveFactor.y, 0) : 0,
+            pbr.emissiveFactor.z.isFinite ? max(pbr.emissiveFactor.z, 0) : 0
+        )
+        let clampedCutoff = pbr.alphaCutoff.isFinite ? min(max(pbr.alphaCutoff, 0), 1) : 0.5
+
+        return WorldPrimFaceAppearance(
+            faceIndex: faceIndex,
+            textureId: resolvedBaseTex,
+            color: resolvedColor,
+            repeatU: repeatU,
+            repeatV: repeatV,
+            offsetU: offsetU,
+            offsetV: offsetV,
+            rotation: rotation,
+            fullbright: fullbright,
+            pbrMaterialId: pbr.materialId,
+            normalTextureId: pbr.normalTextureId,
+            metallicRoughnessTextureId: pbr.metallicRoughnessTextureId,
+            emissiveTextureId: pbr.emissiveTextureId,
+            roughnessFactor: clampedRoughness,
+            metallicFactor: clampedMetallic,
+            emissiveFactor: clampedEmissive,
+            glow: clampedGlow,
+            alphaMode: pbr.alphaMode,
+            alphaCutoff: clampedCutoff,
+            doubleSided: pbr.doubleSided,
+            baseColorTransform: pbr.baseColorTransform,
+            normalTransform: pbr.normalTransform,
+            metallicRoughnessTransform: pbr.metallicRoughnessTransform,
+            emissiveTransform: pbr.emissiveTransform
+        )
+    }
+
+    static func parseAlphaMode(_ raw: String?) -> GltfPbrShadowPolicy.AlphaMode {
+        switch raw?.uppercased() {
+        case "MASK":
+            return .mask
+        case "BLEND":
+            return .blend
+        default:
+            return .opaque
+        }
+    }
+}
+
+// MARK: - Terrain Detail & PBR Metadata
+
+/// Per-layer terrain detail + glTF 2.0 PBR material metadata (one of 4 region layers).
+struct WorldTerrainLayerPbrMetadata: Equatable, Hashable {
+    var diffuseTextureId: UUID?
+    var normalTextureId: UUID?
+    var metallicRoughnessTextureId: UUID?
+    var roughnessFactor: Float
+    var metallicFactor: Float
+    var baseTransform: WorldPbrTextureTransform
+    var normalTransform: WorldPbrTextureTransform
+    var mrTransform: WorldPbrTextureTransform
+
+    init(
+        diffuseTextureId: UUID? = nil,
+        normalTextureId: UUID? = nil,
+        metallicRoughnessTextureId: UUID? = nil,
+        roughnessFactor: Float = 0.9,
+        metallicFactor: Float = 0.0,
+        baseTransform: WorldPbrTextureTransform = .identity,
+        normalTransform: WorldPbrTextureTransform = .identity,
+        mrTransform: WorldPbrTextureTransform = .identity
+    ) {
+        self.diffuseTextureId = diffuseTextureId
+        self.normalTextureId = normalTextureId
+        self.metallicRoughnessTextureId = metallicRoughnessTextureId
+        self.roughnessFactor = Float(GltfPbrShadowPolicy.clampRoughness(Double(roughnessFactor)))
+        self.metallicFactor = Float(GltfPbrShadowPolicy.clampMetallic(Double(metallicFactor)))
+        self.baseTransform = baseTransform
+        self.normalTransform = normalTransform
+        self.mrTransform = mrTransform
+    }
+}
+
+/// Region terrain composition height ranges and 4-layer detail/PBR metadata.
+struct WorldTerrainMetadata: Equatable, Hashable {
+    /// Start heights at the 4 region corners in RegionHandshake order (SW, SE, NW, NE).
+    var startHeights: [Float]
+    /// Height ranges at the 4 region corners in RegionHandshake order (SW, SE, NW, NE).
+    var heightRanges: [Float]
+    /// Four terrain layers (0 = lowest dirt, 1 = grass, 2 = mountain, 3 = highest rock).
+    var layers: [WorldTerrainLayerPbrMetadata]
+    /// Region world-space origin X/Y in meters (for deterministic Perlin noise continuity).
+    var originX: Double
+    var originY: Double
+    /// Detail texture repeat count across a 256 m region (SL default 16.0).
+    var tileScale: Float
+
+    static let defaultStartHeights: [Float] = [10, 10, 10, 10]
+    static let defaultHeightRanges: [Float] = [20, 20, 20, 20]
+
+    static let `default` = WorldTerrainMetadata(
+        startHeights: defaultStartHeights,
+        heightRanges: defaultHeightRanges,
+        layers: Array(repeating: WorldTerrainLayerPbrMetadata(), count: 4),
+        originX: 0,
+        originY: 0,
+        tileScale: 16.0
+    )
+
+    init(
+        startHeights: [Float] = WorldTerrainMetadata.defaultStartHeights,
+        heightRanges: [Float] = WorldTerrainMetadata.defaultHeightRanges,
+        layers: [WorldTerrainLayerPbrMetadata] = Array(repeating: WorldTerrainLayerPbrMetadata(), count: 4),
+        originX: Double = 0,
+        originY: Double = 0,
+        tileScale: Float = 16.0
+    ) {
+        self.startHeights = Self.normalizedCornerArray(startHeights, fallback: 10)
+        self.heightRanges = Self.normalizedCornerArray(heightRanges, fallback: 20)
+        if layers.count >= 4 {
+            self.layers = Array(layers.prefix(4))
+        } else {
+            self.layers = layers + Array(repeating: WorldTerrainLayerPbrMetadata(), count: 4 - layers.count)
+        }
+        self.originX = originX.isFinite ? originX : 0
+        self.originY = originY.isFinite ? originY : 0
+        self.tileScale = (tileScale.isFinite && tileScale > 0) ? tileScale : 16.0
+    }
+
+    private static func normalizedCornerArray(_ values: [Float], fallback: Float) -> [Float] {
+        var result = Array(values.prefix(4)).map { $0.isFinite ? $0 : fallback }
+        while result.count < 4 {
+            result.append(result.last ?? fallback)
+        }
+        return result
+    }
+}
+
+// MARK: - Terrain Composition Builder (Port of Android TerrainComposition.kt)
+
+/// Deterministic Second Life terrain composition map builder (`LLVLComposition::generateHeights`).
+/// Computes composition values in `0...3` from region heights, corner start heights/ranges, and
+/// 2D Perlin/turbulence noise, then packs them as RGBA8 bytes (`R = round(value / 3 * 255)`).
+enum WorldTerrainCompositionBuilder {
+    /// Linear RGB fallback colors for layers 0..3 (dirt, grass, mountain, rock).
+    static let fallbackLinearColors: [SIMD3<Float>] = [
+        SIMD3<Float>(0.17, 0.11, 0.055),
+        SIMD3<Float>(0.088, 0.17, 0.040),
+        SIMD3<Float>(0.214, 0.17, 0.133),
+        SIMD3<Float>(0.296, 0.275, 0.254),
+    ]
+
+    private static let basePerm: [Int] = [
+        151, 160, 137, 91, 90, 15, 131, 13, 201, 95, 96, 53, 194, 233, 7, 225, 140, 36, 103, 30, 69, 142, 8, 99, 37, 240, 21, 10, 23,
+        190, 6, 148, 247, 120, 234, 75, 0, 26, 197, 62, 94, 252, 219, 203, 117, 35, 11, 32, 57, 177, 33, 88, 237, 149, 56, 87, 174, 20,
+        125, 136, 171, 168, 68, 175, 74, 165, 71, 134, 139, 48, 27, 166, 77, 146, 158, 231, 83, 111, 229, 122, 60, 211, 133, 230, 220,
+        105, 92, 41, 55, 46, 245, 40, 244, 102, 143, 54, 65, 25, 63, 161, 1, 216, 80, 73, 209, 76, 132, 187, 208, 89, 18, 169, 200, 196,
+        135, 130, 116, 188, 159, 86, 164, 100, 109, 198, 173, 186, 3, 64, 52, 217, 226, 250, 124, 123, 5, 202, 38, 147, 118, 126, 255,
+        82, 85, 212, 207, 206, 59, 227, 47, 16, 58, 17, 182, 189, 28, 42, 223, 183, 170, 213, 119, 248, 152, 2, 44, 154, 163, 70, 221,
+        153, 101, 155, 167, 43, 172, 9, 129, 22, 39, 253, 19, 98, 108, 110, 79, 113, 224, 232, 178, 185, 112, 104, 218, 246, 97, 228,
+        251, 34, 242, 193, 238, 210, 144, 12, 191, 179, 162, 241, 81, 51, 145, 235, 249, 14, 239, 107, 49, 192, 214, 31, 181, 199, 106,
+        157, 184, 84, 204, 176, 115, 121, 50, 45, 127, 4, 150, 254, 138, 236, 205, 93, 222, 114, 67, 29, 24, 72, 243, 141, 128, 195, 78,
+        66, 215, 61, 156, 180,
+    ]
+
+    private static let perm: [Int] = basePerm + basePerm
+
+    private static func fade(_ t: Double) -> Double {
+        t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+    }
+
+    private static func lerp(_ t: Double, _ a: Double, _ b: Double) -> Double {
+        a + t * (b - a)
+    }
+
+    private static func grad(_ hash: Int, _ x: Double, _ y: Double) -> Double {
+        let h = hash & 7
+        let u = h < 4 ? x : y
+        let v = h < 4 ? y : x
+        return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v)
+    }
+
+    /// Deterministic 2D Perlin noise roughly in `-1...1`.
+    static func noise2(_ xIn: Double, _ yIn: Double) -> Double {
+        let fx = floor(xIn)
+        let fy = floor(yIn)
+        let xi = Int(fx) & 255
+        let yi = Int(fy) & 255
+        let x = xIn - fx
+        let y = yIn - fy
+        let u = fade(x)
+        let v = fade(y)
+        let a = perm[xi] + yi
+        let b = perm[xi + 1] + yi
+        return lerp(
+            v,
+            lerp(u, grad(perm[a], x, y), grad(perm[b], x - 1.0, y)),
+            lerp(u, grad(perm[a + 1], x, y - 1.0), grad(perm[b + 1], x - 1.0, y - 1.0))
+        )
+    }
+
+    static func turbulence2(_ x: Double, _ y: Double, octaves: Int) -> Double {
+        var total = 0.0
+        var freq = 1.0
+        for _ in 0 ..< max(octaves, 0) {
+            total += abs(noise2(x * freq, y * freq)) / freq
+            freq *= 2.0
+        }
+        return total
+    }
+
+    private static func bilinear(
+        _ sw: Double, _ se: Double, _ nw: Double, _ ne: Double, _ fx: Double, _ fy: Double
+    ) -> Double {
+        lerp(fy, lerp(fx, sw, se), lerp(fx, nw, ne))
+    }
+
+    /// Computes composition values in `0...3` for a `size x size` row-major height grid.
+    static func compose(
+        heights: [Float],
+        size: Int,
+        metadata: WorldTerrainMetadata
+    ) -> [Float] {
+        guard size > 0, heights.count >= size * size else { return [] }
+        let count = size * size
+        var out = [Float](repeating: 0, count: count)
+        let s0 = Double(metadata.startHeights[0])
+        let s1 = Double(metadata.startHeights[1])
+        let s2 = Double(metadata.startHeights[2])
+        let s3 = Double(metadata.startHeights[3])
+        let r0 = Double(metadata.heightRanges[0])
+        let r1 = Double(metadata.heightRanges[1])
+        let r2 = Double(metadata.heightRanges[2])
+        let r3 = Double(metadata.heightRanges[3])
+
+        let slopeSq = 1.5 * 1.5
+        let xyScaleInv = 1.0 / 4.9215
+        let magnitude = 2.0
+        let scale = 256.0 / Double(size)
+
+        for j in 0 ..< size {
+            let fy = Double(j) / Double(size)
+            let y = (metadata.originY + Double(j) * scale) * xyScaleInv
+            let rowOffset = j * size
+            for i in 0 ..< size {
+                let fx = Double(i) / Double(size)
+                let x = (metadata.originX + Double(i) * scale) * xyScaleInv
+                var t = noise2(x * 0.2222222222, y * 0.2222222222) * 6.5
+                t += turbulence2(x, y, octaves: 2) * slopeSq
+                let twiddle = t * magnitude
+                let start = bilinear(s0, s1, s2, s3, fx, fy)
+                let range = max(bilinear(r0, r1, r2, r3, fx, fy), 0.001)
+                let idx = rowOffset + i
+                let value = ((Double(heights[idx]) + twiddle - start) * 4.0) / range
+                out[idx] = Float(min(3.0, max(0.0, value)))
+            }
+        }
+        return out
+    }
+
+    /// Packs composition values `0...3` into RGBA8 bytes (`R = G = B = round(v / 3 * 255), A = 255`)
+    /// suitable for `create2DRGBA8Texture` / `update2DRGBA8Texture` on `uComposition`.
+    static func toRGBA8Bytes(values: [Float]) -> Data {
+        var bytes = Data(count: values.count * 4)
+        bytes.withUnsafeMutableBytes { raw in
+            guard let ptr = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+            for i in values.indices {
+                let v = values[i]
+                let scaled = v.isFinite ? (v / 3.0 * 255.0) : 0
+                let byte = UInt8(clamping: Int(scaled.rounded()))
+                let base = i * 4
+                ptr[base] = byte
+                ptr[base + 1] = byte
+                ptr[base + 2] = byte
+                ptr[base + 3] = 255
+            }
+        }
+        return bytes
+    }
+
+    /// Resamples linear RGBA8 pixels to `targetWidth x targetHeight` using bilinear filtering so
+    /// streamed terrain textures of varying dimensions can be uploaded into a uniform 2D array.
+    static func resampleRGBA8(
+        source: Data,
+        srcWidth: Int,
+        srcHeight: Int,
+        dstWidth: Int,
+        dstHeight: Int
+    ) -> Data {
+        guard srcWidth > 0, srcHeight > 0, dstWidth > 0, dstHeight > 0,
+              source.count >= srcWidth * srcHeight * 4 else {
+            return Data(repeating: 255, count: max(dstWidth, 1) * max(dstHeight, 1) * 4)
+        }
+        if srcWidth == dstWidth && srcHeight == dstHeight {
+            return source.prefix(dstWidth * dstHeight * 4)
+        }
+        var output = Data(count: dstWidth * dstHeight * 4)
+        source.withUnsafeBytes { srcRaw in
+            output.withUnsafeMutableBytes { dstRaw in
+                guard let src = srcRaw.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                      let dst = dstRaw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                let scaleX = Float(srcWidth) / Float(dstWidth)
+                let scaleY = Float(srcHeight) / Float(dstHeight)
+                for y in 0 ..< dstHeight {
+                    let sy = min(max((Float(y) + 0.5) * scaleY - 0.5, 0), Float(srcHeight - 1))
+                    let y0 = Int(floor(sy))
+                    let y1 = min(y0 + 1, srcHeight - 1)
+                    let fy = sy - Float(y0)
+                    for x in 0 ..< dstWidth {
+                        let sx = min(max((Float(x) + 0.5) * scaleX - 0.5, 0), Float(srcWidth - 1))
+                        let x0 = Int(floor(sx))
+                        let x1 = min(x0 + 1, srcWidth - 1)
+                        let fx = sx - Float(x0)
+
+                        let i00 = (y0 * srcWidth + x0) * 4
+                        let i10 = (y0 * srcWidth + x1) * 4
+                        let i01 = (y1 * srcWidth + x0) * 4
+                        let i11 = (y1 * srcWidth + x1) * 4
+                        let dstIdx = (y * dstWidth + x) * 4
+
+                        let w00 = (1 - fx) * (1 - fy)
+                        let w10 = fx * (1 - fy)
+                        let w01 = (1 - fx) * fy
+                        let w11 = fx * fy
+
+                        for c in 0 ..< 4 {
+                            let val = Float(src[i00 + c]) * w00
+                                + Float(src[i10 + c]) * w10
+                                + Float(src[i01 + c]) * w01
+                                + Float(src[i11 + c]) * w11
+                            dst[dstIdx + c] = UInt8(clamping: Int(val.rounded()))
+                        }
+                    }
+                }
+            }
+        }
+        return output
+    }
+}
+
+// MARK: - Thermal & Low Power Mode Throttling Policy
+
+/// Thermal and Low Power Mode budget caps for iOS particles and terrain texture arrays.
+struct WorldParticleAndTerrainBudget: Equatable {
+    var maxGlobalParticles: Int
+    var maxParticlesPerEmitter: Int
+    var maxBatches: Int
+    var terrainArrayDimension: Int
+    var allowParticles: Bool
+}
+
+enum WorldParticleThrottlePolicy {
+    static let nominalGlobalParticles = 1024
+    static let nominalPerEmitterParticles = 256
+    static let nominalMaxBatches = 12
+    static let nominalTerrainArrayDimension = 512
+
+    static let conservedGlobalParticles = 256
+    static let conservedPerEmitterParticles = 64
+    static let conservedMaxBatches = 6
+    static let conservedTerrainArrayDimension = 256
+
+    static let criticalGlobalParticles = 64
+    static let criticalPerEmitterParticles = 16
+    static let criticalMaxBatches = 4
+    static let criticalTerrainArrayDimension = 256
+
+    /// Computes active particle and terrain array caps from iOS Low Power Mode, thermal state,
+    /// and scene phase (`PbrMaterialUnifyPolicy`).
+    static func budget(
+        lowPowerMode: Bool,
+        thermalState: PbrMaterialUnifyPolicy.ThermalState,
+        scenePhase: PbrMaterialUnifyPolicy.ScenePhase = .active
+    ) -> WorldParticleAndTerrainBudget {
+        if scenePhase != .active {
+            return WorldParticleAndTerrainBudget(
+                maxGlobalParticles: 0,
+                maxParticlesPerEmitter: 0,
+                maxBatches: 0,
+                terrainArrayDimension: conservedTerrainArrayDimension,
+                allowParticles: false
+            )
+        }
+        if thermalState == .critical {
+            return WorldParticleAndTerrainBudget(
+                maxGlobalParticles: criticalGlobalParticles,
+                maxParticlesPerEmitter: criticalPerEmitterParticles,
+                maxBatches: criticalMaxBatches,
+                terrainArrayDimension: criticalTerrainArrayDimension,
+                allowParticles: true
+            )
+        }
+        let allowFull = PbrMaterialUnifyPolicy.allowLitBlend(
+            lowPowerMode: lowPowerMode,
+            thermalState: thermalState
+        )
+        if !allowFull {
+            return WorldParticleAndTerrainBudget(
+                maxGlobalParticles: conservedGlobalParticles,
+                maxParticlesPerEmitter: conservedPerEmitterParticles,
+                maxBatches: conservedMaxBatches,
+                terrainArrayDimension: conservedTerrainArrayDimension,
+                allowParticles: true
+            )
+        }
+        return WorldParticleAndTerrainBudget(
+            maxGlobalParticles: nominalGlobalParticles,
+            maxParticlesPerEmitter: nominalPerEmitterParticles,
+            maxBatches: nominalMaxBatches,
+            terrainArrayDimension: nominalTerrainArrayDimension,
+            allowParticles: true
+        )
+    }
+}
+
+// MARK: - Second Life Particle Emitter Specification & CPU Simulator
+
+/// Pure-Swift specification for one active prim particle emitter in the live world scene.
+struct WorldParticleEmitterSpec: Equatable {
+    static let patternDrop: Int = 0x01
+    static let patternExplode: Int = 0x02
+    static let patternAngle: Int = 0x04
+    static let patternAngleCone: Int = 0x08
+    static let patternAngleConeEmpty: Int = 0x10
+
+    static let dataFlagInterpColor: UInt32 = 0x001
+    static let dataFlagInterpScale: UInt32 = 0x002
+    static let dataFlagBounce: UInt32 = 0x004
+    static let dataFlagEmissive: UInt32 = 0x100
+    static let partFlagObjectRelative: UInt32 = 0x01
+
+    static let sysSize: UInt32 = 68
+    static let legacyBlockSize: Int = 86
+    static let maxBlockSize: Int = 98
+
+    var localId: Int64
+    var origin: SIMD3<Float>
+    var rotation: simd_quatf
+    var partFlags: UInt32
+    var pattern: Int
+    var maxAge: Float
+    var startAge: Float
+    var innerAngle: Float
+    var outerAngle: Float
+    var burstRate: Float
+    var burstRadius: Float
+    var burstSpeedMin: Float
+    var burstSpeedMax: Float
+    var burstPartCount: Int
+    var angularVelocity: SIMD3<Float>
+    var partAcceleration: SIMD3<Float>
+    var textureId: UUID?
+    var targetId: UUID?
+    var dataFlags: UInt32
+    var partMaxAge: Float
+    var startColor: SIMD4<Float>
+    var endColor: SIMD4<Float>
+    var startScaleX: Float
+    var startScaleY: Float
+    var endScaleX: Float
+    var endScaleY: Float
+
+    var interpColor: Bool { (dataFlags & Self.dataFlagInterpColor) != 0 }
+    var interpScale: Bool { (dataFlags & Self.dataFlagInterpScale) != 0 }
+    var bounce: Bool { (dataFlags & Self.dataFlagBounce) != 0 }
+    var isEmissive: Bool { (dataFlags & Self.dataFlagEmissive) != 0 }
+    var objectRelative: Bool { (partFlags & Self.partFlagObjectRelative) != 0 }
+
+    init(
+        localId: Int64,
+        origin: SIMD3<Float> = .zero,
+        rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+        partFlags: UInt32 = 0,
+        pattern: Int = WorldParticleEmitterSpec.patternExplode,
+        maxAge: Float = 0,
+        startAge: Float = 0,
+        innerAngle: Float = 0,
+        outerAngle: Float = 0.5,
+        burstRate: Float = 0.1,
+        burstRadius: Float = 0,
+        burstSpeedMin: Float = 0.5,
+        burstSpeedMax: Float = 1.5,
+        burstPartCount: Int = 1,
+        angularVelocity: SIMD3<Float> = .zero,
+        partAcceleration: SIMD3<Float> = .zero,
+        textureId: UUID? = nil,
+        targetId: UUID? = nil,
+        dataFlags: UInt32 = 0,
+        partMaxAge: Float = 2.0,
+        startColor: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 1),
+        endColor: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 0),
+        startScaleX: Float = 0.25,
+        startScaleY: Float = 0.25,
+        endScaleX: Float = 0.25,
+        endScaleY: Float = 0.25
+    ) {
+        self.localId = localId
+        self.origin = origin
+        self.rotation = rotation
+        self.partFlags = partFlags
+        self.pattern = pattern
+        self.maxAge = maxAge
+        self.startAge = startAge
+        self.innerAngle = innerAngle
+        self.outerAngle = outerAngle
+        self.burstRate = burstRate
+        self.burstRadius = burstRadius
+        self.burstSpeedMin = burstSpeedMin
+        self.burstSpeedMax = burstSpeedMax
+        self.burstPartCount = burstPartCount
+        self.angularVelocity = angularVelocity
+        self.partAcceleration = partAcceleration
+        self.textureId = textureId
+        self.targetId = targetId
+        self.dataFlags = dataFlags
+        self.partMaxAge = partMaxAge
+        self.startColor = startColor
+        self.endColor = endColor
+        self.startScaleX = startScaleX
+        self.startScaleY = startScaleY
+        self.endScaleX = endScaleX
+        self.endScaleY = endScaleY
+    }
+
+    /// Decodes a Second Life binary PSBlock into a `WorldParticleEmitterSpec`.
+    static func parse(
+        psBlock data: Data,
+        localId: Int64,
+        origin: SIMD3<Float>,
+        rotation: simd_quatf
+    ) -> WorldParticleEmitterSpec? {
+        let size = data.count
+        guard size >= legacyBlockSize, size <= maxBlockSize else { return nil }
+        var cursor = 0
+
+        func readU8() -> UInt8? {
+            guard cursor < size else { return nil }
+            let v = data[data.startIndex + cursor]
+            cursor += 1
+            return v
+        }
+        func readU16() -> UInt16? {
+            guard let lo = readU8(), let hi = readU8() else { return nil }
+            return UInt16(lo) | (UInt16(hi) << 8)
+        }
+        func readU32() -> UInt32? {
+            guard let lo = readU16(), let hi = readU16() else { return nil }
+            return UInt32(lo) | (UInt32(hi) << 16)
+        }
+        func readFixed(signed: Bool, intBits: Int, fracBits: Int) -> Float? {
+            let total = intBits + fracBits + (signed ? 1 : 0)
+            let raw: UInt32
+            if total <= 8 {
+                guard let b = readU8() else { return nil }
+                raw = UInt32(b)
+            } else if total <= 16 {
+                guard let s = readU16() else { return nil }
+                raw = UInt32(s)
+            } else {
+                guard let w = readU32() else { return nil }
+                raw = w
+            }
+            var value = Float(raw) / Float(1 << fracBits)
+            if signed {
+                value -= Float(1 << intBits)
+            }
+            return value
+        }
+        func readUuid() -> UUID? {
+            guard cursor + 16 <= size else { return nil }
+            let base = data.startIndex + cursor
+            cursor += 16
+            let uuid = UUID(uuid: (
+                data[base], data[base + 1], data[base + 2], data[base + 3],
+                data[base + 4], data[base + 5], data[base + 6], data[base + 7],
+                data[base + 8], data[base + 9], data[base + 10], data[base + 11],
+                data[base + 12], data[base + 13], data[base + 14], data[base + 15]
+            ))
+            if uuid == FaceAppearance.nullId || uuid == FaceAppearance.blankId {
+                return nil
+            }
+            return uuid
+        }
+
+        if size > legacyBlockSize {
+            guard readU32() == sysSize else { return nil }
+        }
+        guard readU32() != nil, // crc ignored
+              let partFlags = readU32(),
+              let patternByte = readU8(),
+              let maxAge = readFixed(signed: false, intBits: 8, fracBits: 8),
+              let startAge = readFixed(signed: false, intBits: 8, fracBits: 8),
+              let innerAngle = readFixed(signed: false, intBits: 3, fracBits: 5),
+              let outerAngle = readFixed(signed: false, intBits: 3, fracBits: 5),
+              let burstRate = readFixed(signed: false, intBits: 8, fracBits: 8),
+              let burstRadius = readFixed(signed: false, intBits: 8, fracBits: 8),
+              let burstSpeedMin = readFixed(signed: false, intBits: 8, fracBits: 8),
+              let burstSpeedMax = readFixed(signed: false, intBits: 8, fracBits: 8),
+              let burstPartCount = readU8(),
+              let avX = readFixed(signed: true, intBits: 8, fracBits: 7),
+              let avY = readFixed(signed: true, intBits: 8, fracBits: 7),
+              let avZ = readFixed(signed: true, intBits: 8, fracBits: 7),
+              let accX = readFixed(signed: true, intBits: 8, fracBits: 7),
+              let accY = readFixed(signed: true, intBits: 8, fracBits: 7),
+              let accZ = readFixed(signed: true, intBits: 8, fracBits: 7) else {
+            return nil
+        }
+        let texId = readUuid()
+        let targetId = readUuid()
+        if size > legacyBlockSize {
+            guard readU32() != nil else { return nil }
+        }
+        guard let dataFlags = readU32(),
+              let partMaxAge = readFixed(signed: false, intBits: 8, fracBits: 8),
+              let sr = readU8(), let sg = readU8(), let sb = readU8(), let sa = readU8(),
+              let er = readU8(), let eg = readU8(), let eb = readU8(), let ea = readU8(),
+              let ssx = readFixed(signed: false, intBits: 3, fracBits: 5),
+              let ssy = readFixed(signed: false, intBits: 3, fracBits: 5),
+              let esx = readFixed(signed: false, intBits: 3, fracBits: 5),
+              let esy = readFixed(signed: false, intBits: 3, fracBits: 5) else {
+            return nil
+        }
+
+        return WorldParticleEmitterSpec(
+            localId: localId,
+            origin: origin,
+            rotation: rotation,
+            partFlags: partFlags,
+            pattern: Int(patternByte),
+            maxAge: maxAge,
+            startAge: startAge,
+            innerAngle: innerAngle,
+            outerAngle: outerAngle,
+            burstRate: burstRate,
+            burstRadius: burstRadius,
+            burstSpeedMin: burstSpeedMin,
+            burstSpeedMax: burstSpeedMax,
+            burstPartCount: Int(burstPartCount),
+            angularVelocity: SIMD3<Float>(avX, avY, avZ),
+            partAcceleration: SIMD3<Float>(accX, accY, accZ),
+            textureId: texId,
+            targetId: targetId,
+            dataFlags: dataFlags,
+            partMaxAge: partMaxAge,
+            startColor: SIMD4<Float>(Float(sr) / 255, Float(sg) / 255, Float(sb) / 255, Float(sa) / 255),
+            endColor: SIMD4<Float>(Float(er) / 255, Float(eg) / 255, Float(eb) / 255, Float(ea) / 255),
+            startScaleX: ssx,
+            startScaleY: ssy,
+            endScaleX: esx,
+            endScaleY: esy
+        )
+    }
+}
+
+/// Grouping key for particle draw batches (one renderable per blend mode + texture ID).
+struct WorldParticleBatchKey: Equatable, Hashable {
+    var isAdditive: Bool
+    var textureId: UUID?
+}
+
+/// CPU-built billboard quad batch ready to upload into a 24-byte-stride Filament particle VB.
+/// Interleaved vertex format: `float3` position (12 B) + `uchar4` RGBA (4 B) + `float2` UV0 (8 B).
+struct WorldParticleDrawBatch: Equatable {
+    static let vertexStrideBytes: Int = 24
+    static let verticesPerQuad: Int = 4
+    static let indicesPerQuad: Int = 6
+
+    var key: WorldParticleBatchKey
+    var quadCount: Int
+    var vertexData: Data
+
+    var indexCount: Int { quadCount * Self.indicesPerQuad }
+}
+
+/// Pure-Swift CPU particle simulator for Second Life in-world particle emitters.
+final class WorldParticleSimulator {
+    private struct LiveParticle {
+        var position: SIMD3<Float>
+        var velocity: SIMD3<Float>
+        var age: Float
+    }
+
+    private struct EmitterState {
+        var spec: WorldParticleEmitterSpec
+        var particles: [LiveParticle]
+        var sinceBurst: Float
+        var systemAge: Float
+        var rngState: UInt64
+    }
+
+    private var emitters: [Int64: EmitterState] = [:]
+    private(set) var isPaused: Bool = false
+
+    var activeEmitterCount: Int { emitters.count }
+    var totalLiveParticleCount: Int {
+        emitters.values.reduce(0) { $0 + $1.particles.count }
+    }
+
+    func setPaused(_ paused: Bool) {
+        isPaused = paused
+    }
+
+    func reset() {
+        emitters.removeAll()
+    }
+
+    /// Synchronizes active emitters from a scene snapshot, preserving live particles for
+    /// continuing emitters and removing killed emitters.
+    func syncEmitters(_ specs: [WorldParticleEmitterSpec], seedBase: UInt64 = 0x9E37_79B9_7F4A_7C15) {
+        if specs.isEmpty {
+            emitters.removeAll()
+            return
+        }
+        var incomingIds = Set<Int64>()
+        incomingIds.reserveCapacity(specs.count)
+        for spec in specs {
+            incomingIds.insert(spec.localId)
+            if var existing = emitters[spec.localId] {
+                existing.spec = spec
+                emitters[spec.localId] = existing
+            } else {
+                let seed = seedBase ^ UInt64(bitPattern: spec.localId &* 0x517C_C1B7_2722_0A95)
+                emitters[spec.localId] = EmitterState(
+                    spec: spec,
+                    particles: [],
+                    sinceBurst: 0,
+                    systemAge: 0,
+                    rngState: seed == 0 ? 1 : seed
+                )
+            }
+        }
+        for existingId in Array(emitters.keys) where !incomingIds.contains(existingId) {
+            emitters.removeValue(forKey: existingId)
+        }
+    }
+
+    /// Advances all active emitters by `dt` seconds under the given thermal/LPM `budget`.
+    func step(dt: Float, budget: WorldParticleAndTerrainBudget) {
+        guard !isPaused, budget.allowParticles, !emitters.isEmpty else { return }
+        let safeDt = min(max(dt.isFinite ? dt : 0, 0), 0.1)
+        guard safeDt > 0 else { return }
+
+        var globalCount = totalLiveParticleCount
+        let sortedIds = emitters.keys.sorted()
+
+        for id in sortedIds {
+            guard var state = emitters[id] else { continue }
+            let spec = state.spec
+            let prevCount = state.particles.count
+            state.systemAge += safeDt
+
+            let active = state.systemAge >= spec.startAge
+                && (spec.maxAge <= 0 || state.systemAge <= spec.maxAge + spec.startAge)
+            let effectivePartMaxAge = max(spec.partMaxAge, 0.05)
+
+            // Integrate and expire existing particles first so freed slots are available immediately.
+            let acc = spec.objectRelative ? spec.rotation.act(spec.partAcceleration) : spec.partAcceleration
+            var kept: [LiveParticle] = []
+            kept.reserveCapacity(state.particles.count)
+            for var p in state.particles {
+                p.age += safeDt
+                if p.age > effectivePartMaxAge {
+                    continue
+                }
+                p.velocity += acc * safeDt
+                p.position += p.velocity * safeDt
+                if spec.bounce && p.position.z < spec.origin.z {
+                    p.position.z = spec.origin.z
+                    p.velocity.z = -p.velocity.z * 0.5
+                }
+                kept.append(p)
+            }
+            globalCount -= (prevCount - kept.count)
+
+            if active && spec.burstPartCount > 0 {
+                state.sinceBurst += safeDt
+                let rate = max(spec.burstRate, 0.01)
+                var burstSteps = 0
+                while state.sinceBurst >= rate && burstSteps < 8 {
+                    state.sinceBurst -= rate
+                    burstSteps += 1
+                    for _ in 0 ..< spec.burstPartCount {
+                        if kept.count >= budget.maxParticlesPerEmitter || globalCount >= budget.maxGlobalParticles {
+                            break
+                        }
+                        kept.append(Self.spawnParticle(spec: spec, rngState: &state.rngState))
+                        globalCount += 1
+                    }
+                }
+            }
+
+            // Trim excess if thermal budget tightened mid-flight.
+            if kept.count > budget.maxParticlesPerEmitter {
+                let excess = kept.count - budget.maxParticlesPerEmitter
+                kept.removeFirst(excess)
+                globalCount -= excess
+            }
+
+            state.particles = kept
+            emitters[id] = state
+        }
+    }
+
+    /// Builds camera-facing billboard quad batches grouped by `(isAdditive, textureId)`.
+    /// Returns an empty array when no emitters or live particles exist (zero draws).
+    func buildBatches(
+        cameraPose: WorldEngineCameraPose,
+        budget: WorldParticleAndTerrainBudget
+    ) -> [WorldParticleDrawBatch] {
+        guard budget.allowParticles, !emitters.isEmpty, budget.maxBatches > 0 else { return [] }
+
+        let forwardRaw = cameraPose.center - cameraPose.eye
+        let forwardLen = simd_length(forwardRaw)
+        let forward = forwardLen > 1e-4 ? (forwardRaw / forwardLen) : SIMD3<Float>(0, 1, 0)
+        let rightRaw = simd_cross(forward, cameraPose.up)
+        let rightLen = simd_length(rightRaw)
+        let right = rightLen > 1e-4 ? (rightRaw / rightLen) : SIMD3<Float>(1, 0, 0)
+        let up = simd_normalize(simd_cross(right, forward))
+
+        struct SpriteItem {
+            var position: SIMD3<Float>
+            var color: SIMD4<Float>
+            var sizeX: Float
+            var sizeY: Float
+        }
+
+        var grouped: [WorldParticleBatchKey: [SpriteItem]] = [:]
+        let sortedIds = emitters.keys.sorted()
+        for id in sortedIds {
+            guard let state = emitters[id], !state.particles.isEmpty else { continue }
+            let spec = state.spec
+            let key = WorldParticleBatchKey(isAdditive: spec.isEmissive, textureId: spec.textureId)
+            let invMaxAge = 1.0 / max(spec.partMaxAge, 0.05)
+
+            var items = grouped[key] ?? []
+            items.reserveCapacity(items.count + state.particles.count)
+            for p in state.particles {
+                let t = min(max(p.age * invMaxAge, 0), 1)
+                let color: SIMD4<Float> = spec.interpColor
+                    ? (spec.startColor + (spec.endColor - spec.startColor) * t)
+                    : spec.startColor
+                let sizeX: Float = spec.interpScale
+                    ? (spec.startScaleX + (spec.endScaleX - spec.startScaleX) * t)
+                    : spec.startScaleX
+                let sizeY: Float = spec.interpScale
+                    ? (spec.startScaleY + (spec.endScaleY - spec.startScaleY) * t)
+                    : spec.startScaleY
+                items.append(SpriteItem(position: p.position, color: color, sizeX: sizeX, sizeY: sizeY))
+            }
+            grouped[key] = items
+        }
+
+        guard !grouped.isEmpty else { return [] }
+
+        let sortedKeys = grouped.keys.sorted { lhs, rhs in
+            if lhs.isAdditive != rhs.isAdditive { return !lhs.isAdditive }
+            return (lhs.textureId?.uuidString ?? "") < (rhs.textureId?.uuidString ?? "")
+        }
+
+        var batches: [WorldParticleDrawBatch] = []
+        batches.reserveCapacity(min(sortedKeys.count, budget.maxBatches))
+
+        for key in sortedKeys.prefix(budget.maxBatches) {
+            guard let sprites = grouped[key], !sprites.isEmpty else { continue }
+            var data = Data()
+            data.reserveCapacity(sprites.count * WorldParticleDrawBatch.verticesPerQuad * WorldParticleDrawBatch.vertexStrideBytes)
+            var written = 0
+
+            for s in sprites {
+                let dist = simd_distance(s.position, cameraPose.eye)
+                let nearFade = Self.nearCameraAlphaFactor(distance: dist)
+                let alpha = min(max(s.color.w, 0), 1) * nearFade
+                if alpha <= 0.004 { continue }
+
+                let hx = min(max(s.sizeX.isFinite ? s.sizeX : 0.1, 0.02), 4.0) * 0.5
+                let hy = min(max(s.sizeY.isFinite ? s.sizeY : 0.1, 0.02), 4.0) * 0.5
+
+                let r = UInt8(clamping: Int((min(max(s.color.x, 0), 1) * 255.0).rounded()))
+                let g = UInt8(clamping: Int((min(max(s.color.y, 0), 1) * 255.0).rounded()))
+                let b = UInt8(clamping: Int((min(max(s.color.z, 0), 1) * 255.0).rounded()))
+                let a = UInt8(clamping: Int((alpha * 255.0).rounded()))
+
+                let rxH = right * hx
+                let uxH = up * hy
+
+                let bl = s.position - rxH - uxH
+                let br = s.position + rxH - uxH
+                let tr = s.position + rxH + uxH
+                let tl = s.position - rxH + uxH
+
+                Self.appendParticleVertex(&data, position: bl, r: r, g: g, b: b, a: a, u: 0, v: 0)
+                Self.appendParticleVertex(&data, position: br, r: r, g: g, b: b, a: a, u: 1, v: 0)
+                Self.appendParticleVertex(&data, position: tr, r: r, g: g, b: b, a: a, u: 1, v: 1)
+                Self.appendParticleVertex(&data, position: tl, r: r, g: g, b: b, a: a, u: 0, v: 1)
+                written += 1
+            }
+
+            if written > 0 {
+                batches.append(WorldParticleDrawBatch(key: key, quadCount: written, vertexData: data))
+            }
+        }
+        return batches
+    }
+
+    private static func nearCameraAlphaFactor(distance: Float) -> Float {
+        if !distance.isFinite || distance <= 0.15 { return 0 }
+        if distance >= 0.75 { return 1 }
+        return (distance - 0.15) / 0.60
+    }
+
+    private static func nextRandomUnit(_ state: inout UInt64) -> Float {
+        // xorshift64* deterministic PRNG
+        state ^= state >> 12
+        state ^= state << 25
+        state ^= state >> 27
+        let val = state &* 0x2545_F491_4F6C_DD1D
+        return Float(val >> 40) / Float(1 << 24)
+    }
+
+    private static func spawnParticle(spec: WorldParticleEmitterSpec, rngState: inout UInt64) -> LiveParticle {
+        let speed = spec.burstSpeedMin + nextRandomUnit(&rngState) * (spec.burstSpeedMax - spec.burstSpeedMin)
+        var dir: SIMD3<Float>
+        switch spec.pattern {
+        case WorldParticleEmitterSpec.patternExplode, WorldParticleEmitterSpec.patternAngleConeEmpty:
+            dir = randomUnitVector(&rngState)
+        case WorldParticleEmitterSpec.patternAngle, WorldParticleEmitterSpec.patternAngleCone:
+            dir = randomConeVector(inner: spec.innerAngle, outer: spec.outerAngle, rngState: &rngState)
+        default:
+            dir = .zero
+        }
+        if spec.objectRelative || spec.pattern != WorldParticleEmitterSpec.patternExplode {
+            dir = spec.rotation.act(dir)
+        }
+        let offset = dir * spec.burstRadius
+        return LiveParticle(
+            position: spec.origin + offset,
+            velocity: dir * speed,
+            age: 0
+        )
+    }
+
+    private static func randomUnitVector(_ rngState: inout UInt64) -> SIMD3<Float> {
+        let z = nextRandomUnit(&rngState) * 2.0 - 1.0
+        let phi = nextRandomUnit(&rngState) * 2.0 * Float.pi
+        let r = sqrt(max(1.0 - z * z, 0))
+        return SIMD3<Float>(r * cos(phi), r * sin(phi), z)
+    }
+
+    private static func randomConeVector(inner: Float, outer: Float, rngState: inout UInt64) -> SIMD3<Float> {
+        let lo = min(inner, outer)
+        let hi = max(inner, outer)
+        let theta = lo + nextRandomUnit(&rngState) * max(hi - lo, 0)
+        let phi = nextRandomUnit(&rngState) * 2.0 * Float.pi
+        let s = sin(theta)
+        return SIMD3<Float>(s * cos(phi), s * sin(phi), cos(theta))
+    }
+
+    private static func appendParticleVertex(
+        _ data: inout Data,
+        position: SIMD3<Float>,
+        r: UInt8,
+        g: UInt8,
+        b: UInt8,
+        a: UInt8,
+        u: Float,
+        v: Float
+    ) {
+        var px = position.x
+        var py = position.y
+        var pz = position.z
+        var fu = u
+        var fv = v
+        withUnsafeBytes(of: &px) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &py) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &pz) { data.append(contentsOf: $0) }
+        data.append(contentsOf: [r, g, b, a])
+        withUnsafeBytes(of: &fu) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &fv) { data.append(contentsOf: $0) }
+    }
+}
