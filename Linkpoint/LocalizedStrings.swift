@@ -1983,6 +1983,9 @@ extension LocalizedStrings.Shell {
         public static let chipScript = L10nKey(rawValue: "shell.inventory_ext.chip_script")
         public static let chipSound = L10nKey(rawValue: "shell.inventory_ext.chip_sound")
         public static let chipTexture = L10nKey(rawValue: "shell.inventory_ext.chip_texture")
+        public static let copiedToClipboardNotice = L10nKey(rawValue: "shell.inventory_ext.copied_to_clipboard_notice")
+        public static let copyAction = L10nKey(rawValue: "shell.inventory_ext.copy_action")
+        public static let copyItemA11y = L10nKey(rawValue: "shell.inventory_ext.copy_item_a11y")
         public static let deactivateGesture = L10nKey(rawValue: "shell.inventory_ext.deactivate_gesture")
         public static let deletePermanentlyMessage = L10nKey(rawValue: "shell.inventory_ext.delete_permanently_message")
         public static let deletePermanentlyTitle = L10nKey(rawValue: "shell.inventory_ext.delete_permanently_title")
@@ -2032,8 +2035,17 @@ extension LocalizedStrings.Shell {
         public static let nearbySubtitle = L10nKey(rawValue: "shell.inventory_ext.nearby_subtitle")
         public static let noRecipientsAvailable = L10nKey(rawValue: "shell.inventory_ext.no_recipients_available")
         public static let notecardEmpty = L10nKey(rawValue: "shell.inventory_ext.notecard_empty")
+        public static let pasteAction = L10nKey(rawValue: "shell.inventory_ext.paste_action")
+        public static let pasteAsLinkAction = L10nKey(rawValue: "shell.inventory_ext.paste_as_link_action")
+        public static let pasteAsLinkIntoFolderA11y = L10nKey(rawValue: "shell.inventory_ext.paste_as_link_into_folder_a11y")
+        public static let pasteIntoFolderA11y = L10nKey(rawValue: "shell.inventory_ext.paste_into_folder_a11y")
+        public static let pastedIntoFolderNotice = L10nKey(rawValue: "shell.inventory_ext.pasted_into_folder_notice")
+        public static let pastedLinkIntoFolderNotice = L10nKey(rawValue: "shell.inventory_ext.pasted_link_into_folder_notice")
         public static let refreshFolder = L10nKey(rawValue: "shell.inventory_ext.refresh_folder")
         public static let replaceAction = L10nKey(rawValue: "shell.inventory_ext.replace_action")
+        public static let restoreFromTrashAction = L10nKey(rawValue: "shell.inventory_ext.restore_from_trash_action")
+        public static let restoreFromTrashItemA11y = L10nKey(rawValue: "shell.inventory_ext.restore_from_trash_item_a11y")
+        public static let restoredFromTrashNotice = L10nKey(rawValue: "shell.inventory_ext.restored_from_trash_notice")
         public static let searchUnloadedMany = L10nKey(rawValue: "shell.inventory_ext.search_unloaded_many")
         public static let searchUnloadedOne = L10nKey(rawValue: "shell.inventory_ext.search_unloaded_one")
         public static let searchingUnloadedFolders = L10nKey(rawValue: "shell.inventory_ext.searching_unloaded_folders")
@@ -2065,7 +2077,7 @@ extension LocalizedStrings.Shell {
         public static let window30Days = L10nKey(rawValue: "shell.inventory_ext.window_30_days")
         public static let window7Days = L10nKey(rawValue: "shell.inventory_ext.window_7_days")
         public static let windowSinceLogin = L10nKey(rawValue: "shell.inventory_ext.window_since_login")
-        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeReceived, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, refreshFolder, replaceAction, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
+        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, copiedToClipboardNotice, copyAction, copyItemA11y, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeReceived, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, pasteAction, pasteAsLinkAction, pasteAsLinkIntoFolderA11y, pasteIntoFolderA11y, pastedIntoFolderNotice, pastedLinkIntoFolderNotice, refreshFolder, replaceAction, restoreFromTrashAction, restoreFromTrashItemA11y, restoredFromTrashNotice, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
     }
 
     public enum Language {
