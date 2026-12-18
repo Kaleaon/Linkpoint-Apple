@@ -427,6 +427,25 @@ struct RlvaRestrictionStore: Equatable {
         guard enabled else { return true }
         return !isRestricted("touchall")
     }
+
+    /// `@fartouch:<metres>=n` reach ceiling: the smallest
+    /// finite value >= 0 across issuing objects, or nil when
+    /// no usable limit is set (session 1531; the gate policy
+    /// `RlvaUiGateDecision.touchAllowed` and the c754 notice
+    /// policy both predate any host seam reading this).
+    func maxTouchDistanceMeters() -> Float? {
+        guard enabled else { return nil }
+        var limit: Float?
+        for set in byObject.values {
+            for k in set where k.hasPrefix("fartouch:") {
+                if let d = Float(k.drop(while: { $0 != ":" }).dropFirst()),
+                   d.isFinite, d >= 0 {
+                    limit = min(limit ?? d, d)
+                }
+            }
+        }
+        return limit
+    }
     func canAcceptTeleportLure(senderId: UUID? = nil) -> Bool {
         !isRestricted("tplure")
             || (senderId != nil && hasException("tplure", option: senderId!.uuidString))
@@ -1185,6 +1204,28 @@ struct RlvaUiGateDecision: Equatable {
         guard let maxTouch = maxTouchMeters, !isHudOrSelfAttached,
               let distance = distanceMeters else { return true }
         return distance <= maxTouch + 0.001
+    }
+
+    /// Notice for a touch refused by the `@fartouch` reach
+    /// limit, or nil when the touch may proceed (session
+    /// 1531 host seam; wording from the cycle-754
+    /// `SharedMediaTouchNoticePolicy`, verbatim pending
+    /// catalog keys). HUD/self-attached touches are exempt
+    /// and an unknown distance never blocks.
+    static func farTouchBlockedNotice(
+        store: RlvaRestrictionStore,
+        distanceMeters: Float?,
+        isHudOrSelfAttached: Bool
+    ) -> String? {
+        let limit = store.maxTouchDistanceMeters()
+        guard !touchAllowed(
+            maxTouchMeters: limit,
+            isHudOrSelfAttached: isHudOrSelfAttached,
+            distanceMeters: distanceMeters
+        ) else { return nil }
+        return SharedMediaTouchNoticePolicy.notice(
+            maxDistanceMeters: limit
+        )
     }
 
     /// Rez attachment point: replace = 0, add-over = 0x80.

@@ -348,6 +348,13 @@ enum WorldViewportActionCoordinator {
                 ) {
                     return .blockedByRlva(notice: notice)
                 }
+                if let notice = RlvaUiGateDecision.farTouchBlockedNotice(
+                    store: rlvaStore,
+                    distanceMeters: pick.distanceMeters,
+                    isHudOrSelfAttached: false
+                ) {
+                    return .blockedByRlva(notice: notice)
+                }
                 return .touch(pick)
             }
             return .showPickCard(pick)

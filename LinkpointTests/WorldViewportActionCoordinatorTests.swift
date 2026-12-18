@@ -1039,4 +1039,40 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
         XCTAssertEqual(followPose.center.x, engine.avatarPosition.x, accuracy: 0.001)
         XCTAssertEqual(followPose.center.y, engine.avatarPosition.y, accuracy: 0.001)
     }
+
+    func testPrimaryPickDispatchEnforcesRlvaFarTouch() {
+        let pick = WorldPickResult(
+            localId: 204,
+            fullId: UUID(),
+            label: "Button",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(10, 10, 22),
+            distanceMeters: 4.0,
+            clickAction: WorldClickAction.touch.rawValue
+        )
+        let resolved = WorldPickActionResolver.resolve(
+            pick: pick, nearbyObjects: [])
+        var farStore = RlvaRestrictionStore(enabled: true)
+        _ = farStore.handle(
+            object: UUID(), behaviour: "fartouch", option: "2.5", param: "n")
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: pick, resolvedActions: resolved,
+                quickTouchEnabled: true, rlvaStore: farStore),
+            .blockedByRlva(
+                notice: "Touch is blocked by RLVa beyond 2.5 m."))
+        // A limit past the pick distance lets the touch through.
+        var nearStore = RlvaRestrictionStore(enabled: true)
+        _ = nearStore.handle(
+            object: UUID(), behaviour: "fartouch", option: "5", param: "n")
+        XCTAssertEqual(
+            WorldViewportActionCoordinator.resolvePrimaryPickAction(
+                pick: pick, resolvedActions: resolved,
+                quickTouchEnabled: true, rlvaStore: nearStore),
+            .touch(pick))
+    }
 }

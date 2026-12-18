@@ -2547,11 +2547,13 @@ struct WorldViewportHostView: View {
         )
     }
 
-    /// RLVa touch gate (sessions 1473-1474): HUD prims follow
+    /// RLVa touch gate (sessions 1473-1474, reach limit
+    /// session 1531): HUD prims follow
     /// `@showhud`/`@touchhud`/`@touchall` with per-HUD
-    /// exceptions; world objects follow `@touchall` alone.
-    /// Blocked touches surface the notice banner and never
-    /// reach the wire.
+    /// exceptions; world objects follow `@touchall`, then
+    /// the `@fartouch` reach limit against the pick
+    /// distance. Blocked touches surface the notice banner
+    /// and never reach the wire.
     private func touchBlockedNotice(for pick: WorldPickResult) -> String? {
         if pick.isHudPrim {
             return RlvaUiGateDecision.hudTouchBlockedNotice(
@@ -2560,9 +2562,16 @@ struct WorldViewportHostView: View {
                 locale: locale
             )
         }
-        return RlvaUiGateDecision.worldTouchBlockedNotice(
+        if let notice = RlvaUiGateDecision.worldTouchBlockedNotice(
             store: commerceInventoryStore.rlvaRestrictions,
             locale: locale
+        ) {
+            return notice
+        }
+        return RlvaUiGateDecision.farTouchBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            distanceMeters: pick.distanceMeters,
+            isHudOrSelfAttached: false
         )
     }
 

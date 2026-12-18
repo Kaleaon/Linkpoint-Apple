@@ -1021,4 +1021,32 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
             "", hideLocation: false), "")
     }
+
+    func testFarTouchLimitAndNotice() {
+        // Smallest usable limit wins; negative/non-numeric ignored.
+        let s = store([("fartouch", "5", "n"), ("fartouch", "2.5", "n"),
+                       ("fartouch", "-1", "n"), ("fartouch", "far", "n")])
+        XCTAssertEqual(s.maxTouchDistanceMeters(), 2.5)
+        XCTAssertEqual(
+            RlvaUiGateDecision.farTouchBlockedNotice(
+                store: s, distanceMeters: 4, isHudOrSelfAttached: false),
+            "Touch is blocked by RLVa beyond 2.5 m.")
+        // Within reach, at the epsilon edge, HUD-exempt and
+        // unknown-distance touches all proceed.
+        XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
+            store: s, distanceMeters: 2.5, isHudOrSelfAttached: false))
+        XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
+            store: s, distanceMeters: 99, isHudOrSelfAttached: true))
+        XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
+            store: s, distanceMeters: nil, isHudOrSelfAttached: false))
+        // No limit set, and RLVa disabled: never blocks.
+        let none = store([("touchall", "", "n")])
+        XCTAssertNil(none.maxTouchDistanceMeters())
+        XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
+            store: none, distanceMeters: 99, isHudOrSelfAttached: false))
+        var off = s; off.enabled = false
+        XCTAssertNil(off.maxTouchDistanceMeters())
+        XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
+            store: off, distanceMeters: 99, isHudOrSelfAttached: false))
+    }
 }
