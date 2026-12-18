@@ -363,19 +363,34 @@ struct MinimapMarker: Identifiable, Equatable {
         }
     }
 
+    /// Name as it may be shown under `@shownames=n` /
+    /// `@shownametags=n` (session 1485): other residents
+    /// (incl. a ping pin's sender) anonymise to "Resident";
+    /// the self marker and the waypoint flag keep their
+    /// labels. Nil stays nil when the lock is off.
+    func displayName(hideResidentNames: Bool) -> String? {
+        if hideResidentNames, kind != .selfMarker,
+           kind != .waypointFlag {
+            return "Resident"
+        }
+        return name
+    }
+
     /// The text-mode row (§10): `<name> — <N> m away ·
     /// <bearing>° <direction> · <KIND>` + altitude mark where it
     /// applies. The self marker has no row (it is the centre).
-    var textModeRow: String? {
+    func textModeRow(hideResidentNames: Bool = false) -> String? {
         guard kind != .selfMarker else { return nil }
+        let shown = displayName(hideResidentNames: hideResidentNames)
+            ?? "Unknown"
         guard let distance = distanceMetres, let bearing = bearingDegrees else {
-            return "\(name ?? "Unknown") · \(kindWord)"
+            return "\(shown) · \(kindWord)"
         }
         let direction = MinimapGeometry.directionWord(bearingDegrees: bearing)
         let mark = altitudeMark.glyph.isEmpty ? "" : " \(altitudeMark.glyph)"
         let type = pingType.map { " \($0)" } ?? ""
         let leader = isLeader ? " LEADER" : ""
-        return "\(name ?? "Unknown") — \(Int(distance.rounded())) m away · \(Int(bearing.rounded()))° \(direction) · \(kindWord)\(type)\(leader)\(mark)"
+        return "\(shown) — \(Int(distance.rounded())) m away · \(Int(bearing.rounded()))° \(direction) · \(kindWord)\(type)\(leader)\(mark)"
     }
 }
 
@@ -881,7 +896,7 @@ struct MinimapSnapshot: Equatable {
     /// `WAYPOINT · <region> · <N> m · <bearing>°` (§6.3).
     /// Nil when no waypoint is set — the view shows the empty
     /// state text instead (T8).
-    func waypointRowText() -> String? {
+    func waypointRowText(hideResidentNames: Bool = false) -> String? {
         guard let waypoint else { return nil }
         let coords = "\(Int(waypoint.x.rounded())), \(Int(waypoint.y.rounded())), \(Int(waypoint.z.rounded()))"
         if waypoint.isCrossRegion(currentHandle: regionHandle) {
@@ -900,7 +915,8 @@ struct MinimapSnapshot: Equatable {
         let distance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
         let bearing = MinimapGeometry.bearingDegrees(dx: dx, dy: dy)
         if let sender = waypoint.sender, let type = waypoint.pingType {
-            return "WAYPOINT · \(sender) \(type) \(coords) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
+            let shownSender = hideResidentNames ? "Resident" : sender
+            return "WAYPOINT · \(shownSender) \(type) \(coords) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
         }
         return "WAYPOINT · \(coords) · \(Int(distance.rounded())) m · \(Int(bearing.rounded()))°"
     }
@@ -911,13 +927,17 @@ struct MinimapSnapshot: Equatable {
     /// change (the VoiceOver shape — the rows carry explicit
     /// accessibility labels; the live-region mapping is the
     /// text-mode spec §16 follow-up).
-    func textModeRows() -> [String] {
+    func textModeRows(hideResidentNames: Bool = false) -> [String] {
         var rows: [String] = []
-        if let waypointRow = waypointRowText() {
+        if let waypointRow = waypointRowText(
+            hideResidentNames: hideResidentNames
+        ) {
             rows.append(waypointRow)
         }
         for marker in markers {
-            if let row = marker.textModeRow {
+            if let row = marker.textModeRow(
+                hideResidentNames: hideResidentNames
+            ) {
                 rows.append(row)
             }
         }

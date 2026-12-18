@@ -774,6 +774,49 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertNil(MinimapGeometry.cameraYawRadians(from: straightDownCam))
     }
 
+    func testMinimapShownamesGate1485() {
+        func marker(
+            _ kind: MinimapMarkerKind, name: String?
+        ) -> MinimapMarker {
+            MinimapMarker(
+                id: "m", name: name, kind: kind,
+                x: 10, y: 10, z: 20,
+                distanceMetres: 12.4, bearingDegrees: 90,
+                altitudeMark: .level, isLeader: false,
+                pingType: kind == .pingPin ? "help" : nil
+            )
+        }
+        // Lock off: real names everywhere.
+        XCTAssertEqual(
+            marker(.other, name: "Ada").displayName(
+                hideResidentNames: false), "Ada")
+        XCTAssertNil(marker(.other, name: nil).displayName(
+            hideResidentNames: false))
+        // Lock on: residents and ping senders anonymise,
+        // self and waypoint flag keep their labels.
+        XCTAssertEqual(
+            marker(.other, name: "Ada").displayName(
+                hideResidentNames: true), "Resident")
+        XCTAssertEqual(
+            marker(.friend, name: nil).displayName(
+                hideResidentNames: true), "Resident")
+        XCTAssertEqual(
+            marker(.pingPin, name: "Ada").displayName(
+                hideResidentNames: true), "Resident")
+        XCTAssertEqual(
+            marker(.selfMarker, name: "Me").displayName(
+                hideResidentNames: true), "Me")
+        XCTAssertEqual(
+            marker(.waypointFlag, name: "Flag").displayName(
+                hideResidentNames: true), "Flag")
+        // Rows carry the gated name, distance/kind intact.
+        let row = marker(.other, name: "Ada").textModeRow(
+            hideResidentNames: true)
+        XCTAssertEqual(row, "Resident — 12 m away · 90° east · RESIDENT")
+        XCTAssertTrue(marker(.other, name: "Ada").textModeRow()?
+            .hasPrefix("Ada —") == true)
+    }
+
     func testMinimapStatusLineAndWaypointSlurlDestination() {
         let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
         let otherHandle = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)

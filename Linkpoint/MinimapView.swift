@@ -64,6 +64,7 @@ struct MinimapView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -75,6 +76,18 @@ struct MinimapView: View {
     /// When true, renders without its own `NavigationStack` (used when embedded
     /// inside `WorldMapView`'s mode toggle).
     var embedded: Bool = false
+
+    /// `@shownames=n` / `@showloc=n` live values (session
+    /// 1485); MapTabView (the minimap's host) already reads
+    /// the commerce store, so the env is present here.
+    private var gateDecision: RlvaUiGateDecision {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        )
+    }
+
+    private var hideResidentNames: Bool { gateDecision.hideNames }
+    private var hideLocation: Bool { gateDecision.hideLocation }
 
     /// The zoom span (§4.2) — display state only, not session
     /// state; the snapshot's distances/bearings are
@@ -308,7 +321,7 @@ struct MinimapView: View {
                 }
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-                if let region = snapshot.regionName {
+                if !hideLocation, let region = snapshot.regionName {
                     // Mirror cycle 725: the region label rides the
                     // label scrim at the single-sourced alpha the
                     // palette derivation enforces AA against, with
@@ -515,7 +528,7 @@ struct MinimapView: View {
                 ZStack {
                     triangle(size: 14, color: kindColor)
                         .rotationEffect(.degrees(angle))
-                    if selected, let name = marker.name {
+                    if selected, let name = marker.displayName(hideResidentNames: hideResidentNames) {
                         Text(L10n.Shell.Ui.label3.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")"]))
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
@@ -609,7 +622,7 @@ struct MinimapView: View {
         return AnyView(
             ZStack {
                 shape
-                if selected, let name = marker.name {
+                if selected, let name = marker.displayName(hideResidentNames: hideResidentNames) {
                     Text(L10n.Shell.Ui.label4.formatted(in: locale, ["v1": "\(name)", "v2": "\(marker.isLeader ? " LEADER" : "")", "v3": "\(marker.altitudeMark.glyph.isEmpty ? "" : " \(marker.altitudeMark.glyph)")"]))
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
@@ -640,7 +653,7 @@ struct MinimapView: View {
     /// span lives in the view, not the snapshot.
     private func markerLabel(_ marker: MinimapMarker, edgeClamped: Bool) -> String {
         var parts: [String] = []
-        if let name = marker.name { parts.append(name) }
+        if let name = marker.displayName(hideResidentNames: hideResidentNames) { parts.append(name) }
         if let distance = marker.distanceMetres, let bearing = marker.bearingDegrees {
             parts.append("\(Int(distance.rounded())) metres away, \(Int(bearing.rounded())) degrees \(MinimapGeometry.directionWord(bearingDegrees: bearing))")
         }
@@ -753,7 +766,7 @@ struct MinimapView: View {
     /// marker, waypoint distance (§10 narrator shape).
     private func canvasAccessibilityLabel(snapshot: MinimapSnapshot) -> String {
         var parts: [String] = ["Minimap"]
-        if let region = snapshot.regionName { parts.append("region \(region)") }
+        if !hideLocation, let region = snapshot.regionName { parts.append("region \(region)") }
         let orientation = isRotationActive(for: snapshot) ? "rotated" : "north-up"
         parts.append("span \(Int(zoom.spanMetres)) metres, \(orientation)")
         parts.append(showRangeRings ? "range rings shown" : "range rings hidden")
@@ -761,7 +774,7 @@ struct MinimapView: View {
             let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
             parts.append("camera looking \(Int(bearing.rounded())) degrees \(MinimapGeometry.directionWord(bearingDegrees: bearing))")
         }
-        if let nearest = snapshot.markers.first, let label = nearest.textModeRow {
+        if let nearest = snapshot.markers.first, let label = nearest.textModeRow(hideResidentNames: hideResidentNames) {
             parts.append("nearest marker: \(label)")
         }
         // PR #7 radar spatial summary (mirror cycle 81): the same
@@ -769,7 +782,7 @@ struct MinimapView: View {
         // count + nearest distance + compass bearing, never a
         // bearing when the self position is unknown.
         parts.append(RadarAccessibility.summarizeMinimap(snapshot))
-        if let row = snapshot.waypointRowText() {
+        if let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames) {
             parts.append(row)
         }
         return parts.joined(separator: ". ")
@@ -779,7 +792,7 @@ struct MinimapView: View {
 
     private func waypointRow(snapshot: MinimapSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let waypoint = snapshot.waypoint, let row = snapshot.waypointRowText() {
+            if let waypoint = snapshot.waypoint, let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames) {
                 let canTeleport = waypoint.slurlDestination(
                     currentRegionName: snapshot.regionName,
                     currentRegionHandle: snapshot.regionHandle
@@ -982,8 +995,8 @@ struct MinimapView: View {
                     } label: {
                         HStack {
                             Text(
-                                marker.textModeRow
-                                    ?? marker.name
+                                marker.textModeRow(hideResidentNames: hideResidentNames)
+                                    ?? marker.displayName(hideResidentNames: hideResidentNames)
                                     ?? AppLocalization.string(.commonUnknown, locale: locale)
                             )
                             .linkpointFont(.body)
