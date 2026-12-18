@@ -1036,6 +1036,120 @@ enum InventoryActionLogic {
         ) && resolvePasteLinkTarget(state: state, clipboard: clipboard) != nil
     }
 
+    // MARK: - Multi-item clipboard (Android 18c1a841, cycle 755)
+
+    /// Captures a multi-selection into clipboard entries, in selection
+    /// order: items in Trash or Current Outfit are skipped (the same
+    /// gate as the single-item Copy capability) and duplicate item ids
+    /// collapse to their first occurrence, so pasting never duplicates
+    /// an entry selected twice through overlapping views. Folders are
+    /// not clipboard entries; callers pass only the selected items.
+    /// iOS parameters: touch multi-select in the single inventory
+    /// window; the entries are session-only, never persisted.
+    static func captureSelection(
+        state: InventorySnapshot,
+        items: [InventoryItemInfo]
+    ) -> [InventoryClipboardItem] {
+        var seen: Set<UUID> = []
+        return items
+            .filter { !state.isItemInTrash($0) && !state.isItemInCurrentOutfit($0) }
+            .filter { seen.insert($0.id).inserted }
+            .map { InventoryClipboardItem(item: $0) }
+    }
+
+    /// A folder may receive a paste only when it exists and is outside
+    /// Trash (root included) and Current Outfit -- the same gate the
+    /// single-item folder capabilities apply. (Android also excludes
+    /// the Library; the iOS snapshot has no library-folder helper and
+    /// its single-item paste has no such gate, so none is invented.)
+    static func canReceivePaste(
+        state: InventorySnapshot,
+        folderId: UUID
+    ) -> Bool {
+        guard let folder = state.folders[folderId] else { return false }
+        let trashId = state.trashFolderId()
+        let isTrashRoot = folder.typeDefault == 14
+            || (trashId != nil && folderId == trashId)
+        return !isTrashRoot
+            && !state.isFolderInTrash(folderId)
+            && !state.isCurrentOutfitFolder(folderId)
+    }
+
+    /// True when at least one clipboard entry may paste-copy into
+    /// [folderId].
+    static func canPasteAny(
+        state: InventorySnapshot,
+        folderId: UUID,
+        clipboard: [InventoryClipboardItem]
+    ) -> Bool {
+        !pasteCopyEntries(state: state, folderId: folderId, clipboard: clipboard).isEmpty
+    }
+
+    /// The entries a Paste into [folderId] would copy: owner-copyable
+    /// non-links only, in clipboard order. Empty when the folder
+    /// cannot receive a paste at all, so callers can iterate the
+    /// result directly.
+    static func pasteCopyEntries(
+        state: InventorySnapshot,
+        folderId: UUID,
+        clipboard: [InventoryClipboardItem]
+    ) -> [InventoryClipboardItem] {
+        guard canReceivePaste(state: state, folderId: folderId) else { return [] }
+        return clipboard.filter { $0.canPasteCopy }
+    }
+
+    /// True when at least one clipboard entry may paste as a link into
+    /// [folderId].
+    static func canPasteAsLinkAny(
+        state: InventorySnapshot,
+        folderId: UUID,
+        clipboard: [InventoryClipboardItem]
+    ) -> Bool {
+        !pasteLinkPayloads(state: state, folderId: folderId, clipboard: clipboard).isEmpty
+    }
+
+    /// The link payloads a Paste as Link into [folderId] would create,
+    /// in clipboard order. Entries that cannot resolve (folder links,
+    /// degenerate targets) are skipped, and payloads dedupe by target
+    /// id: copying both an item and a link to it creates one link, not
+    /// two. Empty when the folder cannot receive a paste at all.
+    static func pasteLinkPayloads(
+        state: InventorySnapshot,
+        folderId: UUID,
+        clipboard: [InventoryClipboardItem]
+    ) -> [InventoryPasteLinkPayload] {
+        guard canReceivePaste(state: state, folderId: folderId) else { return [] }
+        var seen: Set<UUID> = []
+        return clipboard
+            .compactMap { resolvePasteLinkTarget(state: state, clipboard: $0) }
+            .filter { seen.insert($0.targetId).inserted }
+    }
+
+    /// Clipboard after [deletedItemIds] are deleted: only the deleted
+    /// entries drop out, the rest stay pasteable (unlike the
+    /// single-item clipboard, which cleared outright).
+    static func pruneOnItemsDeleted(
+        clipboard: [InventoryClipboardItem],
+        deletedItemIds: [UUID]
+    ) -> [InventoryClipboardItem] {
+        let deleted = Set(deletedItemIds)
+        return clipboard.filter { !deleted.contains($0.itemId) }
+    }
+
+    /// Clipboard after [deletedFolderId] is deleted: entries whose
+    /// item lived in that folder's subtree (checked against the
+    /// pre-delete [state]) drop out, the rest stay pasteable.
+    static func pruneOnFolderDeleted(
+        state: InventorySnapshot,
+        clipboard: [InventoryClipboardItem],
+        deletedFolderId: UUID
+    ) -> [InventoryClipboardItem] {
+        clipboard.filter { entry in
+            guard let item = state.findItem(id: entry.itemId) else { return true }
+            return !state.isInSubtree(item.parentId, deletedFolderId)
+        }
+    }
+
     /// Maps a Second Life item `assetType` to its default system folder
     /// `typeDefault` (matching Firestorm `LLFolderType::assetTypeToFolderType`
     /// and `CommerceInventoryStore.uploadFolderId(forTypeDefault:)`).
