@@ -1919,6 +1919,67 @@ enum NotecardParser {
         return encodeLindenNotecard(bodyText, embeddedItemsBlock: block)
     }
 
+    /// Base Unicode Private Use Area scalar used by Second Life notecards
+    /// to mark inline embedded item positions (`0xF700 + extCharIndex`).
+    static let embeddedItemMarkerBase: UInt32 = 0xF700
+    static let embeddedItemMarkerMax: UInt32 = 0xF7FF
+
+    /// Replaces `0xF700...0xF7FF` inline embedded-item marker scalars in
+    /// reader display text with readable `[Item Name]` labels (or removes
+    /// unmatched markers) so unknown tofu glyph boxes never appear.
+    static func sanitizedDisplayText(
+        _ bodyText: String,
+        embeddedItems: [NotecardEmbeddedItemsPolicy.EmbeddedItem] = []
+    ) -> String {
+        guard bodyText.unicodeScalars.contains(where: {
+            $0.value >= embeddedItemMarkerBase && $0.value <= embeddedItemMarkerMax
+        }) else {
+            return bodyText
+        }
+        var nameByExtCharIndex: [Int: String] = [:]
+        for item in embeddedItems where item.extCharIndex >= 0 {
+            let trimmed = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                nameByExtCharIndex[item.extCharIndex] = trimmed
+            }
+        }
+        var output = ""
+        output.reserveCapacity(bodyText.count)
+        for scalar in bodyText.unicodeScalars {
+            if scalar.value >= embeddedItemMarkerBase && scalar.value <= embeddedItemMarkerMax {
+                let markerIndex = Int(scalar.value - embeddedItemMarkerBase)
+                if let name = nameByExtCharIndex[markerIndex] {
+                    output.append("[\(name)]")
+                }
+            } else {
+                output.unicodeScalars.append(scalar)
+            }
+        }
+        return output
+    }
+
+    /// Removes the inline `0xF700 + extCharIndex` marker scalar for a deleted
+    /// embedded item while leaving all other markers and body bytes intact.
+    static func removingInlineMarker(
+        at extCharIndex: Int,
+        from bodyText: String
+    ) -> String {
+        guard extCharIndex >= 0,
+              let targetValue = UInt32(exactly: extCharIndex).map({ embeddedItemMarkerBase + $0 }),
+              targetValue <= embeddedItemMarkerMax else {
+            return bodyText
+        }
+        guard bodyText.unicodeScalars.contains(where: { $0.value == targetValue }) else {
+            return bodyText
+        }
+        var scalars = String.UnicodeScalarView()
+        scalars.reserveCapacity(bodyText.unicodeScalars.count)
+        for scalar in bodyText.unicodeScalars where scalar.value != targetValue {
+            scalars.append(scalar)
+        }
+        return String(scalars)
+    }
+
     /// Extracts distinct SLurl destinations embedded inside
     /// notecard body text (trunk tools/NotecardParser.kt:
     /// findAll, trim trailing `.` `,` `)` `]`, parse, distinct,
