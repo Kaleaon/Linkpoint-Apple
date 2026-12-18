@@ -39,6 +39,8 @@ struct ObjectBuySheetView: View {
     /// nil = loading, [] = none reported.
     let contents: [ShoppingTaskItem]?
     var buyCurrencyURL: String?
+    var gridKey: String?
+    var fetchCurrencyQuote: ((Int) async -> LindeXQuoteState)?
     var objectId: UUID?
     var spendGuardrailConfig: LindenSpendGuardrailConfig = LindenSpendGuardrailConfig()
     var spendGuardrailLedger: [PaymentNotice] = []
@@ -53,9 +55,14 @@ struct ObjectBuySheetView: View {
     @State private var feedbackError: String?
     @State private var lateInsufficientBalance = false
     @State private var browserTripOutstanding = false
+    @State private var lindeXQuoteState: LindeXQuoteState = .idle
     @State private var spendGuardrailAcknowledged = false
 
     private var price: Int { ObjectBuySheetLogic.clampedPrice(salePrice) }
+    private var shortfallAmount: Int? {
+        BuyLindenShortfallPolicy.shortfall(price: price, balance: balance)
+    }
+
     private var unaffordable: Bool {
         ObjectBuySheetLogic.isUnaffordable(balance: balance, price: price)
     }
@@ -91,6 +98,10 @@ struct ObjectBuySheetView: View {
                     insufficientBanner
                     if let offer = buyLindenOffer,
                        offer.placement == .objectBuyShortfallCard {
+                        LindeXQuoteInlineView(
+                            state: lindeXQuoteState,
+                            accessibilityIdentifier: "object_buy_lindex_quote"
+                        )
                         BuyLindenShortfallButton(
                             offer: offer,
                             isDisabled: browserTripOutstanding
@@ -107,6 +118,10 @@ struct ObjectBuySheetView: View {
                         .linkpointPoliteStatus(feedbackError)
                     if let offer = buyLindenOffer,
                        offer.placement == .objectBuyLateFeedback {
+                        LindeXQuoteInlineView(
+                            state: lindeXQuoteState,
+                            accessibilityIdentifier: "object_buy_late_lindex_quote"
+                        )
                         BuyLindenShortfallButton(
                             offer: offer,
                             isDisabled: browserTripOutstanding
@@ -177,6 +192,16 @@ struct ObjectBuySheetView: View {
             if BuyLindenShortfallPolicy.returnPlan.refreshBalance {
                 onRefreshBalance()
             }
+        }
+        .task(id: shortfallAmount) {
+            guard let needed = shortfallAmount,
+                  LindeXQuoteService.supportsGrid(gridKey),
+                  let fetchCurrencyQuote else {
+                lindeXQuoteState = .idle
+                return
+            }
+            lindeXQuoteState = .loading(lindenAmount: needed)
+            lindeXQuoteState = await fetchCurrencyQuote(needed)
         }
     }
 

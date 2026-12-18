@@ -122,6 +122,7 @@ struct InventoryView: View {
     @State private var editingScriptTarget: LSLEditorTarget?
     @State private var attachmentPickerItem: InventoryItemInfo?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
+    @State private var presentedMarketplace: MarketplaceSheetURL?
 
     private var isDeepSearching: Bool { deepSearchTask != nil }
 
@@ -836,6 +837,16 @@ struct InventoryView: View {
                     editingScriptTarget = nil
                 }
             }
+            .sheet(
+                item: $presentedMarketplace,
+                onDismiss: {
+                    commerceInventoryStore.refreshAfterMarketplaceDismissal()
+                    forceRefreshNonce += 1
+                },
+                content: { sheetURL in
+                    MarketplaceSafariSheetContainer(url: sheetURL.url)
+                }
+            )
     }
 
     private var inventoryBody: some View {
@@ -936,6 +947,25 @@ struct InventoryView: View {
                     .linkpointLoadingStatus(mutationBusy ? "Updating inventory" : "Loading inventory")
             }
             Spacer()
+            if viewMode == .received && path.isEmpty,
+               let offer = MarketplacePolicy.offer(
+                   url: commerceInventoryStore.marketplaceUrl,
+                   placement: .inventoryReceivedHeader
+               ) {
+                Button {
+                    launchMarketplace(offer)
+                } label: {
+                    Label(offer.label, systemImage: offer.symbolName)
+                        .linkpointFont(.subheadline, weight: .semibold)
+                        .frame(minHeight: CGFloat(offer.minTouchHeight))
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .disabled(presentedMarketplace != nil)
+                .accessibilityLabel(offer.label)
+                .accessibilityHint(offer.accessibilityHint)
+                .accessibilityIdentifier(offer.accessibilityIdentifier)
+            }
             if isTrash && commerceInventoryStore.supportsPurgeInventoryFolder, let folder = currentFolder {
                 Button(role: .destructive) {
                     confirmEmptyTrashFolder = folder
@@ -1517,14 +1547,40 @@ struct InventoryView: View {
         } else {
             message = q.isEmpty ? "This folder is empty." : "No loaded folders or items match \"\(q)\"."
         }
-        return VStack(spacing: 8) {
+        return VStack(spacing: 12) {
             Spacer()
             Text(message)
                 .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
+            if viewMode == .received && path.isEmpty,
+               let offer = MarketplacePolicy.offer(
+                   url: commerceInventoryStore.marketplaceUrl,
+                   placement: .inventoryReceivedEmptyState
+               ) {
+                MarketplaceShopButton(
+                    offer: offer,
+                    isProminent: true,
+                    isDisabled: presentedMarketplace != nil
+                ) {
+                    launchMarketplace(offer)
+                }
+                .padding(.horizontal, 32)
+            }
             Spacer()
+        }
+    }
+
+    private func launchMarketplace(_ offer: MarketplaceOffer) {
+        switch MarketplacePolicy.launchDecision(
+            offer: offer,
+            sheetPresented: presentedMarketplace != nil
+        ) {
+        case .present(let url):
+            presentedMarketplace = MarketplaceSheetURL(url: url)
+        case .ignoreDuplicateTap, .unavailable:
+            break
         }
     }
 

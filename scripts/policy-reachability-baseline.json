@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1889,
+  "max_unwired_policy_symbols": 1886,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -746,7 +746,6 @@
     ],
     "Linkpoint/HoverHeightSyncPolicy.swift": [
       "HoverHeightSyncPolicy.agentPreferencesPayload",
-      "HoverHeightSyncPolicy.clampedHover",
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
@@ -2108,7 +2107,6 @@
     ],
     "Linkpoint/TeleportRecoveryPolicy.swift": [
       "TeleportRecoveryController.homeActionAvailable",
-      "TeleportRecoveryController.retryFailed",
       "TeleportRecoveryController.retrySucceeded"
     ],
     "Linkpoint/TerrainProjectorShadowPolicy.swift": [
@@ -2262,7 +2260,6 @@
       "WearableCodecPolicy.minSupportedVersion",
       "WearableCodecPolicy.permAll",
       "WearableCodecPolicy.permDefaultNextOwner",
-      "WearableCodecPolicy.sanitizeSingleLine",
       "WearableCodecPolicy.sliderById",
       "WearableCodecPolicy.sliderFor",
       "WearableCodecPolicy.slidersFor"
