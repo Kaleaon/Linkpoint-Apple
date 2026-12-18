@@ -42,6 +42,39 @@ final class SlurlAndMinimapTests: XCTestCase {
         }
     }
 
+    func testMinimapModelLabelsLocalized() {
+        // Session 1520: zoom / kind / ring model labels
+        // resolve through the catalog.
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(MinimapZoom.close.localizedLabel(in: en), "CLOSE")
+        XCTAssertEqual(MinimapZoom.medium.localizedLabel(in: en), "MEDIUM")
+        XCTAssertEqual(MinimapZoom.far.localizedLabel(in: en), "FAR")
+        XCTAssertEqual(
+            marker(.friend, name: "Ada").localizedKindWord(in: en),
+            "FRIEND")
+        XCTAssertEqual(
+            marker(.waypointFlag, name: nil).localizedKindWord(in: en),
+            "WAYPOINT")
+        XCTAssertEqual(
+            MinimapRangeRing(label: "Whisper", rangeMetres: 10)
+                .localizedLabel(in: en),
+            "Whisper")
+        XCTAssertEqual(
+            MinimapRangeRing(label: "Shout", rangeMetres: 100)
+                .localizedLabel(in: en),
+            "Shout")
+        XCTAssertEqual(
+            MinimapRangeRing(label: "Custom", rangeMetres: 42)
+                .localizedLabel(in: en),
+            "Custom")
+        for key in [L10n.Shell.Minimap.zoomClose,
+                    L10n.Shell.Minimap.kindYou,
+                    L10n.Shell.Minimap.ringChat] {
+            XCTAssertTrue(L10n.Shell.Minimap.allKeys.contains(key))
+            XCTAssertFalse(key.localized(in: en).isEmpty)
+        }
+    }
+
     func testSlurlParseSecondLifeAndLegacySchemes() {
         let dest = SlurlParser.parseUrl("secondlife://Welcome%20Hub/100/200/35")
         XCTAssertEqual(

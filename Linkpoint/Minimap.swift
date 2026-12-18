@@ -88,6 +88,15 @@ enum MinimapZoom: String, CaseIterable {
         }
     }
 
+    /// The segmented-control label in `locale` (session 1520).
+    func localizedLabel(in locale: Locale) -> String {
+        switch self {
+        case .close: return L10n.Shell.Minimap.zoomClose.localized(in: locale)
+        case .medium: return L10n.Shell.Minimap.zoomMedium.localized(in: locale)
+        case .far: return L10n.Shell.Minimap.zoomFar.localized(in: locale)
+        }
+    }
+
     static let `default`: MinimapZoom = .medium
 }
 
@@ -360,6 +369,20 @@ struct MinimapMarker: Identifiable, Equatable {
         case .party: return "PARTY"
         case .pingPin: return "PING"
         case .waypointFlag: return "WAYPOINT"
+        }
+    }
+
+    /// The kind word in `locale` (session 1520). The English
+    /// `kindWord` stays for the text-mode row until that row's
+    /// own localization slice.
+    func localizedKindWord(in locale: Locale) -> String {
+        switch kind {
+        case .selfMarker: return L10n.Shell.Minimap.kindYou.localized(in: locale)
+        case .friend: return L10n.Shell.Minimap.kindFriend.localized(in: locale)
+        case .other: return L10n.Shell.Minimap.kindResident.localized(in: locale)
+        case .party: return L10n.Shell.Minimap.kindParty.localized(in: locale)
+        case .pingPin: return L10n.Shell.Minimap.kindPing.localized(in: locale)
+        case .waypointFlag: return L10n.Shell.Minimap.kindWaypoint.localized(in: locale)
         }
     }
 
@@ -729,6 +752,18 @@ struct MinimapRangeRing: Equatable {
     var label: String
     /// The range in metres.
     var rangeMetres: Double
+
+    /// The ring's label in `locale` (session 1520), keyed by
+    /// the pinned chat ranges; any other ring keeps its
+    /// English `label` (also the view's stable ForEach id).
+    func localizedLabel(in locale: Locale) -> String {
+        switch rangeMetres {
+        case 10: return L10n.Shell.Minimap.ringWhisper.localized(in: locale)
+        case 20: return L10n.Shell.Minimap.ringChat.localized(in: locale)
+        case 100: return L10n.Shell.Minimap.ringShout.localized(in: locale)
+        default: return label
+        }
+    }
 }
 
 /// The three rings, in pc order (whisper, chat, shout).

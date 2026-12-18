@@ -2348,6 +2348,18 @@ extension LocalizedStrings.Shell {
         public static let rangeRingsHiddenA11y = L10nKey(rawValue: "shell.minimap.range_rings_hidden_a11y")
         public static let cameraLookingA11y = L10nKey(rawValue: "shell.minimap.camera_looking_a11y")
         public static let nearestMarkerA11y = L10nKey(rawValue: "shell.minimap.nearest_marker_a11y")
+        public static let zoomClose = L10nKey(rawValue: "shell.minimap.zoom_close")
+        public static let zoomMedium = L10nKey(rawValue: "shell.minimap.zoom_medium")
+        public static let zoomFar = L10nKey(rawValue: "shell.minimap.zoom_far")
+        public static let kindYou = L10nKey(rawValue: "shell.minimap.kind_you")
+        public static let kindFriend = L10nKey(rawValue: "shell.minimap.kind_friend")
+        public static let kindResident = L10nKey(rawValue: "shell.minimap.kind_resident")
+        public static let kindParty = L10nKey(rawValue: "shell.minimap.kind_party")
+        public static let kindPing = L10nKey(rawValue: "shell.minimap.kind_ping")
+        public static let kindWaypoint = L10nKey(rawValue: "shell.minimap.kind_waypoint")
+        public static let ringWhisper = L10nKey(rawValue: "shell.minimap.ring_whisper")
+        public static let ringChat = L10nKey(rawValue: "shell.minimap.ring_chat")
+        public static let ringShout = L10nKey(rawValue: "shell.minimap.ring_shout")
         public static let clearWaypoint = L10nKey(rawValue: "shell.minimap.clear_waypoint")
         public static let goToRegionOrSlurl = L10nKey(rawValue: "shell.minimap.go_to_region_or_slurl")
         public static let markers = L10nKey(rawValue: "shell.minimap.markers")
@@ -2365,7 +2377,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToWaypointArrivesWith = L10nKey(rawValue: "shell.minimap.teleport_to_waypoint_arrives_with")
         public static let theMinimapIsLiveOnly = L10nKey(rawValue: "shell.minimap.the_minimap_is_live_only")
         public static let you = L10nKey(rawValue: "shell.minimap.you")
-        public static let allKeys: [L10nKey] = [rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you]
+        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you]
     }
 
     public enum More {

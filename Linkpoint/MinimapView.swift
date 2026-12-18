@@ -254,7 +254,7 @@ struct MinimapView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Picker(L10n.Shell.Camera.zoom.key, selection: $zoom) {
                 ForEach(MinimapZoom.allCases, id: \.self) { level in
-                    Text(level.label).tag(level)
+                    Text(level.localizedLabel(in: locale)).tag(level)
                 }
             }
             .pickerStyle(.segmented)
@@ -425,7 +425,7 @@ struct MinimapView: View {
                     .stroke(mapPalette.overlayInk.color.opacity(110 / 255), lineWidth: 1)
                     .frame(width: radius * 2, height: radius * 2)
                     .position(x: centre, y: centre)
-                Text(ring.label)
+                Text(ring.localizedLabel(in: locale))
                     .linkpointFont(.caption2)
                     .foregroundStyle(mapPalette.overlayInk.color)
                     .minimapOverlayLabelScrim(mapPalette)
@@ -657,7 +657,7 @@ struct MinimapView: View {
         if let distance = marker.distanceMetres, let bearing = marker.bearingDegrees {
             parts.append(L10n.Shell.Minimap.markerDistanceA11y.formatted(in: locale, values: ["distance": "\(Int(distance.rounded()))", "bearing": "\(Int(bearing.rounded()))", "direction": MinimapGeometry.directionWord(bearingDegrees: bearing)]))
         }
-        parts.append(marker.kindWord)
+        parts.append(marker.localizedKindWord(in: locale))
         if marker.isLeader { parts.append(L10n.Shell.Minimap.leaderA11y.localized(in: locale)) }
         if !marker.altitudeMark.glyph.isEmpty {
             parts.append(marker.altitudeMark == .above ? L10n.Shell.Minimap.aboveA11y.localized(in: locale) : L10n.Shell.Minimap.belowA11y.localized(in: locale))
