@@ -3144,4 +3144,104 @@ final class DiagnosticsAndShellTests: XCTestCase {
             ""
         )
     }
+
+    // Session 1498 (Android d9ea7928): persisted breadcrumbs +
+    // session context for previous-run crash reports.
+    func testPersistedSessionContextRoundTripsRedactsAndGatesByExitTime() throws {
+        let exitMs: Int64 = 1_797_600_000_000
+        let context = PersistedSessionContext(
+            savedAtMs: exitMs - 5_000,
+            currentScreen: "WORLD",
+            regionName: "Ahern",
+            connectionState: "CONNECTED",
+            breadcrumbs: [
+                AutoBugBreadcrumb(
+                    timestampMs: exitMs - 60_000,
+                    category: "nav",
+                    message: "Screen: WORLD"
+                ),
+                AutoBugBreadcrumb(
+                    timestampMs: exitMs - 30_000,
+                    category: "net",
+                    message: "token=should_redact_123"
+                ),
+            ],
+            telemetryLines: ["password=hunter2secret"]
+        )
+        let data = try JSONEncoder().encode(context.sanitized())
+        let parsed = try JSONDecoder().decode(
+            PersistedSessionContext.self, from: data
+        ).sanitized()
+        XCTAssertEqual(parsed.currentScreen, "WORLD")
+        XCTAssertEqual(parsed.regionName, "Ahern")
+        XCTAssertEqual(parsed.breadcrumbs.count, 2)
+        XCTAssertFalse(parsed.breadcrumbs[1].message.contains("should_redact_123"))
+        XCTAssertFalse(parsed.telemetryLines[0].contains("hunter2secret"))
+        // Attaches to the exit it preceded; not to a later
+        // unrelated exit, and a context saved after relaunch
+        // never attaches backwards.
+        XCTAssertNotNil(parsed.forExit(exitTimestampMs: exitMs))
+        XCTAssertNil(parsed.forExit(exitTimestampMs: exitMs + 48 * 60 * 60 * 1000))
+        var afterRelaunch = context
+        afterRelaunch.savedAtMs = exitMs + 10 * 60_000
+        XCTAssertNil(afterRelaunch.forExit(exitTimestampMs: exitMs))
+
+        // Enrichment fills absent keys, appends breadcrumbs,
+        // never overwrites capture-time values, and is
+        // idempotent via the attached marker.
+        let crash = BugReport(
+            id: "1-ios-1-abc",
+            epochMs: exitMs,
+            platform: "ios",
+            appVersion: "2.0.0",
+            kind: .crash,
+            title: "Native Crash (SIG11)",
+            detail: "signal 11",
+            logTail: ["last line"],
+            context: ["region": "CaptureRegion"]
+        )
+        let enriched = try XCTUnwrap(
+            AutoBugReporter.enrichedReport(crash, with: parsed)
+        )
+        XCTAssertEqual(enriched.context["screen"], "WORLD")
+        XCTAssertEqual(enriched.context["region"], "CaptureRegion")
+        XCTAssertEqual(enriched.context["previousRunContext"], "attached")
+        XCTAssertTrue(enriched.logTail.contains("[nav] Screen: WORLD"))
+        XCTAssertNil(AutoBugReporter.enrichedReport(enriched, with: parsed))
+
+        // Persist-on-breadcrumb + load round-trip in a temp
+        // directory; noteCurrentScreen dedupes and persists.
+        let savedAutoSend = DiagnosticsSettings.autoSend
+        DiagnosticsSettings.autoSend = false
+        defer { DiagnosticsSettings.autoSend = savedAutoSend }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("s1498-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let reporter = AutoBugReporter(
+            reporter: .shared,
+            sessionContextDirectory: directory
+        )
+        XCTAssertNil(reporter.previousRunContext)
+        reporter.noteCurrentScreen("WORLD")
+        reporter.noteCurrentScreen("WORLD")
+        reporter.noteCurrentScreen("  ")
+        XCTAssertEqual(reporter.currentScreen, "WORLD")
+        XCTAssertEqual(
+            reporter.breadcrumbs.filter { $0.category == "nav" }.count, 1
+        )
+        let loaded = try XCTUnwrap(
+            AutoBugReporter.loadPersistedSessionContext(in: directory)
+        )
+        XCTAssertEqual(loaded.currentScreen, "WORLD")
+        XCTAssertTrue(
+            loaded.breadcrumbs.contains { $0.message == "Screen: WORLD" }
+        )
+        // A fresh reporter over the same directory loads the
+        // previous run's context before overwriting it.
+        let relaunched = AutoBugReporter(
+            reporter: .shared,
+            sessionContextDirectory: directory
+        )
+        XCTAssertEqual(relaunched.previousRunContext?.currentScreen, "WORLD")
+    }
 }

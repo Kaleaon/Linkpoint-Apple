@@ -112,10 +112,72 @@ import Foundation
 /// `AutoBugBreadcrumb`, not `BugBreadcrumb`, so it cannot collide
 /// with the core's `BugBreadcrumb` if the base diagnostics
 /// package ever lands in commonMain and exports it into Swift.
-struct AutoBugBreadcrumb: Equatable, Sendable {
+struct AutoBugBreadcrumb: Codable, Equatable, Sendable {
     let timestampMs: Int64
     let category: String
     let message: String
+}
+
+/// Last session context persisted to disk as it changes, so a
+/// report built on next launch for the previous run's crash
+/// carries that run's breadcrumbs, screen, region and
+/// connection state instead of the new run's empty ring
+/// (Android `PersistedSessionContext`, `d9ea7928`). iOS has no
+/// exit-reason API (D73.3): the crash report is already queued
+/// by the handlers, so the persisted context is attached to
+/// the unacknowledged previous-run crash at the launch queue
+/// scan (`refreshPendingCrashPrompt`). A hard kill with no
+/// handler run (jetsam / watchdog) leaves this file as the
+/// only trace of where the user was. All fields are sanitized
+/// before persist and again on load, with the Android caps.
+struct PersistedSessionContext: Codable, Equatable, Sendable {
+    var savedAtMs: Int64
+    var currentScreen: String = "—"
+    var gridName: String = "—"
+    var avatarName: String = "—"
+    var regionName: String = "—"
+    var connectionState: String = "—"
+    var layoutPack: String = "—"
+    var palette: String = "—"
+    var breadcrumbs: [AutoBugBreadcrumb] = []
+    var telemetryLines: [String] = []
+
+    func sanitized() -> PersistedSessionContext {
+        var copy = self
+        copy.currentScreen = String(ReportRedactor.redact(currentScreen).prefix(60))
+        copy.gridName = String(ReportRedactor.redact(gridName).prefix(120))
+        copy.avatarName = String(ReportRedactor.redact(avatarName).prefix(120))
+        copy.regionName = String(ReportRedactor.redact(regionName).prefix(120))
+        copy.connectionState = String(ReportRedactor.redact(connectionState).prefix(60))
+        copy.layoutPack = String(ReportRedactor.redact(layoutPack).prefix(60))
+        copy.palette = String(ReportRedactor.redact(palette).prefix(60))
+        copy.breadcrumbs = breadcrumbs.suffix(60).map { crumb in
+            AutoBugBreadcrumb(
+                timestampMs: crumb.timestampMs,
+                category: String(ReportRedactor.redact(crumb.category).prefix(40)),
+                message: String(ReportRedactor.redact(crumb.message).prefix(240))
+            )
+        }
+        copy.telemetryLines = telemetryLines.suffix(20).map {
+            String(ReportRedactor.redact($0).prefix(240))
+        }
+        return copy
+    }
+
+    /// This context if it plausibly belongs to the run that
+    /// exited at `exitTimestampMs`: saved no earlier than a
+    /// day before the exit and not after it (60 s slack for
+    /// clock granularity). A context persisted by the current
+    /// run after relaunch is excluded, so stale context is
+    /// never attached to an unrelated later report.
+    func forExit(exitTimestampMs: Int64) -> PersistedSessionContext? {
+        let dayMs: Int64 = 24 * 60 * 60 * 1000
+        guard savedAtMs >= exitTimestampMs - dayMs,
+              savedAtMs <= exitTimestampMs + 60_000 else {
+            return nil
+        }
+        return self
+    }
 }
 
 /// The automatic crash / error / user-report surface — the Swift
@@ -152,6 +214,9 @@ final class AutoBugReporter {
     /// context (grid/avatar already live there) at capture; a
     /// field still at its "—" default is not pushed.
     struct SessionContextSnapshot {
+        var currentScreen: String = "—"
+        var gridName: String = "—"
+        var avatarName: String = "—"
         var regionName: String = "—"
         var connectionState: String = "—"
         var layoutPack: String = "—"
@@ -215,7 +280,48 @@ final class AutoBugReporter {
     }
 
     /// The live context provider, if the session attached one.
-    var contextProvider: (() -> SessionContextSnapshot)?
+    /// Attaching one persists the session context immediately
+    /// (Android `contextProvider` setter), so the file carries
+    /// real region/screen values from the first breadcrumb on.
+    var contextProvider: (() -> SessionContextSnapshot)? {
+        didSet {
+            if contextProvider != nil { persistSessionContext() }
+        }
+    }
+
+    /// Previous run's persisted session context, loaded in
+    /// `init` before this run records any breadcrumb (which
+    /// overwrites the file). Attached to the unacknowledged
+    /// previous-run crash at the launch queue scan, then
+    /// rotated away so it is never attached twice.
+    var previousRunContext: PersistedSessionContext? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _previousRunContext
+    }
+
+    /// The visible screen/tab last noted via
+    /// `noteCurrentScreen` ("—" until the host reports one).
+    var currentScreen: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return _currentScreen
+    }
+
+    private var _previousRunContext: PersistedSessionContext?
+    private var _currentScreen: String = "—"
+    private var persistingSessionContext = false
+    /// When this reporter (this run) started; only crashes
+    /// queued before it can be previous-run crashes.
+    private let initMs: Int64
+    private let sessionContextDirectory: URL?
+
+    /// Persisted-context file name. Deliberately NOT `.json`:
+    /// every `.json` file in `bug-reports/` is a queued report
+    /// to the store's prune/count/load scans, and this file
+    /// must survive all of them (the
+    /// `unacknowledged-crash-id.txt` precedent).
+    static let sessionContextFileName = "session-context.txt"
 
     private let reporter: DiagnosticsReporter
     private let lock = NSLock()
@@ -235,10 +341,20 @@ final class AutoBugReporter {
     /// v1 has no occurrenceCount field, D73.1).
     private var occurrenceCounts: [String: Int] = [:]
 
-    init(reporter: DiagnosticsReporter = .shared) {
+    init(
+        reporter: DiagnosticsReporter = .shared,
+        sessionContextDirectory: URL? = nil
+    ) {
         self.reporter = reporter
+        self.sessionContextDirectory = sessionContextDirectory
+        self.initMs = Int64(Date().timeIntervalSince1970 * 1000)
         _reviewedReportIds = Self.loadIdList(key: Self.reviewedReportIdsKey)
         _sentReportIds = Self.loadIdList(key: Self.sentReportIdsKey)
+        // Load the previous run's context BEFORE the first
+        // breadcrumb below persists over the file.
+        _previousRunContext = Self.loadPersistedSessionContext(
+            in: sessionContextDirectory
+        )
         recordBreadcrumb(category: "lifecycle", message: "AutoBugReporter initialized")
         if Self.shouldAutoUpload() {
             uploadPendingReports()
@@ -348,6 +464,109 @@ final class AutoBugReporter {
         while breadcrumbRing.count > Self.maxBreadcrumbs { breadcrumbRing.removeFirst() }
         lock.unlock()
         DiagnosticsLog.i(tag: "crumb.\(category)", message: clean)
+        persistSessionContext()
+    }
+
+    /// Record the visible screen/tab; persisted so a
+    /// previous-run crash report names where the user was
+    /// (Android `noteCurrentScreen`). A blank or unchanged
+    /// screen records nothing.
+    func noteCurrentScreen(_ screen: String) {
+        let clean = String(
+            ReportRedactor.redact(screen)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(60)
+        )
+        lock.lock()
+        let unchanged = clean.isEmpty || clean == _currentScreen
+        if !unchanged { _currentScreen = clean }
+        lock.unlock()
+        guard !unchanged else { return }
+        recordBreadcrumb(category: "nav", message: "Screen: \(clean)")
+    }
+
+    private func sessionContextURL() -> URL? {
+        (sessionContextDirectory ?? DiagnosticsStore.bugReportsDirectory())?
+            .appendingPathComponent(Self.sessionContextFileName, isDirectory: false)
+    }
+
+    static func loadPersistedSessionContext(
+        in directory: URL? = nil
+    ) -> PersistedSessionContext? {
+        guard let url = (directory ?? DiagnosticsStore.bugReportsDirectory())?
+                .appendingPathComponent(sessionContextFileName, isDirectory: false),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(
+                  PersistedSessionContext.self, from: data
+              ) else {
+            return nil
+        }
+        return decoded.sanitized()
+    }
+
+    /// Persist breadcrumbs + last session snapshot atomically
+    /// (tmp + fsync + rename), redacted before write.
+    /// Synchronous and bounded (<=60 crumbs): breadcrumb call
+    /// sites are sparse, and a queued async write is exactly
+    /// what a hard kill loses. Best-effort — a failed write
+    /// never breaks the caller. Re-entrancy (a context
+    /// provider that itself records a breadcrumb) is refused
+    /// rather than recursed.
+    func persistSessionContext() {
+        lock.lock()
+        if persistingSessionContext {
+            lock.unlock()
+            return
+        }
+        persistingSessionContext = true
+        let crumbs = breadcrumbRing
+        let screen = _currentScreen
+        lock.unlock()
+        defer {
+            lock.lock()
+            persistingSessionContext = false
+            lock.unlock()
+        }
+        let snap = contextProvider?()
+        let context = PersistedSessionContext(
+            savedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
+            currentScreen: snap.flatMap {
+                $0.currentScreen.isEmpty || $0.currentScreen == "—"
+                    ? nil : $0.currentScreen
+            } ?? screen,
+            gridName: snap?.gridName ?? "—",
+            avatarName: snap?.avatarName ?? "—",
+            regionName: snap?.regionName ?? "—",
+            connectionState: snap?.connectionState ?? "—",
+            layoutPack: snap?.layoutPack ?? "—",
+            palette: snap?.palette ?? "—",
+            breadcrumbs: crumbs,
+            telemetryLines: Array((snap?.telemetryLines ?? []).suffix(20))
+        ).sanitized()
+        guard let url = sessionContextURL(),
+              let directory = sessionContextDirectory
+                  ?? DiagnosticsStore.bugReportsDirectory(),
+              let data = try? JSONEncoder().encode(context) else {
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true
+            )
+            let tmp = url.appendingPathExtension("tmp")
+            _ = FileManager.default.createFile(atPath: tmp.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: tmp)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            try? FileManager.default.removeItem(at: url)
+            try FileManager.default.moveItem(at: tmp, to: url)
+        } catch {
+            // Best-effort: the in-memory ring still serves this
+            // run's reports; only the previous-run attachment
+            // is lost.
+        }
     }
 
     /// The breadcrumb ring, oldest first — for the sheet.
@@ -729,6 +948,9 @@ final class AutoBugReporter {
     /// in `logTail`.
     private func pushSessionContext() {
         guard let snap = contextProvider?() else { return }
+        if snap.currentScreen != "—" { reporter.setContext(key: "screen", value: snap.currentScreen) }
+        if snap.gridName != "—" { reporter.setContext(key: "grid", value: snap.gridName) }
+        if snap.avatarName != "—" { reporter.setContext(key: "avatar", value: snap.avatarName) }
         if snap.regionName != "—" { reporter.setContext(key: "region", value: snap.regionName) }
         if snap.connectionState != "—" { reporter.setContext(key: "connectionState", value: snap.connectionState) }
         if snap.layoutPack != "—" { reporter.setContext(key: "layoutPack", value: snap.layoutPack) }
@@ -799,9 +1021,85 @@ final class AutoBugReporter {
     /// queued and in neither the reviewed nor the sent list"
     /// (D84.2).
     func refreshPendingCrashPrompt() {
-        let queued = reporter.pendingReports()
+        let queued = attachPreviousRunContext(to: reporter.pendingReports())
         let preferredId = DiagnosticsStore.loadUnacknowledgedCrashId()
         refreshPendingCrashPrompt(from: queued, preferredId: preferredId)
+    }
+
+    /// Attach the previous run's persisted context to every
+    /// eligible unacknowledged previous-run crash in the queue
+    /// (Android attaches it to each exit-info report), save
+    /// the enriched reports back, and rotate the context away
+    /// so it is never attached to a later, unrelated report.
+    /// Eligibility: CRASH kind, unreviewed/unsent, queued
+    /// before this run started, inside the `forExit` window,
+    /// and not already enriched. Returns the queue with any
+    /// enriched reports replaced.
+    private func attachPreviousRunContext(to reports: [BugReport]) -> [BugReport] {
+        lock.lock()
+        let previous = _previousRunContext
+        _previousRunContext = nil
+        let reviewed = Set(_reviewedReportIds)
+        let sent = Set(_sentReportIds)
+        lock.unlock()
+        guard let previous else { return reports }
+        return reports.map { report in
+            guard report.kind == .crash,
+                  !reviewed.contains(report.id),
+                  !sent.contains(report.id),
+                  report.epochMs < initMs,
+                  let context = previous.forExit(exitTimestampMs: report.epochMs),
+                  let enriched = Self.enrichedReport(report, with: context),
+                  let data = try? JSONEncoder().encode(enriched),
+                  let json = String(data: data, encoding: .utf8),
+                  DiagnosticsStore.save(id: report.id, json: json) else {
+                return report
+            }
+            return enriched
+        }
+    }
+
+    /// One report enriched with the previous run's context:
+    /// absent context keys filled from the persisted values
+    /// (never overwriting what the crash capture itself
+    /// recorded), breadcrumbs + telemetry appended to
+    /// `logTail` under a header, and a
+    /// `previousRunContext=attached` marker so a second scan
+    /// never enriches twice. Nil when already enriched.
+    static func enrichedReport(
+        _ report: BugReport,
+        with context: PersistedSessionContext
+    ) -> BugReport? {
+        guard report.context["previousRunContext"] != "attached" else {
+            return nil
+        }
+        var enriched = report
+        let fills: [(String, String)] = [
+            ("screen", context.currentScreen),
+            ("grid", context.gridName),
+            ("avatar", context.avatarName),
+            ("region", context.regionName),
+            ("connectionState", context.connectionState),
+            ("layoutPack", context.layoutPack),
+            ("palette", context.palette),
+        ]
+        for (key, value) in fills
+        where !value.isEmpty && value != "—"
+            && (enriched.context[key] ?? "").isEmpty {
+            enriched.context[key] = value
+        }
+        let header = "Previous run breadcrumbs (persisted session context):"
+        if !enriched.logTail.contains(header) {
+            enriched.logTail.append(header)
+            for crumb in context.breadcrumbs {
+                enriched.logTail.append("[\(crumb.category)] \(crumb.message)")
+            }
+            for line in context.telemetryLines {
+                enriched.logTail.append("telemetry: \(line)")
+            }
+        }
+        enriched.context["previousRunContext"] = "attached"
+        return enriched
     }
 
     /// Mark a report reviewed. With `dismiss: true` the report
