@@ -562,3 +562,50 @@ final class MoreHubSearchNormalizeTests: XCTestCase {
         )
     }
 }
+
+final class SettingsCatalogLocalizationTests: XCTestCase {
+    func testEverySettingsItemTitleAndSectionKeyResolvesInAllLocales() throws {
+        let catalogURL = URL(fileURLWithPath: "\(#filePath)")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Linkpoint")
+            .appendingPathComponent("Localizable.xcstrings")
+        let data = try Data(contentsOf: catalogURL)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        let locales = ["ar", "de", "en", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-Hans"]
+
+        XCTAssertEqual(MoreHubSearch.allSettingsItems.count, 25)
+        for item in MoreHubSearch.allSettingsItems {
+            for (key, english) in [
+                (item.titleKey.rawValue, item.title),
+                (item.sectionTitleKey.rawValue, item.sectionTitle),
+            ] {
+                let entry = try XCTUnwrap(
+                    strings[key] as? [String: Any],
+                    "Missing catalog entry for \(key)"
+                )
+                let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any])
+                for locale in locales {
+                    let localeObj = try XCTUnwrap(
+                        localizations[locale] as? [String: Any],
+                        "Missing \(locale) for \(key)"
+                    )
+                    let unit = try XCTUnwrap(localeObj["stringUnit"] as? [String: Any])
+                    let value = try XCTUnwrap(unit["value"] as? String)
+                    XCTAssertFalse(value.isEmpty, "\(key) \(locale)")
+                    if locale == "en" {
+                        XCTAssertEqual(value, english, key)
+                    }
+                }
+            }
+        }
+        // English query still matches through the retained fields.
+        XCTAssertTrue(
+            MoreHubSearch.filterSettings(
+                query: "developer settings",
+                locale: Locale(identifier: "fr")
+            ).contains { $0.destinationId == "developerSettings" }
+        )
+    }
+}
