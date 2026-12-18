@@ -797,6 +797,46 @@ struct ObjectInteractionSheetView: View {
                     }
                 }
 
+                if object.isAvatar, let uuid = objectUUID {
+                    let isSelfAvatar = socialChatStore.signedInAgentId == uuid
+                    HStack(spacing: 10) {
+                        Button {
+                            socialChatStore.openProfile(id: uuid, name: objectTitle)
+                            dismiss()
+                        } label: {
+                            Label(L10n.Screen.profile.key, systemImage: "person.crop.circle")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel(
+                            L10n.Shell.Radar.viewProfile.localized(in: locale) + " \(objectTitle)"
+                        )
+                        .accessibilityIdentifier("object_interaction_avatar_profile_button")
+
+                        if !isSelfAvatar {
+                            Button {
+                                socialChatStore.openIm(partnerId: uuid, partnerName: objectTitle)
+                                dismiss()
+                            } label: {
+                                Label(L10n.Profile.sendIm.key, systemImage: "bubble.left.and.bubble.right.fill")
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!socialChatStore.isSessionConnected)
+                            .accessibilityLabel(
+                                L10n.Profile.sendIm.localized(in: locale) + " \(objectTitle)"
+                            )
+                            .accessibilityIdentifier("object_interaction_avatar_send_im_button")
+                        }
+                    }
+
+                    ResidentSocialActionsSection(
+                        residentId: uuid,
+                        residentName: objectTitle,
+                        isSelf: isSelfAvatar
+                    )
+                }
+
                 if let uuid = objectUUID {
                     Button(L10n.Shell.Docked.payLindenEllipsis.key) {
                         if object.isAvatar {
