@@ -129,8 +129,14 @@ private struct GroupConversationListView: View {
         ).hideNames
     }
 
+    private struct GroupInfoTarget: Identifiable {
+        let id: UUID
+        let name: String
+    }
+
     @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var feedbackBanner: (message: String, isError: Bool)?
+    @State private var groupInfoTarget: GroupInfoTarget?
 
     private var conversations: [GroupConversationRow] {
         let sessionNames = Dictionary(
@@ -186,6 +192,12 @@ private struct GroupConversationListView: View {
                         unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
                         isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) },
+                        onOpenGroupInfo: {
+                            groupInfoTarget = GroupInfoTarget(
+                                id: conversation.id,
+                                name: conversation.name
+                            )
+                        },
                         onActivateTag: conversation.isMember ? {
                             socialChatStore.activateGroupTag(
                                 groupId: conversation.id,
@@ -216,6 +228,9 @@ private struct GroupConversationListView: View {
         .refreshable {
             socialChatStore.refreshGroupChat()
         }
+        .sheet(item: $groupInfoTarget) { target in
+            GroupInfoHubSheet(groupId: target.id, groupName: target.name)
+        }
         .destructiveConfirmation($pendingDestructiveAction)
     }
 }
@@ -239,6 +254,7 @@ private struct GroupConversationRowView: View {
     let unreadCount: Int
     let isSnoozed: Bool
     let onOpen: () -> Void
+    let onOpenGroupInfo: (() -> Void)?
     let onActivateTag: (() -> Void)?
     let onLeaveGroup: (() -> Void)?
 
@@ -327,6 +343,13 @@ private struct GroupConversationRowView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("group_chat_item_\(conversation.id.uuidString)")
         .contextMenu {
+            if let onOpenGroupInfo {
+                Button {
+                    onOpenGroupInfo()
+                } label: {
+                    Label(L10n.Shell.Groups.groupInfo.key, systemImage: "info.circle")
+                }
+            }
             if conversation.isMember {
                 if let onActivateTag {
                     Button {
@@ -459,6 +482,7 @@ struct GroupSessionView: View {
 
     @State private var showNotices = false
     @State private var showNoticeComposer = false
+    @State private var showGroupInfo = false
     @State private var text = ""
     @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var actionFeedback: (message: String, isError: Bool)?
@@ -567,6 +591,17 @@ struct GroupSessionView: View {
                 }
                 WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                     if !isConference {
+                        Button(action: { showGroupInfo = true }, label: {
+                            Label(L10n.Shell.Groups.groupInfo.key, systemImage: "info.circle")
+                                .labelStyle(.titleAndIcon)
+                        })
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: 48)
+                        .accessibilityLabel(
+                            L10n.Shell.Groups.groupInfoA11y.formatted(in: locale, values: ["name": resolvedName])
+                        )
+                        .accessibilityIdentifier("group_session_info_button")
                         Button(action: {
                             showNotices.toggle()
                             if showNotices {
@@ -685,6 +720,13 @@ struct GroupSessionView: View {
                     }
                     if isMember {
                         Menu {
+                            if !isConference {
+                                Button {
+                                    showGroupInfo = true
+                                } label: {
+                                    Label(L10n.Shell.Groups.groupInfo.key, systemImage: "info.circle")
+                                }
+                            }
                             Button {
                                 socialChatStore.activateGroupTag(groupId: groupId, name: resolvedName) { ok, message in
                                     actionFeedback = (message, !ok)
@@ -864,6 +906,9 @@ struct GroupSessionView: View {
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
+        }
+        .sheet(isPresented: $showGroupInfo) {
+            GroupInfoHubSheet(groupId: groupId, groupName: resolvedName)
         }
         .sheet(isPresented: $showNoticeComposer) {
             GroupNoticeComposerSheetView(
