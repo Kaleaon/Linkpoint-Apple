@@ -329,7 +329,20 @@ struct RadarScreenView: View {
                         )
                         return .sentInstantMessage(partnerId: uuid, text: trimmed)
                     }
-                    return .failed(reason: L10n.Shell.Radar.imSendFailed.localized(in: locale))
+                    // Session 1478 (s1477 residue): a send
+                    // refused by `@sendim=n` reports the
+                    // restriction, not the generic failure.
+                    // Per-target exception yields nil here.
+                    return .failed(
+                        reason: RlvaUiGateDecision
+                            .sendImBlockedNotice(
+                                store: commerceInventoryStore
+                                    .rlvaRestrictions,
+                                targetId: uuid
+                            )
+                            ?? L10n.Shell.Radar.imSendFailed
+                                .localized(in: locale)
+                    )
                 },
                 onPay: {
                     performAvatarAction(.pay, for: resident)

@@ -248,6 +248,58 @@ final class RadarScreenTests: XCTestCase {
         XCTAssertEqual(openedPayment, expectedTarget)
     }
 
+    func testActionRoutingIMBlockedNoticeWording() {
+        // Session 1478: a refused radar IM under `@sendim=n`
+        // reports the restriction notice; with no notice
+        // (per-target exception / ordinary failure) the
+        // generic wording stands.
+        let partnerId = UUID()
+        let resident = RadarResident(marker: makeMarker(
+            id: partnerId.uuidString,
+            name: "Pal Friendly",
+            kind: .friend,
+            x: 140, y: 128, z: 25,
+            distance: 12
+        ))
+        let availability = RadarActionAvailability(
+            isConnected: true,
+            hasSelfPosition: true,
+            hasValidUUID: true,
+            directTeleportSupported: true,
+            profileLookupSupported: false,
+            avatarMuteSupported: false,
+            isFollowingTarget: false
+        )
+        let notice = "Sending IMs is blocked by an RLVa "
+            + "restriction (@sendim)."
+        let blocked = RadarScreenModel.routeAction(
+            .instantMessage,
+            for: resident,
+            availability: availability,
+            messageText: "Hello there!",
+            handlers: RadarActionHandlers(
+                sendInstantMessage: { _, _ in false },
+                imSendBlockedNotice: { id in
+                    id == partnerId ? notice : nil
+                }
+            )
+        )
+        XCTAssertEqual(blocked, .failed(reason: notice))
+        let ordinary = RadarScreenModel.routeAction(
+            .instantMessage,
+            for: resident,
+            availability: availability,
+            messageText: "Hello there!",
+            handlers: RadarActionHandlers(
+                sendInstantMessage: { _, _ in false }
+            )
+        )
+        XCTAssertEqual(
+            ordinary,
+            .failed(reason: "Could not send instant message.")
+        )
+    }
+
     func testActionRoutingTeleportComputesCoordinatesViaRadarMapGeometry() {
         let resident = RadarResident(marker: makeMarker(
             name: "Target",

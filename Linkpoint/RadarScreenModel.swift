@@ -258,6 +258,13 @@ enum RadarActionDispatchResult: Equatable {
 /// `SessionBridge`.
 struct RadarActionHandlers {
     var sendInstantMessage: (UUID, String) -> Bool
+    /// RLVa `@sendim=n` blocked-send notice for a target, or
+    /// nil when the IM may be sent (session 1478, s1477
+    /// residue). Consulted only after a refused send, so a
+    /// per-target `@sendim:<uuid>=add` exception (nil) keeps
+    /// the generic failure wording and a blocked target
+    /// reports the restriction, never a fake send failure.
+    var imSendBlockedNotice: (UUID) -> String?
     var openPaymentModal: (PaymentTarget) -> Void
     var teleportToAvatar: (RadarResident, RadarCoords) -> String?
     var followAvatar: (UUID, String?, (x: Float, y: Float, z: Float)) -> Bool
@@ -267,6 +274,7 @@ struct RadarActionHandlers {
 
     init(
         sendInstantMessage: @escaping (UUID, String) -> Bool = { _, _ in false },
+        imSendBlockedNotice: @escaping (UUID) -> String? = { _ in nil },
         openPaymentModal: @escaping (PaymentTarget) -> Void = { _ in },
         teleportToAvatar: @escaping (RadarResident, RadarCoords) -> String? = { _, _ in nil },
         followAvatar: @escaping (UUID, String?, (x: Float, y: Float, z: Float)) -> Bool = { _, _, _ in false },
@@ -279,6 +287,7 @@ struct RadarActionHandlers {
         }
     ) {
         self.sendInstantMessage = sendInstantMessage
+        self.imSendBlockedNotice = imSendBlockedNotice
         self.openPaymentModal = openPaymentModal
         self.teleportToAvatar = teleportToAvatar
         self.followAvatar = followAvatar
@@ -466,7 +475,10 @@ enum RadarScreenModel {
             if handlers.sendInstantMessage(uuid, trimmed) {
                 return .sentInstantMessage(partnerId: uuid, text: trimmed)
             }
-            return .failed(reason: "Could not send instant message.")
+            return .failed(
+                reason: handlers.imSendBlockedNotice(uuid)
+                    ?? "Could not send instant message."
+            )
 
         case .pay:
             guard let uuid = resident.uuid else {
