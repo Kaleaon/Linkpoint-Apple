@@ -165,9 +165,13 @@ final class GestureManagerAndCodecTests: XCTestCase {
         let itemId = UUID(uuidString: "12345678-1234-4123-8123-123456789abc")!
         let newAssetId = UUID(uuidString: "99999999-8888-4777-8666-555555555555")!
         let payload = GestureAssetCodec.serialize(
-            GestureAsset(trigger: "/cheer", replaceWith: "cheers!", steps: [
-                GestureStep(kind: .chat(text: "Hooray!", flags: 0)),
-            ])
+            GestureAsset(
+                trigger: "/cheer",
+                replaceWith: "cheers!",
+                steps: [
+                    GestureStep(kind: .chat(text: "Hooray!", flags: 0)),
+                ]
+            )
         )
 
         let transport = GestureMockCapabilityTransport { _, callIndex in
@@ -463,34 +467,38 @@ final class GestureManagerAndCodecTests: XCTestCase {
                 XCTAssertTrue(xml.contains("<key>asset_type</key><string>gesture</string>"))
                 XCTAssertTrue(xml.contains("<key>inventory_type</key><string>gesture</string>"))
                 XCTAssertTrue(xml.contains("<key>expected_upload_cost</key><integer>0</integer>"))
-                return (Data("""
+                let body = """
                 <llsd><map>
                     <key>state</key><string>upload</string>
                     <key>uploader</key><string>https://sim.secondlife.com/cap/new-gesture-uploader</string>
                 </map></llsd>
-                """.utf8), 200)
+                """
+                return (Data(body.utf8), 200)
             case 1: // NewFileAgentInventory step 2
-                return (Data("""
+                let body = """
                 <llsd><map>
                     <key>state</key><string>complete</string>
                     <key>new_asset</key><uuid>\(createdAssetId.uuidString.lowercased())</uuid>
                     <key>new_inventory_item</key><uuid>\(createdItemId.uuidString.lowercased())</uuid>
                 </map></llsd>
-                """.utf8), 200)
+                """
+                return (Data(body.utf8), 200)
             case 2: // UpdateGestureAgentInventory step 1
-                return (Data("""
+                let body = """
                 <llsd><map>
                     <key>state</key><string>upload</string>
                     <key>uploader</key><string>https://sim.secondlife.com/cap/update-gesture-uploader</string>
                 </map></llsd>
-                """.utf8), 200)
+                """
+                return (Data(body.utf8), 200)
             default: // UpdateGestureAgentInventory step 2
-                return (Data("""
+                let body = """
                 <llsd><map>
                     <key>state</key><string>complete</string>
                     <key>new_asset</key><uuid>\(updatedAssetId.uuidString.lowercased())</uuid>
                 </map></llsd>
-                """.utf8), 200)
+                """
+                return (Data(body.utf8), 200)
             }
         }
 

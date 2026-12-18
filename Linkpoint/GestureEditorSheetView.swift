@@ -204,8 +204,8 @@ struct GestureEditorSheetView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(Array(document.steps.enumerated()), id: \.element.id) { index, _ in
-                    stepEditorRow(at: index)
+                ForEach(Array(document.steps.enumerated()), id: \.element.id) { index, step in
+                    stepEditorRow(at: index, step: step)
                 }
                 .onMove { source, destination in
                     guard item.canOwnerModify else { return }
@@ -248,13 +248,13 @@ struct GestureEditorSheetView: View {
     // MARK: - Step Row Editor
 
     @ViewBuilder
-    private func stepEditorRow(at index: Int) -> some View {
+    private func stepEditorRow(at index: Int, step: GestureStep) -> some View {
         if document.steps.indices.contains(index) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     AccessibleStatusBadge(
-                        label: stepKindTitle(document.steps[index].kind),
-                        tone: stepKindTone(document.steps[index].kind),
+                        label: stepKindTitle(step.kind),
+                        tone: stepKindTone(step.kind),
                         showsIcon: false
                     )
                     Spacer()
