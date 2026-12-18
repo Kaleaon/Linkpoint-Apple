@@ -736,6 +736,7 @@ struct WorldViewportHostView: View {
     @State private var showingDiagnosticsSheet = false
     @State private var inspectedObject: TextModeObject?
     @State private var paymentTarget: PaymentTarget?
+    @State private var pendingAvatarMuteAction: SocialDestructiveAction?
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
@@ -769,11 +770,13 @@ struct WorldViewportHostView: View {
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #elseif canImport(AppKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: NSImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #endif
 
@@ -1193,6 +1196,40 @@ struct WorldViewportHostView: View {
             .sheet(item: $paymentTarget) { target in
                 LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
             }
+            .confirmationDialog(
+                avatarMuteConfirmationSpec?.title ?? "",
+                isPresented: Binding(
+                    get: { pendingAvatarMuteAction != nil },
+                    set: { isPresented in
+                        if !isPresented { pendingAvatarMuteAction = nil }
+                    }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let action = pendingAvatarMuteAction, let spec = avatarMuteConfirmationSpec {
+                    Button(spec.confirmLabel, role: .destructive) {
+                        pendingAvatarMuteAction = nil
+                        switch action {
+                        case .muteResident(let id, let name):
+                            let result = socialChatStore.muteResident(agentId: id, name: name)
+                            controller.buildStatusMessage = result.statusMessage
+                        case .removeFriend(let id, let name):
+                            let result = socialChatStore.terminateFriendship(friendId: id, name: name)
+                            controller.buildStatusMessage = result.statusMessage
+                        }
+                    }
+                    .accessibilityIdentifier(spec.confirmAccessibilityId)
+
+                    Button(L10n.Common.cancel.key, role: .cancel) {
+                        pendingAvatarMuteAction = nil
+                    }
+                    .accessibilityIdentifier(spec.dismissAccessibilityId)
+                }
+            } message: {
+                if let spec = avatarMuteConfirmationSpec {
+                    Text(spec.message)
+                }
+            }
             .sheet(isPresented: $showingGraphicsSettingsSheet) {
                 GraphicsSettingsView()
             }
@@ -1264,14 +1301,18 @@ struct WorldViewportHostView: View {
                 SnapshotPreviewSheetView(
                     capturedImage: $capturedSnapshotImage,
                     hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                    hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
                     isConnected: isSessionConnected,
                     uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
                     webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl,
+                    profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
+                    sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
                     locationMetadata: currentSnapshotLocationMetadata(),
-                    onRetake: { hideHud in
+                    onRetake: { hideHud, hideInterface in
                         let frame =
                             await captureFrozenViewportFrame(
-                                hideHud: hideHud
+                                hideHud: hideHud,
+                                hideInterface: hideInterface
                             )
                         if UiSoundEventCuePolicy
                             .effectForSnapshotCapture(
@@ -2298,7 +2339,8 @@ struct WorldViewportHostView: View {
             #if canImport(UIKit) || canImport(AppKit)
                 Task { @MainActor in
                     capturedSnapshotImage = await captureFrozenViewportFrame(
-                        hideHud: hideHudBeforeSnapshotCapture
+                        hideHud: hideHudBeforeSnapshotCapture,
+                        hideInterface: hideInterfaceBeforeSnapshotCapture
                     )
                     if UiSoundEventCuePolicy
                         .effectForSnapshotCapture(
@@ -2413,8 +2455,15 @@ struct WorldViewportHostView: View {
 
     #if canImport(UIKit)
         @MainActor
-        private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
-            let options = SnapshotPreviewPolicy.CaptureVisibilityOptions(hideHudBeforeCapture: hideHud)
+        private func captureFrozenViewportFrame(
+            hideHud: Bool,
+            hideInterface: Bool = false
+        ) async -> UIImage? {
+            let options = SnapshotPreviewPolicy.CaptureVisibilityOptions(
+                includeInterfaceUI: !hideInterface,
+                includeHuds: !hideHud,
+                includeNameTags: !hideHud
+            )
             let dims = SnapshotPreviewPolicy.Dimensions(
                 width: max(Int(controller.viewportSize.width.rounded()), 1),
                 height: max(Int(controller.viewportSize.height.rounded()), 1)
@@ -2482,8 +2531,15 @@ struct WorldViewportHostView: View {
         }
     #elseif canImport(AppKit)
         @MainActor
-        private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
-            let options = SnapshotPreviewPolicy.CaptureVisibilityOptions(hideHudBeforeCapture: hideHud)
+        private func captureFrozenViewportFrame(
+            hideHud: Bool,
+            hideInterface: Bool = false
+        ) async -> NSImage? {
+            let options = SnapshotPreviewPolicy.CaptureVisibilityOptions(
+                includeInterfaceUI: !hideInterface,
+                includeHuds: !hideHud,
+                includeNameTags: !hideHud
+            )
             let dims = SnapshotPreviewPolicy.Dimensions(
                 width: max(Int(controller.viewportSize.width.rounded()), 1),
                 height: max(Int(controller.viewportSize.height.rounded()), 1)
@@ -2607,20 +2663,17 @@ struct WorldViewportHostView: View {
         }
         controller.cockpit.isConnected = connected
         if connected {
-            controller.eepSession.isConnected = true
-            controller.eepSession.regionName = region
-            controller.eepSession.parcelLocalId = teleportStore.currentParcel?.localId
-            controller.eepSession.parcelName = teleportStore.currentParcel?.displayName
-            controller.eepSession.supportsInventoryAssetUpload = renderingSettingsStore.baseCapabilities.eepAssetUpload
-            controller.eepSession.rlvaEnabled = controller.cockpit.rlvaEnabled
-            controller.eepSession.rlvaCanSetEnvironment = controller.cockpit.rlvaCanSetEnvironment
-            let hasExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
-                from: lifecycleStore.sessionCapabilities,
-                policy: lifecycleStore.endpointSecurityPolicy
-            ) != nil || renderingSettingsStore.baseCapabilities.eepGridApply
-            controller.eepSession.updateGridApplySupport(
-                hasExtEnvironmentCapability: hasExtEnvCap,
-                parcel: teleportStore.currentParcel?.adminParcel,
+            EepGridApplyCoordinator.syncSessionState(
+                &controller.eepSession,
+                isConnected: true,
+                regionName: region,
+                parcel: teleportStore.currentParcel,
+                rlvaEnabled: controller.cockpit.rlvaEnabled,
+                rlvaCanSetEnvironment: controller.cockpit.rlvaCanSetEnvironment,
+                supportsInventoryAssetUpload: renderingSettingsStore.baseCapabilities.eepAssetUpload,
+                supportsBaseEepGridApply: renderingSettingsStore.baseCapabilities.eepGridApply,
+                sessionCapabilities: lifecycleStore.sessionCapabilities,
+                endpointSecurityPolicy: lifecycleStore.endpointSecurityPolicy,
                 selfId: lifecycleStore.selfId,
                 groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
                 estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
@@ -2636,90 +2689,24 @@ struct WorldViewportHostView: View {
     }
 
     private func applyEepToGrid(scope: EepGridApplyScope, draft: EepDraftState) {
-        guard !controller.eepSession.isWorking else { return }
-        controller.eepSession.beginGridApply(scope)
-
-        let parcel = teleportStore.currentParcel
-        let parcelLocalId = controller.eepSession.parcelLocalId ?? parcel?.localId
-        let hasDirectExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
-            from: lifecycleStore.sessionCapabilities,
-            policy: lifecycleStore.endpointSecurityPolicy
-        ) != nil
-        if !hasDirectExtEnvCap && renderingSettingsStore.baseCapabilities.eepGridApply {
-            Task { @MainActor in
-                let result = await renderingSettingsStore.applyEepToGrid(
-                    scope: scope,
-                    parcelLocalId: parcelLocalId,
-                    draft: draft
-                )
-                switch result {
-                case .success(let updated):
-                    renderingSettingsStore.clearEepLocalPreview()
-                    controller.eepSession.completeGridApply(
-                        scope: scope,
-                        updatedRegionEnvironment: updated
-                    )
-                case .failure(let error):
-                    controller.eepSession.failGridApply(
-                        scope: scope,
-                        message: error.localizedDescription
-                    )
-                }
-            }
-            return
-        }
-
-        let authority = ParcelAdminAuthorityContext(
-            parcel: parcel?.adminParcel,
-            selfId: lifecycleStore.selfId,
-            groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
-            estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
-            isGodlike: teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike
-        )
-        let isEstateManager = teleportStore.isCurrentRegionEstateManager
-        let hasSession = controller.eepSession.isConnected
-        let parcelName = controller.eepSession.parcelName ?? parcel?.displayName
-        let regionName = controller.eepSession.regionName ?? (activeRegionName.isEmpty ? nil : activeRegionName)
-        let gateway = LiveExtEnvironmentGateway(
-            capabilitiesProvider: { lifecycleStore.sessionCapabilities },
-            endpointPolicyProvider: { lifecycleStore.endpointSecurityPolicy },
-            onCapabilityGone: { goneUrl in
-                lifecycleStore.forgetGoneCapability(
-                    ExtEnvironmentLlsdCodec.capabilityKey,
-                    matching: goneUrl
-                )
-            }
-        )
-
         Task { @MainActor in
-            let outcome = await gateway.applyEnvironment(
-                draft: draft,
+            await EepGridApplyCoordinator.applyToGrid(
                 scope: scope,
-                parcelLocalId: parcelLocalId,
-                parcelName: parcelName,
-                regionName: regionName,
-                authority: authority,
-                isEstateManager: isEstateManager,
-                hasSession: hasSession
+                draft: draft,
+                readSession: { controller.eepSession },
+                updateSession: { mutate in mutate(&controller.eepSession) },
+                hasSession: controller.eepSession.isConnected,
+                fallbackRegionName: activeRegionName.isEmpty ? nil : activeRegionName,
+                parcel: teleportStore.currentParcel,
+                lifecycleStore: lifecycleStore,
+                renderingSettingsStore: renderingSettingsStore,
+                selfId: lifecycleStore.selfId,
+                groups: socialChatStore.groupMemberships.map(\.parcelAdminGroup),
+                estateOwnerId: teleportStore.estateOwnerId ?? teleportStore.currentRegionEstateOwnerId,
+                isEstateManager: teleportStore.isCurrentRegionEstateManager,
+                isGodlike: teleportStore.isGodlike || teleportStore.isCurrentSessionGodlike,
+                onCapabilityGoneResync: { syncEepConnectionState() }
             )
-            switch outcome {
-            case .applied(let updated):
-                renderingSettingsStore.clearEepLocalPreview()
-                controller.eepSession.completeGridApply(
-                    scope: scope,
-                    updatedRegionEnvironment: updated
-                )
-            case .capabilityGone(let error):
-                syncEepConnectionState()
-                controller.eepSession.failGridApply(
-                    scope: scope,
-                    message: "ExtEnvironment capability is unavailable on this region (HTTP \(error.status)). Local preview and saved presets remain active."
-                )
-            case .notAuthorized:
-                controller.eepSession.failGridApply(scope: scope, message: nil)
-            case .unavailable(let message), .failed(let message):
-                controller.eepSession.failGridApply(scope: scope, message: message)
-            }
         }
     }
 
@@ -2752,10 +2739,125 @@ struct WorldViewportHostView: View {
         .accessibilityIdentifier("render_fallback_banner")
     }
 
+    private var avatarMuteConfirmationSpec: ConfirmDestructiveSpec? {
+        guard let pendingAvatarMuteAction else { return nil }
+        return SocialDestructiveConfirmationPolicy.spec(for: pendingAvatarMuteAction)
+    }
+
+    private func avatarContext(
+        for pick: WorldPickResult,
+        nearbyObjects: [TextModeObject]
+    ) -> WorldPickAvatarContext {
+        let matched = nearbyObjects.first { $0.localId == pick.localId }
+        let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:))
+        return WorldPickAvatarContext(
+            signedInAgentId: socialChatStore.signedInAgentId,
+            isFriend: resolvedUuid.map { socialChatStore.isFriend($0) } ?? false,
+            isMuted: resolvedUuid.map { socialChatStore.isResidentMuted($0, name: pick.label) } ?? false,
+            isConnected: socialChatStore.isSessionConnected
+        )
+    }
+
+    private func avatarActionL10nKey(for action: WorldPickAvatarAction) -> L10nKey {
+        switch action.kind {
+        case .profile:
+            return L10n.Screen.profile
+        case .sendIm:
+            return L10n.Profile.sendIm
+        case .addFriend:
+            return action.label == "Friends" ? L10n.Screen.friends : L10n.Chrome.addFriend
+        case .offerTeleport:
+            return L10n.Profile.offerTeleport
+        case .pay:
+            return L10n.Shell.TextMode.pay
+        case .zoomIn:
+            return L10n.Shell.Typed.WorldAction.zoomIn
+        case .toggleMute:
+            return action.isDestructive ? L10n.Shell.Radar.mute : L10n.Shell.Ui.unmute
+        case .inspect:
+            return L10n.Shell.Docked.inspect
+        }
+    }
+
+    private func avatarActionAccessibilityLabel(
+        for action: WorldPickAvatarAction,
+        residentName: String
+    ) -> String {
+        switch action.kind {
+        case .profile:
+            return "\(L10n.Shell.Radar.viewProfile.localized(in: locale)) \(residentName)"
+        case .sendIm:
+            return "\(L10n.Profile.sendIm.localized(in: locale)) \(residentName)"
+        case .addFriend:
+            return action.isEnabled
+                ? L10n.Shell.Ui.addAsAFriend.formatted(in: locale, ["v1": residentName])
+                : "\(L10n.Screen.friends.localized(in: locale)) \(residentName)"
+        case .offerTeleport:
+            return L10n.Shell.Ui.offerTeleportTo.formatted(in: locale, ["v1": residentName])
+        case .pay:
+            return "Pay resident \(residentName)"
+        case .zoomIn:
+            return "\(L10n.Shell.Typed.WorldAction.zoomIn.localized(in: locale)) \(residentName)"
+        case .toggleMute:
+            return action.isDestructive
+                ? L10n.Shell.Ui.mute.formatted(in: locale, ["v1": residentName])
+                : L10n.Shell.Ui.unmute2.formatted(in: locale, ["v1": residentName])
+        case .inspect:
+            return L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": residentName])
+        }
+    }
+
+    private func executeAvatarPickAction(
+        _ action: WorldPickAvatarAction,
+        pick: WorldPickResult,
+        resolved: WorldPickResolvedActions
+    ) {
+        switch action.kind {
+        case .profile:
+            guard let avatarId = resolved.avatarId else { return }
+            socialChatStore.openProfile(id: avatarId, name: pick.label)
+        case .sendIm:
+            guard let avatarId = resolved.avatarId else { return }
+            socialChatStore.openIm(partnerId: avatarId, partnerName: pick.label)
+        case .addFriend:
+            guard let avatarId = resolved.avatarId else { return }
+            let result = socialChatStore.offerFriendship(toId: avatarId, name: pick.label)
+            controller.buildStatusMessage = result.statusMessage
+        case .offerTeleport:
+            guard let avatarId = resolved.avatarId else { return }
+            let result = socialChatStore.offerTeleport(toId: avatarId, name: pick.label)
+            controller.buildStatusMessage = result.statusMessage
+        case .pay:
+            if let target = resolved.paymentTarget ?? WorldViewportActionCoordinator.paymentTarget(for: pick) {
+                paymentTarget = target
+            }
+        case .zoomIn:
+            controller.engine?.focusOn(
+                target: pick.worldPosition,
+                distance: CameraRigCouplingPolicy.defaultFocusDistance
+            )
+            controller.cockpit.cameraModeLabel = CameraRigMode.freeOrbit.label
+        case .toggleMute:
+            guard let avatarId = resolved.avatarId else { return }
+            if socialChatStore.isResidentMuted(avatarId, name: pick.label) {
+                let result = socialChatStore.unmuteResident(agentId: avatarId, name: pick.label)
+                controller.buildStatusMessage = result.statusMessage
+            } else {
+                pendingAvatarMuteAction = .muteResident(id: avatarId, name: pick.label)
+            }
+        case .inspect:
+            inspectedObject = pick.fullId != nil
+                ? WorldViewportActionCoordinator.inspectObject(for: pick)
+                : resolved.object
+        }
+    }
+
     private func pickActionCard(for pick: WorldPickResult) -> some View {
+        let nearby = commerceInventoryStore.nearbyObjects()
         let resolved = WorldPickActionResolver.resolve(
             pick: pick,
-            nearbyObjects: commerceInventoryStore.nearbyObjects()
+            nearbyObjects: nearby,
+            avatarContext: avatarContext(for: pick, nearbyObjects: nearby)
         )
         let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
             ?? resolved.paymentTarget
@@ -2794,117 +2896,147 @@ struct WorldViewportHostView: View {
                 alignment: .leading,
                 spacing: 8
             ) {
-                if resolved.showTouch {
-                    Button {
-                        if let notice = touchBlockedNotice(for: pick) {
-                            controller.buildStatusMessage = notice
+                if resolved.isAvatar {
+                    ForEach(resolved.avatarActions) { action in
+                        if action.kind == .profile {
+                            Button {
+                                executeAvatarPickAction(action, pick: pick, resolved: resolved)
+                            } label: {
+                                Label(avatarActionL10nKey(for: action).key, systemImage: action.systemImage)
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!action.isEnabled)
+                            .accessibilityLabel(avatarActionAccessibilityLabel(for: action, residentName: pick.label))
+                            .accessibilityHint(action.disabledReason ?? "")
+                            .accessibilityIdentifier(action.accessibilityIdentifier)
                         } else {
-                            commerceInventoryStore.touchObject(
-                                localId: pick.localId,
-                                face: pick.face,
-                                uv: (pick.uv.x, pick.uv.y),
-                                st: (pick.st.x, pick.st.y)
-                            )
+                            Button(role: action.isDestructive ? .destructive : nil) {
+                                executeAvatarPickAction(action, pick: pick, resolved: resolved)
+                            } label: {
+                                Label(avatarActionL10nKey(for: action).key, systemImage: action.systemImage)
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(!action.isEnabled)
+                            .accessibilityLabel(avatarActionAccessibilityLabel(for: action, residentName: pick.label))
+                            .accessibilityHint(action.disabledReason ?? "")
+                            .accessibilityIdentifier(action.accessibilityIdentifier)
+                        }
+                    }
+                } else {
+                    if resolved.showTouch {
+                        Button {
+                            if let notice = touchBlockedNotice(for: pick) {
+                                controller.buildStatusMessage = notice
+                            } else {
+                                commerceInventoryStore.touchObject(
+                                    localId: pick.localId,
+                                    face: pick.face,
+                                    uv: (pick.uv.x, pick.uv.y),
+                                    st: (pick.st.x, pick.st.y)
+                                )
+                            }
+                        } label: {
+                            Label(L10n.Shell.Docked.touch.key, systemImage: "hand.tap.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel(L10n.Shell.Ui.touch.formatted(in: locale, ["v1": "\(pick.label)"]))
+                        .accessibilityIdentifier("world_pick_touch_button")
+                    }
+
+                    Button {
+                        let accepted = commerceInventoryStore.sitOnObject(
+                            objectId: pick.fullId,
+                            localId: pick.localId
+                        )
+                        if accepted {
+                            renderingSettingsStore.movementLocomotion.isSeated = true
+                            controller.cockpit.isSeated = true
+                            controller.dismissPick()
                         }
                     } label: {
-                        Label(L10n.Shell.Docked.touch.key, systemImage: "hand.tap.fill")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityLabel(L10n.Shell.Ui.touch.formatted(in: locale, ["v1": "\(pick.label)"]))
-                    .accessibilityIdentifier("world_pick_touch_button")
-                }
-
-                Button {
-                    let accepted = commerceInventoryStore.sitOnObject(
-                        objectId: pick.fullId,
-                        localId: pick.localId
-                    )
-                    if accepted {
-                        renderingSettingsStore.movementLocomotion.isSeated = true
-                        controller.cockpit.isSeated = true
-                        controller.dismissPick()
-                    }
-                } label: {
-                    Label(L10n.Shell.Ui.sit.key, systemImage: "figure.seated.side")
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.bordered)
-                .disabled(!canSit)
-                .accessibilityLabel(L10n.Shell.Ui.sitOn.formatted(in: locale, ["v1": "\(pick.label)"]))
-                .accessibilityHint(
-                    canSit
-                        ? "Sits your avatar on the selected object."
-                        : "Sitting is only available on in-world objects."
-                )
-                .accessibilityIdentifier("world_pick_sit_button")
-
-                Button {
-                    if let resolvedPayTarget {
-                        paymentTarget = resolvedPayTarget
-                    }
-                } label: {
-                    Label(L10n.Shell.TextMode.pay.key, systemImage: "dollarsign.circle.fill")
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.bordered)
-                .disabled(resolvedPayTarget == nil)
-                .accessibilityLabel(resolved.isAvatar ? "Pay resident \(pick.label)" : "Pay object \(pick.label)")
-                .accessibilityHint(
-                    resolvedPayTarget == nil
-                        ? "Payment is unavailable because this object has no UUID yet."
-                        : "Opens the two-step Linden Dollar payment sheet."
-                )
-                .accessibilityIdentifier("world_pick_pay_button")
-
-                Button {
-                    inspectedObject = resolvedInspectObject
-                } label: {
-                    Label(L10n.Shell.Docked.inspect.key, systemImage: "info.circle.fill")
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": "\(pick.label)"]))
-                .accessibilityIdentifier("world_pick_inspect_button")
-
-                if let fullId = pick.fullId,
-                   let media = commerceInventoryStore.objectMedia(for: fullId),
-                   media.hasMedia {
-                    Button {
-                        controller.openSharedMedia(media, faceIndex: pick.face)
-                    } label: {
-                        Label(L10n.Settings.sharedMedia.key, systemImage: "globe")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityLabel(L10n.Settings.sharedMedia.key)
-                    .accessibilityIdentifier("world_pick_shared_media_button")
-                }
-
-                if resolved.showBuild {
-                    Button {
-                        let transform = controller.currentTransform(for: pick.localId)
-                        let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
-                            ? [pick.localId]
-                            : controller.buildSelection.selectedLocalIds
-                        buildStudioTarget = BuildStudioTarget(
-                            localId: pick.localId,
-                            objectId: pick.fullId,
-                            label: pick.label,
-                            initialFaceIndex: pick.face,
-                            initialTab: .object,
-                            initialTransform: transform,
-                            selectedLocalIds: selectedIds,
-                            editLinked: controller.buildSelection.editLinked,
-                            permissions: currentBuildPermissions
-                        )
-                    } label: {
-                        Label(L10n.Shell.Ui.build.key, systemImage: "hammer.fill")
+                        Label(L10n.Shell.Ui.sit.key, systemImage: "figure.seated.side")
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
-                    .accessibilityIdentifier("world_pick_build_button")
+                    .disabled(!canSit)
+                    .accessibilityLabel(L10n.Shell.Ui.sitOn.formatted(in: locale, ["v1": "\(pick.label)"]))
+                    .accessibilityHint(
+                        canSit
+                            ? "Sits your avatar on the selected object."
+                            : "Sitting is only available on in-world objects."
+                    )
+                    .accessibilityIdentifier("world_pick_sit_button")
+
+                    Button {
+                        if let resolvedPayTarget {
+                            paymentTarget = resolvedPayTarget
+                        }
+                    } label: {
+                        Label(L10n.Shell.TextMode.pay.key, systemImage: "dollarsign.circle.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(resolvedPayTarget == nil)
+                    .accessibilityLabel("\(L10n.Shell.TextMode.pay.localized(in: locale)) \(pick.label)")
+                    .accessibilityHint(
+                        resolvedPayTarget == nil
+                            ? "Payment is unavailable because this object has no UUID yet."
+                            : "Opens the two-step Linden Dollar payment sheet."
+                    )
+                    .accessibilityIdentifier("world_pick_pay_button")
+
+                    Button {
+                        inspectedObject = resolvedInspectObject
+                    } label: {
+                        Label(L10n.Shell.Docked.inspect.key, systemImage: "info.circle.fill")
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": "\(pick.label)"]))
+                    .accessibilityIdentifier("world_pick_inspect_button")
+
+                    if let fullId = pick.fullId,
+                       let media = commerceInventoryStore.objectMedia(for: fullId),
+                       media.hasMedia {
+                        Button {
+                            controller.openSharedMedia(media, faceIndex: pick.face)
+                        } label: {
+                            Label(L10n.Settings.sharedMedia.key, systemImage: "globe")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityLabel(L10n.Settings.sharedMedia.key)
+                        .accessibilityIdentifier("world_pick_shared_media_button")
+                    }
+
+                    if resolved.showBuild {
+                        Button {
+                            let transform = controller.currentTransform(for: pick.localId)
+                            let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
+                                ? [pick.localId]
+                                : controller.buildSelection.selectedLocalIds
+                            buildStudioTarget = BuildStudioTarget(
+                                localId: pick.localId,
+                                objectId: pick.fullId,
+                                label: pick.label,
+                                initialFaceIndex: pick.face,
+                                initialTab: .object,
+                                initialTransform: transform,
+                                selectedLocalIds: selectedIds,
+                                editLinked: controller.buildSelection.editLinked,
+                                permissions: currentBuildPermissions
+                            )
+                        } label: {
+                            Label(L10n.Shell.Ui.build.key, systemImage: "hammer.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
+                        .accessibilityIdentifier("world_pick_build_button")
+                    }
                 }
             }
         }
@@ -3055,9 +3187,11 @@ struct WorldViewportHostView: View {
             in sourceView: NSView
         ) {
             controller.handlePick(pick)
+            let nearby = commerceInventoryStore.nearbyObjects()
             let resolved = WorldPickActionResolver.resolve(
                 pick: pick,
-                nearbyObjects: commerceInventoryStore.nearbyObjects()
+                nearbyObjects: nearby,
+                avatarContext: avatarContext(for: pick, nearbyObjects: nearby)
             )
             let resolvedPayTarget = WorldViewportActionCoordinator.paymentTarget(for: pick)
                 ?? resolved.paymentTarget
@@ -3067,62 +3201,86 @@ struct WorldViewportHostView: View {
             let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
 
             var actions: [DesktopObjectContextMenuAction] = []
-            if resolved.showTouch {
-                actions.append(
-                    DesktopObjectContextMenuAction(title: "Touch") {
-                        if let notice = touchBlockedNotice(for: pick) {
-                            controller.buildStatusMessage = notice
-                        } else {
-                            commerceInventoryStore.touchObject(
-                                localId: pick.localId,
-                                face: pick.face,
-                                uv: (pick.uv.x, pick.uv.y),
-                                st: (pick.st.x, pick.st.y)
-                            )
-                        }
+            if resolved.isAvatar {
+                var addedSection = false
+                for section in WorldPickAvatarActionSection.allCases {
+                    let sectionActions = resolved.avatarActions.filter { $0.section == section }
+                    guard !sectionActions.isEmpty else { continue }
+                    if addedSection {
+                        actions.append(.separator)
                     }
-                )
-            }
-            if canSit {
-                actions.append(
-                    DesktopObjectContextMenuAction(title: "Sit Here") {
-                        let accepted = commerceInventoryStore.sitOnObject(
-                            objectId: pick.fullId,
-                            localId: pick.localId
+                    for avatarAction in sectionActions {
+                        let title = avatarActionL10nKey(for: avatarAction).localized(in: locale)
+                        actions.append(
+                            DesktopObjectContextMenuAction(
+                                title: title,
+                                isEnabled: avatarAction.isEnabled,
+                                toolTip: avatarAction.disabledReason
+                            ) {
+                                executeAvatarPickAction(avatarAction, pick: pick, resolved: resolved)
+                            }
                         )
-                        if accepted {
-                            renderingSettingsStore.movementLocomotion.isSeated = true
-                            controller.cockpit.isSeated = true
-                            controller.dismissPick()
-                        }
                     }
-                )
-            }
-            if let resolvedPayTarget {
-                actions.append(
-                    DesktopObjectContextMenuAction(title: "Pay…") {
-                        paymentTarget = resolvedPayTarget
-                    }
-                )
-            }
-            actions.append(
-                DesktopObjectContextMenuAction(title: "Inspect") {
-                    inspectedObject = resolvedInspectObject
+                    addedSection = true
                 }
-            )
-            if resolved.showBuild {
-                actions.append(
-                    DesktopObjectContextMenuAction(title: "Open in Build Studio") {
-                        shellCommandRouter.openBuildStudio(
-                            for: DesktopBuildStudioSelection(
-                                localId: pick.localId,
+            } else {
+                if resolved.showTouch {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: "Touch") {
+                            if let notice = touchBlockedNotice(for: pick) {
+                                controller.buildStatusMessage = notice
+                            } else {
+                                commerceInventoryStore.touchObject(
+                                    localId: pick.localId,
+                                    face: pick.face,
+                                    uv: (pick.uv.x, pick.uv.y),
+                                    st: (pick.st.x, pick.st.y)
+                                )
+                            }
+                        }
+                    )
+                }
+                if canSit {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: "Sit Here") {
+                            let accepted = commerceInventoryStore.sitOnObject(
                                 objectId: pick.fullId,
-                                label: pick.label,
-                                initialFaceIndex: pick.face
+                                localId: pick.localId
                             )
-                        )
+                            if accepted {
+                                renderingSettingsStore.movementLocomotion.isSeated = true
+                                controller.cockpit.isSeated = true
+                                controller.dismissPick()
+                            }
+                        }
+                    )
+                }
+                if let resolvedPayTarget {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: "Pay…") {
+                            paymentTarget = resolvedPayTarget
+                        }
+                    )
+                }
+                actions.append(
+                    DesktopObjectContextMenuAction(title: "Inspect") {
+                        inspectedObject = resolvedInspectObject
                     }
                 )
+                if resolved.showBuild {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: "Open in Build Studio") {
+                            shellCommandRouter.openBuildStudio(
+                                for: DesktopBuildStudioSelection(
+                                    localId: pick.localId,
+                                    objectId: pick.fullId,
+                                    label: pick.label,
+                                    initialFaceIndex: pick.face
+                                )
+                            )
+                        }
+                    )
+                }
             }
 
             DesktopObjectContextMenuPresenter.present(
@@ -3256,7 +3414,34 @@ struct WorldViewportHostView: View {
 
     private struct DesktopObjectContextMenuAction {
         let title: String
+        let isEnabled: Bool
+        let isSeparator: Bool
+        let toolTip: String?
         let handler: @MainActor () -> Void
+
+        static var separator: DesktopObjectContextMenuAction {
+            DesktopObjectContextMenuAction(
+                title: "",
+                isEnabled: false,
+                isSeparator: true,
+                toolTip: nil,
+                handler: {}
+            )
+        }
+
+        init(
+            title: String,
+            isEnabled: Bool = true,
+            isSeparator: Bool = false,
+            toolTip: String? = nil,
+            handler: @escaping @MainActor () -> Void
+        ) {
+            self.title = title
+            self.isEnabled = isEnabled
+            self.isSeparator = isSeparator
+            self.toolTip = toolTip
+            self.handler = handler
+        }
     }
 
     @MainActor
@@ -3282,20 +3467,33 @@ struct WorldViewportHostView: View {
             in view: NSView
         ) {
             let menu = NSMenu(title: title)
+            menu.autoenablesItems = false
             let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             header.isEnabled = false
             menu.addItem(header)
             menu.addItem(.separator())
 
             for action in actions {
-                let trampoline = DesktopMenuActionTrampoline(handler: action.handler)
-                let item = NSMenuItem(
-                    title: action.title,
-                    action: #selector(DesktopMenuActionTrampoline.invoke(_:)),
-                    keyEquivalent: ""
-                )
-                item.target = trampoline
-                item.representedObject = trampoline
+                if action.isSeparator {
+                    menu.addItem(.separator())
+                    continue
+                }
+                let item: NSMenuItem
+                if action.isEnabled {
+                    let trampoline = DesktopMenuActionTrampoline(handler: action.handler)
+                    item = NSMenuItem(
+                        title: action.title,
+                        action: #selector(DesktopMenuActionTrampoline.invoke(_:)),
+                        keyEquivalent: ""
+                    )
+                    item.target = trampoline
+                    item.representedObject = trampoline
+                    item.isEnabled = true
+                } else {
+                    item = NSMenuItem(title: action.title, action: nil, keyEquivalent: "")
+                    item.isEnabled = false
+                }
+                item.toolTip = action.toolTip
                 menu.addItem(item)
             }
 

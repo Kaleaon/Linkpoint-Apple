@@ -89,6 +89,9 @@
 import Foundation
 #if canImport(SwiftUI) && canImport(linkpoint_base)
     import SwiftUI
+    #if canImport(UIKit)
+        import UIKit
+    #endif
 #endif
 
 /// Target of an in-viewer L$ transfer opened via
@@ -403,22 +406,22 @@ enum GroupOwnedObjectOwnerResolver {
     }
 }
 
-enum PaymentDirection {
+enum PaymentDirection: String, Codable, CaseIterable, Equatable, Sendable {
     case outgoing
     case incoming
     case system
 }
 
-enum PaymentStatus {
+enum PaymentStatus: String, Codable, CaseIterable, Equatable, Sendable {
     case sent
     case confirmed
     case received
     case failed
 }
 
-/// Session-scoped record of an L$ transfer or simulator
+/// Persistent per-account record of an L$ transfer or simulator
 /// `MoneyBalanceReply` payment notice.
-struct PaymentNotice: Identifiable {
+struct PaymentNotice: Identifiable, Codable, Equatable, Sendable {
     let id: Int64
     let direction: PaymentDirection
     let status: PaymentStatus
@@ -1582,6 +1585,20 @@ private extension Array {
         @State private var noticeTarget: PaymentTarget?
         @State private var showingSpendGuardrails = false
         @State private var browserTripOutstanding = false
+        @State private var historyFilter = PaymentHistoryFilter()
+        @State private var csvCopyFeedbackVisible = false
+
+        private var filteredNotices: [PaymentNotice] {
+            PaymentHistoryLogic.filter(commerceInventoryStore.paymentNotices, using: historyFilter)
+        }
+
+        private var filteredTotals: PaymentHistoryTotals {
+            PaymentHistoryLogic.totals(for: filteredNotices)
+        }
+
+        private var csvTransferable: PaymentHistoryCSVTransferable {
+            PaymentHistoryCSVTransferable(notices: filteredNotices)
+        }
 
         private static let timeFormatter: DateFormatter = {
             let formatter = DateFormatter()
@@ -1676,11 +1693,15 @@ private extension Array {
                         AppLocalization.string(
                             .paymentBalanceNoticesHeader,
                             locale: locale,
-                            placeholders: ["count": "\(commerceInventoryStore.paymentNotices.count)"]
+                            placeholders: ["count": "\(filteredNotices.count)"]
                         )
                     )
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
+
+                    historySummaryStrip
+                    historyFilterControls
+                    historyExportControls
 
                     if commerceInventoryStore.paymentNotices.isEmpty {
                         Text(L10n.Shell.Payment.noPaymentsYetThisSession.key)
@@ -1688,9 +1709,24 @@ private extension Array {
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 8)
                             .accessibilityIdentifier("balance_dialog_empty_notices")
+                    } else if filteredNotices.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(L10n.Shell.Payment.historyNoMatchingTransactions.key)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("balance_dialog_empty_filtered_notices")
+                            Button(L10n.Shell.Payment.historyClearFilters.key) {
+                                historyFilter = PaymentHistoryFilter()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("balance_dialog_clear_filters_button")
+                        }
+                        .padding(.vertical, 8)
                     } else {
                         VStack(spacing: 8) {
-                            ForEach(commerceInventoryStore.paymentNotices) { notice in
+                            ForEach(filteredNotices) { notice in
                                 paymentNoticeRow(notice)
                             }
                         }
@@ -1723,6 +1759,171 @@ private extension Array {
             }
             .sheet(isPresented: $showingSpendGuardrails) {
                 LindenSpendGuardrailsSettingsView()
+            }
+        }
+
+        private var historySummaryStrip: some View {
+            let totals = filteredTotals
+            return HStack(spacing: 8) {
+                summaryMetricTile(
+                    titleKey: L10n.Shell.Payment.historyTotalReceived.key,
+                    value: "+L$ \(totals.receivedLinden)",
+                    valueColor: Color.primary,
+                    identifier: "balance_dialog_total_received"
+                )
+                summaryMetricTile(
+                    titleKey: L10n.Shell.Payment.historyTotalPaid.key,
+                    value: "-L$ \(totals.paidLinden)",
+                    valueColor: Color.primary,
+                    identifier: "balance_dialog_total_paid"
+                )
+                summaryMetricTile(
+                    titleKey: L10n.Shell.Payment.historyTotalNet.key,
+                    value: PaymentHistoryLogic.formatSignedNetLinden(totals.netLinden),
+                    valueColor: totals.netLinden < 0 ? theme.scheme.error.color : Color.primary,
+                    identifier: "balance_dialog_total_net"
+                )
+            }
+            .accessibilityIdentifier("balance_dialog_summary_strip")
+        }
+
+        private func summaryMetricTile(
+            titleKey: LocalizedStringKey,
+            value: String,
+            valueColor: Color,
+            identifier: String
+        ) -> some View {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titleKey)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(value)
+                    .linkpointFont(.subheadline)
+                    .bold()
+                    .foregroundStyle(valueColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(identifier)
+        }
+
+        private var historyFilterControls: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Payment.historySearchLabel.key,
+                    text: $historyFilter.searchQuery,
+                    prompt: L10n.Shell.Payment.historySearchPlaceholder.key,
+                    accessibilityIdentifier: "balance_dialog_history_search"
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(PaymentHistoryDirectionFilter.allCases) { chip in
+                            directionFilterChip(chip)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("balance_dialog_direction_chips")
+
+                AccessibleInlineToggle(
+                    title: L10n.Shell.Payment.historyFilterFailedOnly.localized(in: locale),
+                    isOn: $historyFilter.failedOnly,
+                    accessibilityLabel: L10n.Shell.Payment.historyFilterFailedOnly.localized(in: locale),
+                    accessibilityIdentifier: "balance_dialog_failed_only_toggle"
+                )
+            }
+        }
+
+        @ViewBuilder
+        private func directionFilterChip(_ chip: PaymentHistoryDirectionFilter) -> some View {
+            let isSelected = historyFilter.direction == chip
+            let titleKey = directionChipTitleKey(for: chip)
+            if isSelected {
+                Button {
+                    historyFilter.direction = chip
+                } label: {
+                    Text(titleKey)
+                        .linkpointFont(.subheadline)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(minHeight: 44)
+                .accessibilityAddTraits(.isSelected)
+                .accessibilityIdentifier("balance_dialog_filter_\(chip.rawValue)")
+            } else {
+                Button {
+                    historyFilter.direction = chip
+                } label: {
+                    Text(titleKey)
+                        .linkpointFont(.subheadline)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("balance_dialog_filter_\(chip.rawValue)")
+            }
+        }
+
+        private func directionChipTitleKey(for chip: PaymentHistoryDirectionFilter) -> LocalizedStringKey {
+            switch chip {
+            case .all:
+                return L10n.Shell.Payment.historyFilterAll.key
+            case .incoming:
+                return L10n.Shell.Payment.historyFilterIncoming.key
+            case .outgoing:
+                return L10n.Shell.Payment.historyFilterOutgoing.key
+            case .system:
+                return L10n.Shell.Payment.historyFilterSystem.key
+            }
+        }
+
+        private var historyExportControls: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    ShareLink(
+                        item: csvTransferable,
+                        preview: SharePreview(PaymentHistoryCSVExporter.defaultFileName)
+                    ) {
+                        Label(L10n.Shell.Payment.historyExportCsv.key, systemImage: "square.and.arrow.up")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 44)
+                    .disabled(filteredNotices.isEmpty)
+                    .accessibilityIdentifier("balance_dialog_export_csv_button")
+
+                    Button {
+                        let csv = PaymentHistoryCSVExporter.exportCSV(notices: filteredNotices)
+                        #if canImport(UIKit)
+                            UIPasteboard.general.string = csv
+                        #endif
+                        csvCopyFeedbackVisible = true
+                    } label: {
+                        Label(L10n.Shell.Payment.historyCopyCsv.key, systemImage: "doc.on.doc")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 44)
+                    .disabled(filteredNotices.isEmpty)
+                    .accessibilityIdentifier("balance_dialog_copy_csv_button")
+                }
+                if csvCopyFeedbackVisible {
+                    Text(L10n.Shell.Payment.historyCsvCopied.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("balance_dialog_csv_copied_feedback")
+                }
             }
         }
 

@@ -245,6 +245,7 @@ final class SocialChatStore {
 
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
+    @ObservationIgnored let localContactsStore: LocalContactsStore
     @ObservationIgnored private let muteStore: ResidentMuteStore
     @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
@@ -392,6 +393,7 @@ final class SocialChatStore {
         muteDefaults: UserDefaults = .standard
     ) {
         self.chatLogStore = chatLogStore
+        self.localContactsStore = LocalContactsStore(defaults: muteDefaults)
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
@@ -416,6 +418,7 @@ final class SocialChatStore {
         profileLoadStates = [:]
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
+        localContactsStore.bindAccount(gridKey: gridKey, name: name)
         muteStore.bindAccount(gridKey: gridKey, avatarName: name)
         mutedResidents = muteStore.entries
         mutedResidentIds = Set(mutedResidents.map(\.id))
@@ -4233,6 +4236,7 @@ final class SocialChatStore {
         lastSocialActionMessage = nil
         signedInAgentId = nil
         signedInDisplayName = nil
+        localContactsStore.resetForLogout()
         muteList = []
         muteListLoading = false
         muteListStatusMessage = nil

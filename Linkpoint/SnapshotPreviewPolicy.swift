@@ -87,49 +87,49 @@ enum SnapshotPreviewPolicy {
         "SnapshotConfig",
         "OpenID",
     ]
+    static let profileFeedCapabilities = ["ProfileFeed", "PostToProfileFeed", "SnapshotConfig"]
+    static let sendPostcardCapability = "SendPostcard"
     static let slMaxTextureDimension = 1024
     static let minPowerOfTwoDimension = 4
-    static let minCustomDimension = 64
-    static let maxCustomDimension = 4096
-    static let thermalElevatedMaxOffscreenDimension = 2048
-    static let thermalCriticalMaxOffscreenDimension = 1024
+    static let minCustomDimension = 32
+    static let maxCustomDimension = 6016
+    private static let nominalMaxOffscreenDimension = 4096
+    private static let thermalElevatedMaxOffscreenDimension = 2048
+    private static let thermalCriticalMaxOffscreenDimension = 1024
+    static let minJpegQuality = 0
+    static let maxJpegQuality = 100
+    static let defaultJpegQuality = 92
     static let aspectEpsilon = 1e-3
     static let unavailableMessage = "Sign in to a region to upload snapshots."
-    static let profileFeedUnavailableMessage =
-        "Sign in with Web Profile session support to post snapshots to your Profile Feed."
-    static let hideHudLabel = "Hide HUD before capture"
-    static let includeInterfaceUILabel = "Interface / UI"
-    static let includeHudsLabel = "HUDs"
+    static let profileFeedUnavailableMessage = "This region does not advertise Profile Feed upload. Use Local Save or Share Sheet instead."
+    static let postcardUnavailableMessage = "This region does not advertise Postcard Email (SendPostcard). Use Local Save or Share Sheet instead."
+    static let offlineDestinationMessage = "Sign in to a region to share snapshots online, or use Local Save / Share Sheet."
+    static let hideHudsLabel = "Hide HUDs"
+    static let hideInterfaceLabel = "Hide Interface"
     static let includeNameTagsLabel = "Name Tags"
+    static let freezeFrameLabel = "Freeze Frame"
+    static let autoRefreshLabel = "Auto-Refresh"
+    static let refreshFrameLabel = "Refresh"
+    static let constrainProportionsLabel = "Constrain Proportions"
+    static let jpegQualityLabel = "JPEG Quality"
+    static let customWidthLabel = "Width (px)"
+    static let customHeightLabel = "Height (px)"
+    static let estimatedSizePrefix = "Est. Size"
+    static let calculatingSizeText = "Estimating…"
+    static let filterSectionTitle = "Image Filter"
+    static let captureOptionsSectionTitle = "Capture Options"
+    static let destinationSectionTitle = "Destination"
+    static let postcardRecipientLabel = "Recipient Email"
+    static let postcardSubjectLabel = "Subject"
+    static let postcardMessageLabel = "Message"
+    static let shareSheetActionLabel = "Share…"
+    static let profileFeedActionLabel = "Post to Profile Feed"
+    static let postcardActionLabel = "Send Postcard"
+    static let fallbackLocalSaveLabel = "Local Save"
+    static let fallbackShareSheetLabel = "Share Sheet"
     static let minimumTouchTarget: Double = 44
 
-    enum Destination: String, CaseIterable, Equatable, Hashable {
-        case saveToPhotos
-        case profileFeed
-        case photoAlbum
-
-        var label: String {
-            switch self {
-            case .saveToPhotos: return "Save to Photos"
-            case .profileFeed: return "Profile Feed"
-            case .photoAlbum: return "Photo Album"
-            }
-        }
-
-        var systemImage: String {
-            switch self {
-            case .saveToPhotos: return "square.and.arrow.down"
-            case .profileFeed: return "person.crop.rectangle"
-            case .photoAlbum: return "photo.on.rectangle"
-            }
-        }
-
-        var isFree: Bool {
-            self != .photoAlbum
-        }
-    }
-
-    struct CaptureVisibilityOptions: Equatable, Hashable {
+    struct CaptureVisibilityOptions: Equatable, Hashable, Sendable {
         var includeInterfaceUI: Bool
         var includeHuds: Bool
         var includeNameTags: Bool
@@ -157,7 +157,7 @@ enum SnapshotPreviewPolicy {
         }
     }
 
-    struct ProfileFeedLocation: Equatable, Hashable {
+    struct ProfileFeedLocation: Equatable, Hashable, Sendable {
         var regionName: String
         var parcelName: String?
         var x: Int
@@ -198,20 +198,21 @@ enum SnapshotPreviewPolicy {
         }
     }
 
-    enum Resolution: String, CaseIterable, Equatable {
-        case screen, hd1080p, square1080, hiRes2K
+    enum Resolution: String, CaseIterable, Equatable, Hashable, Sendable {
+        case screen, hd1080p, square1080, hiRes2K, custom
         var label: String {
             switch self {
             case .screen: return "Screen"
             case .hd1080p: return "1080p"
             case .square1080: return "1:1 Square"
             case .hiRes2K: return "Hi-Res 2K"
+            case .custom: return "Custom"
             }
         }
 
         var width: Int {
             switch self {
-            case .screen: return 0
+            case .screen, .custom: return 0
             case .hd1080p: return 1920
             case .square1080: return 1080
             case .hiRes2K: return 2048
@@ -220,7 +221,7 @@ enum SnapshotPreviewPolicy {
 
         var height: Int {
             switch self {
-            case .screen: return 0
+            case .screen, .custom: return 0
             case .hd1080p: return 1080
             case .square1080: return 1080
             case .hiRes2K: return 2048
@@ -228,39 +229,203 @@ enum SnapshotPreviewPolicy {
         }
     }
 
-    enum LocalFormat: String, CaseIterable, Equatable {
+    enum LocalFormat: String, CaseIterable, Equatable, Hashable, Sendable {
         case jpeg, png
         var label: String { self == .jpeg ? "JPEG" : "PNG" }
         var mimeType: String { self == .jpeg ? "image/jpeg" : "image/png" }
         var fileExtension: String { self == .jpeg ? "jpg" : "png" }
     }
 
-    enum FramingMode: String, CaseIterable, Equatable {
+    enum FramingMode: String, CaseIterable, Equatable, Hashable, Sendable {
         case crop, fit
         var label: String { self == .crop ? "Crop" : "Fit" }
     }
 
-    struct Rect: Equatable {
+    enum ImageFilter: String, CaseIterable, Equatable, Hashable, Sendable {
+        case none, monochrome, noir, sepia, vibrant, warm, cool, vignette
+
+        var label: String {
+            switch self {
+            case .none: return "None"
+            case .monochrome: return "Monochrome"
+            case .noir: return "Noir"
+            case .sepia: return "Sepia"
+            case .vibrant: return "Vibrant"
+            case .warm: return "Warm"
+            case .cool: return "Cool"
+            case .vignette: return "Vignette"
+            }
+        }
+    }
+
+    enum Destination: String, CaseIterable, Equatable, Hashable, Sendable {
+        case localSave, photoAlbum, profileFeed, postcardEmail, shareSheet
+
+        var label: String {
+            switch self {
+            case .localSave: return "Local Save"
+            case .photoAlbum: return "Photo Album"
+            case .profileFeed: return "Profile Feed"
+            case .postcardEmail: return "Postcard Email"
+            case .shareSheet: return "Share Sheet"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .localSave: return "square.and.arrow.down"
+            case .photoAlbum: return "photo.on.rectangle"
+            case .profileFeed: return "person.crop.rectangle"
+            case .postcardEmail: return "envelope"
+            case .shareSheet: return "square.and.arrow.up"
+            }
+        }
+
+        var requiresNetwork: Bool {
+            switch self {
+            case .localSave, .shareSheet:
+                return false
+            case .photoAlbum, .profileFeed, .postcardEmail:
+                return true
+            }
+        }
+
+        var isFree: Bool {
+            self != .photoAlbum
+        }
+    }
+
+    struct CapabilityEndpoints: Equatable, Sendable {
+        var uploadCapabilityURL: String?
+        var profileFeedCapabilityURL: String?
+        var sendPostcardCapabilityURL: String?
+
+        init(
+            uploadCapabilityURL: String? = nil,
+            profileFeedCapabilityURL: String? = nil,
+            sendPostcardCapabilityURL: String? = nil
+        ) {
+            self.uploadCapabilityURL = uploadCapabilityURL
+            self.profileFeedCapabilityURL = profileFeedCapabilityURL
+            self.sendPostcardCapabilityURL = sendPostcardCapabilityURL
+        }
+
+        init(
+            photoAlbumURL: String?,
+            profileFeedURL: String? = nil,
+            sendPostcardURL: String? = nil
+        ) {
+            self.uploadCapabilityURL = photoAlbumURL
+            self.profileFeedCapabilityURL = profileFeedURL
+            self.sendPostcardCapabilityURL = sendPostcardURL
+        }
+    }
+
+    enum DestinationAvailability: Equatable, Sendable {
+        case available
+        case unavailable(reason: String)
+
+        var isAvailable: Bool {
+            if case .available = self { return true }
+            return false
+        }
+
+        var unavailableReason: String? {
+            if case .unavailable(let reason) = self { return reason }
+            return nil
+        }
+
+        var reason: String? {
+            unavailableReason
+        }
+    }
+
+    struct Rect: Equatable, Sendable {
         var left: Int
         var top: Int
         var width: Int
         var height: Int
     }
 
-    struct Dimensions: Equatable {
+    struct Dimensions: Equatable, Sendable {
         var width: Int
         var height: Int
     }
 
+    static func customDimensions(width: Int, height: Int) -> Dimensions {
+        Dimensions(
+            width: clampCustomDimension(width),
+            height: clampCustomDimension(height)
+        )
+    }
+
+    static func aspectLockedHeight(forWidth width: Int, aspectRatio: Double) -> Int {
+        let clampedWidth = clampCustomDimension(width)
+        guard aspectRatio > 0, aspectRatio.isFinite else { return clampedWidth }
+        let computed = Int((Double(clampedWidth) / aspectRatio).rounded())
+        return clampCustomDimension(computed)
+    }
+
+    static func aspectLockedWidth(forHeight height: Int, aspectRatio: Double) -> Int {
+        let clampedHeight = clampCustomDimension(height)
+        guard aspectRatio > 0, aspectRatio.isFinite else { return clampedHeight }
+        let computed = Int((Double(clampedHeight) * aspectRatio).rounded())
+        return clampCustomDimension(computed)
+    }
+
+    static func clampJpegQuality(_ value: Int) -> Int {
+        min(max(value, minJpegQuality), maxJpegQuality)
+    }
+
+    static func jpegCompressionFactor(quality: Int) -> Double {
+        Double(clampJpegQuality(quality)) / 100.0
+    }
+
+    static func formatEstimatedFileSize(byteCount: Int) -> String {
+        let clamped = max(byteCount, 0)
+        if clamped == 0 {
+            return "0 B"
+        }
+        if clamped < 1024 {
+            return "\(clamped) B"
+        }
+        if clamped < 1_048_576 {
+            let kb = Double(clamped) / 1024.0
+            if kb < 100.0 {
+                return String(format: "%.1f KB", locale: Locale(identifier: "en_US_POSIX"), kb)
+            }
+            return "\(Int(kb.rounded())) KB"
+        }
+        let mb = Double(clamped) / 1_048_576.0
+        return String(format: "%.2f MB", locale: Locale(identifier: "en_US_POSIX"), mb)
+    }
+
     /// Preset dimensions; Screen (0x0) resolves to the source
     /// viewport size, clamped to at least 1x1 (Android
-    /// computeTargetDimensions).
-    static func targetDimensions(sourceWidth: Int, sourceHeight: Int,
-                                 resolution: Resolution) -> Dimensions {
-        if resolution == .screen || resolution.width <= 0 || resolution.height <= 0 {
+    /// computeTargetDimensions). Custom clamps both axes to 32...6016.
+    static func targetDimensions(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        resolution: Resolution,
+        customDimensions: Dimensions? = nil
+    ) -> Dimensions {
+        switch resolution {
+        case .custom:
+            if let customDimensions {
+                return Self.customDimensions(
+                    width: customDimensions.width,
+                    height: customDimensions.height
+                )
+            }
+            return Self.customDimensions(
+                width: max(sourceWidth, minCustomDimension),
+                height: max(sourceHeight, minCustomDimension)
+            )
+        case .screen:
             return Dimensions(width: max(sourceWidth, 1), height: max(sourceHeight, 1))
+        case .hd1080p, .square1080, .hiRes2K:
+            return Dimensions(width: resolution.width, height: resolution.height)
         }
-        return Dimensions(width: resolution.width, height: resolution.height)
     }
 
     enum ThermalLevel: Equatable, Hashable {
@@ -283,7 +448,7 @@ enum SnapshotPreviewPolicy {
         if isLowPowerMode || thermalLevel == .serious {
             return thermalElevatedMaxOffscreenDimension
         }
-        return maxCustomDimension
+        return nominalMaxOffscreenDimension
     }
 
     #if canImport(Darwin)
@@ -431,14 +596,22 @@ enum SnapshotPreviewPolicy {
         return (hi == lo || clamped - lo <= hi - clamped) ? lo : hi
     }
 
-    /// .j2c upload dimensions: preset target proportionally
+    /// .j2c upload dimensions: preset or custom target proportionally
     /// clamped to maxDimension, then snapped per-axis to the
     /// nearest power of two.
-    static func j2kUploadDimensions(sourceWidth: Int, sourceHeight: Int,
-                                    resolution: Resolution,
-                                    maxDimension: Int = slMaxTextureDimension) -> Dimensions {
-        let target = targetDimensions(sourceWidth: sourceWidth, sourceHeight: sourceHeight,
-                                      resolution: resolution)
+    static func j2kUploadDimensions(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        resolution: Resolution,
+        customDimensions: Dimensions? = nil,
+        maxDimension: Int = slMaxTextureDimension
+    ) -> Dimensions {
+        let target = targetDimensions(
+            sourceWidth: sourceWidth,
+            sourceHeight: sourceHeight,
+            resolution: resolution,
+            customDimensions: customDimensions
+        )
         let clampedMax = min(max(maxDimension, minPowerOfTwoDimension), slMaxTextureDimension)
         var scaledW = target.width
         var scaledH = target.height
@@ -448,8 +621,10 @@ enum SnapshotPreviewPolicy {
             scaledW = min(max(Int((Double(target.width) * scale).rounded()), 1), clampedMax)
             scaledH = min(max(Int((Double(target.height) * scale).rounded()), 1), clampedMax)
         }
-        return Dimensions(width: nearestPowerOfTwoClamped(scaledW, maxDimension: clampedMax),
-                          height: nearestPowerOfTwoClamped(scaledH, maxDimension: clampedMax))
+        return Dimensions(
+            width: nearestPowerOfTwoClamped(scaledW, maxDimension: clampedMax),
+            height: nearestPowerOfTwoClamped(scaledH, maxDimension: clampedMax)
+        )
     }
 
     static func sanitizeName(_ raw: String) -> String {
@@ -542,7 +717,33 @@ enum SnapshotPreviewPolicy {
     }
 
     static func canUpload(isConnected: Bool, capabilityURL: String?) -> Bool {
-        isConnected && !(capabilityURL ?? "").isEmpty
+        isConnected && !(capabilityURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func availability(
+        for destination: Destination,
+        isConnected: Bool,
+        capabilities: CapabilityEndpoints
+    ) -> DestinationAvailability {
+        switch destination {
+        case .localSave, .shareSheet:
+            return .available
+        case .photoAlbum:
+            if canUpload(isConnected: isConnected, capabilityURL: capabilities.uploadCapabilityURL) {
+                return .available
+            }
+            return .unavailable(reason: unavailableMessage)
+        case .profileFeed:
+            if canUpload(isConnected: isConnected, capabilityURL: capabilities.profileFeedCapabilityURL) {
+                return .available
+            }
+            return .unavailable(reason: isConnected ? profileFeedUnavailableMessage : offlineDestinationMessage)
+        case .postcardEmail:
+            if canUpload(isConnected: isConnected, capabilityURL: capabilities.sendPostcardCapabilityURL) {
+                return .available
+            }
+            return .unavailable(reason: isConnected ? postcardUnavailableMessage : offlineDestinationMessage)
+        }
     }
 
     static func canPostToProfileFeed(isConnected: Bool, webProfileCapabilityURL: String?) -> Bool {
@@ -554,9 +755,9 @@ enum SnapshotPreviewPolicy {
         state: SnapshotPreviewUploadGate.State
     ) -> String {
         switch destination {
-        case .saveToPhotos:
+        case .localSave, .shareSheet:
             return "Fee: Free (L$0)"
-        case .profileFeed:
+        case .profileFeed, .postcardEmail:
             return "Fee: L$0 (Free)"
         case .photoAlbum:
             return feeText(state: state)

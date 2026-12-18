@@ -149,7 +149,9 @@ enum SnapshotProfileFeedError: Error, LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConnected, .missingWebProfileSession:
+        case .notConnected:
+            return SnapshotPreviewPolicy.offlineDestinationMessage
+        case .missingWebProfileSession:
             return SnapshotPreviewPolicy.profileFeedUnavailableMessage
         case .invalidEndpointURL:
             return "The grid returned an invalid Profile Feed upload URL."
@@ -204,7 +206,10 @@ enum SnapshotProfileFeedCodec {
         guard !imageData.isEmpty else {
             return .failure(.emptyImagePayload)
         }
-        let sanitizedCaption = SnapshotPreviewPolicy.cleanProfileFeedCaption(caption)
+        let sanitizedCaption = String(
+            SnapshotPreviewPolicy.cleanProfileFeedCaption(caption)
+                .prefix(SnapshotPreviewPolicy.maxProfileFeedCaptionLength)
+        )
         let resolvedLocation: SnapshotPreviewPolicy.ProfileFeedLocation?
         if includeLocation, let location, location.isValid {
             resolvedLocation = location
@@ -312,10 +317,21 @@ enum SnapshotProfileFeedCodec {
     }
 }
 
+/// Network share progress for Profile Feed and Postcard Email destinations.
+enum SnapshotShareSubmissionStatus: Equatable {
+    case idle
+    case submitting(String)
+    case submitted(String)
+    case failed(String)
+}
+
 /// Typed errors surfaced during snapshot J2K encoding or two-step upload.
 enum SnapshotUploadError: Error, LocalizedError, Equatable {
     case notConnected
     case missingUploadCapability
+    case missingProfileFeedCapability
+    case missingSendPostcardCapability
+    case invalidRecipientEmail
     case invalidCapabilityURL
     case invalidUploaderURL
     case invalidJ2kPayload
@@ -327,6 +343,12 @@ enum SnapshotUploadError: Error, LocalizedError, Equatable {
         switch self {
         case .notConnected, .missingUploadCapability:
             return SnapshotPreviewPolicy.unavailableMessage
+        case .missingProfileFeedCapability:
+            return SnapshotPreviewPolicy.profileFeedUnavailableMessage
+        case .missingSendPostcardCapability:
+            return SnapshotPreviewPolicy.postcardUnavailableMessage
+        case .invalidRecipientEmail:
+            return "Enter a valid recipient email address."
         case .invalidCapabilityURL:
             return "The region returned an invalid upload capability URL."
         case .invalidUploaderURL:
@@ -355,6 +377,19 @@ struct SnapshotConfirmServerResponse: Equatable {
     let inventoryItemID: String?
 }
 
+/// Parsed response for Profile Feed or Postcard Email submission.
+struct SnapshotShareServerResponse: Equatable {
+    let statusMessage: String
+    let referenceID: String?
+}
+
+/// Parsed response for `SendPostcard`, supporting either direct completion
+/// or a two-step one-time `uploader` URL for the image payload.
+enum SnapshotPostcardServerResponse: Equatable {
+    case completed(SnapshotShareServerResponse)
+    case requiresUpload(uploaderURL: URL)
+}
+
 // MARK: - Pure-Swift Snapshot Capture Logic
 
 /// Pure-Swift framing geometry, power-of-two upload sizing, naming/description
@@ -365,18 +400,69 @@ enum SnapshotCaptureLogic {
     static let photoAlbumTypeDefault = SnapshotPreviewPolicy.photoAlbumTypeDefault
     static let slMaxTextureDimension = SnapshotPreviewPolicy.slMaxTextureDimension
     static let minPowerOfTwoDimension = SnapshotPreviewPolicy.minPowerOfTwoDimension
+    static let minCustomDimension = SnapshotPreviewPolicy.minCustomDimension
+    static let maxCustomDimension = SnapshotPreviewPolicy.maxCustomDimension
+    static let minJpegQuality = SnapshotPreviewPolicy.minJpegQuality
+    static let maxJpegQuality = SnapshotPreviewPolicy.maxJpegQuality
+    static let defaultJpegQuality = SnapshotPreviewPolicy.defaultJpegQuality
 
-    /// Resolves preset target dimensions (`Screen` uses the frozen viewport size,
-    /// clamped to at least 1×1).
+    /// Clamps a custom snapshot dimension to `[32, 6016]`.
+    static func clampCustomDimension(_ value: Int) -> Int {
+        SnapshotPreviewPolicy.clampCustomDimension(value)
+    }
+
+    /// Computes a clamped height preserving `aspectRatio` (`width / height`).
+    static func aspectLockedHeight(forWidth width: Int, aspectRatio: Double) -> Int {
+        SnapshotPreviewPolicy.aspectLockedHeight(forWidth: width, aspectRatio: aspectRatio)
+    }
+
+    /// Computes a clamped width preserving `aspectRatio` (`width / height`).
+    static func aspectLockedWidth(forHeight height: Int, aspectRatio: Double) -> Int {
+        SnapshotPreviewPolicy.aspectLockedWidth(forHeight: height, aspectRatio: aspectRatio)
+    }
+
+    /// Clamps JPEG quality percentage to `[0, 100]`.
+    static func clampJpegQuality(_ value: Int) -> Int {
+        SnapshotPreviewPolicy.clampJpegQuality(value)
+    }
+
+    /// Converts JPEG quality percentage (`0...100`) to `0.0...1.0`.
+    static func jpegCompressionFactor(quality: Int) -> Double {
+        SnapshotPreviewPolicy.jpegCompressionFactor(quality: quality)
+    }
+
+    /// Formats an estimated encoded byte count in B, KB, or MB.
+    static func formatEstimatedFileSize(byteCount: Int) -> String {
+        SnapshotPreviewPolicy.formatEstimatedFileSize(byteCount: byteCount)
+    }
+
+    /// Lightweight RFC-style email validation for `SendPostcard` recipients.
+    static func isValidEmail(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { return false }
+        let parts = trimmed.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty else { return false }
+        let domain = parts[1]
+        guard domain.contains("."), !domain.hasPrefix("."), !domain.hasSuffix(".") else {
+            return false
+        }
+        let labels = domain.split(separator: ".", omittingEmptySubsequences: false)
+        return labels.count >= 2 && labels.allSatisfy { !$0.isEmpty }
+    }
+
+    /// Resolves preset or custom target dimensions (`Screen` uses the frozen viewport size,
+    /// clamped to at least 1×1; `Custom` clamps both axes to `32...6016`).
     static func computeTargetDimensions(
         sourceWidth: Int,
         sourceHeight: Int,
-        resolution: SnapshotPreviewPolicy.Resolution
+        resolution: SnapshotPreviewPolicy.Resolution,
+        customDimensions: SnapshotPreviewPolicy.Dimensions? = nil
     ) -> SnapshotPreviewPolicy.Dimensions {
         SnapshotPreviewPolicy.targetDimensions(
             sourceWidth: sourceWidth,
             sourceHeight: sourceHeight,
-            resolution: resolution
+            resolution: resolution,
+            customDimensions: customDimensions
         )
     }
 
@@ -422,18 +508,20 @@ enum SnapshotCaptureLogic {
         SnapshotPreviewPolicy.nearestPowerOfTwoClamped(value, maxDimension: maxDimension)
     }
 
-    /// Computes power-of-two `<= 1024×1024` upload dimensions for a preset while
-    /// preserving the target aspect ratio as closely as possible.
+    /// Computes power-of-two `<= 1024×1024` upload dimensions for a preset or custom size
+    /// while preserving the target aspect ratio as closely as possible.
     static func computeUploadDimensions(
         sourceWidth: Int,
         sourceHeight: Int,
         resolution: SnapshotPreviewPolicy.Resolution,
+        customDimensions: SnapshotPreviewPolicy.Dimensions? = nil,
         maxDimension: Int = slMaxTextureDimension
     ) -> SnapshotPreviewPolicy.Dimensions {
         SnapshotPreviewPolicy.j2kUploadDimensions(
             sourceWidth: sourceWidth,
             sourceHeight: sourceHeight,
             resolution: resolution,
+            customDimensions: customDimensions,
             maxDimension: maxDimension
         )
     }
@@ -724,6 +812,131 @@ enum SnapshotLlsdCodec {
         return .success(SnapshotConfirmServerResponse(assetID: assetID, inventoryItemID: itemID))
     }
 
+    static func encodeProfileFeedRequest(
+        caption: String,
+        description: String,
+        imageFormat: SnapshotPreviewPolicy.LocalFormat = .jpeg,
+        imageBytes: Data
+    ) -> Data {
+        let escapedCaption = xmlEscape(caption)
+        let escapedDescription = xmlEscape(description)
+        let escapedMime = xmlEscape(imageFormat.mimeType)
+        let base64Payload = imageBytes.base64EncodedString()
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>\
+        <key>caption</key><string>\(escapedCaption)</string>\
+        <key>description</key><string>\(escapedDescription)</string>\
+        <key>content_type</key><string>\(escapedMime)</string>\
+        <key>image</key><binary encoding="base64">\(base64Payload)</binary>\
+        </map></llsd>
+        """
+        return Data(xml.utf8)
+    }
+
+    static func parseProfileFeedResponse(
+        _ data: Data
+    ) -> Result<SnapshotShareServerResponse, SnapshotUploadError> {
+        if data.isEmpty {
+            return .success(
+                SnapshotShareServerResponse(
+                    statusMessage: "Posted snapshot to Profile Feed.",
+                    referenceID: nil
+                )
+            )
+        }
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
+            return .failure(.malformedResponse("Unable to parse Profile Feed LLSD response."))
+        }
+        let state = (map["state"] ?? "").lowercased()
+        if state == "error" || map["error"] != nil {
+            let message = map["message"] ?? map["error"] ?? ""
+            return .failure(.serverError(message))
+        }
+        let referenceID = map["post_id"] ?? map["snapshot_id"] ?? map["id"]
+        let message = map["message"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? "Posted snapshot to Profile Feed."
+        return .success(
+            SnapshotShareServerResponse(
+                statusMessage: message,
+                referenceID: referenceID?.isEmpty == true ? nil : referenceID
+            )
+        )
+    }
+
+    static func encodeSendPostcardRequest(
+        to recipientEmail: String,
+        subject: String,
+        message: String,
+        senderName: String,
+        position: (Double, Double, Double) = (0, 0, 0),
+        imageBytes: Data? = nil
+    ) -> Data {
+        let escapedTo = xmlEscape(recipientEmail.trimmingCharacters(in: .whitespacesAndNewlines))
+        let escapedSubject = xmlEscape(subject)
+        let escapedMessage = xmlEscape(message)
+        let escapedSender = xmlEscape(senderName)
+        let imageEntry: String
+        if let imageBytes, !imageBytes.isEmpty {
+            imageEntry = "<key>image</key><binary encoding=\"base64\">\(imageBytes.base64EncodedString())</binary>"
+        } else {
+            imageEntry = ""
+        }
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>\
+        <key>msg</key><string>\(escapedMessage)</string>\
+        <key>name</key><string>\(escapedSender)</string>\
+        <key>pos-global</key><array><real>\(position.0)</real><real>\(position.1)</real><real>\(position.2)</real></array>\
+        <key>subject</key><string>\(escapedSubject)</string>\
+        <key>to</key><string>\(escapedTo)</string>\
+        \(imageEntry)\
+        </map></llsd>
+        """
+        return Data(xml.utf8)
+    }
+
+    static func parseSendPostcardResponse(
+        _ data: Data,
+        allowInsecureLocalHttp: Bool = false
+    ) -> Result<SnapshotPostcardServerResponse, SnapshotUploadError> {
+        if data.isEmpty {
+            return .success(
+                .completed(
+                    SnapshotShareServerResponse(
+                        statusMessage: "Postcard sent.",
+                        referenceID: nil
+                    )
+                )
+            )
+        }
+        guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
+            return .failure(.malformedResponse("Unable to parse SendPostcard LLSD response."))
+        }
+        let state = (map["state"] ?? "").lowercased()
+        if state == "error" || map["error"] != nil {
+            let message = map["message"] ?? map["error"] ?? ""
+            return .failure(.serverError(message))
+        }
+        if let uploaderString = map["uploader"], !uploaderString.isEmpty {
+            guard let uploaderURL = URL(string: uploaderString),
+                  isAllowedUploadURL(uploaderURL, allowInsecureLocalHttp: allowInsecureLocalHttp) else {
+                return .failure(.invalidUploaderURL)
+            }
+            return .success(.requiresUpload(uploaderURL: uploaderURL))
+        }
+        let message = map["message"].flatMap { $0.isEmpty ? nil : $0 } ?? "Postcard sent."
+        let referenceID = map["postcard_id"] ?? map["id"]
+        return .success(
+            .completed(
+                SnapshotShareServerResponse(
+                    statusMessage: message,
+                    referenceID: referenceID?.isEmpty == true ? nil : referenceID
+                )
+            )
+        )
+    }
+
     static func xmlEscape(_ text: String) -> String {
         LlsdXmlCodec.xmlEscape(text)
     }
@@ -749,10 +962,13 @@ struct SnapshotPreviewState: Equatable {
     private(set) var useCustomDimensions: Bool
     private(set) var customWidth: Int
     private(set) var customHeight: Int
-    private(set) var lockAspectRatio: Bool
+    private(set) var constrainProportions: Bool
     private(set) var lockedAspectRatio: Double
     private(set) var maxOffscreenDimension: Int
     private(set) var localFormat: SnapshotPreviewPolicy.LocalFormat
+    private(set) var jpegQuality: Int
+    private(set) var estimatedFileSizeBytes: Int?
+    private(set) var filter: SnapshotPreviewPolicy.ImageFilter
     private(set) var framingMode: SnapshotPreviewPolicy.FramingMode
     private(set) var name: String
     private(set) var description: String
@@ -761,27 +977,46 @@ struct SnapshotPreviewState: Equatable {
     private(set) var locationMetadata: SnapshotPreviewPolicy.ProfileFeedLocation?
     private(set) var visibilityOptions: SnapshotPreviewPolicy.CaptureVisibilityOptions
     private(set) var hideHudBeforeCapture: Bool
+    private(set) var hideInterfaceBeforeCapture: Bool
+    private(set) var freezeFrame: Bool
+    private(set) var autoRefresh: Bool
     private(set) var sourceDimensions: SnapshotPreviewPolicy.Dimensions
     private(set) var isConnected: Bool
     private(set) var uploadCapabilityURL: String?
     private(set) var webProfileCapabilityURL: String?
+    private(set) var profileFeedCapabilityURL: String?
+    private(set) var sendPostcardCapabilityURL: String?
+    private(set) var postcardRecipientEmail: String
+    private(set) var postcardSubject: String
+    private(set) var postcardMessage: String
     private(set) var uploadGate: SnapshotPreviewUploadGate
     private(set) var pendingQuote: SnapshotUploadQuote?
     private(set) var localSaveStatus: SnapshotLocalSaveStatus
     private(set) var profileFeedStatus: SnapshotProfileFeedStatus
+    private(set) var shareSubmissionStatus: SnapshotShareSubmissionStatus
 
     init(
         sourceDimensions: SnapshotPreviewPolicy.Dimensions,
         isConnected: Bool,
         uploadCapabilityURL: String?,
         webProfileCapabilityURL: String? = nil,
+        profileFeedCapabilityURL: String? = nil,
+        sendPostcardCapabilityURL: String? = nil,
         locationMetadata: SnapshotPreviewPolicy.ProfileFeedLocation? = nil,
         destination: SnapshotPreviewPolicy.Destination = .photoAlbum,
         resolution: SnapshotPreviewPolicy.Resolution = .screen,
+        customWidth: Int? = nil,
+        customHeight: Int? = nil,
+        constrainProportions: Bool = true,
         localFormat: SnapshotPreviewPolicy.LocalFormat = .jpeg,
+        jpegQuality: Int = SnapshotPreviewPolicy.defaultJpegQuality,
+        filter: SnapshotPreviewPolicy.ImageFilter = .none,
         framingMode: SnapshotPreviewPolicy.FramingMode = .crop,
         hideHudBeforeCapture: Bool = false,
+        hideInterfaceBeforeCapture: Bool = false,
         visibilityOptions: SnapshotPreviewPolicy.CaptureVisibilityOptions? = nil,
+        freezeFrame: Bool = true,
+        autoRefresh: Bool = false,
         maxOffscreenDimension: Int = SnapshotPreviewPolicy.maxCustomDimension,
         now: Date = Date(),
         timeZone: TimeZone = .current
@@ -791,45 +1026,114 @@ struct SnapshotPreviewState: Equatable {
             height: max(sourceDimensions.height, 1)
         )
         let safeMaxOffscreen = SnapshotPreviewPolicy.clampCustomDimension(maxOffscreenDimension)
-        let initialTarget = SnapshotCaptureLogic.computeTargetDimensions(
-            sourceWidth: safeSource.width,
-            sourceHeight: safeSource.height,
-            resolution: resolution
+        let resolvedCustomWidth = SnapshotPreviewPolicy.clampCustomDimension(
+            customWidth ?? safeSource.width,
+            maxDimension: safeMaxOffscreen
         )
-        let clampedCustom = SnapshotPreviewPolicy.clampCustomDimensions(
-            width: initialTarget.width,
-            height: initialTarget.height,
+        let resolvedCustomHeight = SnapshotPreviewPolicy.clampCustomDimension(
+            customHeight ?? safeSource.height,
             maxDimension: safeMaxOffscreen
         )
         self.destination = destination
         self.resolution = resolution
-        self.useCustomDimensions = false
-        self.customWidth = clampedCustom.width
-        self.customHeight = clampedCustom.height
-        self.lockAspectRatio = true
-        self.lockedAspectRatio = Double(clampedCustom.width) / Double(max(clampedCustom.height, 1))
+        self.useCustomDimensions = (resolution == .custom)
+        self.customWidth = resolvedCustomWidth
+        self.customHeight = resolvedCustomHeight
+        self.constrainProportions = constrainProportions
+        self.lockedAspectRatio = Double(resolvedCustomWidth) / Double(max(resolvedCustomHeight, 1))
         self.maxOffscreenDimension = safeMaxOffscreen
         self.localFormat = localFormat
+        self.jpegQuality = SnapshotCaptureLogic.clampJpegQuality(jpegQuality)
+        self.estimatedFileSizeBytes = nil
+        self.filter = filter
         self.framingMode = framingMode
-        self.name = SnapshotCaptureLogic.defaultSnapshotName(now: now, timeZone: timeZone)
+        let defaultName = SnapshotCaptureLogic.defaultSnapshotName(now: now, timeZone: timeZone)
+        self.name = defaultName
         self.description = SnapshotPreviewPolicy.defaultDescription
         self.profileFeedCaption = ""
         self.locationMetadata = locationMetadata
         self.includeLocationInProfileFeed = locationMetadata?.isValid == true
         self.visibilityOptions = visibilityOptions
-            ?? SnapshotPreviewPolicy.CaptureVisibilityOptions(hideHudBeforeCapture: hideHudBeforeCapture)
+            ?? SnapshotPreviewPolicy.CaptureVisibilityOptions(
+                includeInterfaceUI: !hideInterfaceBeforeCapture && !hideHudBeforeCapture,
+                includeHuds: !hideHudBeforeCapture,
+                includeNameTags: !hideHudBeforeCapture
+            )
         self.hideHudBeforeCapture = hideHudBeforeCapture
+        self.hideInterfaceBeforeCapture = hideInterfaceBeforeCapture
+        self.freezeFrame = freezeFrame
+        self.autoRefresh = autoRefresh
         self.sourceDimensions = safeSource
         self.isConnected = isConnected
         self.uploadCapabilityURL = uploadCapabilityURL
         self.webProfileCapabilityURL = webProfileCapabilityURL
+        self.profileFeedCapabilityURL = profileFeedCapabilityURL
+        self.sendPostcardCapabilityURL = sendPostcardCapabilityURL
+        self.postcardRecipientEmail = ""
+        self.postcardSubject = defaultName
+        self.postcardMessage = SnapshotPreviewPolicy.defaultDescription
         self.uploadGate = SnapshotPreviewUploadGate()
         self.pendingQuote = nil
         self.localSaveStatus = .idle
         self.profileFeedStatus = .idle
+        self.shareSubmissionStatus = .idle
+    }
+
+    init(
+        sourceDimensions: SnapshotPreviewPolicy.Dimensions,
+        isConnected: Bool,
+        capabilities: SnapshotPreviewPolicy.CapabilityEndpoints,
+        destination: SnapshotPreviewPolicy.Destination = .photoAlbum,
+        resolution: SnapshotPreviewPolicy.Resolution = .screen,
+        now: Date = Date(),
+        timeZone: TimeZone = .current
+    ) {
+        self.init(
+            sourceDimensions: sourceDimensions,
+            isConnected: isConnected,
+            uploadCapabilityURL: capabilities.uploadCapabilityURL,
+            profileFeedCapabilityURL: capabilities.profileFeedCapabilityURL,
+            sendPostcardCapabilityURL: capabilities.sendPostcardCapabilityURL,
+            destination: destination,
+            resolution: resolution,
+            now: now,
+            timeZone: timeZone
+        )
     }
 
     // MARK: - Derived Properties
+
+    var lockAspectRatio: Bool {
+        constrainProportions
+    }
+
+    var selectedFilter: SnapshotPreviewPolicy.ImageFilter {
+        filter
+    }
+
+    var jpegCompressionFactor: Double {
+        SnapshotCaptureLogic.jpegCompressionFactor(quality: jpegQuality)
+    }
+
+    var customDimensions: SnapshotPreviewPolicy.Dimensions {
+        SnapshotPreviewPolicy.Dimensions(width: customWidth, height: customHeight)
+    }
+
+    var effectiveProfileFeedCapabilityURL: String? {
+        if let profileFeedCapabilityURL,
+           !profileFeedCapabilityURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return profileFeedCapabilityURL
+        }
+        return webProfileCapabilityURL
+    }
+
+    var capabilities: SnapshotPreviewPolicy.CapabilityEndpoints {
+        SnapshotPreviewPolicy.CapabilityEndpoints(
+            uploadCapabilityURL: uploadCapabilityURL,
+            profileFeedCapabilityURL: effectiveProfileFeedCapabilityURL,
+            sendPostcardCapabilityURL: sendPostcardCapabilityURL
+        )
+    }
 
     var canUpload: Bool {
         SnapshotPreviewPolicy.canUpload(
@@ -839,18 +1143,43 @@ struct SnapshotPreviewState: Equatable {
     }
 
     var canPostToProfileFeed: Bool {
-        SnapshotPreviewPolicy.canPostToProfileFeed(
+        destinationAvailability(for: .profileFeed).isAvailable
+    }
+
+    var canSendPostcard: Bool {
+        destinationAvailability(for: .postcardEmail).isAvailable
+    }
+
+    func destinationAvailability(
+        for target: SnapshotPreviewPolicy.Destination
+    ) -> SnapshotPreviewPolicy.DestinationAvailability {
+        SnapshotPreviewPolicy.availability(
+            for: target,
             isConnected: isConnected,
-            webProfileCapabilityURL: webProfileCapabilityURL
+            capabilities: capabilities
         )
     }
 
+    var selectedDestinationAvailability: SnapshotPreviewPolicy.DestinationAvailability {
+        destinationAvailability(for: destination)
+    }
+
+    var canSubmitPostcard: Bool {
+        destinationAvailability(for: .postcardEmail).isAvailable
+            && SnapshotCaptureLogic.isValidEmail(postcardRecipientEmail)
+    }
+
+    var isSubmittingShare: Bool {
+        if case .submitting = shareSubmissionStatus { return true }
+        return false
+    }
+
     var canDismiss: Bool {
-        uploadGate.canDismiss && profileFeedStatus != .uploading
+        uploadGate.canDismiss && profileFeedStatus != .uploading && !isSubmittingShare
     }
 
     var isBusy: Bool {
-        uploadGate.isBusy || profileFeedStatus == .uploading
+        uploadGate.isBusy || profileFeedStatus == .uploading || isSubmittingShare
     }
 
     var targetDimensions: SnapshotPreviewPolicy.Dimensions {
@@ -858,7 +1187,7 @@ struct SnapshotPreviewState: Equatable {
             sourceWidth: sourceDimensions.width,
             sourceHeight: sourceDimensions.height,
             resolution: resolution,
-            useCustomDimensions: useCustomDimensions,
+            useCustomDimensions: useCustomDimensions || resolution == .custom,
             customWidth: customWidth,
             customHeight: customHeight,
             maxOffscreenDimension: maxOffscreenDimension
@@ -877,6 +1206,13 @@ struct SnapshotPreviewState: Equatable {
             targetDimensions: targetDimensions,
             visibilityOptions: visibilityOptions
         )
+    }
+
+    var estimatedFileSizeText: String {
+        guard let bytes = estimatedFileSizeBytes else {
+            return SnapshotPreviewPolicy.calculatingSizeText
+        }
+        return SnapshotCaptureLogic.formatEstimatedFileSize(byteCount: bytes)
     }
 
     var cropRect: SnapshotPreviewPolicy.Rect? {
@@ -908,24 +1244,23 @@ struct SnapshotPreviewState: Equatable {
 
     var primaryButtonTitle: String {
         switch destination {
-        case .saveToPhotos:
-            return localSaveStatus == .saving ? "Saving to Photos…" : "Save to Photos"
-        case .profileFeed:
-            return profileFeedStatus == .uploading ? "Posting to Profile Feed…" : "Post to Profile Feed (L$0)"
+        case .localSave:
+            return localSaveStatus == .saving ? "Saving…" : SnapshotPreviewPolicy.Destination.localSave.label
         case .photoAlbum:
             return SnapshotPreviewPolicy.primaryButtonTitle(state: uploadGate.state)
+        case .profileFeed:
+            return (isSubmittingShare || profileFeedStatus == .uploading)
+                ? "Posting to Profile Feed…"
+                : SnapshotPreviewPolicy.profileFeedActionLabel
+        case .postcardEmail:
+            return isSubmittingShare ? "Sending Postcard…" : SnapshotPreviewPolicy.postcardActionLabel
+        case .shareSheet:
+            return SnapshotPreviewPolicy.shareSheetActionLabel
         }
     }
 
     var inlineNotice: String? {
-        switch destination {
-        case .saveToPhotos:
-            return nil
-        case .profileFeed:
-            return canPostToProfileFeed ? nil : SnapshotPreviewPolicy.profileFeedUnavailableMessage
-        case .photoAlbum:
-            return canUpload ? nil : SnapshotPreviewPolicy.unavailableMessage
-        }
+        selectedDestinationAvailability.unavailableReason
     }
 
     var hasActiveQuote: Bool {
@@ -953,6 +1288,7 @@ struct SnapshotPreviewState: Equatable {
     mutating func selectDestination(_ next: SnapshotPreviewPolicy.Destination) -> Bool {
         guard next != destination else { return false }
         destination = next
+        shareSubmissionStatus = .idle
         return invalidatePendingQuote()
     }
 
@@ -989,46 +1325,49 @@ struct SnapshotPreviewState: Equatable {
 
     @discardableResult
     mutating func selectResolution(_ next: SnapshotPreviewPolicy.Resolution) -> Bool {
-        guard next != resolution || useCustomDimensions else { return false }
+        let nextUseCustom = (next == .custom)
+        guard next != resolution || nextUseCustom != useCustomDimensions else { return false }
         resolution = next
-        useCustomDimensions = false
-        let resolved = SnapshotCaptureLogic.computeTargetDimensions(
-            sourceWidth: sourceDimensions.width,
-            sourceHeight: sourceDimensions.height,
-            resolution: next
-        )
-        let clamped = SnapshotPreviewPolicy.clampCustomDimensions(
-            width: resolved.width,
-            height: resolved.height,
-            maxDimension: maxOffscreenDimension
-        )
-        customWidth = clamped.width
-        customHeight = clamped.height
-        lockedAspectRatio = Double(clamped.width) / Double(max(clamped.height, 1))
-        return invalidatePendingQuote()
+        useCustomDimensions = nextUseCustom
+        if !nextUseCustom {
+            let resolved = SnapshotCaptureLogic.computeTargetDimensions(
+                sourceWidth: sourceDimensions.width,
+                sourceHeight: sourceDimensions.height,
+                resolution: next
+            )
+            let clamped = SnapshotPreviewPolicy.clampCustomDimensions(
+                width: resolved.width,
+                height: resolved.height,
+                maxDimension: maxOffscreenDimension
+            )
+            customWidth = clamped.width
+            customHeight = clamped.height
+            lockedAspectRatio = Double(clamped.width) / Double(max(clamped.height, 1))
+        }
+        estimatedFileSizeBytes = nil
+        _ = invalidatePendingQuote()
+        return true
     }
 
     @discardableResult
     mutating func enableCustomDimensions() -> Bool {
-        guard !useCustomDimensions else { return false }
+        guard !useCustomDimensions || resolution != .custom else { return false }
         useCustomDimensions = true
-        return invalidatePendingQuote()
+        resolution = .custom
+        estimatedFileSizeBytes = nil
+        _ = invalidatePendingQuote()
+        return true
     }
 
     @discardableResult
     mutating func setLockAspectRatio(_ locked: Bool) -> Bool {
-        guard locked != lockAspectRatio else { return false }
-        lockAspectRatio = locked
-        if locked {
-            lockedAspectRatio = Double(max(customWidth, 1)) / Double(max(customHeight, 1))
-        }
-        return invalidatePendingQuote()
+        setConstrainProportions(locked)
     }
 
     @discardableResult
     mutating func updateCustomWidth(_ rawWidth: Int) -> Bool {
         let nextDims: SnapshotPreviewPolicy.Dimensions
-        if lockAspectRatio {
+        if constrainProportions {
             nextDims = SnapshotPreviewPolicy.aspectLockedDimensions(
                 forWidth: rawWidth,
                 aspectRatio: lockedAspectRatio,
@@ -1044,18 +1383,21 @@ struct SnapshotPreviewState: Equatable {
             return false
         }
         useCustomDimensions = true
+        resolution = .custom
         customWidth = nextDims.width
         customHeight = nextDims.height
-        if !lockAspectRatio {
+        if !constrainProportions {
             lockedAspectRatio = Double(customWidth) / Double(max(customHeight, 1))
         }
-        return invalidatePendingQuote()
+        estimatedFileSizeBytes = nil
+        _ = invalidatePendingQuote()
+        return true
     }
 
     @discardableResult
     mutating func updateCustomHeight(_ rawHeight: Int) -> Bool {
         let nextDims: SnapshotPreviewPolicy.Dimensions
-        if lockAspectRatio {
+        if constrainProportions {
             nextDims = SnapshotPreviewPolicy.aspectLockedDimensions(
                 forHeight: rawHeight,
                 aspectRatio: lockedAspectRatio,
@@ -1071,12 +1413,15 @@ struct SnapshotPreviewState: Equatable {
             return false
         }
         useCustomDimensions = true
+        resolution = .custom
         customWidth = nextDims.width
         customHeight = nextDims.height
-        if !lockAspectRatio {
+        if !constrainProportions {
             lockedAspectRatio = Double(customWidth) / Double(max(customHeight, 1))
         }
-        return invalidatePendingQuote()
+        estimatedFileSizeBytes = nil
+        _ = invalidatePendingQuote()
+        return true
     }
 
     @discardableResult
@@ -1091,13 +1436,27 @@ struct SnapshotPreviewState: Equatable {
         )
         customWidth = clamped.width
         customHeight = clamped.height
-        return invalidatePendingQuote()
+        estimatedFileSizeBytes = nil
+        _ = invalidatePendingQuote()
+        return true
+    }
+
+    @discardableResult
+    mutating func setConstrainProportions(_ locked: Bool) -> Bool {
+        guard locked != constrainProportions else { return false }
+        constrainProportions = locked
+        if locked {
+            lockedAspectRatio = Double(max(customWidth, 1)) / Double(max(customHeight, 1))
+        }
+        _ = invalidatePendingQuote()
+        return true
     }
 
     @discardableResult
     mutating func selectFramingMode(_ next: SnapshotPreviewPolicy.FramingMode) -> Bool {
         guard next != framingMode else { return false }
         framingMode = next
+        estimatedFileSizeBytes = nil
         return invalidatePendingQuote()
     }
 
@@ -1105,19 +1464,58 @@ struct SnapshotPreviewState: Equatable {
     mutating func selectLocalFormat(_ next: SnapshotPreviewPolicy.LocalFormat) -> Bool {
         guard next != localFormat else { return false }
         localFormat = next
+        estimatedFileSizeBytes = nil
         return invalidatePendingQuote()
+    }
+
+    @discardableResult
+    mutating func updateJpegQuality(_ rawQuality: Int) -> Bool {
+        let clamped = SnapshotCaptureLogic.clampJpegQuality(rawQuality)
+        guard clamped != jpegQuality else { return false }
+        jpegQuality = clamped
+        estimatedFileSizeBytes = nil
+        return true
+    }
+
+    mutating func setEstimatedFileSizeBytes(_ bytes: Int?) {
+        estimatedFileSizeBytes = bytes.map { max($0, 0) }
+    }
+
+    @discardableResult
+    mutating func selectFilter(_ next: SnapshotPreviewPolicy.ImageFilter) -> Bool {
+        guard next != filter else { return false }
+        filter = next
+        estimatedFileSizeBytes = nil
+        _ = invalidatePendingQuote()
+        return true
+    }
+
+    mutating func updatePostcardRecipientEmail(_ raw: String) {
+        postcardRecipientEmail = String(raw.prefix(254))
+    }
+
+    mutating func updatePostcardSubject(_ raw: String) {
+        postcardSubject = SnapshotCaptureLogic.clampName(raw)
+    }
+
+    mutating func updatePostcardMessage(_ raw: String) {
+        postcardMessage = SnapshotCaptureLogic.clampDescription(raw)
+    }
+
+    mutating func setShareSubmissionStatus(_ status: SnapshotShareSubmissionStatus) {
+        shareSubmissionStatus = status
     }
 
     mutating func setHideHudBeforeCapture(_ hide: Bool) {
         hideHudBeforeCapture = hide
-        visibilityOptions = SnapshotPreviewPolicy.CaptureVisibilityOptions(hideHudBeforeCapture: hide)
+        visibilityOptions.includeHuds = !hide
     }
 
     @discardableResult
     mutating func setIncludeInterfaceUI(_ include: Bool) -> Bool {
         guard include != visibilityOptions.includeInterfaceUI else { return false }
         visibilityOptions.includeInterfaceUI = include
-        hideHudBeforeCapture = !visibilityOptions.includeInterfaceUI && !visibilityOptions.includeHuds
+        hideInterfaceBeforeCapture = !include
         return invalidatePendingQuote()
     }
 
@@ -1125,7 +1523,7 @@ struct SnapshotPreviewState: Equatable {
     mutating func setIncludeHuds(_ include: Bool) -> Bool {
         guard include != visibilityOptions.includeHuds else { return false }
         visibilityOptions.includeHuds = include
-        hideHudBeforeCapture = !visibilityOptions.includeInterfaceUI && !visibilityOptions.includeHuds
+        hideHudBeforeCapture = !include
         return invalidatePendingQuote()
     }
 
@@ -1147,6 +1545,19 @@ struct SnapshotPreviewState: Equatable {
         }
     }
 
+    mutating func setHideInterfaceBeforeCapture(_ hide: Bool) {
+        hideInterfaceBeforeCapture = hide
+        visibilityOptions.includeInterfaceUI = !hide
+    }
+
+    mutating func setFreezeFrame(_ frozen: Bool) {
+        freezeFrame = frozen
+    }
+
+    mutating func setAutoRefresh(_ enabled: Bool) {
+        autoRefresh = enabled
+    }
+
     /// Replaces the frozen frame dimensions on Retake and drops any pending quote.
     mutating func applyRetake(
         newSourceDimensions: SnapshotPreviewPolicy.Dimensions,
@@ -1161,8 +1572,10 @@ struct SnapshotPreviewState: Equatable {
         if refreshDefaultName {
             name = SnapshotCaptureLogic.defaultSnapshotName(now: now, timeZone: timeZone)
         }
+        estimatedFileSizeBytes = nil
         invalidatePendingQuote()
         localSaveStatus = .idle
+        shareSubmissionStatus = .idle
     }
 
     // MARK: - Local Save Status
@@ -1269,15 +1682,39 @@ struct SnapshotPreviewState: Equatable {
         }
     }
 
+    mutating func updateCapabilities(
+        isConnected: Bool,
+        uploadCapabilityURL: String?,
+        profileFeedCapabilityURL: String?,
+        sendPostcardCapabilityURL: String?,
+        webProfileCapabilityURL: String? = nil
+    ) {
+        self.isConnected = isConnected
+        self.uploadCapabilityURL = uploadCapabilityURL
+        self.profileFeedCapabilityURL = profileFeedCapabilityURL
+        self.sendPostcardCapabilityURL = sendPostcardCapabilityURL
+        if let webProfileCapabilityURL {
+            self.webProfileCapabilityURL = webProfileCapabilityURL
+        } else if !isConnected {
+            self.webProfileCapabilityURL = nil
+        }
+        if !canUpload {
+            invalidatePendingQuote()
+        }
+    }
+
     /// Clean state reset on disconnect or logout: clears connection, capabilities,
-    /// pending quote, upload gate, profile feed status, and local save banner.
+    /// pending quote, upload gate, profile feed status, and status banners.
     mutating func resetForDisconnect() {
         isConnected = false
         uploadCapabilityURL = nil
         webProfileCapabilityURL = nil
+        profileFeedCapabilityURL = nil
+        sendPostcardCapabilityURL = nil
         pendingQuote = nil
         uploadGate = SnapshotPreviewUploadGate()
         localSaveStatus = .idle
         profileFeedStatus = .idle
+        shareSubmissionStatus = .idle
     }
 }

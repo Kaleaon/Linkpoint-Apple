@@ -473,7 +473,7 @@ struct ShapeStudioSheet: View {
                 }
             }
 
-            Section(header: Text("\(selectedCategory) (\(categorySliders.count))")) {
+            Section {
                 ForEach(categorySliders, id: \.id) { spec in
                     ShapeSliderRow(
                         spec: spec,
@@ -481,6 +481,8 @@ struct ShapeStudioSheet: View {
                         enabled: !syncState.isActive && saveSwitchGuard.canSwitchLayer
                     )
                 }
+            } header: {
+                Text("\(selectedCategory) (\(categorySliders.count))")
             }
         }
         .linkpointFormSurface()

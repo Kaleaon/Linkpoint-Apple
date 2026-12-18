@@ -15,7 +15,7 @@ final class SnapshotPreviewPolicyTests: XCTestCase {
 
     func testPresetCatalogMatchesAndroid() {
         XCTAssertEqual(Policy.Resolution.allCases.map(\.label),
-                       ["Screen", "1080p", "1:1 Square", "Hi-Res 2K"])
+                       ["Screen", "1080p", "1:1 Square", "Hi-Res 2K", "Custom"])
         XCTAssertEqual(Policy.targetDimensions(sourceWidth: 1170, sourceHeight: 2532,
                                                resolution: .screen),
                        Policy.Dimensions(width: 1170, height: 2532))
@@ -25,6 +25,148 @@ final class SnapshotPreviewPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.LocalFormat.jpeg.mimeType, "image/jpeg")
         XCTAssertEqual(Policy.LocalFormat.png.fileExtension, "png")
         XCTAssertEqual(Policy.FramingMode.allCases.map(\.label), ["Crop", "Fit"])
+    }
+
+    func testCustomResolutionClampingAndAspectRatioLock() {
+        XCTAssertEqual(Policy.clampCustomDimension(0), 32)
+        XCTAssertEqual(Policy.clampCustomDimension(31), 32)
+        XCTAssertEqual(Policy.clampCustomDimension(32), 32)
+        XCTAssertEqual(Policy.clampCustomDimension(2560), 2560)
+        XCTAssertEqual(Policy.clampCustomDimension(6016), 6016)
+        XCTAssertEqual(Policy.clampCustomDimension(9999), 6016)
+
+        XCTAssertEqual(
+            Policy.customDimensions(width: 10, height: 9000),
+            Policy.Dimensions(width: 32, height: 6016)
+        )
+        XCTAssertEqual(
+            Policy.targetDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .custom,
+                customDimensions: Policy.Dimensions(width: 2560, height: 1440)
+            ),
+            Policy.Dimensions(width: 2560, height: 1440)
+        )
+        // Missing custom dimensions falls back to clamped source size.
+        XCTAssertEqual(
+            Policy.targetDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .custom,
+                customDimensions: nil
+            ),
+            Policy.Dimensions(width: 1920, height: 1080)
+        )
+
+        // Aspect lock math (16:9).
+        let aspect16x9 = 16.0 / 9.0
+        XCTAssertEqual(Policy.aspectLockedHeight(forWidth: 1920, aspectRatio: aspect16x9), 1080)
+        XCTAssertEqual(Policy.aspectLockedWidth(forHeight: 1080, aspectRatio: aspect16x9), 1920)
+        XCTAssertEqual(Policy.aspectLockedHeight(forWidth: 32, aspectRatio: 10.0), 32)
+        XCTAssertEqual(Policy.aspectLockedWidth(forHeight: 6016, aspectRatio: 2.0), 6016)
+        // Non-positive aspect ratio fails safely to clamped input.
+        XCTAssertEqual(Policy.aspectLockedHeight(forWidth: 800, aspectRatio: 0), 800)
+        XCTAssertEqual(Policy.aspectLockedWidth(forHeight: 600, aspectRatio: -1), 600)
+    }
+
+    func testCustomResolutionJ2kUploadDimensionsClampTo1024PowerOfTwo() {
+        XCTAssertEqual(
+            Policy.j2kUploadDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .custom,
+                customDimensions: Policy.Dimensions(width: 2560, height: 1440)
+            ),
+            Policy.Dimensions(width: 1024, height: 512)
+        )
+        XCTAssertEqual(
+            Policy.j2kUploadDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .custom,
+                customDimensions: Policy.Dimensions(width: 6016, height: 3384)
+            ),
+            Policy.Dimensions(width: 1024, height: 512)
+        )
+        XCTAssertEqual(
+            Policy.j2kUploadDimensions(
+                sourceWidth: 1920,
+                sourceHeight: 1080,
+                resolution: .custom,
+                customDimensions: Policy.Dimensions(width: 64, height: 64)
+            ),
+            Policy.Dimensions(width: 64, height: 64)
+        )
+    }
+
+    func testJpegQualityClampingAndFileSizeFormatting() {
+        XCTAssertEqual(Policy.clampJpegQuality(-10), 0)
+        XCTAssertEqual(Policy.clampJpegQuality(0), 0)
+        XCTAssertEqual(Policy.clampJpegQuality(75), 75)
+        XCTAssertEqual(Policy.clampJpegQuality(100), 100)
+        XCTAssertEqual(Policy.clampJpegQuality(150), 100)
+        XCTAssertEqual(Policy.jpegCompressionFactor(quality: 0), 0.0, accuracy: 0.0001)
+        XCTAssertEqual(Policy.jpegCompressionFactor(quality: 92), 0.92, accuracy: 0.0001)
+        XCTAssertEqual(Policy.jpegCompressionFactor(quality: 100), 1.0, accuracy: 0.0001)
+
+        XCTAssertEqual(Policy.formatEstimatedFileSize(byteCount: 0), "0 B")
+        XCTAssertEqual(Policy.formatEstimatedFileSize(byteCount: 512), "512 B")
+        XCTAssertEqual(Policy.formatEstimatedFileSize(byteCount: 1536), "1.5 KB")
+        XCTAssertEqual(Policy.formatEstimatedFileSize(byteCount: 250 * 1024), "250 KB")
+        XCTAssertEqual(Policy.formatEstimatedFileSize(byteCount: 2 * 1024 * 1024), "2.00 MB")
+    }
+
+    func testImageFilterPresetsCatalog() {
+        XCTAssertEqual(
+            Policy.ImageFilter.allCases.map(\.label),
+            ["None", "Monochrome", "Noir", "Sepia", "Vibrant", "Warm", "Cool", "Vignette"]
+        )
+    }
+
+    func testDestinationCatalogAndCapabilityGating() {
+        XCTAssertEqual(
+            Policy.Destination.allCases.map(\.label),
+            ["Local Save", "Photo Album", "Profile Feed", "Postcard Email", "Share Sheet"]
+        )
+
+        let noCaps = Policy.CapabilityEndpoints()
+        let fullCaps = Policy.CapabilityEndpoints(
+            photoAlbumURL: "https://sim.example/cap/newfile",
+            profileFeedURL: "https://sim.example/cap/profilefeed",
+            sendPostcardURL: "https://sim.example/cap/postcard"
+        )
+
+        // Local Save and Share Sheet are always available, even offline.
+        XCTAssertTrue(Policy.availability(for: .localSave, isConnected: false, capabilities: noCaps).isAvailable)
+        XCTAssertTrue(Policy.availability(for: .shareSheet, isConnected: false, capabilities: noCaps).isAvailable)
+
+        // Online destinations unavailable when disconnected.
+        let offlinePhoto = Policy.availability(for: .photoAlbum, isConnected: false, capabilities: fullCaps)
+        XCTAssertFalse(offlinePhoto.isAvailable)
+        XCTAssertEqual(offlinePhoto.reason, Policy.unavailableMessage)
+
+        let offlineFeed = Policy.availability(for: .profileFeed, isConnected: false, capabilities: fullCaps)
+        XCTAssertFalse(offlineFeed.isAvailable)
+        XCTAssertEqual(offlineFeed.reason, Policy.offlineDestinationMessage)
+
+        let offlinePostcard = Policy.availability(for: .postcardEmail, isConnected: false, capabilities: fullCaps)
+        XCTAssertFalse(offlinePostcard.isAvailable)
+        XCTAssertEqual(offlinePostcard.reason, Policy.offlineDestinationMessage)
+
+        // Connected without capabilities gives specific capability fallback reasons.
+        let missingFeed = Policy.availability(for: .profileFeed, isConnected: true, capabilities: noCaps)
+        XCTAssertFalse(missingFeed.isAvailable)
+        XCTAssertEqual(missingFeed.reason, Policy.profileFeedUnavailableMessage)
+
+        let missingPostcard = Policy.availability(for: .postcardEmail, isConnected: true, capabilities: noCaps)
+        XCTAssertFalse(missingPostcard.isAvailable)
+        XCTAssertEqual(missingPostcard.reason, Policy.postcardUnavailableMessage)
+
+        // Connected with capabilities enables all online destinations.
+        XCTAssertTrue(Policy.availability(for: .photoAlbum, isConnected: true, capabilities: fullCaps).isAvailable)
+        XCTAssertTrue(Policy.availability(for: .profileFeed, isConnected: true, capabilities: fullCaps).isAvailable)
+        XCTAssertTrue(Policy.availability(for: .postcardEmail, isConnected: true, capabilities: fullCaps).isAvailable)
     }
 
     func testCenterCropVectors() {
@@ -175,18 +317,20 @@ final class SnapshotPreviewPolicyTests: XCTestCase {
     func testDestinationsAndFeeLabels() {
         XCTAssertEqual(
             Policy.Destination.allCases,
-            [.saveToPhotos, .profileFeed, .photoAlbum]
+            [.localSave, .photoAlbum, .profileFeed, .postcardEmail, .shareSheet]
         )
-        XCTAssertEqual(Policy.feeText(destination: .saveToPhotos, state: .idle), "Fee: Free (L$0)")
+        XCTAssertEqual(Policy.feeText(destination: .localSave, state: .idle), "Fee: Free (L$0)")
+        XCTAssertEqual(Policy.feeText(destination: .shareSheet, state: .idle), "Fee: Free (L$0)")
         XCTAssertEqual(Policy.feeText(destination: .profileFeed, state: .idle), "Fee: L$0 (Free)")
+        XCTAssertEqual(Policy.feeText(destination: .postcardEmail, state: .idle), "Fee: L$0 (Free)")
         XCTAssertEqual(Policy.feeText(destination: .photoAlbum, state: .idle), "Fee: Quote on upload")
         XCTAssertEqual(Policy.feeText(destination: .photoAlbum, state: .quoted(fee: 10, generation: 1)), "Fee: L$10")
     }
 
     func testCustomDimensionClampingAndThermalCaps() {
-        XCTAssertEqual(Policy.clampCustomDimension(10), 64)
+        XCTAssertEqual(Policy.clampCustomDimension(10), 32)
         XCTAssertEqual(Policy.clampCustomDimension(2560), 2560)
-        XCTAssertEqual(Policy.clampCustomDimension(9999), 4096)
+        XCTAssertEqual(Policy.clampCustomDimension(9999), 6016)
         XCTAssertEqual(Policy.clampCustomDimension(3000, maxDimension: 2048), 2048)
 
         XCTAssertEqual(Policy.maxOffscreenDimension(thermalLevel: .nominal, isLowPowerMode: false), 4096)

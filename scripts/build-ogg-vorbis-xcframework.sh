@@ -10,6 +10,12 @@
 #
 # Usage:
 #   sh scripts/build-ogg-vorbis-xcframework.sh
+#
+# Environment overrides:
+#   OGG_VERSION     (default: 1.3.5)
+#   OGG_SHA256      (required when overriding OGG_VERSION)
+#   VORBIS_VERSION  (default: 1.3.7)
+#   VORBIS_SHA256   (required when overriding VORBIS_VERSION)
 set -eu
 # shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
@@ -22,8 +28,24 @@ if [ "$(uname -s)" != "Darwin" ]; then
 fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OGG_VERSION="${OGG_VERSION:-1.3.5}"
-VORBIS_VERSION="${VORBIS_VERSION:-1.3.7}"
+DEFAULT_OGG_VERSION="1.3.5"
+DEFAULT_OGG_SHA256="0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664"
+DEFAULT_VORBIS_VERSION="1.3.7"
+DEFAULT_VORBIS_SHA256="0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab"
+OGG_VERSION="${OGG_VERSION:-$DEFAULT_OGG_VERSION}"
+if [ "$OGG_VERSION" = "$DEFAULT_OGG_VERSION" ]; then
+  OGG_SHA256="${OGG_SHA256:-$DEFAULT_OGG_SHA256}"
+elif [ -z "${OGG_SHA256:-}" ]; then
+  echo "FAIL: Custom OGG_VERSION (${OGG_VERSION}) requires explicit OGG_SHA256." >&2
+  exit 1
+fi
+VORBIS_VERSION="${VORBIS_VERSION:-$DEFAULT_VORBIS_VERSION}"
+if [ "$VORBIS_VERSION" = "$DEFAULT_VORBIS_VERSION" ]; then
+  VORBIS_SHA256="${VORBIS_SHA256:-$DEFAULT_VORBIS_SHA256}"
+elif [ -z "${VORBIS_SHA256:-}" ]; then
+  echo "FAIL: Custom VORBIS_VERSION (${VORBIS_VERSION}) requires explicit VORBIS_SHA256." >&2
+  exit 1
+fi
 OUT="$REPO_ROOT/Linkpoint/Frameworks/OggVorbis.xcframework"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/oggvorbis-xcfw.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -31,6 +53,10 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 echo "== Downloading libogg ${OGG_VERSION} and libvorbis ${VORBIS_VERSION}"
 curl -fSL "https://downloads.xiph.org/releases/ogg/libogg-${OGG_VERSION}.tar.gz" -o "$WORK_DIR/libogg.tar.gz"
 curl -fSL "https://downloads.xiph.org/releases/vorbis/libvorbis-${VORBIS_VERSION}.tar.gz" -o "$WORK_DIR/libvorbis.tar.gz"
+echo "== Verifying SHA-256 of libogg ${OGG_VERSION} archive"
+sh "$REPO_ROOT/scripts/verify-sha256.sh" "$WORK_DIR/libogg.tar.gz" "$OGG_SHA256"
+echo "== Verifying SHA-256 of libvorbis ${VORBIS_VERSION} archive"
+sh "$REPO_ROOT/scripts/verify-sha256.sh" "$WORK_DIR/libvorbis.tar.gz" "$VORBIS_SHA256"
 tar -xzf "$WORK_DIR/libogg.tar.gz" -C "$WORK_DIR"
 tar -xzf "$WORK_DIR/libvorbis.tar.gz" -C "$WORK_DIR"
 

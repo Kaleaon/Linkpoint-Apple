@@ -618,9 +618,9 @@ final class SnapshotCaptureLogicTests: XCTestCase {
         XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.profileFeedUnavailableMessage)
         XCTAssertEqual(state.feeText, "Fee: L$0 (Free)")
 
-        // Save to Photos and Photo Album remain unaffected when Web Profile is unavailable.
+        // Local Save and Photo Album remain unaffected when Web Profile is unavailable.
         XCTAssertTrue(state.canUpload)
-        state.selectDestination(.saveToPhotos)
+        state.selectDestination(.localSave)
         XCTAssertEqual(state.feeText, "Fee: Free (L$0)")
         XCTAssertNil(state.inlineNotice)
 
@@ -637,7 +637,7 @@ final class SnapshotCaptureLogicTests: XCTestCase {
         // Disconnecting shows unavailable notice and blocks posting.
         state.updateConnection(isConnected: false, capabilityURL: nil, webProfileCapabilityURL: nil)
         XCTAssertFalse(state.canPostToProfileFeed)
-        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.profileFeedUnavailableMessage)
+        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.offlineDestinationMessage)
     }
 
     func testRecordingConsentEvaluatorEnforcesOptOutAndNameTags() {
@@ -852,6 +852,237 @@ final class SnapshotCaptureLogicTests: XCTestCase {
                 targetDimensions: .init(width: 2560, height: 1440),
                 visibilityOptions: withUI
             )
+        )
+    }
+
+    // MARK: - Custom Resolution, Aspect Lock, JPEG Quality, Filters & Capture Options
+
+    func testCustomResolutionAspectLockAndQuoteInvalidation() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile"
+        )
+        XCTAssertEqual(state.customWidth, 1920)
+        XCTAssertEqual(state.customHeight, 1080)
+        XCTAssertTrue(state.constrainProportions)
+
+        func establishQuote() {
+            let g = state.beginQuote()!
+            let q = SnapshotUploadQuote(
+                uploaderURL: URL(string: "https://sim.secondlife.com/cap/u-\(g)")!,
+                fee: 10,
+                generation: g,
+                payloadDimensions: state.uploadDimensions,
+                payloadByteCount: 10_000
+            )
+            XCTAssertTrue(state.completeQuote(generation: g, quote: q))
+        }
+
+        // Switch to Custom and edit width with Constrain Proportions enabled.
+        XCTAssertTrue(state.selectResolution(.custom))
+        establishQuote()
+        XCTAssertTrue(state.updateCustomWidth(2560))
+        XCTAssertEqual(state.customWidth, 2560)
+        XCTAssertEqual(state.customHeight, 1440)
+        XCTAssertEqual(state.targetDimensions, .init(width: 2560, height: 1440))
+        XCTAssertEqual(state.uploadDimensions, .init(width: 1024, height: 512))
+        XCTAssertFalse(state.hasActiveQuote)
+
+        // Disable Constrain Proportions -> invalidates quote and allows independent height edit.
+        establishQuote()
+        XCTAssertTrue(state.setConstrainProportions(false))
+        XCTAssertFalse(state.hasActiveQuote)
+
+        establishQuote()
+        XCTAssertTrue(state.updateCustomHeight(900))
+        XCTAssertEqual(state.customWidth, 2560)
+        XCTAssertEqual(state.customHeight, 900)
+        XCTAssertFalse(state.hasActiveQuote)
+
+        // Clamps out-of-range values to [32, 6016].
+        XCTAssertTrue(state.updateCustomWidth(99999))
+        XCTAssertEqual(state.customWidth, 6016)
+        XCTAssertTrue(state.updateCustomHeight(5))
+        XCTAssertEqual(state.customHeight, 32)
+
+        // Filter preset change invalidates active quote; no-op filter preserves it.
+        establishQuote()
+        XCTAssertFalse(state.selectFilter(.none))
+        XCTAssertTrue(state.hasActiveQuote)
+        XCTAssertTrue(state.selectFilter(.noir))
+        XCTAssertEqual(state.selectedFilter, .noir)
+        XCTAssertFalse(state.hasActiveQuote)
+    }
+
+    func testJpegQualityEstimatedSizeAndSplitCaptureOptions() {
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            uploadCapabilityURL: "https://sim.secondlife.com/cap/newfile"
+        )
+        XCTAssertEqual(state.jpegQuality, 92)
+        XCTAssertEqual(state.jpegCompressionFactor, 0.92, accuracy: 0.0001)
+        XCTAssertEqual(state.estimatedFileSizeText, SnapshotPreviewPolicy.calculatingSizeText)
+
+        XCTAssertTrue(state.updateJpegQuality(75))
+        XCTAssertEqual(state.jpegQuality, 75)
+        XCTAssertFalse(state.updateJpegQuality(75))
+        XCTAssertTrue(state.updateJpegQuality(200))
+        XCTAssertEqual(state.jpegQuality, 100)
+        XCTAssertTrue(state.updateJpegQuality(-5))
+        XCTAssertEqual(state.jpegQuality, 0)
+
+        state.setEstimatedFileSizeBytes(128 * 1024)
+        XCTAssertEqual(state.estimatedFileSizeText, "128 KB")
+        state.setEstimatedFileSizeBytes(nil)
+        XCTAssertEqual(state.estimatedFileSizeText, SnapshotPreviewPolicy.calculatingSizeText)
+
+        // Split capture visibility & refresh toggles.
+        XCTAssertFalse(state.hideHudBeforeCapture)
+        XCTAssertFalse(state.hideInterfaceBeforeCapture)
+        XCTAssertTrue(state.freezeFrame)
+        XCTAssertFalse(state.autoRefresh)
+
+        state.setHideHudBeforeCapture(true)
+        state.setHideInterfaceBeforeCapture(true)
+        state.setFreezeFrame(false)
+        state.setAutoRefresh(true)
+        XCTAssertTrue(state.hideHudBeforeCapture)
+        XCTAssertTrue(state.hideInterfaceBeforeCapture)
+        XCTAssertFalse(state.freezeFrame)
+        XCTAssertTrue(state.autoRefresh)
+    }
+
+    func testMultiDestinationGatingAndPostcardEmailValidation() {
+        XCTAssertTrue(SnapshotCaptureLogic.isValidEmail("resident@example.com"))
+        XCTAssertTrue(SnapshotCaptureLogic.isValidEmail("  user.name+sl@sub.domain.org "))
+        XCTAssertFalse(SnapshotCaptureLogic.isValidEmail(""))
+        XCTAssertFalse(SnapshotCaptureLogic.isValidEmail("not-an-email"))
+        XCTAssertFalse(SnapshotCaptureLogic.isValidEmail("user@localhost"))
+        XCTAssertFalse(SnapshotCaptureLogic.isValidEmail("user @example.com"))
+
+        var state = SnapshotPreviewState(
+            sourceDimensions: .init(width: 1920, height: 1080),
+            isConnected: true,
+            capabilities: .init(
+                photoAlbumURL: "https://sim.secondlife.com/cap/newfile",
+                profileFeedURL: nil,
+                sendPostcardURL: "https://sim.secondlife.com/cap/postcard"
+            )
+        )
+
+        // Profile Feed unavailable when region omits capability.
+        state.selectDestination(.profileFeed)
+        XCTAssertFalse(state.canPostToProfileFeed)
+        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.profileFeedUnavailableMessage)
+
+        // Postcard Email available when capability present, but requires valid email.
+        state.selectDestination(.postcardEmail)
+        XCTAssertTrue(state.canSendPostcard)
+        XCTAssertNil(state.inlineNotice)
+        XCTAssertFalse(state.canSubmitPostcard)
+        state.updatePostcardRecipientEmail("friend@example.com")
+        state.updatePostcardSubject("Greetings from SL")
+        state.updatePostcardMessage("Wish you were here!")
+        XCTAssertTrue(state.canSubmitPostcard)
+
+        // Disconnect clears all capabilities and disables online destinations.
+        state.resetForDisconnect()
+        XCTAssertFalse(state.canUpload)
+        XCTAssertFalse(state.canPostToProfileFeed)
+        XCTAssertFalse(state.canSendPostcard)
+        XCTAssertFalse(state.canSubmitPostcard)
+        XCTAssertEqual(state.inlineNotice, SnapshotPreviewPolicy.offlineDestinationMessage)
+    }
+
+    // MARK: - Profile Feed & SendPostcard LLSD Codecs
+
+    func testProfileFeedLlsdEncodeAndParse() {
+        let sampleJpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let reqData = SnapshotLlsdCodec.encodeProfileFeedRequest(
+            caption: "Sunset & <Harbor>",
+            description: "Ahern",
+            imageFormat: .jpeg,
+            imageBytes: sampleJpeg
+        )
+        let reqXml = String(decoding: reqData, as: UTF8.self)
+        XCTAssertTrue(reqXml.contains("<key>caption</key><string>Sunset &amp; &lt;Harbor&gt;</string>"))
+        XCTAssertTrue(reqXml.contains("<key>description</key><string>Ahern</string>"))
+        XCTAssertTrue(reqXml.contains("<key>content_type</key><string>image/jpeg</string>"))
+
+        let completeXml = Data("""
+        <llsd><map>
+            <key>state</key><string>complete</string>
+            <key>post_id</key><string>feed-post-42</string>
+        </map></llsd>
+        """.utf8)
+        XCTAssertEqual(
+            SnapshotLlsdCodec.parseProfileFeedResponse(completeXml),
+            .success(SnapshotShareServerResponse(statusMessage: "Posted snapshot to Profile Feed.", referenceID: "feed-post-42"))
+        )
+
+        let errorXml = Data("""
+        <llsd><map>
+            <key>state</key><string>error</string>
+            <key>message</key><string>Profile feed quota exceeded</string>
+        </map></llsd>
+        """.utf8)
+        XCTAssertEqual(
+            SnapshotLlsdCodec.parseProfileFeedResponse(errorXml),
+            .failure(.serverError("Profile feed quota exceeded"))
+        )
+    }
+
+    func testSendPostcardLlsdEncodeAndParseDirectAndTwoStep() {
+        let reqData = SnapshotLlsdCodec.encodeSendPostcardRequest(
+            to: "friend@example.com",
+            subject: "Hi <there>!",
+            message: "Saw you at \"Ahern\"",
+            senderName: "Alex Resident",
+            position: (128, 128, 25)
+        )
+        let reqXml = String(decoding: reqData, as: UTF8.self)
+        XCTAssertTrue(reqXml.contains("<key>to</key><string>friend@example.com</string>"))
+        XCTAssertTrue(reqXml.contains("<key>subject</key><string>Hi &lt;there&gt;!</string>"))
+        XCTAssertTrue(reqXml.contains("<key>msg</key><string>Saw you at &quot;Ahern&quot;</string>"))
+        XCTAssertTrue(reqXml.contains("<key>name</key><string>Alex Resident</string>"))
+        XCTAssertTrue(reqXml.contains("<key>pos-global</key><array><real>128.0</real><real>128.0</real><real>25.0</real></array>"))
+
+        // Two-step uploader response (HTTPS allowed).
+        let uploaderXml = Data("""
+        <llsd><map>
+            <key>state</key><string>upload</string>
+            <key>uploader</key><string>https://sim.secondlife.com/cap/postcard-upload-1</string>
+        </map></llsd>
+        """.utf8)
+        XCTAssertEqual(
+            SnapshotLlsdCodec.parseSendPostcardResponse(uploaderXml),
+            .success(.requiresUpload(uploaderURL: URL(string: "https://sim.secondlife.com/cap/postcard-upload-1")!))
+        )
+
+        // Insecure HTTP uploader rejected by default.
+        let insecureXml = Data("""
+        <llsd><map>
+            <key>state</key><string>upload</string>
+            <key>uploader</key><string>http://evil.example.com/cap/postcard</string>
+        </map></llsd>
+        """.utf8)
+        XCTAssertEqual(
+            SnapshotLlsdCodec.parseSendPostcardResponse(insecureXml),
+            .failure(.invalidUploaderURL)
+        )
+
+        // Direct completion response.
+        let directXml = Data("""
+        <llsd><map>
+            <key>state</key><string>complete</string>
+            <key>message</key><string>Postcard queued</string>
+        </map></llsd>
+        """.utf8)
+        XCTAssertEqual(
+            SnapshotLlsdCodec.parseSendPostcardResponse(directXml),
+            .success(.completed(SnapshotShareServerResponse(statusMessage: "Postcard queued", referenceID: nil)))
         )
     }
 }
