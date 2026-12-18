@@ -133,6 +133,47 @@ final class WaterPrimMeshSupply {
         nextRevision &+= 1
     }
 
+    /// Decode a sculpt-map texture (`PooledTextureData`, RGBA8 or RGB8) through
+    /// `Sculpt.build(image:sculptType:)` and feed the resulting mesh into
+    /// `noteSupplied(assetId:mesh:)`. Returns `true` when non-empty geometry
+    /// was supplied, or `false` (marking the asset failed via `noteFailed`)
+    /// when the texture payload is empty or invalid.
+    @discardableResult
+    func supplySculptTexture(
+        assetId: UUID,
+        textureData: PooledTextureData,
+        sculptType: Int = 1
+    ) -> Bool {
+        guard textureData.width > 0,
+              textureData.height > 0,
+              let level0 = textureData.levels.first,
+              !level0.isEmpty else {
+            noteFailed(assetId: assetId)
+            return false
+        }
+        let pixelCount = textureData.width * textureData.height
+        let components = level0.count >= pixelCount * 4
+            ? 4
+            : (level0.count >= pixelCount * 3 ? 3 : 0)
+        guard components > 0 else {
+            noteFailed(assetId: assetId)
+            return false
+        }
+        let image = SculptImage(
+            width: textureData.width,
+            height: textureData.height,
+            components: components,
+            data: [UInt8](level0)
+        )
+        let face = Sculpt.build(image: image, sculptType: sculptType)
+        guard !face.positions.isEmpty, !face.indices.isEmpty else {
+            noteFailed(assetId: assetId)
+            return false
+        }
+        noteSupplied(assetId: assetId, mesh: PrimMesh(faces: [face]))
+        return true
+    }
+
     /// Record a fetch or decode failure for an asset id. The id stays
     /// failed until `clear()` — a later `request` returns false and
     /// `peek` stays nil, so a failed sculpt never blocks the sync loop.

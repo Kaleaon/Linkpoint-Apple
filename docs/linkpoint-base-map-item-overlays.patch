@@ -1,0 +1,173 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index e21a53b..cdacd1a 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -232,6 +232,9 @@ class ViewerSession(
+     private val _soundEvents = MutableSharedFlow<app.linkpoint.core.audio.SoundEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+     /** Sounds the simulator asks us to play; object sounds that arrive inside object updates are in [scene] instead. */
+     val soundEvents: SharedFlow<app.linkpoint.core.audio.SoundEvent> = _soundEvents
++    private val _mapItems = MutableSharedFlow<MapItemBatch>(extraBufferCapacity = 128, onBufferOverflow = BufferOverflow.DROP_OLDEST)
++    /** World Map item overlay replies (`MapItemReply`, Low 411) streamed to platform shells. */
++    val mapItems: SharedFlow<MapItemBatch> = _mapItems
+     private val _parcelMedia = MutableStateFlow<ParcelMedia?>(null)
+     /** The media (stream, video or page) of the parcel we are on, or null when it has none. */
+     val parcelMedia: StateFlow<ParcelMedia?> = _parcelMedia
+@@ -852,6 +855,10 @@ class ViewerSession(
+ 
+     val selfId: Uuid? get() = if (::agentId.isInitialized) agentId else null
+     val selfName: String? get() = login?.fullName
++    /** Maximum account maturity access reported by login (`agent_access_max` / `agent_access`: "PG", "M", "A"), or null when omitted. */
++    val accountMaturityAccess: String?
++        get() = (login?.raw?.get("agent_access_max") as? String)?.takeIf { it.isNotBlank() }
++            ?: (login?.raw?.get("agent_access") as? String)?.takeIf { it.isNotBlank() }
+     val currentCircuit: Circuit? get() = circuit
+ 
+     suspend fun connect(result: LoginResult) {
+@@ -1912,6 +1919,7 @@ class ViewerSession(
+                 }
+             }
+             is Incoming.MapBlocks -> mapReply?.complete(m.blocks)
++            is Incoming.MapItemReply -> _mapItems.tryEmit(MapItemBatch(m.itemType, m.flags, m.items))
+             is Incoming.KickUser -> {
+                 _notices.tryEmit(ViewerNotice.Disconnected(m.reason.ifBlank { t(StringKeys.SESSION_DISCONNECTED_BY_SIMULATOR) }))
+                 scope.launch { teardown() }
+@@ -6676,6 +6684,29 @@ class ViewerSession(
+         scope.launch { settleChildren(); sendTeleportRequest(Messages.teleportHome(agentId, sessionId)) }
+     }
+ 
++    /**
++     * Request World Map overlay items (`MapItemRequest`, Low 410) for a region handle and Firestorm item type.
++     * Returns `true` when queued on the active circuit, or `false` when disconnected.
++     */
++    fun requestMapItems(itemType: Int, regionHandle: Long, flags: Long = 0L): Boolean {
++        val activeCircuit = circuit ?: return false
++        if (!::agentId.isInitialized || !::sessionId.isInitialized) return false
++        scope.launch {
++            runCatching {
++                activeCircuit.send(
++                    Messages.mapItemRequest(
++                        agentId = agentId,
++                        sessionId = sessionId,
++                        itemType = itemType,
++                        regionHandle = regionHandle,
++                        flags = flags,
++                    ),
++                )
++            }
++        }
++        return true
++    }
++
+     suspend fun logout() {
+         if (_state.value == ConnectionState.DISCONNECTED) return
+         val wasRecovering = _state.value == ConnectionState.RECOVERING
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index cc0c421..b76f840 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -447,6 +447,8 @@ sealed class Incoming {
+         val entries: List<ParcelAccessEntryRecord>,
+     ) : Incoming()
+     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
++    /** Reply to MapItemRequest (MapItemReply, Low 411). */
++    data class MapItemReply(val flags: Long, val itemType: Int, val items: List<MapItemInfo>) : Incoming()
+     data class KickUser(val reason: String) : Incoming()
+     data object LogoutReply : Incoming()
+     data class Unhandled(val id: Int) : Incoming()
+@@ -454,6 +456,23 @@ sealed class Incoming {
+ 
+ data class MapBlockInfo(val x: Int, val y: Int, val name: String, val access: Int, val regionFlags: Long, val waterHeight: Int, val agents: Int, val mapImageId: Uuid)
+ 
++/** One Data block entry of MapItemReply (Low 411): global X/Y in meters, item UUID, type-specific Extra/Extra2, and Name. */
++data class MapItemInfo(
++    val x: Long,
++    val y: Long,
++    val id: Uuid,
++    val extra: Int,
++    val extra2: Int,
++    val name: String,
++)
++
++/** One streamed MapItemReply batch exposed to platform shells via ViewerSession.mapItems. */
++data class MapItemBatch(
++    val itemType: Int,
++    val flags: Long,
++    val items: List<MapItemInfo>,
++)
++
+ /** One AppearanceData block of AvatarAppearance: appearance version, COF version (the appearance-sync handshake) and flags (read-and-ignore, as the viewer does). */
+ data class AppearanceDataBlock(val version: Int, val cofVersion: Int, val flags: Long)
+ 
+@@ -1473,6 +1492,33 @@ object Messages {
+     fun mapNameRequest(agentId: Uuid, sessionId: Uuid, name: String) =
+         Outgoing(Msg.MapNameRequest, agentData(agentId, sessionId).u32(0).u32(0).bool(false).str1(name).toByteArray(), true)
+ 
++    /**
++     * Request World Map overlay items for a region (`MapItemRequest`, Low 410, message_template.msg).
++     * [itemType]: `1` = Telehub/Infohub, `2` = PG Event, `3` = Mature Event,
++     * `6` = Agent Locations (People), `7` = Land for Sale, `9` = Adult Event,
++     * `10` = Adult Land for Sale.
++     */
++    fun mapItemRequest(
++        agentId: Uuid,
++        sessionId: Uuid,
++        itemType: Int,
++        regionHandle: Long,
++        flags: Long = 0L,
++        estateId: Long = 0L,
++        godlike: Boolean = false,
++    ): Outgoing =
++        Outgoing(
++            Msg.MapItemRequest,
++            agentData(agentId, sessionId)
++                .u32(flags and 0xFFFFFFFFL)
++                .u32(estateId and 0xFFFFFFFFL)
++                .bool(godlike)
++                .u32(itemType.toLong() and 0xFFFFFFFFL)
++                .u64(regionHandle)
++                .toByteArray(),
++            true,
++        )
++
+     fun teleportLocationRequest(agentId: Uuid, sessionId: Uuid, regionHandle: Long, x: Float, y: Float, z: Float) =
+         Outgoing(
+             Msg.TeleportLocationRequest,
+@@ -2367,6 +2413,23 @@ object Messages {
+                     MapBlockInfo(r.u16(), r.u16(), r.str1(), r.u8(), r.u32(), r.u8(), r.u8(), r.uuid())
+                 })
+             }
++            Msg.MapItemReply -> {
++                r.uuid() // AgentID
++                val flags = r.u32()
++                val itemType = r.u32().toInt()
++                val n = if (r.remaining > 0) r.u8() else 0
++                val items = List(n) {
++                    MapItemInfo(
++                        x = r.u32(),
++                        y = r.u32(),
++                        id = r.uuid(),
++                        extra = r.s32(),
++                        extra2 = r.s32(),
++                        name = r.str1(),
++                    )
++                }
++                Incoming.MapItemReply(flags, itemType, items)
++            }
+             Msg.KickUser -> { r.bytes(6); r.uuid(); r.uuid(); Incoming.KickUser(r.str2()) }
+             Msg.AvatarPropertiesReply -> {
+                 r.uuid(); val avatar = r.uuid()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index cabf93b..a44ea34 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -237,6 +237,10 @@ object Msg {
+     val CreateNewOutfitAttachments = low(398)
+     val MapNameRequest = low(408)
+     val MapBlockReply = low(409)
++    /** Request World Map item overlays (people, infohubs, land for sale, rated events) for a region (MapItemRequest, Low 410). */
++    val MapItemRequest = low(410)
++    /** Simulator reply with World Map item overlay entries (MapItemReply, Low 411). */
++    val MapItemReply = low(411)
+     val ParcelMediaCommandMessage = low(419)
+     val ParcelMediaUpdate = low(420)
+     val LinkInventoryItem = low(426)

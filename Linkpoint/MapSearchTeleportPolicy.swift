@@ -17,6 +17,25 @@ public enum MapSearchTeleportPolicy {
     public static let joinGroupRequestLow = 343
     public static let joinGroupReplyLow = 344
     public static let mapBlockRequestLow = 407
+    public static let mapItemRequestLow = 410
+    public static let mapItemReplyLow = 411
+
+    // Firestorm / SL MapItemRequest ItemType values (llworldmapmessage.cpp).
+    public static let mapItemTypeTelehub = 1
+    public static let mapItemTypePgEvent = 2
+    public static let mapItemTypeMatureEvent = 3
+    public static let mapItemTypeAgentLocations = 6
+    public static let mapItemTypeLandForSale = 7
+    public static let mapItemTypeAdultEvent = 9
+    public static let mapItemTypeLandForSaleAdult = 10
+
+    // MapItem overlay cache TTLs, throttling, region cap, and tap hit radius.
+    public static let mapItemPeopleTTLSeconds: TimeInterval = 60
+    public static let mapItemMetadataTTLSeconds: TimeInterval = 180
+    public static let mapItemRequestThrottleSeconds: TimeInterval = 5
+    public static let mapItemMaxRegionsPerViewportSync = 16
+    public static let mapItemDefaultHitRadiusPoints: Float = 22
+
     // Session waits: inspector/join/profile await 8s, timeout = nil/false.
     public static let inspectorTimeoutSeconds: Double = 8
     // MapBlockRequest suppresses empty-reply completion for 3s and is
@@ -210,6 +229,523 @@ public enum MapSearchTeleportPolicy {
 
     public static let waterColor: UInt32 = 0xFF1B_3A5C
     public static let footprintColor: UInt32 = 0xFF80_E8B8
+
+    /// Plans throttled, region-capped outbound `MapItemRequest` packets for online
+    /// regions inside `visibleBounds`, ordered closest to `viewportCenter` first.
+    public static func planMapItemRequests(
+        visibleBounds: GridBounds,
+        blocks: [String: MapBlock],
+        currentGrid: (x: Int, y: Int)?,
+        enabledCategories: Set<MapItemOverlayCategory>,
+        accountMaturity: MapAccountMaturity,
+        viewportCenter: (x: Float, y: Float),
+        cache: MapItemOverlayCache,
+        maxRegions: Int = mapItemMaxRegionsPerViewportSync,
+        at date: Date? = nil
+    ) -> [(regionHandle: UInt64, category: MapItemOverlayCategory, wireItemType: Int)] {
+        let allowedCategories = MapItemOverlayCategory.allCases.filter {
+            enabledCategories.contains($0) && $0.isAllowed(for: accountMaturity)
+        }
+        guard !allowedCategories.isEmpty, maxRegions > 0 else { return [] }
+
+        var onlineRegions: [(gx: Int, gy: Int, distSq: Float)] = []
+        for gx in visibleBounds.minX ... visibleBounds.maxX {
+            for gy in visibleBounds.minY ... visibleBounds.maxY {
+                let isCurrent = currentGrid.map { $0.x == gx && $0.y == gy } ?? false
+                let block = blocks["\(gx),\(gy)"]
+                guard isCurrent || isBlockOnline(block) else { continue }
+                let dx = (Float(gx) + 0.5) - viewportCenter.x
+                let dy = (Float(gy) + 0.5) - viewportCenter.y
+                onlineRegions.append((gx: gx, gy: gy, distSq: dx * dx + dy * dy))
+            }
+        }
+        onlineRegions.sort { $0.distSq < $1.distSq }
+
+        var planned: [(regionHandle: UInt64, category: MapItemOverlayCategory, wireItemType: Int)] = []
+        for region in onlineRegions.prefix(maxRegions) {
+            let handle = regionHandle(gridX: region.gx, gridY: region.gy)
+            for category in allowedCategories {
+                for wireType in category.requestWireTypes(for: accountMaturity) {
+                    if cache.shouldRequest(
+                        regionHandle: handle,
+                        category: category,
+                        wireItemType: wireType,
+                        at: date
+                    ) {
+                        planned.append((regionHandle: handle, category: category, wireItemType: wireType))
+                    }
+                }
+            }
+        }
+        return planned
+    }
+
+    /// Hit-tests visible overlay items in screen space within `hitRadiusPoints`
+    /// (default 22 pt = 44 pt touch diameter). Interactive callout markers
+    /// (Events, Infohubs, Land for Sale) take priority over People dots within radius.
+    public static func hitTestOverlayItem(
+        tapX: Float,
+        tapY: Float,
+        width: Float,
+        height: Float,
+        viewport: WorldMapViewport,
+        items: [MapOverlayItem],
+        hitRadiusPoints: Float = mapItemDefaultHitRadiusPoints
+    ) -> MapOverlayItem? {
+        guard hitRadiusPoints > 0, !items.isEmpty else { return nil }
+        let maxDistSq = hitRadiusPoints * hitRadiusPoints
+        var bestInteractive: (item: MapOverlayItem, distSq: Float)?
+        var bestPeople: (item: MapOverlayItem, distSq: Float)?
+
+        for item in items {
+            let screen = viewport.gridToScreen(
+                worldX: item.worldX,
+                worldY: item.worldY,
+                width: width,
+                height: height
+            )
+            let dx = screen.0 - tapX
+            let dy = screen.1 - tapY
+            let distSq = dx * dx + dy * dy
+            guard distSq <= maxDistSq else { continue }
+
+            if item.category.isInteractiveCalloutPriority {
+                if bestInteractive == nil || distSq < bestInteractive!.distSq {
+                    bestInteractive = (item, distSq)
+                }
+            } else {
+                if bestPeople == nil || distSq < bestPeople!.distSq {
+                    bestPeople = (item, distSq)
+                }
+            }
+        }
+        return bestInteractive?.item ?? bestPeople?.item
+    }
+}
+
+// MARK: - MapItem Overlay Domain Types, Preferences & TTL Cache
+
+/// Account maturity access level used to gate Moderate and Adult World Map overlays.
+public enum MapAccountMaturity: Int, Comparable, CaseIterable, Codable, Hashable, Sendable {
+    case general = 13
+    case moderate = 21
+    case adult = 42
+
+    public static func < (lhs: MapAccountMaturity, rhs: MapAccountMaturity) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    /// Parses login `agent_access_max` / `agent_access` strings (`PG`, `G`, `M`, `A`).
+    /// Returns `.adult` when the grid omits maturity metadata (e.g., OpenSim) and
+    /// fails closed to `.general` for unrecognized non-empty tokens.
+    public static func parse(_ raw: String?) -> MapAccountMaturity {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return .adult
+        }
+        switch trimmed.uppercased() {
+        case "A", "ADULT":
+            return .adult
+        case "M", "MATURE", "MODERATE":
+            return .moderate
+        case "PG", "G", "GENERAL":
+            return .general
+        default:
+            return .general
+        }
+    }
+}
+
+/// Firestorm-parity World Map overlay categories toggled from the Legend control.
+public enum MapItemOverlayCategory: String, CaseIterable, Identifiable, Codable, Hashable, Sendable {
+    case people = "people"
+    case infohubs = "infohubs"
+    case landForSale = "land_for_sale"
+    case generalEvents = "general_events"
+    case moderateEvents = "moderate_events"
+    case adultEvents = "adult_events"
+
+    public var id: String { rawValue }
+
+    /// Primary Second Life `MapItemRequest` `ItemType` wire value.
+    public var wireItemType: Int {
+        switch self {
+        case .people:
+            return MapSearchTeleportPolicy.mapItemTypeAgentLocations
+        case .infohubs:
+            return MapSearchTeleportPolicy.mapItemTypeTelehub
+        case .landForSale:
+            return MapSearchTeleportPolicy.mapItemTypeLandForSale
+        case .generalEvents:
+            return MapSearchTeleportPolicy.mapItemTypePgEvent
+        case .moderateEvents:
+            return MapSearchTeleportPolicy.mapItemTypeMatureEvent
+        case .adultEvents:
+            return MapSearchTeleportPolicy.mapItemTypeAdultEvent
+        }
+    }
+
+    /// Cache TTL in seconds (60 s for People, 180 s for Events/Infohubs/Land for Sale).
+    public var ttlSeconds: TimeInterval {
+        switch self {
+        case .people:
+            return MapSearchTeleportPolicy.mapItemPeopleTTLSeconds
+        case .infohubs, .landForSale, .generalEvents, .moderateEvents, .adultEvents:
+            return MapSearchTeleportPolicy.mapItemMetadataTTLSeconds
+        }
+    }
+
+    /// Minimum account maturity required to view and request this overlay category.
+    public var requiredMaturity: MapAccountMaturity {
+        switch self {
+        case .moderateEvents:
+            return .moderate
+        case .adultEvents:
+            return .adult
+        case .people, .infohubs, .landForSale, .generalEvents:
+            return .general
+        }
+    }
+
+    public func isAllowed(for maturity: MapAccountMaturity) -> Bool {
+        maturity >= requiredMaturity
+    }
+
+    /// Outbound `MapItemRequest` wire types to send for this category under `maturity`.
+    public func requestWireTypes(for maturity: MapAccountMaturity) -> [Int] {
+        guard isAllowed(for: maturity) else { return [] }
+        if self == .landForSale && maturity >= .adult {
+            return [
+                MapSearchTeleportPolicy.mapItemTypeLandForSale,
+                MapSearchTeleportPolicy.mapItemTypeLandForSaleAdult,
+            ]
+        }
+        return [wireItemType]
+    }
+
+    public static func fromWireItemType(_ wireType: Int) -> MapItemOverlayCategory? {
+        switch wireType {
+        case MapSearchTeleportPolicy.mapItemTypeAgentLocations:
+            return .people
+        case MapSearchTeleportPolicy.mapItemTypeTelehub:
+            return .infohubs
+        case MapSearchTeleportPolicy.mapItemTypeLandForSale,
+             MapSearchTeleportPolicy.mapItemTypeLandForSaleAdult:
+            return .landForSale
+        case MapSearchTeleportPolicy.mapItemTypePgEvent:
+            return .generalEvents
+        case MapSearchTeleportPolicy.mapItemTypeMatureEvent:
+            return .moderateEvents
+        case MapSearchTeleportPolicy.mapItemTypeAdultEvent:
+            return .adultEvents
+        default:
+            return nil
+        }
+    }
+
+    public var isInteractiveCalloutPriority: Bool {
+        self != .people
+    }
+
+    public var defaultDisplayTitle: String {
+        switch self {
+        case .people:
+            return "People"
+        case .infohubs:
+            return "Infohub"
+        case .landForSale:
+            return "Land for Sale"
+        case .generalEvents:
+            return "General Event"
+        case .moderateEvents:
+            return "Moderate Event"
+        case .adultEvents:
+            return "Adult Event"
+        }
+    }
+}
+
+/// One decoded `MapItemReply` entry ready for pure-Swift caching, hit-testing, and rendering.
+public struct MapOverlayItem: Identifiable, Equatable, Hashable, Sendable {
+    public let id: String
+    public let category: MapItemOverlayCategory
+    public let globalX: UInt32
+    public let globalY: UInt32
+    public let itemId: UUID?
+    public let extra: Int32
+    public let extra2: Int32
+    public let name: String
+    public let wireItemType: Int
+
+    public init(
+        category: MapItemOverlayCategory,
+        globalX: UInt32,
+        globalY: UInt32,
+        itemId: UUID? = nil,
+        extra: Int32 = 0,
+        extra2: Int32 = 0,
+        name: String = "",
+        wireItemType: Int? = nil
+    ) {
+        self.category = category
+        self.globalX = globalX
+        self.globalY = globalY
+        self.itemId = itemId
+        self.extra = extra
+        self.extra2 = extra2
+        self.name = name
+        let resolvedWireType = wireItemType ?? category.wireItemType
+        self.wireItemType = resolvedWireType
+        let uuidPart = itemId?.uuidString ?? "0"
+        self.id = "\(resolvedWireType):\(globalX):\(globalY):\(uuidPart):\(extra):\(extra2):\(name)"
+    }
+
+    public var gridX: Int { Int(globalX / 256) }
+    public var gridY: Int { Int(globalY / 256) }
+    public var localX: Float { min(254, max(1, Float(globalX % 256))) }
+    public var localY: Float { min(254, max(1, Float(globalY % 256))) }
+    public var worldX: Float { Float(globalX) / 256.0 }
+    public var worldY: Float { Float(globalY) / 256.0 }
+    public var regionHandle: UInt64 { MapSearchTeleportPolicy.regionHandle(gridX: gridX, gridY: gridY) }
+
+    public var isEvent: Bool {
+        category == .generalEvents || category == .moderateEvents || category == .adultEvents
+    }
+
+    public var agentCount: Int {
+        category == .people ? max(1, Int(extra)) : 0
+    }
+
+    public var parcelAreaSqm: Int {
+        category == .landForSale ? max(0, Int(extra)) : 0
+    }
+
+    public var parcelPriceLinden: Int {
+        category == .landForSale ? max(0, Int(extra2)) : 0
+    }
+
+    public var eventStartEpoch: Int64 {
+        isEvent ? Int64(extra) : 0
+    }
+
+    public var eventId: Int32 {
+        isEvent ? extra2 : 0
+    }
+
+    public var isInfohub: Bool {
+        category == .infohubs && extra == 0
+    }
+
+    public var isAdultLandForSale: Bool {
+        wireItemType == MapSearchTeleportPolicy.mapItemTypeLandForSaleAdult
+    }
+
+    public var displayTitle: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? category.defaultDisplayTitle : trimmed
+    }
+
+    public var maturityLabel: String? {
+        switch category {
+        case .generalEvents:
+            return "General"
+        case .moderateEvents:
+            return "Moderate"
+        case .adultEvents:
+            return "Adult"
+        case .landForSale where isAdultLandForSale:
+            return "Adult"
+        default:
+            return nil
+        }
+    }
+}
+
+/// Persistent `UserDefaults`-backed Legend toggle preferences for World Map overlays.
+public final class MapOverlayLegendPreferences {
+    public static let storageKey = "linkpoint.worldmap.overlayLegend.v1"
+    public static let defaultEnabledCategories: Set<MapItemOverlayCategory> = [
+        .people,
+        .infohubs,
+        .generalEvents,
+    ]
+
+    private let defaults: UserDefaults
+    private let key: String
+    public private(set) var enabledCategories: Set<MapItemOverlayCategory>
+
+    public init(defaults: UserDefaults = .standard, storageKey: String = MapOverlayLegendPreferences.storageKey) {
+        self.defaults = defaults
+        self.key = storageKey
+        if let raw = defaults.stringArray(forKey: storageKey) {
+            self.enabledCategories = Set(raw.compactMap(MapItemOverlayCategory.init(rawValue:)))
+        } else {
+            self.enabledCategories = Self.defaultEnabledCategories
+        }
+    }
+
+    public func isEnabled(_ category: MapItemOverlayCategory) -> Bool {
+        enabledCategories.contains(category)
+    }
+
+    public func setEnabled(_ enabled: Bool, for category: MapItemOverlayCategory) {
+        if enabled {
+            enabledCategories.insert(category)
+        } else {
+            enabledCategories.remove(category)
+        }
+        persist()
+    }
+
+    @discardableResult
+    public func toggle(_ category: MapItemOverlayCategory) -> Bool {
+        let next = !enabledCategories.contains(category)
+        setEnabled(next, for: category)
+        return next
+    }
+
+    /// Returns enabled categories filtered by the active account's maturity ceiling.
+    public func effectiveCategories(for maturity: MapAccountMaturity) -> Set<MapItemOverlayCategory> {
+        enabledCategories.filter { $0.isAllowed(for: maturity) }
+    }
+
+    private func persist() {
+        let raw = enabledCategories.map(\.rawValue).sorted()
+        defaults.set(raw, forKey: key)
+    }
+}
+
+/// TTL-backed, throttled cache of `MapItemReply` entries keyed by `(regionHandle, wireItemType)`.
+public final class MapItemOverlayCache {
+    private struct WireKey: Hashable {
+        let regionHandle: UInt64
+        let wireItemType: Int
+    }
+
+    private struct CacheEntry {
+        let category: MapItemOverlayCategory
+        let items: [MapOverlayItem]
+        let fetchedAt: Date
+    }
+
+    private let now: () -> Date
+    private var entries: [WireKey: CacheEntry] = [:]
+    private var lastRequestedAt: [WireKey: Date] = [:]
+
+    public init(now: @escaping () -> Date = { Date() }) {
+        self.now = now
+    }
+
+    public func store(
+        items: [MapOverlayItem],
+        forRegionHandle handle: UInt64,
+        category: MapItemOverlayCategory,
+        wireItemType: Int? = nil,
+        at date: Date? = nil
+    ) {
+        let timestamp = date ?? now()
+        let key = WireKey(regionHandle: handle, wireItemType: wireItemType ?? category.wireItemType)
+        entries[key] = CacheEntry(category: category, items: items, fetchedAt: timestamp)
+    }
+
+    /// Stores one incoming `MapItemReply` batch, grouping entries by `regionHandle`
+    /// and enforcing `accountMaturity` so restricted items are never cached.
+    @discardableResult
+    public func storeBatch(
+        wireItemType: Int,
+        items: [MapOverlayItem],
+        accountMaturity: MapAccountMaturity,
+        at date: Date? = nil
+    ) -> Bool {
+        guard let category = MapItemOverlayCategory.fromWireItemType(wireItemType),
+              category.isAllowed(for: accountMaturity) else {
+            return false
+        }
+        if wireItemType == MapSearchTeleportPolicy.mapItemTypeLandForSaleAdult && accountMaturity < .adult {
+            return false
+        }
+        let timestamp = date ?? now()
+        var grouped: [UInt64: [MapOverlayItem]] = [:]
+        for item in items {
+            grouped[item.regionHandle, default: []].append(item)
+        }
+        for (handle, regionItems) in grouped {
+            let key = WireKey(regionHandle: handle, wireItemType: wireItemType)
+            entries[key] = CacheEntry(category: category, items: regionItems, fetchedAt: timestamp)
+        }
+        return !grouped.isEmpty
+    }
+
+    public func isFresh(
+        regionHandle: UInt64,
+        category: MapItemOverlayCategory,
+        wireItemType: Int? = nil,
+        at date: Date? = nil
+    ) -> Bool {
+        let key = WireKey(regionHandle: regionHandle, wireItemType: wireItemType ?? category.wireItemType)
+        guard let entry = entries[key] else { return false }
+        let current = date ?? now()
+        return current.timeIntervalSince(entry.fetchedAt) < category.ttlSeconds
+    }
+
+    public func shouldRequest(
+        regionHandle: UInt64,
+        category: MapItemOverlayCategory,
+        wireItemType: Int? = nil,
+        at date: Date? = nil
+    ) -> Bool {
+        let resolvedWire = wireItemType ?? category.wireItemType
+        let current = date ?? now()
+        if isFresh(regionHandle: regionHandle, category: category, wireItemType: resolvedWire, at: current) {
+            return false
+        }
+        let key = WireKey(regionHandle: regionHandle, wireItemType: resolvedWire)
+        if let requestedAt = lastRequestedAt[key],
+           current.timeIntervalSince(requestedAt) < MapSearchTeleportPolicy.mapItemRequestThrottleSeconds {
+            return false
+        }
+        return true
+    }
+
+    public func markRequested(regionHandle: UInt64, wireItemType: Int, at date: Date? = nil) {
+        let key = WireKey(regionHandle: regionHandle, wireItemType: wireItemType)
+        lastRequestedAt[key] = date ?? now()
+    }
+
+    public func freshItems(
+        in bounds: GridBounds,
+        categories: Set<MapItemOverlayCategory>,
+        at date: Date? = nil
+    ) -> [MapOverlayItem] {
+        guard !categories.isEmpty else { return [] }
+        let current = date ?? now()
+        var result: [MapOverlayItem] = []
+        for entry in entries.values {
+            guard categories.contains(entry.category) else { continue }
+            guard current.timeIntervalSince(entry.fetchedAt) < entry.category.ttlSeconds else { continue }
+            for item in entry.items {
+                if item.gridX >= bounds.minX && item.gridX <= bounds.maxX
+                    && item.gridY >= bounds.minY && item.gridY <= bounds.maxY {
+                    result.append(item)
+                }
+            }
+        }
+        return result
+    }
+
+    public func pruneExpired(at date: Date? = nil) {
+        let current = date ?? now()
+        entries = entries.filter { _, entry in
+            current.timeIntervalSince(entry.fetchedAt) < entry.category.ttlSeconds
+        }
+    }
+
+    public var cachedRegionEntryCount: Int { entries.count }
+
+    public func removeAll() {
+        entries.removeAll()
+        lastRequestedAt.removeAll()
+    }
 }
 
 public struct GridBounds: Equatable {

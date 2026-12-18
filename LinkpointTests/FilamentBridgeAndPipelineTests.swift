@@ -87,7 +87,7 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
 
     func testMaterialBundlePolicyRequiresPrecompiledBundlesOnly() {
         XCTAssertEqual(MaterialBundlePolicy.loadOrder, [.precompiledBundle])
-        XCTAssertEqual(MaterialBundlePolicy.catalog.count, 20)
+        XCTAssertEqual(MaterialBundlePolicy.catalog.count, 21)
         XCTAssertEqual(FilamentVersion.target, "1.81.0")
         XCTAssertEqual(FilamentVersion.targetMaterialVersion, 81)
         XCTAssertTrue(FilamentVersion.canLoad(materialVersion: 81))
@@ -559,5 +559,48 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         XCTAssertTrue(staleMaterial.bindings.isEmpty)
         XCTAssertFalse(staleMaterial.shadowMapEnabled)
         XCTAssertEqual(staleMaterial.skippedUndeclared.count, TerrainProjectorShadowPolicy.allParameters.count)
+    }
+
+    func testSkyFingerprintInvalidatesOnPresetAmbientAndIblChanges() {
+        let regionSky = EepSkyResolver.resolve(skyPreset: .region, eepPreview: nil).worldSkyConfig
+        let middaySky = EepSkyResolver.resolve(skyPreset: .midday, eepPreview: nil).worldSkyConfig
+        let portraitSky = EepSkyResolver.resolve(skyPreset: .portrait, eepPreview: nil).worldSkyConfig
+        let sunsetSky = EepSkyResolver.resolve(skyPreset: .sunset, eepPreview: nil).worldSkyConfig
+        let midnightSky = EepSkyResolver.resolve(skyPreset: .midnight, eepPreview: nil).worldSkyConfig
+
+        // Identical configs produce identical fingerprints so static frames skip cubemap rebuilds.
+        XCTAssertEqual(
+            FilamentFramePipelineCoordinator.skyFingerprint(for: regionSky),
+            FilamentFramePipelineCoordinator.skyFingerprint(for: regionSky)
+        )
+
+        // Every QuickSkyPreset invalidates the fingerprint.
+        let presetFingerprints = Set([
+            FilamentFramePipelineCoordinator.skyFingerprint(for: regionSky),
+            FilamentFramePipelineCoordinator.skyFingerprint(for: middaySky),
+            FilamentFramePipelineCoordinator.skyFingerprint(for: portraitSky),
+            FilamentFramePipelineCoordinator.skyFingerprint(for: sunsetSky),
+            FilamentFramePipelineCoordinator.skyFingerprint(for: midnightSky),
+        ])
+        XCTAssertEqual(presetFingerprints.count, 5)
+
+        // Ambient-only, IBL-only, haze-only, and star-only edits also invalidate the fingerprint.
+        let baseFp = FilamentFramePipelineCoordinator.skyFingerprint(for: middaySky)
+
+        var ambientEdited = middaySky
+        ambientEdited.ambientColor = SIMD3<Float>(0.85, 0.72, 0.55)
+        XCTAssertNotEqual(FilamentFramePipelineCoordinator.skyFingerprint(for: ambientEdited), baseFp)
+
+        var iblEdited = middaySky
+        iblEdited.iblIntensity = 12_500.0
+        XCTAssertNotEqual(FilamentFramePipelineCoordinator.skyFingerprint(for: iblEdited), baseFp)
+
+        var hazeEdited = middaySky
+        hazeEdited.hazeHorizon = 0.65
+        XCTAssertNotEqual(FilamentFramePipelineCoordinator.skyFingerprint(for: hazeEdited), baseFp)
+
+        var starEdited = middaySky
+        starEdited.starBrightness = 450.0
+        XCTAssertNotEqual(FilamentFramePipelineCoordinator.skyFingerprint(for: starEdited), baseFp)
     }
 }

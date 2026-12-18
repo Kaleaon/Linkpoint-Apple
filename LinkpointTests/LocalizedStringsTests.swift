@@ -65,6 +65,38 @@ final class LocalizedStringsTests: XCTestCase {
         return found
     }
 
+    func testKeywordCatalogKeys() {
+        // Session 1516: remaining keyword labels joined
+        // the catalog; typed keys stay unique and in
+        // the Sound inventory (catalog parity for all
+        // 11 locales is covered by the allKeys test).
+        let keywordKeys: [L10nKey] = [
+            L10n.Shell.Sound.keywordBadge,
+            L10n.Shell.Sound.keywordBadgeAccessibility,
+            L10n.Shell.Sound.keywordList,
+            L10n.Shell.Sound.keywordListPrompt,
+            L10n.Shell.Sound.keywordPreviewMessage,
+            L10n.Shell.Sound.keywordPreviewPrompt,
+            L10n.Shell.Sound.keywordStyleAmber,
+            L10n.Shell.Sound.keywordStyleError,
+            L10n.Shell.Sound.keywordStylePrimary,
+            L10n.Shell.Sound.keywordStyleTertiary,
+        ]
+        XCTAssertEqual(
+            Set(keywordKeys.map(\.rawValue)).count,
+            keywordKeys.count
+        )
+        for key in keywordKeys {
+            XCTAssertTrue(
+                L10n.Shell.Sound.allKeys.contains(key),
+                "Missing Sound inventory entry \(key.rawValue)"
+            )
+            XCTAssertTrue(
+                key.rawValue.hasPrefix("shell.sound.keyword_")
+            )
+        }
+    }
+
     func testTypedKeyInventoryCountsAndUniqueness() {
         XCTAssertEqual(LocalizedStrings.coreKeys.count, 395)
         XCTAssertFalse(LocalizedStrings.shellKeys.isEmpty)

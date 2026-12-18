@@ -106,6 +106,19 @@ typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
     LPFilamentViewBlendModeTranslucent = 1,
 };
 
+typedef NS_ENUM(NSInteger, LPFilamentToneMapper) {
+    LPFilamentToneMapperLinear = 0,
+    LPFilamentToneMapperNeutral = 1,
+    LPFilamentToneMapperACES = 2,
+    LPFilamentToneMapperFilmic = 3,
+};
+
+typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
+    LPFilamentColorGradingQualityMedium = 0,
+    LPFilamentColorGradingQualityHigh = 1,
+    LPFilamentColorGradingQualityUltra = 2,
+};
+
 // MARK: - Filament Metal Engine Bridge
 
 @interface LPFilamentMetalBridge : NSObject
@@ -162,9 +175,33 @@ typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
 - (void)setPostProcessingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)setShadowingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)configureLinearColorGradingOnView:(LPFilamentView *)view;
+- (void)configureColorGradingWithToneMapper:(LPFilamentToneMapper)toneMapper
+                                 exposureEv:(float)exposureEv
+                                   contrast:(float)contrast
+                                 saturation:(float)saturation
+                                temperature:(float)temperature
+                                       tint:(float)tint
+                             shadowsBalance:(float)shadowsBalance
+                            midtonesBalance:(float)midtonesBalance
+                          highlightsBalance:(float)highlightsBalance
+                                 lutQuality:(LPFilamentColorGradingQuality)lutQuality
+                               gamutMapping:(BOOL)gamutMapping
+                                     onView:(LPFilamentView *)view;
 - (void)setBloomEnabled:(BOOL)enabled strength:(float)strength levels:(uint8_t)levels highlight:(float)highlight onView:(LPFilamentView *)view;
 - (void)setDepthOfFieldEnabled:(BOOL)enabled cocScale:(float)cocScale focusDistance:(float)focusDistance onView:(LPFilamentView *)view camera:(LPFilamentCamera *)camera;
 - (void)setFogEnabled:(BOOL)enabled distance:(float)distance density:(float)density color:(simd_float3)color iblColor:(BOOL)iblColor onView:(LPFilamentView *)view;
+- (void)setFogEnabled:(BOOL)enabled
+             distance:(float)distance
+       cutOffDistance:(float)cutOffDistance
+       maximumOpacity:(float)maximumOpacity
+              density:(float)density
+               height:(float)height
+        heightFalloff:(float)heightFalloff
+    inScatteringStart:(float)inScatteringStart
+     inScatteringSize:(float)inScatteringSize
+      fogColorFromIbl:(BOOL)fogColorFromIbl
+                color:(simd_float3)color
+               onView:(LPFilamentView *)view;
 - (void)setDynamicResolutionEnabled:(BOOL)enabled minScale:(float)minScale maxScale:(float)maxScale onView:(LPFilamentView *)view;
 /// Configure SSAO quality (0=off, 1=low, 2=medium, 3=high), anti-aliasing mode
 /// (0=none, 1=fxaa, 2=taa, 3=msaa_4x), and screen-space reflections on `view`.
@@ -194,6 +231,7 @@ typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
 // MARK: Materials & MaterialInstances (pre-compiled v81 .filamat bundles only)
 
 - (nullable LPFilamentMaterial *)createMaterialWithPackageData:(NSData *)packageData error:(NSError * _Nullable * _Nullable)error;
+- (void)compileMaterial:(LPFilamentMaterial *)material variantMask:(uint32_t)variantMask highPriority:(BOOL)highPriority;
 - (void)destroyMaterial:(LPFilamentMaterial *)material;
 - (nullable LPFilamentMaterialInstance *)createMaterialInstanceFromMaterial:(LPFilamentMaterial *)material name:(nullable NSString *)name;
 - (void)destroyMaterialInstance:(LPFilamentMaterialInstance *)instance;
@@ -258,6 +296,9 @@ typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
 /// Interleaved rigid vertex format: float3 position, float4 tangent(quat), float2 uv0 (36 bytes/vertex).
 - (nullable LPFilamentVertexBuffer *)createRigidVertexBufferWithData:(NSData *)vertexData vertexCount:(uint32_t)vertexCount;
 
+/// Updates an existing rigid vertex buffer in place without destroying/recreating the GPU handle.
+- (void)updateRigidVertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer withData:(NSData *)vertexData;
+
 /// Interleaved skinned vertex format: float3 position, float4 tangent(quat), float2 uv0, uchar4 joints, float4 weights (56 bytes/vertex).
 - (nullable LPFilamentVertexBuffer *)createSkinnedVertexBufferWithData:(NSData *)vertexData vertexCount:(uint32_t)vertexCount;
 
@@ -282,6 +323,7 @@ typedef NS_ENUM(NSInteger, LPFilamentViewBlendMode) {
 - (void)setMaterialInstance:(LPFilamentMaterialInstance *)materialInstance atPrimitiveIndex:(NSUInteger)primitiveIndex onEntity:(LPFilamentEntity *)entity;
 - (void)setBonesWithColumnMajorMatrices:(const float *)matrices16 count:(NSUInteger)boneCount onEntity:(LPFilamentEntity *)entity;
 - (void)setTransformMatrix:(simd_float4x4)matrix onEntity:(LPFilamentEntity *)entity;
+- (void)setAxisAlignedBoundingBoxMin:(simd_float3)boundsMin max:(simd_float3)boundsMax onEntity:(LPFilamentEntity *)entity;
 - (void)destroyRenderableComponentOnEntity:(LPFilamentEntity *)entity;
 
 @end

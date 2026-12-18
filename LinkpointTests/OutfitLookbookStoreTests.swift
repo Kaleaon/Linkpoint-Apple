@@ -381,6 +381,128 @@ final class OutfitLookbookStoreTests: XCTestCase {
         )
     }
 
+    // MARK: - Active Outfit Dirty State Detection
+
+    @MainActor
+    func testActiveOutfitDirtyReturnsFalseWhenUnloadedOrNoActiveOutfit() {
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let activeId = UUID()
+        let shirtId = UUID()
+
+        let baseFolders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 1),
+            myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: 48, version: 1),
+            activeId: InventoryFolderInfo(id: activeId, parentId: myOutfitsId, name: "Casual", typeDefault: -1, version: 1),
+        ]
+
+        // 1. No AT_LINK_FOLDER in COF -> not dirty.
+        let noActiveSnap = InventorySnapshot(
+            rootId: rootId,
+            folders: baseFolders,
+            items: [
+                cofId: [
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Shirt Link", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+                ],
+            ],
+            loaded: [rootId, cofId, myOutfitsId, activeId]
+        )
+        XCTAssertFalse(OutfitLookbookStore.isActiveOutfitDirty(in: noActiveSnap))
+
+        // 2. Active outfit folder not loaded yet -> never show a false dirty badge.
+        let cofWithActiveLink: [InventoryItemInfo] = [
+            InventoryItemInfo(id: UUID(), parentId: cofId, name: "Casual", assetType: 25, description: "", assetId: activeId, invType: 8),
+            InventoryItemInfo(id: UUID(), parentId: cofId, name: "Shirt Link", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+        ]
+        let unloadedActiveSnap = InventorySnapshot(
+            rootId: rootId,
+            folders: baseFolders,
+            items: [cofId: cofWithActiveLink],
+            loaded: [rootId, cofId, myOutfitsId]
+        )
+        XCTAssertFalse(OutfitLookbookStore.isActiveOutfitDirty(in: unloadedActiveSnap))
+
+        // 3. COF not loaded yet -> not dirty.
+        let unloadedCofSnap = InventorySnapshot(
+            rootId: rootId,
+            folders: baseFolders,
+            items: [cofId: cofWithActiveLink, activeId: []],
+            loaded: [rootId, myOutfitsId, activeId]
+        )
+        XCTAssertFalse(OutfitLookbookStore.isActiveOutfitDirty(in: unloadedCofSnap))
+    }
+
+    @MainActor
+    func testActiveOutfitDirtyDetectsChangesAndClearsWhenSynced() {
+        let rootId = UUID()
+        let cofId = UUID()
+        let myOutfitsId = UUID()
+        let activeId = UUID()
+        let otherId = UUID()
+        let shirtId = UUID()
+        let jacketId = UUID()
+
+        let activeFolder = InventoryFolderInfo(id: activeId, parentId: myOutfitsId, name: "Casual", typeDefault: -1, version: 1)
+        let otherFolder = InventoryFolderInfo(id: otherId, parentId: myOutfitsId, name: "Formal", typeDefault: -1, version: 1)
+        let folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: 46, version: 1),
+            myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: 48, version: 1),
+            activeId: activeFolder,
+            otherId: otherFolder,
+        ]
+
+        // Matching deduplicated target IDs (with AT_LINK_FOLDER ignored and duplicate link deduped) -> clean.
+        let cleanSnap = InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: [
+                cofId: [
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Casual", assetType: 25, description: "", assetId: activeId, invType: 8),
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Shirt Link 1", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Shirt Link 2", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+                ],
+                activeId: [
+                    InventoryItemInfo(id: UUID(), parentId: activeId, name: "Shirt Link", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+                ],
+            ],
+            loaded: [rootId, cofId, myOutfitsId, activeId]
+        )
+        XCTAssertFalse(OutfitLookbookStore.isActiveOutfitDirty(in: cleanSnap))
+
+        // Extra jacket worn in COF -> dirty.
+        let dirtySnap = InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: [
+                cofId: [
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Casual", assetType: 25, description: "", assetId: activeId, invType: 8),
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Shirt Link", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+                    InventoryItemInfo(id: UUID(), parentId: cofId, name: "Jacket Link", assetType: 24, description: "", assetId: jacketId, invType: 18, flags: 8),
+                ],
+                activeId: [
+                    InventoryItemInfo(id: UUID(), parentId: activeId, name: "Shirt Link", assetType: 24, description: "", assetId: shirtId, invType: 18, flags: 4),
+                ],
+            ],
+            loaded: [rootId, cofId, myOutfitsId, activeId]
+        )
+        XCTAssertTrue(OutfitLookbookStore.isActiveOutfitDirty(in: dirtySnap))
+
+        // sortedEntries marks only the active entry as having unsaved changes.
+        let store = OutfitLookbookStore(defaults: defaults, rootDirectory: tempRoot)
+        let entries = store.sortedEntries(
+            folders: [activeFolder, otherFolder],
+            activeFolderId: activeId,
+            isActiveDirty: OutfitLookbookStore.isActiveOutfitDirty(in: dirtySnap)
+        )
+        let activeEntry = entries.first { $0.id == activeId }
+        let otherEntry = entries.first { $0.id == otherId }
+        XCTAssertEqual(activeEntry?.hasUnsavedChanges, true)
+        XCTAssertEqual(otherEntry?.hasUnsavedChanges, false)
+    }
+
     // MARK: - Helpers
 
     private func makeFolder(name: String) -> InventoryFolderInfo {

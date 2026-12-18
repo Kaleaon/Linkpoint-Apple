@@ -189,7 +189,8 @@ public enum WorldMapAccessibility {
     public static func canvasSummary(
         currentRegionName: String?,
         visibleOnlineRegionCount: Int,
-        selectedRegion: MapTapResult?
+        selectedRegion: MapTapResult?,
+        overlayCounts: [MapItemOverlayCategory: Int] = [:]
     ) -> String {
         let regionLabel: String = {
             let trimmed = currentRegionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -203,12 +204,40 @@ public enum WorldMapAccessibility {
             parts.append("\(visibleOnlineRegionCount) online regions visible")
         }
 
+        let overlaySummary = overlayCountsSummary(overlayCounts)
+        if !overlaySummary.isEmpty {
+            parts.append("Active overlays: \(overlaySummary)")
+        }
+
         if let selectedRegion {
             parts.append(selectionSummary(selectedRegion))
         } else {
             parts.append("Tap any online region to inspect and teleport")
         }
         return parts.joined(separator: ". ")
+    }
+
+    /// Formats non-zero visible overlay counts in canonical Legend order for VoiceOver.
+    public static func overlayCountsSummary(_ counts: [MapItemOverlayCategory: Int]) -> String {
+        var segments: [String] = []
+        for category in MapItemOverlayCategory.allCases {
+            guard let count = counts[category], count > 0 else { continue }
+            switch category {
+            case .people:
+                segments.append("\(count) people")
+            case .infohubs:
+                segments.append(count == 1 ? "1 infohub" : "\(count) infohubs")
+            case .landForSale:
+                segments.append(count == 1 ? "1 land parcel for sale" : "\(count) land parcels for sale")
+            case .generalEvents:
+                segments.append(count == 1 ? "1 General event" : "\(count) General events")
+            case .moderateEvents:
+                segments.append(count == 1 ? "1 Moderate event" : "\(count) Moderate events")
+            case .adultEvents:
+                segments.append(count == 1 ? "1 Adult event" : "\(count) Adult events")
+            }
+        }
+        return segments.joined(separator: ", ")
     }
 
     /// Spoken summary for a tapped map selection (region name, rating, local position).

@@ -1628,7 +1628,251 @@ final class WearablesController {
         return true
     }
 
-    // MARK: - Save Current Outfit (works even when live packets unavailable)
+    // MARK: - Take Off Outfit Folder
+
+    /// Removes all matching removable wearables and attachments belonging to
+    /// `folder` from the avatar while preserving mandatory body parts (Shape,
+    /// Skin, Hair, Eyes) and respecting RLVa `canRemoveOutfit` / `canDetach`
+    /// locks and `supportsLiveWearablePackets`.
+    @discardableResult
+    func takeOffOutfitFolder(_ folder: InventoryFolderInfo) async -> Bool {
+        guard let transport, transport.isConnected else {
+            lastFolderResult = .notConnected
+            lastNotice = OutfitActionPolicy.format(.notConnected)
+            return false
+        }
+        guard transport.supportsLiveWearablePackets else {
+            lastFolderResult = .failed(reason: Self.liveWearablesUnavailableNotice)
+            lastNotice = Self.liveWearablesUnavailableNotice
+            return false
+        }
+
+        isBusy = true
+        defer { finishBusyOperation() }
+
+        var snap = transport.currentInventorySnapshot
+        let initialCofId = snap.currentOutfitFolderId()
+        let loadedIds = Set(snap.loaded.map { $0.uuidString.lowercased() })
+        let fetchPlan = AisBatchCofSyncPolicy.fetchPlan(
+            folderId: folder.id.uuidString.lowercased(),
+            cofId: initialCofId?.uuidString.lowercased(),
+            loaded: loadedIds
+        )
+        switch fetchPlan {
+        case .none:
+            break
+        case .outfitOnly:
+            try? await transport.fetchInventoryFolder(id: folder.id)
+            snap = await transport.refreshInventorySnapshot()
+        case .cofOnly:
+            if let initialCofId {
+                try? await transport.fetchInventoryFolder(id: initialCofId)
+                snap = await transport.refreshInventorySnapshot()
+            }
+        case .concurrent:
+            if let initialCofId {
+                async let outfitFetch: Void = { try? await transport.fetchInventoryFolder(id: folder.id) }()
+                async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: initialCofId) }()
+                _ = await (outfitFetch, cofFetch)
+            } else {
+                try? await transport.fetchInventoryFolder(id: folder.id)
+            }
+            snap = await transport.refreshInventorySnapshot()
+        }
+        if Task.isCancelled {
+            return false
+        }
+
+        let folderItems = snap.items[folder.id] ?? []
+        let policyInv = snap.toWearablePolicyInventory()
+        let currentWorn = wornSorted
+        let cofId = snap.currentOutfitFolderId()
+        let cofItems = cofId.flatMap { snap.items[$0] } ?? []
+
+        var removedWearableIds = Set<UUID>()
+        var detachedTargetIds = Set<UUID>()
+        var removedTargetIds = Set<UUID>()
+        var processedWearableSlots = Set<WearableResolutionPolicy.Slot>()
+        var processedAttachmentTargets = Set<UUID>()
+        var skippedMandatoryCount = 0
+        var skippedRlvaCount = 0
+
+        for item in folderItems {
+            if Task.isCancelled { break }
+            if item.assetType == WearableResolutionPolicy.assetLinkFolder { continue }
+            let policyItem = item.toWearablePolicyItem()
+            let targetId = policyInv.linkTargetId(policyItem)
+
+            switch WearableResolutionPolicy.classifyOutfitItem(
+                policyItem, inventory: policyInv, worn: currentWorn
+            ) {
+            case .wearable(let slot):
+                guard let worn = wornBySlot[slot],
+                      worn.itemId == targetId || worn.itemId == item.id else {
+                    continue
+                }
+                guard processedWearableSlots.insert(slot).inserted else { continue }
+                if slot.isBodyPart
+                    || WearableResolutionPolicy.isBodyPartItem(
+                        policyItem, inventory: policyInv, worn: currentWorn
+                    ) {
+                    skippedMandatoryCount += 1
+                    continue
+                }
+                guard transport.canRemoveOutfit(layer: slot.rlvaLayerName) else {
+                    skippedRlvaCount += 1
+                    continue
+                }
+                if transport.delegatesMutationsToSession {
+                    if await transport.sessionTakeOffWearable(slotCode: slot.code) {
+                        removedWearableIds.insert(worn.itemId)
+                        removedTargetIds.insert(worn.itemId)
+                        removedTargetIds.insert(targetId)
+                    }
+                } else {
+                    wornBySlot.removeValue(forKey: slot)
+                    removedWearableIds.insert(worn.itemId)
+                    removedTargetIds.insert(worn.itemId)
+                    removedTargetIds.insert(targetId)
+                }
+
+            case .attachment:
+                guard processedAttachmentTargets.insert(targetId).inserted else { continue }
+                let isAttachedInCof = cofItems.contains { entry in
+                    entry.id == targetId || entry.id == item.id
+                        || (entry.assetType == WearableResolutionPolicy.assetLink
+                            && (entry.assetId == targetId || entry.assetId == item.id))
+                }
+                guard isAttachedInCof else { continue }
+                guard transport.canDetach(itemId: targetId) else {
+                    skippedRlvaCount += 1
+                    continue
+                }
+                if transport.delegatesMutationsToSession {
+                    if await transport.sessionDetachInventoryItem(itemId: targetId) {
+                        detachedTargetIds.insert(targetId)
+                        removedTargetIds.insert(targetId)
+                        removedTargetIds.insert(item.id)
+                    }
+                } else {
+                    if await transport.detachObject(itemId: targetId) {
+                        detachedTargetIds.insert(targetId)
+                        removedTargetIds.insert(targetId)
+                        removedTargetIds.insert(item.id)
+                    }
+                }
+
+            case .ignored:
+                continue
+            }
+        }
+
+        if !transport.delegatesMutationsToSession {
+            if !removedWearableIds.isEmpty {
+                await transmitCurrentWearables(transport: transport)
+            }
+            if cofId != nil, !removedTargetIds.isEmpty {
+                let staleCofLinkIds = cofItems.compactMap { entry -> UUID? in
+                    guard entry.assetType == WearableResolutionPolicy.assetLink else {
+                        return nil
+                    }
+                    let matchesId = removedTargetIds.contains(entry.id)
+                    let matchesAsset = entry.assetId.map { removedTargetIds.contains($0) } ?? false
+                    return (matchesId || matchesAsset) ? entry.id : nil
+                }
+                if !staleCofLinkIds.isEmpty {
+                    _ = await cofCoordinator.removeCofLinks(
+                        itemIds: staleCofLinkIds,
+                        deleteTransport: transport.cofDeleteTransport,
+                        deleteItem: { [weak transport] id in
+                            await transport?.deleteInventoryItem(itemId: id) ?? false
+                        }
+                    )
+                }
+            }
+            if !removedWearableIds.isEmpty {
+                await syncAppearanceIfReady(transport: transport)
+            }
+        }
+
+        _ = await transport.refreshInventorySnapshot()
+        let totalRemoved = removedWearableIds.count + detachedTargetIds.count
+        if totalRemoved > 0 {
+            lastNotice = "Took off \(totalRemoved) item\(totalRemoved == 1 ? "" : "s") from \"\(folder.name)\"."
+        } else if skippedRlvaCount > 0 {
+            lastNotice = "Taking off items from \"\(folder.name)\" is restricted by RLVa."
+        } else if skippedMandatoryCount > 0 {
+            lastNotice = "Required body parts in \"\(folder.name)\" cannot be removed without a replacement."
+        } else {
+            lastNotice = "No removable items from \"\(folder.name)\" are currently worn."
+        }
+        return totalRemoved > 0
+    }
+
+    // MARK: - Save & Edit Outfits (works even when live packets unavailable)
+
+    private func buildCurrentOutfitLinkRequests(
+        snapshot: InventorySnapshot
+    ) -> (requests: [AisLinkRequest], sentCount: Int, supplementedCount: Int) {
+        let policyInv = snapshot.toWearablePolicyInventory()
+        let cofItems: [WearableResolutionPolicy.Item]
+        if let cofId = snapshot.currentOutfitFolderId() {
+            cofItems = (snapshot.items[cofId] ?? []).map { $0.toWearablePolicyItem() }
+        } else {
+            cofItems = []
+        }
+        let worn = wornSorted
+
+        // 1. Primary COF + worn plan from WearableResolutionPolicy.
+        let cofOnlyLinks = WearableResolutionPolicy.savedOutfitLinks(
+            cofItems: cofItems, worn: [], inventory: policyInv
+        )
+        var seenTargets = Set<UUID>()
+        var sentCount = 0
+        var linkRequests: [AisLinkRequest] = []
+
+        for link in cofOnlyLinks {
+            guard seenTargets.insert(link.targetId).inserted else { continue }
+            linkRequests.append(AisLinkRequest(
+                targetId: link.targetId.uuidString.lowercased(),
+                assetType: AgentWearablesCofSyncPolicy.assetLink,
+                invType: link.invType,
+                name: AgentWearablesCofSyncPolicy.linkNameTruncated(link.name),
+                description: link.description
+            ))
+            sentCount += 1
+        }
+
+        // 2. Supplement unlinked worn entries via AgentWearablesCofSyncPolicy.supplementLink.
+        var supplementedCount = 0
+        for entry in worn {
+            let alreadyLinked = seenTargets.contains(entry.itemId)
+            let decision = AgentWearablesCofSyncPolicy.supplementLink(
+                itemIdIsNull: entry.itemId == Self.nullUUID,
+                alreadyLinked: alreadyLinked,
+                wornName: entry.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                slotLabel: entry.slot.label
+            )
+            guard decision.link else { continue }
+            seenTargets.insert(entry.itemId)
+            let resolved = policyInv.findItem(entry.itemId)
+            let label = !WearableResolutionPolicy.isBlank(entry.name)
+                ? entry.name : (resolved?.name ?? decision.name)
+            linkRequests.append(AisLinkRequest(
+                targetId: entry.itemId.uuidString.lowercased(),
+                assetType: AgentWearablesCofSyncPolicy.assetLink,
+                invType: AgentWearablesCofSyncPolicy.invTypeWearable,
+                name: AgentWearablesCofSyncPolicy.linkNameTruncated(label),
+                description: resolved?.description ?? ""
+            ))
+            supplementedCount += 1
+            if decision.countsTowardSent {
+                sentCount += 1
+            }
+        }
+
+        return (linkRequests, sentCount, supplementedCount)
+    }
 
     /// Creates a new folder under My Outfits (type 48) and writes
     /// deduplicated inventory links using
@@ -1671,66 +1915,11 @@ final class WearablesController {
             let newFolderId = try await transport.createInventoryFolder(
                 parentId: myOutfitsId, name: trimmed
             )
-            let policyInv = snap.toWearablePolicyInventory()
-            let cofItems: [WearableResolutionPolicy.Item]
-            if let cofId = snap.currentOutfitFolderId() {
-                cofItems = (snap.items[cofId] ?? []).map { $0.toWearablePolicyItem() }
-            } else {
-                cofItems = []
-            }
-            let worn = wornSorted
-
-            // 1. Primary COF + worn plan from WearableResolutionPolicy.
-            let cofOnlyLinks = WearableResolutionPolicy.savedOutfitLinks(
-                cofItems: cofItems, worn: [], inventory: policyInv
-            )
-            var seenTargets = Set<UUID>()
-            var sentCount = 0
-            var linkRequests: [AisLinkRequest] = []
-
-            for link in cofOnlyLinks {
-                guard seenTargets.insert(link.targetId).inserted else { continue }
-                linkRequests.append(AisLinkRequest(
-                    targetId: link.targetId.uuidString.lowercased(),
-                    assetType: AgentWearablesCofSyncPolicy.assetLink,
-                    invType: link.invType,
-                    name: AgentWearablesCofSyncPolicy.linkNameTruncated(link.name),
-                    description: link.description
-                ))
-                sentCount += 1
-            }
-
-            // 2. Supplement unlinked worn entries via AgentWearablesCofSyncPolicy.supplementLink.
-            var supplementedCount = 0
-            for entry in worn {
-                let alreadyLinked = seenTargets.contains(entry.itemId)
-                let decision = AgentWearablesCofSyncPolicy.supplementLink(
-                    itemIdIsNull: entry.itemId == Self.nullUUID,
-                    alreadyLinked: alreadyLinked,
-                    wornName: entry.name.trimmingCharacters(in: .whitespacesAndNewlines),
-                    slotLabel: entry.slot.label
-                )
-                guard decision.link else { continue }
-                seenTargets.insert(entry.itemId)
-                let resolved = policyInv.findItem(entry.itemId)
-                let label = !WearableResolutionPolicy.isBlank(entry.name)
-                    ? entry.name : (resolved?.name ?? decision.name)
-                linkRequests.append(AisLinkRequest(
-                    targetId: entry.itemId.uuidString.lowercased(),
-                    assetType: AgentWearablesCofSyncPolicy.assetLink,
-                    invType: AgentWearablesCofSyncPolicy.invTypeWearable,
-                    name: AgentWearablesCofSyncPolicy.linkNameTruncated(label),
-                    description: resolved?.description ?? ""
-                ))
-                supplementedCount += 1
-                if decision.countsTowardSent {
-                    sentCount += 1
-                }
-            }
+            let plan = buildCurrentOutfitLinkRequests(snapshot: snap)
 
             // 3. Submit all deduplicated links in AIS v3 batches of up to 50.
             for chunk in AisBatchCofSyncPolicy.chunks(
-                linkRequests,
+                plan.requests,
                 maxPerBatch: AisBatchCofSyncPolicy.maxLinksPerBatch
             ) {
                 try Task.checkCancellation()
@@ -1741,14 +1930,14 @@ final class WearablesController {
             }
 
             _ = await transport.refreshInventorySnapshot()
-            let totalWritten = sentCount + supplementedCount
+            let totalWritten = plan.sentCount + plan.supplementedCount
             let msg = "Saved outfit \"\(trimmed)\" (\(totalWritten) item\(totalWritten == 1 ? "" : "s"))."
             lastNotice = msg
             return SaveOutfitResult(
                 succeeded: true,
                 folderId: newFolderId,
-                sentLinkCount: sentCount,
-                supplementedLinkCount: supplementedCount,
+                sentLinkCount: plan.sentCount,
+                supplementedLinkCount: plan.supplementedCount,
                 message: msg
             )
         } catch {
@@ -1759,6 +1948,216 @@ final class WearablesController {
                 supplementedLinkCount: 0, message: msg
             )
         }
+    }
+
+    /// Overwrites an existing saved outfit folder in place to match the
+    /// currently worn look (COF + worn wearables). Always creates missing links
+    /// before deleting stale `AT_LINK` entries so a mid-flight network error
+    /// never leaves an empty outfit folder, and never deletes non-link original
+    /// items.
+    @discardableResult
+    func overwriteOutfitFolder(_ folder: InventoryFolderInfo) async -> SaveOutfitResult {
+        guard let transport, transport.isConnected else {
+            let msg = "Connect to a grid before saving an outfit."
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: false, folderId: nil, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: msg
+            )
+        }
+
+        isBusy = true
+        defer { finishBusyOperation() }
+
+        var snap = transport.currentInventorySnapshot
+        let initialCofId = snap.currentOutfitFolderId()
+        let loadedIds = Set(snap.loaded.map { $0.uuidString.lowercased() })
+        let fetchPlan = AisBatchCofSyncPolicy.fetchPlan(
+            folderId: folder.id.uuidString.lowercased(),
+            cofId: initialCofId?.uuidString.lowercased(),
+            loaded: loadedIds
+        )
+        switch fetchPlan {
+        case .none:
+            break
+        case .outfitOnly:
+            try? await transport.fetchInventoryFolder(id: folder.id)
+            snap = await transport.refreshInventorySnapshot()
+        case .cofOnly:
+            if let initialCofId {
+                try? await transport.fetchInventoryFolder(id: initialCofId)
+                snap = await transport.refreshInventorySnapshot()
+            }
+        case .concurrent:
+            if let initialCofId {
+                async let outfitFetch: Void = { try? await transport.fetchInventoryFolder(id: folder.id) }()
+                async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: initialCofId) }()
+                _ = await (outfitFetch, cofFetch)
+            } else {
+                try? await transport.fetchInventoryFolder(id: folder.id)
+            }
+            snap = await transport.refreshInventorySnapshot()
+        }
+
+        let plan = buildCurrentOutfitLinkRequests(snapshot: snap)
+        let desiredTargetIds = Set(plan.requests.compactMap { UUID(uuidString: $0.targetId) })
+
+        let existingItems = snap.items[folder.id] ?? []
+        var keptTargets = Set<UUID>()
+        var staleLinkIds: [UUID] = []
+
+        for existing in existingItems {
+            if existing.assetType == WearableResolutionPolicy.assetLinkFolder { continue }
+            let targetId = snap.linkTargetId(existing)
+            if desiredTargetIds.contains(targetId) {
+                if keptTargets.insert(targetId).inserted {
+                    continue
+                }
+                if existing.assetType == WearableResolutionPolicy.assetLink {
+                    staleLinkIds.append(existing.id)
+                }
+            } else if existing.assetType == WearableResolutionPolicy.assetLink {
+                staleLinkIds.append(existing.id)
+            }
+        }
+
+        let missingRequests = plan.requests.filter { req in
+            guard let targetUUID = UUID(uuidString: req.targetId) else { return false }
+            return !keptTargets.contains(targetUUID)
+        }
+
+        do {
+            // 1. Add missing links first so mid-flight failure never empties the outfit.
+            for chunk in AisBatchCofSyncPolicy.chunks(
+                missingRequests,
+                maxPerBatch: AisBatchCofSyncPolicy.maxLinksPerBatch
+            ) {
+                try Task.checkCancellation()
+                _ = try await transport.createInventoryLinks(
+                    folderId: folder.id,
+                    requests: chunk
+                )
+            }
+
+            // 2. Delete stale AT_LINK entries only after all new links succeeded.
+            for staleId in staleLinkIds {
+                try Task.checkCancellation()
+                _ = await transport.deleteInventoryItem(itemId: staleId)
+            }
+
+            _ = await transport.refreshInventorySnapshot()
+            let totalWritten = plan.sentCount + plan.supplementedCount
+            let msg = "Updated outfit \"\(folder.name)\" (\(totalWritten) item\(totalWritten == 1 ? "" : "s"))."
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: true,
+                folderId: folder.id,
+                sentLinkCount: plan.sentCount,
+                supplementedLinkCount: plan.supplementedCount,
+                message: msg
+            )
+        } catch {
+            let msg = "Could not update outfit \"\(folder.name)\": \(error.localizedDescription)"
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: false, folderId: folder.id, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: msg
+            )
+        }
+    }
+
+    /// Removes a single `AT_LINK` entry from `folder` without touching the
+    /// target original inventory item.
+    @discardableResult
+    func removeItemFromOutfitFolder(
+        _ item: InventoryItemInfo,
+        folder: InventoryFolderInfo
+    ) async -> Bool {
+        guard let transport, transport.isConnected else {
+            lastNotice = OutfitActionPolicy.format(.notConnected)
+            return false
+        }
+        guard item.parentId == folder.id else {
+            lastNotice = "\"\(item.name)\" does not belong to \"\(folder.name)\"."
+            return false
+        }
+        guard item.assetType == WearableResolutionPolicy.assetLink else {
+            lastNotice = "Only outfit links can be removed from a saved outfit."
+            return false
+        }
+
+        let snap = transport.currentInventorySnapshot
+        if snap.loaded.contains(folder.id),
+           !(snap.items[folder.id] ?? []).contains(where: { $0.id == item.id }) {
+            lastNotice = "\"\(item.name)\" is no longer in \"\(folder.name)\"."
+            return false
+        }
+
+        isBusy = true
+        defer { finishBusyOperation() }
+
+        let ok = await transport.deleteInventoryItem(itemId: item.id)
+        _ = await transport.refreshInventorySnapshot()
+        if ok {
+            lastNotice = "Removed \"\(item.name)\" from \"\(folder.name)\"."
+        } else {
+            lastNotice = "Could not remove \"\(item.name)\" from \"\(folder.name)\"."
+        }
+        return ok
+    }
+
+    /// Adds an `AT_LINK` entry for an eligible wearable or attachable `item`
+    /// into `folder`, rejecting duplicate targets already linked in `folder`.
+    @discardableResult
+    func addItemToOutfitFolder(
+        _ item: InventoryItemInfo,
+        folder: InventoryFolderInfo
+    ) async -> Bool {
+        guard let transport, transport.isConnected else {
+            lastNotice = OutfitActionPolicy.format(.notConnected)
+            return false
+        }
+
+        var snap = transport.currentInventorySnapshot
+        guard OutfitActionPolicy.isWearableOrAttachable(snapshot: snap, item: item) else {
+            lastNotice = "\"\(item.name)\" cannot be added to an outfit."
+            return false
+        }
+
+        isBusy = true
+        defer { finishBusyOperation() }
+
+        if !snap.loaded.contains(folder.id) {
+            try? await transport.fetchInventoryFolder(id: folder.id)
+            snap = await transport.refreshInventorySnapshot()
+        }
+
+        let targetId = snap.linkTargetId(item)
+        let resolved = snap.resolveLinkedItem(item)
+        let displayName = WearableResolutionPolicy.isBlank(resolved.name) ? item.name : resolved.name
+
+        let existingTargets = OutfitActionPolicy.linkedTargetIds(in: snap, folderId: folder.id)
+        if existingTargets.contains(targetId) {
+            lastNotice = "\"\(displayName)\" is already in \"\(folder.name)\"."
+            return false
+        }
+
+        let policyInv = snap.toWearablePolicyInventory()
+        let invType = WearableResolutionPolicy.linkInvType(
+            item.toWearablePolicyItem(),
+            inventory: policyInv
+        )
+        _ = await transport.createInventoryLink(
+            folderId: folder.id,
+            targetId: targetId,
+            assetType: AgentWearablesCofSyncPolicy.assetLink,
+            invType: invType,
+            name: AgentWearablesCofSyncPolicy.linkNameTruncated(displayName),
+            description: resolved.description
+        )
+        _ = await transport.refreshInventorySnapshot()
+        lastNotice = "Added \"\(displayName)\" to \"\(folder.name)\"."
+        return true
     }
 
     // MARK: - SSA Shape Save-As COF link

@@ -33,11 +33,11 @@ final class FilamentMetalHostIntegrationTests: XCTestCase {
     // MARK: - Requirement 3: 13 v81 .filamat material catalog validation
 
     func testRequiredMaterialCatalogHas13Materials() {
-        XCTAssertEqual(FilamentMaterialCatalog.requiredMaterials.count, 13)
+        XCTAssertEqual(FilamentMaterialCatalog.requiredMaterials.count, 14)
         let names = Set(FilamentMaterialCatalog.requiredMaterials.map(\.resourceName))
         XCTAssertEqual(names, Set([
             "clouds", "flat", "particle", "particle_add",
-            "prim", "prim_blend", "prim_lit", "prim_lit_mask",
+            "prim", "prim_blend", "prim_lit", "prim_lit_blend", "prim_lit_mask",
             "sky", "stars", "terrain", "underwater", "water",
         ]))
     }
