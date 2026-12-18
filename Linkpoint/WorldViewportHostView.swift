@@ -67,7 +67,28 @@ final class WorldViewportHostController {
 
     var pendingRezPreset: PrimCreationPreset?
     var buildStatusMessage: String?
+    var buildStatusIsError: Bool = true
+    @ObservationIgnored private var buildStatusDismissTask: Task<Void, Never>?
     @ObservationIgnored private var gizmoThrottle = BuildStudioGizmoThrottlePolicy()
+
+    func showTransientStatusMessage(
+        _ message: String,
+        isError: Bool = false,
+        durationSeconds: TimeInterval = 3.0
+    ) {
+        buildStatusDismissTask?.cancel()
+        buildStatusIsError = isError
+        buildStatusMessage = message
+        let delayNs = UInt64(max(durationSeconds, 0.5) * 1_000_000_000)
+        buildStatusDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: delayNs)
+            guard !Task.isCancelled else { return }
+            if self?.buildStatusMessage == message {
+                self?.buildStatusMessage = nil
+                self?.buildStatusIsError = true
+            }
+        }
+    }
 
     var initErrorMessage: String?
     private(set) var lifecycleState: ViewportLifecycleState = .initializing
@@ -360,6 +381,11 @@ final class WorldViewportHostController {
         renderingStore.onMovementOrbitYaw = { [weak createdEngine] radians in
             createdEngine?.orbitByYaw(radians)
         }
+        renderingStore.onFocusWorldPoint = { [weak createdEngine, weak self] target in
+            guard let createdEngine else { return }
+            createdEngine.focusOnWorldPoint(target)
+            self?.cockpit.cameraModeLabel = createdEngine.cameraState.mode.label
+        }
         renderingStore.startMovementDispatch()
         createdEngine.start()
         // Engine ready (Filament, or the Reduced Metal fallback after a
@@ -392,6 +418,7 @@ final class WorldViewportHostController {
 
         if let renderingStore = boundRenderingStore {
             renderingStore.onMovementOrbitYaw = nil
+            renderingStore.onFocusWorldPoint = nil
             renderingStore.stopMovementDispatch()
         }
         boundRenderingStore = nil
@@ -432,6 +459,7 @@ final class WorldViewportHostController {
         if let engine {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
+            engine.disableCameraConstraints = renderingStore.disableCameraConstraints
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
             engine.setHudSuppressedByRlva(
@@ -715,6 +743,7 @@ struct WorldViewportHostView: View {
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
+    @Environment(NavigationCoordinator.self) private var navigation: NavigationCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -745,6 +774,7 @@ struct WorldViewportHostView: View {
     @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var suppressHudForSnapshotCapture = false
+    @State private var suppressInterfaceForSnapshotCapture = false
     @State private var worldControlsOverlayDismissed = false
     @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
@@ -768,11 +798,13 @@ struct WorldViewportHostView: View {
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #elseif canImport(AppKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: NSImage?
         @State private var hideHudBeforeSnapshotCapture = false
+        @State private var hideInterfaceBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
     #endif
 
@@ -795,14 +827,14 @@ struct WorldViewportHostView: View {
     var bottomClearance: CGFloat?
 
     private var isChatBarVisible: Bool {
-        showChatBar && !controller.cockpit.zenMode && !suppressHudForSnapshotCapture
+        showChatBar && !controller.cockpit.zenMode && !suppressInterfaceForSnapshotCapture
     }
 
     private var shouldShowWorldControlsOverlay: Bool {
         WorldControlsOverlayPolicy.shouldShowOverlay(
             hasCompletedOverlay: worldControlsOverlayCompleted,
             zenMode: controller.cockpit.zenMode,
-            suppressHudForSnapshotCapture: suppressHudForSnapshotCapture,
+            suppressHudForSnapshotCapture: suppressInterfaceForSnapshotCapture,
             isDismissedForSession: worldControlsOverlayDismissed
         )
     }
@@ -914,8 +946,8 @@ struct WorldViewportHostView: View {
                 hudHoverLabelsLayer
             }
 
-            // 2. HUD overlays inside safe-area bounds (temporarily hidden when Hide HUD before capture is active or in PiP)
-            if !suppressHudForSnapshotCapture && pipChromePlan.showHudOverlays {
+            // 2. Viewport interface overlays inside safe-area bounds (temporarily hidden when Hide Interface is active or in PiP)
+            if !suppressInterfaceForSnapshotCapture && pipChromePlan.showHudOverlays {
                 hudOverlayLayer
             }
         }
@@ -1071,6 +1103,16 @@ struct WorldViewportHostView: View {
         }
         .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
             syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: activeRegionName) { oldRegion, newRegion in
+            guard oldRegion != newRegion else { return }
+            controller.engine?.clearFocusTargetForRegionChange()
+            if let mode = controller.engine?.cameraState.mode {
+                controller.cockpit.cameraModeLabel = mode.label
+            }
         }
         .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
             syncHostFromStores()
@@ -1296,12 +1338,16 @@ struct WorldViewportHostView: View {
                 SnapshotPreviewSheetView(
                     capturedImage: $capturedSnapshotImage,
                     hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                    hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
                     isConnected: isSessionConnected,
                     uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                    onRetake: { hideHud in
+                    profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
+                    sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                    onRetake: { hideHud, hideInterface in
                         let frame =
                             await captureFrozenViewportFrame(
-                                hideHud: hideHud
+                                hideHud: hideHud,
+                                hideInterface: hideInterface
                             )
                         if UiSoundEventCuePolicy
                             .effectForSnapshotCapture(
@@ -1458,6 +1504,9 @@ struct WorldViewportHostView: View {
                             }
                             return false
                         },
+                        onSurfaceDoubleTap: { pick, terrainPoint in
+                            handleSurfaceDoubleTap(pick: pick, terrainPoint: terrainPoint)
+                        },
                         onSecondaryPick: { pick, point, sourceView in
                             presentDesktopObjectContextMenu(
                                 for: pick,
@@ -1509,6 +1558,9 @@ struct WorldViewportHostView: View {
                                 return true
                             }
                             return false
+                        },
+                        onSurfaceDoubleTap: { pick, terrainPoint in
+                            handleSurfaceDoubleTap(pick: pick, terrainPoint: terrainPoint)
                         }
                     )
                     .ignoresSafeArea()
@@ -1720,7 +1772,12 @@ struct WorldViewportHostView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(theme.scheme.error.color.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
+                        .background(
+                            controller.buildStatusIsError
+                                ? theme.scheme.error.color.opacity(0.85)
+                                : theme.scheme.primary.color.opacity(0.88),
+                            in: RoundedRectangle(cornerRadius: 10)
+                        )
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
                 }
@@ -2279,6 +2336,7 @@ struct WorldViewportHostView: View {
 
     private func activateHudPrim(_ pick: WorldPickResult) {
         if let notice = touchBlockedNotice(for: pick) {
+            controller.buildStatusIsError = true
             controller.buildStatusMessage = notice
             return
         }
@@ -2288,6 +2346,95 @@ struct WorldViewportHostView: View {
             uv: (pick.uv.x, pick.uv.y),
             st: (pick.st.x, pick.st.y)
         )
+    }
+
+    private func handleSurfaceDoubleTap(
+        pick: WorldPickResult?,
+        terrainPoint: SIMD3<Float>
+    ) -> Bool {
+        let mode = MovementPreferences.doubleTapMovementMode()
+        let isRlvaTplocRestricted = commerceInventoryStore.rlvaRestrictions.isRestricted("tploc")
+        let decision = DoubleTapMovementPolicy.evaluate(
+            mode: mode,
+            pick: pick,
+            terrainPoint: terrainPoint,
+            hasPendingRezPreset: controller.pendingRezPreset != nil,
+            isBlockingOverlayOpen: controller.isBlockingOverlayOpen,
+            isRlvaTeleportLocationRestricted: isRlvaTplocRestricted,
+            rlvaBlockedNotice: DoubleTapMovementPolicy.rlvaTeleportLocationBlockedNotice
+        )
+        switch decision {
+        case .ignore:
+            return false
+        case .blockedByRlva(let notice):
+            controller.showTransientStatusMessage(notice, isError: true)
+            return true
+        case .teleport(let position, let label):
+            guard let navigation else { return false }
+            let regionName = currentDoubleTapRegionName
+            if !regionName.isEmpty {
+                navigation.teleport(
+                    to: .namedRegion(
+                        regionName: regionName,
+                        x: position.x,
+                        y: position.y,
+                        z: position.z,
+                        gridHost: nil
+                    )
+                )
+            } else if let handle = teleportStore.minimapSnapshot?.regionHandle, handle != 0 {
+                navigation.teleport(
+                    to: .regionHandle(
+                        handle: UInt64(bitPattern: handle),
+                        x: position.x,
+                        y: position.y,
+                        z: position.z,
+                        label: label
+                    )
+                )
+            } else {
+                controller.showTransientStatusMessage(
+                    "Current region is unavailable.",
+                    isError: true
+                )
+                return true
+            }
+            controller.showTransientStatusMessage(
+                DoubleTapMovementPolicy.teleportStatusMessage(for: position),
+                isError: false
+            )
+            return true
+        case .walk(let position, let label):
+            guard let navigation else { return false }
+            guard navigation.walkToPosition(
+                x: position.x,
+                y: position.y,
+                z: position.z,
+                label: label
+            ) else {
+                return false
+            }
+            controller.showTransientStatusMessage(
+                DoubleTapMovementPolicy.walkStatusMessage(for: position),
+                isError: false
+            )
+            return true
+        }
+    }
+
+    private var currentDoubleTapRegionName: String {
+        if let name = teleportStore.minimapSnapshot?.regionName
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+        if case .connected(let session) = lifecycleStore.state,
+           let name = session.regionName?
+               .trimmingCharacters(in: .whitespacesAndNewlines),
+           !name.isEmpty {
+            return name
+        }
+        return ""
     }
 
     private func handleToolsMenuItem(_ item: WorldToolsMenuItem) {
@@ -2310,7 +2457,8 @@ struct WorldViewportHostView: View {
             #if canImport(UIKit) || canImport(AppKit)
                 Task { @MainActor in
                     capturedSnapshotImage = await captureFrozenViewportFrame(
-                        hideHud: hideHudBeforeSnapshotCapture
+                        hideHud: hideHudBeforeSnapshotCapture,
+                        hideInterface: hideInterfaceBeforeSnapshotCapture
                     )
                     if UiSoundEventCuePolicy
                         .effectForSnapshotCapture(
@@ -2404,12 +2552,20 @@ struct WorldViewportHostView: View {
 
     #if canImport(UIKit)
         @MainActor
-        private func captureFrozenViewportFrame(hideHud: Bool) async -> UIImage? {
+        private func captureFrozenViewportFrame(
+            hideHud: Bool,
+            hideInterface: Bool = false
+        ) async -> UIImage? {
             var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
                 suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
+            }
+            if hideInterface {
+                suppressInterfaceForSnapshotCapture = true
+            }
+            if hideHud || hideInterface {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
@@ -2421,17 +2577,28 @@ struct WorldViewportHostView: View {
                     suppressHudForSnapshotCapture = false
                     controller.refreshHudHoverLabels()
                 }
+                if hideInterface {
+                    suppressInterfaceForSnapshotCapture = false
+                }
             }
             return viewportCaptureAnchor.captureImage()
         }
     #elseif canImport(AppKit)
         @MainActor
-        private func captureFrozenViewportFrame(hideHud: Bool) async -> NSImage? {
+        private func captureFrozenViewportFrame(
+            hideHud: Bool,
+            hideInterface: Bool = false
+        ) async -> NSImage? {
             var suppressionToken: UnifiedHudPresentationPolicy.SuppressionToken?
             if hideHud {
                 suppressionToken = controller.engine?.suppressHudsTemporarilyForSnapshot()
                 suppressHudForSnapshotCapture = true
                 controller.engine?.setHudSuppressedForSnapshot(true)
+            }
+            if hideInterface {
+                suppressInterfaceForSnapshotCapture = true
+            }
+            if hideHud || hideInterface {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             defer {
@@ -2442,6 +2609,9 @@ struct WorldViewportHostView: View {
                     controller.engine?.setHudSuppressedForSnapshot(false)
                     suppressHudForSnapshotCapture = false
                     controller.refreshHudHoverLabels()
+                }
+                if hideInterface {
+                    suppressInterfaceForSnapshotCapture = false
                 }
             }
             return viewportCaptureAnchor.captureImage()

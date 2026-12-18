@@ -1299,7 +1299,7 @@ private struct BvhAnimationSettingsCard: View {
             .accessibilityIdentifier("upload_bvh_hand_pose_picker")
 
             Picker(L10n.Shell.Upload.expressionEmote.localized(in: locale), selection: $options.emote) {
-                ForEach(BvhEmote.allCases) { emote in
+                ForEach(BvhFacialExpression.allCases) { emote in
                     Text(emote.displayName).tag(emote)
                 }
             }

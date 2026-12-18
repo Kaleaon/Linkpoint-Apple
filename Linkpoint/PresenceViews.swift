@@ -14,13 +14,11 @@
 //   cycle 341 (`SavedAccountsSheet.swift`) — NOT redone here;
 //   this file only adds the presence section that sits above
 //   it (`AltSwitcherPresenceSection`, patched into that sheet).
-// - The simulator-side presence (AgentControl.AWAY + the
-//   built-in Away/Busy animations) and the IM auto-reply
-//   dispatch have no base surface on iOS yet (no presence
-//   verb exists in linkpoint-base at f251ca87; U-67 in flight)
-//   — the config is held + persisted in the shell, the policy
-//   is a pure model with tests, and the send-on-receipt wiring
-//   is a documented pending item, never faked as live.
+// - Simulator-side Away/Busy posture animations (`awayAnimId` and
+//   `busyAnimId`) and optional `linkpoint_base` `AgentControl.AWAY`
+//   capability probing are wired via `SocialChatStore.onSetPresenceStatus`
+//   in `SessionBridge`. Busy mode couples with Do Not Disturb and
+//   auto-declines configured incoming offers.
 //
 // iOS parameters honoured:
 // - Touch-first: status chips + Save/Close at the 44pt floor;
@@ -87,13 +85,11 @@ enum PresenceStatus: String, CaseIterable, Codable, Equatable {
     }
 
     /// Standard Second Life built-in Away animation UUID
-    /// (`ANIM_AGENT_AWAY`) — carried for the future base
-    /// surface that mirrors status to the simulator; unused
-    /// by the shell today.
+    /// (`ANIM_AGENT_AWAY`), dispatched by `SessionBridge` on Away transitions.
     static let awayAnimId = UUID(uuidString: "fd037134-85d4-f241-72c6-4f42164fedee")!
 
     /// Standard Second Life built-in Busy animation UUID
-    /// (`ANIM_AGENT_BUSY`) — same, for the future base surface.
+    /// (`ANIM_AGENT_BUSY`), dispatched by `SessionBridge` on Busy transitions.
     static let busyAnimId = UUID(uuidString: "efcf670c-2d18-8128-973a-034ebc806b67")!
 
     /// Lossless conversion to the More-hub / design-pack shell presence enum.
@@ -130,13 +126,26 @@ extension MorePresenceStatus {
 /// Editable presence configuration, persisted locally
 /// (Android `PresenceConfig`, PresenceAndAo.kt:28-46).
 struct PresenceConfig: Codable, Equatable {
+    static let defaultAutoAwayTimeoutSeconds: Int = PresenceAutoAwayTimeoutPreset.fiveMinutes.rawValue
+
     var status: PresenceStatus = .online
     var awayMessage: String = PresenceConfig.defaultAwayMessage
     var busyMessage: String = PresenceConfig.defaultBusyMessage
     var busyAutoDeclineTp: Bool = true
+    var busyAutoDeclineInventory: Bool = true
+    var busyAutoDeclineFriend: Bool = false
+    var busyAutoDeclineGroupInvite: Bool = false
+    var autoAwayTimeoutSeconds: Int = PresenceConfig.defaultAutoAwayTimeoutSeconds
 
     private enum CodingKeys: String, CodingKey {
-        case status, awayMessage, busyMessage, busyAutoDeclineTp
+        case status
+        case awayMessage
+        case busyMessage
+        case busyAutoDeclineTp
+        case busyAutoDeclineInventory
+        case busyAutoDeclineFriend
+        case busyAutoDeclineGroupInvite
+        case autoAwayTimeoutSeconds
     }
 
     static let defaultAwayMessage =
@@ -148,12 +157,20 @@ struct PresenceConfig: Codable, Equatable {
         status: PresenceStatus = .online,
         awayMessage: String = PresenceConfig.defaultAwayMessage,
         busyMessage: String = PresenceConfig.defaultBusyMessage,
-        busyAutoDeclineTp: Bool = true
+        busyAutoDeclineTp: Bool = true,
+        busyAutoDeclineInventory: Bool = true,
+        busyAutoDeclineFriend: Bool = false,
+        busyAutoDeclineGroupInvite: Bool = false,
+        autoAwayTimeoutSeconds: Int = PresenceConfig.defaultAutoAwayTimeoutSeconds
     ) {
         self.status = status
         self.awayMessage = awayMessage
         self.busyMessage = busyMessage
         self.busyAutoDeclineTp = busyAutoDeclineTp
+        self.busyAutoDeclineInventory = busyAutoDeclineInventory
+        self.busyAutoDeclineFriend = busyAutoDeclineFriend
+        self.busyAutoDeclineGroupInvite = busyAutoDeclineGroupInvite
+        self.autoAwayTimeoutSeconds = max(0, autoAwayTimeoutSeconds)
     }
 
     // s1127: synthesized Codable does not use property defaults
@@ -165,6 +182,12 @@ struct PresenceConfig: Codable, Equatable {
         self.awayMessage = try container.decodeIfPresent(String.self, forKey: .awayMessage) ?? Self.defaultAwayMessage
         self.busyMessage = try container.decodeIfPresent(String.self, forKey: .busyMessage) ?? Self.defaultBusyMessage
         self.busyAutoDeclineTp = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
+        self.busyAutoDeclineInventory = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineInventory) ?? true
+        self.busyAutoDeclineFriend = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineFriend) ?? false
+        self.busyAutoDeclineGroupInvite = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineGroupInvite) ?? false
+        let decodedTimeout = try container.decodeIfPresent(Int.self, forKey: .autoAwayTimeoutSeconds)
+            ?? Self.defaultAutoAwayTimeoutSeconds
+        self.autoAwayTimeoutSeconds = max(0, decodedTimeout)
     }
 
     /// Android `activeAutoReplyText()`: nil when Online, else
@@ -317,6 +340,10 @@ struct PresenceSettingsView: View {
     @State private var awayDraft: String
     @State private var busyDraft: String
     @State private var autoDeclineTp: Bool
+    @State private var autoDeclineInventory: Bool
+    @State private var autoDeclineFriend: Bool
+    @State private var autoDeclineGroupInvite: Bool
+    @State private var autoAwayTimeout: PresenceAutoAwayTimeoutPreset
     @State private var orderingState = OfflinePresenceOrderingPolicy.State()
     @State private var widgetThrottler = PresenceWidgetPolicy.Throttler()
 
@@ -325,6 +352,22 @@ struct PresenceSettingsView: View {
         _awayDraft = State(initialValue: config.awayMessage)
         _busyDraft = State(initialValue: config.busyMessage)
         _autoDeclineTp = State(initialValue: config.busyAutoDeclineTp)
+        _autoDeclineInventory = State(initialValue: config.busyAutoDeclineInventory)
+        _autoDeclineFriend = State(initialValue: config.busyAutoDeclineFriend)
+        _autoDeclineGroupInvite = State(initialValue: config.busyAutoDeclineGroupInvite)
+        _autoAwayTimeout = State(
+            initialValue: PresenceAutoAwayTimeoutPreset.nearest(to: config.autoAwayTimeoutSeconds)
+        )
+    }
+
+    private func autoAwayLabel(for preset: PresenceAutoAwayTimeoutPreset) -> L10nKey {
+        switch preset {
+        case .off: return L10n.Shell.Presence.autoAwayOff
+        case .oneMinute: return L10n.Shell.Presence.autoAway1Min
+        case .fiveMinutes: return L10n.Shell.Presence.autoAway5Min
+        case .tenMinutes: return L10n.Shell.Presence.autoAway10Min
+        case .fifteenMinutes: return L10n.Shell.Presence.autoAway15Min
+        }
     }
 
     private func orderingStatus(for status: PresenceStatus) -> OfflinePresenceOrderingPolicy.Status {
@@ -434,12 +477,41 @@ struct PresenceSettingsView: View {
                 )
                 .lineLimit(3)
             }
-            Section {
+            Section(L10n.Shell.Presence.idleAutoAwaySection.key) {
+                Picker(L10n.Shell.Presence.autoAwayTimeout.key, selection: $autoAwayTimeout) {
+                    ForEach(PresenceAutoAwayTimeoutPreset.allCases) { preset in
+                        Text(autoAwayLabel(for: preset).key).tag(preset)
+                    }
+                }
+                .accessibilityIdentifier("presence_auto_away_timeout_picker")
+                Text(L10n.Shell.Presence.autoAwayFooter.key)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section(L10n.Shell.Presence.busyAutoDeclineSection.key) {
                 AccessibleSwitchRow(
                     title: L10n.Shell.Presence.autoDeclineTeleportsWhenBusy.localized(in: locale),
                     isOn: $autoDeclineTp,
                     summary: L10n.Shell.Presence.automaticallyRefusesIncomingTeleportOffers.localized(in: locale),
                     accessibilityIdentifier: "presence_busy_decline_tp_switch"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Presence.autoDeclineInventoryWhenBusy.localized(in: locale),
+                    isOn: $autoDeclineInventory,
+                    summary: L10n.Shell.Presence.automaticallyRefusesIncomingInventoryOffers.localized(in: locale),
+                    accessibilityIdentifier: "presence_busy_decline_inventory_switch"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Presence.autoDeclineFriendsWhenBusy.localized(in: locale),
+                    isOn: $autoDeclineFriend,
+                    summary: L10n.Shell.Presence.automaticallyRefusesIncomingFriendRequests.localized(in: locale),
+                    accessibilityIdentifier: "presence_busy_decline_friend_switch"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Presence.autoDeclineGroupInvitesWhenBusy.localized(in: locale),
+                    isOn: $autoDeclineGroupInvite,
+                    summary: L10n.Shell.Presence.automaticallyRefusesIncomingGroupInvites.localized(in: locale),
+                    accessibilityIdentifier: "presence_busy_decline_group_invite_switch"
                 )
             }
         }
@@ -457,7 +529,11 @@ struct PresenceSettingsView: View {
                     socialChatStore.updatePresenceSettings(
                         awayMessage: awayDraft,
                         busyMessage: busyDraft,
-                        busyAutoDeclineTp: autoDeclineTp
+                        busyAutoDeclineTp: autoDeclineTp,
+                        busyAutoDeclineInventory: autoDeclineInventory,
+                        busyAutoDeclineFriend: autoDeclineFriend,
+                        busyAutoDeclineGroupInvite: autoDeclineGroupInvite,
+                        autoAwayTimeoutSeconds: autoAwayTimeout.rawValue
                     )
                     _ = OfflinePresenceOrderingPolicy.apply(
                         orderingConfig(from: socialChatStore.presenceConfig),

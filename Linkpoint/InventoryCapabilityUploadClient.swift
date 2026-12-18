@@ -135,7 +135,8 @@ enum AssetUploadPayloadPreparer {
                 throw AssetUploadBridgeError.invalidPayload("Animation payload is empty.")
             }
             let effectiveFileName = fileName ?? sanitizedName
-            if AssetUploadLogic.isBvhAnimation(bytes: bytes, fileName: effectiveFileName, inspection: inspection) {
+            if AssetUploadLogic.isBvhAnimation(bytes: bytes, fileName: effectiveFileName, inspection: inspection) ||
+                BvhToAnimEncoder.isBvhData(bytes, fileName: effectiveFileName) {
                 let encodedAnim: Data
                 do {
                     encodedAnim = try AssetUploadLogic.prepareAnimationPayload(

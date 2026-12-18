@@ -252,7 +252,123 @@ enum AssetInspection {
     case text(Text)
 }
 
-/// A receipt for one completed grid upload.
+/// Status of one queued file inside the multi-file upload studio.
+enum UploadQueueItemStatus: Equatable, Sendable {
+    case inspecting
+    case ready
+    case invalid(String)
+    case quoting
+    case quoted(Int)
+    case uploading
+    case completed(UUID)
+    case failed(String)
+    case cancelled
+
+    var isCompleted: Bool {
+        if case .completed = self { return true }
+        return false
+    }
+
+    var isBlockingValidationError: Bool {
+        if case .invalid = self { return true }
+        return false
+    }
+
+    var badgeLabel: String {
+        switch self {
+        case .inspecting: return "Inspecting…"
+        case .ready: return "Ready"
+        case .invalid: return "Invalid"
+        case .quoting: return "Quoting…"
+        case let .quoted(price): return price > 0 ? "Quoted L$\(price)" : "Quoted Free"
+        case .uploading: return "Uploading…"
+        case .completed: return "Uploaded"
+        case .failed: return "Failed"
+        case .cancelled: return "Cancelled"
+        }
+    }
+}
+
+/// One queued file in `AssetUploadView`'s multi-file upload queue.
+struct UploadQueueItem: Identifiable {
+    let id: UUID
+    var fileName: String
+    var rawBytes: Data
+    var kind: UploadAssetKind
+    var displayName: String
+    var inspection: AssetInspection?
+    var meshStage: MeshConversionStage
+    var parseError: String?
+    var status: UploadQueueItemStatus
+    var quote: NewFileAgentInventoryQuote?
+    var receiptAssetId: UUID?
+    var convertedFromCollada: Bool
+
+    init(
+        id: UUID = UUID(),
+        fileName: String,
+        rawBytes: Data,
+        kind: UploadAssetKind,
+        displayName: String? = nil,
+        inspection: AssetInspection? = nil,
+        meshStage: MeshConversionStage = .noFile,
+        parseError: String? = nil,
+        status: UploadQueueItemStatus = .inspecting,
+        quote: NewFileAgentInventoryQuote? = nil,
+        receiptAssetId: UUID? = nil,
+        convertedFromCollada: Bool = false
+    ) {
+        self.id = id
+        self.fileName = fileName
+        self.rawBytes = rawBytes
+        self.kind = kind
+        let baseName = fileName.split(separator: ".").dropLast().joined(separator: ".")
+        let defaultName = baseName.isEmpty ? fileName : baseName
+        self.displayName = String((displayName ?? defaultName).prefix(63))
+        self.inspection = inspection
+        self.meshStage = meshStage
+        self.parseError = parseError
+        self.status = status
+        self.quote = quote
+        self.receiptAssetId = receiptAssetId
+        self.convertedFromCollada = convertedFromCollada
+    }
+
+    var unsupportedFormatMessage: String? {
+        AssetUploadLogic.unsupportedRawEncodingMessage(
+            kind: kind,
+            fileName: fileName,
+            bytes: rawBytes,
+            inspection: inspection
+        )
+    }
+
+    var blockingValidationMessage: String? {
+        if let parseError, !parseError.isEmpty {
+            return parseError
+        }
+        if let unsupportedFormatMessage, !unsupportedFormatMessage.isEmpty {
+            return unsupportedFormatMessage
+        }
+        if kind == .mesh, meshStage == .colladaLoadedPendingConversion {
+            return "Convert .dae to glTF 2.0 before uploading."
+        }
+        return nil
+    }
+
+    var isReadyForUpload: Bool {
+        AssetUploadLogic.isReadyForGridUpload(
+            kind: kind,
+            meshStage: meshStage,
+            inspection: inspection,
+            rawBytes: rawBytes,
+            parseError: parseError,
+            fileName: fileName
+        )
+    }
+}
+
+/// A receipt for one completed grid upload, kept in the studio.
 struct UploadedAssetReceipt: Identifiable, Equatable {
     let kind: UploadAssetKind
     let name: String
@@ -1100,9 +1216,8 @@ enum AssetUploadLogic {
 
     /// Inspect Second Life `.anim` binary or `.bvh` text animation headers.
     static func inspectAnimation(bytes: Data, fileName: String) -> AssetInspection.Animation {
-        let lower = fileName.lowercased()
         let headText = String(decoding: bytes.prefix(4096), as: UTF8.self)
-        let isBvh = lower.hasSuffix(".bvh") || headText.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("HIERARCHY")
+        let isBvh = BvhToAnimEncoder.isBvhData(bytes, fileName: fileName)
         if isBvh {
             if let parsed = try? BvhAnimationEncoder.parse(bytes) {
                 let activeJointCount = parsed.joints.filter { !$0.channels.isEmpty }.count
@@ -1122,9 +1237,11 @@ enum AssetUploadLogic {
             let frameTime = firstRegexGroup(fullText, pattern: "Frame Time:\\s*([0-9.eE+-]+)").flatMap(Float.init)
             let duration: Float? = (frames != nil && frameTime != nil && frameTime! > 0) ? Float(frames!) * frameTime! : nil
             let warning: String?
-            if joints == 0 {
+            if let validationError = BvhToAnimEncoder.validateBvhForUpload(bytes) {
+                warning = validationError
+            } else if joints == 0 {
                 warning = "No ROOT/JOINT hierarchy found in BVH file."
-            } else if let duration, duration > 60.5 {
+            } else if let duration, duration > BvhToAnimEncoder.maxDurationSeconds {
                 warning = "Duration is \(String(format: "%.1fs", duration)); Second Life limits animations to 60 seconds."
             } else {
                 warning = BvhAnimationEncoder.validateBvhForUpload(bytes)
@@ -1331,7 +1448,8 @@ enum AssetUploadLogic {
         guard !bytes.isEmpty else {
             throw BvhAnimationEncoderError.emptyInput
         }
-        if isBvhAnimation(bytes: bytes, fileName: fileName) {
+        if isBvhAnimation(bytes: bytes, fileName: fileName) ||
+            BvhToAnimEncoder.isBvhData(bytes, fileName: fileName) {
             let compiled = try BvhAnimationEncoder.encode(bytes, options: options)
             let inspection = inspectAnimation(bytes: compiled, fileName: "compiled.anim")
             if let warning = inspection.warning {
@@ -1365,6 +1483,11 @@ enum AssetUploadLogic {
         quotedPrice > 0 || quotedPrice != expectedPrice
     }
 
+    /// True whenever a multi-file batch must pause for one combined fee confirmation.
+    static func requiresBatchFeeConfirmation(totalQuotedPrice: Int, totalExpectedPrice: Int) -> Bool {
+        requiresFeeConfirmation(quotedPrice: totalQuotedPrice, expectedPrice: totalExpectedPrice)
+    }
+
     /// Formats the explicit Step 1 -> Step 2 fee confirmation prompt for `AssetUploadView`.
     static func feeConfirmationMessage(
         assetName: String,
@@ -1378,6 +1501,21 @@ enum AssetUploadLogic {
             return "The region quoted \(feeText) to upload \(displayName) (estimated \(expectedText)). Confirm to charge \(feeText) and complete the upload."
         }
         return "The region quoted \(feeText) to upload \(displayName). Confirm to charge \(feeText) and complete the upload."
+    }
+
+    /// Formats one combined Step 1 -> Step 2 fee confirmation prompt for a multi-file batch.
+    static func aggregateFeeConfirmationMessage(
+        itemCount: Int,
+        totalQuotedPrice: Int,
+        totalExpectedPrice: Int
+    ) -> String {
+        let countLabel = itemCount == 1 ? "1 asset" : "\(itemCount) assets"
+        let feeText = totalQuotedPrice > 0 ? "L$\(totalQuotedPrice)" : "L$0 (Free)"
+        if totalQuotedPrice != totalExpectedPrice {
+            let expectedText = totalExpectedPrice > 0 ? "L$\(totalExpectedPrice)" : "L$0 (Free)"
+            return "The region quoted \(feeText) to upload \(countLabel) (estimated \(expectedText)). Confirm to charge \(feeText) and complete the batch upload."
+        }
+        return "The region quoted \(feeText) to upload \(countLabel). Confirm to charge \(feeText) and complete the batch upload."
     }
 
     /// Parses image width and height from an ISO 15444-1 JPEG 2000 codestream SIZ marker (`FF 4F FF 51 ...`).

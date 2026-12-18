@@ -21,44 +21,6 @@
 
 import Foundation
 
-/// Standard Second Life hand poses (`LLHandMotion::eHandPose`) matching
-/// Firestorm's `LLFloaterBvhPreview`.
-public enum BvhHandPose: UInt32, CaseIterable, Identifiable, Equatable, Sendable {
-    case spread = 0
-    case relaxed = 1
-    case pointBoth = 2
-    case fist = 3
-    case relaxedLeft = 4
-    case pointLeft = 5
-    case fistLeft = 6
-    case relaxedRight = 7
-    case pointRight = 8
-    case fistRight = 9
-    case saluteRight = 10
-    case typing = 11
-    case peaceRight = 12
-
-    public var id: UInt32 { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .spread: return "Spread"
-        case .relaxed: return "Relaxed"
-        case .pointBoth: return "Point Both"
-        case .fist: return "Fist"
-        case .relaxedLeft: return "Relaxed Left"
-        case .pointLeft: return "Point Left"
-        case .fistLeft: return "Fist Left"
-        case .relaxedRight: return "Relaxed Right"
-        case .pointRight: return "Point Right"
-        case .fistRight: return "Fist Right"
-        case .saluteRight: return "Salute Right"
-        case .typing: return "Typing"
-        case .peaceRight: return "Peace Right"
-        }
-    }
-}
-
 /// Standard Second Life facial emotes selectable during `.bvh` upload,
 /// matching Firestorm's `LLFloaterBvhPreview`.
 public enum BvhEmote: String, CaseIterable, Identifiable, Equatable, Sendable {
@@ -85,6 +47,31 @@ public enum BvhEmote: String, CaseIterable, Identifiable, Equatable, Sendable {
 
     public var id: String { rawValue }
 
+    public init(facialExpression: BvhFacialExpression) {
+        switch facialExpression {
+        case .none: self = .none
+        case .afraid: self = .afraid
+        case .anger: self = .anger
+        case .bored: self = .bored
+        case .cry: self = .cry
+        case .disdain: self = .disdain
+        case .embarrassed: self = .embarrassed
+        case .frown: self = .frown
+        case .kiss: self = .kiss
+        case .laugh: self = .laugh
+        case .openMouth: self = .openMouth
+        case .repulsed: self = .repulsed
+        case .sad: self = .sad
+        case .shrug: self = .shrug
+        case .smile: self = .smile
+        case .surprise: self = .surprise
+        case .tongueOut: self = .tongueOut
+        case .toothsmile: self = .toothsmile
+        case .wink: self = .wink
+        case .worry: self = .worry
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .none: return "(None)"
@@ -108,43 +95,6 @@ public enum BvhEmote: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .wink: return "Wink"
         case .worry: return "Worry"
         }
-    }
-}
-
-/// Creator-configurable Second Life `.anim` upload settings for a `.bvh` file.
-public struct BvhAnimationOptions: Equatable, Sendable {
-    /// Animation priority (`0...4` standard, up to `6` extended).
-    public var priority: Int
-    public var loop: Bool
-    /// Loop-in percentage in `0...100`.
-    public var loopInPercent: Float
-    /// Loop-out percentage in `0...100`.
-    public var loopOutPercent: Float
-    /// Ease-in time in seconds (`>= 0`).
-    public var easeInSeconds: Float
-    /// Ease-out time in seconds (`>= 0`).
-    public var easeOutSeconds: Float
-    public var handPose: BvhHandPose
-    public var emote: BvhEmote
-
-    public init(
-        priority: Int = 3,
-        loop: Bool = false,
-        loopInPercent: Float = 0,
-        loopOutPercent: Float = 100,
-        easeInSeconds: Float = 0.3,
-        easeOutSeconds: Float = 0.3,
-        handPose: BvhHandPose = .spread,
-        emote: BvhEmote = .none
-    ) {
-        self.priority = priority
-        self.loop = loop
-        self.loopInPercent = loopInPercent
-        self.loopOutPercent = loopOutPercent
-        self.easeInSeconds = easeInSeconds
-        self.easeOutSeconds = easeOutSeconds
-        self.handPose = handPose
-        self.emote = emote
     }
 }
 
@@ -191,15 +141,7 @@ public enum BvhAnimationEncoderError: Error, Equatable, LocalizedError, Sendable
     }
 }
 
-/// Individual BVH channel axis/type declared on a `CHANNELS` line.
-public enum BvhChannel: String, Equatable, Sendable {
-    case xPosition = "Xposition"
-    case yPosition = "Yposition"
-    case zPosition = "Zposition"
-    case xRotation = "Xrotation"
-    case yRotation = "Yrotation"
-    case zRotation = "Zrotation"
-
+extension BvhChannel {
     var isPosition: Bool {
         switch self {
         case .xPosition, .yPosition, .zPosition:
@@ -893,7 +835,7 @@ public enum BvhAnimationEncoder {
         appendUInt16LE(&out, formatSubVersion)
         appendInt32LE(&out, basePriority)
         appendFloat32LE(&out, duration)
-        appendNullTerminatedUTF8(&out, options.emote.rawValue)
+        appendNullTerminatedUTF8(&out, BvhEmote(facialExpression: options.emote).rawValue)
         appendFloat32LE(&out, loopInTime)
         appendFloat32LE(&out, loopOutTime)
         appendInt32LE(&out, options.loop ? 1 : 0)
