@@ -1800,9 +1800,58 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Gestures {
+        public static let activeOnlyFilter = L10nKey(rawValue: "shell.gestures.active_only_filter")
+        public static let createCapabilityMissing = L10nKey(rawValue: "shell.gestures.create_capability_missing")
+        public static let editGesture = L10nKey(rawValue: "shell.gestures.edit_gesture")
+        public static let editGestureA11y = L10nKey(rawValue: "shell.gestures.edit_gesture_a11y")
+        public static let editorActiveToggle = L10nKey(rawValue: "shell.gestures.editor_active_toggle")
+        public static let editorAddStep = L10nKey(rawValue: "shell.gestures.editor_add_step")
+        public static let editorAnimationStop = L10nKey(rawValue: "shell.gestures.editor_animation_stop")
+        public static let editorAssetIdLabel = L10nKey(rawValue: "shell.gestures.editor_asset_id_label")
+        public static let editorAssetNameLabel = L10nKey(rawValue: "shell.gestures.editor_asset_name_label")
+        public static let editorChatMessageLabel = L10nKey(rawValue: "shell.gestures.editor_chat_message_label")
+        public static let editorDeleteStep = L10nKey(rawValue: "shell.gestures.editor_delete_step")
+        public static let editorDescriptionLabel = L10nKey(rawValue: "shell.gestures.editor_description_label")
+        public static let editorDetailsSection = L10nKey(rawValue: "shell.gestures.editor_details_section")
+        public static let editorLoadingAsset = L10nKey(rawValue: "shell.gestures.editor_loading_asset")
+        public static let editorMoveDown = L10nKey(rawValue: "shell.gestures.editor_move_down")
+        public static let editorMoveUp = L10nKey(rawValue: "shell.gestures.editor_move_up")
+        public static let editorNoSteps = L10nKey(rawValue: "shell.gestures.editor_no_steps")
+        public static let editorPreview = L10nKey(rawValue: "shell.gestures.editor_preview")
+        public static let editorReadOnlyNotice = L10nKey(rawValue: "shell.gestures.editor_read_only_notice")
+        public static let editorReplaceWithLabel = L10nKey(rawValue: "shell.gestures.editor_replace_with_label")
+        public static let editorSave = L10nKey(rawValue: "shell.gestures.editor_save")
+        public static let editorShortcutLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_label")
+        public static let editorStepAnimation = L10nKey(rawValue: "shell.gestures.editor_step_animation")
+        public static let editorStepChat = L10nKey(rawValue: "shell.gestures.editor_step_chat")
+        public static let editorStepSound = L10nKey(rawValue: "shell.gestures.editor_step_sound")
+        public static let editorStepWait = L10nKey(rawValue: "shell.gestures.editor_step_wait")
+        public static let editorStepsSection = L10nKey(rawValue: "shell.gestures.editor_steps_section")
+        public static let editorTriggerLabel = L10nKey(rawValue: "shell.gestures.editor_trigger_label")
+        public static let editorWaitForAnimations = L10nKey(rawValue: "shell.gestures.editor_wait_for_animations")
+        public static let editorWaitForTime = L10nKey(rawValue: "shell.gestures.editor_wait_for_time")
+        public static let editorWaitSecondsLabel = L10nKey(rawValue: "shell.gestures.editor_wait_seconds_label")
         public static let gesturePlayNeedsTheAsset = L10nKey(rawValue: "shell.gestures.gesture_play_needs_the_asset")
+        public static let newGesture = L10nKey(rawValue: "shell.gestures.new_gesture")
         public static let noGesturesInTheLoaded = L10nKey(rawValue: "shell.gestures.no_gestures_in_the_loaded")
-        public static let allKeys: [L10nKey] = [gesturePlayNeedsTheAsset, noGesturesInTheLoaded]
+        public static let noMatchingGestures = L10nKey(rawValue: "shell.gestures.no_matching_gestures")
+        public static let saveCapabilityMissing = L10nKey(rawValue: "shell.gestures.save_capability_missing")
+        public static let searchPrompt = L10nKey(rawValue: "shell.gestures.search_prompt")
+        public static let toggleActiveA11y = L10nKey(rawValue: "shell.gestures.toggle_active_a11y")
+        public static let allKeys: [L10nKey] = [
+            activeOnlyFilter, createCapabilityMissing, editGesture, editGestureA11y,
+            editorActiveToggle, editorAddStep, editorAnimationStop, editorAssetIdLabel,
+            editorAssetNameLabel, editorChatMessageLabel, editorDeleteStep,
+            editorDescriptionLabel, editorDetailsSection, editorLoadingAsset,
+            editorMoveDown, editorMoveUp, editorNoSteps, editorPreview,
+            editorReadOnlyNotice, editorReplaceWithLabel, editorSave,
+            editorShortcutLabel, editorStepAnimation, editorStepChat,
+            editorStepSound, editorStepWait, editorStepsSection,
+            editorTriggerLabel, editorWaitForAnimations, editorWaitForTime,
+            editorWaitSecondsLabel, gesturePlayNeedsTheAsset, newGesture,
+            noGesturesInTheLoaded, noMatchingGestures, saveCapabilityMissing,
+            searchPrompt, toggleActiveA11y,
+        ]
     }
 
     public enum Glow {
