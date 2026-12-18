@@ -292,7 +292,6 @@ final class CommerceInventoryStore {
     @ObservationIgnored private let shapeSyncTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let uploadTransportOverride: (any CapabilityHTTPTransport)?
     @ObservationIgnored private let aisLinkTransportOverride: (any CapabilityHTTPTransport)?
-    @ObservationIgnored var uploadClient: NewFileAgentInventoryClient
     @ObservationIgnored private let objectPropertiesGateway: any ObjectPropertiesGateway
     @ObservationIgnored private let objectCommerceGateway: any ObjectCommerceGateway
     @ObservationIgnored private let taskInventoryGateway: any TaskInventoryGateway
@@ -312,7 +311,6 @@ final class CommerceInventoryStore {
         shapeSyncTransport: (any CapabilityHTTPTransport)? = nil,
         aisLinkTransport: (any CapabilityHTTPTransport)? = nil,
         uploadTransport: (any CapabilityHTTPTransport)? = nil,
-        uploadClient: NewFileAgentInventoryClient = NewFileAgentInventoryClient(),
         objectPropertiesGateway: any ObjectPropertiesGateway = PendingBaseObjectPropertiesGateway(),
         objectCommerceGateway: any ObjectCommerceGateway = PendingBaseObjectCommerceGateway(),
         taskInventoryGateway: any TaskInventoryGateway = PendingBaseTaskInventoryGateway(),
@@ -322,7 +320,6 @@ final class CommerceInventoryStore {
         self.shapeSyncTransportOverride = shapeSyncTransport
         self.aisLinkTransportOverride = aisLinkTransport
         self.uploadTransportOverride = uploadTransport
-        self.uploadClient = uploadClient
         self.objectPropertiesGateway = objectPropertiesGateway
         self.objectCommerceGateway = objectCommerceGateway
         self.taskInventoryGateway = taskInventoryGateway
@@ -543,6 +540,8 @@ final class CommerceInventoryStore {
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
         Int64(Date().timeIntervalSince1970 * 1_000)
     }
+    @ObservationIgnored private var paymentHistoryAccount: (gridKey: String, name: String)?
+    @ObservationIgnored var paymentHistoryFileStore: AccountFileStore = LindenPaymentHistoryStore.defaultFileStore
 
     @ObservationIgnored private var objectOwnerIds: [UUID: UUID] = [:]
     @ObservationIgnored private var groupOwnedObjects: [UUID: UUID] = [:]
@@ -694,6 +693,15 @@ final class CommerceInventoryStore {
             name: name,
             nowMs: spendLedgerClockMs(),
             defaults: spendLedgerDefaults
+        )
+        paymentHistoryAccount = (gridKey: gridKey, name: name)
+        latestTransactionRecords = []
+        nextLocalPaymentNoticeId = -1
+        paymentNotices = LindenPaymentHistoryStore.load(
+            gridKey: gridKey,
+            name: name,
+            nowMs: spendLedgerClockMs(),
+            fileStore: paymentHistoryFileStore
         )
         outfitLookbookStore.bindAccount(gridKey: gridKey, name: name)
         landmarkFavoritesStore.bindGrid(gridKey)
@@ -849,7 +857,11 @@ final class CommerceInventoryStore {
         if notices.isEmpty, !paymentNotices.isEmpty {
             return
         }
-        paymentNotices = Array(notices.prefix(100))
+        paymentNotices = LindenPaymentHistoryStore.reconcile(
+            existing: paymentNotices,
+            incoming: notices
+        )
+        persistPaymentHistory()
     }
 
     func applyTransactionHistoryRecords(_ records: [PaymentTransactionRecord]) {
@@ -990,6 +1002,17 @@ final class CommerceInventoryStore {
             name: account.name,
             nowMs: nowMs,
             defaults: spendLedgerDefaults
+        )
+    }
+
+    private func persistPaymentHistory(nowMs: Int64? = nil) {
+        guard let account = paymentHistoryAccount else { return }
+        LindenPaymentHistoryStore.save(
+            paymentNotices,
+            gridKey: account.gridKey,
+            name: account.name,
+            nowMs: nowMs ?? spendLedgerClockMs(),
+            fileStore: paymentHistoryFileStore
         )
     }
 
@@ -1338,10 +1361,8 @@ final class CommerceInventoryStore {
             balanceAfter: lindenBalance.map { $0 - validatedAmount },
             timestampMs: timestampMs
         )
-        paymentNotices.insert(notice, at: 0)
-        if paymentNotices.count > 100 {
-            paymentNotices = Array(paymentNotices.prefix(100))
-        }
+        paymentNotices = LindenPaymentHistoryStore.record(notice, into: paymentNotices)
+        persistPaymentHistory(nowMs: max(spendLedgerClockMs(), timestampMs))
         recordOutgoingSpend(
             id: noticeId,
             amount: validatedAmount,
@@ -2837,7 +2858,8 @@ final class CommerceInventoryStore {
             _ = try await capabilityUploadClient.uploadNewFileAgentInventory(
                 capUrl: capUrl,
                 request: request,
-                payload: encodedPayload
+                payload: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
         } catch let error as AssetUploadBridgeError {
             throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
@@ -2947,7 +2969,8 @@ final class CommerceInventoryStore {
             let completion = try await capabilityUploadClient.updateNotecardAgentInventory(
                 capUrl: capUrl,
                 itemId: itemId,
-                encodedNotecardData: encodedPayload
+                encodedNotecardData: encodedPayload,
+                endpointPolicy: endpointSecurityPolicy
             )
             return completion.assetId
         } catch let error as AssetUploadBridgeError {
@@ -3863,6 +3886,7 @@ final class CommerceInventoryStore {
                 capUrl: capUrl,
                 request: request,
                 payload: payload,
+                endpointPolicy: endpointSecurityPolicy,
                 onQuote: onServerUploadPrice
             )
             await refreshFolderBestEffort(folderId)
@@ -3910,7 +3934,7 @@ final class CommerceInventoryStore {
     }
 
     /// Policy-enforced two-step `NewFileAgentInventory` upload routed through
-    /// `uploadClient` (`NewFileAgentInventoryClient`).
+    /// `capabilityUploadClient` (`InventoryCapabilityUploadClient`).
     func uploadNewFileAgentInventory(
         name: String,
         description: String,
@@ -3928,9 +3952,10 @@ final class CommerceInventoryStore {
         guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
             throw AssetUploadBridgeError.noUploadCapability
         }
-        let folderId = targetFolderId ?? inventorySnapshot.rootId
-            ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
-        let quoteRequest = NewFileAgentInventoryQuoteRequest(
+        let folderId = targetFolderId
+            ?? inventorySnapshot.rootId
+            ?? InventoryUploadLlsdCodec.nullUuid
+        let request = NewFileAgentInventoryRequest(
             folderId: folderId,
             name: name,
             description: description,
@@ -3939,14 +3964,18 @@ final class CommerceInventoryStore {
             expectedUploadCost: expectedUploadCost,
             nextOwnerMask: nextOwnerMask
         )
-        let client = urlSession.map { NewFileAgentInventoryClient(urlSession: $0) } ?? uploadClient
-        let confirm = try await client.upload(
-            capabilityUrl: capUrl,
-            request: quoteRequest,
-            bytes: bytes,
+        let client = urlSession.map {
+            InventoryCapabilityUploadClient(
+                transport: URLSessionCapabilityHTTPTransport(session: $0)
+            )
+        } ?? capabilityUploadClient
+        let completion = try await client.uploadNewFileAgentInventory(
+            capUrl: capUrl,
+            request: request,
+            payload: bytes,
             endpointPolicy: endpointSecurityPolicy
         )
-        return confirm.assetId
+        return completion.assetId
     }
 
     // MARK: - Phototools Two-Step Snapshot Upload (Photo Album, typeDefault = 15)
@@ -4646,6 +4675,7 @@ final class CommerceInventoryStore {
         resolvedLandmarkDestinations = [:]
         spendLedgerAccount = nil
         persistedSpendLedger = []
+        paymentHistoryAccount = nil
         outfitLookbookStore.unbindAccount()
         landmarkFavoritesStore.unbindGrid()
         pendingInventoryReveal = nil

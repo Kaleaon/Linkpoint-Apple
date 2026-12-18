@@ -452,21 +452,11 @@ public enum DestinationGuideFeedParser {
 @MainActor
 @Observable
 final class DestinationThumbnailLoader {
-    typealias ThumbnailFetcher = @Sendable (URL) async throws -> Data
+    typealias ThumbnailFetcher = BoundedImageFetchCore.DataFetcher
 
     nonisolated static let defaultMaxEntries = 96
     nonisolated static let defaultMaxFailedEntries = 192
     nonisolated static let defaultMaxConcurrentFetches = 4
-
-    private struct ActiveTask {
-        let id: UInt64
-        let task: Task<Void, Never>
-    }
-
-    private struct PendingRequest {
-        let key: String
-        let url: URL
-    }
 
     /// Incremented whenever a thumbnail finishes loading or on clear so SwiftUI
     /// cards re-render newly arrived imagery.
@@ -474,24 +464,26 @@ final class DestinationThumbnailLoader {
 
     let maxConcurrentFetches: Int
 
-    @ObservationIgnored private let cache: MapTileLRUCache<Data>
-    @ObservationIgnored private let failedCache: MapTileLRUCache<Bool>
-    @ObservationIgnored private let sessionHolder: EndpointPolicySessionHolder
-    @ObservationIgnored private let customFetcher: ThumbnailFetcher?
-    @ObservationIgnored private var inFlight: [String: ActiveTask] = [:]
-    @ObservationIgnored private var pendingQueue: [PendingRequest] = []
-    @ObservationIgnored private var pendingKeys: Set<String> = []
-    @ObservationIgnored private var nextTaskID: UInt64 = 0
-    @ObservationIgnored private(set) var isPaused: Bool = false
+    @ObservationIgnored private let core: BoundedImageFetchCore
+
+    var isPaused: Bool { core.isPaused }
 
     var endpointSecurityPolicy: EndpointSecurityPolicy {
-        sessionHolder.currentPolicy
+        core.endpointSecurityPolicy
     }
 
-    var cachedCount: Int { cache.size() }
-    var failedCachedCount: Int { failedCache.size() }
-    var inFlightCount: Int { inFlight.count }
-    var pendingCount: Int { pendingQueue.count }
+    var sessionConfiguration: URLSessionConfiguration {
+        core.sessionConfiguration
+    }
+
+    var sessionDelegate: URLSessionDelegate? {
+        core.sessionDelegate
+    }
+
+    var cachedCount: Int { core.cachedCount }
+    var failedCachedCount: Int { core.failedCachedCount }
+    var inFlightCount: Int { core.inFlightCount }
+    var pendingCount: Int { core.pendingCount }
 
     init(
         maxEntries: Int = DestinationThumbnailLoader.defaultMaxEntries,
@@ -500,43 +492,33 @@ final class DestinationThumbnailLoader {
         endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
         fetcher: ThumbnailFetcher? = nil
     ) {
-        self.cache = MapTileLRUCache<Data>(maxEntries: max(1, maxEntries))
-        self.failedCache = MapTileLRUCache<Bool>(maxEntries: max(1, maxFailedEntries))
-        self.maxConcurrentFetches = max(1, maxConcurrentFetches)
-        self.sessionHolder = EndpointPolicySessionHolder(
-            policy: endpointSecurityPolicy,
+        let clampedConcurrency = max(1, maxConcurrentFetches)
+        self.maxConcurrentFetches = clampedConcurrency
+        self.core = BoundedImageFetchCore(
+            maxEntries: maxEntries,
+            maxFailedEntries: maxFailedEntries,
+            maxConcurrentFetches: clampedConcurrency,
+            endpointSecurityPolicy: endpointSecurityPolicy,
             timeoutIntervalForRequest: 12,
-            timeoutIntervalForResource: 20
+            timeoutIntervalForResource: 20,
+            fetcher: fetcher
         )
-        self.customFetcher = fetcher
-    }
-
-    static func makeDefaultFetcher(sessionHolder: EndpointPolicySessionHolder) -> ThumbnailFetcher {
-        { url in
-            let (data, response) = try await sessionHolder.boundedData(
-                from: url,
-                maxResponseBytes: HttpResponseCapPolicy.maxTextureResponseBytes
-            )
-            if let http = response as? HTTPURLResponse, !(200 ... 299).contains(http.statusCode) {
-                throw URLError(.badServerResponse)
-            }
-            guard !data.isEmpty else { throw URLError(.zeroByteResource) }
-            return data
+        self.core.onRevisionChange = { [weak self] in
+            self?.revision &+= 1
         }
     }
 
+    static func makeDefaultFetcher(sessionHolder: EndpointPolicySessionHolder) -> ThumbnailFetcher {
+        BoundedImageFetchCore.makeDefaultFetcher(sessionHolder: sessionHolder)
+    }
+
     func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
-        guard policy != sessionHolder.currentPolicy else { return }
-        cancelAllInFlight()
-        cache.clear()
-        failedCache.clear()
-        sessionHolder.updatePolicy(policy)
-        revision &+= 1
+        core.updateEndpointSecurityPolicy(policy)
     }
 
     func cachedData(for urlString: String?) -> Data? {
         guard let key = normalizedKey(urlString) else { return nil }
-        return cache.get(key)
+        return core.cachedData(forKey: key)
     }
 
     #if canImport(UIKit) || canImport(AppKit)
@@ -553,47 +535,23 @@ final class DestinationThumbnailLoader {
               let url = try? endpointSecurityPolicy.validateUrl(key) else {
             return nil
         }
-        if cache.get(key) != nil || failedCache.get(key) != nil {
-            return nil
-        }
-        if let existing = inFlight[key] {
-            return existing.task
-        }
-        if pendingKeys.contains(key) {
-            return nil
-        }
-        if inFlight.count < maxConcurrentFetches {
-            return startFetch(key: key, url: url)
-        }
-        pendingQueue.append(PendingRequest(key: key, url: url))
-        pendingKeys.insert(key)
-        return nil
+        return core.enqueue(key: key, url: url)
     }
 
     func pauseAndCancelInFlight() {
-        isPaused = true
-        cancelAllInFlight()
+        core.pauseAndCancelInFlight()
     }
 
     func resume() {
-        isPaused = false
+        core.resume()
     }
 
     func cancelAllInFlight() {
-        for active in inFlight.values {
-            active.task.cancel()
-        }
-        inFlight.removeAll()
-        pendingQueue.removeAll()
-        pendingKeys.removeAll()
+        core.cancelAllInFlight()
     }
 
     func clear() {
-        cancelAllInFlight()
-        cache.clear()
-        failedCache.clear()
-        sessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
-        revision &+= 1
+        core.clear()
     }
 
     private func normalizedKey(_ raw: String?) -> String? {
@@ -602,51 +560,6 @@ final class DestinationThumbnailLoader {
             return nil
         }
         return trimmed
-    }
-
-    private func drainPendingQueue() {
-        guard !isPaused else { return }
-        while inFlight.count < maxConcurrentFetches, !pendingQueue.isEmpty {
-            let next = pendingQueue.removeFirst()
-            pendingKeys.remove(next.key)
-            if cache.get(next.key) != nil || failedCache.get(next.key) != nil || inFlight[next.key] != nil {
-                continue
-            }
-            startFetch(key: next.key, url: next.url)
-        }
-    }
-
-    @discardableResult
-    private func startFetch(key: String, url: URL) -> Task<Void, Never> {
-        nextTaskID &+= 1
-        let taskID = nextTaskID
-        let fetcher = customFetcher ?? Self.makeDefaultFetcher(sessionHolder: sessionHolder)
-        let task = Task { @MainActor [weak self] in
-            defer {
-                if let self {
-                    if self.inFlight[key]?.id == taskID {
-                        self.inFlight.removeValue(forKey: key)
-                    }
-                    self.drainPendingQueue()
-                }
-            }
-            do {
-                let data = try await fetcher(url)
-                guard !Task.isCancelled, let self else { return }
-                self.cache.put(key, data)
-                self.revision &+= 1
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled, let self else { return }
-                if let urlError = error as? URLError, urlError.code == .cancelled {
-                    return
-                }
-                self.failedCache.put(key, true)
-            }
-        }
-        inFlight[key] = ActiveTask(id: taskID, task: task)
-        return task
     }
 }
 

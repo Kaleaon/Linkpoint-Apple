@@ -1414,10 +1414,9 @@ struct MapDestinationGuideSectionView: View {
         }
     }
 
-    @ViewBuilder
     private func destinationThumbnail(for destination: DestinationGuideItem) -> some View {
         _ = thumbnailLoader.revision
-        ZStack {
+        return ZStack {
             RoundedRectangle(cornerRadius: 10)
                 .fill(.quaternary)
             #if canImport(UIKit)
