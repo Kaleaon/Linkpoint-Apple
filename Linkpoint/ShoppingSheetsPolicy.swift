@@ -41,7 +41,10 @@ struct ObjectSaleMetadata: Equatable {
     let salePrice: Int
     let baseMask: Int64
     let ownerMask: Int64
+    let groupMask: Int64
     let everyoneMask: Int64
+    let nextOwnerMask: Int64
+    let clickAction: Int
 
     init(
         objectId: UUID,
@@ -53,7 +56,10 @@ struct ObjectSaleMetadata: Equatable {
         salePrice: Int,
         baseMask: Int64 = 0,
         ownerMask: Int64 = 0,
-        everyoneMask: Int64 = 0
+        groupMask: Int64 = 0,
+        everyoneMask: Int64 = 0,
+        nextOwnerMask: Int64 = 0,
+        clickAction: Int = 0
     ) {
         self.objectId = objectId
         self.name = name
@@ -64,7 +70,10 @@ struct ObjectSaleMetadata: Equatable {
         self.salePrice = salePrice
         self.baseMask = baseMask
         self.ownerMask = ownerMask
+        self.groupMask = groupMask
         self.everyoneMask = everyoneMask
+        self.nextOwnerMask = nextOwnerMask
+        self.clickAction = clickAction
     }
 
     var isForSale: Bool {

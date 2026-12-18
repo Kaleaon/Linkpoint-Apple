@@ -541,7 +541,10 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
     public let salePrice: Int
     public let baseMask: Int64
     public let ownerMask: Int64
+    public let groupMask: Int64
     public let everyoneMask: Int64
+    public let nextOwnerMask: Int64
+    public let clickAction: Int
     public let isAvatar: Bool
     public let isAnimeshRoot: Bool
     public let parentId: Int64
@@ -562,7 +565,10 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
         salePrice: Int = 0,
         baseMask: Int64 = 0,
         ownerMask: Int64 = 0,
+        groupMask: Int64 = 0,
         everyoneMask: Int64 = 0,
+        nextOwnerMask: Int64 = 0,
+        clickAction: Int = 0,
         isAvatar: Bool = false,
         isAnimeshRoot: Bool = false,
         parentId: Int64 = 0
@@ -580,7 +586,10 @@ public struct WorldObjectMetadata: Equatable, Identifiable, Sendable {
         self.salePrice = max(0, salePrice)
         self.baseMask = baseMask
         self.ownerMask = ownerMask
+        self.groupMask = groupMask
         self.everyoneMask = everyoneMask
+        self.nextOwnerMask = nextOwnerMask
+        self.clickAction = clickAction
         self.isAvatar = isAvatar
         self.isAnimeshRoot = isAnimeshRoot
         self.parentId = parentId
@@ -787,7 +796,10 @@ public struct RawObjectProperties: Equatable, Sendable {
     public let salePrice: Int
     public let baseMask: Int64
     public let ownerMask: Int64
+    public let groupMask: Int64
     public let everyoneMask: Int64
+    public let nextOwnerMask: Int64
+    public let clickAction: Int
 
     public init(
         fullId: UUID? = nil,
@@ -800,7 +812,10 @@ public struct RawObjectProperties: Equatable, Sendable {
         salePrice: Int = 0,
         baseMask: Int64 = 0,
         ownerMask: Int64 = 0,
-        everyoneMask: Int64 = 0
+        groupMask: Int64 = 0,
+        everyoneMask: Int64 = 0,
+        nextOwnerMask: Int64 = 0,
+        clickAction: Int = 0
     ) {
         self.fullId = fullId
         self.name = name
@@ -812,7 +827,10 @@ public struct RawObjectProperties: Equatable, Sendable {
         self.salePrice = max(0, salePrice)
         self.baseMask = baseMask
         self.ownerMask = ownerMask
+        self.groupMask = groupMask
         self.everyoneMask = everyoneMask
+        self.nextOwnerMask = nextOwnerMask
+        self.clickAction = clickAction
     }
 }
 
@@ -860,7 +878,10 @@ enum ObjectPropertiesMapper {
             salePrice: max(0, raw.salePrice),
             baseMask: raw.baseMask,
             ownerMask: raw.ownerMask,
+            groupMask: raw.groupMask,
             everyoneMask: raw.everyoneMask,
+            nextOwnerMask: raw.nextOwnerMask,
+            clickAction: raw.clickAction,
             isAvatar: isAvatar,
             isAnimeshRoot: isAnimeshRoot,
             parentId: parentId
@@ -882,7 +903,10 @@ enum ObjectPropertiesMapper {
             salePrice: metadata.salePrice,
             baseMask: metadata.baseMask,
             ownerMask: metadata.ownerMask,
-            everyoneMask: metadata.everyoneMask
+            groupMask: metadata.groupMask,
+            everyoneMask: metadata.everyoneMask,
+            nextOwnerMask: metadata.nextOwnerMask,
+            clickAction: metadata.clickAction
         )
     }
 }

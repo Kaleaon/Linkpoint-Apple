@@ -1849,15 +1849,20 @@ final class SessionBridge {
                 guard let props = propsMap[coreId] ?? session.propertiesStore.get(fullId: coreId) else {
                     return nil
                 }
-                let rawProps = Self.extractRawObjectProperties(from: props, fallbackFullId: objectId)
+                let sceneObj = session.scene.snapshot().first(where: {
+                    $0.fullId.flatMap { UUID(uuidString: "\($0)") } == objectId
+                })
+                let rawProps = Self.extractRawObjectProperties(
+                    from: props,
+                    fallbackFullId: objectId,
+                    clickAction: sceneObj.map { Int($0.clickAction) } ?? 0
+                )
                 await self.resolveMissingAgentNames(
                     for: [rawProps.creatorId, rawProps.ownerId],
                     in: session
                 )
                 guard self.session === session else { return nil }
-                if let sceneObj = session.scene.snapshot().first(where: {
-                    $0.fullId.flatMap { UUID(uuidString: "\($0)") } == objectId
-                }) {
+                if let sceneObj {
                     let worldMetadata = ObjectPropertiesMapper.worldMetadata(
                         localId: Int64(sceneObj.localId),
                         raw: rawProps,
@@ -1878,7 +1883,10 @@ final class SessionBridge {
                     salePrice: Int(props.salePrice),
                     baseMask: rawProps.baseMask,
                     ownerMask: rawProps.ownerMask,
-                    everyoneMask: rawProps.everyoneMask
+                    groupMask: rawProps.groupMask,
+                    everyoneMask: rawProps.everyoneMask,
+                    nextOwnerMask: rawProps.nextOwnerMask,
+                    clickAction: rawProps.clickAction
                 )
             } catch {
                 return nil
@@ -2810,6 +2818,36 @@ final class SessionBridge {
                 return false
             }
             return session.resetObjectScript(objectId: objUuid, itemId: itemUuid)
+        }
+        commerceInventoryStore.onSetObjectName = { [weak self] localId, name in
+            guard let session = self?.session, localId > 0 else { return false }
+            return session.setObjectName(localId: localId, name: name)
+        }
+        commerceInventoryStore.onSetObjectDescription = { [weak self] localId, description in
+            guard let session = self?.session, localId > 0 else { return false }
+            return session.setObjectDescription(localId: localId, description: description)
+        }
+        commerceInventoryStore.onSetObjectPermissions = { [weak self] localId, field, set, mask, override in
+            guard let session = self?.session, localId > 0, mask != 0 else { return false }
+            return session.setObjectPermissions(
+                localId: localId,
+                field: Int32(field),
+                set: set,
+                mask: mask,
+                override: override
+            )
+        }
+        commerceInventoryStore.onSetObjectSaleInfo = { [weak self] localId, saleType, salePrice in
+            guard let session = self?.session, localId > 0, salePrice >= 0 else { return false }
+            return session.setObjectSaleInfo(
+                localId: localId,
+                saleType: Int32(saleType),
+                salePrice: Int32(salePrice)
+            )
+        }
+        commerceInventoryStore.onSetObjectClickAction = { [weak self] localId, clickAction in
+            guard let session = self?.session, localId > 0 else { return false }
+            return session.setObjectClickAction(localId: localId, clickAction: Int32(clickAction))
         }
         commerceInventoryStore.onSitOnGround = { [weak self] in
             guard let self, let session = self.session,
@@ -10462,7 +10500,8 @@ final class SessionBridge {
 
     private static func extractRawObjectProperties(
         from props: linkpoint_base.ObjectProperties,
-        fallbackFullId: UUID?
+        fallbackFullId: UUID?,
+        clickAction: Int = 0
     ) -> RawObjectProperties {
         let nsProps = props as NSObject
         let fullId = dynamicUuidProperty(nsProps, keys: ["fullId", "objectId", "id"]) ?? fallbackFullId
@@ -10471,7 +10510,9 @@ final class SessionBridge {
         let groupId = UUID(uuidString: "\(props.groupId)")
         let baseMask = dynamicUInt64Property(nsProps, keys: ["baseMask"]).map(Int64.init(bitPattern:)) ?? 0
         let ownerMask = dynamicUInt64Property(nsProps, keys: ["ownerMask"]).map(Int64.init(bitPattern:)) ?? 0
+        let groupMask = dynamicUInt64Property(nsProps, keys: ["groupMask"]).map(Int64.init(bitPattern:)) ?? 0
         let everyoneMask = dynamicUInt64Property(nsProps, keys: ["everyoneMask"]).map(Int64.init(bitPattern:)) ?? 0
+        let nextOwnerMask = dynamicUInt64Property(nsProps, keys: ["nextOwnerMask"]).map(Int64.init(bitPattern:)) ?? 0
         return RawObjectProperties(
             fullId: fullId,
             name: props.name,
@@ -10483,7 +10524,10 @@ final class SessionBridge {
             salePrice: Int(props.salePrice),
             baseMask: baseMask,
             ownerMask: ownerMask,
-            everyoneMask: everyoneMask
+            groupMask: groupMask,
+            everyoneMask: everyoneMask,
+            nextOwnerMask: nextOwnerMask,
+            clickAction: clickAction
         )
     }
 
@@ -10519,7 +10563,8 @@ final class SessionBridge {
         }
         let raw = Self.extractRawObjectProperties(
             from: props,
-            fallbackFullId: UUID(uuidString: "\(coreId)")
+            fallbackFullId: UUID(uuidString: "\(coreId)"),
+            clickAction: Int(sceneObj.clickAction)
         )
         let metadata = ObjectPropertiesMapper.worldMetadata(
             localId: localId,
@@ -10553,7 +10598,8 @@ final class SessionBridge {
         }
         let raw = Self.extractRawObjectProperties(
             from: props,
-            fallbackFullId: UUID(uuidString: "\(coreId)")
+            fallbackFullId: UUID(uuidString: "\(coreId)"),
+            clickAction: Int(sceneObj.clickAction)
         )
         await resolveMissingAgentNames(for: [raw.creatorId, raw.ownerId], in: session)
         guard self.session === session else { return nil }
@@ -10571,14 +10617,15 @@ final class SessionBridge {
 
     private func fetchLiveObjectMetadataBatch(objectIds: [UUID]) async -> [WorldObjectMetadata] {
         guard let session, !objectIds.isEmpty else { return [] }
-        var sceneMetaByUuid: [UUID: (localId: Int64, isAvatar: Bool, isAnimeshRoot: Bool, parentId: Int64)] = [:]
+        var sceneMetaByUuid: [UUID: (localId: Int64, isAvatar: Bool, isAnimeshRoot: Bool, parentId: Int64, clickAction: Int)] = [:]
         for obj in session.scene.snapshot() {
             if let coreId = obj.fullId, let uuid = UUID(uuidString: "\(coreId)") {
                 sceneMetaByUuid[uuid] = (
                     localId: Int64(obj.localId),
                     isAvatar: obj.isAvatar,
                     isAnimeshRoot: obj.isAnimeshRoot,
-                    parentId: Int64(obj.parentId)
+                    parentId: Int64(obj.parentId),
+                    clickAction: Int(obj.clickAction)
                 )
             }
         }
@@ -10601,7 +10648,11 @@ final class SessionBridge {
         for uuid in objectIds {
             guard let sceneMeta = sceneMetaByUuid[uuid], let coreId = coreIdByUuid[uuid] else { continue }
             guard let props = propsMap[coreId] ?? session.propertiesStore.get(fullId: coreId) else { continue }
-            let raw = Self.extractRawObjectProperties(from: props, fallbackFullId: uuid)
+            let raw = Self.extractRawObjectProperties(
+                from: props,
+                fallbackFullId: uuid,
+                clickAction: sceneMeta.clickAction
+            )
             rawEntries.append((
                 localId: sceneMeta.localId,
                 isAvatar: sceneMeta.isAvatar,

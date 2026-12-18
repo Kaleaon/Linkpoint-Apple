@@ -356,4 +356,378 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         caps.primCreate = true
         XCTAssertTrue(caps.supportsPrimBuildVerbs)
     }
+
+    // MARK: - General Tab, Metadata Mapping, Validation & Legacy Face Tint
+
+    func testBuildStudioTabIncludesGeneralTab() {
+        XCTAssertTrue(BuildStudioTab.allCases.contains(.general))
+        XCTAssertEqual(BuildStudioTab.general.label, "General")
+        XCTAssertEqual(BuildStudioTab.general.systemImage, "info.circle")
+        XCTAssertEqual(BuildStudioTab.general.accessibilityIdentifier, "build_tab_general")
+    }
+
+    func testObjectPropertiesMetadataCarriesGroupNextOwnerAndClickAction() {
+        let objId = UUID()
+        let ownerId = UUID()
+        let groupId = UUID()
+        let raw = RawObjectProperties(
+            fullId: objId,
+            name: "Merchant Display",
+            descriptionText: "Display stand",
+            ownerId: ownerId,
+            groupId: groupId,
+            saleType: 2,
+            salePrice: 250,
+            baseMask: BuildStudioPermissionMask.all,
+            ownerMask: BuildStudioPermissionMask.modify | BuildStudioPermissionMask.copy | BuildStudioPermissionMask.transfer,
+            groupMask: BuildStudioPermissionMask.groupShare,
+            everyoneMask: BuildStudioPermissionMask.move,
+            nextOwnerMask: BuildStudioPermissionMask.copy,
+            clickAction: BuildStudioClickAction.buy.rawValue
+        )
+
+        let world = ObjectPropertiesMapper.worldMetadata(localId: 501, raw: raw)
+        XCTAssertEqual(world.groupMask, BuildStudioPermissionMask.groupShare)
+        XCTAssertEqual(world.nextOwnerMask, BuildStudioPermissionMask.copy)
+        XCTAssertEqual(world.clickAction, BuildStudioClickAction.buy.rawValue)
+
+        let snapshot = ObjectPropertiesMapper.snapshot(from: world)
+        XCTAssertEqual(snapshot.groupMask, BuildStudioPermissionMask.groupShare)
+        XCTAssertEqual(snapshot.nextOwnerMask, BuildStudioPermissionMask.copy)
+        XCTAssertEqual(snapshot.clickAction, BuildStudioClickAction.buy.rawValue)
+
+        let draft = BuildStudioGeneralDraft(from: world)
+        XCTAssertEqual(draft.name, "Merchant Display")
+        XCTAssertEqual(draft.descriptionText, "Display stand")
+        XCTAssertTrue(draft.shareWithGroup)
+        XCTAssertTrue(draft.everyoneMove)
+        XCTAssertFalse(draft.everyoneCopy)
+        XCTAssertFalse(draft.nextOwnerModify)
+        XCTAssertTrue(draft.nextOwnerCopy)
+        XCTAssertFalse(draft.nextOwnerTransfer)
+        XCTAssertTrue(draft.forSale)
+        XCTAssertEqual(draft.saleType, .copy)
+        XCTAssertEqual(draft.salePrice, 250)
+        XCTAssertEqual(draft.clickAction, .buy)
+
+        let saleMeta = ObjectSaleMetadata(
+            objectId: objId,
+            name: "Merchant Display",
+            description: "Display stand",
+            ownerId: ownerId,
+            groupId: groupId,
+            saleType: 2,
+            salePrice: 250,
+            baseMask: raw.baseMask,
+            ownerMask: raw.ownerMask,
+            groupMask: raw.groupMask,
+            everyoneMask: raw.everyoneMask,
+            nextOwnerMask: raw.nextOwnerMask,
+            clickAction: raw.clickAction
+        )
+        XCTAssertEqual(BuildStudioGeneralDraft(from: saleMeta), draft)
+    }
+
+    func testGeneralValidatorEnforcesSlPermissionsByteLimitsAndPrice() {
+        let fullOwnerPerms = BuildStudioPermissions(
+            parcelAllowsBuild: true,
+            canModify: true,
+            canCopy: true,
+            canTransfer: true,
+            isLocked: false,
+            isOwner: true,
+            ownerMask: BuildStudioPermissionMask.all
+        )
+
+        // 1. Valid merchant listing + UTF-8 byte clamping (63 / 127 bytes).
+        let longName = String(repeating: "é", count: 40) // 80 UTF-8 bytes
+        let longDesc = String(repeating: "あ", count: 50) // 150 UTF-8 bytes
+        let validDraft = BuildStudioGeneralDraft(
+            name: longName,
+            descriptionText: longDesc,
+            shareWithGroup: true,
+            everyoneMove: false,
+            everyoneCopy: true,
+            nextOwnerModify: false,
+            nextOwnerCopy: true,
+            nextOwnerTransfer: false,
+            forSale: true,
+            saleType: .copy,
+            salePrice: 150,
+            clickAction: .buy
+        )
+        switch BuildStudioGeneralValidator.validate(
+            draft: validDraft,
+            permissions: fullOwnerPerms,
+            rawSalePriceText: "150"
+        ) {
+        case .failure(let status):
+            XCTFail("Expected valid draft to pass, got error: \(status.message)")
+        case .success(let update):
+            XCTAssertLessThanOrEqual(update.name.utf8.count, 63)
+            XCTAssertEqual(update.name.utf8.count, 62) // 31 x 2-byte scalars, no split scalar
+            XCTAssertLessThanOrEqual(update.descriptionText.utf8.count, 127)
+            XCTAssertEqual(update.descriptionText.utf8.count, 126) // 42 x 3-byte scalars
+            XCTAssertEqual(update.saleType, BuildStudioSaleType.copy.rawValue)
+            XCTAssertEqual(update.salePrice, 150)
+            XCTAssertEqual(update.clickAction, BuildStudioClickAction.buy.rawValue)
+            XCTAssertTrue(update.permissionCommands.contains(
+                BuildStudioPermissionCommand(field: .nextOwner, set: true, mask: BuildStudioPermissionMask.copy)
+            ))
+            XCTAssertTrue(update.permissionCommands.contains(
+                BuildStudioPermissionCommand(
+                    field: .nextOwner,
+                    set: false,
+                    mask: BuildStudioPermissionMask.modify | BuildStudioPermissionMask.transfer
+                )
+            ))
+        }
+
+        // 2. Blocks simultaneous no-copy and no-transfer on next owner.
+        var invalidNoCopyNoTrans = validDraft
+        invalidNoCopyNoTrans.nextOwnerCopy = false
+        invalidNoCopyNoTrans.nextOwnerTransfer = false
+        if case .failure(let status) = BuildStudioGeneralValidator.validate(
+            draft: invalidNoCopyNoTrans,
+            permissions: fullOwnerPerms
+        ) {
+            XCTAssertTrue(status.isError)
+        } else {
+            XCTFail("Expected simultaneous no-copy + no-transfer to fail validation")
+        }
+
+        // 3. Blocks granting next-owner permissions exceeding ownerMask.
+        let noTransferOwner = BuildStudioPermissions(
+            canModify: true,
+            canCopy: true,
+            canTransfer: false,
+            isOwner: true,
+            ownerMask: BuildStudioPermissionMask.modify | BuildStudioPermissionMask.copy
+        )
+        var exceedsOwner = validDraft
+        exceedsOwner.nextOwnerTransfer = true
+        if case .failure(let status) = BuildStudioGeneralValidator.validate(
+            draft: exceedsOwner,
+            permissions: noTransferOwner
+        ) {
+            XCTAssertTrue(status.isError)
+        } else {
+            XCTFail("Expected next-owner transfer exceeding ownerMask to fail validation")
+        }
+
+        // 4. Blocks negative sale price.
+        if case .failure(let status) = BuildStudioGeneralValidator.validate(
+            draft: validDraft,
+            permissions: fullOwnerPerms,
+            rawSalePriceText: "-10"
+        ) {
+            XCTAssertTrue(status.isError)
+        } else {
+            XCTFail("Expected negative sale price to fail validation")
+        }
+
+        // 5. Blocks non-owner and non-modify users.
+        let nonOwner = BuildStudioPermissions(canModify: true, isOwner: false)
+        if case .failure(let status) = BuildStudioGeneralValidator.validate(
+            draft: validDraft,
+            permissions: nonOwner
+        ) {
+            XCTAssertTrue(status.isError)
+        } else {
+            XCTFail("Expected non-owner edit to be blocked")
+        }
+
+        let nonModify = BuildStudioPermissions(canModify: false, isOwner: true)
+        if case .failure(let status) = BuildStudioGeneralValidator.validate(
+            draft: validDraft,
+            permissions: nonModify
+        ) {
+            XCTAssertTrue(status.isError)
+        } else {
+            XCTFail("Expected non-modify edit to be blocked")
+        }
+
+        // 6. Clears saleType and salePrice to 0 when forSale is false.
+        var notForSale = validDraft
+        notForSale.forSale = false
+        if case .success(let update) = BuildStudioGeneralValidator.validate(
+            draft: notForSale,
+            permissions: fullOwnerPerms
+        ) {
+            XCTAssertEqual(update.saleType, 0)
+            XCTAssertEqual(update.salePrice, 0)
+        } else {
+            XCTFail("Expected not-for-sale draft to succeed")
+        }
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreGeneralVerbsAndPostWriteRefresh() async {
+        let store = CommerceInventoryStore()
+        let objId = UUID()
+        let ownerId = UUID()
+        store.bindSession(gridKey: "agni", name: "Merchant", agentId: ownerId)
+
+        // Seed stale cached metadata to verify forceRefresh updates objectPropertiesById.
+        store.applyObjectSaleMetadata(ObjectSaleMetadata(
+            objectId: objId,
+            name: "Old Name",
+            description: "Old Desc",
+            ownerId: ownerId,
+            groupId: nil,
+            saleType: 0,
+            salePrice: 0
+        ))
+
+        var sentName: (Int64, String)?
+        var sentDesc: (Int64, String)?
+        var sentPerms: [(Int64, Int, Bool, Int64, Bool)] = []
+        var sentSale: (Int64, Int, Int)?
+        var sentClick: (Int64, Int)?
+        var refreshRequests = 0
+
+        store.onSetObjectName = { localId, name in
+            sentName = (localId, name)
+            return true
+        }
+        store.onSetObjectDescription = { localId, desc in
+            sentDesc = (localId, desc)
+            return true
+        }
+        store.onSetObjectPermissions = { localId, field, set, mask, override in
+            sentPerms.append((localId, field, set, mask, override))
+            return true
+        }
+        store.onSetObjectSaleInfo = { localId, saleType, salePrice in
+            sentSale = (localId, saleType, salePrice)
+            return true
+        }
+        store.onSetObjectClickAction = { localId, clickAction in
+            sentClick = (localId, clickAction)
+            return true
+        }
+        store.onRequestObjectProperties = { requestedId in
+            refreshRequests += 1
+            return ObjectSaleMetadata(
+                objectId: requestedId,
+                name: "Vendor Box",
+                description: "Server confirmed",
+                ownerId: ownerId,
+                groupId: nil,
+                saleType: 2,
+                salePrice: 300,
+                baseMask: BuildStudioPermissionMask.all,
+                ownerMask: BuildStudioPermissionMask.all,
+                groupMask: 0,
+                everyoneMask: 0,
+                nextOwnerMask: BuildStudioPermissionMask.copy,
+                clickAction: BuildStudioClickAction.buy.rawValue
+            )
+        }
+
+        let draft = BuildStudioGeneralDraft(
+            name: "Vendor Box",
+            descriptionText: "Server confirmed",
+            shareWithGroup: false,
+            everyoneMove: false,
+            everyoneCopy: false,
+            nextOwnerModify: false,
+            nextOwnerCopy: true,
+            nextOwnerTransfer: false,
+            forSale: true,
+            saleType: .copy,
+            salePrice: 300,
+            clickAction: .buy
+        )
+        guard case .success(let validated) = BuildStudioGeneralValidator.validate(
+            draft: draft,
+            permissions: BuildStudioPermissions()
+        ) else {
+            return XCTFail("Expected draft to validate")
+        }
+
+        let result = await store.applyObjectGeneralProperties(
+            localId: 909,
+            objectId: objId,
+            update: validated
+        )
+        XCTAssertTrue(result.dispatched)
+        XCTAssertEqual(sentName?.0, 909)
+        XCTAssertEqual(sentName?.1, "Vendor Box")
+        XCTAssertEqual(sentDesc?.1, "Server confirmed")
+        XCTAssertFalse(sentPerms.isEmpty)
+        XCTAssertEqual(sentSale?.1, 2)
+        XCTAssertEqual(sentSale?.2, 300)
+        XCTAssertEqual(sentClick?.1, BuildStudioClickAction.buy.rawValue)
+        XCTAssertEqual(refreshRequests, 1)
+        XCTAssertEqual(store.objectPropertiesById[objId]?.name, "Vendor Box")
+        XCTAssertEqual(store.objectPropertiesById[objId]?.salePrice, 300)
+        XCTAssertEqual(store.objectPropertiesById[objId]?.nextOwnerMask, BuildStudioPermissionMask.copy)
+        XCTAssertEqual(store.objectPropertiesById[objId]?.clickAction, BuildStudioClickAction.buy.rawValue)
+    }
+
+    func testLegacyFaceColorTransparencyAndMultiFaceRoundTrip() {
+        var blueHalfAlpha = BuildStudioLegacyFaceColor(red: 0.1, green: 0.3, blue: 0.9, alpha: 1.0)
+        blueHalfAlpha.transparencyPercent = 50.0
+        XCTAssertEqual(blueHalfAlpha.alpha, 0.5, accuracy: 0.001)
+        XCTAssertEqual(blueHalfAlpha.transparencyPercent, 50.0, accuracy: 0.01)
+
+        var working = BuildStudioWorkingState(faceCount: 6)
+        let face0 = FaceAppearance(
+            textureId: TextureEntry.blankId,
+            color: blueHalfAlpha.rgbaArray,
+            repeatU: 1,
+            repeatV: 1,
+            glow: 0,
+            offsetU: 0,
+            offsetV: 0,
+            rotation: 0,
+            fullbright: false,
+            bump: 0,
+            shiny: 0,
+            hasMedia: false,
+            texGen: 0
+        )
+        let entry0 = working.updatedTextureEntry(for: 0, face: face0)
+        working.recordLegacyCommit(entry0, dispatched: true)
+
+        let greenOpaque = BuildStudioLegacyFaceColor(red: 0.2, green: 0.8, blue: 0.2, alpha: 1.0)
+        let face2 = FaceAppearance(
+            textureId: TextureEntry.blankId,
+            color: greenOpaque.rgbaArray,
+            repeatU: 1,
+            repeatV: 1,
+            glow: 0,
+            offsetU: 0,
+            offsetV: 0,
+            rotation: 0,
+            fullbright: false,
+            bump: 0,
+            shiny: 0,
+            hasMedia: false,
+            texGen: 0
+        )
+        let entry2 = working.updatedTextureEntry(for: 2, face: face2)
+        working.recordLegacyCommit(entry2, dispatched: true)
+
+        // Switching back to face 0 reloads face 0's blue tint and 50% transparency.
+        let reloadedFace0 = BuildStudioLegacyFaceColor(rgba: working.legacyFace(for: 0).color)
+        XCTAssertEqual(reloadedFace0.blue, 0.9, accuracy: 0.001)
+        XCTAssertEqual(reloadedFace0.transparencyPercent, 50.0, accuracy: 0.01)
+
+        // Binary wire round-trip through TextureEntry.encode() / TextureEntry.parse().
+        let bytes = working.textureEntry.encode()
+        guard let parsed = TextureEntry.parse(bytes) else {
+            return XCTFail("Expected TextureEntry.parse to decode tinted multi-face entry")
+        }
+        let parsedFace0 = BuildStudioLegacyFaceColor(rgba: parsed.face(0).color)
+        XCTAssertEqual(parsedFace0.red, 0.1, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsedFace0.green, 0.3, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsedFace0.blue, 0.9, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsedFace0.alpha, 0.5, accuracy: 1.0 / 255.0)
+
+        let parsedFace2 = BuildStudioLegacyFaceColor(rgba: parsed.face(2).color)
+        XCTAssertEqual(parsedFace2.green, 0.8, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsedFace2.alpha, 1.0, accuracy: 1.0 / 255.0)
+    }
 }
