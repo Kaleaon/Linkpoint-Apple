@@ -1349,7 +1349,7 @@ private extension Array {
                     Button {
                         showingSpendGuardrails = true
                     } label: {
-                        Label("Review Spend Guardrails", systemImage: "shield.lefthalf.filled")
+                        Label(L10n.Shell.Payment.reviewSpendGuardrails.key, systemImage: "shield.lefthalf.filled")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
@@ -1662,7 +1662,7 @@ private extension Array {
                         Button {
                             showingSpendGuardrails = true
                         } label: {
-                            Label("Spend Guardrails", systemImage: "shield.lefthalf.filled")
+                            Label(L10n.Shell.Payment.spendGuardrails.key, systemImage: "shield.lefthalf.filled")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)

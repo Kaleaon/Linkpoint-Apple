@@ -49,7 +49,7 @@ struct AvatarHealthSheetView: View {
             if !isConnected {
                 Section {
                     Label(
-                        "Offline — network recovery actions require an active region connection. Local skeleton reset remains available.",
+                        L10n.Shell.AvatarHealth.offlineBanner.key,
                         systemImage: "wifi.slash"
                     )
                     .linkpointFont(.footnote)
@@ -65,7 +65,7 @@ struct AvatarHealthSheetView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("avatar_health_status_message")
                 } header: {
-                    Text("Status")
+                    Text(L10n.Shell.Common.status.key)
                         .linkpointFont(.caption)
                         .accessibilityAddTraits(.isHeader)
                 }
@@ -92,7 +92,7 @@ struct AvatarHealthSheetView: View {
                     runRevokePermissions()
                 }
             } header: {
-                Text("Animations & Scripts")
+                Text(L10n.Shell.AvatarHealth.animationsAndScriptsHeader.key)
                     .linkpointFont(.caption)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -107,7 +107,7 @@ struct AvatarHealthSheetView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L10n.Outfits.resetSkeleton.key)
                                 .linkpointFont(.body)
-                            Text("Clears poser overrides, resets joint offsets, stops animations, and re-skins your skeleton.")
+                            Text(L10n.Shell.AvatarHealth.skeletonResetSummary.key)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -119,7 +119,7 @@ struct AvatarHealthSheetView: View {
                 .accessibilityLabel(L10n.Outfits.resetSkeleton.key)
                 .accessibilityIdentifier("avatar_health_reset_skeleton_button")
             } header: {
-                Text("Skeleton & Undeform")
+                Text(L10n.Shell.AvatarHealth.skeletonAndUndeformHeader.key)
                     .linkpointFont(.caption)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -132,7 +132,7 @@ struct AvatarHealthSheetView: View {
                         Image(systemName: "sparkles")
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Force Appearance Rebake")
+                            Text(L10n.Shell.AvatarHealth.forceAppearanceRebake.key)
                                 .linkpointFont(.body)
                             Text(rebakeSubtitle)
                                 .linkpointFont(.caption)
@@ -156,11 +156,16 @@ struct AvatarHealthSheetView: View {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Refresh Attachments")
+                            Text(L10n.Shell.AvatarHealth.refreshAttachments.key)
                                 .linkpointFont(.body)
-                            Text("Re-sync worn wearables and attachments (\(wornAttachmentCount) tracked).")
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
+                            Text(
+                                L10n.Shell.AvatarHealth.refreshAttachmentsSubtitle.formatted(
+                                    in: locale,
+                                    values: ["count": "\(wornAttachmentCount)"]
+                                )
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
                         if isRefreshingAttachments {
@@ -173,14 +178,14 @@ struct AvatarHealthSheetView: View {
                 .disabled(!isConnected || isRefreshingAttachments)
                 .accessibilityIdentifier("avatar_health_refresh_attachments_button")
             } header: {
-                Text("Appearance & Attachments")
+                Text(L10n.Shell.AvatarHealth.appearanceAndAttachmentsHeader.key)
                     .linkpointFont(.caption)
                     .accessibilityAddTraits(.isHeader)
             }
 
             Section {
                 AccessibleSwitchRow(
-                    title: "Reset skeleton after standing up",
+                    title: L10n.Shell.AvatarHealth.resetSkeletonAfterStandUp.localized(in: locale),
                     isOn: Binding(
                         get: { renderingSettingsStore.autoResetSkeletonAfterStandUp },
                         set: { renderingSettingsStore.setAutoResetSkeletonAfterStandUp($0) }
@@ -189,7 +194,7 @@ struct AvatarHealthSheetView: View {
                     accessibilityIdentifier: "avatar_health_auto_reset_stand_toggle"
                 )
             } header: {
-                Text("Preferences")
+                Text(L10n.Shell.AvatarHealth.preferencesHeader.key)
                     .linkpointFont(.caption)
                     .accessibilityAddTraits(.isHeader)
             }

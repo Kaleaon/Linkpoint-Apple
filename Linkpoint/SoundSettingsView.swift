@@ -382,12 +382,11 @@ struct SoundSettingsView: View {
     // catalog has no keyword keys yet, and adding
     // them across all locales is its own slice.
     private var keywordAlertSection: some View {
-        Section("Keyword alerts") {
+        Section(L10n.Shell.Sound.keywordAlerts.key) {
             AccessibleSwitchRow(
-                title: "Keyword alerts",
+                title: L10n.Shell.Sound.keywordAlerts.localized(in: locale),
                 isOn: keywordBinding(\.enabled),
-                summary: "Sound and highlight when chat "
-                    + "mentions a keyword"
+                summary: L10n.Shell.Sound.keywordAlertsSummary.localized(in: locale)
             )
             .accessibilityIdentifier(
                 "sound_settings_keyword_alerts_toggle"
@@ -398,13 +397,12 @@ struct SoundSettingsView: View {
                 text: keywordBinding(\.rawKeywords),
                 prompt: "Comma or line separated",
                 axis: .vertical,
-                accessibilityIdentifier:
-                    "sound_settings_keyword_alerts_list"
+                accessibilityIdentifier: "sound_settings_keyword_alerts_list"
             )
             .disabled(!voiceStore.keywordAlertConfig.enabled)
 
             AccessibleSwitchRow(
-                title: "Include my avatar name",
+                title: L10n.Shell.Sound.keywordIncludeAvatarName.localized(in: locale),
                 isOn: keywordBinding(\.includeAvatarName),
                 enabled: voiceStore.keywordAlertConfig.enabled
             )
@@ -413,7 +411,7 @@ struct SoundSettingsView: View {
             )
 
             AccessibleSwitchRow(
-                title: "Whole words only",
+                title: L10n.Shell.Sound.keywordWholeWordsOnly.localized(in: locale),
                 isOn: keywordBinding(\.wholeWordsOnly),
                 enabled: voiceStore.keywordAlertConfig.enabled
             )
@@ -422,7 +420,7 @@ struct SoundSettingsView: View {
             )
 
             AccessibleSwitchRow(
-                title: "Watch nearby chat",
+                title: L10n.Shell.Sound.keywordWatchNearbyChat.localized(in: locale),
                 isOn: keywordBinding(\.watchLocalChat),
                 enabled: voiceStore.keywordAlertConfig.enabled
             )
@@ -431,7 +429,7 @@ struct SoundSettingsView: View {
             )
 
             AccessibleSwitchRow(
-                title: "Watch private messages",
+                title: L10n.Shell.Sound.keywordWatchPrivateMessages.localized(in: locale),
                 isOn: keywordBinding(\.watchPrivateIm),
                 enabled: voiceStore.keywordAlertConfig.enabled
             )
@@ -440,7 +438,7 @@ struct SoundSettingsView: View {
             )
 
             AccessibleSwitchRow(
-                title: "Watch group chat",
+                title: L10n.Shell.Sound.keywordWatchGroupChat.localized(in: locale),
                 isOn: keywordBinding(\.watchGroupChat),
                 enabled: voiceStore.keywordAlertConfig.enabled
             )
@@ -449,7 +447,7 @@ struct SoundSettingsView: View {
             )
 
             Picker(
-                "Highlight style",
+                L10n.Shell.Sound.keywordHighlightStyle.key,
                 selection: keywordBinding(\.highlightStyle)
             ) {
                 ForEach(
@@ -469,8 +467,7 @@ struct SoundSettingsView: View {
                 "Preview message",
                 text: $keywordPreviewSample,
                 prompt: "Type a sample message",
-                accessibilityIdentifier:
-                    "sound_settings_keyword_alerts_preview_input"
+                accessibilityIdentifier: "sound_settings_keyword_alerts_preview_input"
             )
 
             Text(keywordPreviewText)
@@ -482,13 +479,9 @@ struct SoundSettingsView: View {
             if !keywordPreviewSegments.contains(
                 where: { $0.isMatch }
             ) {
-                Text(
-                    "No keyword matches in the preview. "
-                        + "The preview ignores the on/off "
-                        + "and watch switches."
-                )
-                .linkpointFont(.footnote)
-                .foregroundStyle(.secondary)
+                Text(L10n.Shell.Sound.keywordNoPreviewMatches.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }

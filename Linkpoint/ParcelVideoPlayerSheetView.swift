@@ -20,6 +20,8 @@ import SwiftUI
 #endif
 
 struct ParcelVideoPlayerSheetView: View {
+    @Environment(\.locale) private var locale
+
     let target: ParcelVideoTarget
     let effectiveVolume: Float
     let isMuted: Bool
@@ -47,7 +49,12 @@ struct ParcelVideoPlayerSheetView: View {
                 .padding(.vertical, 4)
                 .background(.secondary.opacity(0.15), in: Capsule())
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("HTTPS video host \(target.verifiedHost)")
+                .accessibilityLabel(
+                    L10n.Shell.SharedMedia.httpsVideoHostA11y.formatted(
+                        in: locale,
+                        values: ["host": target.verifiedHost]
+                    )
+                )
                 .accessibilityIdentifier("parcel_video_host_badge")
 
                 Spacer(minLength: 0)
@@ -91,7 +98,7 @@ struct ParcelVideoPlayerSheetView: View {
                 VStack(spacing: 12) {
                     Text(target.url.absoluteString)
                         .linkpointFont(.footnote)
-                    Text("AVPlayer video playback is unavailable on this platform.")
+                    Text(L10n.Shell.SharedMedia.avPlayerUnavailable.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
