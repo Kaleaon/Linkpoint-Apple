@@ -211,7 +211,8 @@ struct LinkpointApp: App {
                         DeviceTierPolicy.applyCurrentDeviceTier(
                             socialChatStore: bridge.socialChatStore,
                             commerceInventoryStore: bridge.commerceInventoryStore,
-                            bugReporter: AutoBugReporter.shared
+                            bugReporter: AutoBugReporter.shared,
+                            filamatCacheStore: FilamatCacheStore.shared
                         )
                         // Session 1495: register the bounded
                         // stores as AssetCacheManager
@@ -220,10 +221,15 @@ struct LinkpointApp: App {
                         // rendering store across per-account
                         // manager rebuilds; replace-by-id
                         // makes a repeated onAppear harmless.
-                        // No filamat contributor yet: iOS
-                        // has no material compiler cache.
+                        // Session 1496 adds the filamat
+                        // cache (priority 2): no iOS
+                        // material compiler writes there
+                        // yet, so it reports zero bytes
+                        // until one lands.
                         bridge.renderingSettingsStore
                             .registerExternalStorageContributors([
+                                FilamatCacheStore.shared
+                                    .externalStorageContributor(),
                                 bridge.commerceInventoryStore
                                     .outfitLookbookExternalStorageContributor(),
                                 AutoBugReporter.shared

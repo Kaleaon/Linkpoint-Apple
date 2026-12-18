@@ -6,9 +6,11 @@
 // bounded stores already on iOS — chat logs (c732), outfit
 // lookbook (c733), bug reports (s1492). Session 1495
 // registered the three stores as AssetCacheManager
-// external contributors; MobileMaterialCompiler (filamat
-// cache cap 16 MiB default / 6 MiB constrained on Android)
-// stays queued — no iOS material compiler yet. Session
+// external contributors. Session 1496 landed the
+// MobileMaterialCompiler cache half (FilamatCacheStore,
+// filamat cap 16 MiB default / 6 MiB constrained) and
+// registered it as the priority-2 contributor; iOS still
+// has no material compiler writing into it. Session
 // 1494 wired the host
 // launch call-site: `LinkpointApp` applies the current tier
 // to the store owners at launch (see the owner overload of
@@ -64,28 +66,34 @@ struct DeviceTierStoreCaps: Equatable, Sendable {
     let outfitLookbookMaxFilesPerAccount: Int
     /// Bug-reports directory ceiling.
     let bugReportsMaxBytes: Int64
+    /// On-device `.filamat` cache ceiling (Android
+    /// `filamatCacheMaxBytes`, s1496).
+    let filamatCacheMaxBytes: Int64
 
     private static let mib: Int64 = 1024 * 1024
 
     /// Android constrained caps: chat 1/4 MiB, lookbook
-    /// 4 MiB / 64 files, bug reports 4 MiB.
+    /// 4 MiB / 64 files, bug reports 4 MiB, filamat
+    /// cache 6 MiB.
     static let constrained = DeviceTierStoreCaps(
         chatLogMaxBytes: 1 * mib,
         chatLogGlobalMaxBytes: 4 * mib,
         outfitLookbookMaxBytes: 4 * mib,
         outfitLookbookMaxFilesPerAccount: 64,
-        bugReportsMaxBytes: 4 * mib
+        bugReportsMaxBytes: 4 * mib,
+        filamatCacheMaxBytes: 6 * mib
     )
 
     /// Android default caps, shared by standard and high-end:
     /// chat 4/16 MiB, lookbook 16 MiB / 128 files, bug
-    /// reports 20 MiB.
+    /// reports 20 MiB, filamat cache 16 MiB.
     static let standard = DeviceTierStoreCaps(
         chatLogMaxBytes: 4 * mib,
         chatLogGlobalMaxBytes: 16 * mib,
         outfitLookbookMaxBytes: 16 * mib,
         outfitLookbookMaxFilesPerAccount: 128,
-        bugReportsMaxBytes: 20 * mib
+        bugReportsMaxBytes: 20 * mib,
+        filamatCacheMaxBytes: 16 * mib
     )
 
     static func forTier(_ tier: DeviceTier) -> DeviceTierStoreCaps {
@@ -193,7 +201,8 @@ enum DeviceTierPolicy {
         _ caps: DeviceTierStoreCaps,
         chatLogStore: ChatLogStore?,
         outfitLookbookStore: OutfitLookbookStore?,
-        bugReporter: AutoBugReporter?
+        bugReporter: AutoBugReporter?,
+        filamatCacheStore: FilamatCacheStore? = nil
     ) {
         chatLogStore?.updateMaxLogBytes(
             caps.chatLogMaxBytes,
@@ -204,6 +213,9 @@ enum DeviceTierPolicy {
             maxFilesPerAccount: caps.outfitLookbookMaxFilesPerAccount
         )
         bugReporter?.updateMaxReportsDirBytes(caps.bugReportsMaxBytes)
+        filamatCacheStore?.updateMaxCacheBytes(
+            caps.filamatCacheMaxBytes
+        )
     }
 
     /// Classify the live device and propagate its caps.
@@ -213,6 +225,7 @@ enum DeviceTierPolicy {
         chatLogStore: ChatLogStore?,
         outfitLookbookStore: OutfitLookbookStore?,
         bugReporter: AutoBugReporter?,
+        filamatCacheStore: FilamatCacheStore? = nil,
         inputs: DeviceTierInputs = .current()
     ) -> DeviceTier {
         let tier = classify(inputs)
@@ -220,7 +233,8 @@ enum DeviceTierPolicy {
             DeviceTierStoreCaps.forTier(tier),
             chatLogStore: chatLogStore,
             outfitLookbookStore: outfitLookbookStore,
-            bugReporter: bugReporter
+            bugReporter: bugReporter,
+            filamatCacheStore: filamatCacheStore
         )
         return tier
     }
@@ -242,6 +256,7 @@ enum DeviceTierPolicy {
         socialChatStore: SocialChatStore?,
         commerceInventoryStore: CommerceInventoryStore?,
         bugReporter: AutoBugReporter?,
+        filamatCacheStore: FilamatCacheStore? = nil,
         inputs: DeviceTierInputs = .current()
     ) -> DeviceTier {
         let tier = classify(inputs)
@@ -249,6 +264,9 @@ enum DeviceTierPolicy {
         socialChatStore?.applyDeviceTierCaps(caps)
         commerceInventoryStore?.applyDeviceTierCaps(caps)
         bugReporter?.updateMaxReportsDirBytes(caps.bugReportsMaxBytes)
+        filamatCacheStore?.updateMaxCacheBytes(
+            caps.filamatCacheMaxBytes
+        )
         return tier
     }
 }

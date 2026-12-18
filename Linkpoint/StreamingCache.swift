@@ -240,8 +240,9 @@ struct CacheOverview: Equatable, Sendable {
 /// App-private storage outside the `CacheBucket`
 /// directories (Android `ExternalStorageContributor`,
 /// 5726655a): the bounded chat-log, outfit-lookbook and
-/// bug-report stores, and the filamat cache once an iOS
-/// material compiler exists. The manager includes
+/// bug-report stores, and the filamat cache (s1496;
+/// no iOS material compiler writes there yet).
+/// The manager includes
 /// contributors in the overview and reclaims from them
 /// ahead of the managed buckets during low-disk and
 /// global-budget sweeps (Android tier 2a). Providers and
@@ -932,8 +933,8 @@ final class AssetCacheManager: @unchecked Sendable {
     /// External contributor ids, verbatim from Android
     /// `AssetCacheManager` (5726655a). The webview and
     /// translation contributors predate that change on
-    /// Android and have no iOS store yet; filamat waits
-    /// on an iOS material compiler.
+    /// Android and have no iOS store yet; filamat is
+    /// registered by FilamatCacheStore (s1496).
     static let contributorWebViewProfiles = "webview_profiles"
     static let contributorTranslationModels = "translation_models"
     static let contributorFilamatCache = "filamat_cache"

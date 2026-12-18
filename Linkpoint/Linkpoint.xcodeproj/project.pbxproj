@@ -247,6 +247,7 @@
 		A1B2C3D4E5F692A1 /* TeleportRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */; };
 		A1B2C3D4E5F67351 /* RegionHandoffPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67352 /* RegionHandoffPolicy.swift */; };
 		A1B2C3D4E5F67361 /* UiSoundCachePublishPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67362 /* UiSoundCachePublishPolicy.swift */; };
+		A1B2C3D4E5F61497 /* FilamatCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F61498 /* FilamatCacheStore.swift */; };
 		A1B2C3D4E5F61491 /* DeviceTierPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F61492 /* DeviceTierPolicy.swift */; };
 		A1B2C3D4E5F694A1 /* StagedSoundClearPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F694A2 /* StagedSoundClearPolicy.swift */; };
 		A1B2C3D4E5F696A1 /* WearableSaveSwitchGuardPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F696A2 /* WearableSaveSwitchGuardPolicy.swift */; };
@@ -684,6 +685,7 @@
 		A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */; };
 		A1B2C3D4E5F67353 /* RegionHandoffPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67354 /* RegionHandoffPolicyTests.swift */; };
 		A1B2C3D4E5F67363 /* UiSoundCachePublishPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67364 /* UiSoundCachePublishPolicyTests.swift */; };
+		A1B2C3D4E5F61499 /* FilamatCacheStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F61500 /* FilamatCacheStoreTests.swift */; };
 		A1B2C3D4E5F61493 /* DeviceTierPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F61494 /* DeviceTierPolicyTests.swift */; };
 		A1B2C3D4E5F61495 /* ExternalStorageContributorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F61496 /* ExternalStorageContributorTests.swift */; };
 		A1B2C3D4E5F694A3 /* StagedSoundClearPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */; };
@@ -1195,6 +1197,7 @@
 		A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67352 /* RegionHandoffPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionHandoffPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67362 /* UiSoundCachePublishPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiSoundCachePublishPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F61498 /* FilamatCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamatCacheStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F61492 /* DeviceTierPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceTierPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F694A2 /* StagedSoundClearPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedSoundClearPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F696A2 /* WearableSaveSwitchGuardPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableSaveSwitchGuardPolicy.swift; sourceTree = "<group>"; };
@@ -1632,6 +1635,7 @@
 		A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67354 /* RegionHandoffPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionHandoffPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67364 /* UiSoundCachePublishPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiSoundCachePublishPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F61500 /* FilamatCacheStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamatCacheStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F61494 /* DeviceTierPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceTierPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F61496 /* ExternalStorageContributorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalStorageContributorTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedSoundClearPolicyTests.swift; sourceTree = "<group>"; };
@@ -2236,6 +2240,7 @@
 				A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */,
 				A1B2C3D4E5F67352 /* RegionHandoffPolicy.swift */,
 				A1B2C3D4E5F67362 /* UiSoundCachePublishPolicy.swift */,
+				A1B2C3D4E5F61498 /* FilamatCacheStore.swift */,
 				A1B2C3D4E5F61492 /* DeviceTierPolicy.swift */,
 				A1B2C3D4E5F694A2 /* StagedSoundClearPolicy.swift */,
 				A1B2C3D4E5F696A2 /* WearableSaveSwitchGuardPolicy.swift */,
@@ -2775,6 +2780,7 @@
 				A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */,
 				A1B2C3D4E5F67354 /* RegionHandoffPolicyTests.swift */,
 				A1B2C3D4E5F67364 /* UiSoundCachePublishPolicyTests.swift */,
+				A1B2C3D4E5F61500 /* FilamatCacheStoreTests.swift */,
 				A1B2C3D4E5F61494 /* DeviceTierPolicyTests.swift */,
 				A1B2C3D4E5F61496 /* ExternalStorageContributorTests.swift */,
 				A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */,
@@ -3283,6 +3289,7 @@
 				A1B2C3D4E5F692A1 /* TeleportRecoveryPolicy.swift in Sources */,
 				A1B2C3D4E5F67351 /* RegionHandoffPolicy.swift in Sources */,
 				A1B2C3D4E5F67361 /* UiSoundCachePublishPolicy.swift in Sources */,
+				A1B2C3D4E5F61497 /* FilamatCacheStore.swift in Sources */,
 				A1B2C3D4E5F61491 /* DeviceTierPolicy.swift in Sources */,
 				A1B2C3D4E5F694A1 /* StagedSoundClearPolicy.swift in Sources */,
 				A1B2C3D4E5F696A1 /* WearableSaveSwitchGuardPolicy.swift in Sources */,
@@ -3797,6 +3804,7 @@
 				A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */,
 				A1B2C3D4E5F67353 /* RegionHandoffPolicyTests.swift in Sources */,
 				A1B2C3D4E5F67363 /* UiSoundCachePublishPolicyTests.swift in Sources */,
+				A1B2C3D4E5F61499 /* FilamatCacheStoreTests.swift in Sources */,
 				A1B2C3D4E5F61493 /* DeviceTierPolicyTests.swift in Sources */,
 				A1B2C3D4E5F61495 /* ExternalStorageContributorTests.swift in Sources */,
 				A1B2C3D4E5F694A3 /* StagedSoundClearPolicyTests.swift in Sources */,
