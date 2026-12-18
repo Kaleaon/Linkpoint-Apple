@@ -1655,6 +1655,152 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertNil(store.currentCovenant)
     }
 
+    func testLinkpointBaseCapabilitiesProbeLandTransactionsIndividually() {
+        let covenantOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "requestEstateCovenantTimeoutMs:completionHandler:" },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertTrue(covenantOnly.fetchEstateCovenant)
+        XCTAssertFalse(covenantOnly.buyParcel)
+        XCTAssertFalse(covenantOnly.deedParcel)
+        XCTAssertFalse(covenantOnly.abandonParcel)
+        XCTAssertFalse(covenantOnly.supportsAnyLandTransfer)
+
+        let buyOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:" },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertFalse(buyOnly.fetchEstateCovenant)
+        XCTAssertTrue(buyOnly.buyParcel)
+        XCTAssertFalse(buyOnly.deedParcel)
+        XCTAssertFalse(buyOnly.abandonParcel)
+        XCTAssertTrue(buyOnly.supportsAnyLandTransfer)
+
+        let deedOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "deedParcelToGroupLocalId:groupId:contributeWithDeed:" },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertFalse(deedOnly.buyParcel)
+        XCTAssertTrue(deedOnly.deedParcel)
+        XCTAssertFalse(deedOnly.abandonParcel)
+        XCTAssertTrue(deedOnly.supportsAnyLandTransfer)
+
+        let abandonOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "abandonParcelLocalId:" },
+            groupInfoRespondsTo: { _ in false },
+            localAssetDerender: false
+        )
+        XCTAssertFalse(abandonOnly.buyParcel)
+        XCTAssertFalse(abandonOnly.deedParcel)
+        XCTAssertTrue(abandonOnly.abandonParcel)
+        XCTAssertTrue(abandonOnly.supportsAnyLandTransfer)
+    }
+
+    @MainActor
+    func testTeleportStoreLandTransactionsSerializeArgumentsEnforceAuthAndSurfaceFailures() async {
+        let store = TeleportStore()
+        let ownerId = UUID()
+        let visitorId = UUID()
+        let groupId = UUID()
+        let parcel = ParcelSnapshot(
+            localId: 77,
+            name: "Cedar Cove",
+            ownerId: ownerId,
+            area: 2048,
+            flags: 1 << 7,
+            salePrice: 4500
+        )
+        store.bindSession(gridKey: "sl", name: "Resident")
+        store.applyParcelCapabilities(.allLive)
+        store.applyParcelInfo(parcel)
+
+        var capturedBuy: ParcelBuyRequest?
+        var capturedDeed: ParcelDeedRequest?
+        var capturedAbandon: ParcelAbandonRequest?
+        var buyCalls = 0
+        var deedCalls = 0
+        var abandonCalls = 0
+
+        store.buyParcelHandler = { request, _ in
+            buyCalls += 1
+            capturedBuy = request
+            return .sent
+        }
+        store.deedParcelHandler = { request, _ in
+            deedCalls += 1
+            capturedDeed = request
+            return .sent
+        }
+        store.abandonParcelHandler = { request, _ in
+            abandonCalls += 1
+            capturedAbandon = request
+            return .sent
+        }
+
+        // Unauthorized group buy, deed, and abandon must reject before invoking handlers.
+        let groupBuyRequest = ParcelBuyRequest(
+            parcelLocalId: 77,
+            forGroup: true,
+            groupId: groupId,
+            removeContribution: true,
+            parcelArea: 2048,
+            parcelPrice: 4500
+        )
+        XCTAssertEqual(store.buyParcel(groupBuyRequest, groups: []), .notAuthorized)
+        XCTAssertEqual(buyCalls, 0)
+
+        let deedRequest = ParcelDeedRequest(
+            parcelLocalId: 77,
+            groupId: groupId,
+            contributeWithDeed: true
+        )
+        XCTAssertEqual(store.deedParcel(deedRequest, selfId: visitorId, groups: []), .notAuthorized)
+        XCTAssertEqual(deedCalls, 0)
+
+        XCTAssertEqual(store.abandonParcel(selfId: visitorId, groups: []), .notAuthorized)
+        XCTAssertEqual(abandonCalls, 0)
+
+        // Authorized calls forward exact serialized request payloads.
+        let deedGroups = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landDeed.rawValue)]
+        XCTAssertEqual(store.buyParcel(groupBuyRequest, groups: deedGroups), .sent)
+        XCTAssertEqual(capturedBuy, groupBuyRequest)
+
+        XCTAssertEqual(store.deedParcel(deedRequest, selfId: ownerId, groups: deedGroups), .sent)
+        XCTAssertEqual(capturedDeed, deedRequest)
+
+        XCTAssertEqual(store.abandonParcel(selfId: ownerId, groups: deedGroups), .sent)
+        XCTAssertEqual(capturedAbandon, ParcelAbandonRequest(parcelLocalId: 77))
+
+        // Gateway failures and covenant timeouts surface cleanly without faking confirmation.
+        store.requestEstateCovenantHandler = { _ in
+            .failed("Timed out waiting for estate covenant reply.")
+        }
+        let covenantTimeout = await store.requestEstateCovenant(parcelLocalId: 77)
+        XCTAssertEqual(covenantTimeout, .failed("Timed out waiting for estate covenant reply."))
+        XCTAssertNil(store.currentCovenant)
+
+        store.buyParcelHandler = { _, _ in .failed("Failed to send parcel purchase request to simulator.") }
+        let buyFailed = store.buyParcel(
+            ParcelBuyRequest(parcelLocalId: 77, forGroup: false, parcelArea: 2048, parcelPrice: 4500),
+            groups: []
+        )
+        XCTAssertEqual(buyFailed, .failed("Failed to send parcel purchase request to simulator."))
+        XCTAssertEqual(store.parcelAdminStatusMessage, "Failed to send parcel purchase request to simulator.")
+
+        // Disconnected session fails closed without calling handlers.
+        store.resetForLogout()
+        let offlineCovenant = await store.requestEstateCovenant(parcelLocalId: 77)
+        XCTAssertEqual(offlineCovenant, .failed("Not connected to grid"))
+        let offlineBuy = store.buyParcel(
+            ParcelBuyRequest(parcelLocalId: 77, forGroup: false, parcelArea: 2048, parcelPrice: 4500),
+            groups: []
+        )
+        XCTAssertEqual(offlineBuy, .failed("Not connected to grid"))
+    }
+
     func testLinkpointBaseCapabilitiesProbeLiveNotificationProtocols() {
         // Older linkpoint_base binary without new selectors falls back cleanly.
         let legacyCaps = LinkpointBaseCapabilities.probe(

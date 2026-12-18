@@ -105,7 +105,7 @@
       "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   },
-  "max_unwired_policy_symbols": 1922,
+  "max_unwired_policy_symbols": 1907,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -324,7 +324,6 @@
       "CameraBookmarkPolicy.v1Key"
     ],
     "Linkpoint/CameraRigCouplingPolicy.swift": [
-      "CameraRigCouplingPolicy.defaultDistance",
       "CameraRigCouplingPolicy.defaultPitch",
       "CameraRigCouplingPolicy.resolveMovementStep",
       "CameraRigCouplingState.applySitCamera",
@@ -520,7 +519,6 @@
     ],
     "Linkpoint/EndpointSecurityPolicy.swift": [
       "EndpointPolicyRedirectDelegate.resolveRedirect",
-      "EndpointSecurityPolicy.allowLocal",
       "EndpointSecurityPolicy.atsAllowsArbitraryLoads",
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
       "EndpointSecurityPolicy.isDisallowedIpv4",
@@ -892,8 +890,6 @@
       "LindenSpendGuardrailConfig.maxDuplicateWindowSeconds",
       "LindenSpendGuardrailConfig.toJson",
       "LindenSpendGuardrailEvaluator.findRecentDuplicate",
-      "LindenSpendLedgerStore.reconciliationWindowMs",
-      "LindenSpendLedgerStore.retentionCalendarDays",
       "SpendGuardrailMode.fromWireName"
     ],
     "Linkpoint/LitBlendMaterialPolicy.swift": [
@@ -1329,9 +1325,6 @@
       "NetworkHandoverRecoveryPolicy.teleportTimeoutMs",
       "NetworkHandoverRecoveryPolicy.watchdogAction"
     ],
-    "Linkpoint/NotecardEmbeddedItemsPolicy.swift": [
-      "NotecardEmbeddedItemsPolicy.isValidEmbeddedBlock"
-    ],
     "Linkpoint/NotificationCenterPolicy.swift": [
       "NotificationCenterPolicy.agentAlertMessageLow",
       "NotificationCenterPolicy.alertMessageLow",
@@ -1339,8 +1332,6 @@
       "NotificationCenterPolicy.cautionPermissions",
       "NotificationCenterPolicy.drawerWidthFraction",
       "NotificationCenterPolicy.imFriendshipOffered",
-      "NotificationCenterPolicy.imFromTaskAsAlert",
-      "NotificationCenterPolicy.imMessageBox",
       "NotificationCenterPolicy.imTypingStart",
       "NotificationCenterPolicy.imTypingStop",
       "NotificationCenterPolicy.loadURLLow",
@@ -1719,7 +1710,6 @@
       "RlvaRestrictionStore.canOpenWorldMap",
       "RlvaRestrictionStore.canShowHud",
       "RlvaRestrictionStore.canShowLocation",
-      "RlvaRestrictionStore.canShowNames",
       "RlvaRestrictionStore.canTeleportHome",
       "RlvaRestrictionStore.canTouchHud",
       "RlvaRestrictionStore.canTouchWorldObject",
@@ -2038,21 +2028,15 @@
       "RegionRestartCountdownPolicy.announcesPerTick",
       "RegionRestartCountdownPolicy.cancelledKey",
       "RegionRestartCountdownPolicy.countdownLabelKey",
-      "RegionRestartCountdownPolicy.countdownText",
       "RegionRestartCountdownPolicy.dismissKey",
-      "RegionRestartCountdownPolicy.remainingSeconds",
       "RegionRestartCountdownPolicy.stayKey",
       "RegionRestartCountdownPolicy.teleportHomeKey",
       "RegionRestartCountdownPolicy.teleportLandmarkKey",
       "RegionRestartCountdownPolicy.textDurationSeconds",
-      "RegionRestartCountdownPolicy.tickIntervalSeconds",
       "RegionRestartCountdownPolicy.unknownCountdownKey",
       "RegionRestartCountdownPolicy.usesTabularNumerals",
       "RegionRestartCountdownPolicy.validatedSeconds",
-      "RegionRestartEvacuationPolicy.actionPlan",
-      "RegionRestartEvacuationPolicy.evacuationLandmarks",
       "RegionRestartEvacuationPolicy.nullAssetId",
-      "RegionRestartStateMachine.handshake",
       "ScreenSubViewRegistry.activeSubView",
       "ScreenSubViewRegistry.csub",
       "ScreenSubViewRegistry.entriesFor",
@@ -2157,7 +2141,6 @@
     ],
     "Linkpoint/UiSoundCachePublishPolicy.swift": [
       "KeywordAlertConfig.isScopeEnabled",
-      "KeywordAlertMatcher.findMatches",
       "KeywordAlertMatcher.parseKeywords",
       "UiSoundCachePublishPolicy.planPublish",
       "UiSoundCachePublishPolicy.shouldReleaseDuplicate",

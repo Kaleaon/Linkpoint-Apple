@@ -2374,8 +2374,7 @@ final class SocialChatStore {
     /// root across accounts, so all bytes are shared
     /// and the per-grid provider stays empty.
     func chatLogExternalStorageContributor()
-        -> ExternalStorageContributor
-    {
+        -> ExternalStorageContributor {
         let store = chatLogStore
         return ExternalStorageContributor(
             id: AssetCacheManager.contributorChatLogs,
@@ -4335,4 +4334,3 @@ final class SocialChatStore {
         #endif
     }
 }
-

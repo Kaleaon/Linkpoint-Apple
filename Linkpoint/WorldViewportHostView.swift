@@ -432,6 +432,7 @@ final class WorldViewportHostController {
         if let engine {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
+            engine.disableCameraConstraints = renderingStore.disableCameraConstraints
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
             engine.setHudSuppressedByRlva(
@@ -1073,6 +1074,9 @@ struct WorldViewportHostView: View {
             syncHostFromStores()
         }
         .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
+            syncHostFromStores()
+        }
+        .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
             syncHostFromStores()
         }
         .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
