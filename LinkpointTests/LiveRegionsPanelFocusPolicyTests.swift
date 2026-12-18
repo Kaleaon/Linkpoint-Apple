@@ -281,4 +281,36 @@ final class LiveRegionsPanelFocusPolicyTests: XCTestCase {
             restoreTargetPresent: false
         ), .none)
     }
+
+    func testAccessibleControlsDefaultsLiveRegionHostIntegration() {
+        let groupId = UUID()
+        let entry = GroupChatEntry(
+            id: 1,
+            groupId: groupId,
+            fromId: UUID(),
+            fromName: "Alice",
+            text: "Ready for launch",
+            outgoing: false,
+            timestampMs: 1_000,
+            offline: false,
+            history: false,
+            isMention: false
+        )
+        let formatted = AccessibleControlsDefaults.formatCoalescedGroupChatAnnouncement(
+            entries: [entry],
+            groupNames: [groupId: "Builders"]
+        )
+        XCTAssertEqual(
+            formatted,
+            LiveRegionsPanelFocusPolicy.formatCoalescedGroupChatAnnouncement(
+                entries: [entry],
+                groupNames: [groupId: "Builders"]
+            )
+        )
+        XCTAssertNil(AccessibleControlsDefaults.transitionPoliteAnnouncement("   "))
+        XCTAssertEqual(
+            AccessibleControlsDefaults.transitionPoliteAnnouncement("  Panel opened  "),
+            "Panel opened"
+        )
+    }
 }

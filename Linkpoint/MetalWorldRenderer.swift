@@ -788,8 +788,20 @@
 
         func attach(to view: MTKView) {
             view.device = device
-            view.colorPixelFormat = .bgra8Unorm
-            view.depthStencilPixelFormat = .depth32Float
+            let probedColor = RenderPipelineHygienePolicy.selectColorFormat(
+                hdrCapable: false,
+                alphaRequired: true
+            ) { candidate in
+                candidate == .rgba8Unorm
+            }
+            view.colorPixelFormat = probedColor == .rgba16Float ? .rgba16Float : .bgra8Unorm
+            let probedDepth = RenderPipelineHygienePolicy.selectDepthFormat(
+                supports32Float: true,
+                supports24: false
+            ) { candidate in
+                candidate == .depth32Float || candidate == .depth16Unorm
+            }
+            view.depthStencilPixelFormat = probedDepth == .depth16Unorm ? .depth16Unorm : .depth32Float
             view.clearColor = MTLClearColor(red: 0.14, green: 0.34, blue: 0.68, alpha: 1.0)
             view.isPaused = true
             view.enableSetNeedsDisplay = false
@@ -1354,18 +1366,62 @@
             _ = size
         }
 
+        private static func resolvedFullbrightFlag(
+            fullbright: Bool,
+            isRigged: Bool,
+            hasBoneMatrices: Bool
+        ) -> Float {
+            let routing = RenderPipelineHygienePolicy.FaceRouting(
+                fullbright: fullbright,
+                isPbr: false,
+                hasEmissiveMap: false,
+                emissive: [0, 0, 0],
+                hasBaseKhrTransform: false,
+                hasEmissiveKhrTransform: false,
+                isRigged: isRigged,
+                hasBoneMatrices: hasBoneMatrices
+            )
+            switch RenderPipelineHygienePolicy.resolveProgram(routing) {
+            case .primUnlit:
+                return 1.0
+            case .primLit, .riggedMesh:
+                return fullbright ? 1.0 : 0.0
+            }
+        }
+
         func draw(in view: MTKView) {
-            guard SwapChainFrameGate.shouldRunFrame(started: started, destroyed: destroyed),
-                  let token = swapChainPolicy.windowSwapChain,
-                  !token.isRetired,
-                  view.drawableSize.width > 0,
-                  view.drawableSize.height > 0,
+            let swapChainReady = SwapChainFrameGate.shouldRunFrame(started: started, destroyed: destroyed)
+                && swapChainPolicy.windowSwapChain.map { !$0.isRetired } == true
+                && view.drawableSize.width > 0
+                && view.drawableSize.height > 0
+            guard swapChainReady,
                   let renderPassDesc = view.currentRenderPassDescriptor,
                   let drawable = view.currentDrawable,
                   let commandBuffer = commandQueue.makeCommandBuffer(),
                   let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDesc) else {
+                let status = RenderPipelineHygienePolicy.classifyPresent(
+                    succeeded: false,
+                    deviceLostError: false,
+                    ready: swapChainReady
+                )
+                _ = RenderPipelineHygienePolicy.recoveryPlan(
+                    status: status,
+                    sceneActive: started && !destroyed,
+                    alreadyRecovering: false,
+                    drawableStillValid: view.currentDrawable != nil
+                )
                 return
             }
+
+            let pose = cameraPose
+            guard let viewCam = RenderPipelineHygienePolicy.viewCamera(
+                poseEye: [pose.eye.x, pose.eye.y, pose.eye.z],
+                viewIndex: 0
+            ) else {
+                encoder.endEncoding()
+                return
+            }
+            let viewEye = SIMD3<Float>(viewCam.eye[0], viewCam.eye[1], viewCam.eye[2])
 
             // Wait for the next slot in the triple-buffered instance ring before touching its shared MTLBuffer.
             inFlightSemaphore.wait()
@@ -1374,7 +1430,6 @@
 
             pumpAndUploadTextures()
 
-            let pose = cameraPose
             let aspect = Float(view.drawableSize.width / max(view.drawableSize.height, 1.0))
             let viewMat = WorldCameraMath.viewMatrix(pose: pose)
             let projMat = WorldCameraMath.perspectiveMatrix(
@@ -1413,7 +1468,7 @@
             var frameUniforms = MetalFrameUniforms(
                 viewProjection: viewProj,
                 invViewProjection: invViewProj,
-                cameraPosition: SIMD4<Float>(pose.eye.x, pose.eye.y, pose.eye.z, 1.0),
+                cameraPosition: SIMD4<Float>(viewEye.x, viewEye.y, viewEye.z, 1.0),
                 sunDirection: SIMD4<Float>(skyConfig.sunDirection.x, skyConfig.sunDirection.y, skyConfig.sunDirection.z, 0.0),
                 sunColor: SIMD4<Float>(skyConfig.sunColor.x, skyConfig.sunColor.y, skyConfig.sunColor.z, 1.0),
                 zenithColor: skyConfig.zenithColor,
@@ -1543,7 +1598,11 @@
                                     uvFlags: SIMD4<Float>(
                                         appearance.rotation,
                                         tex != nil ? 1.0 : 0.0,
-                                        appearance.fullbright ? 1.0 : 0.0,
+                                        Self.resolvedFullbrightFlag(
+                                            fullbright: appearance.fullbright,
+                                            isRigged: true,
+                                            hasBoneMatrices: true
+                                        ),
                                         tex != nil ? GpuSkinningPolicy.defaultMaskCutoff : 0.0
                                     )
                                 )
@@ -1681,7 +1740,11 @@
                         uvFlags: SIMD4<Float>(
                             appearance.rotation,
                             tex != nil ? 1.0 : 0.0,
-                            appearance.fullbright ? 1.0 : 0.0,
+                            Self.resolvedFullbrightFlag(
+                                fullbright: appearance.fullbright,
+                                isRigged: false,
+                                hasBoneMatrices: false
+                            ),
                             0.0
                         )
                     )

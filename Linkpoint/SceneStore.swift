@@ -172,6 +172,100 @@ final class SceneStore: SceneCullIndex {
         return worldTransformLocked(localId: localId)
     }
 
+    /// Evaluates whether `localId` has active local-frame kinematics under
+    /// `ParentFramePolicy` (linear velocity/acceleration root-only; angular
+    /// velocity roots and non-avatar children).
+    func hasActiveLocalKinematics(
+        localId: Int64,
+        velocity: SIMD3<Float>,
+        acceleration: SIMD3<Float>,
+        angularVelocity: SIMD3<Float>
+    ) -> Bool {
+        lock.lock()
+        let obj = objects[localId]
+        lock.unlock()
+        guard let obj else { return false }
+        let kinematics = ParentFramePolicy.Kinematics(
+            parentId: UInt32(max(0, obj.parentId ?? 0)),
+            isAvatar: obj.isAvatar,
+            velocity: ParentFramePolicy.Vec3(x: velocity.x, y: velocity.y, z: velocity.z),
+            acceleration: ParentFramePolicy.Vec3(x: acceleration.x, y: acceleration.y, z: acceleration.z),
+            angularVelocity: ParentFramePolicy.Vec3(x: angularVelocity.x, y: angularVelocity.y, z: angularVelocity.z)
+        )
+        return ParentFramePolicy.hasActiveLocalKinematics(kinematics)
+    }
+
+    /// Returns which local kinematics channels may extrapolate over `dtSeconds`.
+    func extrapolationChannels(
+        localId: Int64,
+        velocity: SIMD3<Float>,
+        acceleration: SIMD3<Float>,
+        angularVelocity: SIMD3<Float>,
+        dtSeconds: Float
+    ) -> (linear: Bool, angular: Bool) {
+        lock.lock()
+        let obj = objects[localId]
+        lock.unlock()
+        guard let obj else { return (false, false) }
+        let kinematics = ParentFramePolicy.Kinematics(
+            parentId: UInt32(max(0, obj.parentId ?? 0)),
+            isAvatar: obj.isAvatar,
+            velocity: ParentFramePolicy.Vec3(x: velocity.x, y: velocity.y, z: velocity.z),
+            acceleration: ParentFramePolicy.Vec3(x: acceleration.x, y: acceleration.y, z: acceleration.z),
+            angularVelocity: ParentFramePolicy.Vec3(x: angularVelocity.x, y: angularVelocity.y, z: angularVelocity.z)
+        )
+        return ParentFramePolicy.extrapolation(kinematics, dtSeconds: dtSeconds)
+    }
+
+    /// Resolves an avatar's world position by composing its seat/vehicle parent
+    /// chain when seated, falling back to `coarseFallback` only when the scene
+    /// object or parent chain is unavailable (`ParentFramePolicy`).
+    func resolveAvatarWorldPosition(
+        localId: Int64,
+        coarseFallback: SIMD3<Float>? = nil
+    ) -> ParentFramePolicy.ResolvedPosition? {
+        lock.lock()
+        let sceneVec: ParentFramePolicy.Vec3? = {
+            guard let avatar = objects[localId] else { return nil }
+            let pos: SIMD3<Float>
+            if let parentId = avatar.parentId, parentId != 0,
+               let parentTransform = worldTransformLocked(localId: parentId) {
+                pos = parentTransform.position + parentTransform.rotation.act(avatar.position)
+            } else {
+                pos = avatar.position
+            }
+            return ParentFramePolicy.Vec3(x: pos.x, y: pos.y, z: pos.z)
+        }()
+        lock.unlock()
+        let coarseVec = coarseFallback.map { ParentFramePolicy.Vec3(x: $0.x, y: $0.y, z: $0.z) }
+        return ParentFramePolicy.resolveAvatarWorldPosition(sceneWorld: sceneVec, coarse: coarseVec)
+    }
+
+    /// Extracts the live seat/vehicle parent world transform for a seated avatar
+    /// so `CameraRig` / `XrCameraRig` can anchor and rotate sit-camera offsets.
+    func seatFrame(forAvatarLocalId localId: Int64) -> ParentFramePolicy.SitFrame? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let avatar = objects[localId],
+              let parentId = avatar.parentId,
+              parentId > 0,
+              let parentTransform = worldTransformLocked(localId: parentId) else {
+            return nil
+        }
+        let origin = ParentFramePolicy.Vec3(
+            x: parentTransform.position.x,
+            y: parentTransform.position.y,
+            z: parentTransform.position.z
+        )
+        let q = parentTransform.rotation.vector
+        let rotation = ParentFramePolicy.Quat(x: q.x, y: q.y, z: q.z, w: q.w)
+        return ParentFramePolicy.seatFrame(
+            ownParentId: UInt32(parentId),
+            parentOrigin: origin,
+            parentRotation: rotation
+        )
+    }
+
     func avatars() -> [SceneCullObject] {
         lock.lock(); defer { lock.unlock() }
         return avatarIds.compactMap { objects[$0] }

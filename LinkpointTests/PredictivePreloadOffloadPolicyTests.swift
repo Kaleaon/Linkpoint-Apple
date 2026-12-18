@@ -2,6 +2,7 @@
 // STAGED behind s896; landing adds these to LinkpointTests.
 // No Xcode on this VM: Apple proof pending.
 
+import Foundation
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -221,6 +222,41 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
         ))
         XCTAssertFalse(PredictivePreloaderStateGate.isSignificantMove(
             speedMps: 1.49, angularTurnDot: 0.992
+        ))
+    }
+
+    func testPredictiveTexturePreloaderOffloadHostIntegration() {
+        let preloader = PredictiveTexturePreloader()
+        XCTAssertTrue(preloader.shouldScheduleOffload(
+            predictivePreloadsAllowed: true,
+            nowNs: 200_000_000,
+            lastScheduleNs: 50_000_000
+        ))
+        XCTAssertFalse(preloader.shouldScheduleOffload(
+            predictivePreloadsAllowed: true,
+            nowNs: 100_000_000,
+            lastScheduleNs: 50_000_000
+        ))
+
+        let texA = UUID()
+        let texB = UUID()
+        preloader.residentFullIndex.markResidentFull(texA)
+        XCTAssertTrue(preloader.residentFullIndex.isResidentFull(texA))
+        XCTAssertFalse(preloader.residentFullIndex.isResidentFull(texB))
+
+        preloader.workerQueue.enqueueResults([texA, texB], preloaderEnabled: true)
+        let drained = preloader.drainOffloadResults()
+        XCTAssertEqual(drained, [texA, texB])
+
+        preloader.workerQueue.enqueueResults([texB], preloaderEnabled: true)
+        preloader.resetMotion()
+        XCTAssertTrue(preloader.drainOffloadResults().isEmpty)
+
+        preloader.suspendedByDataSaver = true
+        XCTAssertFalse(preloader.shouldScheduleOffload(
+            predictivePreloadsAllowed: true,
+            nowNs: 500_000_000,
+            lastScheduleNs: 0
         ))
     }
 }

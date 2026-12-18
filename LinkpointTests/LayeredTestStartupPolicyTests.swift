@@ -283,4 +283,22 @@ final class LayeredTestStartupPolicyTests: XCTestCase {
             internalComponentsExported: true
         ))
     }
+
+    func testLinkpointAppStartupSeamAndDeepLinkHostFlow() {
+        XCTAssertTrue(Policy.seamIsValid(Policy.hostTestSeam))
+        XCTAssertEqual(
+            Policy.failureMode(for: .nativeGraphicsInit),
+            .recordStateAndContinue
+        )
+        XCTAssertEqual(
+            Policy.route(urlString: "secondlife://Ahern/128/128/24"),
+            .pendingLoginStartLocation("uri:Ahern&128&128&24")
+        )
+        XCTAssertEqual(
+            Policy.loginHeaderIdentifier(pack: "world_first"),
+            "login_header_world_first"
+        )
+        XCTAssertTrue(Policy.shouldPromptForNotifications(.notDetermined))
+        XCTAssertFalse(Policy.shouldPromptForNotifications(.authorized))
+    }
 }

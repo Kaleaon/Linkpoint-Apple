@@ -264,4 +264,51 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
         XCTAssertEqual(AsyncStateFeedbackPolicy.folderRefreshAttempts, 4)
         XCTAssertEqual(AsyncStateFeedbackPolicy.copyEntryDelayMilliseconds, 60)
     }
+
+    func testHostGridSearchAndFeedbackBannerFlow() {
+        let started = GridSearchSnapshot571(tab: .places).startingSearch(queryID: 1)
+        let loadingState = resolveGridSearchLoadState571(
+            snapshot: started,
+            tab: .places,
+            items: [Int]()
+        )
+        XCTAssertEqual(loadingState.kind, .loading)
+        XCTAssertEqual(
+            AsyncStateFeedbackPolicy.containerIdentifier(
+                prefix: "grid_search_places",
+                kind: loadingState.kind
+            ),
+            "grid_search_places_loading"
+        )
+
+        let timedOut = started.applyingTimeout(queryID: 1)
+        let timeoutState = resolveGridSearchLoadState571(
+            snapshot: timedOut,
+            tab: .places,
+            items: [Int]()
+        )
+        XCTAssertEqual(timeoutState.kind, .timedOut)
+        let plan = asyncLoadPresentationPlan571(
+            kind: timeoutState.kind,
+            hasRetryHandler: true,
+            sceneIsActive: true,
+            reduceMotion: false
+        )
+        XCTAssertTrue(plan.showsRetry)
+        XCTAssertEqual(plan.minimumTouchTargetPoints, AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
+
+        let feedback = AsyncActionFeedback.error(message: "  ")
+        let resolved = resolvedFeedbackMessage571(feedback)
+        XCTAssertNotNil(resolved)
+        XCTAssertFalse((resolved ?? "").isEmpty)
+        let bannerPlan = asyncFeedbackPresentationPlan571(
+            feedback: feedback,
+            hasRetryHandler: false,
+            hasDismissHandler: true,
+            sceneIsActive: true,
+            reduceMotion: true
+        )
+        XCTAssertTrue(bannerPlan.showsDismiss)
+        XCTAssertEqual(bannerPlan.announcement, .assertive)
+    }
 }

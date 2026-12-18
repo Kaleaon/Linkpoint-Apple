@@ -29,6 +29,31 @@ enum ExtEnvironmentLlsdCodec {
     static let contentType = "application/llsd+xml"
     static let acceptHeader = "application/llsd+xml"
 
+    /// Classifies an incoming EEP LLSD settings payload through `EepSettingsPolicy`.
+    static func classifySettingsPayload(_ descriptor: EepPayloadDescriptor) -> EepParseDecision {
+        EepSettingsPolicy.classify(descriptor)
+    }
+
+    /// Evaluates whether applying an EEP setting to a local, parcel, or region
+    /// target is permitted under RLVa, connectivity, and confirmation rules.
+    static func evaluateApplyDecision(
+        kind: EepSettingsKind,
+        target: EepApplyTarget,
+        rlvaCanSetBeforeFetch: Bool,
+        rlvaCanSetAfterFetch: Bool,
+        connected: Bool,
+        confirmed: Bool
+    ) -> EepApplyDecision {
+        EepSettingsPolicy.applyDecision(
+            kind: kind,
+            target: target,
+            rlvaCanSetEnvironmentBeforeFetch: rlvaCanSetBeforeFetch,
+            rlvaCanSetEnvironmentAfterFetch: rlvaCanSetAfterFetch,
+            connected: connected,
+            confirmed: confirmed
+        )
+    }
+
     /// Validates and extracts the `ExtEnvironment` capability URL from
     /// `capabilities` using `EndpointSecurityPolicy.filterCapabilityUrls`.
     /// Returns `nil` when missing, empty, or blocked by security policy.
