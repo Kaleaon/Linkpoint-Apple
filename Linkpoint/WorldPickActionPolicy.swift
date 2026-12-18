@@ -33,6 +33,61 @@ public enum WorldClickAction: Int, CaseIterable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Social and session context used to resolve avatar-specific 3D pick actions.
+struct WorldPickAvatarContext: Equatable, Sendable {
+    let signedInAgentId: UUID?
+    let isFriend: Bool
+    let isMuted: Bool
+    let isConnected: Bool
+
+    init(
+        signedInAgentId: UUID? = nil,
+        isFriend: Bool = false,
+        isMuted: Bool = false,
+        isConnected: Bool = true
+    ) {
+        self.signedInAgentId = signedInAgentId
+        self.isFriend = isFriend
+        self.isMuted = isMuted
+        self.isConnected = isConnected
+    }
+}
+
+/// Typed action kinds exposed for a picked avatar in touch cards and macOS menus.
+enum WorldPickAvatarActionKind: String, CaseIterable, Equatable, Sendable {
+    case profile
+    case sendIm
+    case addFriend
+    case offerTeleport
+    case pay
+    case zoomIn
+    case toggleMute
+    case inspect
+}
+
+/// Logical menu grouping for macOS avatar context menus.
+enum WorldPickAvatarActionSection: String, CaseIterable, Equatable, Sendable {
+    case social
+    case camera
+    case commerce
+    case moderationAndInfo
+}
+
+/// Resolved, UI-ready avatar pick action produced by `WorldPickActionResolver`.
+struct WorldPickAvatarAction: Identifiable, Equatable, Sendable {
+    let kind: WorldPickAvatarActionKind
+    let section: WorldPickAvatarActionSection
+    let label: String
+    let l10nKey: String
+    let systemImage: String
+    let isEnabled: Bool
+    let isDestructive: Bool
+    let disabledReason: String?
+    let accessibilityIdentifier: String
+
+    var id: String { kind.rawValue }
+}
+
 /// Resolved interaction actions for a picked 3D object or avatar.
 struct WorldPickResolvedActions: Equatable {
     let object: TextModeObject
@@ -52,6 +107,9 @@ struct WorldPickResolvedActions: Equatable {
     let showTakeCopy: Bool
     let showDelete: Bool
     let needsObjectPropertiesFetch: Bool
+    let avatarId: UUID?
+    let isSelfAvatar: Bool
+    let avatarActions: [WorldPickAvatarAction]
 }
 
 enum WorldPickActionResolver {
@@ -62,8 +120,9 @@ enum WorldPickActionResolver {
     ///   Pay L$ (when UUID resolves), Open (when task inventory is available),
     ///   Take / Take Copy (via `ObjectTakePolicy`), Delete (when capable),
     ///   Inspect, and Build.
-    /// - Avatar picks omit object-only actions (Touch, Buy, Open, Take, Take Copy,
-    ///   Delete, Build) and route Pay L$ to `.resident`.
+    /// - Avatar picks omit object-only actions (Touch, Sit, Buy, Open, Take, Take Copy,
+    ///   Delete, Build), route Pay L$ to `.resident` (for other residents),
+    ///   and expose a unified ordered list of social, camera, commerce, and moderation actions.
     static func resolve(
         pick: WorldPickResult,
         nearbyObjects: [TextModeObject],
@@ -73,12 +132,13 @@ enum WorldPickActionResolver {
         capabilities: LinkpointBaseCapabilities = .none,
         selfId: UUID? = nil,
         canPreviewPurchase: Bool = false,
-        canMutateContents: Bool = false
+        canMutateContents: Bool = false,
+        avatarContext: WorldPickAvatarContext = WorldPickAvatarContext()
     ) -> WorldPickResolvedActions {
         let matched = nearbyObjects.first { $0.localId == pick.localId }
         let isAvatar = pick.isAvatar || (matched?.isAvatar ?? false)
-
-        let resolvedFullIdString = pick.fullId?.uuidString ?? matched?.fullId ?? metadata?.fullId?.uuidString
+        let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:)) ?? metadata?.fullId
+        let resolvedFullIdString = resolvedUuid?.uuidString ?? matched?.fullId
         let resolvedObject = TextModeObject(
             localId: pick.localId,
             fullId: resolvedFullIdString,
@@ -88,10 +148,15 @@ enum WorldPickActionResolver {
 
         let resolvedOwnerId = saleMetadata?.ownerId ?? metadata?.ownerId
         let resolvedGroupId = saleMetadata?.groupId ?? metadata?.groupId
+        let isSelfAvatar = isAvatar
+            && resolvedUuid != nil
+            && avatarContext.signedInAgentId != nil
+            && resolvedUuid == avatarContext.signedInAgentId
+
         let paymentTarget: PaymentTarget?
-        if let fullId = resolvedObject.fullId, let uuid = UUID(uuidString: fullId) {
+        if let uuid = resolvedUuid {
             if isAvatar {
-                paymentTarget = .resident(id: uuid, name: pick.label)
+                paymentTarget = isSelfAvatar ? nil : .resident(id: uuid, name: pick.label)
             } else {
                 paymentTarget = PaymentTarget.objectTarget(
                     id: uuid,
@@ -151,6 +216,18 @@ enum WorldPickActionResolver {
         let hasCachedMetadata = metadata != nil || saleMetadata != nil
         let needsObjectPropertiesFetch = !isAvatar && !pick.isHudPrim && !hasCachedMetadata
 
+        let avatarActions: [WorldPickAvatarAction]
+        if isAvatar {
+            avatarActions = resolveAvatarActions(
+                avatarId: resolvedUuid,
+                isSelfAvatar: isSelfAvatar,
+                paymentTarget: paymentTarget,
+                context: avatarContext
+            )
+        } else {
+            avatarActions = []
+        }
+
         return WorldPickResolvedActions(
             object: resolvedObject,
             paymentTarget: paymentTarget,
@@ -168,8 +245,171 @@ enum WorldPickActionResolver {
             showTake: takeEligibility.canTake,
             showTakeCopy: takeEligibility.canTakeCopy,
             showDelete: showDelete,
-            needsObjectPropertiesFetch: needsObjectPropertiesFetch
+            needsObjectPropertiesFetch: needsObjectPropertiesFetch,
+            avatarId: isAvatar ? resolvedUuid : nil,
+            isSelfAvatar: isSelfAvatar,
+            avatarActions: avatarActions
         )
+    }
+
+    private static func resolveAvatarActions(
+        avatarId: UUID?,
+        isSelfAvatar: Bool,
+        paymentTarget: PaymentTarget?,
+        context: WorldPickAvatarContext
+    ) -> [WorldPickAvatarAction] {
+        let hasUuid = avatarId != nil
+        let isConnected = context.isConnected
+
+        let profileAction = WorldPickAvatarAction(
+            kind: .profile,
+            section: .social,
+            label: "Profile",
+            l10nKey: "screen.profile",
+            systemImage: "person.crop.circle",
+            isEnabled: hasUuid,
+            isDestructive: false,
+            disabledReason: hasUuid
+                ? nil
+                : "Profile is unavailable until this resident's UUID resolves.",
+            accessibilityIdentifier: "world_pick_profile_button"
+        )
+
+        let zoomInAction = WorldPickAvatarAction(
+            kind: .zoomIn,
+            section: .camera,
+            label: "Zoom In",
+            l10nKey: "typed.world_action.zoom_in",
+            systemImage: "plus.magnifyingglass",
+            isEnabled: true,
+            isDestructive: false,
+            disabledReason: nil,
+            accessibilityIdentifier: "world_pick_zoom_in_button"
+        )
+
+        let inspectAction = WorldPickAvatarAction(
+            kind: .inspect,
+            section: .moderationAndInfo,
+            label: "Inspect",
+            l10nKey: "shell.docked.inspect",
+            systemImage: "info.circle.fill",
+            isEnabled: true,
+            isDestructive: false,
+            disabledReason: nil,
+            accessibilityIdentifier: "world_pick_inspect_button"
+        )
+
+        if isSelfAvatar {
+            return [profileAction, zoomInAction, inspectAction]
+        }
+
+        let sendImDisabledReason: String? = if !hasUuid {
+            "Instant messaging is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to send instant messages."
+        } else {
+            nil
+        }
+        let sendImAction = WorldPickAvatarAction(
+            kind: .sendIm,
+            section: .social,
+            label: "Send IM",
+            l10nKey: "profile.send_im",
+            systemImage: "bubble.left.and.bubble.right.fill",
+            isEnabled: hasUuid && isConnected,
+            isDestructive: false,
+            disabledReason: sendImDisabledReason,
+            accessibilityIdentifier: "world_pick_send_im_button"
+        )
+
+        let addFriendDisabledReason: String? = if context.isFriend {
+            "Already in your friends list."
+        } else if !hasUuid {
+            "Adding a friend is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to send friend requests."
+        } else {
+            nil
+        }
+        let addFriendAction = WorldPickAvatarAction(
+            kind: .addFriend,
+            section: .social,
+            label: context.isFriend ? "Friends" : "Add Friend",
+            l10nKey: context.isFriend ? "screen.friends" : "chrome.add_friend",
+            systemImage: context.isFriend ? "person.2.fill" : "person.badge.plus",
+            isEnabled: hasUuid && isConnected && !context.isFriend,
+            isDestructive: false,
+            disabledReason: addFriendDisabledReason,
+            accessibilityIdentifier: "world_pick_add_friend_button"
+        )
+
+        let offerTeleportDisabledReason: String? = if !hasUuid {
+            "Offering a teleport is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to offer a teleport."
+        } else {
+            nil
+        }
+        let offerTeleportAction = WorldPickAvatarAction(
+            kind: .offerTeleport,
+            section: .social,
+            label: "Offer Teleport",
+            l10nKey: "profile.offer_teleport",
+            systemImage: "paperplane.fill",
+            isEnabled: hasUuid && isConnected,
+            isDestructive: false,
+            disabledReason: offerTeleportDisabledReason,
+            accessibilityIdentifier: "world_pick_offer_teleport_button"
+        )
+
+        let payDisabledReason: String? = if !hasUuid || paymentTarget == nil {
+            "Payment is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to pay residents."
+        } else {
+            nil
+        }
+        let payAction = WorldPickAvatarAction(
+            kind: .pay,
+            section: .commerce,
+            label: "Pay",
+            l10nKey: "shell.text_mode.pay",
+            systemImage: "dollarsign.circle.fill",
+            isEnabled: hasUuid && isConnected && paymentTarget != nil,
+            isDestructive: false,
+            disabledReason: payDisabledReason,
+            accessibilityIdentifier: "world_pick_pay_button"
+        )
+
+        let muteDisabledReason: String? = if !hasUuid {
+            "Muting is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to mute or unmute residents."
+        } else {
+            nil
+        }
+        let toggleMuteAction = WorldPickAvatarAction(
+            kind: .toggleMute,
+            section: .moderationAndInfo,
+            label: context.isMuted ? "Unmute" : "Mute",
+            l10nKey: context.isMuted ? "shell.ui.unmute" : "shell.radar.mute",
+            systemImage: context.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill",
+            isEnabled: hasUuid && isConnected,
+            isDestructive: !context.isMuted,
+            disabledReason: muteDisabledReason,
+            accessibilityIdentifier: "world_pick_mute_button"
+        )
+
+        return [
+            profileAction,
+            sendImAction,
+            addFriendAction,
+            offerTeleportAction,
+            payAction,
+            zoomInAction,
+            toggleMuteAction,
+            inspectAction,
+        ]
     }
 }
 

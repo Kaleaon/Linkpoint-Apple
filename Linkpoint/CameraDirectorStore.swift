@@ -151,7 +151,7 @@ final class CameraDirectorStore {
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Slerp
 
     /// Live avatar poser `.anim` v1.0 publishing is enabled via `PoserAnimEncoder`,
-    /// `NewFileAgentInventoryClient`, and `SessionBridge.startAnimation`.
+    /// `InventoryCapabilityUploadClient`, and `SessionBridge.startAnimation`.
     let supportsLiveAvatarPoser: Bool = true
     /// Client-side local self-avatar poser preview (applies to self avatar only).
     let supportsLocalSelfPoser: Bool = true
@@ -734,13 +734,36 @@ final class CameraDirectorStore {
 
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Blending
 
-    func loadCameraBookmarks(from defaults: UserDefaults = .standard) {
-        cameraBookmarks = CameraBookmarkPolicy.load(from: defaults)
+    func loadCameraBookmarks(
+        from defaults: UserDefaults = .standard,
+        disableCameraConstraints: Bool = false
+    ) {
+        let maxDistance = CameraBookmarkPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints
+        )
+        cameraBookmarks = CameraBookmarkPolicy.load(
+            from: defaults,
+            maxDistance: maxDistance
+        )
     }
 
-    func saveCameraBookmarks(_ bookmarks: [CameraBookmark], to defaults: UserDefaults = .standard) {
-        let sanitized = CameraBookmarkPolicy.sanitize(bookmarks)
-        CameraBookmarkPolicy.save(sanitized, to: defaults)
+    func saveCameraBookmarks(
+        _ bookmarks: [CameraBookmark],
+        to defaults: UserDefaults = .standard,
+        disableCameraConstraints: Bool = false
+    ) {
+        let maxDistance = CameraBookmarkPolicy.effectiveMaxDistance(
+            disableCameraConstraints: disableCameraConstraints
+        )
+        let sanitized = CameraBookmarkPolicy.sanitize(
+            bookmarks,
+            maxDistance: maxDistance
+        )
+        CameraBookmarkPolicy.save(
+            sanitized,
+            to: defaults,
+            maxDistance: maxDistance
+        )
         cameraBookmarks = sanitized
     }
 

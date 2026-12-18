@@ -784,4 +784,259 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
         XCTAssertGreaterThan(body.count, 38)
         XCTAssertEqual(body[38], UInt8(WorldClickAction.open.rawValue))
     }
+
+    // MARK: - Unified Avatar Pick Policy
+
+    func testAvatarPickPolicyReturnsOrderedSocialCameraCommerceAndModerationActions() {
+        let selfId = UUID()
+        let residentId = UUID()
+        let pick = WorldPickResult(
+            localId: 120,
+            fullId: residentId,
+            label: "Maya Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(12, 34, 22),
+            distanceMeters: 4.0
+        )
+
+        let resolved = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isFriend: false,
+                isMuted: false,
+                isConnected: true
+            )
+        )
+
+        XCTAssertTrue(resolved.isAvatar)
+        XCTAssertFalse(resolved.isSelfAvatar)
+        XCTAssertFalse(resolved.showTouch)
+        XCTAssertFalse(resolved.showBuild)
+        XCTAssertEqual(resolved.avatarId, residentId)
+        XCTAssertEqual(resolved.paymentTarget, .resident(id: residentId, name: "Maya Resident"))
+        XCTAssertEqual(
+            resolved.avatarActions.map(\.kind),
+            [.profile, .sendIm, .addFriend, .offerTeleport, .pay, .zoomIn, .toggleMute, .inspect]
+        )
+        XCTAssertTrue(resolved.avatarActions.allSatisfy(\.isEnabled))
+
+        let muteAction = resolved.avatarActions.first { $0.kind == .toggleMute }
+        XCTAssertEqual(muteAction?.label, "Mute")
+        XCTAssertEqual(muteAction?.isDestructive, true)
+
+        // Friend and muted state updates labels, enabled flag, and destructive flag.
+        let friendMutedResolved = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isFriend: true,
+                isMuted: true,
+                isConnected: true
+            )
+        )
+        let friendAction = friendMutedResolved.avatarActions.first { $0.kind == .addFriend }
+        XCTAssertEqual(friendAction?.label, "Friends")
+        XCTAssertEqual(friendAction?.isEnabled, false)
+        XCTAssertNotNil(friendAction?.disabledReason)
+
+        let unmuteAction = friendMutedResolved.avatarActions.first { $0.kind == .toggleMute }
+        XCTAssertEqual(unmuteAction?.label, "Unmute")
+        XCTAssertEqual(unmuteAction?.isDestructive, false)
+        XCTAssertEqual(unmuteAction?.isEnabled, true)
+    }
+
+    func testAvatarPickPolicyHidesSelfInvalidActionsForSignedInUser() {
+        let selfId = UUID()
+        let selfPick = WorldPickResult(
+            localId: 121,
+            fullId: selfId,
+            label: "Self Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(5, 5, 22),
+            distanceMeters: 0.5
+        )
+
+        let resolved = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isFriend: false,
+                isMuted: false,
+                isConnected: true
+            )
+        )
+
+        XCTAssertTrue(resolved.isAvatar)
+        XCTAssertTrue(resolved.isSelfAvatar)
+        XCTAssertNil(resolved.paymentTarget)
+        XCTAssertEqual(resolved.avatarActions.map(\.kind), [.profile, .zoomIn, .inspect])
+        XCTAssertTrue(resolved.avatarActions.allSatisfy(\.isEnabled))
+    }
+
+    func testAvatarPickPolicyDisablesUuidDependentActionsWhenFullIdIsNil() {
+        let unresolvedPick = WorldPickResult(
+            localId: 122,
+            fullId: nil,
+            label: "Nearby Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(8, 9, 22),
+            distanceMeters: 3.1
+        )
+
+        let resolved = WorldPickActionResolver.resolve(
+            pick: unresolvedPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: UUID(),
+                isFriend: false,
+                isMuted: false,
+                isConnected: true
+            )
+        )
+
+        XCTAssertTrue(resolved.isAvatar)
+        XCTAssertFalse(resolved.isSelfAvatar)
+        XCTAssertNil(resolved.avatarId)
+        XCTAssertNil(resolved.paymentTarget)
+
+        for action in resolved.avatarActions {
+            switch action.kind {
+            case .zoomIn, .inspect:
+                XCTAssertTrue(action.isEnabled, "\(action.kind) should remain enabled without UUID")
+                XCTAssertNil(action.disabledReason)
+            case .profile, .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute:
+                XCTAssertFalse(action.isEnabled, "\(action.kind) should be disabled without UUID")
+                XCTAssertNotNil(action.disabledReason)
+            }
+        }
+    }
+
+    func testAvatarPickPolicyDisablesNetworkSocialActionsWhenDisconnected() {
+        let residentId = UUID()
+        let pick = WorldPickResult(
+            localId: 123,
+            fullId: residentId,
+            label: "Offline Target",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(2, 3, 22),
+            distanceMeters: 2.0
+        )
+
+        let resolved = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: UUID(),
+                isFriend: false,
+                isMuted: false,
+                isConnected: false
+            )
+        )
+
+        for action in resolved.avatarActions {
+            switch action.kind {
+            case .profile, .zoomIn, .inspect:
+                XCTAssertTrue(action.isEnabled, "\(action.kind) should remain enabled when disconnected")
+            case .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute:
+                XCTAssertFalse(action.isEnabled, "\(action.kind) should be disabled when disconnected")
+                XCTAssertNotNil(action.disabledReason)
+            }
+        }
+    }
+
+    func testObjectPickPreservesObjectActionsAndLeavesAvatarActionsEmpty() {
+        let objectId = UUID()
+        let primPick = WorldPickResult(
+            localId: 124,
+            fullId: objectId,
+            label: "Wooden Chair",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 1,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(1, 2, 22),
+            distanceMeters: 1.5
+        )
+
+        let resolved = WorldPickActionResolver.resolve(
+            pick: primPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: UUID(),
+                isFriend: false,
+                isMuted: false,
+                isConnected: true
+            )
+        )
+
+        XCTAssertFalse(resolved.isAvatar)
+        XCTAssertFalse(resolved.isSelfAvatar)
+        XCTAssertNil(resolved.avatarId)
+        XCTAssertTrue(resolved.showTouch)
+        XCTAssertTrue(resolved.showBuild)
+        XCTAssertTrue(resolved.avatarActions.isEmpty)
+        XCTAssertEqual(
+            resolved.paymentTarget,
+            .inWorldObject(id: objectId, name: "Wooden Chair", localId: 124, ownerId: nil)
+        )
+    }
+
+    // MARK: - Camera FocusOn Transition
+
+    func testCameraFocusOnClearsSitOverrideEntersFreeOrbitFramesTargetAndResetsToFollow() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        engine.avatarPosition = SIMD3<Float>(10, 10, 20)
+        engine.hoverHeight = 0
+        _ = engine.cameraState.applySitCamera(
+            eyeOffset: CameraVec3(x: 0, y: -2, z: 1),
+            atOffset: CameraVec3(x: 0, y: 0, z: 0.5),
+            forceMouselook: false
+        )
+        XCTAssertNotNil(engine.cameraState.sitOverride)
+
+        let target = SIMD3<Float>(30, 40, 22)
+        engine.focusOn(target: target, distance: 2.5)
+
+        XCTAssertEqual(engine.cameraState.mode, .freeOrbit)
+        XCTAssertTrue(engine.cameraState.hasFocusTarget)
+        XCTAssertEqual(engine.cameraState.focusTarget, CameraVec3(x: 30, y: 40, z: 22))
+        XCTAssertNil(engine.cameraState.sitOverride)
+        XCTAssertEqual(engine.cameraState.distance, 2.5, accuracy: 0.001)
+
+        let focusedPose = engine.cameraPose
+        XCTAssertEqual(focusedPose.center.x, target.x, accuracy: 0.001)
+        XCTAssertEqual(focusedPose.center.y, target.y, accuracy: 0.001)
+        XCTAssertEqual(focusedPose.center.z, target.z, accuracy: 0.001)
+        XCTAssertEqual(simd_distance(focusedPose.eye, focusedPose.center), 2.5, accuracy: 0.01)
+
+        engine.resetCamera()
+        XCTAssertEqual(engine.cameraState.mode, .follow)
+        XCTAssertFalse(engine.cameraState.hasFocusTarget)
+        XCTAssertNil(engine.cameraState.focusTarget)
+
+        let followPose = engine.cameraPose
+        XCTAssertEqual(followPose.center.x, engine.avatarPosition.x, accuracy: 0.001)
+        XCTAssertEqual(followPose.center.y, engine.avatarPosition.y, accuracy: 0.001)
+    }
 }

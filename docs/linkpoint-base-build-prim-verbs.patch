@@ -272,7 +272,7 @@ index ad76793..f8280a5 100644
 +        scaleY: Float = 0.5f,
 +        scaleZ: Float = 0.5f,
 +    ): Outgoing {
-+        val payload = ByteWriter()
++        val payload = WireWriter()
 +        if ((typeMask and 0x01) != 0) payload.vec3(posX, posY, posZ)
 +        if ((typeMask and 0x02) != 0) payload.quat(rotX, rotY, rotZ)
 +        if ((typeMask and 0x04) != 0) payload.vec3(scaleX, scaleY, scaleZ)
