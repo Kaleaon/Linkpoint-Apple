@@ -456,14 +456,14 @@ struct ParcelInfoView: View {
                                 accessibilityIdentifier: "parcel_music_url_input"
                             )
                             .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
+                            .autocorrectionDisabled()
                             AccessibleLabeledTextField(
                                 "Parcel Media URL",
                                 text: $draftMediaUrl,
                                 accessibilityIdentifier: "parcel_media_url_input"
                             )
                             .textInputAutocapitalization(.never)
-                            .disableAutocorrection(true)
+                            .autocorrectionDisabled()
                         }
                         if let musicUrl = parcel.musicUrl {
                             parcelAudioStreamSection(musicUrl: musicUrl)
@@ -1251,7 +1251,7 @@ private struct ParcelAccessListSheetView: View {
                 Section {
                     AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
                         .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
+                        .autocorrectionDisabled()
                     AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
                     Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": selectedTab.labelKey.localized(in: locale)])) {
                         addEntry()
