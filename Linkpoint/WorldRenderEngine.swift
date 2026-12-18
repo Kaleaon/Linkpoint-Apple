@@ -401,6 +401,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var primParams: PrimParams
     var sculptAssetId: UUID?
     var sculptKind: PoseRiggedUnifyPolicy.SculptKind
+    var sculptType: Int
     var defaultTextureId: UUID?
     var faceAppearances: [Int: WorldPrimFaceAppearance]
     var textureAnim: WorldPrimTextureAnim?
@@ -431,6 +432,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
         primParams: PrimParams = PrimParams(),
         sculptAssetId: UUID? = nil,
         sculptKind: PoseRiggedUnifyPolicy.SculptKind = .none,
+        sculptType: Int = 1,
         defaultTextureId: UUID? = nil,
         faceAppearances: [Int: WorldPrimFaceAppearance] = [:],
         textureAnim: WorldPrimTextureAnim? = nil,
@@ -458,6 +460,7 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.primParams = primParams
         self.sculptAssetId = sculptAssetId
         self.sculptKind = sculptKind
+        self.sculptType = sculptType
         self.defaultTextureId = defaultTextureId
         self.faceAppearances = faceAppearances
         self.textureAnim = textureAnim
@@ -4319,7 +4322,7 @@ struct FilamentMaterialMetadata: Equatable {
 /// The material version lives in chunk tag `SREV_TAM` (`MAT_VERS` reversed, 4-byte LE uint32),
 /// feature level in `TAEF_TAM` (1-byte uint8), and material name in `EMAN_TAM` (NUL-terminated UTF-8).
 enum FilamentMaterialPackageValidator {
-    /// The 13 shared Linkpoint material names compiled with `matc 1.81.0` for Metal.
+    /// The 14 shared Linkpoint material names compiled with `matc 1.81.0` for Metal.
     static let requiredMaterialNames: [String] = [
         "clouds",
         "flat",
@@ -4328,6 +4331,7 @@ enum FilamentMaterialPackageValidator {
         "prim",
         "prim_blend",
         "prim_lit",
+        "prim_lit_blend",
         "prim_lit_mask",
         "sky",
         "stars",

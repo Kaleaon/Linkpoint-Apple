@@ -510,6 +510,32 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
 }
 
 - (void)configureLinearColorGradingOnView:(LPFilamentView *)view {
+    [self configureColorGradingWithToneMapper:LPFilamentToneMapperLinear
+                                   exposureEv:0.0f
+                                     contrast:1.0f
+                                   saturation:1.0f
+                                  temperature:0.0f
+                                         tint:0.0f
+                               shadowsBalance:0.0f
+                              midtonesBalance:0.0f
+                            highlightsBalance:0.0f
+                                   lutQuality:LPFilamentColorGradingQualityMedium
+                                 gamutMapping:NO
+                                       onView:view];
+}
+
+- (void)configureColorGradingWithToneMapper:(LPFilamentToneMapper)toneMapper
+                                 exposureEv:(float)exposureEv
+                                   contrast:(float)contrast
+                                 saturation:(float)saturation
+                                temperature:(float)temperature
+                                       tint:(float)tint
+                             shadowsBalance:(float)shadowsBalance
+                            midtonesBalance:(float)midtonesBalance
+                          highlightsBalance:(float)highlightsBalance
+                                 lutQuality:(LPFilamentColorGradingQuality)lutQuality
+                               gamutMapping:(BOOL)gamutMapping
+                                     onView:(LPFilamentView *)view {
     if (!_engine || _destroyed || !view.native) {
         return;
     }
@@ -518,8 +544,55 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         view.ownedColorGrading = nullptr;
     }
     LinearToneMapper linearMapper;
+    PBRNeutralToneMapper neutralMapper;
+    ACESToneMapper acesMapper;
+    FilmicToneMapper filmicMapper;
+    ToneMapper const *selectedMapper = &linearMapper;
+    switch (toneMapper) {
+        case LPFilamentToneMapperNeutral:
+            selectedMapper = &neutralMapper;
+            break;
+        case LPFilamentToneMapperACES:
+            selectedMapper = &acesMapper;
+            break;
+        case LPFilamentToneMapperFilmic:
+            selectedMapper = &filmicMapper;
+            break;
+        case LPFilamentToneMapperLinear:
+        default:
+            selectedMapper = &linearMapper;
+            break;
+    }
+    ColorGrading::QualityLevel qualityLevel = ColorGrading::QualityLevel::MEDIUM;
+    switch (lutQuality) {
+        case LPFilamentColorGradingQualityHigh:
+            qualityLevel = ColorGrading::QualityLevel::HIGH;
+            break;
+        case LPFilamentColorGradingQualityUltra:
+            qualityLevel = ColorGrading::QualityLevel::ULTRA;
+            break;
+        case LPFilamentColorGradingQualityMedium:
+        default:
+            qualityLevel = ColorGrading::QualityLevel::MEDIUM;
+            break;
+    }
+    const float sh = 1.0f + fmaxf(-0.5f, fminf(shadowsBalance, 0.5f));
+    const float md = 1.0f + fmaxf(-0.5f, fminf(midtonesBalance, 0.5f));
+    const float hi = 1.0f + fmaxf(-0.5f, fminf(highlightsBalance, 0.5f));
     ColorGrading *cg = ColorGrading::Builder()
-        .toneMapper(&linearMapper)
+        .quality(qualityLevel)
+        .toneMapper(selectedMapper)
+        .exposure(exposureEv)
+        .contrast(contrast)
+        .saturation(saturation)
+        .whiteBalance(temperature, tint)
+        .shadowsMidtonesHighlights(
+            float4{sh, sh, sh, 1.0f},
+            float4{md, md, md, 1.0f},
+            float4{hi, hi, hi, 1.0f},
+            float4{0.0f, 0.333f, 0.55f, 1.0f}
+        )
+        .gamutMapping(gamutMapping == YES)
         .build(*_engine);
     view.ownedColorGrading = cg;
     view.native->setColorGrading(cg);
@@ -555,15 +628,47 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
 }
 
 - (void)setFogEnabled:(BOOL)enabled distance:(float)distance density:(float)density color:(simd_float3)color iblColor:(BOOL)iblColor onView:(LPFilamentView *)view {
+    [self setFogEnabled:enabled
+               distance:distance
+         cutOffDistance:INFINITY
+         maximumOpacity:enabled ? 0.45f : 0.0f
+                density:density
+                 height:0.0f
+          heightFalloff:0.0f
+      inScatteringStart:0.0f
+       inScatteringSize:-1.0f
+        fogColorFromIbl:iblColor
+                  color:color
+                 onView:view];
+}
+
+- (void)setFogEnabled:(BOOL)enabled
+             distance:(float)distance
+       cutOffDistance:(float)cutOffDistance
+       maximumOpacity:(float)maximumOpacity
+              density:(float)density
+               height:(float)height
+        heightFalloff:(float)heightFalloff
+    inScatteringStart:(float)inScatteringStart
+     inScatteringSize:(float)inScatteringSize
+      fogColorFromIbl:(BOOL)fogColorFromIbl
+                color:(simd_float3)color
+               onView:(LPFilamentView *)view {
     if (!_engine || _destroyed || !view.native) {
         return;
     }
     FogOptions opts;
     opts.enabled = (enabled == YES);
     opts.distance = distance;
+    opts.cutOffDistance = cutOffDistance;
+    opts.maximumOpacity = maximumOpacity;
+    opts.height = height;
+    opts.heightFalloff = heightFalloff;
     opts.density = density;
+    opts.inScatteringStart = inScatteringStart;
+    opts.inScatteringSize = inScatteringSize;
     opts.color = LinearColor{color.x, color.y, color.z};
-    opts.fogColorFromIbl = (iblColor == YES);
+    opts.fogColorFromIbl = (fogColorFromIbl == YES);
     view.native->setFogOptions(opts);
 }
 
@@ -797,6 +902,16 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     const char *matName = native->getName();
     wrapper.name = matName ? [NSString stringWithUTF8String:matName] : @"";
     return wrapper;
+}
+
+- (void)compileMaterial:(LPFilamentMaterial *)material variantMask:(uint32_t)variantMask highPriority:(BOOL)highPriority {
+    if (!_engine || _destroyed || !material.native) {
+        return;
+    }
+    const backend::CompilerPriorityQueue priority = highPriority
+        ? backend::CompilerPriorityQueue::HIGH
+        : backend::CompilerPriorityQueue::LOW;
+    material.native->compile(priority, static_cast<UserVariantFilterMask>(variantMask));
 }
 
 - (void)destroyMaterial:(LPFilamentMaterial *)material {
@@ -1331,6 +1446,18 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     return wrapper;
 }
 
+- (void)updateRigidVertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer withData:(NSData *)vertexData {
+    if (!_engine || _destroyed || !vertexBuffer.native || vertexData.length == 0) {
+        return;
+    }
+    size_t byteSize = 0;
+    void *copy = lpCopyDataToHeap(vertexData, &byteSize);
+    if (!copy) {
+        return;
+    }
+    vertexBuffer.native->setBufferAt(*_engine, 0, VertexBuffer::BufferDescriptor(copy, byteSize, lpFreeHeapBuffer));
+}
+
 - (nullable LPFilamentVertexBuffer *)createSkinnedVertexBufferWithData:(NSData *)vertexData vertexCount:(uint32_t)vertexCount {
     if (!_engine || _destroyed || vertexCount == 0 || vertexData.length == 0) {
         return nil;
@@ -1510,6 +1637,21 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         float4{matrix.columns[3].x, matrix.columns[3].y, matrix.columns[3].z, matrix.columns[3].w}
     );
     tm.setTransform(inst, m);
+}
+
+- (void)setAxisAlignedBoundingBoxMin:(simd_float3)boundsMin max:(simd_float3)boundsMax onEntity:(LPFilamentEntity *)entity {
+    if (!_engine || _destroyed || entity.native.isNull()) {
+        return;
+    }
+    auto &rm = _engine->getRenderableManager();
+    auto inst = rm.getInstance(entity.native);
+    if (inst) {
+        Box aabb = Box().set(
+            float3{boundsMin.x, boundsMin.y, boundsMin.z},
+            float3{boundsMax.x, boundsMax.y, boundsMax.z}
+        );
+        rm.setAxisAlignedBoundingBox(inst, aabb);
+    }
 }
 
 - (void)destroyRenderableComponentOnEntity:(LPFilamentEntity *)entity {

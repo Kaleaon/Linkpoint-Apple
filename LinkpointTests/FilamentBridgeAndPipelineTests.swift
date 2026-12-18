@@ -87,7 +87,7 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
 
     func testMaterialBundlePolicyRequiresPrecompiledBundlesOnly() {
         XCTAssertEqual(MaterialBundlePolicy.loadOrder, [.precompiledBundle])
-        XCTAssertEqual(MaterialBundlePolicy.catalog.count, 20)
+        XCTAssertEqual(MaterialBundlePolicy.catalog.count, 21)
         XCTAssertEqual(FilamentVersion.target, "1.81.0")
         XCTAssertEqual(FilamentVersion.targetMaterialVersion, 81)
         XCTAssertTrue(FilamentVersion.canLoad(materialVersion: 81))

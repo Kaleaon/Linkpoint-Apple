@@ -103,4 +103,63 @@ final class SculptAndPrimLinearPathTests: XCTestCase {
         let bothHalf = (0 ..< bothTop.vertexCount).map { abs(bothTop.positions[$0 * 3]) }.max()!
         XCTAssertEqual(bothHalf, 0.125, accuracy: 1e-3)
     }
+
+    func testSupplySculptTextureFeedsWaterPrimMeshSupplyAndWorldPrimGeometryBuilder() {
+        let supply = WaterPrimMeshSupply()
+        let assetId = UUID()
+        let width = 8
+        let height = 8
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 0 ..< height {
+            for x in 0 ..< width {
+                let idx = (y * width + x) * 4
+                rgba[idx] = UInt8((x * 255) / (width - 1))
+                rgba[idx + 1] = UInt8((y * 255) / (height - 1))
+                rgba[idx + 2] = 192
+                rgba[idx + 3] = 255
+            }
+        }
+        let textureData = PooledTextureData(
+            width: width,
+            height: height,
+            hasAlpha: true,
+            levels: [Data(rgba)],
+            isPreviewMip: false,
+            targetMaxDimension: 128
+        )
+        XCTAssertTrue(supply.supplySculptTexture(assetId: assetId, textureData: textureData, sculptType: 1))
+        XCTAssertFalse(supply.hasFailed(assetId: assetId))
+        let mesh = supply.peek(assetId: assetId)
+        XCTAssertNotNil(mesh)
+        XCTAssertEqual(mesh?.faces.count, 1)
+
+        let prim = WorldRenderPrim(
+            localId: 42,
+            name: "SculptPrim",
+            position: SIMD3<Float>(0, 0, 20),
+            sculptAssetId: assetId,
+            sculptKind: .other,
+            sculptType: 1
+        )
+        let submeshes = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: supply)
+        XCTAssertEqual(submeshes.count, 1)
+        XCTAssertEqual(submeshes[0].vertices.count, width * height)
+        XCTAssertGreaterThan(submeshes[0].indices.count, 36)
+    }
+
+    func testSupplySculptTextureMarksInvalidPayloadFailed() {
+        let supply = WaterPrimMeshSupply()
+        let assetId = UUID()
+        let badData = PooledTextureData(
+            width: 8,
+            height: 8,
+            hasAlpha: true,
+            levels: [Data([1, 2, 3])],
+            isPreviewMip: false,
+            targetMaxDimension: 128
+        )
+        XCTAssertFalse(supply.supplySculptTexture(assetId: assetId, textureData: badData, sculptType: 1))
+        XCTAssertTrue(supply.hasFailed(assetId: assetId))
+        XCTAssertNil(supply.peek(assetId: assetId))
+    }
 }

@@ -13,7 +13,7 @@ import XCTest
 
 final class StagedMaterialPreloadPolicyTests: XCTestCase {
     func testCatalogPartitions13CoreAnd7OptionalWithoutOverlap() {
-        XCTAssertEqual(StagedMaterialCatalog.coreNames.count, 13)
+        XCTAssertEqual(StagedMaterialCatalog.coreNames.count, 14)
         XCTAssertEqual(StagedMaterialCatalog.optionalNames, [
             "beacon", "prim_lit_skinned", "prim_lit_skinned_mask",
             "prim_unlit_skinned", "aurora_sky", "god_rays",
