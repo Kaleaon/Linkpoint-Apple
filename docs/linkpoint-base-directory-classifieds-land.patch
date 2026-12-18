@@ -1,0 +1,344 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 9903e07..45ea7b4 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -333,6 +333,12 @@ class ViewerSession(
+     /** Groups searches in flight, by the query id the grid answers under. */
+     private val groupsWaits = SynchronizedMap<Uuid, CompletableDeferred<List<app.linkpoint.core.directory.GroupHit>>>()
+ 
++    /** Classifieds searches in flight, by the query id the grid answers under: (hits, reply status). */
++    private val classifiedsWaits = SynchronizedMap<Uuid, CompletableDeferred<Pair<List<app.linkpoint.core.directory.ClassifiedHit>, Int>>>()
++
++    /** Land sales searches in flight, by the query id the grid answers under. */
++    private val landWaits = SynchronizedMap<Uuid, CompletableDeferred<List<app.linkpoint.core.directory.LandHit>>>()
++
+     /** Directory parcel info lookups in flight, by parcel UUID. */
+     private val parcelInfoWaits = SynchronizedMap<Uuid, CompletableDeferred<app.linkpoint.core.directory.DirectoryParcelInfo>>()
+ 
+@@ -875,6 +881,8 @@ class ViewerSession(
+         capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
+         objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
+         groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
++        classifiedsWaits.valuesSnapshot().forEach { it.cancel() }; classifiedsWaits.clear()
++        landWaits.valuesSnapshot().forEach { it.cancel() }; landWaits.clear()
+         parcelInfoWaits.valuesSnapshot().forEach { it.cancel() }; parcelInfoWaits.clear()
+         eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
+         groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
+@@ -1538,6 +1546,29 @@ class ViewerSession(
+ 
+     private suspend fun onEvent(e: SimEvent) {
+         when (e.message) {
++            "DirLandReply" -> {
++                val queryBlock = (e.body["QueryData"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["QueryData"] as? Map<*, *>)
++                val queryId = when (val raw = queryBlock?.get("QueryID")) {
++                    is Uuid -> raw
++                    is String -> Uuid.parse(raw)
++                    else -> null
++                } ?: return
++                val replyRows = (e.body["QueryReplies"] as? List<*>).orEmpty().mapNotNull { entry ->
++                    val row = entry as? Map<*, *> ?: return@mapNotNull null
++                    val parcelId = when (val raw = row["ParcelID"]) {
++                        is Uuid -> raw
++                        is String -> Uuid.parse(raw)
++                        else -> null
++                    } ?: return@mapNotNull null
++                    val name = row["Name"]?.toString() ?: ""
++                    val auction = (row["Auction"] as? Boolean) ?: ((row["Auction"] as? Number)?.toInt() != 0)
++                    val forSale = (row["ForSale"] as? Boolean) ?: ((row["ForSale"] as? Number)?.toInt() != 0)
++                    val salePrice = (row["SalePrice"] as? Number)?.toInt() ?: 0
++                    val actualArea = (row["ActualArea"] as? Number)?.toInt() ?: 0
++                    app.linkpoint.core.directory.LandHit(parcelId, name, auction, forSale, salePrice, actualArea)
++                }
++                landWaits.remove(queryId)?.complete(replyRows)
++            }
+             "TeleportFinish" -> {
+                 val info = (e.body["Info"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: (e.body["Info"] as? Map<*, *>) ?: return
+                 val ip = when (val raw = info["SimIP"]) {
+@@ -1811,6 +1842,12 @@ class ViewerSession(
+             is Incoming.GroupsSearchResults -> {
+                 groupsWaits.remove(m.queryId)?.complete(m.hits)
+             }
++            is Incoming.ClassifiedsSearchResults -> {
++                classifiedsWaits.remove(m.queryId)?.complete(m.hits to m.status)
++            }
++            is Incoming.LandSearchResults -> {
++                landWaits.remove(m.queryId)?.complete(m.hits)
++            }
+             is Incoming.ParcelInfoReply -> {
+                 parcelInfoWaits.remove(m.info.parcelId)?.complete(m.info)
+             }
+@@ -2586,6 +2623,59 @@ class ViewerSession(
+         return page
+     }
+ 
++    /**
++     * Search the classifieds directory (DirClassifiedQuery Low 39 /
++     * DirClassifiedReply Low 41): one page of classified hits, or null when
++     * the grid does not answer within 8 seconds.
++     */
++    suspend fun searchClassifieds(
++        text: String,
++        queryStart: Int = 0,
++        category: Int = app.linkpoint.core.directory.ClassifiedCategory.ANY,
++        flags: Int = app.linkpoint.core.directory.ClassifiedQueryFlags.INCLUDE_ALL_MATURITIES,
++    ): app.linkpoint.core.directory.DirectoryPage<app.linkpoint.core.directory.ClassifiedHit>? {
++        requireConnected()
++        val queryId = Uuid.random()
++        val wait = classifiedsWaits[queryId] ?: run {
++            val d = CompletableDeferred<Pair<List<app.linkpoint.core.directory.ClassifiedHit>, Int>>()
++            classifiedsWaits.putIfAbsent(queryId, d) ?: d
++        }
++        circuit!!.send(Messages.dirClassifiedQuery(agentId, sessionId, queryId, text.trim(), flags, category, queryStart))
++        val (hits, status) = withTimeoutOrNull(8_000L) { wait.await() }
++            ?: run { classifiedsWaits.remove(queryId); return null }
++        val page = app.linkpoint.core.directory.DirectoryPage(queryId, queryStart, hits, status)
++        directoryStore.recordClassifieds(page)
++        return page
++    }
++
++    /**
++     * Search the land-for-sale directory (DirLandQuery Low 48 /
++     * DirLandReply Low 50 or EventQueue DirLandReply): one page of land hits,
++     * or null when the grid does not answer within 8 seconds.
++     */
++    suspend fun searchLand(
++        queryStart: Int = 0,
++        searchType: Int = app.linkpoint.core.directory.LandSearchType.ALL,
++        price: Int = 0,
++        area: Int = 0,
++        flags: Int = app.linkpoint.core.names.DirFindFlags.PRICES_SORT
++            or app.linkpoint.core.names.DirFindFlags.SORT_ASC
++            or app.linkpoint.core.names.DirFindFlags.INCLUDE_ALL_MATURITIES,
++    ): app.linkpoint.core.directory.DirectoryPage<app.linkpoint.core.directory.LandHit>? {
++        requireConnected()
++        val queryId = Uuid.random()
++        val wait = landWaits[queryId] ?: run {
++            val d = CompletableDeferred<List<app.linkpoint.core.directory.LandHit>>()
++            landWaits.putIfAbsent(queryId, d) ?: d
++        }
++        circuit!!.send(Messages.dirLandQuery(agentId, sessionId, queryId, flags, searchType, price, area, queryStart))
++        val hits = withTimeoutOrNull(8_000L) { wait.await() }
++            ?: run { landWaits.remove(queryId); return null }
++        val page = app.linkpoint.core.directory.DirectoryPage(queryId, queryStart, hits, 0)
++        directoryStore.recordLand(page)
++        return page
++    }
++
+     /**
+      * Fetch full parcel metadata (ParcelInfoRequest Low 54 / ParcelInfoReply
+      * Low 55) for a directory place result, enforcing an 8-second timeout.
+@@ -6838,6 +6928,8 @@ class ViewerSession(
+         _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
+         objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
+         groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
++        classifiedsWaits.valuesSnapshot().forEach { it.cancel() }; classifiedsWaits.clear()
++        landWaits.valuesSnapshot().forEach { it.cancel() }; landWaits.clear()
+         parcelInfoWaits.valuesSnapshot().forEach { it.cancel() }; parcelInfoWaits.clear()
+         eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
+         groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt b/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt
+index a81d0e0..7c990a9 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/directory/Directory.kt
+@@ -49,6 +49,65 @@ data class GroupHit(
+     val searchOrder: Float,
+ )
+ 
++/**
++ * One hit of a classifieds directory search (DirClassifiedReply's QueryReplies
++ * block, field for field): classified id, title, flags, timestamps, and price.
++ */
++data class ClassifiedHit(
++    val classifiedId: Uuid,
++    val name: String,
++    val classifiedFlags: Int,
++    val creationDate: Long,
++    val expirationDate: Long,
++    val priceForListing: Int,
++)
++
++/**
++ * One hit of a land-for-sale directory search (DirLandReply's QueryReplies
++ * block, field for field): parcel id, name, auction/for-sale flags, price, area.
++ */
++data class LandHit(
++    val parcelId: Uuid,
++    val name: String,
++    val auction: Boolean,
++    val forSale: Boolean,
++    val salePrice: Int,
++    val actualArea: Int,
++)
++
++/** Classified ad categories matching SL DirClassifiedQuery Category U32. */
++object ClassifiedCategory {
++    const val ANY = 0
++    const val SHOPPING = 1
++    const val LAND_RENTAL = 2
++    const val PROPERTY_RENTAL = 3
++    const val SPECIAL_ATTRACTION = 4
++    const val NEW_PRODUCTS = 5
++    const val EMPLOYMENT = 6
++    const val WANTED = 7
++    const val SERVICE = 8
++    const val PERSONAL = 9
++}
++
++/** Classified query flags matching llclassifiedflags.h CLASSIFIED_QUERY_*. */
++object ClassifiedQueryFlags {
++    const val FILTER_MATURE = 1 shl 1
++    const val INC_PG = 1 shl 2
++    const val INC_MATURE = 1 shl 3
++    const val AUTO_RENEW = 1 shl 5
++    const val INC_ADULT = 1 shl 6
++    const val INCLUDE_ALL_MATURITIES = INC_PG or INC_MATURE or INC_ADULT
++}
++
++/** Land sale search types matching llqueryflags.h ST_*. */
++object LandSearchType {
++    const val AUCTION = 1 shl 1
++    const val NEWBIE = 1 shl 2
++    const val MAINLAND = 1 shl 3
++    const val ESTATE = 1 shl 4
++    const val ALL = -1
++}
++
+ /**
+  * Full parcel metadata returned by ParcelInfoReply (Low 55) for directory
+  * inspector resolution and teleportation.
+@@ -227,6 +286,12 @@ class DirectoryStore {
+     private val _groupsPage = MutableStateFlow<DirectoryPage<GroupHit>?>(null)
+     val groupsPage: StateFlow<DirectoryPage<GroupHit>?> = _groupsPage
+ 
++    private val _classifiedsPage = MutableStateFlow<DirectoryPage<ClassifiedHit>?>(null)
++    val classifiedsPage: StateFlow<DirectoryPage<ClassifiedHit>?> = _classifiedsPage
++
++    private val _landPage = MutableStateFlow<DirectoryPage<LandHit>?>(null)
++    val landPage: StateFlow<DirectoryPage<LandHit>?> = _landPage
++
+     fun recordPeople(page: DirectoryPage<PeopleHit>) {
+         _peoplePage.value = page
+     }
+@@ -243,11 +308,21 @@ class DirectoryStore {
+         _groupsPage.value = page
+     }
+ 
++    fun recordClassifieds(page: DirectoryPage<ClassifiedHit>) {
++        _classifiedsPage.value = page
++    }
++
++    fun recordLand(page: DirectoryPage<LandHit>) {
++        _landPage.value = page
++    }
++
+     fun clear() {
+         _peoplePage.value = null
+         _placesPage.value = null
+         _eventsPage.value = null
+         _groupsPage.value = null
++        _classifiedsPage.value = null
++        _landPage.value = null
+     }
+ 
+     companion object {
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 4ad822a..edb42c4 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -5,10 +5,12 @@ import app.linkpoint.core.model.GroupInfo
+ import app.linkpoint.core.model.InventoryFolder
+ import app.linkpoint.core.model.InventoryItem
+ import app.linkpoint.core.money.MoneyTransaction
++import app.linkpoint.core.directory.ClassifiedHit
+ import app.linkpoint.core.directory.DirectoryEventInfo
+ import app.linkpoint.core.directory.DirectoryParcelInfo
+ import app.linkpoint.core.directory.EventHit
+ import app.linkpoint.core.directory.GroupHit
++import app.linkpoint.core.directory.LandHit
+ import app.linkpoint.core.directory.PlaceHit
+ import app.linkpoint.core.names.PeopleHit
+ import app.linkpoint.core.model.GroupMember
+@@ -351,6 +353,12 @@ sealed class Incoming {
+     /** One packet of a groups directory search (DirGroupsReply, Low 38, zerocoded). */
+     data class GroupsSearchResults(val queryId: Uuid, val hits: List<GroupHit>) : Incoming()
+ 
++    /** One packet of a classifieds directory search (DirClassifiedReply, Low 41, zerocoded). */
++    data class ClassifiedsSearchResults(val queryId: Uuid, val hits: List<ClassifiedHit>, val status: Int) : Incoming()
++
++    /** One packet of a land-for-sale directory search (DirLandReply, Low 50, zerocoded). */
++    data class LandSearchResults(val queryId: Uuid, val hits: List<LandHit>) : Incoming()
++
+     /** Parcel metadata reply (ParcelInfoReply, Low 55, zerocoded). */
+     data class ParcelInfoReply(val info: DirectoryParcelInfo) : Incoming()
+ 
+@@ -1410,6 +1418,29 @@ object Messages {
+         true,
+     )
+ 
++    /** Start a classifieds directory query (DirClassifiedQuery, Low 39, zerocoded). */
++    fun dirClassifiedQuery(
++        agentId: Uuid, sessionId: Uuid, queryId: Uuid, text: String,
++        flags: Int, category: Int, queryStart: Int,
++    ) = Outgoing(
++        Msg.DirClassifiedQuery,
++        agentData(agentId, sessionId).uuid(queryId).str1(text)
++            .u32(flags.toLong() and 0xFFFFFFFFL).u32(category.toLong() and 0xFFFFFFFFL).s32(queryStart).toByteArray(),
++        true,
++    )
++
++    /** Start a land-for-sale directory query (DirLandQuery, Low 48, zerocoded). */
++    fun dirLandQuery(
++        agentId: Uuid, sessionId: Uuid, queryId: Uuid,
++        flags: Int, searchType: Int, price: Int, area: Int, queryStart: Int,
++    ) = Outgoing(
++        Msg.DirLandQuery,
++        agentData(agentId, sessionId).uuid(queryId)
++            .u32(flags.toLong() and 0xFFFFFFFFL).u32(searchType.toLong() and 0xFFFFFFFFL)
++            .s32(price).s32(area).s32(queryStart).toByteArray(),
++        true,
++    )
++
+     /** Request full parcel metadata by parcel UUID (ParcelInfoRequest, Low 54). */
+     fun parcelInfoRequest(agentId: Uuid, sessionId: Uuid, parcelId: Uuid) =
+         Outgoing(
+@@ -2386,6 +2417,25 @@ object Messages {
+                 val hits = List(n) { GroupHit(r.uuid(), r.str1(), r.s32(), r.f32()) }
+                 Incoming.GroupsSearchResults(queryId, hits)
+             }
++            Msg.DirClassifiedReply -> {
++                r.uuid() // AgentData: our agent id
++                val queryId = r.uuid()
++                val n = r.u8()
++                val hits = List(n) {
++                    ClassifiedHit(r.uuid(), r.str1(), r.u8(), r.u32(), r.u32(), r.s32())
++                }
++                val status = if (r.remaining >= 1 && r.u8() > 0) r.s32() else 0
++                Incoming.ClassifiedsSearchResults(queryId, hits, status)
++            }
++            Msg.DirLandReply -> {
++                r.uuid() // AgentData: our agent id
++                val queryId = r.uuid()
++                val n = r.u8()
++                val hits = List(n) {
++                    LandHit(r.uuid(), r.str1(), r.bool(), r.bool(), r.s32(), r.s32())
++                }
++                Incoming.LandSearchResults(queryId, hits)
++            }
+             Msg.ParcelInfoReply -> {
+                 r.uuid() // AgentData: our agent id
+                 val parcelId = r.uuid()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index 543d55c..48bb30e 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -68,6 +68,10 @@ object Msg {
+     val DirPeopleReply = low(36)
+     val DirEventsReply = low(37)
+     val DirGroupsReply = low(38)
++    val DirClassifiedQuery = low(39)
++    val DirClassifiedReply = low(41)
++    val DirLandQuery = low(48)
++    val DirLandReply = low(50)
+     val ParcelInfoRequest = low(54)
+     val ParcelInfoReply = low(55)
+     val GroupNoticesListRequest = low(58)

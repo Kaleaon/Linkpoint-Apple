@@ -1306,57 +1306,85 @@ extension LocalizedStrings.Shell {
     public enum Contacts {
         public static let addContact = L10nKey(rawValue: "shell.contacts.add_contact")
         public static let addLocalNoteForNameA11y = L10nKey(rawValue: "shell.contacts.add_local_note_for_name_a11y")
+        public static let addToContactSet = L10nKey(rawValue: "shell.contacts.add_to_contact_set")
+        public static let clearAlias = L10nKey(rawValue: "shell.contacts.clear_alias")
+        public static let createContactSet = L10nKey(rawValue: "shell.contacts.create_contact_set")
+        public static let deleteContactSet = L10nKey(rawValue: "shell.contacts.delete_contact_set")
+        public static let deleteContactSetTitle = L10nKey(rawValue: "shell.contacts.delete_contact_set_title")
+        public static let deleteSet = L10nKey(rawValue: "shell.contacts.delete_set")
         public static let detailsSection = L10nKey(rawValue: "shell.contacts.details_section")
         public static let editContact = L10nKey(rawValue: "shell.contacts.edit_contact")
         public static let editLocalContactNameA11y = L10nKey(rawValue: "shell.contacts.edit_local_contact_name_a11y")
         public static let editNameA11y = L10nKey(rawValue: "shell.contacts.edit_name_a11y")
+        public static let editSet = L10nKey(rawValue: "shell.contacts.edit_set")
         public static let emptySubtitle = L10nKey(rawValue: "shell.contacts.empty_subtitle")
         public static let gridFriendsSection = L10nKey(rawValue: "shell.contacts.grid_friends_section")
         public static let localStorageFooter = L10nKey(rawValue: "shell.contacts.local_storage_footer")
         public static let messageAction = L10nKey(rawValue: "shell.contacts.message_action")
         public static let messageNameA11y = L10nKey(rawValue: "shell.contacts.message_name_a11y")
         public static let newContact = L10nKey(rawValue: "shell.contacts.new_contact")
+        public static let newContactSet = L10nKey(rawValue: "shell.contacts.new_contact_set")
+        public static let newSet = L10nKey(rawValue: "shell.contacts.new_set")
         public static let noSavedContacts = L10nKey(rawValue: "shell.contacts.no_saved_contacts")
         public static let notesOptional = L10nKey(rawValue: "shell.contacts.notes_optional")
         public static let notesOptionalA11y = L10nKey(rawValue: "shell.contacts.notes_optional_a11y")
+        public static let offerTeleportOnlineCount = L10nKey(rawValue: "shell.contacts.offer_teleport_online_count")
+        public static let offerTeleportOnlineTitle = L10nKey(rawValue: "shell.contacts.offer_teleport_online_title")
         public static let offlineStatus = L10nKey(rawValue: "shell.contacts.offline_status")
         public static let onDeviceContactsSection = L10nKey(rawValue: "shell.contacts.on_device_contacts_section")
         public static let onlineStatus = L10nKey(rawValue: "shell.contacts.online_status")
         public static let openProfileForNameA11y = L10nKey(rawValue: "shell.contacts.open_profile_for_name_a11y")
         public static let openSlurlForNameA11y = L10nKey(rawValue: "shell.contacts.open_slurl_for_name_a11y")
+        public static let quickSelectContactSet = L10nKey(rawValue: "shell.contacts.quick_select_contact_set")
         public static let residentName = L10nKey(rawValue: "shell.contacts.resident_name")
         public static let residentSection = L10nKey(rawValue: "shell.contacts.resident_section")
         public static let residentUuidOptional = L10nKey(rawValue: "shell.contacts.resident_uuid_optional")
         public static let residentUuidOptionalA11y = L10nKey(rawValue: "shell.contacts.resident_uuid_optional_a11y")
         public static let searchPrompt = L10nKey(rawValue: "shell.contacts.search_prompt")
+        public static let sendTeleportOffersCount = L10nKey(rawValue: "shell.contacts.send_teleport_offers_count")
+        public static let setsLabel = L10nKey(rawValue: "shell.contacts.sets_label")
         public static let slurlLinkOptional = L10nKey(rawValue: "shell.contacts.slurl_link_optional")
         public static let slurlLinkOptionalA11y = L10nKey(rawValue: "shell.contacts.slurl_link_optional_a11y")
         public static let allKeys: [L10nKey] = [
             addContact,
             addLocalNoteForNameA11y,
+            addToContactSet,
+            clearAlias,
+            createContactSet,
+            deleteContactSet,
+            deleteContactSetTitle,
+            deleteSet,
             detailsSection,
             editContact,
             editLocalContactNameA11y,
             editNameA11y,
+            editSet,
             emptySubtitle,
             gridFriendsSection,
             localStorageFooter,
             messageAction,
             messageNameA11y,
             newContact,
+            newContactSet,
+            newSet,
             noSavedContacts,
             notesOptional,
             notesOptionalA11y,
+            offerTeleportOnlineCount,
+            offerTeleportOnlineTitle,
             offlineStatus,
             onDeviceContactsSection,
             onlineStatus,
             openProfileForNameA11y,
             openSlurlForNameA11y,
+            quickSelectContactSet,
             residentName,
             residentSection,
             residentUuidOptional,
             residentUuidOptionalA11y,
             searchPrompt,
+            sendTeleportOffersCount,
+            setsLabel,
             slurlLinkOptional,
             slurlLinkOptionalA11y,
         ]
@@ -1369,6 +1397,9 @@ extension LocalizedStrings.Shell {
         public static let clearBinding = L10nKey(rawValue: "shell.controls.clear_binding")
         public static let controlStyle = L10nKey(rawValue: "shell.controls.control_style")
         public static let controllerMapping = L10nKey(rawValue: "shell.controls.controller_mapping")
+        public static let doubleTapMovement = L10nKey(rawValue: "shell.controls.double_tap_movement")
+        public static let doubleTapMovementFooter = L10nKey(rawValue: "shell.controls.double_tap_movement_footer")
+        public static let doubleTapMovementHint = L10nKey(rawValue: "shell.controls.double_tap_movement_hint")
         public static let gamepadCaptureHasNoEsc = L10nKey(rawValue: "shell.controls.gamepad_capture_has_no_esc")
         public static let joystickDirection = L10nKey(rawValue: "shell.controls.joystick_direction")
         public static let keyBindings = L10nKey(rawValue: "shell.controls.key_bindings")
@@ -1381,7 +1412,7 @@ extension LocalizedStrings.Shell {
         public static let theTouchJoystickIsThe = L10nKey(rawValue: "shell.controls.the_touch_joystick_is_the")
         public static let touchJoystick = L10nKey(rawValue: "shell.controls.touch_joystick")
         public static let visualControllerMapping = L10nKey(rawValue: "shell.controls.visual_controller_mapping")
-        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
+        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, doubleTapMovement, doubleTapMovementFooter, doubleTapMovementHint, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
     }
 
     public enum Crash {
@@ -2399,6 +2430,8 @@ extension LocalizedStrings.Shell {
         public static let residentName = L10nKey(rawValue: "shell.minimap.resident_name")
         public static let unknownName = L10nKey(rawValue: "shell.minimap.unknown_name")
         public static let unknownRegion = L10nKey(rawValue: "shell.minimap.unknown_region")
+        public static let distanceMeters = L10nKey(rawValue: "shell.minimap.distance_meters")
+        public static let waypointFlagLabel = L10nKey(rawValue: "shell.minimap.waypoint_flag_label")
         public static let clearWaypoint = L10nKey(rawValue: "shell.minimap.clear_waypoint")
         public static let goToRegionOrSlurl = L10nKey(rawValue: "shell.minimap.go_to_region_or_slurl")
         public static let markers = L10nKey(rawValue: "shell.minimap.markers")
@@ -2416,7 +2449,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToWaypointArrivesWith = L10nKey(rawValue: "shell.minimap.teleport_to_waypoint_arrives_with")
         public static let theMinimapIsLiveOnly = L10nKey(rawValue: "shell.minimap.the_minimap_is_live_only")
         public static let you = L10nKey(rawValue: "shell.minimap.you")
-        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you]
+        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you, distanceMeters, waypointFlagLabel]
     }
 
     public enum More {
@@ -2754,15 +2787,30 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Presence {
+        public static let autoAway10Min = L10nKey(rawValue: "shell.presence.auto_away_10_min")
+        public static let autoAway15Min = L10nKey(rawValue: "shell.presence.auto_away_15_min")
+        public static let autoAway1Min = L10nKey(rawValue: "shell.presence.auto_away_1_min")
+        public static let autoAway5Min = L10nKey(rawValue: "shell.presence.auto_away_5_min")
+        public static let autoAwayFooter = L10nKey(rawValue: "shell.presence.auto_away_footer")
+        public static let autoAwayOff = L10nKey(rawValue: "shell.presence.auto_away_off")
+        public static let autoAwayTimeout = L10nKey(rawValue: "shell.presence.auto_away_timeout")
+        public static let autoDeclineFriendsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_friends_when_busy")
+        public static let autoDeclineGroupInvitesWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_group_invites_when_busy")
+        public static let autoDeclineInventoryWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_inventory_when_busy")
         public static let autoDeclineTeleportsWhenBusy = L10nKey(rawValue: "shell.presence.auto_decline_teleports_when_busy")
         public static let autoReplyMessages = L10nKey(rawValue: "shell.presence.auto_reply_messages")
+        public static let automaticallyRefusesIncomingFriendRequests = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_friend_requests")
+        public static let automaticallyRefusesIncomingGroupInvites = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_group_invites")
+        public static let automaticallyRefusesIncomingInventoryOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_inventory_offers")
         public static let automaticallyRefusesIncomingTeleportOffers = L10nKey(rawValue: "shell.presence.automatically_refuses_incoming_teleport_offers")
         public static let awayAndBusyTriggerSimulator = L10nKey(rawValue: "shell.presence.away_and_busy_trigger_simulator")
         public static let awayAutoReply = L10nKey(rawValue: "shell.presence.away_auto_reply")
+        public static let busyAutoDeclineSection = L10nKey(rawValue: "shell.presence.busy_auto_decline_section")
         public static let busyAutoReply = L10nKey(rawValue: "shell.presence.busy_auto_reply")
         public static let currentStatus = L10nKey(rawValue: "shell.presence.current_status")
+        public static let idleAutoAwaySection = L10nKey(rawValue: "shell.presence.idle_auto_away_section")
         public static let presenceStatus = L10nKey(rawValue: "shell.presence.presence_status")
-        public static let allKeys: [L10nKey] = [autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoReply, currentStatus, presenceStatus]
+        public static let allKeys: [L10nKey] = [autoAway10Min, autoAway15Min, autoAway1Min, autoAway5Min, autoAwayFooter, autoAwayOff, autoAwayTimeout, autoDeclineFriendsWhenBusy, autoDeclineGroupInvitesWhenBusy, autoDeclineInventoryWhenBusy, autoDeclineTeleportsWhenBusy, autoReplyMessages, automaticallyRefusesIncomingFriendRequests, automaticallyRefusesIncomingGroupInvites, automaticallyRefusesIncomingInventoryOffers, automaticallyRefusesIncomingTeleportOffers, awayAndBusyTriggerSimulator, awayAutoReply, busyAutoDeclineSection, busyAutoReply, currentStatus, idleAutoAwaySection, presenceStatus]
     }
 
     public enum QuickPrefs {
@@ -2780,11 +2828,12 @@ extension LocalizedStrings.Shell {
         public static let statusOnlyAutoReplyTexts = L10nKey(rawValue: "shell.quick_prefs.status_only_auto_reply_texts")
         public static let thisPresetIsRecordedFor = L10nKey(rawValue: "shell.quick_prefs.this_preset_is_recorded_for")
         public static let customBadge = L10nKey(rawValue: "shell.quick_prefs.custom_badge")
+        public static let disableCameraConstraints = L10nKey(rawValue: "shell.quick_prefs.disable_camera_constraints")
         public static let gyroSensitivity = L10nKey(rawValue: "shell.quick_prefs.gyro_sensitivity")
         public static let handheldGyroLook = L10nKey(rawValue: "shell.quick_prefs.handheld_gyro_look")
         public static let hudEdgePadding = L10nKey(rawValue: "shell.quick_prefs.hud_edge_padding")
         public static let hudScale = L10nKey(rawValue: "shell.quick_prefs.hud_scale")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
     }
 
     public enum Radar {
@@ -3094,11 +3143,14 @@ extension LocalizedStrings.Shell {
 
     public enum Upload {
         public static let alphaMode = L10nKey(rawValue: "shell.upload.alpha_mode")
+        public static let animationSettings = L10nKey(rawValue: "shell.upload.animation_settings")
         public static let applyUnitScale = L10nKey(rawValue: "shell.upload.apply_unit_scale")
         public static let baseColor = L10nKey(rawValue: "shell.upload.base_color")
         public static let bitDepth = L10nKey(rawValue: "shell.upload.bit_depth")
+        public static let cancelRemaining = L10nKey(rawValue: "shell.upload.cancel_remaining")
         public static let channels = L10nKey(rawValue: "shell.upload.channels")
         public static let characters = L10nKey(rawValue: "shell.upload.characters")
+        public static let clearQueue = L10nKey(rawValue: "shell.upload.clear_queue")
         public static let conversion = L10nKey(rawValue: "shell.upload.conversion")
         public static let convertToYUp = L10nKey(rawValue: "shell.upload.convert_to_y_up")
         public static let convertedFromCollada = L10nKey(rawValue: "shell.upload.converted_from_collada")
@@ -3107,22 +3159,34 @@ extension LocalizedStrings.Shell {
         public static let destinationFolder = L10nKey(rawValue: "shell.upload.destination_folder")
         public static let dimensions = L10nKey(rawValue: "shell.upload.dimensions")
         public static let dimensionsAreNotPowerOf = L10nKey(rawValue: "shell.upload.dimensions_are_not_power_of")
+        public static let easeIn = L10nKey(rawValue: "shell.upload.ease_in")
+        public static let easeOut = L10nKey(rawValue: "shell.upload.ease_out")
+        public static let facialExpression = L10nKey(rawValue: "shell.upload.facial_expression")
         public static let file = L10nKey(rawValue: "shell.upload.file")
         public static let frames = L10nKey(rawValue: "shell.upload.frames")
         public static let geometry = L10nKey(rawValue: "shell.upload.geometry")
         public static let gltfBinary = L10nKey(rawValue: "shell.upload.gltf_binary")
+        public static let handPose = L10nKey(rawValue: "shell.upload.hand_pose")
         public static let joints = L10nKey(rawValue: "shell.upload.joints")
         public static let kind = L10nKey(rawValue: "shell.upload.kind")
         public static let lines = L10nKey(rawValue: "shell.upload.lines")
         public static let llmeshPayload = L10nKey(rawValue: "shell.upload.llmesh_payload")
+        public static let loopAnimation = L10nKey(rawValue: "shell.upload.loop_animation")
+        public static let loopIn = L10nKey(rawValue: "shell.upload.loop_in")
+        public static let loopOut = L10nKey(rawValue: "shell.upload.loop_out")
         public static let materials = L10nKey(rawValue: "shell.upload.materials")
         public static let metallic = L10nKey(rawValue: "shell.upload.metallic")
         public static let modify = L10nKey(rawValue: "shell.upload.modify")
         public static let nameIsLimitedTo63 = L10nKey(rawValue: "shell.upload.name_is_limited_to_63")
         public static let nextOwnerPermissions = L10nKey(rawValue: "shell.upload.next_owner_permissions")
+        public static let pickFiles = L10nKey(rawValue: "shell.upload.pick_files")
         public static let pickPhoto = L10nKey(rawValue: "shell.upload.pick_photo")
+        public static let pickPhotos = L10nKey(rawValue: "shell.upload.pick_photos")
         public static let preFlight = L10nKey(rawValue: "shell.upload.pre_flight")
         public static let priority = L10nKey(rawValue: "shell.upload.priority")
+        public static let queueTitle = L10nKey(rawValue: "shell.upload.queue_title")
+        public static let removeItem = L10nKey(rawValue: "shell.upload.remove_item")
+        public static let retryRemaining = L10nKey(rawValue: "shell.upload.retry_remaining")
         public static let roughness = L10nKey(rawValue: "shell.upload.roughness")
         public static let sampleRate = L10nKey(rawValue: "shell.upload.sample_rate")
         public static let saveGlb = L10nKey(rawValue: "shell.upload.save_glb")
@@ -3131,7 +3195,7 @@ extension LocalizedStrings.Shell {
         public static let transfer = L10nKey(rawValue: "shell.upload.transfer")
         public static let uploadReceipts = L10nKey(rawValue: "shell.upload.upload_receipts")
         public static let useCurrentFolder = L10nKey(rawValue: "shell.upload.use_current_folder")
-        public static let allKeys: [L10nKey] = [alphaMode, applyUnitScale, baseColor, bitDepth, channels, characters, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, file, frames, geometry, gltfBinary, joints, kind, lines, llmeshPayload, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickPhoto, preFlight, priority, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder]
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lines, llmeshPayload, loopAnimation, loopIn, loopOut, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder]
     }
 
     public enum Voice {
@@ -3928,6 +3992,9 @@ extension LocalizedStrings.Shell {
 
     public enum Places {
         public static let areaSqmLabel = L10nKey(rawValue: "shell.places.area_sqm_label")
+        public static let clearHistoryConfirm = L10nKey(rawValue: "shell.places.clear_history_confirm")
+        public static let clearHistoryMessage = L10nKey(rawValue: "shell.places.clear_history_message")
+        public static let clearHistoryTitle = L10nKey(rawValue: "shell.places.clear_history_title")
         public static let clearPlacesSearchA11y = L10nKey(rawValue: "shell.places.clear_places_search_a11y")
         public static let clearSlurlInputA11y = L10nKey(rawValue: "shell.places.clear_slurl_input_a11y")
         public static let deleteLandmarkPermanentlyMessage = L10nKey(rawValue: "shell.places.delete_landmark_permanently_message")
@@ -3960,7 +4027,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToFavoriteA11y = L10nKey(rawValue: "shell.places.teleport_to_favorite_a11y")
         public static let teleportToNameA11y = L10nKey(rawValue: "shell.places.teleport_to_name_a11y")
         public static let teleportToSlurlA11y = L10nKey(rawValue: "shell.places.teleport_to_slurl_a11y")
-        public static let allKeys: [L10nKey] = [areaSqmLabel, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
+        public static let allKeys: [L10nKey] = [areaSqmLabel, clearHistoryConfirm, clearHistoryMessage, clearHistoryTitle, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
     }
 
     public enum RegionRestart {

@@ -40,6 +40,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     static let renderAttemptMarkerDefaultsKey = "linkpoint.renderAttemptMarker"
     /// Optional Avatar Health preference to reset the local skeleton automatically after standing up.
     static let autoResetSkeletonAfterStandUpDefaultsKey = "linkpoint.avatarHealth.autoResetSkeletonAfterStandUp"
+    /// Optional Camera preference (Firestorm parity: DisableCameraConstraints) lifting the 64 m / 80 m distance limits to 512 m.
+    static let disableCameraConstraintsDefaultsKey = "linkpoint.camera.disableCameraConstraints"
     /// The interrupted-start check runs once per process: a later
     /// bindSession must not mistake this process's live attempt
     /// marker for a previous process's interrupted one.
@@ -54,6 +56,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func setAutoResetSkeletonAfterStandUp(_ enabled: Bool) {
         autoResetSkeletonAfterStandUp = enabled
         UserDefaults.standard.set(enabled, forKey: Self.autoResetSkeletonAfterStandUpDefaultsKey)
+    }
+
+    /// Optional Camera preference: when enabled, lifts camera distance clamps from 64 m / 80 m to 512 m.
+    private(set) var disableCameraConstraints: Bool = UserDefaults.standard.bool(
+        forKey: RenderingSettingsStore.disableCameraConstraintsDefaultsKey
+    )
+
+    func setDisableCameraConstraints(_ enabled: Bool) {
+        disableCameraConstraints = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.disableCameraConstraintsDefaultsKey)
     }
 
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
@@ -2160,6 +2172,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// so D-pad and hardware-key turn pulses orbit the camera rig.
     @ObservationIgnored var onMovementOrbitYaw: ((Float) -> Void)?
 
+    /// Camera-focus callback wired by the active `WorldViewportHostView`
+    /// so Radar Look At and Area Search Focus center the 3D viewport camera
+    /// on a target world-space coordinate.
+    @ObservationIgnored var onFocusWorldPoint: ((SIMD3<Float>) -> Void)?
+
     /// Whether the active 3D viewport host is mounted and ready to launch
     /// EEP Environment Studio and frozen-frame Snapshot Preview.
     private(set) var viewportPhotoToolsAvailable: Bool = false
@@ -2201,6 +2218,15 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func movementOrbitByYaw(_ radians: Float) {
         onMovementOrbitYaw?(radians)
+    }
+
+    /// Focuses the active 3D viewport camera on a world-space coordinate if a viewport is attached.
+    @discardableResult
+    func focusCameraOnWorldPoint(x: Double, y: Double, z: Double) -> Bool {
+        guard x.isFinite, y.isFinite, z.isFinite else { return false }
+        guard let handler = onFocusWorldPoint else { return false }
+        handler(SIMD3<Float>(Float(x), Float(y), Float(z)))
+        return true
     }
 
     /// Update `movementBodyYaw` when the camera rig turns the avatar heading

@@ -273,4 +273,60 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
             notecards
         )
     }
+
+    func testPickerNotecardAttachmentFilterModeEnforcesUnrestrictedNextOwnerPermissions() {
+        let root = UUID()
+        let folder = UUID()
+        let fullPermLandmark = InventoryItemInfo(
+            id: UUID(),
+            parentId: folder,
+            name: "Store Landmark",
+            assetType: 3,
+            description: "Main store",
+            assetId: UUID(),
+            baseMask: InventoryPermissions.permAll,
+            ownerMask: InventoryPermissions.permAll,
+            nextOwnerMask: InventoryPermissions.permCMT
+        )
+        let restrictedNextOwnerObject = InventoryItemInfo(
+            id: UUID(),
+            parentId: folder,
+            name: "No-Mod Gift",
+            assetType: 6,
+            description: "Cannot embed",
+            assetId: UUID(),
+            baseMask: InventoryPermissions.permAll,
+            ownerMask: InventoryPermissions.permAll,
+            nextOwnerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+        )
+        let snapshot = InventorySnapshot(
+            rootId: root,
+            folders: [
+                root: InventoryFolderInfo(id: root, parentId: nil, name: "My Inventory", typeDefault: -1, version: 1),
+                folder: InventoryFolderInfo(id: folder, parentId: root, name: "Events", typeDefault: -1, version: 1),
+            ],
+            items: [folder: [fullPermLandmark, restrictedNextOwnerObject]],
+            loaded: [root, folder]
+        )
+
+        XCTAssertEqual(
+            InventoryAssetPickerLogic.defaultFolderId(in: snapshot, filterMode: .notecardAttachment),
+            root
+        )
+        let folderEntries = InventoryAssetPickerLogic.filterEntries(
+            in: snapshot,
+            currentFolderId: folder,
+            filterMode: .notecardAttachment,
+            query: ""
+        )
+        XCTAssertEqual(folderEntries.items.map(\.id), [fullPermLandmark.id])
+
+        let searchEntries = InventoryAssetPickerLogic.filterEntries(
+            in: snapshot,
+            currentFolderId: root,
+            filterMode: .notecardAttachment,
+            query: "store"
+        )
+        XCTAssertEqual(searchEntries.items.map(\.id), [fullPermLandmark.id])
+    }
 }

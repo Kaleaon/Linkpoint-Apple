@@ -125,6 +125,7 @@ struct AisItemMetadata: Equatable {
 enum InventoryStreaming {
     // Android Msg (Wire.kt low(n) = 0xFFFF0000 | n).
     static let objectBuyId: UInt32 = 0xFFFF_0000 | 102
+    static let copyInventoryFromNotecardId: UInt32 = 0xFFFF_0000 | 265
     static let updateCreateInventoryItemId: UInt32 = 0xFFFF_0000 | 267
     static let bulkUpdateInventoryId: UInt32 = 0xFFFF_0000 | 281
     static let rezObjectId: UInt32 = 0xFFFF_0000 | 293
@@ -403,6 +404,71 @@ enum InventoryStreaming {
         var w = RadarWireWriter()
         w.uuid(agentId); w.uuid(sessionId); w.uuid(nullUuid)
         return Data(w.bytes)
+    }
+
+    /// `CopyInventoryFromNotecard` (Low 265) body:
+    /// - `AgentData` (Single): `AgentID`, `SessionID`
+    /// - `NotecardData` (Single): `NotecardItemID`, `ObjectID`
+    /// - `InventoryData` (Variable, u8 count): `ItemID`, `FolderID`
+    private static func copyInventoryFromNotecardBody(
+        agentId: UUID,
+        sessionId: UUID,
+        notecardItemId: UUID,
+        objectId: UUID = nullUuid,
+        items: [(itemId: UUID, folderId: UUID)]
+    ) -> Data {
+        var w = RadarWireWriter()
+        w.uuid(agentId)
+        w.uuid(sessionId)
+        w.uuid(notecardItemId)
+        w.uuid(objectId)
+        let clamped = Array(items.prefix(255))
+        w.u8(clamped.count)
+        for entry in clamped {
+            w.uuid(entry.itemId)
+            w.uuid(entry.folderId)
+        }
+        return Data(w.bytes)
+    }
+
+    /// Outgoing `CopyInventoryFromNotecard` (Low 265) UDP packet (reliable, zerocoded).
+    static func copyInventoryFromNotecardMessage(
+        agentId: UUID,
+        sessionId: UUID,
+        notecardItemId: UUID,
+        objectId: UUID = nullUuid,
+        items: [(itemId: UUID, folderId: UUID)]
+    ) -> RadarOutgoingMessage {
+        RadarOutgoingMessage(
+            id: copyInventoryFromNotecardId,
+            body: copyInventoryFromNotecardBody(
+                agentId: agentId,
+                sessionId: sessionId,
+                notecardItemId: notecardItemId,
+                objectId: objectId,
+                items: items
+            ),
+            reliable: true,
+            zerocoded: true
+        )
+    }
+
+    /// Resolves the best destination folder for an item copied out of a notecard:
+    /// matching system folder (`typeDefault == assetType`), else Received Items /
+    /// Objects / inventory root / null UUID.
+    static func destinationFolderId(
+        for assetType: Int,
+        in snapshot: InventorySnapshot
+    ) -> UUID {
+        if assetType >= 0 {
+            let matches = snapshot.folders.values
+                .filter { $0.typeDefault == assetType }
+                .sorted { ($0.name.lowercased(), $0.id.uuidString) < ($1.name.lowercased(), $1.id.uuidString) }
+            if let match = matches.first {
+                return match.id
+            }
+        }
+        return receivedItemsOrObjectsFolderId(snapshot)
     }
 
     /// Android prepends the buy notice and caps the list at
