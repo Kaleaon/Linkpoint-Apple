@@ -74,6 +74,27 @@ final class TeleportStore {
     /// same attempt the pre-check would have used.
     private var teleportRecoveryAttempt = 1
 
+    /// Simulator region-handoff deduplication (mirror cycle
+    /// 735 policy, host-wired session 1502): the one
+    /// per-session owner the policy contract requires.
+    /// @MainActor serialises submissions, matching the
+    /// policy's not-thread-safe-by-design contract. Real
+    /// EventQueue/UDP arrivals still wait on the
+    /// linkpoint-base arrival surface; until then the host
+    /// entry points below are the seam that feed will call,
+    /// and bind/logout reset keeps stale tokens harmless.
+    @ObservationIgnored private var regionHandoff = RegionHandoffPolicy()
+
+    /// Destination the handoff policy records as entered.
+    var regionHandoffActiveDestination: RegionHandoffTarget? {
+        regionHandoff.activeDestination
+    }
+
+    /// Destination with a handoff currently in flight.
+    var regionHandoffInFlightDestination: RegionHandoffTarget? {
+        regionHandoff.inFlightDestination
+    }
+
     /// Pending in-session SLurl teleport confirmation prompt.
     private(set) var pendingTeleportPrompt: SlurlDestination?
 
@@ -291,6 +312,7 @@ final class TeleportStore {
         endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
     ) {
         hasActiveSession = true
+        _ = regionHandoff.reset()
         minimapAccount = (gridKey: gridKey, name: name)
         lastRecordedLoginRegion = nil
         waypoint = WaypointStore.load(gridKey: gridKey, name: name)
@@ -326,6 +348,60 @@ final class TeleportStore {
             )
         }
         rebuildMinimapSnapshot()
+    }
+
+    // MARK: - Region Handoff Host (session 1502)
+
+    /// Records the entered simulator destination (initial
+    /// login / completed arrival). Ignored with no active
+    /// session, so a stale feed cannot seed a logged-out
+    /// store.
+    func recordRegionHandoffActiveDestination(
+        _ target: RegionHandoffTarget
+    ) {
+        guard hasActiveSession else { return }
+        regionHandoff.recordActiveDestination(target)
+    }
+
+    /// Host entry for one CrossedRegion / TeleportFinish
+    /// arrival. A `.started` decision obliges the arrival
+    /// feed to cancel `cancelledPrior`'s attempt before
+    /// starting this one and to report the outcome through
+    /// `completeRegionHandoff`; `.suppressed` must not touch
+    /// scene state or the single-use seedCapability URL.
+    /// With no active session the arrival is stale by
+    /// definition and never starts.
+    @discardableResult
+    func submitRegionHandoff(
+        target: RegionHandoffTarget,
+        kind: RegionHandoffKind,
+        transport: RegionHandoffTransport
+    ) -> RegionHandoffDecision {
+        guard hasActiveSession else {
+            return .suppressed(reason: .noActiveSession)
+        }
+        return regionHandoff.submit(
+            target: target,
+            kind: kind,
+            transport: transport
+        )
+    }
+
+    /// Reports a started attempt's outcome. Forwarded even
+    /// after logout: the policy's reset generation makes a
+    /// stale completion harmless instead of resurrecting an
+    /// active destination.
+    func completeRegionHandoff(
+        token: RegionHandoffToken,
+        succeeded: Bool
+    ) {
+        regionHandoff.complete(token: token, succeeded: succeeded)
+    }
+
+    /// Clears a started attempt's in-flight slot early
+    /// (before a retry); never touches a newer attempt.
+    func clearRegionHandoffInFlight(token: RegionHandoffToken) {
+        regionHandoff.clearInFlight(token: token)
     }
 
     // MARK: - Reactive Teleport Flow Intake
@@ -2931,6 +3007,7 @@ final class TeleportStore {
 
     func resetForLogout() {
         hasActiveSession = false
+        _ = regionHandoff.reset()
         teleportSessionStore.cancelTeleportSession()
         teleportSession = nil
         pendingTeleportPrompt = nil

@@ -7,10 +7,14 @@
 // presentation state only), so this is the decision contract
 // in iOS parameters — one session owner in the single-window
 // touch shell, pure value state, no transport or scene side
-// effects here. Host wiring (EventQueue + UDP arrivals feeding
-// submit, cancelling the superseded attempt, single-use
-// seedCapability handling) is the follow-up; nothing here
-// invents protocol behaviour.
+// effects here. Session 1502 host-wired the owner:
+// TeleportStore holds the one per-session policy and exposes
+// submit/complete/clear/record, resetting it at bind/logout
+// and suppressing arrivals with no active session. Feeding
+// it real EventQueue + UDP arrivals (cancelling the
+// superseded attempt, single-use seedCapability handling)
+// still waits on the linkpoint-base arrival surface; nothing
+// here invents protocol behaviour.
 //
 // Contract (Android RegionHandoffCoordinator, post-4fb2c978):
 // destinations are keyed by (ip, port, seedCapability) across
@@ -59,6 +63,11 @@ enum RegionHandoffTransport: Equatable {
 enum RegionHandoffSuppressionReason: Equatable {
     case inFlight
     case alreadyActive
+    /// Host-level suppression (session 1502): no session is
+    /// bound, so a stale arrival after logout/bind must not
+    /// start a handoff. The pure policy never emits this;
+    /// TeleportStore's host entry does.
+    case noActiveSession
 }
 
 /// Token identifying one started attempt, so its completion or

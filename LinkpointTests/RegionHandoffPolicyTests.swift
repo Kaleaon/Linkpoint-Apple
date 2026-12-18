@@ -158,4 +158,48 @@ final class RegionHandoffPolicyTests: XCTestCase {
         XCTAssertNil(decision.cancelledPrior)
         XCTAssertEqual(policy.inFlightDestination, reseeded)
     }
+
+    /// Session 1502 host wiring: TeleportStore owns the
+    /// policy, suppresses arrivals with no active session,
+    /// and bind/logout resets keep stale completions from
+    /// resurrecting an active destination.
+    @MainActor
+    func testTeleportStoreHostOwnsPolicyAcrossSessionBoundary() {
+        let store = TeleportStore()
+        XCTAssertEqual(
+            store.submitRegionHandoff(
+                target: targetB, kind: .crossedRegion, transport: .udp
+            ),
+            .suppressed(reason: .noActiveSession)
+        )
+        store.recordRegionHandoffActiveDestination(targetA)
+        XCTAssertNil(store.regionHandoffActiveDestination)
+
+        store.bindSession(gridKey: "test-grid", name: "Tester")
+        store.recordRegionHandoffActiveDestination(targetA)
+        XCTAssertEqual(store.regionHandoffActiveDestination, targetA)
+        let started = startedToken(store.submitRegionHandoff(
+            target: targetB, kind: .teleportFinish, transport: .eventQueue
+        ))
+        XCTAssertNil(started.cancelledPrior)
+        XCTAssertEqual(store.regionHandoffInFlightDestination, targetB)
+        XCTAssertEqual(
+            store.submitRegionHandoff(
+                target: targetB, kind: .crossedRegion, transport: .udp
+            ),
+            .suppressed(reason: .inFlight)
+        )
+
+        store.resetForLogout()
+        XCTAssertNil(store.regionHandoffActiveDestination)
+        XCTAssertNil(store.regionHandoffInFlightDestination)
+        store.completeRegionHandoff(token: started.token, succeeded: true)
+        XCTAssertNil(store.regionHandoffActiveDestination)
+        XCTAssertEqual(
+            store.submitRegionHandoff(
+                target: targetB, kind: .crossedRegion, transport: .udp
+            ),
+            .suppressed(reason: .noActiveSession)
+        )
+    }
 }
