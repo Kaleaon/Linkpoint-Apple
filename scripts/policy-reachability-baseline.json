@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1884,
+  "max_unwired_policy_symbols": 1883,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1052,7 +1052,6 @@
     ],
     "Linkpoint/MapSearchTeleportPolicy.swift": [
       "MapItemOverlayCache.isFresh",
-      "MapItemOverlayCache.shouldRequest",
       "MapItemOverlayCategory.requestWireTypes",
       "MapOverlayLegendPreferences.defaultEnabledCategories",
       "MapOverlayLegendPreferences.effectiveCategories",

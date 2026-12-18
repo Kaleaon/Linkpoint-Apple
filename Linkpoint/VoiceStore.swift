@@ -59,6 +59,7 @@ final class VoiceStore {
     private(set) var parcelAudioState: ParcelAudioState = .idle
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
+    private(set) var voiceCaptionState: VoiceCaptionState = VoiceCaptionState()
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
     private(set) var selfModeratorMuted: Bool = false
     private(set) var selfModeratorMutedNotice: String?
@@ -155,6 +156,8 @@ final class VoiceStore {
     @ObservationIgnored var onRecoverParcelAudio: (() -> Void)?
     @ObservationIgnored var onStopParcelAudio: (() -> Void)?
     @ObservationIgnored var onReconnectVoice: (() -> Void)?
+    @ObservationIgnored var onSetLiveCaptionsEnabled: ((Bool) -> Void)?
+    @ObservationIgnored var onClearLiveCaptionsTranscript: (() -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -303,6 +306,11 @@ final class VoiceStore {
         voiceActiveSpec = nil
         voiceChannelLabel = "Not connected"
         voiceFailureMessage = nil
+        voiceCaptionState.active = false
+        voiceCaptionState.activeSpeakerName = nil
+        voiceCaptionState.segments = []
+        voiceCaptionState.partialSegment = nil
+        voiceCaptionState.error = nil
         if userInitiated {
             voiceStatusMessage = "Left voice channel."
         }
@@ -360,6 +368,32 @@ final class VoiceStore {
 
     func applyVoiceParticipants(_ participants: [VoiceParticipantRow]) {
         voiceParticipants = participants.sorted { $0.displayName < $1.displayName }
+    }
+
+    func applyVoiceCaptionState(_ state: VoiceCaptionState) {
+        voiceCaptionState = state
+    }
+
+    func setLiveCaptionsEnabled(_ enabled: Bool) {
+        if let handler = onSetLiveCaptionsEnabled {
+            handler(enabled)
+            return
+        }
+        voiceCaptionState.enabled = enabled
+        if !enabled {
+            voiceCaptionState.active = false
+            voiceCaptionState.partialSegment = nil
+            voiceCaptionState.error = nil
+        }
+    }
+
+    func clearLiveCaptionsTranscript() {
+        if let handler = onClearLiveCaptionsTranscript {
+            handler()
+            return
+        }
+        voiceCaptionState.segments = []
+        voiceCaptionState.partialSegment = nil
     }
 
     /// Feed point for `VoiceEvent.SelfModeratorMuted` (`VoiceController.events`,

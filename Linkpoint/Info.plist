@@ -119,6 +119,8 @@
 	<string>Linkpoint uses headphone motion to anchor 3D in-world spatial audio as you turn your head.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Linkpoint saves Phototools snapshots to your Photos library when you choose Save to Photos.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Linkpoint uses on-device speech recognition to display live captions for incoming WebRTC voice chat. Voice audio stays on your device.</string>
 	<!-- Active-call background audio only (App Store Review Guideline 2.5.4):
 	     keeps an active spatial or group WebRTC voice call and its CallKit
 	     audio session alive across screen locks and app switches. No `voip`

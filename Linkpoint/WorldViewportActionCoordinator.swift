@@ -3,6 +3,7 @@
 // snapshots, and camera mode transitions (Mirror Cycles 534 & 549 live wiring).
 
 import Foundation
+import simd
 
 /// Action resolved from tapping a chip in `WorldToolsMenu`.
 enum WorldViewportToolAction: Equatable {
@@ -228,6 +229,183 @@ enum WorldViewportActionCoordinator {
             hudLabel: outcome.mode.label,
             announcement: outcome.announcement
         )
+    }
+
+    // MARK: - Primary Pick Click-Action Dispatch
+
+    /// Outcome of dispatching a primary click or tap on an in-world object or avatar.
+    enum PrimaryPickAction: Equatable {
+        case touch(WorldPickResult)
+        case showPickCard(WorldPickResult)
+        case sit(WorldPickResult)
+        case buy(WorldPickResult)
+        case pay(PaymentTarget)
+        case openContents(TextModeObject)
+        case playParcelMedia
+        case openSharedMedia(WorldPickResult, faceIndex: Int)
+        case zoom(
+            target: SIMD3<Float>,
+            distanceMeters: Float?,
+            minDistanceLimit: Float?,
+            maxDistanceLimit: Float?
+        )
+        case blockedByRlva(notice: String)
+        case ignore
+    }
+
+    /// Merges `RlvaRestrictionStore` sit/sittp/unsit rules into a
+    /// `RlvaRunSitLockPolicy.Restrictions` snapshot so sit click actions honor
+    /// both `RlvaRestrictionStore` and `RenderingSettingsStore.rlvaRunSitRestrictions`.
+    static func effectiveSitRestrictions(
+        store: RlvaRestrictionStore,
+        base: RlvaRunSitLockPolicy.Restrictions = RlvaRunSitLockPolicy.Restrictions()
+    ) -> RlvaRunSitLockPolicy.Restrictions {
+        var merged = base
+        guard store.enabled else {
+            return merged
+        }
+        merged.enabled = true
+        if store.isRestricted("sit") {
+            merged.sitLocked = true
+        }
+        if store.isRestricted("sitground") {
+            merged.sitGroundLocked = true
+        }
+        if store.isRestricted("unsit") {
+            merged.unsitLocked = true
+        }
+        let storeSitTpKeys = store.byObject.values.map { Array($0) }
+        if !storeSitTpKeys.isEmpty {
+            merged.sitTpKeysByObject.append(contentsOf: storeSitTpKeys)
+        }
+        return merged
+    }
+
+    /// Evaluates whether sitting on `pick` is blocked by RLVa restrictions,
+    /// returning a user-facing notice string when blocked or `nil` when allowed.
+    static func sitBlockedNotice(
+        rlvaStore: RlvaRestrictionStore,
+        runSitRestrictions: RlvaRunSitLockPolicy.Restrictions = RlvaRunSitLockPolicy.Restrictions(),
+        avatarDistanceMeters: Double?,
+        isSeated: Bool
+    ) -> String? {
+        let effective = effectiveSitRestrictions(store: rlvaStore, base: runSitRestrictions)
+        switch RlvaRunSitLockPolicy.sitOnDecision(
+            restrictions: effective,
+            avatarDistanceMeters: avatarDistanceMeters,
+            isSeated: isSeated
+        ) {
+        case .allow:
+            return nil
+        case .blocked(.sitLocked):
+            return "Sitting is blocked by RLVa."
+        case .blocked(.groundSitLocked):
+            return "Ground sitting is blocked by RLVa."
+        case .blocked(.unsitLocked):
+            return "Standing up or switching seats is blocked by RLVa."
+        case .blocked(.tooFar(let maxMeters)):
+            return String(format: "RLVa limits sitting to %.1f m.", maxMeters)
+        case .blocked(.unknownDistance(let maxMeters)):
+            return String(format: "RLVa limits sitting to %.1f m.", maxMeters)
+        }
+    }
+
+    /// Resolves primary click/tap behavior for an in-world pick across macOS,
+    /// iOS, and visionOS.
+    ///
+    /// - Explicit non-touch click actions (`sit`, `buy`, `pay`, `open`,
+    ///   `playMedia`, `openMedia`, `zoom`, `disabled`, `ignore`) dispatch
+    ///   directly even when `quickTouchEnabled` is `false`.
+    /// - Default `.touch` preserves existing behavior (`touchObject` when
+    ///   `quickTouchEnabled` is `true`, otherwise `pickActionCard`).
+    /// - Worn HUD prims (`isHudPrim`) keep their dedicated HUD handler and are
+    ///   never dispatched through world click actions.
+    /// - Avatar picks (`isAvatar`) never dispatch object-only click actions
+    ///   (Sit, Buy, Open, Play Media, Open Media, Take, Delete).
+    static func resolvePrimaryPickAction(
+        pick: WorldPickResult,
+        resolvedActions: WorldPickResolvedActions,
+        quickTouchEnabled: Bool,
+        rlvaStore: RlvaRestrictionStore = RlvaRestrictionStore(),
+        runSitRestrictions: RlvaRunSitLockPolicy.Restrictions = RlvaRunSitLockPolicy.Restrictions(),
+        isSeated: Bool = false,
+        canPreviewPurchase: Bool = true,
+        locale: Locale = .current
+    ) -> PrimaryPickAction {
+        if pick.isHudPrim {
+            return .ignore
+        }
+        if resolvedActions.isAvatar || pick.isAvatar {
+            return .showPickCard(pick)
+        }
+
+        switch resolvedActions.clickAction {
+        case .touch:
+            if quickTouchEnabled {
+                if let notice = RlvaUiGateDecision.worldTouchBlockedNotice(
+                    store: rlvaStore,
+                    locale: locale
+                ) {
+                    return .blockedByRlva(notice: notice)
+                }
+                return .touch(pick)
+            }
+            return .showPickCard(pick)
+
+        case .sit:
+            if let notice = sitBlockedNotice(
+                rlvaStore: rlvaStore,
+                runSitRestrictions: runSitRestrictions,
+                avatarDistanceMeters: Double(pick.distanceMeters),
+                isSeated: isSeated
+            ) {
+                return .blockedByRlva(notice: notice)
+            }
+            return .sit(pick)
+
+        case .buy:
+            guard canPreviewPurchase else {
+                return .showPickCard(pick)
+            }
+            return .buy(pick)
+
+        case .pay:
+            let payTarget = paymentTarget(for: pick) ?? resolvedActions.paymentTarget
+            if let payTarget {
+                return .pay(payTarget)
+            }
+            return .showPickCard(pick)
+
+        case .open:
+            return .openContents(resolvedActions.object)
+
+        case .playMedia:
+            return .playParcelMedia
+
+        case .openMedia:
+            return .openSharedMedia(pick, faceIndex: pick.face)
+
+        case .zoom:
+            let minLimit = rlvaStore.minCameraDistanceMeters()
+            let maxLimit = rlvaStore.maxCameraDistanceMeters()
+            let suggested = min(max(pick.distanceMeters * 0.45, 2.0), 4.5)
+            let clamped = RlvaCameraClampPolicy.clamp(
+                suggested,
+                minLimit: minLimit,
+                maxLimit: maxLimit,
+                rigMin: CameraRigCouplingPolicy.minDistance,
+                rigMax: CameraRigCouplingPolicy.maxDistance
+            )
+            return .zoom(
+                target: pick.worldPosition,
+                distanceMeters: clamped,
+                minDistanceLimit: minLimit,
+                maxDistanceLimit: maxLimit
+            )
+
+        case .disabled, .ignore:
+            return .ignore
+        }
     }
 
     // MARK: - Picked Object Actions

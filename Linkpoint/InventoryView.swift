@@ -3257,13 +3257,17 @@ private struct InventoryNotecardReaderView: View {
 
     @ViewBuilder
     private var notecardBodyText: some View {
+        let displayBody = NotecardParser.sanitizedDisplayText(
+            bodyText ?? "",
+            embeddedItems: embeddedItems
+        )
         let content = Text(
-            (bodyText ?? "").isEmpty
+            displayBody.isEmpty
                 ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
-                : bodyText!
+                : displayBody
         )
         .linkpointFont(.body)
-        .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
+        .foregroundStyle(displayBody.isEmpty ? .secondary : .primary)
 
         if NotecardEditorRules.canCopyText(canOwnerCopy: notecard.canOwnerCopy) {
             content.textSelection(.enabled)
