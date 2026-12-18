@@ -14,6 +14,7 @@
 import Foundation
 
 #if canImport(WebRTC) && canImport(AVFoundation) && canImport(linkpoint_base)
+    import AudioToolbox
     import AVFoundation
     import linkpoint_base
     import WebRTC
@@ -733,6 +734,446 @@ import Foundation
         }
     }
 
+    // MARK: - Custom RTCAudioDevice with real-time playout PCM tap
+
+    #if os(iOS) || os(visionOS)
+        /// Pre-allocated render context passed via `inRefCon` to the AudioUnit's
+        /// real-time playout and record callbacks so the audio render thread
+        /// never allocates memory, acquires blocking locks, or touches SwiftUI.
+        private struct PlayoutTapRenderContext {
+            var audioUnit: AudioUnit?
+            var getPlayoutData: RTCAudioDeviceGetPlayoutDataBlock?
+            var deliverRecordedData: RTCAudioDeviceDeliverRecordedDataBlock?
+            var ringBuffer: Unmanaged<VoiceCaptionPcmRingBuffer>?
+            var tapEnabled: Int32 = 0
+            var outputSampleRate: Int32 = 48_000
+            var outputChannels: Int32 = 1
+        }
+
+        private let playoutTapOutputCallback: AURenderCallback = { inRefCon, ioActionFlags, inTimeStamp, inBusNumber, inNumberFrames, ioData in
+            guard let outputData = ioData else { return noErr }
+            let ctx = inRefCon.assumingMemoryBound(to: PlayoutTapRenderContext.self)
+            guard let getPlayoutData = ctx.pointee.getPlayoutData else {
+                return noErr
+            }
+            let status = getPlayoutData(
+                ioActionFlags,
+                inTimeStamp,
+                Int(inBusNumber),
+                inNumberFrames,
+                outputData
+            )
+            if status == noErr,
+               ctx.pointee.tapEnabled != 0,
+               let unmanagedRing = ctx.pointee.ringBuffer {
+                let ringBuffer = unmanagedRing.takeUnretainedValue()
+                let buffer = outputData.pointee.mBuffers
+                if let mData = buffer.mData, buffer.mDataByteSize > 0 {
+                    _ = ringBuffer.writeRawPcm16NonBlocking(
+                        bytes: mData,
+                        byteCount: Int(buffer.mDataByteSize),
+                        sampleRate: Int(ctx.pointee.outputSampleRate),
+                        channelCount: max(1, Int(buffer.mNumberChannels))
+                    )
+                }
+            }
+            return status
+        }
+
+        private let playoutTapInputCallback: AURenderCallback = { inRefCon, ioActionFlags, inTimeStamp, inBusNumber, inNumberFrames, _ in
+            let ctx = inRefCon.assumingMemoryBound(to: PlayoutTapRenderContext.self)
+            guard let deliverRecordedData = ctx.pointee.deliverRecordedData,
+                  let unit = ctx.pointee.audioUnit
+            else {
+                return noErr
+            }
+            return deliverRecordedData(
+                ioActionFlags,
+                inTimeStamp,
+                Int(inBusNumber),
+                inNumberFrames,
+                nil,
+                UnsafeMutableRawPointer(unit),
+                { actionFlags, timestamp, busNumber, frameCount, inputData, renderContext in
+                    guard let renderContext else { return noErr }
+                    let audioUnit = renderContext.assumingMemoryBound(to: ComponentInstanceRecord.self)
+                    return AudioUnitRender(
+                        audioUnit,
+                        actionFlags,
+                        timestamp,
+                        UInt32(busNumber),
+                        frameCount,
+                        inputData
+                    )
+                }
+            )
+        }
+
+        /// Custom `RTCAudioDevice` backed by Apple's `VoiceProcessingIO` AudioUnit.
+        /// Mirrors decoded remote 16-bit PCM playout frames from
+        /// `RTCAudioDeviceDelegate.getPlayoutData` into `VoiceCaptionPcmRingBuffer`
+        /// when live captions are active, with near-zero overhead when disabled.
+        final class IosWebRtcPlayoutTapAudioDevice: NSObject, RTCAudioDevice {
+            private let controlLock = NSLock()
+            private let renderContext: UnsafeMutablePointer<PlayoutTapRenderContext>
+            private var delegate: RTCAudioDeviceDelegate?
+            private var retainedRingBuffer: VoiceCaptionPcmRingBuffer?
+            private var audioUnit: AudioUnit?
+
+            private var _isInitialized: Bool = false
+            private var _isPlayoutInitialized: Bool = false
+            private var _isPlaying: Bool = false
+            private var _isRecordingInitialized: Bool = false
+            private var _isRecording: Bool = false
+            private var _inputSampleRate: Double = 48_000
+            private var _outputSampleRate: Double = 48_000
+            private var _inputIOBufferDuration: TimeInterval = 0.02
+            private var _outputIOBufferDuration: TimeInterval = 0.02
+            private var _inputChannels: Int = 1
+            private var _outputChannels: Int = 1
+
+            override init() {
+                let ptr = UnsafeMutablePointer<PlayoutTapRenderContext>.allocate(capacity: 1)
+                ptr.initialize(to: PlayoutTapRenderContext())
+                self.renderContext = ptr
+                super.init()
+            }
+
+            deinit {
+                _ = terminateDevice()
+                renderContext.deinitialize(count: 1)
+                renderContext.deallocate()
+            }
+
+            /// Enables or disables mirroring remote playout PCM frames into `ringBuffer`.
+            /// Safe to call from any non-real-time thread.
+            func setCaptionTap(enabled: Bool, ringBuffer: VoiceCaptionPcmRingBuffer?) {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                if enabled, let ringBuffer {
+                    retainedRingBuffer = ringBuffer
+                    renderContext.pointee.ringBuffer = Unmanaged.passUnretained(ringBuffer)
+                    renderContext.pointee.tapEnabled = 1
+                } else {
+                    renderContext.pointee.tapEnabled = 0
+                    renderContext.pointee.ringBuffer = nil
+                    retainedRingBuffer = nil
+                }
+            }
+
+            // MARK: - RTCAudioDevice properties
+
+            var deviceInputSampleRate: Double {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _inputSampleRate
+            }
+
+            var inputIOBufferDuration: TimeInterval {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _inputIOBufferDuration
+            }
+
+            var inputNumberOfChannels: Int {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _inputChannels
+            }
+
+            var inputLatency: TimeInterval {
+                AVAudioSession.sharedInstance().inputLatency
+            }
+
+            var deviceOutputSampleRate: Double {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _outputSampleRate
+            }
+
+            var outputIOBufferDuration: TimeInterval {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _outputIOBufferDuration
+            }
+
+            var outputNumberOfChannels: Int {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _outputChannels
+            }
+
+            var outputLatency: TimeInterval {
+                AVAudioSession.sharedInstance().outputLatency
+            }
+
+            var isInitialized: Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _isInitialized
+            }
+
+            var isPlayoutInitialized: Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _isPlayoutInitialized
+            }
+
+            var isPlaying: Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _isPlaying
+            }
+
+            var isRecordingInitialized: Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _isRecordingInitialized
+            }
+
+            var isRecording: Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                return _isRecording
+            }
+
+            // MARK: - RTCAudioDevice lifecycle
+
+            func initialize(with delegate: RTCAudioDeviceDelegate) -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                self.delegate = delegate
+                renderContext.pointee.getPlayoutData = delegate.getPlayoutData
+                renderContext.pointee.deliverRecordedData = delegate.deliverRecordedData
+                refreshAudioSessionParametersLocked()
+                _isInitialized = true
+                return true
+            }
+
+            func terminateDevice() -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                stopAndDisposeAudioUnitLocked()
+                renderContext.pointee.tapEnabled = 0
+                renderContext.pointee.ringBuffer = nil
+                renderContext.pointee.getPlayoutData = nil
+                renderContext.pointee.deliverRecordedData = nil
+                retainedRingBuffer = nil
+                delegate = nil
+                _isPlaying = false
+                _isRecording = false
+                _isPlayoutInitialized = false
+                _isRecordingInitialized = false
+                _isInitialized = false
+                return true
+            }
+
+            func initializePlayout() -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                guard _isInitialized else { return false }
+                refreshAudioSessionParametersLocked()
+                _isPlayoutInitialized = true
+                return true
+            }
+
+            func startPlayout() -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                guard _isPlayoutInitialized else { return false }
+                if _isPlaying { return true }
+                guard ensureAudioUnitStartedLocked() else { return false }
+                _isPlaying = true
+                return true
+            }
+
+            func stopPlayout() -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                _isPlaying = false
+                if !_isRecording {
+                    stopAndDisposeAudioUnitLocked()
+                }
+                return true
+            }
+
+            func initializeRecording() -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                guard _isInitialized else { return false }
+                refreshAudioSessionParametersLocked()
+                _isRecordingInitialized = true
+                return true
+            }
+
+            func startRecording() -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                guard _isRecordingInitialized else { return false }
+                if _isRecording { return true }
+                guard ensureAudioUnitStartedLocked() else { return false }
+                _isRecording = true
+                return true
+            }
+
+            func stopRecording() -> Bool {
+                controlLock.lock()
+                defer { controlLock.unlock() }
+                _isRecording = false
+                if !_isPlaying {
+                    stopAndDisposeAudioUnitLocked()
+                }
+                return true
+            }
+
+            // MARK: - AudioUnit setup
+
+            private func refreshAudioSessionParametersLocked() {
+                let session = AVAudioSession.sharedInstance()
+                let sessionSampleRate = session.sampleRate > 0 ? session.sampleRate : 48_000
+                let bufferDuration = session.ioBufferDuration > 0 ? session.ioBufferDuration : 0.02
+                _inputSampleRate = sessionSampleRate
+                _outputSampleRate = sessionSampleRate
+                _inputIOBufferDuration = bufferDuration
+                _outputIOBufferDuration = bufferDuration
+                _inputChannels = 1
+                _outputChannels = 1
+                renderContext.pointee.outputSampleRate = Int32(sessionSampleRate.rounded())
+                renderContext.pointee.outputChannels = Int32(_outputChannels)
+            }
+
+            private func ensureAudioUnitStartedLocked() -> Bool {
+                if audioUnit != nil {
+                    return true
+                }
+                refreshAudioSessionParametersLocked()
+
+                var desc = AudioComponentDescription(
+                    componentType: kAudioUnitType_Output,
+                    componentSubType: kAudioUnitSubType_VoiceProcessingIO,
+                    componentManufacturer: kAudioUnitManufacturer_Apple,
+                    componentFlags: 0,
+                    componentFlagsMask: 0
+                )
+                guard let component = AudioComponentFindNext(nil, &desc) else {
+                    return false
+                }
+                var unit: AudioUnit?
+                guard AudioComponentInstanceNew(component, &unit) == noErr, let unit else {
+                    return false
+                }
+
+                var enableIO: UInt32 = 1
+                _ = AudioUnitSetProperty(
+                    unit,
+                    kAudioOutputUnitProperty_EnableIO,
+                    kAudioUnitScope_Input,
+                    1,
+                    &enableIO,
+                    UInt32(MemoryLayout<UInt32>.size)
+                )
+                _ = AudioUnitSetProperty(
+                    unit,
+                    kAudioOutputUnitProperty_EnableIO,
+                    kAudioUnitScope_Output,
+                    0,
+                    &enableIO,
+                    UInt32(MemoryLayout<UInt32>.size)
+                )
+
+                var outputFormat = makePcm16Format(
+                    sampleRate: _outputSampleRate,
+                    channels: UInt32(_outputChannels)
+                )
+                _ = AudioUnitSetProperty(
+                    unit,
+                    kAudioUnitProperty_StreamFormat,
+                    kAudioUnitScope_Input,
+                    0,
+                    &outputFormat,
+                    UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+                )
+
+                var inputFormat = makePcm16Format(
+                    sampleRate: _inputSampleRate,
+                    channels: UInt32(_inputChannels)
+                )
+                _ = AudioUnitSetProperty(
+                    unit,
+                    kAudioUnitProperty_StreamFormat,
+                    kAudioUnitScope_Output,
+                    1,
+                    &inputFormat,
+                    UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+                )
+
+                renderContext.pointee.audioUnit = unit
+
+                var renderCallback = AURenderCallbackStruct(
+                    inputProc: playoutTapOutputCallback,
+                    inputProcRefCon: UnsafeMutableRawPointer(renderContext)
+                )
+                _ = AudioUnitSetProperty(
+                    unit,
+                    kAudioUnitProperty_SetRenderCallback,
+                    kAudioUnitScope_Input,
+                    0,
+                    &renderCallback,
+                    UInt32(MemoryLayout<AURenderCallbackStruct>.size)
+                )
+
+                var inputCallback = AURenderCallbackStruct(
+                    inputProc: playoutTapInputCallback,
+                    inputProcRefCon: UnsafeMutableRawPointer(renderContext)
+                )
+                _ = AudioUnitSetProperty(
+                    unit,
+                    kAudioOutputUnitProperty_SetInputCallback,
+                    kAudioUnitScope_Global,
+                    1,
+                    &inputCallback,
+                    UInt32(MemoryLayout<AURenderCallbackStruct>.size)
+                )
+
+                guard AudioUnitInitialize(unit) == noErr,
+                      AudioOutputUnitStart(unit) == noErr
+                else {
+                    renderContext.pointee.audioUnit = nil
+                    AudioComponentInstanceDispose(unit)
+                    return false
+                }
+
+                audioUnit = unit
+                return true
+            }
+
+            private func stopAndDisposeAudioUnitLocked() {
+                guard let unit = audioUnit else { return }
+                AudioOutputUnitStop(unit)
+                AudioUnitUninitialize(unit)
+                renderContext.pointee.audioUnit = nil
+                AudioComponentInstanceDispose(unit)
+                audioUnit = nil
+            }
+
+            private func makePcm16Format(sampleRate: Double, channels: UInt32) -> AudioStreamBasicDescription {
+                let bytesPerSample = UInt32(MemoryLayout<Int16>.size)
+                let bytesPerFrame = bytesPerSample * channels
+                return AudioStreamBasicDescription(
+                    mSampleRate: sampleRate,
+                    mFormatID: kAudioFormatLinearPCM,
+                    mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+                    mBytesPerPacket: bytesPerFrame,
+                    mFramesPerPacket: 1,
+                    mBytesPerFrame: bytesPerFrame,
+                    mChannelsPerFrame: channels,
+                    mBitsPerChannel: bytesPerSample * 8,
+                    mReserved: 0
+                )
+            }
+        }
+    #endif
+
     // MARK: - One-factory-per-lifetime holder
 
     final class IosWebRtcEngineFactory {
@@ -742,6 +1183,9 @@ import Foundation
 
         private let lock = NSLock()
         private var factory: RTCPeerConnectionFactory?
+        #if os(iOS) || os(visionOS)
+            private let playoutTapAudioDevice = IosWebRtcPlayoutTapAudioDevice()
+        #endif
 
         func ensureFactory() -> RTCPeerConnectionFactory {
             _ = Self.initializeSslOnce
@@ -759,13 +1203,33 @@ import Foundation
                 rtcAudio.useManualAudio = true
                 rtcAudio.isAudioEnabled = true
             #endif
-            let created = RTCPeerConnectionFactory()
+            #if os(iOS) || os(visionOS)
+                let created = RTCPeerConnectionFactory(
+                    encoderFactory: RTCDefaultVideoEncoderFactory(),
+                    decoderFactory: RTCDefaultVideoDecoderFactory(),
+                    audioDevice: playoutTapAudioDevice
+                )
+            #else
+                let created = RTCPeerConnectionFactory()
+            #endif
             factory = created
             return created
         }
 
+        func setRemotePlayoutCaptionTap(enabled: Bool, ringBuffer: VoiceCaptionPcmRingBuffer?) {
+            #if os(iOS) || os(visionOS)
+                playoutTapAudioDevice.setCaptionTap(enabled: enabled, ringBuffer: ringBuffer)
+            #else
+                _ = enabled
+                _ = ringBuffer
+            #endif
+        }
+
         func release() {
             lock.lock()
+            #if os(iOS) || os(visionOS)
+                playoutTapAudioDevice.setCaptionTap(enabled: false, ringBuffer: nil)
+            #endif
             factory = nil
             lock.unlock()
         }
@@ -876,6 +1340,13 @@ import Foundation
             closeActivePeerConnections()
             clearCachedIceServers()
             factoryHolder.release()
+        }
+
+        /// Mirrors decoded remote WebRTC playout PCM frames into `ringBuffer`
+        /// when on-device live captions are enabled, or disables the tap with
+        /// near-zero overhead when captions are off.
+        func setRemotePlayoutCaptionTap(enabled: Bool, ringBuffer: VoiceCaptionPcmRingBuffer?) {
+            factoryHolder.setRemotePlayoutCaptionTap(enabled: enabled, ringBuffer: ringBuffer)
         }
 
         // MARK: - linkpoint_base.VoiceEngine
@@ -1235,6 +1706,11 @@ import Foundation
         }
 
         func releaseFactory() {}
+
+        func setRemotePlayoutCaptionTap(enabled: Bool, ringBuffer: VoiceCaptionPcmRingBuffer?) {
+            _ = enabled
+            _ = ringBuffer
+        }
 
         func cacheProvisionedIceServers(_ servers: [VoiceParityPolicy.IceServer]) {
             _ = servers

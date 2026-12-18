@@ -144,15 +144,22 @@ enum AccessibilityColourblindPreset: String, CaseIterable, Equatable, Hashable {
     }
 }
 
-/// Live captions mode. v1 has exactly one value:
-/// `unavailable` — there is no audio tap (survey F347.6),
-/// so no other value is ever written. The field exists so
-/// a future captions claim has somewhere to put the mode.
-enum AccessibilityCaptionsMode: String, Equatable {
+/// Live captions mode for incoming WebRTC voice chat.
+/// - `off`: in-app live captions disabled (default).
+/// - `onDevice`: on-device `SFSpeechRecognizer` captions over WebRTC playout audio.
+/// - `unavailable`: legacy v1 value preserved for fail-safe file round-tripping.
+enum AccessibilityCaptionsMode: String, CaseIterable, Equatable, Hashable {
+    case off
+    case onDevice = "on_device"
     case unavailable
 
-    /// The only v1 value.
-    static let `default`: AccessibilityCaptionsMode = .unavailable
+    /// Default preference on fresh installs: opt-in disabled until enabled by the user.
+    static let `default`: AccessibilityCaptionsMode = .off
+
+    /// Whether in-app on-device live captions are enabled.
+    var isInAppEnabled: Bool {
+        self == .onDevice
+    }
 }
 
 /// The U-74 accessibility settings: the five fields of the
@@ -168,13 +175,13 @@ struct AccessibilitySettingsValue: Equatable {
 
     /// The viewer defaults: follow Dynamic Type, no preset,
     /// no high contrast, motion as the system leaves it
-    /// (see `freshInstall()`), captions unavailable.
+    /// (see `freshInstall()`), live captions off.
     static let `default` = AccessibilitySettingsValue(
         textScale: .system,
         colourblind: .off,
         highContrast: false,
         reduceMotion: false,
-        captionsMode: .unavailable
+        captionsMode: .off
     )
 
     /// The fresh-install value: the defaults, except reduce
@@ -196,7 +203,7 @@ struct AccessibilitySettingsValue: Equatable {
             colourblind: .off,
             highContrast: false,
             reduceMotion: systemReduceMotion,
-            captionsMode: .unavailable
+            captionsMode: .off
         )
     }
 
@@ -214,7 +221,7 @@ struct AccessibilitySettingsValue: Equatable {
         colourblind: AccessibilityColourblindPreset = .off,
         highContrast: Bool = false,
         reduceMotion: Bool = false,
-        captionsMode: AccessibilityCaptionsMode = .unavailable
+        captionsMode: AccessibilityCaptionsMode = .off
     ) {
         self.textScale = textScale
         self.colourblind = colourblind
@@ -272,10 +279,9 @@ struct AccessibilitySettingsValue: Equatable {
             case "reduce_motion":
                 value.reduceMotion = raw.lowercased() == "true" || raw == "1"
             case "captions_mode":
-                // v1 knows one value; anything else fails
-                // safe to unavailable — never a mode the
-                // shell cannot honour.
-                value.captionsMode = AccessibilityCaptionsMode(rawValue: raw) ?? .unavailable
+                // Support `off`, `on_device`, and legacy `unavailable`;
+                // unrecognized values fail safe to `.off`.
+                value.captionsMode = AccessibilityCaptionsMode(rawValue: raw) ?? .off
             default:
                 continue
             }

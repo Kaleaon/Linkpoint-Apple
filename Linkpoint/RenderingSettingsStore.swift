@@ -532,6 +532,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // Coordinator / cross-store callbacks
     @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
+    @ObservationIgnored var onAccessibilitySettingsChanged: ((AccessibilitySettingsValue) -> Void)?
+    @ObservationIgnored var onAppLocaleChanged: ((Locale) -> Void)?
     @ObservationIgnored var onApplyQuickCameraPreset: ((QuickCameraPreset) -> Bool)?
     @ObservationIgnored var onSetCoreHoverHeight: ((Float) -> Void)?
     @ObservationIgnored let hoverSyncCoordinator: HoverSyncCoordinator
@@ -2390,6 +2392,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 let parsed = LanguagePreferenceValue.parse(text)
                 languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
             }
+            onAppLocaleChanged?(appLocale)
             onApplyCoreLanguagePreference?(languagePreference)
             pushAgentLanguage()
         }
@@ -2441,9 +2444,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             } else {
                 pendingPreLoginLanguage = staged
                 languagePreference = staged
+                onAppLocaleChanged?(appLocale)
                 return .saved
             }
             languagePreference = staged
+            onAppLocaleChanged?(appLocale)
             onApplyCoreLanguagePreference?(staged)
             pushAgentLanguage()
             return .saved
@@ -2479,6 +2484,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             )
             accessibilitySettings = pending
             refreshAppearanceTheme()
+            onAccessibilitySettingsChanged?(accessibilitySettings)
             return
         }
         if AccessibilitySettingsStore.exists(gridKey: account.gridKey, name: account.name) {
@@ -2489,6 +2495,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             accessibilitySettings = AccessibilitySettingsValue.freshInstall()
         }
         refreshAppearanceTheme()
+        onAccessibilitySettingsChanged?(accessibilitySettings)
     }
 
     func applyAccessibilitySettings(_ staged: AccessibilitySettingsValue) -> AccessibilityApplyOutcome {
@@ -2498,6 +2505,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             }
             accessibilitySettings = staged
             refreshAppearanceTheme()
+            onAccessibilitySettingsChanged?(staged)
             return .saved
         } else if let remembered = onRememberedAccount?() {
             guard AccessibilitySettingsStore.save(staged.serialize(), gridKey: remembered.gridKey, name: remembered.name) else {
@@ -2505,11 +2513,13 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             }
             accessibilitySettings = staged
             refreshAppearanceTheme()
+            onAccessibilitySettingsChanged?(staged)
             return .saved
         } else {
             pendingPreLoginAccessibility = staged
             accessibilitySettings = staged
             refreshAppearanceTheme()
+            onAccessibilitySettingsChanged?(staged)
             return .saved
         }
     }

@@ -14,7 +14,13 @@
 // - Listen-only recovery: clearly surfaces listen-only mode when iOS
 //   microphone permission is denied, with a direct link to iOS Settings.
 
+#if canImport(AppKit)
+    import AppKit
+#endif
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct VoiceMixerView: View {
     @Environment(\.locale) private var locale
@@ -26,6 +32,7 @@ struct VoiceMixerView: View {
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
     @State private var showingSoundSettings = false
+    @State private var captionTranscriptCopied = false
 
     private var liveMicrophoneColor: Color {
         AccessibilityCueColors.resolvedColor(
@@ -49,6 +56,7 @@ struct VoiceMixerView: View {
             incomingCallSection
             selfModeratorSection
             voiceChannelSection
+            liveCaptionsSection
             residentCallSection
             groupVoiceSection
             nearbySpeakersSection
@@ -263,6 +271,135 @@ struct VoiceMixerView: View {
                     .linkpointTouchTarget()
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var liveCaptionsSection: some View {
+        let captionState = voiceStore.voiceCaptionState
+        let liveCaptionsBinding = Binding<Bool>(
+            get: { voiceStore.voiceCaptionState.enabled },
+            set: { voiceStore.setLiveCaptionsEnabled($0) }
+        )
+
+        Section(L10n.Shell.Voice.liveCaptionsTitle.localized(in: locale)) {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Voice.liveCaptionsTitle.localized(in: locale),
+                isOn: liveCaptionsBinding,
+                summary: L10n.Shell.Voice.liveCaptionsSubtitle.localized(in: locale)
+            )
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("voice_mixer_live_captions_toggle")
+
+            if let error = captionState.error {
+                VStack(alignment: .leading, spacing: 8) {
+                    AccessibleStatusBanner(
+                        error.localizationKey.localized(in: locale),
+                        role: .warning,
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("voice_mixer_live_captions_error")
+
+                    if error == .permissionDenied || error == .languageUnavailable {
+                        Button {
+                            PlatformBridge.openAppSettings()
+                        } label: {
+                            Label(
+                                L10n.Shell.Voice.liveCaptionsOpenSettingsAction.localized(in: locale),
+                                systemImage: "gear"
+                            )
+                            .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.Voice.liveCaptionsOpenSettingsAction.localized(in: locale))
+                        .accessibilityIdentifier("voice_mixer_live_captions_open_settings")
+                    }
+                }
+            }
+
+            if captionState.hasTranscript {
+                let transcript = captionState.formatTranscript()
+                let previewLines = captionState.visibleLines(maxLines: 3)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(previewLines) { line in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(line.speakerName):")
+                                .linkpointFont(.footnote, weight: .semibold)
+                            Text(line.text)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                HStack(spacing: 8) {
+                    Button {
+                        copyLiveCaptionTranscript(transcript)
+                    } label: {
+                        Label(
+                            L10n.Shell.Voice.liveCaptionsCopyAction.localized(in: locale),
+                            systemImage: "doc.on.doc"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Voice.liveCaptionsCopyA11y.localized(in: locale))
+                    .accessibilityIdentifier("voice_mixer_live_captions_copy_button")
+
+                    ShareLink(
+                        item: transcript,
+                        subject: Text(L10n.Shell.Voice.liveCaptionsTitle.localized(in: locale))
+                    ) {
+                        Label(
+                            L10n.Shell.Voice.liveCaptionsShareAction.localized(in: locale),
+                            systemImage: "square.and.arrow.up"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Voice.liveCaptionsShareA11y.localized(in: locale))
+                    .accessibilityIdentifier("voice_mixer_live_captions_share_button")
+                }
+
+                Button(role: .destructive) {
+                    voiceStore.clearLiveCaptionsTranscript()
+                    captionTranscriptCopied = false
+                } label: {
+                    Label(
+                        L10n.Shell.Voice.liveCaptionsClearAction.localized(in: locale),
+                        systemImage: "trash"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel(L10n.Shell.Voice.liveCaptionsClearAction.localized(in: locale))
+                .accessibilityIdentifier("voice_mixer_live_captions_clear_button")
+
+                if captionTranscriptCopied {
+                    AccessibleStatusBanner(
+                        L10n.Shell.Voice.liveCaptionsCopied.localized(in: locale),
+                        role: .status,
+                        font: .footnote
+                    )
+                }
+            }
+        }
+    }
+
+    private func copyLiveCaptionTranscript(_ transcript: String) {
+        guard !transcript.isEmpty else { return }
+        #if canImport(UIKit)
+            UIPasteboard.general.string = transcript
+        #elseif canImport(AppKit)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(transcript, forType: .string)
+        #endif
+        captionTranscriptCopied = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            captionTranscriptCopied = false
         }
     }
 

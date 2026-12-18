@@ -3096,6 +3096,22 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Voice {
+        public static let liveCaptionsClearAction = L10nKey(rawValue: "shell.voice.live_captions_clear_action")
+        public static let liveCaptionsCopied = L10nKey(rawValue: "shell.voice.live_captions_copied")
+        public static let liveCaptionsCopyA11y = L10nKey(rawValue: "shell.voice.live_captions_copy_a11y")
+        public static let liveCaptionsCopyAction = L10nKey(rawValue: "shell.voice.live_captions_copy_action")
+        public static let liveCaptionsErrorAudioInterrupted = L10nKey(rawValue: "shell.voice.live_captions_error_audio_interrupted")
+        public static let liveCaptionsErrorLanguageUnavailable = L10nKey(rawValue: "shell.voice.live_captions_error_language_unavailable")
+        public static let liveCaptionsErrorPermissionDenied = L10nKey(rawValue: "shell.voice.live_captions_error_permission_denied")
+        public static let liveCaptionsErrorRecognizerBusy = L10nKey(rawValue: "shell.voice.live_captions_error_recognizer_busy")
+        public static let liveCaptionsErrorUnavailable = L10nKey(rawValue: "shell.voice.live_captions_error_unavailable")
+        public static let liveCaptionsHideA11y = L10nKey(rawValue: "shell.voice.live_captions_hide_a11y")
+        public static let liveCaptionsListening = L10nKey(rawValue: "shell.voice.live_captions_listening")
+        public static let liveCaptionsOpenSettingsAction = L10nKey(rawValue: "shell.voice.live_captions_open_settings_action")
+        public static let liveCaptionsShareA11y = L10nKey(rawValue: "shell.voice.live_captions_share_a11y")
+        public static let liveCaptionsShareAction = L10nKey(rawValue: "shell.voice.live_captions_share_action")
+        public static let liveCaptionsSubtitle = L10nKey(rawValue: "shell.voice.live_captions_subtitle")
+        public static let liveCaptionsTitle = L10nKey(rawValue: "shell.voice.live_captions_title")
         public static let moderationOptions = L10nKey(rawValue: "shell.voice.moderation_options")
         public static let muteAllVoices = L10nKey(rawValue: "shell.voice.mute_all_voices")
         public static let muteForMeOnly = L10nKey(rawValue: "shell.voice.mute_for_me_only")
@@ -3108,7 +3124,7 @@ extension LocalizedStrings.Shell {
         public static let viewerDefaultsOnOnVery = L10nKey(rawValue: "shell.voice.viewer_defaults_on_on_very")
         public static let voiceCallsAreNotWired = L10nKey(rawValue: "shell.voice.voice_calls_are_not_wired")
         public static let voiceProcessing = L10nKey(rawValue: "shell.voice.voice_processing")
-        public static let allKeys: [L10nKey] = [moderationOptions, muteAllVoices, muteForMeOnly, muteVoice, nearbyVoice, noOneIsInVoice, unmuteAllVoices, unmuteForMe, unmuteVoice, viewerDefaultsOnOnVery, voiceCallsAreNotWired, voiceProcessing]
+        public static let allKeys: [L10nKey] = [liveCaptionsClearAction, liveCaptionsCopied, liveCaptionsCopyA11y, liveCaptionsCopyAction, liveCaptionsErrorAudioInterrupted, liveCaptionsErrorLanguageUnavailable, liveCaptionsErrorPermissionDenied, liveCaptionsErrorRecognizerBusy, liveCaptionsErrorUnavailable, liveCaptionsHideA11y, liveCaptionsListening, liveCaptionsOpenSettingsAction, liveCaptionsShareA11y, liveCaptionsShareAction, liveCaptionsSubtitle, liveCaptionsTitle, moderationOptions, muteAllVoices, muteForMeOnly, muteVoice, nearbyVoice, noOneIsInVoice, unmuteAllVoices, unmuteForMe, unmuteVoice, viewerDefaultsOnOnVery, voiceCallsAreNotWired, voiceProcessing]
     }
 
     public enum World {
