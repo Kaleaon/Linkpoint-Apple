@@ -1052,4 +1052,126 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             ]
         )
     }
+
+    func testKeywordChatHighlightPolicy() {
+        // Incoming, enabled, watched: spans drive the
+        // transcript highlight + badge (session 1514).
+        var config = KeywordAlertConfig()
+        config.enabled = true
+        config.rawKeywords = "event"
+        let matcher = KeywordAlertMatcher.compile(
+            config: config, avatarName: nil
+        )
+        let spans = KeywordChatHighlightPolicy.spans(
+            matcher: matcher,
+            scope: .privateIm,
+            text: "the event tonight",
+            outgoing: false
+        )
+        XCTAssertEqual(spans.map(\.matchedText), ["event"])
+        // Your own words never alert you.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: matcher,
+                scope: .privateIm,
+                text: "the event tonight",
+                outgoing: true
+            ).isEmpty
+        )
+        // No matcher or no scope: plain rendering.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: nil,
+                scope: .privateIm,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: matcher,
+                scope: nil,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+        // Disabled alerts and unwatched scopes stay
+        // plain even with a matcher supplied.
+        var disabled = config
+        disabled.enabled = false
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: KeywordAlertMatcher.compile(
+                    config: disabled, avatarName: nil
+                ),
+                scope: .privateIm,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+        var unwatched = config
+        unwatched.watchGroupChat = false
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.spans(
+                matcher: KeywordAlertMatcher.compile(
+                    config: unwatched, avatarName: nil
+                ),
+                scope: .groupChat,
+                text: "the event tonight",
+                outgoing: false
+            ).isEmpty
+        )
+    }
+
+    func testKeywordLocalChatHighlightPolicy() {
+        // Genuine local lines match under .localChat
+        // (session 1515).
+        var config = KeywordAlertConfig()
+        config.enabled = true
+        config.rawKeywords = "event"
+        let matcher = KeywordAlertMatcher.compile(
+            config: config, avatarName: nil
+        )
+        XCTAssertEqual(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: matcher,
+                text: "the event tonight",
+                outgoing: false,
+                isLocalKind: true
+            ).map(\.matchedText),
+            ["event"]
+        )
+        // Object IM and system lines in the same
+        // transcript never alert.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: matcher,
+                text: "the event tonight",
+                outgoing: false,
+                isLocalKind: false
+            ).isEmpty
+        )
+        // Your own local words never alert you.
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: matcher,
+                text: "the event tonight",
+                outgoing: true,
+                isLocalKind: true
+            ).isEmpty
+        )
+        // Unwatched local scope stays plain.
+        var unwatched = config
+        unwatched.watchLocalChat = false
+        XCTAssertTrue(
+            KeywordChatHighlightPolicy.localChatSpans(
+                matcher: KeywordAlertMatcher.compile(
+                    config: unwatched, avatarName: nil
+                ),
+                text: "the event tonight",
+                outgoing: false,
+                isLocalKind: true
+            ).isEmpty
+        )
+    }
 }

@@ -139,10 +139,17 @@ struct InventorySharePickerSheetView: View {
             ),
             presenting: pendingTarget
         ) { target in
+            let targetEvaluation = evaluateTarget(target)
             Button(L10n.Shell.Common.share.key) {
                 pendingTarget = nil
                 dispatch(target)
             }
+            .disabled(
+                isVerifyingSubtree
+                    || guardMessage != nil
+                    || !targetEvaluation.canShare
+                    || targetEvaluation.hasUnloadedSubtree
+            )
             Button(L10n.Common.cancel.key, role: .cancel) {
                 pendingTarget = nil
             }
@@ -291,6 +298,11 @@ struct InventorySharePickerSheetView: View {
             feedbackIsError = true
             return
         }
+        if evaluation.hasUnloadedSubtree {
+            feedback = InventoryShareFolderError.unloadedSubtree.localizedDescription
+            feedbackIsError = true
+            return
+        }
         if case .item(let item) = target {
             let offerRequest = InventoryGiveOfferRequest(
                 entryPoint: .shareInventoryItem,
@@ -333,22 +345,31 @@ struct InventorySharePickerSheetView: View {
     }
 
     /// Folder offers must not dispatch on an unverified subtree:
-    /// fetch every unloaded descendant (bounded), then the alert
-    /// re-evaluates against the refreshed snapshot (Android
-    /// `onFetchSubtree` verifying state).
+    /// iteratively fetch every unloaded descendant (bounded at 200
+    /// fetches so newly discovered nested subfolders are also loaded),
+    /// then the alert re-evaluates against the refreshed snapshot
+    /// (Android `onFetchSubtree` verifying state).
     private func verifyPendingSubtree() async {
         guard let pendingTarget, case .folder(let folder) = pendingTarget else {
             return
         }
-        let unloaded = snapshot.subtreeFolderIds(folder.id)
+        let initialUnloaded = snapshot.subtreeFolderIds(folder.id)
             .filter { !snapshot.loaded.contains($0) }
-        guard !unloaded.isEmpty else { return }
+        guard !initialUnloaded.isEmpty else { return }
         isVerifyingSubtree = true
-        for folderId in unloaded.prefix(200) {
-            if Task.isCancelled { break }
-            await fetchFolder(folderId)
+        defer { isVerifyingSubtree = false }
+        var attempted = Set<UUID>()
+        let maxFetches = 200
+        while attempted.count < maxFetches, !Task.isCancelled {
+            let unloaded = snapshot.subtreeFolderIds(folder.id)
+                .filter { !snapshot.loaded.contains($0) && !attempted.contains($0) }
+            guard !unloaded.isEmpty else { break }
+            for folderId in unloaded {
+                if Task.isCancelled || attempted.count >= maxFetches { break }
+                attempted.insert(folderId)
+                await fetchFolder(folderId)
+            }
         }
-        isVerifyingSubtree = false
     }
 
     private func refreshCurrentFolder() {

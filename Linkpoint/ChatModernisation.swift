@@ -360,6 +360,7 @@ enum TornOffConversations {
         @Environment(TeleportStore.self) private var teleportStore
         @Environment(ViewerUriRouter.self) private var viewerUriRouter
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+        @Environment(VoiceStore.self) private var voiceStore
         @Environment(\.dismiss) private var dismiss
 
         let partnerId: UUID
@@ -439,7 +440,14 @@ enum TornOffConversations {
                     announcerIdentity: ConversationAnnouncerIdentity(
                         kind: .im, conversationId: partnerId
                     ),
-                    hideResidentNames: hideResidentNames
+                    hideResidentNames: hideResidentNames,
+                    keywordMatcher: KeywordAlertMatcher.compile(
+                        config: voiceStore.keywordAlertConfig,
+                        avatarName: lifecycleStore.signedInDisplayName
+                    ),
+                    keywordScope: .privateIm,
+                    keywordHighlightStyle:
+                        voiceStore.keywordAlertConfig.highlightStyle
                 )
                 if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
                     HStack(spacing: 6) {

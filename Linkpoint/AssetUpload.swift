@@ -262,7 +262,7 @@ struct UploadedAssetReceipt: Identifiable, Equatable {
 }
 
 /// Step 1 quote returned by `NewFileAgentInventory` (`L$0` charged until Step 2).
-struct NewFileAgentInventoryQuote: Equatable {
+struct NewFileAgentInventoryQuote: Equatable, Sendable {
     let uploaderURL: URL
     let uploadPrice: Int
     let targetFolderId: UUID

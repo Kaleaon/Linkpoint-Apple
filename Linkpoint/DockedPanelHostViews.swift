@@ -974,7 +974,7 @@ struct ObjectInteractionSheetView: View {
                         )
                     }
                 } label: {
-                    Label("Report Abuse", systemImage: "exclamationmark.shield")
+                    Label(L10n.Shell.AbuseReport.reportAbuse.key, systemImage: "exclamationmark.shield")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -2029,17 +2029,31 @@ struct DockedParcelPanelHost: View {
 
 /// Docked host for `poser`: interactive client-side local self-avatar poser
 /// with joint selection, Pitch/Yaw/Roll sliders, pose presets, reset controls,
-/// and live animation-stop. Poses apply to the self avatar locally only.
+/// live binary `.anim` v1.0 publishing via `NewFileAgentInventoryClient`, and
+/// live animation playback/stop via `SessionBridge`.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
     @State private var selectedJoint: SelfPoserJoint = .mHead
+    @State private var poseName: String = ""
+    @State private var posePriority: Int = 4
+    @State private var loopPose: Bool = true
+    @State private var showingPublishConfirmSheet: Bool = false
     @State private var statusMessage: String?
     var onClose: (() -> Void)?
 
     private var minTouchTarget: CGFloat {
         CGFloat(BodyShapeEditorPolicy.minTouchTargetPt)
+    }
+
+    private var resolvedPoseName: String {
+        let trimmed = poseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        if let preset = cameraDirectorStore.activeSelfPoserPreset, preset != .neutral {
+            return presetLabel(preset).localized(in: locale)
+        }
+        return L10n.Shell.Docked.poserPoseNamePlaceholder.localized(in: locale)
     }
 
     var body: some View {
@@ -2049,7 +2063,7 @@ struct DockedPoserPanelHost: View {
                     Image(systemName: "person.crop.circle.badge.checkmark")
                         .foregroundStyle(.tint)
                         .accessibilityHidden(true)
-                    Text(L10n.Shell.Docked.poserLocalPreviewBadge.key)
+                    Text(L10n.Shell.Docked.poserLivePublishBadge.key)
                         .linkpointFont(.footnote)
                         .fontWeight(.semibold)
                 }
@@ -2063,6 +2077,18 @@ struct DockedPoserPanelHost: View {
                     L10n.Shell.Docked.overrideScope.key,
                     value: L10n.Shell.Docked.selfAvatarOnly.localized(in: locale)
                 )
+                if let activeName = cameraDirectorStore.activePublishedPoseName,
+                   cameraDirectorStore.activePublishedPoseAssetId != nil {
+                    Text(
+                        L10n.Shell.Docked.poserLivePoseActive.formatted(
+                            in: locale,
+                            ["name": activeName]
+                        )
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.tint)
+                    .accessibilityIdentifier("poser_live_pose_active_status")
+                }
             } header: {
                 Text(L10n.Shell.Docked.posePipeline.key)
                     .accessibilityAddTraits(.isHeader)
@@ -2159,17 +2185,86 @@ struct DockedPoserPanelHost: View {
             }
 
             Section {
+                TextField(
+                    L10n.Shell.Docked.poserPoseNamePlaceholder.localized(in: locale),
+                    text: $poseName
+                )
+                .linkpointFont(.body)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityLabel(L10n.Shell.Docked.poserPoseNameLabel.localized(in: locale))
+                .accessibilityIdentifier("poser_pose_name_field")
+
+                Picker(
+                    L10n.Shell.Docked.poserPriorityLabel.localized(in: locale),
+                    selection: $posePriority
+                ) {
+                    ForEach(PoserAnimEncoder.minPriority ... PoserAnimEncoder.maxPriority, id: \.self) { level in
+                        Text("\(level)").tag(level)
+                    }
+                }
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("poser_priority_picker")
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.poserLoopToggle.localized(in: locale),
+                    isOn: $loopPose,
+                    accessibilityIdentifier: "poser_loop_toggle"
+                )
+
+                Button {
+                    requestPublishLivePoseQuote()
+                } label: {
+                    let isBusy = cameraDirectorStore.livePoserPublishPhase.isBusy
+                    HStack(spacing: 8) {
+                        if isBusy {
+                            ProgressView()
+                        }
+                        Text(
+                            cameraDirectorStore.livePoserPublishPhase == .quoting
+                                ? L10n.Shell.Docked.poserQuotingFee.localized(in: locale)
+                                : L10n.Shell.Docked.poserPublishLiveButton.localized(in: locale)
+                        )
+                        .linkpointFont(.headline)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(
+                    !cameraDirectorStore.hasActiveSelfPoserOverrides
+                        || cameraDirectorStore.livePoserPublishPhase.isBusy
+                )
+                .accessibilityIdentifier("poser_publish_live_button")
+            } header: {
+                Text(L10n.Shell.Docked.poserLivePublishSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                if let activeAssetId = cameraDirectorStore.activePublishedPoseAssetId {
+                    Button(L10n.Shell.Docked.poserStopLivePose.key, role: .destructive) {
+                        commerceInventoryStore.stopAnimation(id: activeAssetId.uuidString)
+                        cameraDirectorStore.clearActivePublishedPose()
+                        cameraDirectorStore.resetAllSelfPoserOverrides()
+                        statusMessage = L10n.Shell.Docked.poserStoppedLivePose.localized(in: locale)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    .accessibilityIdentifier("poser_stop_live_pose_button")
+                }
+
                 Button(L10n.Shell.Docked.stopAllAnimations.key) {
                     commerceInventoryStore.stopAllAnimations()
+                    cameraDirectorStore.clearActivePublishedPose()
                     statusMessage = L10n.Shell.Docked.stoppedAllAnimations.localized(in: locale)
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(maxWidth: .infinity, minHeight: 48)
+                .accessibilityIdentifier("poser_stop_all_animations_button")
             } header: {
                 Text(L10n.Shell.Docked.liveControls.key)
                     .accessibilityAddTraits(.isHeader)
             } footer: {
-                Text(L10n.Shell.Docked.poserLocalPreviewFooter.key)
+                Text(L10n.Shell.Docked.poserPublishFooter.key)
                     .linkpointFont(.footnote)
                     .accessibilityIdentifier("poser_local_preview_footer")
             }
@@ -2192,6 +2287,80 @@ struct DockedPoserPanelHost: View {
             showsDismissButton: onClose != nil,
             onDismiss: onClose
         )
+        .sheet(isPresented: $showingPublishConfirmSheet) {
+            if let quote = cameraDirectorStore.pendingLivePoseQuote,
+               let payload = cameraDirectorStore.pendingLivePosePayload,
+               let stagedName = cameraDirectorStore.pendingLivePoseName {
+                PublishLivePoseConfirmationSheet(
+                    quote: quote,
+                    payload: payload,
+                    poseName: stagedName,
+                    onPublished: { assetId, publishedName in
+                        if let previousId = cameraDirectorStore.activePublishedPoseAssetId,
+                           previousId != assetId {
+                            commerceInventoryStore.stopAnimation(id: previousId.uuidString)
+                        }
+                        cameraDirectorStore.markLivePosePublished(assetId: assetId, poseName: publishedName)
+                        commerceInventoryStore.startAnimation(id: assetId.uuidString)
+                        statusMessage = L10n.Shell.Docked.poserPublishSuccess.formatted(
+                            in: locale,
+                            ["name": publishedName]
+                        )
+                        showingPublishConfirmSheet = false
+                    },
+                    onCancel: {
+                        cameraDirectorStore.cancelPendingLivePoseQuote()
+                        showingPublishConfirmSheet = false
+                    }
+                )
+            }
+        }
+    }
+
+    private func requestPublishLivePoseQuote() {
+        guard cameraDirectorStore.hasActiveSelfPoserOverrides else {
+            statusMessage = L10n.Shell.Docked.poserPublishEmptyError.localized(in: locale)
+            return
+        }
+        let targetName = resolvedPoseName
+        let options = PoserAnimOptions(
+            priority: posePriority,
+            duration: 1.0,
+            loop: loopPose,
+            easeIn: 0.3,
+            easeOut: 0.3
+        )
+        let encodedBytes: Data
+        do {
+            encodedBytes = try cameraDirectorStore.encodeCurrentSelfPoserAnim(options: options)
+        } catch {
+            statusMessage = error.localizedDescription
+            cameraDirectorStore.markLivePoseFailed(error.localizedDescription)
+            return
+        }
+
+        cameraDirectorStore.beginLivePoseQuote()
+        statusMessage = L10n.Shell.Docked.poserQuotingFee.localized(in: locale)
+        Task {
+            do {
+                let quote = try await commerceInventoryStore.requestAssetUploadQuote(
+                    kind: .animation,
+                    name: targetName,
+                    description: "Linkpoint live avatar pose",
+                    fileName: "\(targetName).anim",
+                    rawBytes: encodedBytes
+                )
+                cameraDirectorStore.stageLivePoseQuote(
+                    quote,
+                    payload: encodedBytes,
+                    poseName: targetName
+                )
+                showingPublishConfirmSheet = true
+            } catch {
+                cameraDirectorStore.markLivePoseFailed(error.localizedDescription)
+                statusMessage = error.localizedDescription
+            }
+        }
     }
 
     private func poserAxisRow(
@@ -2275,6 +2444,164 @@ struct DockedPoserPanelHost: View {
         case .mHipRight: return L10n.Shell.Docked.poserJointHipRight
         case .mFootLeft: return L10n.Shell.Docked.poserJointFootLeft
         case .mFootRight: return L10n.Shell.Docked.poserJointFootRight
+        }
+    }
+}
+
+/// Commerce-confirmed upload sheet for publishing a custom `.anim` v1.0 pose.
+private struct PublishLivePoseConfirmationSheet: View {
+    let quote: NewFileAgentInventoryQuote
+    let payload: Data
+    let poseName: String
+    let onPublished: (UUID, String) -> Void
+    let onCancel: () -> Void
+
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    @State private var uploading = false
+    @State private var errorMessage: String?
+
+    private var dismissalPolicy: CommerceConfirmationPolicy.Dismissal {
+        CommerceConfirmationPolicy.dismissal(
+            canDismiss: !uploading,
+            submitting: uploading,
+            isConfirmation: true
+        )
+    }
+
+    private var ledgerRows: [CommerceConfirmationPolicy.LedgerRow] {
+        CommerceConfirmationPolicy.ledgerRows(
+            amount: quote.uploadPrice,
+            currentBalance: commerceInventoryStore.lindenBalance
+        )
+    }
+
+    private var formattedPrice: String {
+        CommerceConfirmationPolicy.formatSignedLinden(quote.uploadPrice)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(theme.extra.warn.color)
+                        .accessibilityHidden(true)
+                    Text(L10n.Shell.Docked.poserPublishConfirmWarning.key)
+                        .linkpointFont(.footnote)
+                }
+                .padding(.vertical, 4)
+
+                LabeledContent(
+                    L10n.Shell.Docked.poserPoseNameLabel.key,
+                    value: poseName
+                )
+                ForEach(ledgerRows, id: \.kind) { row in
+                    LabeledContent(ledgerRowLabel(row.kind).key) {
+                        Text(row.formatted)
+                            .linkpointFont(.body)
+                            .foregroundStyle(row.isError ? theme.scheme.error.color : .primary)
+                    }
+                }
+            }
+
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(theme.scheme.error.color)
+                        .linkpointPoliteStatus(errorMessage)
+                }
+            }
+
+            Section {
+                Button {
+                    confirmUpload()
+                } label: {
+                    HStack(spacing: 8) {
+                        if uploading {
+                            ProgressView()
+                        }
+                        Text(
+                            uploading
+                                ? L10n.Shell.Docked.poserUploadingPose.localized(in: locale)
+                                : L10n.Shell.Docked.poserPublishConfirmButton.formatted(
+                                    in: locale,
+                                    ["price": formattedPrice]
+                                )
+                        )
+                        .linkpointFont(.headline)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(uploading)
+                .accessibilityIdentifier("poser_publish_confirm_button")
+
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    onCancel()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(!dismissalPolicy.allowsExplicitDismiss)
+                .accessibilityIdentifier("poser_publish_cancel_button")
+            }
+        }
+        .frame(
+            maxWidth: horizontalSizeClass == .regular
+                ? CommerceConfirmationPolicy.regularMaxWidth
+                : nil
+        )
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.poserPublishConfirmTitle,
+            showsDismissButton: false
+        )
+        .linkpointCommerceConfirmation(
+            canDismiss: !uploading,
+            submitting: uploading,
+            isConfirmation: true,
+            onDismissBlocked: {
+                errorMessage = L10n.Shell.Docked.poserPublishDismissBlocked.localized(in: locale)
+            }
+        )
+        .accessibilityIdentifier("poser_publish_confirm_sheet")
+    }
+
+    private func ledgerRowLabel(_ kind: CommerceLedgerRowKind) -> L10nKey {
+        switch kind {
+        case .amount:
+            return L10n.Shell.Docked.sale
+        case .currentBalance:
+            return L10n.Shell.Docked.yourBalance
+        case .projectedBalance:
+            return L10n.Shell.Docked.purchasePreview
+        }
+    }
+
+    private func confirmUpload() {
+        guard !uploading else { return }
+        uploading = true
+        errorMessage = nil
+        cameraDirectorStore.beginLivePoseUpload()
+        Task {
+            do {
+                let completion = try await commerceInventoryStore.confirmAssetUpload(
+                    quote: quote,
+                    payload: payload
+                )
+                uploading = false
+                onPublished(completion.assetId, poseName)
+            } catch {
+                uploading = false
+                cameraDirectorStore.markLivePoseFailed(error.localizedDescription)
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }

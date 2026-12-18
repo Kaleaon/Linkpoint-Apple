@@ -583,7 +583,7 @@ struct ScriptPermissionModalView: View {
                     .linkpointFont(.title2)
                     .foregroundStyle(theme.scheme.primary.color)
                     .accessibilityHidden(true)
-                Text("Script Permission Request")
+                Text(L10n.Shell.Notifications.scriptPermissionRequest.key)
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
             }

@@ -496,6 +496,7 @@ private struct ImThreadDetailView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(VoiceStore.self) private var voiceStore
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -663,7 +664,14 @@ private struct ImThreadDetailView: View {
                 announcerIdentity: ConversationAnnouncerIdentity(
                     kind: .im, conversationId: partnerId
                 ),
-                hideResidentNames: hideResidentNames
+                hideResidentNames: hideResidentNames,
+                keywordMatcher: KeywordAlertMatcher.compile(
+                    config: voiceStore.keywordAlertConfig,
+                    avatarName: lifecycleStore.signedInDisplayName
+                ),
+                keywordScope: .privateIm,
+                keywordHighlightStyle:
+                    voiceStore.keywordAlertConfig.highlightStyle
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
