@@ -1048,4 +1048,137 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
             )
         )
     }
+
+    func testPlatformAppLabelAndDiagnosticsSummaryHeader() {
+        XCTAssertEqual(Policy.platformAppLabel(platformName: "macOS"), "Linkpoint macOS")
+        XCTAssertEqual(Policy.platformAppLabel(platformName: "iOS"), "Linkpoint iOS")
+        XCTAssertEqual(Policy.platformAppLabel(platformName: "visionOS"), "Linkpoint visionOS")
+        XCTAssertEqual(Policy.platformAppLabel(platformName: "Apple"), "Linkpoint iOS")
+
+        let macLines = diagnosticsSummaryLines(
+            version: "2.1.0",
+            gridKey: "agni",
+            regionName: "Ahern",
+            pendingReports: 0,
+            pendingCrashes: 0,
+            cacheLimitMb: 512,
+            logLineCount: 4,
+            logCapacity: 300,
+            platformLabel: Policy.platformAppLabel(platformName: "macOS")
+        )
+        XCTAssertEqual(macLines.first, "Linkpoint macOS v2.1.0 — Diagnostics")
+
+        let iosLines = diagnosticsSummaryLines(
+            version: "2.1.0",
+            gridKey: "agni",
+            regionName: "Ahern",
+            pendingReports: 0,
+            pendingCrashes: 0,
+            cacheLimitMb: 512,
+            logLineCount: 4,
+            logCapacity: 300,
+            platformLabel: Policy.platformAppLabel(platformName: "iOS")
+        )
+        XCTAssertEqual(iosLines.first, "Linkpoint iOS v2.1.0 — Diagnostics")
+    }
+
+    func testAboutSystemInfoExportConnectedDisconnectedCacheAndRedaction() {
+        let liveSnap = Policy.SimTelemetrySnapshot(
+            simFps: 44.5,
+            timeDilation: 0.98,
+            physicsFps: 44.0,
+            pingRttMs: 64,
+            packetLossRatio: 0.015,
+            activeAgents: 12,
+            activeScripts: 240,
+            updatedAtMs: 100_000
+        )
+
+        let connectedText = aboutSystemInfoExportText(
+            version: "2.1.0",
+            deviceDescription: "Mac (macOS Version 15.3)",
+            rendererStatus: "Filament (Metal · Apple M3)",
+            drawDistanceMeters: 128,
+            gridKey: "agni",
+            regionName: "Ahern",
+            avatarPosition: (x: 128.4, y: 64.6, z: 25.1),
+            simTelemetry: liveSnap,
+            simTelemetryNowMs: 102_000,
+            cacheBytesUsed: 256 * AssetCacheManager.bytesPerMib,
+            cacheLimitMb: 1_024,
+            pendingReports: 2,
+            pendingCrashes: 1,
+            platformLabel: Policy.platformAppLabel(platformName: "macOS")
+        )
+        XCTAssertTrue(connectedText.contains("Linkpoint macOS v2.1.0"))
+        XCTAssertTrue(connectedText.contains("Device: Mac (macOS Version 15.3)"))
+        XCTAssertTrue(connectedText.contains("Renderer: Filament (Metal · Apple M3)"))
+        XCTAssertTrue(connectedText.contains("Draw distance: 128 m"))
+        XCTAssertTrue(connectedText.contains("Grid: agni"))
+        XCTAssertTrue(connectedText.contains("Region: Ahern (128, 65, 25)"))
+        XCTAssertTrue(connectedText.contains("Simulator telemetry:"))
+        XCTAssertTrue(connectedText.contains("Sim FPS: 44.5"))
+        XCTAssertTrue(connectedText.contains("Live \u{00B7} updated 2s ago \u{00B7} SimStats (Low 140)"))
+        XCTAssertTrue(connectedText.contains("Asset cache: 256.0 MB used of 1 GB"))
+        XCTAssertTrue(connectedText.contains("Queued bug reports: 2 (crash reports: 1)"))
+
+        // Disconnected state omits coordinates even if supplied, uses honest nil telemetry
+        // status, and reports only the configured cache limit when cacheOverview is nil.
+        let disconnectedText = aboutSystemInfoExportText(
+            version: "2.1.0",
+            deviceDescription: "iPhone (iOS 18.2)",
+            rendererStatus: "Filament (Metal)",
+            drawDistanceMeters: 96,
+            gridKey: "agni",
+            regionName: "  ",
+            avatarPosition: (x: 128, y: 128, z: 25),
+            simTelemetry: nil,
+            simTelemetryNowMs: 102_000,
+            cacheBytesUsed: nil,
+            cacheLimitMb: 512,
+            pendingReports: 0,
+            pendingCrashes: 0,
+            platformLabel: Policy.platformAppLabel(platformName: "iOS")
+        )
+        XCTAssertTrue(disconnectedText.contains("Linkpoint iOS v2.1.0"))
+        XCTAssertTrue(disconnectedText.contains("Region: not connected"))
+        XCTAssertFalse(disconnectedText.contains("(128, 128, 25)"))
+        XCTAssertTrue(disconnectedText.contains("Simulator telemetry: No SimStats received yet"))
+        XCTAssertTrue(disconnectedText.contains("Asset cache: limit 512 MB"))
+        XCTAssertFalse(disconnectedText.contains("0 B used"))
+
+        // Non-finite coordinates fall back cleanly to region name without coordinates.
+        let nonFiniteText = aboutSystemInfoExportText(
+            version: "2.1.0",
+            deviceDescription: "Mac (macOS Version 15.3)",
+            rendererStatus: "Filament (Metal)",
+            drawDistanceMeters: 64,
+            gridKey: "agni",
+            regionName: "Ahern",
+            avatarPosition: (x: Double.nan, y: 128, z: 25),
+            cacheBytesUsed: nil,
+            cacheLimitMb: 512,
+            pendingReports: 0,
+            pendingCrashes: 0,
+            platformLabel: Policy.platformAppLabel(platformName: "macOS")
+        )
+        XCTAssertTrue(nonFiniteText.contains("Region: Ahern\n"))
+
+        // Redaction scrubs capability URLs and bearer tokens from the About bundle.
+        let redactedText = aboutSystemInfoExportText(
+            version: "2.1.0",
+            deviceDescription: "Mac (macOS Version 15.3)",
+            rendererStatus: "Bearer super_secret_token_999",
+            drawDistanceMeters: 128,
+            gridKey: "https://sim.example.invalid:12043/cap/00000000-0000-0000-0000-000000000001",
+            regionName: "Ahern",
+            cacheBytesUsed: nil,
+            cacheLimitMb: 512,
+            pendingReports: 0,
+            pendingCrashes: 0
+        )
+        XCTAssertFalse(redactedText.contains("super_secret_token_999"))
+        XCTAssertFalse(redactedText.contains("00000000-0000-0000-0000-000000000001"))
+        XCTAssertTrue(redactedText.contains("REDACTED"))
+    }
 }

@@ -97,12 +97,7 @@ import Foundation
 
         var isSystemSpatialAudioLikelyAvailable: Bool {
             let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-            return outputs.contains { desc in
-                if #available(iOS 15.0, visionOS 1.0, *) {
-                    return desc.isSpatialAudioEnabled
-                }
-                return false
-            }
+            return outputs.contains { $0.isSpatialAudioEnabled }
         }
 
         /// Called on the main actor when `AudioFocusArbiter` suspends (`true`)

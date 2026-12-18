@@ -30,7 +30,7 @@ struct NewFileAgentInventoryRequest: Equatable, Sendable {
         description: String,
         assetType: String,
         inventoryType: String,
-        expectedUploadCost: Int,
+        expectedUploadCost: Int = 10,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
         everyoneMask: Int = 0,
         groupMask: Int = 0
@@ -40,7 +40,7 @@ struct NewFileAgentInventoryRequest: Equatable, Sendable {
         self.description = description
         self.assetType = assetType
         self.inventoryType = inventoryType
-        self.expectedUploadCost = expectedUploadCost
+        self.expectedUploadCost = max(expectedUploadCost, 0)
         self.nextOwnerMask = nextOwnerMask
         self.everyoneMask = everyoneMask
         self.groupMask = groupMask
@@ -260,20 +260,41 @@ enum InventoryUploadLlsdCodec {
         return Data(xml.utf8)
     }
 
-    /// Rejects non-HTTPS or untrusted uploader URLs unless the originating
-    /// capability URL uses local HTTP for simulator testing, matching
-    /// `SnapshotLlsdCodec.isAllowedUploadURL`.
-    static func isAllowedUploadURL(_ url: URL, allowInsecureLocalHttp: Bool) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty else {
+    /// Rejects non-HTTPS or untrusted uploader URLs using `endpointPolicy.validateUrl`
+    /// unless the originating capability URL uses local HTTP for simulator testing
+    /// under an `.allowLocal` policy.
+    static func isAllowedUploadURL(
+        _ url: URL,
+        endpointPolicy: EndpointSecurityPolicy,
+        allowInsecureLocalHttp: Bool
+    ) -> Bool {
+        guard (try? endpointPolicy.validateUrl(url.absoluteString)) != nil,
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host,
+              !host.isEmpty else {
             return false
         }
         if scheme == "https" {
             return true
         }
-        if scheme == "http" && allowInsecureLocalHttp && isLocalTestingHost(host) {
+        if scheme == "http"
+            && endpointPolicy.allowsLocal
+            && allowInsecureLocalHttp
+            && isLocalTestingHost(host) {
             return true
         }
         return false
+    }
+
+    /// Rejects non-HTTPS or untrusted uploader URLs unless the originating
+    /// capability URL uses local HTTP for simulator testing, matching
+    /// `SnapshotLlsdCodec.isAllowedUploadURL`.
+    static func isAllowedUploadURL(_ url: URL, allowInsecureLocalHttp: Bool) -> Bool {
+        isAllowedUploadURL(
+            url,
+            endpointPolicy: allowInsecureLocalHttp ? .allowLocal : .publicOnly,
+            allowInsecureLocalHttp: allowInsecureLocalHttp
+        )
     }
 
     /// True when the originating capability URL uses local HTTP for simulator testing.
@@ -297,6 +318,7 @@ enum InventoryUploadLlsdCodec {
 
     static func parseStep1UploaderResponse(
         _ data: Data,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly,
         allowInsecureLocalHttp: Bool = false
     ) -> Result<CapabilityUploaderQuote, AssetUploadBridgeError> {
         guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
@@ -314,7 +336,11 @@ enum InventoryUploadLlsdCodec {
         guard let uploaderString = map["uploader"],
               !uploaderString.isEmpty,
               let uploaderURL = URL(string: uploaderString),
-              isAllowedUploadURL(uploaderURL, allowInsecureLocalHttp: allowInsecureLocalHttp) else {
+              isAllowedUploadURL(
+                  uploaderURL,
+                  endpointPolicy: endpointPolicy,
+                  allowInsecureLocalHttp: allowInsecureLocalHttp
+              ) else {
             return .failure(.invalidUploaderUrl)
         }
         let price = LlsdXmlCodec.parseIntValue(map["upload_price"]) ?? 0
@@ -354,6 +380,32 @@ enum InventoryUploadLlsdCodec {
     }
 }
 
+/// Lightweight `CapabilityHTTPTransport` adapter wrapping a caller-supplied
+/// `URLSession` without taking ownership of its lifecycle.
+final class URLSessionCapabilityHTTPTransport: CapabilityHTTPTransport, @unchecked Sendable {
+    private let session: URLSession
+    private let maxResponseBytes: Int
+
+    init(
+        session: URLSession,
+        maxResponseBytes: Int = HttpResponseCapPolicy.maxCapabilityResponseBytes
+    ) {
+        self.session = session
+        self.maxResponseBytes = maxResponseBytes
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.boundedData(
+            for: request,
+            maxResponseBytes: maxResponseBytes
+        )
+        guard let http = response as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        return (data, http)
+    }
+}
+
 /// Reusable ephemeral-session HTTP client for two-step `NewFileAgentInventory`
 /// and `UpdateNotecardAgentInventory` capability uploads.
 final class InventoryCapabilityUploadClient: Sendable {
@@ -379,21 +431,55 @@ final class InventoryCapabilityUploadClient: Sendable {
         ephemeralTransport?.configuration
     }
 
+    /// Step 1: requests a fee quote and one-time uploader URL from `NewFileAgentInventory`.
+    func requestNewFileAgentInventoryQuote(
+        capUrl: String,
+        request: NewFileAgentInventoryRequest,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly
+    ) async throws -> CapabilityUploaderQuote {
+        let step1Url = try validateCapabilityURL(capUrl, endpointPolicy: endpointPolicy)
+        let step1Body = InventoryUploadLlsdCodec.encodeNewFileAgentInventoryRequest(request)
+        return try await performStep1(
+            capURL: step1Url,
+            body: step1Body,
+            endpointPolicy: endpointPolicy
+        )
+    }
+
+    /// Step 2: uploads raw asset bytes to the one-time `uploaderURL` returned by Step 1.
+    func uploadPayload(
+        uploaderURL: URL,
+        payload: Data,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly,
+        allowInsecureLocalHttp: Bool = false
+    ) async throws -> CapabilityUploadCompletion {
+        guard !payload.isEmpty else {
+            throw AssetUploadBridgeError.invalidPayload("Upload payload is empty.")
+        }
+        let validatedUrl = try validateEndpointURL(
+            uploaderURL.absoluteString,
+            endpointPolicy: endpointPolicy,
+            allowInsecureLocalHttp: allowInsecureLocalHttp
+        )
+        return try await performStep2(uploaderURL: validatedUrl, payload: payload)
+    }
+
     /// Executes Step 1 + Step 2 of `NewFileAgentInventory`.
     func uploadNewFileAgentInventory(
         capUrl: String,
         request: NewFileAgentInventoryRequest,
         payload: Data,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly,
         onQuote: (@MainActor (Int) -> Void)? = nil
     ) async throws -> CapabilityUploadCompletion {
         guard !payload.isEmpty else {
             throw AssetUploadBridgeError.invalidPayload("Upload payload is empty.")
         }
-        guard let step1Url = validatedCapabilityURL(capUrl) else {
-            throw AssetUploadBridgeError.invalidCapabilityUrl
-        }
-        let step1Body = InventoryUploadLlsdCodec.encodeNewFileAgentInventoryRequest(request)
-        let quote = try await performStep1(capURL: step1Url, body: step1Body)
+        let quote = try await requestNewFileAgentInventoryQuote(
+            capUrl: capUrl,
+            request: request,
+            endpointPolicy: endpointPolicy
+        )
         await onQuote?(quote.uploadPrice)
         return try await performStep2(uploaderURL: quote.uploaderURL, payload: payload)
     }
@@ -402,40 +488,71 @@ final class InventoryCapabilityUploadClient: Sendable {
     func updateNotecardAgentInventory(
         capUrl: String,
         itemId: UUID,
-        encodedNotecardData: Data
+        encodedNotecardData: Data,
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly
     ) async throws -> CapabilityUploadCompletion {
         guard !encodedNotecardData.isEmpty else {
             throw AssetUploadBridgeError.invalidPayload("Notecard payload is empty.")
         }
-        guard let step1Url = validatedCapabilityURL(capUrl) else {
-            throw AssetUploadBridgeError.invalidCapabilityUrl
-        }
+        let step1Url = try validateCapabilityURL(capUrl, endpointPolicy: endpointPolicy)
         let step1Body = InventoryUploadLlsdCodec.encodeUpdateNotecardAgentInventoryRequest(itemId: itemId)
-        let quote = try await performStep1(capURL: step1Url, body: step1Body)
+        let quote = try await performStep1(
+            capURL: step1Url,
+            body: step1Body,
+            endpointPolicy: endpointPolicy
+        )
         return try await performStep2(uploaderURL: quote.uploaderURL, payload: encodedNotecardData)
     }
 
     // MARK: - Private Two-Step Transport
 
-    private func validatedCapabilityURL(_ raw: String) -> URL? {
+    private func validateCapabilityURL(
+        _ raw: String,
+        endpointPolicy: EndpointSecurityPolicy
+    ) throws -> URL {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let url = URL(string: trimmed),
-              let scheme = url.scheme?.lowercased(),
-              let host = url.host,
-              !host.isEmpty else {
-            return nil
+        guard !trimmed.isEmpty else {
+            throw AssetUploadBridgeError.invalidCapabilityUrl
         }
-        if scheme == "https" {
-            return url
-        }
-        if scheme == "http" && InventoryUploadLlsdCodec.isLocalTestingHost(host) {
-            return url
-        }
-        return nil
+        return try validateEndpointURL(
+            trimmed,
+            endpointPolicy: endpointPolicy,
+            allowInsecureLocalHttp: endpointPolicy.allowsLocal
+        )
     }
 
-    private func performStep1(capURL: URL, body: Data) async throws -> CapabilityUploaderQuote {
+    private func validateEndpointURL(
+        _ raw: String,
+        endpointPolicy: EndpointSecurityPolicy,
+        allowInsecureLocalHttp: Bool
+    ) throws -> URL {
+        let url: URL
+        do {
+            url = try endpointPolicy.validateUrl(raw)
+        } catch let error as EndpointBlockedError {
+            throw AssetUploadBridgeError.blockedBySecurityPolicy(error.message)
+        } catch {
+            throw AssetUploadBridgeError.blockedBySecurityPolicy(error.localizedDescription)
+        }
+        if url.scheme?.lowercased() != "https" {
+            let host = url.host ?? ""
+            let localHttpPermitted = endpointPolicy.allowsLocal
+                && allowInsecureLocalHttp
+                && InventoryUploadLlsdCodec.isLocalTestingHost(host)
+            if !localHttpPermitted {
+                throw AssetUploadBridgeError.blockedBySecurityPolicy(
+                    "HTTPS is required for remote capability upload endpoints."
+                )
+            }
+        }
+        return url
+    }
+
+    private func performStep1(
+        capURL: URL,
+        body: Data,
+        endpointPolicy: EndpointSecurityPolicy
+    ) async throws -> CapabilityUploaderQuote {
         var req = NotecardFetchSession.makeRequest(url: capURL)
         req.httpMethod = "POST"
         req.timeoutInterval = Self.defaultStep1TimeoutSec
@@ -456,9 +573,11 @@ final class InventoryCapabilityUploadClient: Sendable {
         guard (200 ... 299).contains(response.statusCode) else {
             throw AssetUploadBridgeError.httpStatus(response.statusCode)
         }
-        let allowLocalHttp = InventoryUploadLlsdCodec.allowsLocalHttpFallback(forCapabilityURL: capURL)
+        let allowLocalHttp = endpointPolicy.allowsLocal
+            && InventoryUploadLlsdCodec.allowsLocalHttpFallback(forCapabilityURL: capURL)
         return try InventoryUploadLlsdCodec.parseStep1UploaderResponse(
             data,
+            endpointPolicy: endpointPolicy,
             allowInsecureLocalHttp: allowLocalHttp
         ).get()
     }

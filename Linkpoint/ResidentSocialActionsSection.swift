@@ -303,12 +303,15 @@ struct ResidentSocialActionsSection: View {
 struct ResidentSocialQuickMenu: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(ContactSetsStore.self) private var contactSetsStore
 
     let residentId: UUID
     let residentName: String
 
     @State private var pendingDestructive: SocialDestructiveAction?
     @State private var showingGroupInvitePicker = false
+    @State private var showingContactSetPicker = false
+    @State private var showingAliasEditor = false
     @State private var lastAnnouncement: String?
 
     private var isConnected: Bool {
@@ -379,6 +382,21 @@ struct ResidentSocialQuickMenu: View {
                 .disabled(!isConnected)
             }
 
+            Button {
+                showingContactSetPicker = true
+            } label: {
+                Label(L10n.Shell.Contacts.addToContactSet.key, systemImage: "tag.fill")
+            }
+
+            Button {
+                showingAliasEditor = true
+            } label: {
+                Label(
+                    contactSetsStore.alias(for: residentId) == nil ? "Set Alias" : "Edit Alias",
+                    systemImage: "person.text.rectangle"
+                )
+            }
+
             if isMuted {
                 Button {
                     let res = socialChatStore.unmuteResident(agentId: residentId, name: resolvedName)
@@ -410,6 +428,18 @@ struct ResidentSocialQuickMenu: View {
             ) { outcome in
                 lastAnnouncement = outcome.message
             }
+        }
+        .sheet(isPresented: $showingContactSetPicker) {
+            ResidentContactSetPickerSheet(
+                residentId: residentId,
+                residentName: resolvedName
+            )
+        }
+        .sheet(isPresented: $showingAliasEditor) {
+            ResidentAliasEditorSheet(
+                residentId: residentId,
+                residentName: resolvedName
+            )
         }
         .confirmationDialog(
             confirmationSpec?.title ?? "",
