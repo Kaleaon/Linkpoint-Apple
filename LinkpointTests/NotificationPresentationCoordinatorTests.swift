@@ -524,6 +524,7 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
             isZenMode: { zen },
             isConversationOpen: { $0 == openConversation },
             onPlayAlertFeedback: { feedbackCount += 1 },
+            clockMs: { 10_000 },
             timerScheduler: scheduler.schedule
         )
 
@@ -628,9 +629,65 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.activeToasts.isEmpty)
     }
 
+    func testStaleQuickReplyArrivalsDoNotToastButSkewAndBoundaryDo() {
+        let scheduler = FakeTimerScheduler()
+        let coordinator = NotificationPresentationCoordinator(
+            clockMs: { 100_000 },
+            timerScheduler: scheduler.schedule
+        )
+        let aliceId = UUID()
+        let groupId = UUID()
+        let stale = 100_000
+            - NotificationPresentationCoordinator.quickReplyStaleMessageMs - 1
+
+        // History replay older than the stale window never pops a toast,
+        // for direct IM or group chat.
+        coordinator.onLiveDirectMessage(
+            id: "im-stale",
+            partnerId: aliceId,
+            partnerName: "Alice Resident",
+            body: "Replayed after reconnect",
+            timestampMs: stale
+        )
+        coordinator.onLiveGroupMessage(
+            id: "grp-stale",
+            groupId: groupId,
+            groupName: "Builders Collective",
+            senderName: "Bob Builder",
+            body: "Replayed group line",
+            timestampMs: stale
+        )
+        XCTAssertTrue(coordinator.activeToasts.isEmpty)
+
+        // Exactly at the boundary is still live; a future timestamp is
+        // clock skew, not staleness; unknown timestamps never suppress.
+        coordinator.onLiveDirectMessage(
+            id: "im-boundary",
+            partnerId: aliceId,
+            partnerName: "Alice Resident",
+            body: "Boundary arrival",
+            timestampMs: stale + 1
+        )
+        coordinator.onLiveGroupMessage(
+            id: "grp-skew",
+            groupId: groupId,
+            groupName: "Builders Collective",
+            senderName: "Bob Builder",
+            body: "Skewed clock arrival",
+            timestampMs: 105_000
+        )
+        XCTAssertEqual(coordinator.activeToasts.map(\.id), ["im-boundary", "grp-skew"])
+        XCTAssertFalse(
+            NotificationPresentationCoordinator.isStaleQuickReplyArrival(
+                timestampMs: 0, nowMs: 100_000
+            )
+        )
+    }
+
     func testQuickReplyPauseStopsAutoDismissAndProtectsToastFromEviction() {
         let scheduler = FakeTimerScheduler()
         let coordinator = NotificationPresentationCoordinator(
+            clockMs: { 10_000 },
             timerScheduler: scheduler.schedule
         )
 

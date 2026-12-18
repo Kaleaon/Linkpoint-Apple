@@ -100,6 +100,21 @@ public final class NotificationPresentationCoordinator {
     public nonisolated static let coalesceWindowMs: Int64 = 3_000
     public nonisolated static let defaultToastAutoDismissMs: Int64 = 6_000
 
+    /// Arrivals older than this are replay/history, not live messages
+    /// (Android QuickReplyToastPolicy.STALE_MESSAGE_MS parity).
+    public nonisolated static let quickReplyStaleMessageMs: Int64 = 30_000
+
+    /// True when a quick-reply arrival is too old to still be
+    /// "incoming" and must not pop a toast. A future timestamp is
+    /// clock skew, not staleness; an unknown (non-positive)
+    /// timestamp never suppresses.
+    public nonisolated static func isStaleQuickReplyArrival(
+        timestampMs: Int64,
+        nowMs: Int64
+    ) -> Bool {
+        timestampMs > 0 && nowMs - timestampMs > quickReplyStaleMessageMs
+    }
+
     public typealias TimerCanceller = @MainActor () -> Void
     public typealias TimerScheduler = @MainActor (_ delayMs: Int64, _ action: @escaping @MainActor () -> Void) -> TimerCanceller
 
@@ -231,7 +246,8 @@ public final class NotificationPresentationCoordinator {
     /// Routes a live incoming 1-on-1 instant message to the floating toast host.
     ///
     /// Suppressed when Do Not Disturb or Zen mode is active, when the sender is
-    /// muted, or when the target IM conversation is already open on screen.
+    /// muted, when the target IM conversation is already open on screen, or
+    /// when the arrival is stale (history replay after reconnect).
     public func onLiveDirectMessage(
         id: String,
         partnerId: UUID,
@@ -243,6 +259,9 @@ public final class NotificationPresentationCoordinator {
         let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBody.isEmpty else { return }
         guard !restoredHistoryIds.contains(id) else { return }
+        guard !Self.isStaleQuickReplyArrival(
+            timestampMs: timestampMs, nowMs: clockMs()
+        ) else { return }
         guard !isDoNotDisturb(), !isZenMode(), !isMuted else { return }
         guard !isConversationOpen(.directMessage(partnerId: partnerId)) else { return }
 
@@ -263,8 +282,8 @@ public final class NotificationPresentationCoordinator {
     /// Routes a live incoming group chat message to the floating toast host.
     ///
     /// Suppressed when Do Not Disturb or Zen mode is active, when the sender is
-    /// muted, when the group is snoozed, or when the target group conversation
-    /// is already open on screen.
+    /// muted, when the group is snoozed, when the target group conversation
+    /// is already open on screen, or when the arrival is stale.
     public func onLiveGroupMessage(
         id: String,
         groupId: UUID,
@@ -278,6 +297,9 @@ public final class NotificationPresentationCoordinator {
         let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBody.isEmpty else { return }
         guard !restoredHistoryIds.contains(id) else { return }
+        guard !Self.isStaleQuickReplyArrival(
+            timestampMs: timestampMs, nowMs: clockMs()
+        ) else { return }
         guard !isDoNotDisturb(), !isZenMode(), !isMuted, !isSnoozed else { return }
         guard !isConversationOpen(.groupMessage(groupId: groupId)) else { return }
 
