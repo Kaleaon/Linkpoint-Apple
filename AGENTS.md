@@ -15,7 +15,7 @@ sh scripts/install-hooks.sh
 This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scripts/*.sh` executable. Because files landed via the GitHub API can lose their `+x` bit (see `.github/workflows/appetize.yml`), always invoke helper scripts with `sh scripts/...` or re-run `sh scripts/install-hooks.sh`.
 
 - **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs shebang-aware shell syntax checks (`bash -n` for bash scripts, `sh -n` for POSIX scripts) on staged `*.sh` and `.githooks/*` files, runs `python3 scripts/check-theme-typography.py` whenever `Linkpoint/*.swift` or `scripts/check-theme-typography.py` is staged, runs `python3 tools/ci/check_source_scraping_tests.py` whenever `*.swift` or `tools/ci/*` files are staged, runs `swiftformat --lint` and `swiftlint lint --strict --` on staged Swift files (excluding generated/vendored directories), and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
-- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, all nine static guardrails via `sh scripts/run-static-guardrails.sh`, `swiftformat --lint .`, `swiftlint lint --strict`, `swift build`, and `swift test`).
+- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, all 13 static guardrails via `sh scripts/run-static-guardrails.sh`, `swiftformat --lint .`, `swiftlint lint --strict`, `swift build`, and `swift test`).
 
 ### Optional Manual `pre-commit` Runs (SwiftFormat & SwiftLint)
 
@@ -68,22 +68,19 @@ shellcheck -S warning scripts/*.sh .githooks/*
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
 actionlint -shellcheck shellcheck
 
-# 4. Swift source-scraping test ratchet (fail-closed; also runs with --previous-allowlist on PRs in CI)
-python3 tools/ci/check_source_scraping_tests.py
-
-# 5. SwiftUI focus-ring static audit (WCAG F78)
-sh scripts/check-focus-rings.sh
+# 4. All 13 static guardrails (also runs with merge-base ratchet diffing on PRs in CI)
+sh scripts/run-static-guardrails.sh
 ```
 
 ### Cross-platform SwiftPM & guardrail checks (Linux & macOS)
 
-Mirrors `.github/workflows/appetize.yml` (`Run static guardrails` and `Run SwiftPM unit tests (LinkpointCore)`) and `.github/workflows/swift-lint.yml` (`swiftformat --lint .` and `swiftlint lint --strict`):
+Mirrors `.github/workflows/lint.yml` (`Run static guardrails`), `.github/workflows/appetize.yml` (`Run static guardrails (Ubuntu)` and `Run SwiftPM unit tests (LinkpointCore)`), `.github/workflows/release.yml` (`Run static guardrails`), and `.github/workflows/swift-lint.yml` (`swiftformat --lint .` and `swiftlint lint --strict`):
 
 ```sh
 sh scripts/local-ci-check.sh
 ```
 
-To run all nine static guardrails quickly without compiling Swift:
+To run all 13 static guardrails quickly without compiling Swift:
 
 ```sh
 sh scripts/run-static-guardrails.sh
@@ -93,14 +90,18 @@ Or run the underlying guardrail, lint/format, and SwiftPM commands directly:
 
 ```sh
 python3 scripts/lint_localization.py
+python3 -m unittest scripts/test_lint_localization.py
 sh scripts/check-accessible-controls.sh .
 python3 scripts/check-material-freshness.py
 python3 scripts/check-reachability.py
 python3 scripts/check-policy-reachability.py
+python3 -m unittest scripts/test_reachability_ratchet.py
 python3 tools/ci/check_source_scraping_tests.py
 python3 scripts/check-pbxproj-manifest.py
 python3 scripts/check-theme-typography.py
 sh scripts/check-focus-rings.sh .
+python3 tools/ci/check_l10n_and_rtl_guardrails.py
+python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
 swiftformat --lint .
 swiftlint lint --strict
 swift build

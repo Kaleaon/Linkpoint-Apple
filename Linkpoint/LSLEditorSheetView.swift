@@ -30,6 +30,16 @@ struct LSLEditorSheetView: View {
     @State private var statusBanner: String?
     @State private var confirmDiscardChanges = false
 
+    @State private var cursorPosition: LSLCursorPosition = .start
+    @State private var cursorCommand: LSLCursorCommand?
+    @State private var showFindBar = false
+    @State private var findQuery: String = ""
+    @State private var replaceQuery: String = ""
+    @State private var isCaseSensitive = false
+    @State private var activeMatchIndex: Int?
+    @State private var showGoToLine = false
+    @State private var goToLineInput: String = ""
+
     private var connectionState: SimulatorConnectionGatePolicy.ConnectionState {
         LSLEditorRules.connectionState(from: lifecycleStore.state)
     }
@@ -131,6 +141,32 @@ struct LSLEditorSheetView: View {
         )
     }
 
+    private var canUseEditorNavigation: Bool {
+        !loading && loadError == nil
+    }
+
+    private var compileErrorLines: Set<Int> {
+        compileLogIsError ? LSLEditorRules.errorLineNumbers(from: compileLogLines) : []
+    }
+
+    private var currentSearchMatches: [NSRange] {
+        guard showFindBar, !findQuery.isEmpty else { return [] }
+        return LSLEditorRules.findMatches(
+            query: findQuery,
+            in: sourceText,
+            caseSensitive: isCaseSensitive
+        )
+    }
+
+    private var effectiveActiveMatchIndex: Int? {
+        let count = currentSearchMatches.count
+        guard count > 0 else { return nil }
+        if let idx = activeMatchIndex, idx >= 0, idx < count {
+            return idx
+        }
+        return 0
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             headerSubtitle
@@ -149,6 +185,14 @@ struct LSLEditorSheetView: View {
             } else if let capabilityNotice {
                 noticeBanner(capabilityNotice, tint: .secondary)
                     .accessibilityIdentifier("lsl_editor_capability_banner")
+            }
+
+            if showFindBar, canUseEditorNavigation {
+                findAndReplaceBar
+            }
+
+            if showGoToLine, canUseEditorNavigation {
+                goToLineBar
             }
 
             editorBody
@@ -216,6 +260,12 @@ struct LSLEditorSheetView: View {
         .task(id: "\(target.id)-\(reloadNonce)") {
             await loadScriptSource()
         }
+        .onChange(of: findQuery) { _, _ in
+            syncActiveMatchAfterQueryChange()
+        }
+        .onChange(of: isCaseSensitive) { _, _ in
+            syncActiveMatchAfterQueryChange()
+        }
     }
 
     private var headerSubtitle: some View {
@@ -232,6 +282,23 @@ struct LSLEditorSheetView: View {
                     .lineLimit(1)
             }
             Spacer()
+            Button {
+                showFindBar.toggle()
+                if showFindBar {
+                    syncActiveMatchAfterQueryChange()
+                }
+            } label: {
+                Label(L10n.Shell.Ui.lslFind.key, systemImage: "magnifyingglass")
+                    .labelStyle(.iconOnly)
+                    .frame(
+                        minWidth: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt),
+                        minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt)
+                    )
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canUseEditorNavigation)
+            .accessibilityLabel(L10n.Shell.Ui.lslFind.key)
+            .accessibilityIdentifier("lsl_editor_find_toggle_button")
         }
     }
 
@@ -270,22 +337,211 @@ struct LSLEditorSheetView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 180, alignment: .leading)
         } else {
-            TextEditor(text: $sourceText)
-                .linkpointMonospacedFont(.callout)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .frame(minHeight: 180, maxHeight: .infinity)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(.separator, lineWidth: 1)
-                }
-                .disabled(!canEditText)
-                .accessibilityIdentifier("lsl_editor_source_input")
+            LSLCodeTextView(
+                text: $sourceText,
+                cursorPosition: $cursorPosition,
+                isEditable: canEditText,
+                theme: theme,
+                errorLines: compileErrorLines,
+                searchMatches: currentSearchMatches,
+                activeMatchIndex: effectiveActiveMatchIndex,
+                cursorCommand: cursorCommand
+            )
+            .frame(minHeight: 180, maxHeight: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(.separator, lineWidth: 1)
+            }
+            .accessibilityIdentifier("lsl_editor_source_input")
         }
     }
 
+    private var findAndReplaceBar: some View {
+        let matches = currentSearchMatches
+        let activeIdx = effectiveActiveMatchIndex
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Ui.lslFind.key,
+                    text: $findQuery,
+                    prompt: L10n.Shell.Ui.lslFindPlaceholder.key,
+                    accessibilityIdentifier: "lsl_editor_find_input"
+                )
+                .textFieldStyle(.roundedBorder)
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
+                    .autocorrectionDisabled()
+
+                Button {
+                    isCaseSensitive.toggle()
+                } label: {
+                    Image(systemName: "textformat")
+                        .frame(
+                            minWidth: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt),
+                            minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt)
+                        )
+                }
+                .buttonStyle(.bordered)
+                .tint(isCaseSensitive ? Color.accentColor : .secondary)
+                .accessibilityLabel(L10n.Shell.Ui.lslCaseSensitive.key)
+                .accessibilityAddTraits(isCaseSensitive ? .isSelected : [])
+                .accessibilityIdentifier("lsl_editor_case_sensitive_button")
+
+                Button {
+                    stepSearchMatch(forward: false)
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .frame(
+                            minWidth: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt),
+                            minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt)
+                        )
+                }
+                .buttonStyle(.bordered)
+                .disabled(matches.isEmpty)
+                .accessibilityLabel(L10n.Shell.Ui.lslPreviousMatch.key)
+                .accessibilityIdentifier("lsl_editor_prev_match_button")
+
+                Button {
+                    stepSearchMatch(forward: true)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .frame(
+                            minWidth: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt),
+                            minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt)
+                        )
+                }
+                .buttonStyle(.bordered)
+                .disabled(matches.isEmpty)
+                .accessibilityLabel(L10n.Shell.Ui.lslNextMatch.key)
+                .accessibilityIdentifier("lsl_editor_next_match_button")
+            }
+
+            if !findQuery.isEmpty {
+                Group {
+                    if let activeIdx, !matches.isEmpty {
+                        Text(
+                            L10n.Shell.Ui.lslMatchCounter.formatted(
+                                in: locale,
+                                [
+                                    "current": "\(activeIdx + 1)",
+                                    "total": "\(matches.count)",
+                                ]
+                            )
+                        )
+                    } else {
+                        Text(L10n.Shell.Ui.lslNoMatches.key)
+                    }
+                }
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("lsl_editor_match_counter")
+            }
+
+            HStack(alignment: .bottom, spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Ui.replace.key,
+                    text: $replaceQuery,
+                    prompt: L10n.Shell.Ui.lslReplacePlaceholder.key,
+                    accessibilityIdentifier: "lsl_editor_replace_input"
+                )
+                .textFieldStyle(.roundedBorder)
+                #if canImport(UIKit)
+                    .textInputAutocapitalization(.never)
+                #endif
+                    .autocorrectionDisabled()
+                    .disabled(!canEditText)
+
+                Button(L10n.Shell.Ui.replace.key) {
+                    handleReplaceCurrentMatch()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+                .disabled(!canEditText || matches.isEmpty)
+                .accessibilityIdentifier("lsl_editor_replace_button")
+
+                Button(L10n.Shell.Ui.lslReplaceAll.key) {
+                    handleReplaceAllMatches()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+                .disabled(!canEditText || matches.isEmpty)
+                .accessibilityIdentifier("lsl_editor_replace_all_button")
+            }
+        }
+        .padding(10)
+        .background(
+            theme.scheme.surfaceContainerLow.color,
+            in: RoundedRectangle(cornerRadius: 8)
+        )
+        .accessibilityIdentifier("lsl_editor_find_bar")
+    }
+
+    private var goToLineBar: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            AccessibleLabeledTextField(
+                L10n.Shell.Ui.lslLineNumber.key,
+                text: $goToLineInput,
+                prompt: L10n.Shell.Ui.lslLineNumber.key,
+                accessibilityIdentifier: "lsl_editor_goto_line_input"
+            )
+            .textFieldStyle(.roundedBorder)
+            #if canImport(UIKit)
+                .keyboardType(.numberPad)
+            #endif
+                .onSubmit {
+                    handleGoToLineSubmit()
+                }
+
+            Button(L10n.Shell.Ui.lslGo.key) {
+                handleGoToLineSubmit()
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+            .disabled(Int(goToLineInput.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+            .accessibilityIdentifier("lsl_editor_goto_line_submit_button")
+
+            Button(L10n.Common.close.key) {
+                showGoToLine = false
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+            .accessibilityIdentifier("lsl_editor_goto_line_close_button")
+        }
+        .padding(10)
+        .background(
+            theme.scheme.surfaceContainerLow.color,
+            in: RoundedRectangle(cornerRadius: 8)
+        )
+        .accessibilityIdentifier("lsl_editor_goto_line_bar")
+    }
+
     private var footerStatusBar: some View {
-        HStack {
+        HStack(spacing: 10) {
+            Text(
+                L10n.Shell.Ui.lslCursorPosition.formatted(
+                    in: locale,
+                    [
+                        "line": "\(cursorPosition.line)",
+                        "column": "\(cursorPosition.column)",
+                    ]
+                )
+            )
+            .linkpointMonospacedFont(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("lsl_editor_cursor_position")
+
+            Button(L10n.Shell.Ui.lslGoToLine.key) {
+                goToLineInput = "\(cursorPosition.line)"
+                showGoToLine.toggle()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+            .disabled(!canUseEditorNavigation)
+            .accessibilityIdentifier("lsl_editor_goto_line_button")
+
             Text(
                 L10n.Shell.Ui.lslByteCountUtf8.formatted(
                     in: locale,
@@ -295,7 +551,9 @@ struct LSLEditorSheetView: View {
             .linkpointFont(.caption)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("lsl_editor_byte_count")
+
             Spacer()
+
             if isDirty {
                 Text(L10n.Shell.Ui.unsavedChanges.key)
                     .linkpointFont(.caption)
@@ -383,12 +641,41 @@ struct LSLEditorSheetView: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(compileLogLines.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .linkpointMonospacedFont(.caption)
-                            .foregroundStyle(compileLogIsError ? .red : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
+                    ForEach(Array(compileLogLines.enumerated()), id: \.offset) { index, line in
+                        let diagnostic = LSLEditorRules.parseCompileDiagnostic(line)
+                        if let location = diagnostic.location {
+                            Button {
+                                jumpTo(line: location.line, column: location.column)
+                            } label: {
+                                HStack(alignment: .top, spacing: 6) {
+                                    Image(systemName: "arrow.turn.down.right")
+                                        .foregroundStyle(
+                                            compileLogIsError ? theme.scheme.error.color : Color.accentColor
+                                        )
+                                    Text(line)
+                                        .linkpointMonospacedFont(.caption)
+                                        .foregroundStyle(
+                                            compileLogIsError ? theme.scheme.error.color : .primary
+                                        )
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .frame(
+                                    maxWidth: .infinity,
+                                    minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt),
+                                    alignment: .leading
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("lsl_editor_compile_diagnostic_\(index)")
+                        } else {
+                            Text(line)
+                                .linkpointMonospacedFont(.caption)
+                                .foregroundStyle(compileLogIsError ? theme.scheme.error.color : .primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                        }
                     }
                 }
                 .padding(8)
@@ -401,6 +688,89 @@ struct LSLEditorSheetView: View {
             .linkpointPoliteStatus(compileLogLines.joined(separator: " "))
             .accessibilityIdentifier("lsl_editor_compile_log")
         }
+    }
+
+    private func jumpTo(line: Int, column: Int = 1) {
+        let offset = LSLEditorRules.utf16Offset(line: line, column: column, in: sourceText)
+        cursorPosition = LSLEditorRules.cursorPosition(atUTF16Offset: offset, in: sourceText)
+        cursorCommand = LSLCursorCommand(utf16Offset: offset)
+    }
+
+    private func handleGoToLineSubmit() {
+        let trimmed = goToLineInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let lineNumber = Int(trimmed) else { return }
+        jumpTo(line: lineNumber, column: 1)
+        showGoToLine = false
+    }
+
+    private func syncActiveMatchAfterQueryChange() {
+        let matches = currentSearchMatches
+        guard !matches.isEmpty else {
+            activeMatchIndex = nil
+            return
+        }
+        activeMatchIndex = 0
+        selectMatch(at: 0, in: matches)
+    }
+
+    private func stepSearchMatch(forward: Bool) {
+        let matches = currentSearchMatches
+        guard let nextIndex = LSLEditorRules.nextMatchIndex(
+            current: effectiveActiveMatchIndex,
+            count: matches.count,
+            forward: forward
+        ) else {
+            activeMatchIndex = nil
+            return
+        }
+        activeMatchIndex = nextIndex
+        selectMatch(at: nextIndex, in: matches)
+    }
+
+    private func selectMatch(at index: Int, in matches: [NSRange]) {
+        guard index >= 0, index < matches.count else { return }
+        let range = matches[index]
+        cursorPosition = LSLEditorRules.cursorPosition(atUTF16Offset: range.location, in: sourceText)
+        cursorCommand = LSLCursorCommand(utf16Range: range)
+    }
+
+    private func handleReplaceCurrentMatch() {
+        guard canEditText else { return }
+        let matches = currentSearchMatches
+        guard let idx = effectiveActiveMatchIndex, idx < matches.count else { return }
+        let targetRange = matches[idx]
+        guard let replaced = LSLEditorRules.replaceMatch(
+            at: targetRange,
+            with: replaceQuery,
+            in: sourceText
+        ) else { return }
+        sourceText = replaced.updatedSource
+        let updatedMatches = LSLEditorRules.findMatches(
+            query: findQuery,
+            in: replaced.updatedSource,
+            caseSensitive: isCaseSensitive
+        )
+        if updatedMatches.isEmpty {
+            activeMatchIndex = nil
+            cursorCommand = LSLCursorCommand(utf16Range: replaced.insertedRange)
+        } else {
+            let nextIdx = min(idx, updatedMatches.count - 1)
+            activeMatchIndex = nextIdx
+            selectMatch(at: nextIdx, in: updatedMatches)
+        }
+    }
+
+    private func handleReplaceAllMatches() {
+        guard canEditText else { return }
+        let result = LSLEditorRules.replaceAll(
+            query: findQuery,
+            with: replaceQuery,
+            in: sourceText,
+            caseSensitive: isCaseSensitive
+        )
+        guard result.count > 0 else { return }
+        sourceText = result.updatedSource
+        activeMatchIndex = nil
     }
 
     @MainActor

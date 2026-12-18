@@ -338,6 +338,181 @@ enum TornOffConversations {
 // `ImChatEntry` lives in `LocalChatModel.swift` so both `LinkpointCore`
 // (SwiftPM tests) and the `Linkpoint` app target share a single definition.
 
+// MARK: - Shared chat transcript link & mention wiring
+
+/// Shared app-layer inline-link wiring for chat transcripts, keeping
+/// `SharedChatComponents.swift` free of store dependencies while avoiding
+/// duplicated `ViewerUriRouter` / `SocialChatStore` closures across IM,
+/// group, detached, and local chat views.
+@MainActor
+struct ChatInlineLinkWiring {
+    let viewerUriRouter: ViewerUriRouter
+    let socialChatStore: SocialChatStore
+    let teleportStore: TeleportStore
+    let lifecycleStore: SessionLifecycleStore
+    let hideResidentNames: Bool
+    let fallbackSenderName: String?
+
+    init(
+        viewerUriRouter: ViewerUriRouter,
+        socialChatStore: SocialChatStore,
+        teleportStore: TeleportStore,
+        lifecycleStore: SessionLifecycleStore,
+        hideResidentNames: Bool = false,
+        fallbackSenderName: String? = nil
+    ) {
+        self.viewerUriRouter = viewerUriRouter
+        self.socialChatStore = socialChatStore
+        self.teleportStore = teleportStore
+        self.lifecycleStore = lifecycleStore
+        self.hideResidentNames = hideResidentNames
+        self.fallbackSenderName = fallbackSenderName
+    }
+
+    var linkLabelProvider: (InlineChatLinkSpan) -> String? {
+        { span in
+            viewerUriRouter.cachedEntityLabel(
+                for: span,
+                socialChatStore: socialChatStore,
+                teleportStore: teleportStore
+            )
+        }
+    }
+
+    var isLinkLoadingProvider: (InlineChatLinkSpan) -> Bool {
+        { span in
+            socialChatStore.isViewerUriLookupInFlight(for: span)
+        }
+    }
+
+    var onPrepareLinks: ([InlineChatLinkSpan]) -> Void {
+        { spans in
+            socialChatStore.prepareViewerUriLookups(for: spans)
+        }
+    }
+
+    func resolvedSenderName(
+        fromName: String,
+        outgoing: Bool,
+        isObject: Bool = false
+    ) -> String? {
+        if hideResidentNames && !outgoing && !isObject {
+            return nil
+        }
+        return fromName.isEmpty ? fallbackSenderName : fromName
+    }
+
+    func openLink(
+        _ span: InlineChatLinkSpan,
+        fromName: String,
+        outgoing: Bool,
+        isObject: Bool = false,
+        body: String
+    ) {
+        viewerUriRouter.openInlineLink(
+            span,
+            senderName: resolvedSenderName(
+                fromName: fromName,
+                outgoing: outgoing,
+                isObject: isObject
+            ),
+            body: body,
+            socialChatStore: socialChatStore,
+            teleportStore: teleportStore,
+            lifecycleStore: lifecycleStore
+        )
+    }
+
+    func openLink<Entry: ChatTranscriptLine>(
+        _ span: InlineChatLinkSpan,
+        for line: Entry
+    ) {
+        openLink(
+            span,
+            fromName: line.fromName,
+            outgoing: line.outgoing,
+            body: line.text
+        )
+    }
+}
+
+extension ChatTranscriptView {
+    @MainActor
+    init(
+        lines: [Entry],
+        emptyMessage: String,
+        transcriptAccessibilityIdentifier: String? = nil,
+        fallbackSenderName: String? = nil,
+        onOpenProfile: ((Entry) -> Void)? = nil,
+        inlineLinkWiring: ChatInlineLinkWiring,
+        announcerIdentity: ConversationAnnouncerIdentity? = nil,
+        hideResidentNames: Bool = false,
+        keywordMatcher: KeywordAlertMatcher? = nil,
+        keywordScope: KeywordAlertScope? = nil,
+        keywordHighlightStyle: KeywordHighlightStyle = .amber
+    ) {
+        self.init(
+            lines: lines,
+            emptyMessage: emptyMessage,
+            transcriptAccessibilityIdentifier: transcriptAccessibilityIdentifier,
+            fallbackSenderName: fallbackSenderName,
+            onOpenProfile: onOpenProfile,
+            linkLabelProvider: inlineLinkWiring.linkLabelProvider,
+            isLinkLoadingProvider: inlineLinkWiring.isLinkLoadingProvider,
+            onPrepareLinks: inlineLinkWiring.onPrepareLinks,
+            onTapLink: { span, line in
+                inlineLinkWiring.openLink(span, for: line)
+            },
+            announcerIdentity: announcerIdentity,
+            hideResidentNames: hideResidentNames,
+            keywordMatcher: keywordMatcher,
+            keywordScope: keywordScope,
+            keywordHighlightStyle: keywordHighlightStyle
+        )
+    }
+}
+
+extension MentionCompletion {
+    /// Returns matching mention completion candidates for `draft` using the
+    /// live chat and lifecycle stores. When `hideResidentNames` is true
+    /// (`@shownames=n`), returns `[]` so hidden names are not leaked.
+    @MainActor
+    static func candidates(
+        in draft: String,
+        socialChatStore: SocialChatStore,
+        lifecycleStore: SessionLifecycleStore,
+        hideResidentNames: Bool = false
+    ) -> [String] {
+        guard !hideResidentNames else { return [] }
+        guard let prefix = trailingMentionPrefix(in: draft) else {
+            return []
+        }
+        return candidates(
+            prefix: prefix,
+            names: socialChatStore.mentionCandidateNames,
+            excluding: lifecycleStore.signedInDisplayName
+        )
+    }
+
+    /// Builds a reusable `ChatMessageComposerView` mention-candidates closure
+    /// backed by `socialChatStore` and `lifecycleStore`.
+    @MainActor
+    static func candidatesProvider(
+        socialChatStore: SocialChatStore,
+        lifecycleStore: SessionLifecycleStore,
+        hideResidentNames: Bool = false
+    ) -> (String) -> [String] {
+        { draft in
+            candidates(
+                in: draft,
+                socialChatStore: socialChatStore,
+                lifecycleStore: lifecycleStore,
+                hideResidentNames: hideResidentNames
+            )
+        }
+    }
+}
+
 // c663: !SWIFT_PACKAGE, not canImport(UIKit) — MessagesView
 // compiles in the macOS app target and presents this sheet;
 // the sheet itself uses no UIKit API (cc441af8 Appetize
@@ -412,31 +587,14 @@ enum TornOffConversations {
                     lines: lines,
                     emptyMessage: "No messages with \(displayPartnerName) in this session yet.",
                     onOpenProfile: { line in openSenderProfile(for: line) },
-                    linkLabelProvider: { span in
-                        viewerUriRouter.cachedEntityLabel(
-                            for: span,
-                            socialChatStore: socialChatStore,
-                            teleportStore: teleportStore
-                        )
-                    },
-                    isLinkLoadingProvider: { span in
-                        socialChatStore.isViewerUriLookupInFlight(for: span)
-                    },
-                    onPrepareLinks: { spans in
-                        socialChatStore.prepareViewerUriLookups(for: spans)
-                    },
-                    onTapLink: { span, line in
-                        viewerUriRouter.openInlineLink(
-                            span,
-                            senderName: hideResidentNames && !line.outgoing
-                            ? nil
-                            : (line.fromName.isEmpty ? partnerName : line.fromName),
-                            body: line.text,
-                            socialChatStore: socialChatStore,
-                            teleportStore: teleportStore,
-                            lifecycleStore: lifecycleStore
-                        )
-                    },
+                    inlineLinkWiring: ChatInlineLinkWiring(
+                        viewerUriRouter: viewerUriRouter,
+                        socialChatStore: socialChatStore,
+                        teleportStore: teleportStore,
+                        lifecycleStore: lifecycleStore,
+                        hideResidentNames: hideResidentNames,
+                        fallbackSenderName: partnerName
+                    ),
                     announcerIdentity: ConversationAnnouncerIdentity(
                         kind: .im, conversationId: partnerId
                     ),
@@ -450,20 +608,10 @@ enum TornOffConversations {
                         voiceStore.keywordAlertConfig.highlightStyle
                 )
                 if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "ellipsis.bubble")
-                            .linkpointFont(.caption)
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityHidden(true)
-                        Text(typing)
-                            .linkpointFont(.caption)
-                            .italic()
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .accessibilityIdentifier("detached_im_typing_indicator")
+                    ChatTypingIndicatorRow(
+                        text: typing,
+                        accessibilityIdentifier: "detached_im_typing_indicator"
+                    )
                 }
                 if let receiveImBlockedNotice {
                     HStack(spacing: 6) {

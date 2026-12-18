@@ -358,7 +358,8 @@ final class FilamentPbrTerrainParticlesTests: XCTestCase {
         let camera = WorldEngineCameraPose(
             eye: SIMD3<Float>(0, -10, 2),
             center: SIMD3<Float>(0, 0, 2),
-            up: SIMD3<Float>(0, 0, 1)
+            up: SIMD3<Float>(0, 0, 1),
+            fovDegrees: 60
         )
 
         // Zero emitters -> zero draws.
