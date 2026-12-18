@@ -34,6 +34,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var deedParcel: Bool
     public var abandonParcel: Bool
     public var sellParcel: Bool
+    public var updateParcelExtendedOptions: Bool
+    public var freezeUser: Bool
+    public var ejectUser: Bool
 
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
@@ -102,6 +105,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         deedParcel: Bool = false,
         abandonParcel: Bool = false,
         sellParcel: Bool = false,
+        updateParcelExtendedOptions: Bool = false,
+        freezeUser: Bool = false,
+        ejectUser: Bool = false,
         muteListSync: Bool = false,
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
@@ -158,6 +164,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.deedParcel = deedParcel
         self.abandonParcel = abandonParcel
         self.sellParcel = sellParcel
+        self.updateParcelExtendedOptions = updateParcelExtendedOptions
+        self.freezeUser = freezeUser
+        self.ejectUser = ejectUser
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
         self.userReport = userReport
@@ -215,6 +224,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         deedParcel: true,
         abandonParcel: true,
         sellParcel: true,
+        updateParcelExtendedOptions: true,
+        freezeUser: true,
+        ejectUser: true,
         muteListSync: true,
         localAssetDerender: true,
         userReport: true,
@@ -289,6 +301,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
             || buyParcel || deedParcel || abandonParcel || sellParcel
+            || updateParcelExtendedOptions || freezeUser || ejectUser
     }
 
     public var supportsCreatorMaterialCommits: Bool {
@@ -393,6 +406,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             updateParcelProperties: hasAny([
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:landingType:userLocationX:userLocationY:userLocationZ:userLookAtX:userLookAtY:userLookAtZ:otherCleanTime:passPrice:passHours:",
                 "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
             ]),
             updateParcelAccessList: hasAny([
@@ -425,6 +439,21 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             sellParcel: hasAny([
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
+            ]),
+            updateParcelExtendedOptions: hasAny([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:landingType:userLocationX:userLocationY:userLocationZ:userLookAtX:userLookAtY:userLookAtZ:otherCleanTime:passPrice:passHours:",
+            ]),
+            freezeUser: hasAny([
+                "freezeUserLocalId:targetId:freeze:",
+                "freezeUserTargetId:freeze:",
+                "freezeUserAgentId:freeze:",
+                "freezeAvatarTargetId:freeze:",
+            ]),
+            ejectUser: hasAny([
+                "ejectUserLocalId:targetId:ban:",
+                "ejectUserTargetId:ban:",
+                "ejectUserAgentId:ban:",
+                "ejectAvatarTargetId:ban:",
             ]),
             muteListSync: hasAny([
                 "requestMuteList",
@@ -715,6 +744,12 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
     public var salePrice: Int?
     public var authorizedBuyerId: UUID?
     public var updatesSaleInfo: Bool
+    public var landingTypeCode: Int?
+    public var userLocation: ParcelDraftVec?
+    public var userLookAt: ParcelDraftVec?
+    public var otherCleanTime: Int?
+    public var passPrice: Int?
+    public var passHours: Double?
 
     public init(
         name: String,
@@ -724,7 +759,13 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
         flags: Int,
         salePrice: Int? = nil,
         authorizedBuyerId: UUID? = nil,
-        updatesSaleInfo: Bool = false
+        updatesSaleInfo: Bool = false,
+        landingTypeCode: Int? = nil,
+        userLocation: ParcelDraftVec? = nil,
+        userLookAt: ParcelDraftVec? = nil,
+        otherCleanTime: Int? = nil,
+        passPrice: Int? = nil,
+        passHours: Double? = nil
     ) {
         self.name = name
         self.descriptionText = descriptionText
@@ -734,6 +775,12 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
         self.salePrice = salePrice
         self.authorizedBuyerId = authorizedBuyerId
         self.updatesSaleInfo = updatesSaleInfo
+        self.landingTypeCode = landingTypeCode
+        self.userLocation = userLocation
+        self.userLookAt = userLookAt
+        self.otherCleanTime = otherCleanTime
+        self.passPrice = passPrice
+        self.passHours = passHours
     }
 }
 

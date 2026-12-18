@@ -450,4 +450,376 @@ final class ExtEnvironmentAndParcelAdminTests: XCTestCase {
         XCTAssertTrue(ownerReturnOk)
         XCTAssertEqual(receivedReturn?.mode, .nonGroup)
     }
+
+    // MARK: - ParcelSnapshot Extended Mapping
+
+    func testParcelSnapshotMapsLandingAutoReturnAndPassFields() {
+        let ownerId = UUID()
+        let location = ParcelDraftVec(x: 128.5, y: 64.25, z: 32.0)
+        let lookAt = ParcelDraftVec(x: 0.0, y: 1.0, z: 0.0)
+
+        let strings: [String: String] = [
+            "name": "Venue Lobby",
+            "desc": "Welcome hall",
+            "musicUrl": "https://stream.example.org/lobby",
+        ]
+        let ints: [String: Int] = [
+            "flags": (1 << 0) | (1 << 12),
+            "landingTypeCode": ParcelLandingType.landingPoint.rawValue,
+            "otherCleanTime": 15,
+            "passPrice": 50,
+            "revision": 9,
+        ]
+        let doubles: [String: Double] = [
+            "passHours": 2.5,
+        ]
+        let uuids: [String: UUID] = [
+            "ownerId": ownerId,
+        ]
+        let vecs: [String: ParcelDraftVec] = [
+            "userLocation": location,
+            "userLookAt": lookAt,
+        ]
+
+        let snapshot = ParcelSnapshot.fromRawFields(
+            localId: 77,
+            stringForKeys: { keys in keys.compactMap { strings[$0] }.first },
+            intForKeys: { keys in keys.compactMap { ints[$0] }.first },
+            doubleForKeys: { keys in keys.compactMap { doubles[$0] }.first },
+            boolForKeys: { _ in false },
+            uuidForKeys: { keys in keys.compactMap { uuids[$0] }.first },
+            vecForKeys: { keys in keys.compactMap { vecs[$0] }.first }
+        )
+
+        XCTAssertEqual(snapshot.localId, 77)
+        XCTAssertEqual(snapshot.name, "Venue Lobby")
+        XCTAssertEqual(snapshot.landingTypeCode, ParcelLandingType.landingPoint.rawValue)
+        XCTAssertEqual(snapshot.userLocation, location)
+        XCTAssertEqual(snapshot.userLookAt, lookAt)
+        XCTAssertEqual(snapshot.otherCleanTime, 15)
+        XCTAssertEqual(snapshot.passPrice, 50)
+        XCTAssertEqual(snapshot.passHours, 2.5, accuracy: 1e-6)
+
+        // Draft policy initialized from the mapped snapshot reflects live values rather than zeros.
+        let draftSnapshot = ParcelDraftSnapshot(
+            localId: snapshot.localId,
+            name: snapshot.name,
+            description: snapshot.descriptionText,
+            musicUrl: snapshot.musicUrl ?? "",
+            mediaUrl: snapshot.mediaUrl ?? "",
+            parcelFlags: Int64(snapshot.flags ?? 0),
+            landingTypeCode: snapshot.landingTypeCode,
+            userLocation: snapshot.userLocation,
+            userLookAt: snapshot.userLookAt,
+            otherCleanTime: snapshot.otherCleanTime,
+            passPrice: snapshot.passPrice,
+            passHours: snapshot.passHours
+        )
+        let policy = ParcelEditDraftPolicy(parcel: draftSnapshot)
+        XCTAssertEqual(policy.landingTypeCode, ParcelLandingType.landingPoint.rawValue)
+        XCTAssertEqual(policy.landingLocation, location)
+        XCTAssertEqual(policy.landingLookAt, lookAt)
+        XCTAssertEqual(policy.autoReturnText, "15")
+        XCTAssertEqual(policy.passPriceText, "50")
+        XCTAssertEqual(policy.passHoursText, "2.5")
+        XCTAssertFalse(policy.hasDirtyFields)
+    }
+
+    // MARK: - ParcelPropertyUpdateDraft Permission Gating for Extended Options
+
+    func testTeleportStoreGatesLandingAutoReturnAndPassesByGroupPower() async {
+        let store = TeleportStore()
+        let officerId = UUID()
+        let groupId = UUID()
+        let baselineLocation = ParcelDraftVec(x: 10, y: 20, z: 30)
+        let parcel = ParcelSnapshot(
+            localId: 55,
+            name: "Club Deck",
+            ownerId: groupId,
+            groupId: groupId,
+            isGroupOwned: true,
+            flags: 0,
+            landingTypeCode: ParcelLandingType.anywhere.rawValue,
+            userLocation: baselineLocation,
+            otherCleanTime: 0,
+            passPrice: 0,
+            passHours: 1
+        )
+        store.bindSession(gridKey: "sl", name: "Officer")
+        store.applyParcelCapabilities(.allLive)
+        store.applyParcelInfo(parcel)
+        store.parcelSaveWaitPollIntervalNs = 10_000_000
+        store.parcelSaveWaitTimeoutSeconds = 0.25
+
+        var capturedRequests: [ParcelPropertiesUpdateRequest] = []
+        store.saveParcelPropertiesHandler = { request, authority in
+            guard authority.canPerform(request.requiredAction) else { return .notAuthorized }
+            capturedRequests.append(request)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 15_000_000)
+                store.applyParcelInfo(
+                    ParcelSnapshot(
+                        localId: 55,
+                        name: request.name,
+                        ownerId: groupId,
+                        groupId: groupId,
+                        isGroupOwned: true,
+                        flags: request.flags,
+                        landingTypeCode: request.landingTypeCode ?? parcel.landingTypeCode,
+                        userLocation: request.userLocation ?? parcel.userLocation,
+                        otherCleanTime: request.otherCleanTime ?? parcel.otherCleanTime,
+                        passPrice: request.passPrice ?? parcel.passPrice,
+                        passHours: request.passHours ?? parcel.passHours
+                    )
+                )
+            }
+            return .sent
+        }
+
+        // Officer with only landSetLandingPoint can update landing point, but NOT auto-return or passes.
+        let landingOnlyGroup = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landSetLandingPoint.rawValue)]
+        let newLocation = ParcelDraftVec(x: 120, y: 130, z: 25)
+        let landingDraft = ParcelPropertyUpdateDraft(
+            name: parcel.name,
+            descriptionText: parcel.descriptionText,
+            musicUrl: "",
+            mediaUrl: "",
+            flags: 0,
+            landingTypeCode: ParcelLandingType.landingPoint.rawValue,
+            userLocation: newLocation
+        )
+        let landingOutcome = await store.updateParcelProperties(
+            draft: landingDraft,
+            selfId: officerId,
+            groups: landingOnlyGroup
+        )
+        XCTAssertEqual(landingOutcome, .confirmed)
+        XCTAssertEqual(capturedRequests.last?.requiredAction, .setLandingPoint)
+        XCTAssertEqual(capturedRequests.last?.landingTypeCode, ParcelLandingType.landingPoint.rawValue)
+        XCTAssertEqual(capturedRequests.last?.userLocation, newLocation)
+
+        let autoReturnDraft = ParcelPropertyUpdateDraft(
+            name: parcel.name,
+            descriptionText: parcel.descriptionText,
+            musicUrl: "",
+            mediaUrl: "",
+            flags: 0,
+            otherCleanTime: 15
+        )
+        let deniedAutoReturn = await store.updateParcelProperties(
+            draft: autoReturnDraft,
+            selfId: officerId,
+            groups: landingOnlyGroup
+        )
+        XCTAssertEqual(deniedAutoReturn, .notAuthorized)
+
+        // Officer with landOptions can update auto-return.
+        let optionsGroup = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landOptions.rawValue)]
+        let allowedAutoReturn = await store.updateParcelProperties(
+            draft: autoReturnDraft,
+            selfId: officerId,
+            groups: optionsGroup
+        )
+        XCTAssertEqual(allowedAutoReturn, .confirmed)
+        XCTAssertEqual(capturedRequests.last?.requiredAction, .changeOptions)
+        XCTAssertEqual(capturedRequests.last?.otherCleanTime, 15)
+
+        // Officer with landOptions cannot change pass price/hours; officer with landManagePasses can.
+        let passDraft = ParcelPropertyUpdateDraft(
+            name: parcel.name,
+            descriptionText: parcel.descriptionText,
+            musicUrl: "",
+            mediaUrl: "",
+            flags: 1 << 12,
+            passPrice: 100,
+            passHours: 4
+        )
+        let deniedPass = await store.updateParcelProperties(
+            draft: passDraft,
+            selfId: officerId,
+            groups: optionsGroup
+        )
+        XCTAssertEqual(deniedPass, .notAuthorized)
+
+        let passesGroup = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landManagePasses.rawValue)]
+        let allowedPass = await store.updateParcelProperties(
+            draft: passDraft,
+            selfId: officerId,
+            groups: passesGroup
+        )
+        XCTAssertEqual(allowedPass, .confirmed)
+        XCTAssertEqual(capturedRequests.last?.requiredAction, .managePasses)
+        XCTAssertEqual(capturedRequests.last?.passPrice, 100)
+        XCTAssertEqual(capturedRequests.last?.passHours, 4)
+    }
+
+    // MARK: - Resident Picker Model
+
+    func testParcelResidentPickerModelCoversNearbyFriendsPeopleAndDeduplication() {
+        let nearbyId = UUID()
+        let friendId = UUID()
+        let personId = UUID()
+        let existingId = UUID()
+
+        let nearby = [
+            NearbyResidentRow(id: nearbyId, name: "Aria Linden", distanceMetres: 12.4, isFriend: false),
+            NearbyResidentRow(id: nearbyId, name: "Aria Linden", distanceMetres: 12.4, isFriend: false),
+            NearbyResidentRow(id: existingId, name: "Banned Visitor", distanceMetres: 5.0, isFriend: false),
+        ]
+        let friends = [
+            FriendRow(id: friendId, name: "Bram Builder", online: true),
+            FriendRow(id: existingId, name: "Banned Visitor", online: false),
+        ]
+        let people = [
+            GridSearchPersonResult(id: personId.uuidString, displayName: "Cora Host", username: "cora.host", isOnline: true),
+            GridSearchPersonResult(id: "not-a-uuid", displayName: "Invalid Entry"),
+        ]
+
+        let nearbyCandidates = ParcelResidentPickerModel.candidates(
+            source: .nearby,
+            query: "",
+            friends: friends,
+            nearbyResidents: nearby,
+            peopleResults: people,
+            existingEntryIds: [existingId]
+        )
+        XCTAssertEqual(nearbyCandidates.count, 2)
+        XCTAssertEqual(nearbyCandidates[0].id, nearbyId)
+        XCTAssertEqual(nearbyCandidates[0].subtitle, "12 m away")
+        XCTAssertFalse(nearbyCandidates[0].alreadyInList)
+        XCTAssertTrue(nearbyCandidates[1].alreadyInList)
+
+        let filteredFriends = ParcelResidentPickerModel.candidates(
+            source: .friends,
+            query: "bram",
+            friends: friends,
+            nearbyResidents: nearby,
+            peopleResults: people,
+            existingEntryIds: [existingId]
+        )
+        XCTAssertEqual(filteredFriends.count, 1)
+        XCTAssertEqual(filteredFriends[0].id, friendId)
+        XCTAssertEqual(filteredFriends[0].subtitle, "Online")
+
+        let peopleCandidates = ParcelResidentPickerModel.candidates(
+            source: .people,
+            query: "cora",
+            friends: friends,
+            nearbyResidents: nearby,
+            peopleResults: people,
+            existingEntryIds: []
+        )
+        XCTAssertEqual(peopleCandidates.count, 1)
+        XCTAssertEqual(peopleCandidates[0].id, personId)
+        XCTAssertEqual(peopleCandidates[0].subtitle, "cora.host")
+    }
+
+    // MARK: - Radar Moderation Dispatch & Unsupported Fallback
+
+    func testRadarModerationDispatchGatingConfirmationAndUnsupportedFallback() {
+        let store = TeleportStore()
+        let ownerId = UUID()
+        let visitorId = UUID()
+        let grieferId = UUID()
+        let groupId = UUID()
+        let parcel = ParcelSnapshot(
+            localId: 88,
+            name: "Main Stage",
+            ownerId: groupId,
+            groupId: groupId,
+            isGroupOwned: true
+        )
+        store.bindSession(gridKey: "sl", name: "Officer")
+        store.applyParcelInfo(parcel)
+
+        // ConfirmDestructiveUndoPolicy prompts for Eject, Ban, Return, and skips Freeze.
+        XCTAssertNil(ConfirmDestructiveUndoPolicy.radarModerationSpec(
+            for: .freeze, residentName: "Griefer", parcelName: "Main Stage"
+        ))
+        let ejectSpec = ConfirmDestructiveUndoPolicy.radarModerationSpec(
+            for: .eject, residentName: "Griefer", parcelName: "Main Stage"
+        )
+        XCTAssertEqual(ejectSpec?.confirmAccessibilityId, "radar_moderation_eject_confirm")
+        let banSpec = ConfirmDestructiveUndoPolicy.radarModerationSpec(
+            for: .ban, residentName: "Griefer", parcelName: "Main Stage"
+        )
+        XCTAssertEqual(banSpec?.confirmAccessibilityId, "radar_moderation_ban_confirm")
+        let returnSpec = ConfirmDestructiveUndoPolicy.radarModerationSpec(
+            for: .returnObjects, residentName: "Griefer", parcelName: "Main Stage"
+        )
+        XCTAssertEqual(returnSpec?.confirmAccessibilityId, "radar_moderation_return_confirm")
+
+        // Unauthorized visitor is rejected before gateway invocation.
+        XCTAssertEqual(
+            store.freezeParcelResident(targetId: grieferId, freeze: true, selfId: visitorId, groups: []),
+            .notAuthorized
+        )
+        XCTAssertEqual(
+            store.ejectParcelResident(targetId: grieferId, ban: false, selfId: visitorId, groups: []),
+            .notAuthorized
+        )
+
+        // Authorized group officer with landAdmin gets honest .unsupported when handlers are absent.
+        let landAdminGroup = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landAdmin.rawValue)]
+        let pendingGateway = PendingBaseParcelAdminGateway()
+        store.freezeUserHandler = { request, authority in
+            pendingGateway.freezeUser(request, authority: authority, hasSession: true)
+        }
+        store.ejectUserHandler = { request, authority in
+            pendingGateway.ejectUser(request, authority: authority, hasSession: true)
+        }
+        if case .unsupported(let message) = store.freezeParcelResident(
+            targetId: grieferId, freeze: true, selfId: ownerId, groups: landAdminGroup
+        ) {
+            XCTAssertTrue(message.contains("linkpoint-base"))
+        } else {
+            XCTFail("Expected .unsupported for freezeUser on pending base")
+        }
+        if case .unsupported(let message) = store.ejectParcelResident(
+            targetId: grieferId, ban: false, selfId: ownerId, groups: landAdminGroup
+        ) {
+            XCTAssertTrue(message.contains("linkpoint-base"))
+        } else {
+            XCTFail("Expected .unsupported for ejectUser on pending base")
+        }
+
+        // Live handlers dispatch freeze and eject cleanly.
+        var frozenRequest: ParcelUserModerationRequest?
+        var ejectedRequest: ParcelUserModerationRequest?
+        store.freezeUserHandler = { request, authority in
+            guard authority.canPerform(.landAdmin) else { return .notAuthorized }
+            frozenRequest = request
+            return .sent
+        }
+        store.ejectUserHandler = { request, authority in
+            guard authority.canPerform(.landAdmin) else { return .notAuthorized }
+            ejectedRequest = request
+            return .sent
+        }
+        XCTAssertEqual(
+            store.freezeParcelResident(targetId: grieferId, freeze: true, selfId: ownerId, groups: landAdminGroup),
+            .sent
+        )
+        XCTAssertEqual(frozenRequest, ParcelUserModerationRequest(parcelLocalId: 88, targetId: grieferId, flag: true))
+
+        XCTAssertEqual(
+            store.ejectParcelResident(targetId: grieferId, ban: false, selfId: ownerId, groups: landAdminGroup),
+            .sent
+        )
+        XCTAssertEqual(ejectedRequest, ParcelUserModerationRequest(parcelLocalId: 88, targetId: grieferId, flag: false))
+
+        // Capability probe detects extended options and freeze/eject selectors cleanly.
+        let probed = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { selector in
+                selector == "freezeUserLocalId:targetId:freeze:"
+                    || selector == "ejectUserTargetId:ban:"
+                    || selector == "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:landingType:userLocationX:userLocationY:userLocationZ:userLookAtX:userLookAtY:userLookAtZ:otherCleanTime:passPrice:passHours:"
+            },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(probed.updateParcelProperties)
+        XCTAssertTrue(probed.updateParcelExtendedOptions)
+        XCTAssertTrue(probed.freezeUser)
+        XCTAssertTrue(probed.ejectUser)
+    }
 }

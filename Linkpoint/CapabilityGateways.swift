@@ -1556,6 +1556,12 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
     let salePrice: Int?
     let authorizedBuyerId: UUID?
     let updatesSaleInfo: Bool
+    let landingTypeCode: Int?
+    let userLocation: ParcelDraftVec?
+    let userLookAt: ParcelDraftVec?
+    let otherCleanTime: Int?
+    let passPrice: Int?
+    let passHours: Double?
     let requiredAction: ParcelAdminAction
 
     init(
@@ -1568,6 +1574,12 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         salePrice: Int? = nil,
         authorizedBuyerId: UUID? = nil,
         updatesSaleInfo: Bool = false,
+        landingTypeCode: Int? = nil,
+        userLocation: ParcelDraftVec? = nil,
+        userLookAt: ParcelDraftVec? = nil,
+        otherCleanTime: Int? = nil,
+        passPrice: Int? = nil,
+        passHours: Double? = nil,
         requiredAction: ParcelAdminAction = .editIdentity
     ) {
         self.parcelLocalId = parcelLocalId
@@ -1579,7 +1591,35 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         self.salePrice = salePrice
         self.authorizedBuyerId = authorizedBuyerId
         self.updatesSaleInfo = updatesSaleInfo
+        self.landingTypeCode = landingTypeCode
+        self.userLocation = userLocation
+        self.userLookAt = userLookAt
+        self.otherCleanTime = otherCleanTime
+        self.passPrice = passPrice
+        self.passHours = passHours
         self.requiredAction = requiredAction
+    }
+
+    var updatesExtendedOptions: Bool {
+        landingTypeCode != nil
+            || userLocation != nil
+            || userLookAt != nil
+            || otherCleanTime != nil
+            || passPrice != nil
+            || passHours != nil
+    }
+}
+
+/// Request payload for live parcel user moderation (`freezeUser`, `ejectUser`).
+struct ParcelUserModerationRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let targetId: UUID
+    let flag: Bool
+
+    init(parcelLocalId: Int, targetId: UUID, flag: Bool = true) {
+        self.parcelLocalId = parcelLocalId
+        self.targetId = targetId
+        self.flag = flag
     }
 }
 
@@ -1778,6 +1818,18 @@ protocol ParcelAdminGateway {
         authority: ParcelAdminAuthorityContext,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
+
+    func freezeUser(
+        _ request: ParcelUserModerationRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func ejectUser(
+        _ request: ParcelUserModerationRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
 }
 
 extension ParcelAdminGateway {
@@ -1847,6 +1899,36 @@ extension ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
+    }
+
+    func freezeUser(
+        _ request: ParcelUserModerationRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.landAdmin) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Freezing residents is not supported by this linkpoint-base build.")
+    }
+
+    func ejectUser(
+        _ request: ParcelUserModerationRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard authority.canPerform(.landAdmin) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Ejecting residents is not supported by this linkpoint-base build.")
     }
 }
 

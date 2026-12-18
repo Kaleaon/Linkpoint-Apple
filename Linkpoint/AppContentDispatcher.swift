@@ -145,6 +145,13 @@ struct AppContentShellInputs {
 
 // MARK: - Radar screen (D-MOUNT-2)
 
+private struct PendingRadarModeration: Identifiable {
+    let id = UUID()
+    let action: RadarModerationAction
+    let resident: RadarResident
+    let spec: ConfirmDestructiveSpec
+}
+
 /// The NEW RadarScreen view (D351-3 DECIDED): the scope canvas
 /// is its own view, not a MinimapView reconciliation.
 /// Composes the decorative `RadarScopeOverlayView` with live
@@ -175,6 +182,11 @@ struct RadarScreenView: View {
         @State private var expandedObjectLocalId: Int64?
         @State private var nearbySceneObjects: [TextModeObject] = []
         @State private var pulseActive = false
+        @State private var pendingModerationConfirmation: PendingRadarModeration?
+
+        private var adminGroups: [ParcelAdminGroup] {
+            socialChatStore.groupMemberships.map(\.parcelAdminGroup)
+        }
 
         private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255) // linkpoint-theme-opt-out: 2D radar/map water surface rendering tint
 
@@ -325,6 +337,27 @@ struct RadarScreenView: View {
                     }
                 }
             }
+            .confirmationDialog(
+                pendingModerationConfirmation?.spec.title ?? "",
+                isPresented: Binding(
+                    get: { pendingModerationConfirmation != nil },
+                    set: { if !$0 { pendingModerationConfirmation = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: pendingModerationConfirmation
+            ) { pending in
+                Button(pending.spec.confirmLabel, role: .destructive) {
+                    executeRadarLandModeration(pending.action, for: pending.resident)
+                    pendingModerationConfirmation = nil
+                }
+                .accessibilityIdentifier(pending.spec.confirmAccessibilityId)
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingModerationConfirmation = nil
+                }
+                .accessibilityIdentifier(pending.spec.dismissAccessibilityId)
+            } message: { pending in
+                Text(pending.spec.message)
+            }
         }
 
         private func radarResidentActionSheet(for resident: RadarResident) -> some View {
@@ -363,7 +396,7 @@ struct RadarScreenView: View {
                                 locale: locale
                             )
                             ?? L10n.Shell.Radar.imSendFailed
-                                .localized(in: locale)
+                            .localized(in: locale)
                     )
                 },
                 onPay: {
@@ -1240,8 +1273,23 @@ struct RadarScreenView: View {
                 )
                 _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
                 statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(resident.displayName)"
-            case .freeze, .eject, .ban, .returnObjects:
-                statusBanner = "\(action.title()) \(resident.displayName)"
+            case .freeze:
+                executeRadarLandModeration(.freeze, for: resident)
+            case .eject, .ban, .returnObjects:
+                let parcelName = teleportStore.currentParcel?.displayName ?? "this parcel"
+                if let spec = ConfirmDestructiveUndoPolicy.radarModerationSpec(
+                    for: action,
+                    residentName: resident.displayName,
+                    parcelName: parcelName
+                ) {
+                    pendingModerationConfirmation = PendingRadarModeration(
+                        action: action,
+                        resident: resident,
+                        spec: spec
+                    )
+                } else {
+                    executeRadarLandModeration(action, for: resident)
+                }
             case .report:
                 activeModal = .reportAbuse(AbuseReportPrefill(
                     source: .radar,
@@ -1254,6 +1302,80 @@ struct RadarScreenView: View {
                         z: resident.z
                     )
                 ))
+            }
+        }
+
+        private func executeRadarLandModeration(
+            _ action: RadarModerationAction,
+            for resident: RadarResident
+        ) {
+            guard let uuid = resident.uuid else { return }
+            switch action {
+            case .freeze:
+                let outcome = teleportStore.freezeParcelResident(
+                    targetId: uuid,
+                    freeze: true,
+                    selfId: lifecycleStore.selfId,
+                    groups: adminGroups
+                )
+                statusBanner = moderationStatusMessage(
+                    outcome: outcome,
+                    successMessage: "Froze \(resident.displayName)."
+                )
+            case .eject:
+                let outcome = teleportStore.ejectParcelResident(
+                    targetId: uuid,
+                    ban: false,
+                    selfId: lifecycleStore.selfId,
+                    groups: adminGroups
+                )
+                statusBanner = moderationStatusMessage(
+                    outcome: outcome,
+                    successMessage: "Ejected \(resident.displayName)."
+                )
+            case .ban:
+                var updated = teleportStore.parcelBanList
+                if !updated.contains(where: { $0.id == uuid }) {
+                    updated.append(ParcelAccessEntry(id: uuid, name: resident.displayName))
+                }
+                Task {
+                    let ok = await teleportStore.updateParcelAccessList(
+                        isBanList: true,
+                        entries: updated,
+                        selfId: lifecycleStore.selfId,
+                        groups: adminGroups
+                    )
+                    statusBanner = ok
+                        ? "Banned \(resident.displayName) from parcel."
+                        : (teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage)
+                }
+            case .returnObjects:
+                Task {
+                    let ok = await teleportStore.returnParcelObjects(
+                        kind: .others,
+                        selfId: lifecycleStore.selfId,
+                        groups: adminGroups
+                    )
+                    statusBanner = ok
+                        ? "Requested return of non-owner parcel objects."
+                        : (teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage)
+                }
+            case .muteOrUnblock, .derender, .report:
+                break
+            }
+        }
+
+        private func moderationStatusMessage(
+            outcome: ParcelAdminGatewayOutcome,
+            successMessage: String
+        ) -> String {
+            switch outcome {
+            case .sent:
+                return successMessage
+            case .notAuthorized:
+                return ParcelAdminGatingPolicy.notAuthorizedMessage
+            case .unsupported(let message), .failed(let message):
+                return message
             }
         }
 
@@ -2295,9 +2417,9 @@ extension EnvironmentValues {
                             store: commerceInventoryStore.rlvaRestrictions
                         ).hideNames
                     )
-                        .opacity(activeTab == .chat ? 1 : 0)
-                        .allowsHitTesting(activeTab == .chat)
-                        .accessibilityHidden(activeTab != .chat)
+                    .opacity(activeTab == .chat ? 1 : 0)
+                    .allowsHitTesting(activeTab == .chat)
+                    .accessibilityHidden(activeTab != .chat)
                 }
                 if visitedTabs.contains(.people) {
                     FriendsScreenView()

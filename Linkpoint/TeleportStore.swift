@@ -216,6 +216,8 @@ final class TeleportStore {
     @ObservationIgnored var buyParcelHandler: ((ParcelBuyRequest, [ParcelAdminGroup]) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var deedParcelHandler: ((ParcelDeedRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var abandonParcelHandler: ((ParcelAbandonRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var freezeUserHandler: ((ParcelUserModerationRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var ejectUserHandler: ((ParcelUserModerationRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     // Slice 2: Parcel access-list read handler (wired by SessionBridge)
     @ObservationIgnored var onRequestParcelAccessLists: ((Int) async -> (allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry])?)?
     @ObservationIgnored var parcelSaveWaitPollIntervalNs: UInt64 = 150_000_000
@@ -2649,23 +2651,40 @@ final class TeleportStore {
         let changedIdentity = draft.name != parcel.name || draft.descriptionText != parcel.descriptionText
         let changedMedia = draft.musicUrl != (parcel.musicUrl ?? "") || draft.mediaUrl != (parcel.mediaUrl ?? "")
         let changedSale = draft.updatesSaleInfo || draft.salePrice != nil || draft.authorizedBuyerId != nil
+        let changedLanding = (draft.landingTypeCode != nil && draft.landingTypeCode != parcel.landingTypeCode)
+            || (draft.userLocation != nil && draft.userLocation != parcel.userLocation)
+            || (draft.userLookAt != nil && draft.userLookAt != parcel.userLookAt)
+        let changedAutoReturn = draft.otherCleanTime != nil && draft.otherCleanTime != parcel.otherCleanTime
+        let passFlagBit = 1 << 12
+        let changedPassFlag = (draft.flags & passFlagBit) != ((parcel.flags ?? 0) & passFlagBit)
+        let changedPasses = changedPassFlag
+            || (draft.passPrice != nil && draft.passPrice != parcel.passPrice)
+            || (draft.passHours != nil && draft.passHours != parcel.passHours)
+
         let saleFlagMask = ParcelSaleFlags.forSale | ParcelSaleFlags.forSaleObjects
-        let nonSaleDraftFlags = draft.flags & ~saleFlagMask
-        let nonSaleParcelFlags = (parcel.flags ?? 0) & ~saleFlagMask
-        let changedFlags = changedSale
-            ? (nonSaleDraftFlags != nonSaleParcelFlags)
-            : (draft.flags != (parcel.flags ?? 0))
+        let excludedFlagMask = (changedSale ? saleFlagMask : 0) | (changedPasses ? passFlagBit : 0)
+        let filteredDraftFlags = draft.flags & ~excludedFlagMask
+        let filteredParcelFlags = (parcel.flags ?? 0) & ~excludedFlagMask
+        let changedFlags = filteredDraftFlags != filteredParcelFlags
+        let changedOptions = changedFlags || changedAutoReturn
+        let changedExtendedOptions = changedLanding || changedAutoReturn
+            || (draft.passPrice != nil && draft.passPrice != parcel.passPrice)
+            || (draft.passHours != nil && draft.passHours != parcel.passHours)
 
         let identityOk = !changedIdentity || authority.canPerform(.editIdentity)
         let mediaOk = !changedMedia || authority.canPerform(.changeMedia)
-        let flagsOk = !changedFlags || authority.canPerform(.changeOptions)
+        let optionsOk = !changedOptions || authority.canPerform(.changeOptions)
+        let landingOk = !changedLanding || authority.canPerform(.setLandingPoint)
+        let passesOk = !changedPasses || authority.canPerform(.managePasses)
         let saleOk = !changedSale || authority.canPerform(.sellLand)
         let anyLandPermission = authority.canPerform(.editIdentity)
             || authority.canPerform(.changeMedia)
             || authority.canPerform(.changeOptions)
+            || authority.canPerform(.setLandingPoint)
+            || authority.canPerform(.managePasses)
             || (changedSale && authority.canPerform(.sellLand))
 
-        guard anyLandPermission && identityOk && mediaOk && flagsOk && saleOk else {
+        guard anyLandPermission && identityOk && mediaOk && optionsOk && landingOk && passesOk && saleOk else {
             parcelAdminSaving = false
             parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
             return .notAuthorized
@@ -2691,12 +2710,20 @@ final class TeleportStore {
             requiredAction = .editIdentity
         } else if changedMedia {
             requiredAction = .changeMedia
-        } else if changedFlags {
+        } else if changedLanding {
+            requiredAction = .setLandingPoint
+        } else if changedOptions {
             requiredAction = .changeOptions
+        } else if changedPasses {
+            requiredAction = .managePasses
         } else if authority.canPerform(.editIdentity) {
             requiredAction = .editIdentity
         } else if authority.canPerform(.changeMedia) {
             requiredAction = .changeMedia
+        } else if authority.canPerform(.setLandingPoint) {
+            requiredAction = .setLandingPoint
+        } else if authority.canPerform(.managePasses) {
+            requiredAction = .managePasses
         } else {
             requiredAction = .changeOptions
         }
@@ -2711,6 +2738,12 @@ final class TeleportStore {
             salePrice: draft.salePrice,
             authorizedBuyerId: draft.authorizedBuyerId,
             updatesSaleInfo: changedSale,
+            landingTypeCode: changedExtendedOptions ? (draft.landingTypeCode ?? parcel.landingTypeCode) : nil,
+            userLocation: changedExtendedOptions ? (draft.userLocation ?? parcel.userLocation) : nil,
+            userLookAt: changedExtendedOptions ? (draft.userLookAt ?? parcel.userLookAt) : nil,
+            otherCleanTime: changedExtendedOptions ? (draft.otherCleanTime ?? parcel.otherCleanTime) : nil,
+            passPrice: changedExtendedOptions ? (draft.passPrice ?? parcel.passPrice) : nil,
+            passHours: changedExtendedOptions ? (draft.passHours ?? parcel.passHours) : nil,
             requiredAction: requiredAction
         )
 
@@ -2899,6 +2932,100 @@ final class TeleportStore {
             return false
         }
         return true
+    }
+
+    /// Freezes or unfreezes a resident on the active parcel via the capability-probed
+    /// `ParcelAdminGateway.freezeUser` path, gated by `.landAdmin`.
+    @discardableResult
+    func freezeParcelResident(
+        targetId: UUID,
+        freeze: Bool = true,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            let message = "Not connected to grid."
+            parcelAdminStatusMessage = message
+            return .failed(message)
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .failed(ParcelAdminGatingPolicy.waitingMessage)
+        }
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike
+        )
+        guard authority.canPerform(.landAdmin) else {
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        let request = ParcelUserModerationRequest(
+            parcelLocalId: parcel.localId,
+            targetId: targetId,
+            flag: freeze
+        )
+        let outcome = freezeUserHandler?(request, authority)
+            ?? .unsupported("Freezing residents is not supported by this linkpoint-base build.")
+        switch outcome {
+        case .sent:
+            parcelAdminStatusMessage = freeze ? "Sent freeze command to simulator." : "Sent unfreeze command to simulator."
+        case .notAuthorized:
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+        case .unsupported(let message), .failed(let message):
+            parcelAdminStatusMessage = message
+        }
+        return outcome
+    }
+
+    /// Ejects (and optionally bans) a resident from the active parcel via the capability-probed
+    /// `ParcelAdminGateway.ejectUser` path, gated by `.landAdmin`.
+    @discardableResult
+    func ejectParcelResident(
+        targetId: UUID,
+        ban: Bool = false,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            let message = "Not connected to grid."
+            parcelAdminStatusMessage = message
+            return .failed(message)
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .failed(ParcelAdminGatingPolicy.waitingMessage)
+        }
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike
+        )
+        guard authority.canPerform(.landAdmin) else {
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        let request = ParcelUserModerationRequest(
+            parcelLocalId: parcel.localId,
+            targetId: targetId,
+            flag: ban
+        )
+        let outcome = ejectUserHandler?(request, authority)
+            ?? .unsupported("Ejecting residents is not supported by this linkpoint-base build.")
+        switch outcome {
+        case .sent:
+            parcelAdminStatusMessage = ban ? "Sent eject and ban command to simulator." : "Sent eject command to simulator."
+        case .notAuthorized:
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+        case .unsupported(let message), .failed(let message):
+            parcelAdminStatusMessage = message
+        }
+        return outcome
     }
 
     /// Requests the active region's estate covenant when supported by `linkpoint-base`.

@@ -455,12 +455,26 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:"
     static let updateParcelPropertiesWithSaleSelector =
         "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:"
+    static let updateParcelPropertiesExtendedSelector =
+        "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:landingType:userLocationX:userLocationY:userLocationZ:userLookAtX:userLookAtY:userLookAtZ:otherCleanTime:passPrice:passHours:"
     static let updateParcelAccessListSelector =
         "updateParcelAccessListLocalId:isBanList:entries:"
     static let requestParcelAccessListSelector =
         "requestParcelAccessListLocalId:timeoutMs:completionHandler:"
     static let returnParcelObjectsSelector =
         "returnParcelObjectsLocalId:returnType:"
+    static let freezeUserSelectors = [
+        "freezeUserLocalId:targetId:freeze:",
+        "freezeUserTargetId:freeze:",
+        "freezeUserAgentId:freeze:",
+        "freezeAvatarTargetId:freeze:",
+    ]
+    static let ejectUserSelectors = [
+        "ejectUserLocalId:targetId:ban:",
+        "ejectUserTargetId:ban:",
+        "ejectUserAgentId:ban:",
+        "ejectAvatarTargetId:ban:",
+    ]
     static let requestEstateCovenantTimeoutSelector =
         "requestEstateCovenantTimeoutMs:completionHandler:"
     static let requestEstateCovenantSelector =
@@ -496,6 +510,42 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         Int32,
         Int32,
         AnyObject
+    ) -> ObjCBool
+
+    private typealias UpdateParcelPropertiesExtendedIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        NSString,
+        NSString,
+        NSString,
+        NSString,
+        Int32,
+        Int32,
+        Float,
+        Float,
+        Float,
+        Float,
+        Float,
+        Float,
+        Int32,
+        Int32,
+        Float
+    ) -> ObjCBool
+
+    private typealias ModerateUserWithLocalIdIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        AnyObject,
+        ObjCBool
+    ) -> ObjCBool
+
+    private typealias ModerateUserIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        AnyObject,
+        ObjCBool
     ) -> ObjCBool
 
     private typealias RequestAccessListIMP = @convention(c) (
@@ -556,11 +606,14 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         guard let session = sessionProvider() as NSObject? else { return .unavailable }
         if session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesSelector))
             || session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesWithSaleSelector))
+            || session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesExtendedSelector))
             || session.responds(to: NSSelectorFromString(Self.updateParcelAccessListSelector))
             || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.deedParcelSelector))
-            || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector)) {
+            || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector))
+            || Self.freezeUserSelectors.contains(where: { session.responds(to: NSSelectorFromString($0)) })
+            || Self.ejectUserSelectors.contains(where: { session.responds(to: NSSelectorFromString($0)) }) {
             return .available
         }
         return .pendingBase
@@ -612,6 +665,41 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
                 authBuyerCore as AnyObject
             )
             return sent.boolValue ? .sent : .failed("Failed to send parcel sale update to simulator.")
+        }
+
+        if request.updatesExtendedOptions {
+            let extendedSel = NSSelectorFromString(Self.updateParcelPropertiesExtendedSelector)
+            guard obj.responds(to: extendedSel),
+                  let imp = obj.method(for: extendedSel)
+            else {
+                return .unsupported(
+                    "Parcel landing, auto-return, and access pass updates are not yet exported by this linkpoint-base build."
+                )
+            }
+            let location = request.userLocation ?? .zero
+            let lookAt = request.userLookAt ?? .zero
+            let fn = unsafeBitCast(imp, to: UpdateParcelPropertiesExtendedIMP.self)
+            let sent = fn(
+                obj,
+                extendedSel,
+                Int32(request.parcelLocalId),
+                request.name as NSString,
+                request.descriptionText as NSString,
+                request.musicUrl as NSString,
+                request.mediaUrl as NSString,
+                Int32(request.flags ?? 0),
+                Int32(request.landingTypeCode ?? 0),
+                Float(location.x),
+                Float(location.y),
+                Float(location.z),
+                Float(lookAt.x),
+                Float(lookAt.y),
+                Float(lookAt.z),
+                Int32(max(0, request.otherCleanTime ?? 0)),
+                Int32(max(0, request.passPrice ?? 0)),
+                Float(max(0, request.passHours ?? 0))
+            )
+            return sent.boolValue ? .sent : .failed("Failed to send parcel options update to simulator.")
         }
 
         if obj.responds(to: NSSelectorFromString(Self.updateParcelPropertiesSelector)) {
@@ -879,6 +967,85 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             Int32(truncatingIfNeeded: request.parcelLocalId)
         ).boolValue
         return sent ? .sent : .failed("Failed to send parcel abandon request to simulator.")
+    }
+
+    func freezeUser(
+        _ request: ParcelUserModerationRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.landAdmin) else {
+            return .notAuthorized
+        }
+        guard hasSession, let session = sessionProvider() as NSObject? else {
+            return .failed("Not connected to grid")
+        }
+        return invokeUserModeration(
+            selectors: Self.freezeUserSelectors,
+            on: session,
+            request: request,
+            unsupportedMessage: "Freezing residents is not supported by this linkpoint-base build.",
+            failureMessage: "Failed to send freeze command to simulator."
+        )
+    }
+
+    func ejectUser(
+        _ request: ParcelUserModerationRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.landAdmin) else {
+            return .notAuthorized
+        }
+        guard hasSession, let session = sessionProvider() as NSObject? else {
+            return .failed("Not connected to grid")
+        }
+        return invokeUserModeration(
+            selectors: Self.ejectUserSelectors,
+            on: session,
+            request: request,
+            unsupportedMessage: "Ejecting residents is not supported by this linkpoint-base build.",
+            failureMessage: "Failed to send eject command to simulator."
+        )
+    }
+
+    private func invokeUserModeration(
+        selectors: [String],
+        on session: NSObject,
+        request: ParcelUserModerationRequest,
+        unsupportedMessage: String,
+        failureMessage: String
+    ) -> ParcelAdminGatewayOutcome {
+        guard let coreTargetId = Uuid.companion.parse(text: request.targetId.uuidString) else {
+            return .failed("Resident UUID is invalid.")
+        }
+        for selectorName in selectors {
+            let sel = NSSelectorFromString(selectorName)
+            guard session.responds(to: sel), let imp = session.method(for: sel) else {
+                continue
+            }
+            let sent: ObjCBool
+            if selectorName.contains("LocalId:") {
+                let fn = unsafeBitCast(imp, to: ModerateUserWithLocalIdIMP.self)
+                sent = fn(
+                    session,
+                    sel,
+                    Int32(truncatingIfNeeded: request.parcelLocalId),
+                    coreTargetId as AnyObject,
+                    ObjCBool(request.flag)
+                )
+            } else {
+                let fn = unsafeBitCast(imp, to: ModerateUserIMP.self)
+                sent = fn(
+                    session,
+                    sel,
+                    coreTargetId as AnyObject,
+                    ObjCBool(request.flag)
+                )
+            }
+            return sent.boolValue ? .sent : .failed(failureMessage)
+        }
+        return .unsupported(unsupportedMessage)
     }
 
     private static func parseCovenantReply(_ obj: NSObject) -> ParcelCovenantReply {

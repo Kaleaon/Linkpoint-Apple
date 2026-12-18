@@ -26,6 +26,12 @@ struct ParcelInfoView: View {
     @State private var draftMusicUrl = ""
     @State private var draftMediaUrl = ""
     @State private var draftFlags = 0
+    @State private var draftLandingTypeCode = 0
+    @State private var draftLandingLocation = ParcelDraftVec.zero
+    @State private var draftLandingLookAt = ParcelDraftVec.zero
+    @State private var draftAutoReturnText = "0"
+    @State private var draftPassPriceText = "0"
+    @State private var draftPassHoursText = "0"
     @State private var editDraft: ParcelEditDraftPolicy?
     @State private var loadedParcelLocalId: Int?
     @State private var saving = false
@@ -101,8 +107,16 @@ struct ParcelInfoView: View {
         capabilities.updateParcelProperties && canPerform(.changeOptions)
     }
 
+    private var canSetLandingPoint: Bool {
+        capabilities.updateParcelProperties && canPerform(.setLandingPoint)
+    }
+
+    private var canManagePasses: Bool {
+        capabilities.updateParcelProperties && canPerform(.managePasses)
+    }
+
     private var canSaveProperties: Bool {
-        !saving && (canEditIdentity || canEditMedia || canEditFlags)
+        !saving && (canEditIdentity || canEditMedia || canEditFlags || canSetLandingPoint || canManagePasses)
     }
 
     private var canManageAccessLists: Bool {
@@ -154,8 +168,9 @@ struct ParcelInfoView: View {
     }
 
     private var canManageAnyLive: Bool {
-        canEditIdentity || canEditMedia || canEditFlags || canManageAccessLists
-            || canReturnOthers || canReturnGroup || canDeedToGroup || canAbandonLand || canSellLand
+        canEditIdentity || canEditMedia || canEditFlags || canSetLandingPoint || canManagePasses
+            || canManageAccessLists || canReturnOthers || canReturnGroup
+            || canDeedToGroup || canAbandonLand || canSellLand
     }
 
     private var controlState: ParcelAdminControlState {
@@ -485,25 +500,140 @@ struct ParcelInfoView: View {
                         flagToggleRow(title: "Allow Create Objects", bit: 1 << 6, id: "parcel_flag_create")
                         flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
                         flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
+                        AccessibleLabeledTextField(
+                            ParcelOptionsCopy.autoReturnLabel,
+                            text: $draftAutoReturnText,
+                            prompt: ParcelOptionsCopy.autoReturnPrompt,
+                            accessibilityIdentifier: "parcel_auto_return_input"
+                        )
                     } header: {
                         Text(L10n.Parcel.sectionFlags.key)
                             .accessibilityAddTraits(.isHeader)
                     }
-                } else if !parcel.flagLabels.isEmpty {
-                    Section {
-                        ForEach(parcel.flagLabels, id: \.self) { label in
-                            HStack {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                Text(label)
+                } else {
+                    if !parcel.flagLabels.isEmpty {
+                        Section {
+                            ForEach(parcel.flagLabels, id: \.self) { label in
+                                HStack {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                    Text(label)
+                                }
+                                .frame(minHeight: 44)
                             }
-                            .frame(minHeight: 44)
+                            infoRow(
+                                ParcelOptionsCopy.autoReturnLabel,
+                                value: parcel.otherCleanTime == 0
+                                    ? ParcelOptionsCopy.autoReturnOff
+                                    : "\(parcel.otherCleanTime) min"
+                            )
+                        } header: {
+                            Text(LocalizedStringKey("parcel.section.flags"))
+                                .accessibilityAddTraits(.isHeader)
                         }
-                    } header: {
-                        Text(LocalizedStringKey("parcel.section.flags"))
-                            .accessibilityAddTraits(.isHeader)
+                    } else {
+                        Section {
+                            infoRow(
+                                ParcelOptionsCopy.autoReturnLabel,
+                                value: parcel.otherCleanTime == 0
+                                    ? ParcelOptionsCopy.autoReturnOff
+                                    : "\(parcel.otherCleanTime) min"
+                            )
+                        } header: {
+                            Text(LocalizedStringKey("parcel.section.flags"))
+                                .accessibilityAddTraits(.isHeader)
+                        }
                     }
+                }
+
+                Section {
+                    if canSetLandingPoint {
+                        Picker(ParcelOptionsCopy.landingModeLabel, selection: $draftLandingTypeCode) {
+                            ForEach(ParcelLandingType.allCases, id: \.rawValue) { mode in
+                                Text(mode.label).tag(mode.rawValue)
+                            }
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityLabel(ParcelOptionsCopy.landingModeLabel)
+                        .accessibilityIdentifier("parcel_landing_mode_picker")
+
+                        infoRow(
+                            ParcelOptionsCopy.landingPointLabel,
+                            value: formattedCoordinates(draftLandingLocation)
+                        )
+
+                        Button {
+                            if let pos = teleportStore.minimapSnapshot?.selfPosition {
+                                draftLandingLocation = ParcelDraftVec(x: pos.x, y: pos.y, z: pos.z)
+                                if draftLandingTypeCode != ParcelLandingType.landingPoint.rawValue {
+                                    draftLandingTypeCode = ParcelLandingType.landingPoint.rawValue
+                                }
+                            }
+                        } label: {
+                            Label(
+                                ParcelOptionsCopy.setLandingCurrentPosition,
+                                systemImage: "location.fill"
+                            )
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(teleportStore.minimapSnapshot?.selfPosition == nil)
+                        .accessibilityLabel(ParcelOptionsCopy.setLandingCurrentPosition)
+                        .accessibilityIdentifier("parcel_set_landing_point_button")
+                    } else {
+                        infoRow(
+                            ParcelOptionsCopy.landingModeLabel,
+                            value: ParcelLandingType.fromCode(parcel.landingTypeCode).label
+                        )
+                        infoRow(
+                            ParcelOptionsCopy.landingPointLabel,
+                            value: formattedCoordinates(parcel.userLocation)
+                        )
+                    }
+                } header: {
+                    Text(ParcelOptionsCopy.landingSectionTitle)
+                        .accessibilityAddTraits(.isHeader)
+                }
+
+                Section {
+                    if canManagePasses {
+                        flagToggleRow(
+                            title: ParcelOptionsCopy.sellPassesLabel,
+                            bit: 1 << 12,
+                            id: "parcel_flag_sell_passes"
+                        )
+                        AccessibleLabeledTextField(
+                            ParcelOptionsCopy.passPriceLabel,
+                            text: $draftPassPriceText,
+                            prompt: ParcelOptionsCopy.passPricePrompt,
+                            accessibilityIdentifier: "parcel_pass_price_input"
+                        )
+                        AccessibleLabeledTextField(
+                            ParcelOptionsCopy.passHoursLabel,
+                            text: $draftPassHoursText,
+                            prompt: ParcelOptionsCopy.passHoursPrompt,
+                            accessibilityIdentifier: "parcel_pass_hours_input"
+                        )
+                    } else {
+                        infoRow(
+                            ParcelOptionsCopy.sellPassesLabel,
+                            value: ((parcel.flags ?? 0) & (1 << 12)) != 0
+                                ? ParcelOptionsCopy.enabledLabel
+                                : ParcelOptionsCopy.disabledLabel
+                        )
+                        infoRow(
+                            ParcelOptionsCopy.passPriceLabel,
+                            value: "L$ \(parcel.passPrice)"
+                        )
+                        infoRow(
+                            ParcelOptionsCopy.passHoursLabel,
+                            value: "\(ParcelEditDraftPolicy.passHoursText(parcel.passHours)) hr"
+                        )
+                    }
+                } header: {
+                    Text(ParcelOptionsCopy.passesSectionTitle)
+                        .accessibilityAddTraits(.isHeader)
                 }
             } else {
                 Section {
@@ -607,6 +737,9 @@ struct ParcelInfoView: View {
         .onChange(of: parcel?.localId) { _, _ in
             syncDraftFromParcel(force: true)
         }
+        .onChange(of: parcel?.revision) { _, _ in
+            syncDraftFromParcel(force: true)
+        }
         .onChange(of: draftName) { _, value in
             editDraft?.setName(value)
         }
@@ -621,6 +754,24 @@ struct ParcelInfoView: View {
         }
         .onChange(of: draftFlags) { _, value in
             editDraft?.setFlags(Int64(value))
+        }
+        .onChange(of: draftLandingTypeCode) { _, value in
+            editDraft?.setLandingTypeCode(value)
+        }
+        .onChange(of: draftLandingLocation) { _, value in
+            editDraft?.setLandingLocation(value)
+        }
+        .onChange(of: draftLandingLookAt) { _, value in
+            editDraft?.setLandingLookAt(value)
+        }
+        .onChange(of: draftAutoReturnText) { _, value in
+            editDraft?.setAutoReturnText(value)
+        }
+        .onChange(of: draftPassPriceText) { _, value in
+            editDraft?.setPassPriceText(value)
+        }
+        .onChange(of: draftPassHoursText) { _, value in
+            editDraft?.setPassHoursText(value)
         }
         .interactiveDismissDisabled(
             editDraft?.interactiveDismissDisabled ?? false
@@ -1051,12 +1202,12 @@ struct ParcelInfoView: View {
             musicUrl: parcel.musicUrl ?? "",
             mediaUrl: parcel.mediaUrl ?? "",
             parcelFlags: Int64(parcel.flags ?? 0),
-            landingTypeCode: 0,
-            userLocation: ParcelDraftVec(x: 0, y: 0, z: 0),
-            userLookAt: ParcelDraftVec(x: 0, y: 0, z: 0),
-            otherCleanTime: 0,
-            passPrice: 0,
-            passHours: 0
+            landingTypeCode: parcel.landingTypeCode,
+            userLocation: parcel.userLocation,
+            userLookAt: parcel.userLookAt,
+            otherCleanTime: parcel.otherCleanTime,
+            passPrice: parcel.passPrice,
+            passHours: parcel.passHours
         )
     }
 
@@ -1067,6 +1218,16 @@ struct ParcelInfoView: View {
         draftMusicUrl = editDraft.musicUrl
         draftMediaUrl = editDraft.mediaUrl
         draftFlags = Int(editDraft.flags)
+        draftLandingTypeCode = editDraft.landingTypeCode
+        draftLandingLocation = editDraft.landingLocation
+        draftLandingLookAt = editDraft.landingLookAt
+        draftAutoReturnText = editDraft.autoReturnText
+        draftPassPriceText = editDraft.passPriceText
+        draftPassHoursText = editDraft.passHoursText
+    }
+
+    private func formattedCoordinates(_ vec: ParcelDraftVec) -> String {
+        String(format: "%.1f, %.1f, %.1f", vec.x, vec.y, vec.z)
     }
 
     private func syncDraftFromParcel(force: Bool) {
@@ -1089,15 +1250,95 @@ struct ParcelInfoView: View {
     }
 
     private func saveParcelSettings() {
-        guard canSaveProperties else { return }
+        guard canSaveProperties, let parcel else { return }
+
+        var parsedAutoReturn: Int?
+        if canEditFlags {
+            let trimmed = draftAutoReturnText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let minutes = Int(trimmed), minutes >= 0 else {
+                statusMessage = ParcelOptionsCopy.invalidAutoReturnMessage
+                return
+            }
+            if minutes != parcel.otherCleanTime {
+                parsedAutoReturn = minutes
+            }
+        }
+
+        var parsedPassPrice: Int?
+        var parsedPassHours: Double?
+        if canManagePasses {
+            let trimmedPrice = draftPassPriceText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let price = Int(trimmedPrice), price >= 0 else {
+                statusMessage = ParcelOptionsCopy.invalidPassPriceMessage
+                return
+            }
+            let trimmedHours = draftPassHoursText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let hours = Double(trimmedHours), hours.isFinite, hours >= 0 else {
+                statusMessage = ParcelOptionsCopy.invalidPassHoursMessage
+                return
+            }
+            if price != parcel.passPrice {
+                parsedPassPrice = price
+            }
+            if hours != parcel.passHours {
+                parsedPassHours = hours
+            }
+        }
+
+        let landingTypeToSend: Int? = canSetLandingPoint && draftLandingTypeCode != parcel.landingTypeCode
+            ? draftLandingTypeCode
+            : nil
+        let landingLocationToSend: ParcelDraftVec? = canSetLandingPoint && draftLandingLocation != parcel.userLocation
+            ? draftLandingLocation
+            : nil
+        let landingLookAtToSend: ParcelDraftVec? = canSetLandingPoint && draftLandingLookAt != parcel.userLookAt
+            ? draftLandingLookAt
+            : nil
+
+        let passFlagBit = 1 << 12
+        var effectiveFlags = parcel.flags ?? 0
+        if canEditFlags {
+            effectiveFlags = (draftFlags & ~passFlagBit) | (effectiveFlags & passFlagBit)
+        }
+        if canManagePasses {
+            effectiveFlags = (effectiveFlags & ~passFlagBit) | (draftFlags & passFlagBit)
+        }
+
+        var savedFields = Set<ParcelDraftField>()
+        if canEditIdentity {
+            savedFields.formUnion([.name, .description])
+        }
+        if canEditMedia {
+            savedFields.formUnion([.musicUrl, .mediaUrl])
+        }
+        if canEditFlags {
+            savedFields.formUnion([.flags, .autoReturn])
+        }
+        if canSetLandingPoint {
+            savedFields.formUnion([.landingType, .landingLocation, .landingLookAt])
+        }
+        if canManagePasses {
+            savedFields.formUnion([.passPrice, .passHours])
+            if !canEditFlags {
+                savedFields.insert(.flags)
+            }
+        }
+
+        let savedLocalId = parcel.localId
         saving = true
         statusMessage = ParcelAdminGatingPolicy.savingMessage
         let draft = ParcelPropertyUpdateDraft(
-            name: canEditIdentity ? draftName : (parcel?.name ?? ""),
-            descriptionText: canEditIdentity ? draftDescription : (parcel?.descriptionText ?? ""),
-            musicUrl: canEditMedia ? draftMusicUrl : (parcel?.musicUrl ?? ""),
-            mediaUrl: canEditMedia ? draftMediaUrl : (parcel?.mediaUrl ?? ""),
-            flags: canEditFlags ? draftFlags : (parcel?.flags ?? 0)
+            name: canEditIdentity ? draftName : parcel.name,
+            descriptionText: canEditIdentity ? draftDescription : parcel.descriptionText,
+            musicUrl: canEditMedia ? draftMusicUrl : (parcel.musicUrl ?? ""),
+            mediaUrl: canEditMedia ? draftMediaUrl : (parcel.mediaUrl ?? ""),
+            flags: effectiveFlags,
+            landingTypeCode: landingTypeToSend,
+            userLocation: landingLocationToSend,
+            userLookAt: landingLookAtToSend,
+            otherCleanTime: parsedAutoReturn,
+            passPrice: parsedPassPrice,
+            passHours: parsedPassHours
         )
         Task {
             let outcome = await teleportStore.updateParcelProperties(
@@ -1106,6 +1347,17 @@ struct ParcelInfoView: View {
                 groups: adminGroups
             )
             saving = false
+            if outcome == .confirmed,
+               let confirmedParcel = teleportStore.currentParcel,
+               confirmedParcel.localId == savedLocalId,
+               var policy = editDraft {
+                policy.clearDirty(
+                    fields: savedFields,
+                    confirmed: draftSnapshot(for: confirmedParcel)
+                )
+                editDraft = policy
+                applyEditDraftToFields()
+            }
             statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelSaveSyncWait.message(
                 for: outcome,
                 confirmedMessage: ParcelAdminGatingPolicy.savedMessage
@@ -1208,9 +1460,17 @@ private struct ParcelAccessListSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
 
     @State private var selectedTab: AccessTab = .allowed
+    @State private var pickerSource: ParcelResidentPickerSource = .nearby
+    @State private var pickerFilterQuery = ""
+    @State private var peopleSearchQuery = ""
+    @State private var peopleSearchResults: [GridSearchPersonResult] = []
+    @State private var isSearchingPeople = false
+    @State private var peopleSearchStatus: String?
+    @State private var showManualUuidEntry = false
     @State private var newResidentUuid = ""
     @State private var newResidentName = ""
     @State private var statusMessage: String?
@@ -1235,6 +1495,17 @@ private struct ParcelAccessListSheetView: View {
         selectedTab == .banned ? canManageBanned : canManageAllowed
     }
 
+    private var residentCandidates: [ParcelResidentCandidate] {
+        ParcelResidentPickerModel.candidates(
+            source: pickerSource,
+            query: pickerSource == .people ? peopleSearchQuery : pickerFilterQuery,
+            friends: socialChatStore.friendsList,
+            nearbyResidents: socialChatStore.nearbyResidents,
+            peopleResults: peopleSearchResults,
+            existingEntryIds: Set(activeEntries.map(\.id))
+        )
+    }
+
     var body: some View {
         List {
             Section {
@@ -1249,16 +1520,101 @@ private struct ParcelAccessListSheetView: View {
 
             if canEditCurrentTab {
                 Section {
-                    AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
-                        .textInputAutocapitalization(.never)
-                        .disableAutocorrection(true)
-                    AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
-                    Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": selectedTab.labelKey.localized(in: locale)])) {
-                        addEntry()
+                    Picker(ParcelOptionsCopy.residentSourceLabel, selection: $pickerSource) {
+                        ForEach(ParcelResidentPickerSource.allCases, id: \.self) { source in
+                            Text(source.label).tag(source)
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .disabled(UUID(uuidString: newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(ParcelOptionsCopy.residentSourceLabel)
+                    .accessibilityIdentifier("parcel_access_resident_source_picker")
+
+                    if pickerSource == .people {
+                        AccessibleLabeledTextField(
+                            ParcelOptionsCopy.searchPeopleLabel,
+                            text: $peopleSearchQuery,
+                            prompt: ParcelOptionsCopy.searchPeoplePrompt,
+                            accessibilityIdentifier: "parcel_access_people_search_input"
+                        )
+                        .disableAutocorrection(true)
+
+                        Button {
+                            performPeopleSearch()
+                        } label: {
+                            Label(
+                                isSearchingPeople ? ParcelOptionsCopy.searchingPeople : ParcelOptionsCopy.searchPeopleButton,
+                                systemImage: "magnifyingglass"
+                            )
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isSearchingPeople || peopleSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("parcel_access_people_search_button")
+
+                        if let peopleSearchStatus {
+                            Text(peopleSearchStatus)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else {
+                        AccessibleLabeledTextField(
+                            ParcelOptionsCopy.filterResidentsLabel,
+                            text: $pickerFilterQuery,
+                            prompt: ParcelOptionsCopy.filterResidentsPrompt,
+                            accessibilityIdentifier: "parcel_access_resident_filter_input"
+                        )
+                        .disableAutocorrection(true)
+                    }
+
+                    if residentCandidates.isEmpty {
+                        Text(emptyPickerMessage)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: 44, alignment: .leading)
+                    } else {
+                        ForEach(residentCandidates) { candidate in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(candidate.displayName)
+                                        .linkpointFont(.body)
+                                    Text(candidate.subtitle)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button {
+                                    addResident(id: candidate.id, name: candidate.displayName)
+                                } label: {
+                                    Text(candidate.alreadyInList ? ParcelOptionsCopy.addedLabel : ParcelOptionsCopy.addLabel)
+                                        .frame(minWidth: 64, minHeight: 44)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(candidate.alreadyInList)
+                                .accessibilityLabel(
+                                    candidate.alreadyInList
+                                        ? "\(candidate.displayName) \(ParcelOptionsCopy.alreadyInListSuffix)"
+                                        : "\(ParcelOptionsCopy.addLabel) \(candidate.displayName)"
+                                )
+                            }
+                            .frame(minHeight: 44)
+                        }
+                    }
+
+                    DisclosureGroup(ParcelOptionsCopy.manualUuidFallback, isExpanded: $showManualUuidEntry) {
+                        AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                        AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
+                        Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": selectedTab.labelKey.localized(in: locale)])) {
+                            addManualEntry()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(UUID(uuidString: newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("parcel_access_manual_uuid_disclosure")
                 } header: {
                     Text(L10n.Parcel.addEntry.key)
                         .accessibilityAddTraits(.isHeader)
@@ -1324,10 +1680,51 @@ private struct ParcelAccessListSheetView: View {
         )
     }
 
-    private func addEntry() {
+    private var emptyPickerMessage: String {
+        switch pickerSource {
+        case .nearby:
+            return ParcelOptionsCopy.noNearbyResidents
+        case .friends:
+            return ParcelOptionsCopy.noFriendsAvailable
+        case .people:
+            return isSearchingPeople ? ParcelOptionsCopy.searchingPeople : ParcelOptionsCopy.noPeopleResults
+        }
+    }
+
+    private func performPeopleSearch() {
+        let trimmed = peopleSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let handler = teleportStore.directorySearchHandler {
+            isSearchingPeople = true
+            peopleSearchStatus = nil
+            handler(.people, trimmed) { result in
+                Task { @MainActor in
+                    isSearchingPeople = false
+                    switch result {
+                    case .success(let page):
+                        peopleSearchResults = page.people
+                        peopleSearchStatus = page.statusNote
+                    case .failure(let error):
+                        peopleSearchResults = []
+                        peopleSearchStatus = error.localizedDescription
+                    }
+                }
+            }
+            return
+        }
+        let fallback = teleportStore.localSessionSearchResults(query: trimmed)
+        peopleSearchResults = fallback.people
+        peopleSearchStatus = fallback.statusNote
+    }
+
+    private func addManualEntry() {
         let trimmedId = newResidentUuid.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let uuid = UUID(uuidString: trimmedId) else { return }
-        let entry = ParcelAccessEntry(id: uuid, name: newResidentName)
+        addResident(id: uuid, name: newResidentName, clearManualFields: true)
+    }
+
+    private func addResident(id uuid: UUID, name: String, clearManualFields: Bool = false) {
+        let entry = ParcelAccessEntry(id: uuid, name: name)
         var updated = activeEntries
         if !updated.contains(where: { $0.id == uuid }) {
             updated.append(entry)
@@ -1341,8 +1738,10 @@ private struct ParcelAccessListSheetView: View {
                 groups: adminGroups
             )
             if ok {
-                newResidentUuid = ""
-                newResidentName = ""
+                if clearManualFields {
+                    newResidentUuid = ""
+                    newResidentName = ""
+                }
                 statusMessage = L10n.Shell.Typed.Status.parcelUpdatedList.formatted(in: locale, ["tab": selectedTab.labelKey.localized(in: locale)])
             } else {
                 statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage
@@ -1365,6 +1764,41 @@ private struct ParcelAccessListSheetView: View {
                 : (teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage)
         }
     }
+}
+
+private enum ParcelOptionsCopy {
+    static let landingSectionTitle = "Landing Point"
+    static let landingModeLabel = "Teleport Routing"
+    static let landingPointLabel = "Landing Location"
+    static let setLandingCurrentPosition = "Set to Current Position"
+    static let autoReturnLabel = "Auto-Return (minutes)"
+    static let autoReturnPrompt = "0 to disable"
+    static let autoReturnOff = "Off (0 min)"
+    static let passesSectionTitle = "Access Passes"
+    static let sellPassesLabel = "Sell Temporary Passes"
+    static let passPriceLabel = "Pass Price (L$)"
+    static let passPricePrompt = "0"
+    static let passHoursLabel = "Pass Duration (hours)"
+    static let passHoursPrompt = "1"
+    static let enabledLabel = "Enabled"
+    static let disabledLabel = "Disabled"
+    static let invalidAutoReturnMessage = "Auto-return minutes must be a non-negative whole number."
+    static let invalidPassPriceMessage = "Pass price must be L$ 0 or greater."
+    static let invalidPassHoursMessage = "Pass duration must be 0 or greater."
+    static let residentSourceLabel = "Resident Source"
+    static let searchPeopleLabel = "Search People"
+    static let searchPeoplePrompt = "Resident name"
+    static let searchPeopleButton = "Search People"
+    static let searchingPeople = "Searching\u{2026}"
+    static let filterResidentsLabel = "Filter Residents"
+    static let filterResidentsPrompt = "Filter by name"
+    static let addLabel = "Add"
+    static let addedLabel = "Added"
+    static let alreadyInListSuffix = "is already in the list"
+    static let manualUuidFallback = "Manual UUID Entry"
+    static let noNearbyResidents = "No nearby residents found."
+    static let noFriendsAvailable = "No matching friends found."
+    static let noPeopleResults = "Search People directory to find a resident."
 }
 
 private struct IdentifiableMediaUrl: Identifiable {
@@ -1546,9 +1980,9 @@ private struct SellLandSheetView: View {
                     .foregroundStyle(.secondary)
                 TextField("0", text: $priceText)
                     .linkpointFont(.body)
-                    #if canImport(UIKit)
-                        .keyboardType(.numberPad)
-                    #endif
+                #if canImport(UIKit)
+                    .keyboardType(.numberPad)
+                #endif
                     .frame(minHeight: 44)
                     .accessibilityLabel(L10n.Parcel.sellLandPriceLabel.localized(in: locale))
                     .accessibilityIdentifier("sell_land_price_field")
@@ -1566,10 +2000,10 @@ private struct SellLandSheetView: View {
                 #if canImport(UIKit)
                     .textInputAutocapitalization(.never)
                 #endif
-                .autocorrectionDisabled()
-                .frame(minHeight: 44)
-                .accessibilityLabel(L10n.Parcel.sellLandBuyerLabel.localized(in: locale))
-                .accessibilityIdentifier("sell_land_buyer_field")
+                    .autocorrectionDisabled()
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(L10n.Parcel.sellLandBuyerLabel.localized(in: locale))
+                    .accessibilityIdentifier("sell_land_buyer_field")
             }
 
             AccessibleSwitchRow(

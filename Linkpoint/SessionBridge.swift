@@ -1438,6 +1438,22 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.freezeUserHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.freezeUser(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.ejectUserHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.ejectUser(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
         teleportStore.onRequestParcelAccessLists = { [weak self] localId in
             guard let self, let session = self.session else { return nil }
             let obj = session as NSObject
@@ -7621,8 +7637,7 @@ final class SessionBridge {
             if let mapped {
                 if UiSoundEventCuePolicy
                     .effectForTeleportCompletion(
-                        previousWasCompleted:
-                            self.previousTeleportWasCompleted,
+                        previousWasCompleted: self.previousTeleportWasCompleted,
                         isCompleted: mapped.phase == .completed
                     ) != nil {
                     UiInteractionCuePlayer.shared.playEffect(
@@ -7771,14 +7786,12 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForFriendOnline(
-                               previousOnline:
-                                   self.lastKnownFriendOnline[id],
+                               previousOnline: self.lastKnownFriendOnline[id],
                                currentOnline: online
                            ) != nil {
                         UiInteractionCuePlayer.shared.playEffect(
                             .friendOnline,
-                            settings:
-                                self.voiceStore.soundAudioSettings
+                            settings: self.voiceStore.soundAudioSettings
                         )
                         cued = true
                     }
@@ -7921,13 +7934,10 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForNewGroupNotice(
-                               isFirstEmission:
-                                   isFirstEmission,
-                               alreadySeen:
-                                   self.seenGroupNoticeCueIds
-                                       .contains(row.id),
-                               noticeTimestampSec:
-                                   row.timestampMs / 1000,
+                               isFirstEmission: isFirstEmission,
+                               alreadySeen: self.seenGroupNoticeCueIds
+                                   .contains(row.id),
+                               noticeTimestampSec: row.timestampMs / 1000,
                                nowSec: nowSec
                            ) != nil {
                         UiInteractionCuePlayer.shared
@@ -8077,7 +8087,7 @@ final class SessionBridge {
                     let cueSuppressed =
                         self.suppressedRlvaChatEntryIds
                             .contains(entry.id)
-                        || self.suppressedRecvimChatEntryIds
+                            || self.suppressedRecvimChatEntryIds
                             .contains(entry.id)
                     // Keyword alert (session 1512): a
                     // matched incoming entry cues
@@ -8105,7 +8115,7 @@ final class SessionBridge {
                         if self.cachedKeywordMatcher?.config
                             != config
                             || self.cachedKeywordAvatarName
-                                != avatarName {
+                            != avatarName {
                             self.cachedKeywordMatcher =
                                 KeywordAlertMatcher.compile(
                                     config: config,
@@ -8365,10 +8375,10 @@ final class SessionBridge {
             if let self {
                 let isFirstEmission = !self.hasSeededOfferCueIds
                 for offerId in allById.keys
-                where UiSoundEventCuePolicy.effectForNewOffer(
-                    isFirstEmission: isFirstEmission,
-                    alreadySeen: self.seenOfferCueIds.contains(offerId)
-                ) != nil {
+                    where UiSoundEventCuePolicy.effectForNewOffer(
+                        isFirstEmission: isFirstEmission,
+                        alreadySeen: self.seenOfferCueIds.contains(offerId)
+                    ) != nil {
                     UiInteractionCuePlayer.shared.playEffect(
                         .offerReceived,
                         settings: self.voiceStore.soundAudioSettings
@@ -8460,11 +8470,9 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForNewPayment(
-                               isFirstEmission:
-                                   isFirstEmission,
-                               alreadySeen:
-                                   self.seenPaymentCueKeys
-                                       .contains(key),
+                               isFirstEmission: isFirstEmission,
+                               alreadySeen: self.seenPaymentCueKeys
+                                   .contains(key),
                                success: record.success,
                                amount: record.amount
                            ) != nil {
@@ -8743,8 +8751,26 @@ final class SessionBridge {
 
         func intProperty(_ keys: [String]) -> Int? {
             for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-                if let number = obj.value(forKey: key) as? NSNumber {
+                let raw = obj.value(forKey: key)
+                if let number = raw as? NSNumber {
                     return number.intValue
+                }
+                if let nested = raw as? NSObject {
+                    for subKey in ["code", "rawValue", "ordinal", "value"]
+                        where nested.responds(to: NSSelectorFromString(subKey)) {
+                        if let number = nested.value(forKey: subKey) as? NSNumber {
+                            return number.intValue
+                        }
+                    }
+                }
+            }
+            return nil
+        }
+
+        func doubleProperty(_ keys: [String]) -> Double? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.doubleValue
                 }
             }
             return nil
@@ -8770,29 +8796,37 @@ final class SessionBridge {
             return nil
         }
 
-        let parcelFlags = intProperty(["flags", "parcelFlags"])
-        return ParcelSnapshot(
+        func vecProperty(_ keys: [String]) -> ParcelDraftVec? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                guard let raw = obj.value(forKey: key) else { continue }
+                if let nested = raw as? NSObject,
+                   nested.responds(to: NSSelectorFromString("x")),
+                   nested.responds(to: NSSelectorFromString("y")),
+                   nested.responds(to: NSSelectorFromString("z")),
+                   let x = nested.value(forKey: "x") as? NSNumber,
+                   let y = nested.value(forKey: "y") as? NSNumber,
+                   let z = nested.value(forKey: "z") as? NSNumber {
+                    return ParcelDraftVec(x: x.doubleValue, y: y.doubleValue, z: z.doubleValue)
+                }
+                if let numbers = raw as? [NSNumber], numbers.count >= 3 {
+                    return ParcelDraftVec(
+                        x: numbers[0].doubleValue,
+                        y: numbers[1].doubleValue,
+                        z: numbers[2].doubleValue
+                    )
+                }
+            }
+            return nil
+        }
+
+        return ParcelSnapshot.fromRawFields(
             localId: Int(parcel.localId),
-            name: stringProperty(["name"]) ?? "",
-            descriptionText: stringProperty(["description_", "desc"]) ?? "",
-            ownerId: uuidProperty(["ownerId", "ownerID"]),
-            groupId: uuidProperty(["groupId", "groupID"]),
-            isGroupOwned: boolProperty(["isGroupOwned", "groupOwned"]),
-            area: intProperty(["areaSqm", "area"]),
-            flags: parcelFlags,
-            musicUrl: stringProperty(["musicUrl", "musicURL"]),
-            mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
-            maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
-            totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
-            salePrice: intProperty(["salePrice"]),
-            revision: Int64(intProperty(["revision", "parcelPropertiesRevision"]) ?? 0),
-            estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"]),
-            covenantId: uuidProperty(["covenantId", "covenantID", "estateCovenantId"]),
-            covenantText: stringProperty(["covenantText", "estateCovenantText", "covenant"]),
-            estateName: stringProperty(["estateName", "estate"]),
-            authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
-            saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
-                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
+            stringForKeys: stringProperty,
+            intForKeys: intProperty,
+            doubleForKeys: doubleProperty,
+            boolForKeys: boolProperty,
+            uuidForKeys: uuidProperty,
+            vecForKeys: vecProperty
         )
     }
 

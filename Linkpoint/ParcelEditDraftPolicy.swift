@@ -64,10 +64,18 @@ import Foundation
 // mapping from base, banners) is G-697-1; no protocol
 // behaviour invented.
 
-struct ParcelDraftVec: Equatable {
-    var x: Double
-    var y: Double
-    var z: Double
+public struct ParcelDraftVec: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var z: Double
+
+    public init(x: Double, y: Double, z: Double) {
+        self.x = x
+        self.y = y
+        self.z = z
+    }
+
+    public static let zero = ParcelDraftVec(x: 0, y: 0, z: 0)
 }
 
 /// Server parcel snapshot fields the draft tracks (subset of

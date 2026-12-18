@@ -320,6 +320,45 @@ enum ConfirmDestructiveUndoPolicy {
         }
     }
 
+    /// Confirmation spec for destructive Radar land moderation actions
+    /// (`.eject`, `.ban`, `.returnObjects`). Returns `nil` for actions that
+    /// execute without a destructive confirmation dialog (e.g. `.freeze`).
+    static func radarModerationSpec(
+        for action: RadarModerationAction,
+        residentName: String,
+        parcelName: String
+    ) -> ConfirmDestructiveSpec? {
+        let trimmedResident = residentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLabel = trimmedResident.isEmpty ? "this resident" : "\"\(trimmedResident)\""
+        let trimmedParcel = parcelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parcelLabel = trimmedParcel.isEmpty ? "this parcel" : "\"\(trimmedParcel)\""
+        switch action {
+        case .eject:
+            return ConfirmDestructiveSpec(
+                title: "Eject Resident?",
+                message: "Ejects \(targetLabel) from \(parcelLabel). This action runs on the simulator.",
+                confirmLabel: "Eject",
+                confirmAccessibilityId: "radar_moderation_eject_confirm"
+            )
+        case .ban:
+            return ConfirmDestructiveSpec(
+                title: "Ban Resident from Parcel?",
+                message: "Adds \(targetLabel) to the ban list for \(parcelLabel). This action runs on the simulator.",
+                confirmLabel: "Ban",
+                confirmAccessibilityId: "radar_moderation_ban_confirm"
+            )
+        case .returnObjects:
+            return ConfirmDestructiveSpec(
+                title: "Return Non-Owner Objects?",
+                message: "Returns non-owner objects on \(parcelLabel) (initiated from Radar for \(targetLabel)) back to their owners' inventories. This cannot be undone.",
+                confirmLabel: "Return",
+                confirmAccessibilityId: "radar_moderation_return_confirm"
+            )
+        case .freeze, .muteOrUnblock, .derender, .report:
+            return nil
+        }
+    }
+
     /// Undo toast copy (Android strings_shell/settings/world).
     static func undoMessage(
         for action: UndoableResetAction,
