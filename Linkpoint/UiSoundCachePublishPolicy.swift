@@ -717,6 +717,26 @@ enum UiSoundEventCuePolicy {
         }
         return .snapshotShutter
     }
+
+    /// Quick Unpacker progress transition (session
+    /// 1508). The unpacked cue sounds only on
+    /// entering the done state from a non-done
+    /// state: working steps, the unconfirmed-copy
+    /// safety outcome and errors stay silent, and
+    /// a done banner re-rendering (or a second
+    /// mounted inventory surface observing the
+    /// same done state) does not re-cue -- the
+    /// player's cooldown also folds simultaneous
+    /// observers into one sound.
+    static func effectForUnpackCompletion(
+        previousWasDone: Bool,
+        isDone: Bool
+    ) -> UiSoundEffect? {
+        guard isDone, !previousWasDone else {
+            return nil
+        }
+        return .inventoryUnpacked
+    }
 }
 
 /// Pure procedural synthesiser for the event effects:

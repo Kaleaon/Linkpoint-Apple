@@ -41,6 +41,7 @@ struct InventoryView: View {
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     var embeddedInNavigationStack: Bool = false
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -265,6 +266,40 @@ struct InventoryView: View {
                     for item in list { validIds.insert(item.id) }
                 }
                 multiSelectState = multiSelectState.retainingValid(validIds)
+            }
+            .onChange(
+                of: commerceInventoryStore.unpackProgress
+            ) { oldState, newState in
+                // Session 1508: cue the completed
+                // Quick Unpacker run once, on entering
+                // .done. The unpack is started from
+                // this surface and its banner lives
+                // here; if the user has navigated
+                // away by completion, no cue sounds.
+                let wasDone: Bool
+                if case .done = oldState {
+                    wasDone = true
+                } else {
+                    wasDone = false
+                }
+                let isDone: Bool
+                if case .done = newState {
+                    isDone = true
+                } else {
+                    isDone = false
+                }
+                if UiSoundEventCuePolicy
+                    .effectForUnpackCompletion(
+                        previousWasDone: wasDone,
+                        isDone: isDone
+                    ) != nil {
+                    UiInteractionCuePlayer.shared
+                        .playEffect(
+                            .inventoryUnpacked,
+                            settings: voiceStore
+                                .soundAudioSettings
+                        )
+                }
             }
             .sheet(item: $activeSheetTarget) { target in
                 InventoryActionSheetView(

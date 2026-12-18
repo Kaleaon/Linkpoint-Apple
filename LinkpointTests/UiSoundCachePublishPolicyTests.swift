@@ -618,4 +618,28 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
                 capturedFrame: false
             ))
     }
+
+    // MARK: - Inventory-unpacked cue policy (session 1508)
+
+    func testEventCuePolicyUnpackCompletion() {
+        // Entering done cues; every other
+        // transition (working steps, unconfirmed,
+        // error, done re-observed) is silent.
+        XCTAssertEqual(UiSoundEventCuePolicy
+            .effectForUnpackCompletion(
+                previousWasDone: false,
+                isDone: true
+            ), .inventoryUnpacked)
+        for (wasDone, isDone) in [
+            (false, false),
+            (true, true),
+            (true, false),
+        ] {
+            XCTAssertNil(UiSoundEventCuePolicy
+                .effectForUnpackCompletion(
+                    previousWasDone: wasDone,
+                    isDone: isDone
+                ))
+        }
+    }
 }
