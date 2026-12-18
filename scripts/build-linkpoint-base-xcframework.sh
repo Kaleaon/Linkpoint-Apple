@@ -423,6 +423,19 @@ if [ -f "$DEREZ_OBJECT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged Build Studio General tab write verbs patch (setObjectName,
+# setObjectDescription, setObjectPermissions, setObjectSaleInfo,
+# setObjectClickAction, plus SimObject.clickAction) if upstream linkpoint-base
+# has not landed them yet (idempotent).
+BUILD_GENERAL_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-build-general-verbs.patch"
+if [ -f "$BUILD_GENERAL_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun setObjectName(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged build general verbs patch to $BASE"
+    git -C "$BASE" apply --check "$BUILD_GENERAL_VERBS_PATCH"
+    git -C "$BASE" apply "$BUILD_GENERAL_VERBS_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

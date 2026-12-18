@@ -27,6 +27,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
     let selectedLocalIds: [Int64]
     let editLinked: Bool
     let permissions: BuildStudioPermissions
+    let initialGeneral: BuildStudioGeneralDraft?
 
     var id: String { "\(localId)-\(initialFaceIndex)-\(initialTab.rawValue)" }
 
@@ -44,7 +45,8 @@ struct BuildStudioTarget: Identifiable, Equatable {
         initialShape: BuildStudioPrimShapeDraft = BuildStudioPrimShapeDraft(),
         selectedLocalIds: [Int64] = [],
         editLinked: Bool = false,
-        permissions: BuildStudioPermissions = BuildStudioPermissions()
+        permissions: BuildStudioPermissions = BuildStudioPermissions(),
+        initialGeneral: BuildStudioGeneralDraft? = nil
     ) {
         self.localId = localId
         self.objectId = objectId
@@ -60,6 +62,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
         self.selectedLocalIds = selectedLocalIds.isEmpty && localId > 0 ? [localId] : selectedLocalIds
         self.editLinked = editLinked
         self.permissions = permissions
+        self.initialGeneral = initialGeneral
     }
 
     static func == (lhs: BuildStudioTarget, rhs: BuildStudioTarget) -> Bool {
@@ -121,6 +124,7 @@ struct BuildStudioStatusBanner: View {
 /// Immutable editable snapshot for 50-step undo/redo in `BuildStudioSheetView`.
 private struct BuildStudioEditSnapshot: Equatable {
     let legacyTextureUuidText: String
+    let legacyFaceColor: BuildStudioLegacyFaceColor
     let repeatU: String
     let repeatV: String
     let offsetU: Float
@@ -133,6 +137,7 @@ private struct BuildStudioEditSnapshot: Equatable {
 
 /// Native SwiftUI Build Studio inspector sheet for Legacy Texture & glTF PBR Material editing.
 struct BuildStudioSheetView: View {
+    @Environment(\.self) private var environment
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -142,6 +147,10 @@ struct BuildStudioSheetView: View {
     var onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)?
     var onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)?
     var onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)?
+    var onApplyGeneralUpdate: (
+        (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
+            -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
+    )?
 
     @State private var selectedTab: BuildStudioTab
     @State private var workingState: BuildStudioWorkingState
@@ -152,6 +161,12 @@ struct BuildStudioSheetView: View {
 
     // Create tab state
     @State private var selectedCreatePreset: PrimCreationPreset = .box
+
+    // General tab state
+    @State private var generalDraft: BuildStudioGeneralDraft
+    @State private var salePriceText: String
+    @State private var generalPermissions: BuildStudioPermissions
+    @State private var generalApplyInFlight = false
 
     // Object tab state
     @State private var posXText: String
@@ -175,6 +190,7 @@ struct BuildStudioSheetView: View {
 
     // Legacy Texture state
     @State private var legacyTextureUuidText: String
+    @State private var legacyFaceColor: BuildStudioLegacyFaceColor
     @State private var pickedLegacyTextureName: String?
     @State private var showLegacyManualUuid = false
     @State private var legacyTextureUuidError: String?
@@ -205,15 +221,24 @@ struct BuildStudioSheetView: View {
         onApplyLegacyTexture: ((_ localId: Int64, _ faceIndex: Int, _ textureEntry: TextureEntry) -> Bool)? = nil,
         onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)? = nil,
         onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)? = nil,
-        onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)? = nil
+        onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)? = nil,
+        onApplyGeneralUpdate: (
+            (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
+                -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
+        )? = nil
     ) {
         self.target = target
         self.onApplyLegacyTexture = onApplyLegacyTexture
         self.onCommitPbrBatch = onCommitPbrBatch
         self.onRequestTapToRez = onRequestTapToRez
         self.onObjectTransformCommitted = onObjectTransformCommitted
+        self.onApplyGeneralUpdate = onApplyGeneralUpdate
 
         _selectedTab = State(initialValue: target.initialTab)
+        let resolvedGeneral = target.initialGeneral ?? BuildStudioGeneralDraft(name: target.label)
+        _generalDraft = State(initialValue: resolvedGeneral)
+        _salePriceText = State(initialValue: "\(resolvedGeneral.salePrice)")
+        _generalPermissions = State(initialValue: target.permissions)
         _posXText = State(initialValue: String(format: "%.3f", target.initialTransform.position.x))
         _posYText = State(initialValue: String(format: "%.3f", target.initialTransform.position.y))
         _posZText = State(initialValue: String(format: "%.3f", target.initialTransform.position.z))
@@ -240,6 +265,7 @@ struct BuildStudioSheetView: View {
         let initialFace = initialWorkingState.legacyFace(for: clampedInitialFace)
 
         _legacyTextureUuidText = State(initialValue: initialFace.textureId.uuidString.lowercased())
+        _legacyFaceColor = State(initialValue: BuildStudioLegacyFaceColor(rgba: initialFace.color))
         _repeatU = State(initialValue: String(format: "%.2f", initialFace.repeatU))
         _repeatV = State(initialValue: String(format: "%.2f", initialFace.repeatV))
         _offsetU = State(initialValue: initialFace.offsetU)
@@ -280,6 +306,7 @@ struct BuildStudioSheetView: View {
     private var currentEditSnapshot: BuildStudioEditSnapshot {
         BuildStudioEditSnapshot(
             legacyTextureUuidText: legacyTextureUuidText,
+            legacyFaceColor: legacyFaceColor,
             repeatU: repeatU,
             repeatV: repeatV,
             offsetU: offsetU,
@@ -299,6 +326,7 @@ struct BuildStudioSheetView: View {
     private func applyEditSnapshot(_ snapshot: BuildStudioEditSnapshot) {
         isRestoringHistory = true
         legacyTextureUuidText = snapshot.legacyTextureUuidText
+        legacyFaceColor = snapshot.legacyFaceColor
         repeatU = snapshot.repeatU
         repeatV = snapshot.repeatV
         offsetU = snapshot.offsetU
@@ -318,6 +346,8 @@ struct BuildStudioSheetView: View {
                 switch selectedTab {
                 case .create:
                     createTabSection
+                case .general:
+                    generalTabSection
                 case .object:
                     objectTabSection
                 case .shape:
@@ -392,6 +422,7 @@ struct BuildStudioSheetView: View {
             }
             if target.localId > 0 {
                 refreshContentItems()
+                hydrateGeneralDraftFromStore()
             }
         }
         .onChange(of: currentEditSnapshot) { _, _ in
@@ -552,6 +583,22 @@ struct BuildStudioSheetView: View {
                 .accessibilityIdentifier("build_legacy_blank_button")
             }
 
+            ColorPicker(
+                L10n.Shell.BuildStudio.faceColorTint.key,
+                selection: legacyTintColorBinding,
+                supportsOpacity: false
+            )
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_legacy_color_picker")
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.BuildStudio.transparency.localized(in: locale),
+                value: $legacyFaceColor.transparencyPercent,
+                range: 0 ... 100,
+                accessibilityIdentifier: "build_legacy_transparency",
+                formatValue: { String(format: "%.0f%%", $0) }
+            )
+
             sliderRow(title: "Offset U", value: $offsetU, range: -1 ... 1, format: "%.2f")
             sliderRow(title: "Offset V", value: $offsetV, range: -1 ... 1, format: "%.2f")
             sliderRow(title: "Rotation", value: $rotationDegrees, range: 0 ... 360, format: "%.0f°")
@@ -588,6 +635,27 @@ struct BuildStudioSheetView: View {
         return trimmed.isEmpty ? "No asset selected" : "Custom UUID"
     }
 
+    private var legacyTintColorBinding: Binding<Color> {
+        Binding(
+            get: {
+                Color(
+                    red: Double(legacyFaceColor.red),
+                    green: Double(legacyFaceColor.green),
+                    blue: Double(legacyFaceColor.blue)
+                )
+            },
+            set: { newColor in
+                let resolved = newColor.resolve(in: environment)
+                legacyFaceColor = BuildStudioLegacyFaceColor(
+                    red: resolved.red,
+                    green: resolved.green,
+                    blue: resolved.blue,
+                    alpha: legacyFaceColor.alpha
+                )
+            }
+        )
+    }
+
     private func applyLegacyTexture() {
         switch BuildStudioTextureLogic.validateLegacyTextureUuid(legacyTextureUuidText) {
         case .failure(let errorStatus):
@@ -601,7 +669,7 @@ struct BuildStudioSheetView: View {
 
             let updatedFace = FaceAppearance(
                 textureId: parsedUuid,
-                color: currentFace.color,
+                color: legacyFaceColor.rgbaArray,
                 repeatU: Float(repeatU) ?? currentFace.repeatU,
                 repeatV: Float(repeatV) ?? currentFace.repeatV,
                 glow: glow,
@@ -1126,6 +1194,7 @@ struct BuildStudioSheetView: View {
     private func syncFieldsForSelectedFace(_ faceIndex: Int) {
         let face = workingState.legacyFace(for: faceIndex)
         legacyTextureUuidText = face.textureId.uuidString.lowercased()
+        legacyFaceColor = BuildStudioLegacyFaceColor(rgba: face.color)
         pickedLegacyTextureName = nil
         legacyTextureUuidError = nil
         repeatU = String(format: "%.2f", face.repeatU)
@@ -1157,6 +1226,8 @@ struct BuildStudioSheetView: View {
                         selectedTab = tab
                         if tab == .content && target.localId > 0 {
                             refreshContentItems()
+                        } else if tab == .general && target.localId > 0 {
+                            hydrateGeneralDraftFromStore()
                         }
                     } label: {
                         Label(tab.label, systemImage: tab.systemImage)
@@ -1260,6 +1331,277 @@ struct BuildStudioSheetView: View {
                 message: "Could not rez \(selectedCreatePreset.label). Ensure session supports prim creation.",
                 isError: true
             )
+    }
+
+    // MARK: - General Tab
+
+    private var generalTabSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if target.localId <= 0 {
+                noObjectSelectedCard
+            } else {
+                let effectivePermissions = resolvedGeneralPermissions
+                let editDenial = effectivePermissions.generalEditDenialStatus()
+                let canEdit = editDenial == nil && !generalApplyInFlight
+
+                Text(L10n.Shell.BuildStudio.generalProperties.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                if let editDenial {
+                    BuildStudioStatusBanner(status: editDenial)
+                }
+
+                AccessibleLabeledTextField(
+                    L10n.Shell.BuildStudio.objectName.localized(in: locale),
+                    text: $generalDraft.name,
+                    prompt: L10n.Shell.BuildStudio.objectNamePrompt.localized(in: locale),
+                    accessibilityIdentifier: "build_general_name"
+                )
+                .textFieldStyle(.roundedBorder)
+                .disabled(!canEdit)
+
+                AccessibleLabeledTextField(
+                    L10n.Shell.BuildStudio.objectDescription.localized(in: locale),
+                    text: $generalDraft.descriptionText,
+                    prompt: L10n.Shell.BuildStudio.objectDescriptionPrompt.localized(in: locale),
+                    accessibilityIdentifier: "build_general_description"
+                )
+                .textFieldStyle(.roundedBorder)
+                .disabled(!canEdit)
+
+                Divider()
+
+                Text(L10n.Shell.BuildStudio.permissionsSection.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.shareWithGroup.localized(in: locale),
+                    isOn: $generalDraft.shareWithGroup,
+                    accessibilityIdentifier: "build_general_share_group"
+                )
+                .disabled(!canEdit)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.everyoneMove.localized(in: locale),
+                    isOn: $generalDraft.everyoneMove,
+                    accessibilityIdentifier: "build_general_everyone_move"
+                )
+                .disabled(!canEdit)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.everyoneCopy.localized(in: locale),
+                    isOn: $generalDraft.everyoneCopy,
+                    accessibilityIdentifier: "build_general_everyone_copy"
+                )
+                .disabled(!canEdit)
+
+                Text(L10n.Shell.Upload.nextOwnerPermissions.key)
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(.secondary)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.nextOwnerModify.localized(in: locale),
+                    isOn: $generalDraft.nextOwnerModify,
+                    accessibilityIdentifier: "build_general_next_modify"
+                )
+                .disabled(!canEdit)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.nextOwnerCopy.localized(in: locale),
+                    isOn: $generalDraft.nextOwnerCopy,
+                    accessibilityIdentifier: "build_general_next_copy"
+                )
+                .disabled(!canEdit)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.nextOwnerTransfer.localized(in: locale),
+                    isOn: $generalDraft.nextOwnerTransfer,
+                    accessibilityIdentifier: "build_general_next_transfer"
+                )
+                .disabled(!canEdit)
+
+                Divider()
+
+                Text(L10n.Shell.BuildStudio.saleAndClickAction.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.forSale.localized(in: locale),
+                    isOn: $generalDraft.forSale,
+                    accessibilityIdentifier: "build_general_for_sale"
+                )
+                .disabled(!canEdit)
+
+                if generalDraft.forSale {
+                    Picker(L10n.Shell.BuildStudio.saleType.key, selection: $generalDraft.saleType) {
+                        ForEach(BuildStudioSaleType.forSaleOptions) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!canEdit)
+                    .accessibilityIdentifier("build_general_sale_type")
+
+                    AccessibleLabeledTextField(
+                        L10n.Shell.BuildStudio.salePrice.localized(in: locale),
+                        text: $salePriceText,
+                        prompt: "0",
+                        accessibilityIdentifier: "build_general_sale_price"
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(!canEdit)
+                    #if os(iOS)
+                        .keyboardType(.numberPad)
+                    #endif
+                }
+
+                Picker(L10n.Shell.BuildStudio.clickAction.key, selection: $generalDraft.clickAction) {
+                    ForEach(BuildStudioClickAction.allCases) { action in
+                        Text(action.label).tag(action)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .disabled(!canEdit)
+                .accessibilityIdentifier("build_general_click_action")
+
+                Button {
+                    applyGeneralProperties()
+                } label: {
+                    Text(L10n.Shell.BuildStudio.applyGeneral.key)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canEdit)
+                .accessibilityIdentifier("build_general_apply")
+            }
+        }
+    }
+
+    private var resolvedGeneralPermissions: BuildStudioPermissions {
+        var perms = generalPermissions
+        perms.isLocked = objectFlags.locked
+        return perms
+    }
+
+    private func hydrateGeneralDraftFromStore() {
+        if let objectId = target.objectId,
+           let cachedSale = commerceInventoryStore.objectPropertiesById[objectId] {
+            applyGeneralMetadata(cachedSale)
+            return
+        }
+        if let cachedWorld = commerceInventoryStore.objectPropertiesByLocalId[target.localId] {
+            applyGeneralWorldMetadata(cachedWorld)
+            return
+        }
+        guard target.initialGeneral == nil else { return }
+        Task { @MainActor in
+            if let objectId = target.objectId,
+               let fetched = await commerceInventoryStore.requestObjectProperties(objectId: objectId) {
+                applyGeneralMetadata(fetched)
+            } else if let inspected = await commerceInventoryStore.inspectObject(localId: target.localId) {
+                applyGeneralWorldMetadata(inspected)
+            }
+        }
+    }
+
+    private func applyGeneralMetadata(_ metadata: ObjectSaleMetadata) {
+        let draft = BuildStudioGeneralDraft(from: metadata)
+        generalDraft = draft
+        salePriceText = "\(draft.salePrice)"
+        updatePermissionsFromMetadata(
+            ownerId: metadata.ownerId,
+            ownerMask: metadata.ownerMask
+        )
+    }
+
+    private func applyGeneralWorldMetadata(_ metadata: WorldObjectMetadata) {
+        let draft = BuildStudioGeneralDraft(from: metadata)
+        generalDraft = draft
+        salePriceText = "\(draft.salePrice)"
+        updatePermissionsFromMetadata(
+            ownerId: metadata.ownerId,
+            ownerMask: metadata.ownerMask
+        )
+    }
+
+    private func updatePermissionsFromMetadata(ownerId: UUID?, ownerMask: Int64) {
+        var updated = generalPermissions
+        if let selfId = commerceInventoryStore.selfId,
+           let ownerId = ObjectPropertiesMapper.normalizedUUID(ownerId) {
+            updated.isOwner = (ownerId == selfId)
+        }
+        if ownerMask != 0 {
+            updated.ownerMask = ownerMask
+            updated.canModify = (ownerMask & BuildStudioPermissionMask.modify) != 0
+            updated.canCopy = (ownerMask & BuildStudioPermissionMask.copy) != 0
+            updated.canTransfer = (ownerMask & BuildStudioPermissionMask.transfer) != 0
+        }
+        generalPermissions = updated
+    }
+
+    private func applyGeneralProperties() {
+        let validation = BuildStudioGeneralValidator.validate(
+            draft: generalDraft,
+            permissions: resolvedGeneralPermissions,
+            rawSalePriceText: generalDraft.forSale ? salePriceText : nil
+        )
+        switch validation {
+        case .failure(let errorStatus):
+            status = errorStatus
+        case .success(let validated):
+            generalDraft.name = validated.name
+            generalDraft.descriptionText = validated.descriptionText
+            generalDraft.salePrice = validated.salePrice
+            salePriceText = "\(validated.salePrice)"
+            generalApplyInFlight = true
+            Task { @MainActor in
+                defer { generalApplyInFlight = false }
+                if let onApplyGeneralUpdate {
+                    let outcome = await onApplyGeneralUpdate(target.localId, target.objectId, validated)
+                    if outcome.dispatched {
+                        if let refreshed = outcome.refreshedDraft {
+                            generalDraft = refreshed
+                            salePriceText = "\(refreshed.salePrice)"
+                        }
+                        status = BuildStudioStatus(
+                            message: "Updated General object properties.",
+                            isError: false
+                        )
+                    } else {
+                        status = BuildStudioStatus(
+                            message: "Could not apply General object properties.",
+                            isError: true
+                        )
+                    }
+                    return
+                }
+                let result = await commerceInventoryStore.applyObjectGeneralProperties(
+                    localId: target.localId,
+                    objectId: target.objectId,
+                    update: validated
+                )
+                if result.dispatched {
+                    if let refreshedSale = result.refreshedSaleMetadata {
+                        applyGeneralMetadata(refreshedSale)
+                    } else if let refreshedWorld = result.refreshedWorldMetadata {
+                        applyGeneralWorldMetadata(refreshedWorld)
+                    }
+                    status = BuildStudioStatus(
+                        message: "Updated General object properties.",
+                        isError: false
+                    )
+                } else {
+                    status = BuildStudioStatus(
+                        message: "Could not apply General object properties. Ensure an active simulator session.",
+                        isError: true
+                    )
+                }
+            }
+        }
     }
 
     // MARK: - Object Tab

@@ -14,6 +14,7 @@ import simd
 /// Top-level tabs in the expanded Build Studio, mirroring Firestorm's Build Toolbox.
 enum BuildStudioTab: String, CaseIterable, Identifiable, Equatable, Sendable {
     case create
+    case general
     case object
     case shape
     case texture
@@ -24,6 +25,7 @@ enum BuildStudioTab: String, CaseIterable, Identifiable, Equatable, Sendable {
     var label: String {
         switch self {
         case .create: return "Create"
+        case .general: return "General"
         case .object: return "Object"
         case .shape: return "Shape"
         case .texture: return "Texture"
@@ -34,6 +36,7 @@ enum BuildStudioTab: String, CaseIterable, Identifiable, Equatable, Sendable {
     var systemImage: String {
         switch self {
         case .create: return "plus.square.on.square"
+        case .general: return "info.circle"
         case .object: return "cube.transparent"
         case .shape: return "slider.horizontal.3"
         case .texture: return "paintpalette"
@@ -498,6 +501,7 @@ struct BuildStudioPermissions: Equatable, Sendable {
     var canTransfer: Bool = true
     var isLocked: Bool = false
     var isOwner: Bool = true
+    var ownerMask: Int64 = BuildStudioPermissionMask.all
 
     func createDenialStatus() -> BuildStudioStatus? {
         guard parcelAllowsBuild else {
@@ -523,6 +527,16 @@ struct BuildStudioPermissions: Equatable, Sendable {
             )
         }
         return nil
+    }
+
+    func generalEditDenialStatus() -> BuildStudioStatus? {
+        guard isOwner else {
+            return BuildStudioStatus(
+                message: "Only the object owner can edit General properties, permissions, or sale settings.",
+                isError: true
+            )
+        }
+        return modifyDenialStatus()
     }
 
     func copyDenialStatus() -> BuildStudioStatus? {
@@ -554,6 +568,401 @@ struct BuildStudioPermissions: Equatable, Sendable {
             }
             return copyDenialStatus()
         }
+    }
+}
+
+// MARK: - General Tab Models & Validation
+
+/// Second Life permission bitmask constants (`LLPermissions`).
+enum BuildStudioPermissionMask {
+    static let transfer: Int64 = 0x0000_2000
+    static let modify: Int64 = 0x0000_4000
+    static let copy: Int64 = 0x0000_8000
+    static let move: Int64 = 0x0008_0000
+    static let all: Int64 = 0x7FFF_FFFF
+    static let groupShare: Int64 = move | modify | copy
+}
+
+/// Target permission field byte for `ObjectPermissions` (Low 105).
+enum BuildStudioPermissionField: Int, Equatable, Sendable {
+    case base = 0x01
+    case owner = 0x02
+    case group = 0x04
+    case everyone = 0x08
+    case nextOwner = 0x10
+}
+
+/// Left-click action options for `ObjectClickAction` (Low 95), matching Firestorm General tab.
+enum BuildStudioClickAction: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case touch = 0
+    case sit = 1
+    case buy = 2
+    case pay = 3
+    case open = 4
+    case playMedia = 5
+    case openMedia = 6
+    case zoom = 7
+    case ignore = 8
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .touch: return "Touch"
+        case .sit: return "Sit on object"
+        case .buy: return "Buy object"
+        case .pay: return "Pay object"
+        case .open: return "Open"
+        case .playMedia: return "Play parcel media"
+        case .openMedia: return "Open parcel media"
+        case .zoom: return "Zoom"
+        case .ignore: return "None"
+        }
+    }
+
+    static func fromRaw(_ raw: Int) -> BuildStudioClickAction {
+        BuildStudioClickAction(rawValue: raw) ?? .touch
+    }
+}
+
+/// Sale type options for `ObjectSaleInfo` (Low 106), matching Firestorm General tab.
+enum BuildStudioSaleType: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case notForSale = 0
+    case original = 1
+    case copy = 2
+    case contents = 3
+
+    var id: Int { rawValue }
+
+    static var forSaleOptions: [BuildStudioSaleType] {
+        [.original, .copy, .contents]
+    }
+
+    var label: String {
+        switch self {
+        case .notForSale: return "Not for sale"
+        case .original: return "Original"
+        case .copy: return "Copy"
+        case .contents: return "Contents"
+        }
+    }
+
+    static func fromRaw(_ raw: Int) -> BuildStudioSaleType {
+        BuildStudioSaleType(rawValue: raw) ?? .notForSale
+    }
+}
+
+/// One atomic `ObjectPermissions` (Low 105) bitmask mutation command.
+struct BuildStudioPermissionCommand: Equatable, Sendable {
+    let field: BuildStudioPermissionField
+    let set: Bool
+    let mask: Int64
+}
+
+/// Editable General tab draft state matching Firestorm `floater_tools.xml` and `llpanelpermissions.cpp`.
+struct BuildStudioGeneralDraft: Equatable, Sendable {
+    var name: String
+    var descriptionText: String
+    var shareWithGroup: Bool
+    var everyoneMove: Bool
+    var everyoneCopy: Bool
+    var nextOwnerModify: Bool
+    var nextOwnerCopy: Bool
+    var nextOwnerTransfer: Bool
+    var forSale: Bool
+    var saleType: BuildStudioSaleType
+    var salePrice: Int
+    var clickAction: BuildStudioClickAction
+
+    init(
+        name: String = "",
+        descriptionText: String = "",
+        shareWithGroup: Bool = false,
+        everyoneMove: Bool = false,
+        everyoneCopy: Bool = false,
+        nextOwnerModify: Bool = false,
+        nextOwnerCopy: Bool = true,
+        nextOwnerTransfer: Bool = true,
+        forSale: Bool = false,
+        saleType: BuildStudioSaleType = .copy,
+        salePrice: Int = 0,
+        clickAction: BuildStudioClickAction = .touch
+    ) {
+        self.name = name
+        self.descriptionText = descriptionText
+        self.shareWithGroup = shareWithGroup
+        self.everyoneMove = everyoneMove
+        self.everyoneCopy = everyoneCopy
+        self.nextOwnerModify = nextOwnerModify
+        self.nextOwnerCopy = nextOwnerCopy
+        self.nextOwnerTransfer = nextOwnerTransfer
+        self.forSale = forSale
+        self.saleType = saleType == .notForSale ? .copy : saleType
+        self.salePrice = max(0, salePrice)
+        self.clickAction = clickAction
+    }
+
+    init(from metadata: WorldObjectMetadata) {
+        let isForSale = metadata.isForSale
+        let resolvedSaleType = BuildStudioSaleType.fromRaw(metadata.saleType)
+        self.init(
+            name: metadata.name,
+            descriptionText: metadata.descriptionText,
+            shareWithGroup: (metadata.groupMask & BuildStudioPermissionMask.groupShare) != 0,
+            everyoneMove: (metadata.everyoneMask & BuildStudioPermissionMask.move) != 0,
+            everyoneCopy: (metadata.everyoneMask & BuildStudioPermissionMask.copy) != 0,
+            nextOwnerModify: (metadata.nextOwnerMask & BuildStudioPermissionMask.modify) != 0,
+            nextOwnerCopy: (metadata.nextOwnerMask & BuildStudioPermissionMask.copy) != 0,
+            nextOwnerTransfer: (metadata.nextOwnerMask & BuildStudioPermissionMask.transfer) != 0,
+            forSale: isForSale,
+            saleType: isForSale ? resolvedSaleType : .copy,
+            salePrice: max(0, metadata.salePrice),
+            clickAction: BuildStudioClickAction.fromRaw(metadata.clickAction)
+        )
+    }
+
+    init(from metadata: ObjectSaleMetadata) {
+        let isForSale = metadata.isForSale
+        let resolvedSaleType = BuildStudioSaleType.fromRaw(metadata.saleType)
+        self.init(
+            name: metadata.name,
+            descriptionText: metadata.description,
+            shareWithGroup: (metadata.groupMask & BuildStudioPermissionMask.groupShare) != 0,
+            everyoneMove: (metadata.everyoneMask & BuildStudioPermissionMask.move) != 0,
+            everyoneCopy: (metadata.everyoneMask & BuildStudioPermissionMask.copy) != 0,
+            nextOwnerModify: (metadata.nextOwnerMask & BuildStudioPermissionMask.modify) != 0,
+            nextOwnerCopy: (metadata.nextOwnerMask & BuildStudioPermissionMask.copy) != 0,
+            nextOwnerTransfer: (metadata.nextOwnerMask & BuildStudioPermissionMask.transfer) != 0,
+            forSale: isForSale,
+            saleType: isForSale ? resolvedSaleType : .copy,
+            salePrice: max(0, metadata.salePrice),
+            clickAction: BuildStudioClickAction.fromRaw(metadata.clickAction)
+        )
+    }
+}
+
+/// Validated, wire-clamped General tab write payload ready for UDP dispatch.
+struct BuildStudioValidatedGeneralUpdate: Equatable, Sendable {
+    let name: String
+    let descriptionText: String
+    let permissionCommands: [BuildStudioPermissionCommand]
+    let saleType: Int
+    let salePrice: Int
+    let clickAction: Int
+}
+
+/// Pure-Swift validator & wire-clamper for Build Studio General tab edits.
+enum BuildStudioGeneralValidator {
+    static let maxNameBytes = 63
+    static let maxDescriptionBytes = 127
+
+    /// Truncates `text` so its UTF-8 encoding does not exceed `maxBytes`, never splitting a scalar.
+    static func clampUtf8(_ text: String, maxBytes: Int) -> String {
+        guard maxBytes > 0 else { return "" }
+        if text.utf8.count <= maxBytes { return text }
+        var result = ""
+        var byteCount = 0
+        for scalar in text.unicodeScalars {
+            let scalarBytes = scalar.utf8.count
+            if byteCount + scalarBytes > maxBytes {
+                break
+            }
+            result.unicodeScalars.append(scalar)
+            byteCount += scalarBytes
+        }
+        return result
+    }
+
+    /// Validates ownership, modify permission, Second Life permission rules, sale price,
+    /// and UTF-8 byte limits before dispatching General tab UDP writes.
+    static func validate(
+        draft: BuildStudioGeneralDraft,
+        permissions: BuildStudioPermissions,
+        rawSalePriceText: String? = nil
+    ) -> Result<BuildStudioValidatedGeneralUpdate, BuildStudioStatus> {
+        if let denial = permissions.generalEditDenialStatus() {
+            return .failure(denial)
+        }
+
+        let resolvedSalePrice: Int
+        if let rawSalePriceText {
+            let trimmed = rawSalePriceText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                resolvedSalePrice = 0
+            } else if let parsed = Int(trimmed) {
+                guard parsed >= 0 else {
+                    return .failure(BuildStudioStatus(
+                        message: "Sale price must be 0 or greater.",
+                        isError: true
+                    ))
+                }
+                resolvedSalePrice = parsed
+            } else {
+                return .failure(BuildStudioStatus(
+                    message: "Sale price must be a non-negative whole number.",
+                    isError: true
+                ))
+            }
+        } else {
+            guard draft.salePrice >= 0 else {
+                return .failure(BuildStudioStatus(
+                    message: "Sale price must be 0 or greater.",
+                    isError: true
+                ))
+            }
+            resolvedSalePrice = draft.salePrice
+        }
+
+        if !draft.nextOwnerCopy && !draft.nextOwnerTransfer {
+            return .failure(BuildStudioStatus(
+                message: "Next owner must have at least Copy or Transfer permission.",
+                isError: true
+            ))
+        }
+
+        let ownerMask = permissions.ownerMask
+        if ownerMask != 0 {
+            if draft.nextOwnerModify && (ownerMask & BuildStudioPermissionMask.modify) == 0 {
+                return .failure(BuildStudioStatus(
+                    message: "Cannot grant Next Owner Modify without Owner Modify permission.",
+                    isError: true
+                ))
+            }
+            if draft.nextOwnerCopy && (ownerMask & BuildStudioPermissionMask.copy) == 0 {
+                return .failure(BuildStudioStatus(
+                    message: "Cannot grant Next Owner Copy without Owner Copy permission.",
+                    isError: true
+                ))
+            }
+            if draft.nextOwnerTransfer && (ownerMask & BuildStudioPermissionMask.transfer) == 0 {
+                return .failure(BuildStudioStatus(
+                    message: "Cannot grant Next Owner Transfer without Owner Transfer permission.",
+                    isError: true
+                ))
+            }
+            if draft.everyoneCopy && (ownerMask & BuildStudioPermissionMask.copy) == 0 {
+                return .failure(BuildStudioStatus(
+                    message: "Cannot allow Everyone Copy without Owner Copy permission.",
+                    isError: true
+                ))
+            }
+        }
+
+        var commands: [BuildStudioPermissionCommand] = []
+
+        // Group sharing: toggle PERM_MOVE | PERM_MODIFY | PERM_COPY on PERM_GROUP.
+        let groupAllowed = ownerMask == 0
+            ? BuildStudioPermissionMask.groupShare
+            : (BuildStudioPermissionMask.groupShare & (ownerMask | BuildStudioPermissionMask.move))
+        if draft.shareWithGroup {
+            if groupAllowed != 0 {
+                commands.append(BuildStudioPermissionCommand(field: .group, set: true, mask: groupAllowed))
+            }
+        } else {
+            commands.append(BuildStudioPermissionCommand(field: .group, set: false, mask: BuildStudioPermissionMask.groupShare))
+        }
+
+        // Everyone permissions: Move and Copy.
+        var everyoneSet: Int64 = 0
+        var everyoneClear: Int64 = 0
+        if draft.everyoneMove {
+            everyoneSet |= BuildStudioPermissionMask.move
+        } else {
+            everyoneClear |= BuildStudioPermissionMask.move
+        }
+        if draft.everyoneCopy {
+            everyoneSet |= BuildStudioPermissionMask.copy
+        } else {
+            everyoneClear |= BuildStudioPermissionMask.copy
+        }
+        if everyoneSet != 0 {
+            commands.append(BuildStudioPermissionCommand(field: .everyone, set: true, mask: everyoneSet))
+        }
+        if everyoneClear != 0 {
+            commands.append(BuildStudioPermissionCommand(field: .everyone, set: false, mask: everyoneClear))
+        }
+
+        // Next-owner permissions: Modify, Copy, Transfer.
+        var nextSet: Int64 = 0
+        var nextClear: Int64 = 0
+        if draft.nextOwnerModify {
+            nextSet |= BuildStudioPermissionMask.modify
+        } else {
+            nextClear |= BuildStudioPermissionMask.modify
+        }
+        if draft.nextOwnerCopy {
+            nextSet |= BuildStudioPermissionMask.copy
+        } else {
+            nextClear |= BuildStudioPermissionMask.copy
+        }
+        if draft.nextOwnerTransfer {
+            nextSet |= BuildStudioPermissionMask.transfer
+        } else {
+            nextClear |= BuildStudioPermissionMask.transfer
+        }
+        if nextSet != 0 {
+            commands.append(BuildStudioPermissionCommand(field: .nextOwner, set: true, mask: nextSet))
+        }
+        if nextClear != 0 {
+            commands.append(BuildStudioPermissionCommand(field: .nextOwner, set: false, mask: nextClear))
+        }
+
+        let effectiveSaleType = draft.forSale
+            ? (draft.saleType == .notForSale ? BuildStudioSaleType.copy.rawValue : draft.saleType.rawValue)
+            : BuildStudioSaleType.notForSale.rawValue
+        let effectiveSalePrice = draft.forSale ? resolvedSalePrice : 0
+
+        return .success(BuildStudioValidatedGeneralUpdate(
+            name: clampUtf8(draft.name, maxBytes: maxNameBytes),
+            descriptionText: clampUtf8(draft.descriptionText, maxBytes: maxDescriptionBytes),
+            permissionCommands: commands,
+            saleType: effectiveSaleType,
+            salePrice: effectiveSalePrice,
+            clickAction: draft.clickAction.rawValue
+        ))
+    }
+}
+
+/// Pure-Swift RGBA tint & transparency value for Legacy prim face appearance editing.
+struct BuildStudioLegacyFaceColor: Equatable, Sendable {
+    var red: Float
+    var green: Float
+    var blue: Float
+    var alpha: Float
+
+    init(red: Float = 1.0, green: Float = 1.0, blue: Float = 1.0, alpha: Float = 1.0) {
+        self.red = Self.clampUnit(red)
+        self.green = Self.clampUnit(green)
+        self.blue = Self.clampUnit(blue)
+        self.alpha = Self.clampUnit(alpha)
+    }
+
+    init(rgba: [Float]) {
+        self.init(
+            red: rgba.count > 0 ? rgba[0] : 1.0,
+            green: rgba.count > 1 ? rgba[1] : 1.0,
+            blue: rgba.count > 2 ? rgba[2] : 1.0,
+            alpha: rgba.count > 3 ? rgba[3] : 1.0
+        )
+    }
+
+    /// Four-channel `[R, G, B, A]` float array suitable for `FaceAppearance.color` and `TextureEntry.encodeColor`.
+    var rgbaArray: [Float] {
+        [red, green, blue, alpha]
+    }
+
+    /// Transparency percentage matching Firestorm's `ColorTrans` slider (`0%` = opaque, `100%` = fully transparent).
+    var transparencyPercent: Float {
+        get { (1.0 - alpha) * 100.0 }
+        set {
+            let clamped = newValue.isFinite ? min(max(newValue, 0.0), 100.0) : 0.0
+            alpha = Self.clampUnit(1.0 - (clamped / 100.0))
+        }
+    }
+
+    private static func clampUnit(_ value: Float) -> Float {
+        guard value.isFinite else { return 1.0 }
+        return min(max(value, 0.0), 1.0)
     }
 }
 

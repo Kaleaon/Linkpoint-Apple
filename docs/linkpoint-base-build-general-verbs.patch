@@ -1,0 +1,258 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index e21a53b..8ca87c8 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -7260,6 +7260,64 @@ class ViewerSession(
+         return true
+     }
+ 
++    // ---- Build Studio General Tab Verbs -----------------------------------------------------------
++
++    /** Rename an object (`ObjectName`, Low 107; clamped to 63 UTF-8 bytes). */
++    fun setObjectName(localId: Long, name: String): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L) return false
++        c.send(Messages.objectName(agentId, sessionId, localId, name))
++        return true
++    }
++
++    /** Update an object's description (`ObjectDescription`, Low 108; clamped to 127 UTF-8 bytes). */
++    fun setObjectDescription(localId: Long, description: String): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L) return false
++        c.send(Messages.objectDescription(agentId, sessionId, localId, description))
++        return true
++    }
++
++    /** Update an object's permission bitmask (`ObjectPermissions`, Low 105). */
++    fun setObjectPermissions(
++        localId: Long,
++        field: Int,
++        set: Boolean,
++        mask: Long,
++        override: Boolean = false,
++    ): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L || mask == 0L) return false
++        c.send(
++            Messages.objectPermissions(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                field = field,
++                set = set,
++                mask = mask,
++                override = override,
++            ),
++        )
++        return true
++    }
++
++    /** Update an object's sale type and price (`ObjectSaleInfo`, Low 106). */
++    fun setObjectSaleInfo(localId: Long, saleType: Int, salePrice: Int): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L || salePrice < 0) return false
++        c.send(Messages.objectSaleInfo(agentId, sessionId, localId, saleType, salePrice))
++        return true
++    }
++
++    /** Update an object's left-click action (`ObjectClickAction`, Low 95). */
++    fun setObjectClickAction(localId: Long, clickAction: Int): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L) return false
++        c.send(Messages.objectClickAction(agentId, sessionId, localId, clickAction))
++        return true
++    }
++
+     // ---- Tier 3: Capability Verbs (B8.17 RecordingConsent, U-68 Motion, U-69 Streaming) ------------
+ 
+     /** Sets the session-scoped recording-consent flag (`lp_set_recording_consent`, B8.17). */
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index cc0c421..a6b8576 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -1022,6 +1022,105 @@ object Messages {
+             true,
+         )
+ 
++    private fun clampUtf8(text: String, maxBytes: Int): String {
++        val raw = text.encodeToByteArray()
++        if (raw.size <= maxBytes) return text
++        var end = maxBytes
++        while (end > 0 && (raw[end].toInt() and 0xC0) == 0x80) {
++            end -= 1
++        }
++        return raw.decodeToString(0, end)
++    }
++
++    /** Rename an object (`ObjectName`, Low 107; name clamped to 63 UTF-8 bytes). */
++    fun objectName(agentId: Uuid, sessionId: Uuid, localId: Long, name: String): Outgoing =
++        Outgoing(
++            Msg.ObjectName,
++            agentData(agentId, sessionId)
++                .u8(1)
++                .u32(localId)
++                .str1(clampUtf8(name, 63))
++                .toByteArray(),
++            true,
++        )
++
++    /** Update an object's description (`ObjectDescription`, Low 108; clamped to 127 UTF-8 bytes). */
++    fun objectDescription(agentId: Uuid, sessionId: Uuid, localId: Long, description: String): Outgoing =
++        Outgoing(
++            Msg.ObjectDescription,
++            agentData(agentId, sessionId)
++                .u8(1)
++                .u32(localId)
++                .str1(clampUtf8(description, 127))
++                .toByteArray(),
++            true,
++        )
++
++    /**
++     * Update an object's permission bitmask (`ObjectPermissions`, Low 105).
++     * Field: 0x01=Base, 0x02=Owner, 0x04=Group, 0x08=Everyone, 0x10=NextOwner.
++     */
++    fun objectPermissions(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Long,
++        field: Int,
++        set: Boolean,
++        mask: Long,
++        override: Boolean = false,
++    ): Outgoing =
++        Outgoing(
++            Msg.ObjectPermissions,
++            agentData(agentId, sessionId)
++                .bool(override)
++                .u8(1)
++                .u32(localId)
++                .u8(field and 0xFF)
++                .bool(set)
++                .u32(mask and 0xFFFFFFFFL)
++                .toByteArray(),
++            true,
++        )
++
++    /**
++     * Update an object's sale type and price (`ObjectSaleInfo`, Low 106).
++     * SaleType: 0=Not, 1=Original, 2=Copy, 3=Contents. SalePrice clamped to >= 0.
++     */
++    fun objectSaleInfo(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Long,
++        saleType: Int,
++        salePrice: Int,
++    ): Outgoing =
++        Outgoing(
++            Msg.ObjectSaleInfo,
++            agentData(agentId, sessionId)
++                .u8(1)
++                .u32(localId)
++                .u8(saleType.coerceIn(0, 3))
++                .s32(salePrice.coerceAtLeast(0))
++                .toByteArray(),
++            true,
++        )
++
++    /** Update an object's left-click action (`ObjectClickAction`, Low 95). */
++    fun objectClickAction(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Long,
++        clickAction: Int,
++    ): Outgoing =
++        Outgoing(
++            Msg.ObjectClickAction,
++            agentData(agentId, sessionId)
++                .u8(1)
++                .u32(localId)
++                .u8(clickAction and 0xFF)
++                .toByteArray(),
++            true,
++        )
++
+     /**
+      * Attach in-world objects to our avatar (ObjectAttach, Low 112):
+      * AgentData carrying the attachment point, then one ObjectData block
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index cabf93b..6f6c0c8 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -94,6 +94,8 @@ object Msg {
+     val ObjectDuplicate = low(90)
+     /** Update object physics/phantom/temporary flags (ObjectFlagUpdate, Low 94). */
+     val ObjectFlagUpdate = low(94)
++    /** Update an object's left-click action (ObjectClickAction, Low 95). */
++    val ObjectClickAction = low(95)
+     /** Update an object's legacy TextureEntry block (ObjectImage, Low 96): AgentData + ObjectData (ObjectLocalID, MediaURL, TextureEntry). */
+     val ObjectImage = low(96)
+     val ObjectShape = low(98)
+@@ -101,6 +103,14 @@ object Msg {
+     val ScriptReset = low(246)
+     /** Set an object's extra parameters (ObjectExtraParams, Low 99): one ObjectData block per object. */
+     val ObjectExtraParams = low(99)
++    /** Update an object's permission bitmasks (ObjectPermissions, Low 105). */
++    val ObjectPermissions = low(105)
++    /** Update an object's sale type and price (ObjectSaleInfo, Low 106). */
++    val ObjectSaleInfo = low(106)
++    /** Rename an object (ObjectName, Low 107). */
++    val ObjectName = low(107)
++    /** Update an object's description (ObjectDescription, Low 108). */
++    val ObjectDescription = low(108)
+     val ObjectSelect = low(110)
+     val ObjectDeselect = low(111)
+     /** Attach an in-world object to our avatar (ObjectAttach, Low 112): AgentData (AttachmentPoint U8) + ObjectData (ObjectLocalID U32, Rotation LLQuaternion, 12 bytes packed). */
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt b/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt
+index 6019d56..7859e9f 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt
+@@ -49,7 +49,7 @@ object ObjectDecoder {
+         repeat(n) {
+             val localId = r.u32(); val state = r.u8()
+             val fullId = r.uuid(); r.u32()
+-            val pcode = r.u8(); r.u8(); r.u8()
++            val pcode = r.u8(); r.u8(); val clickAction = r.u8()
+             val scale = Vec3(r.f32(), r.f32(), r.f32())
+             val motionLen = r.u8(); val motionStart = r.sliceStart(motionLen)
+             val parent = r.u32()
+@@ -104,6 +104,7 @@ object ObjectDecoder {
+                     text = text.ifEmpty { null }, particles = if (psLen > 0) ParticleParams.parse(body, psStart, psStart + psLen)?.takeIf { !it.isNull } else null,
+                     updateFlags = flags,
+                     sound = sound(soundId, soundGain, soundFlags, soundRadius, soundOwner),
++                    clickAction = clickAction,
+                 ),
+             )
+         }
+@@ -150,7 +151,7 @@ object ObjectDecoder {
+             val fullId = c.uuid()
+             val localId = c.u32()
+             val pcode = c.u8()
+-            val state = c.u8(); c.skip(4); c.u8(); c.u8() // crc, material, click action
++            val state = c.u8(); c.skip(4); c.u8(); val clickAction = c.u8() // crc, material, click action
+             val scale = Vec3(c.f32(), c.f32(), c.f32())
+             val pos = Vec3(c.f32(), c.f32(), c.f32())
+             val rot = Quat.fromPacked(c.f32(), c.f32(), c.f32())
+@@ -213,7 +214,7 @@ object ObjectDecoder {
+                 ),
+                 textures = te, materialIds = ex.materialIds, sculpt = ex.sculpt, hasFlexible = ex.flexible, text = text?.ifEmpty { null },
+                 hasLight = ex.hasLight, extendedMeshFlags = ex.extendedMeshFlags,
+-                particles = particles, updateFlags = updateFlags, sound = sound,
++                particles = particles, updateFlags = updateFlags, sound = sound, clickAction = clickAction,
+             )
+         } catch (_: IndexOutOfBoundsException) {
+             return null
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt b/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt
+index 5644f23..86cb0d3 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt
+@@ -83,6 +83,7 @@ data class SimObject(
+     val particles: ParticleParams? = null,
+     val updateFlags: Long = 0,
+     val sound: ObjectSound? = null,
++    val clickAction: Int = 0,
+ ) {
+     val isAvatar get() = pcode == PCode.AVATAR
+     /**

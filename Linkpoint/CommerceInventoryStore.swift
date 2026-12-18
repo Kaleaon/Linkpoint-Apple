@@ -592,6 +592,12 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onDuplicateObjects: (([Int64], SIMD3<Float>) -> Bool)?
     @ObservationIgnored var onDeRezObjects: (([Int64], BuildStudioDeRezAction, UUID?) -> Bool)?
     @ObservationIgnored var onResetObjectScript: ((UUID, UUID) -> Bool)?
+    // Build Studio General tab write verbs
+    @ObservationIgnored var onSetObjectName: ((Int64, String) -> Bool)?
+    @ObservationIgnored var onSetObjectDescription: ((Int64, String) -> Bool)?
+    @ObservationIgnored var onSetObjectPermissions: ((Int64, Int, Bool, Int64, Bool) -> Bool)?
+    @ObservationIgnored var onSetObjectSaleInfo: ((Int64, Int, Int) -> Bool)?
+    @ObservationIgnored var onSetObjectClickAction: ((Int64, Int) -> Bool)?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
@@ -1073,8 +1079,11 @@ final class CommerceInventoryStore {
         return handler(objectId)
     }
 
-    func requestObjectProperties(objectId: UUID) async -> ObjectSaleMetadata? {
-        if let cached = objectPropertiesById[objectId] {
+    func requestObjectProperties(
+        objectId: UUID,
+        forceRefresh: Bool = false
+    ) async -> ObjectSaleMetadata? {
+        if !forceRefresh, let cached = objectPropertiesById[objectId] {
             return cached
         }
         guard hasActiveSession, let handler = onRequestObjectProperties else {
@@ -1722,6 +1731,123 @@ final class CommerceInventoryStore {
             return false
         }
         return handler(objectId, itemId)
+    }
+
+    /// Renames an in-world object (`ObjectName`, Low 107; clamped to 63 UTF-8 bytes).
+    @discardableResult
+    func setObjectName(localId: Int64, name: String) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onSetObjectName else {
+            return false
+        }
+        let clamped = BuildStudioGeneralValidator.clampUtf8(
+            name,
+            maxBytes: BuildStudioGeneralValidator.maxNameBytes
+        )
+        return handler(localId, clamped)
+    }
+
+    /// Updates an in-world object's description (`ObjectDescription`, Low 108; clamped to 127 UTF-8 bytes).
+    @discardableResult
+    func setObjectDescription(localId: Int64, description: String) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onSetObjectDescription else {
+            return false
+        }
+        let clamped = BuildStudioGeneralValidator.clampUtf8(
+            description,
+            maxBytes: BuildStudioGeneralValidator.maxDescriptionBytes
+        )
+        return handler(localId, clamped)
+    }
+
+    /// Updates an object's permission bitmask (`ObjectPermissions`, Low 105).
+    @discardableResult
+    func setObjectPermissions(
+        localId: Int64,
+        field: BuildStudioPermissionField,
+        set: Bool,
+        mask: Int64,
+        override: Bool = false
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, mask != 0, let handler = onSetObjectPermissions else {
+            return false
+        }
+        return handler(localId, field.rawValue, set, mask, override)
+    }
+
+    /// Updates an object's sale type and price (`ObjectSaleInfo`, Low 106).
+    @discardableResult
+    func setObjectSaleInfo(
+        localId: Int64,
+        saleType: Int,
+        salePrice: Int
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, salePrice >= 0, let handler = onSetObjectSaleInfo else {
+            return false
+        }
+        let clampedType = min(max(saleType, 0), 3)
+        return handler(localId, clampedType, salePrice)
+    }
+
+    /// Updates an object's left-click action (`ObjectClickAction`, Low 95).
+    @discardableResult
+    func setObjectClickAction(localId: Int64, clickAction: Int) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onSetObjectClickAction else {
+            return false
+        }
+        return handler(localId, clickAction)
+    }
+
+    /// Dispatches all validated Build Studio General tab UDP writes and refreshes
+    /// `ObjectProperties` from the simulator so local caches match server-clamped state.
+    func applyObjectGeneralProperties(
+        localId: Int64,
+        objectId: UUID?,
+        update: BuildStudioValidatedGeneralUpdate
+    ) async -> (
+        dispatched: Bool,
+        refreshedSaleMetadata: ObjectSaleMetadata?,
+        refreshedWorldMetadata: WorldObjectMetadata?
+    ) {
+        guard hasActiveSession, localId > 0 else {
+            return (false, nil, nil)
+        }
+        let nameSent = setObjectName(localId: localId, name: update.name)
+        let descSent = setObjectDescription(localId: localId, description: update.descriptionText)
+        var permsSent = true
+        for command in update.permissionCommands {
+            let sent = setObjectPermissions(
+                localId: localId,
+                field: command.field,
+                set: command.set,
+                mask: command.mask
+            )
+            permsSent = permsSent && sent
+        }
+        let saleSent = setObjectSaleInfo(
+            localId: localId,
+            saleType: update.saleType,
+            salePrice: update.salePrice
+        )
+        let clickSent = setObjectClickAction(
+            localId: localId,
+            clickAction: update.clickAction
+        )
+
+        let dispatched = nameSent && descSent && permsSent && saleSent && clickSent
+        guard dispatched else {
+            return (false, nil, nil)
+        }
+
+        var refreshedSale: ObjectSaleMetadata?
+        var refreshedWorld: WorldObjectMetadata?
+        if let objectId {
+            refreshedSale = await requestObjectProperties(objectId: objectId, forceRefresh: true)
+            refreshedWorld = objectPropertiesByLocalId[localId]
+        }
+        if refreshedWorld == nil {
+            refreshedWorld = await inspectObject(localId: localId)
+        }
+        return (true, refreshedSale, refreshedWorld)
     }
 
     /// Moves a currently grabbed object (`ObjectGrabUpdate`, Low 118).
