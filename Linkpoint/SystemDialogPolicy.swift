@@ -47,6 +47,520 @@ public enum RegionRestartAlertDetector {
     }
 }
 
+
+// MARK: - Region-restart countdown + evacuation (mirror c729)
+
+// Android #1762 translated to iOS parameters (touch,
+// single-window, safe-area sheet, 48pt targets, strict
+// lifecycle: pure value state rebuilt from bridge alerts,
+// nothing retained across disconnect/backgrounding beyond
+// the state value itself). Android defects deliberately
+// NOT copied: a named region in params/text wins over the
+// current region and cancellation only clears on a match
+// (or genuinely unnamed); negative/non-finite durations
+// are rejected, never clamped to "restarting now", and
+// every duration is capped to a sane restart window with
+// saturating arithmetic; generic structured keys are a
+// last resort behind explicit restart keys; broad
+// shutdown phrasing alone never classifies, and UI binds
+// to notificationId strictly; user-facing text is
+// localization keys for the host, never hardcoded English
+// in this policy; landmark dedupe keeps favourite /
+// non-link label priority explicit.
+
+public struct RegionRestartAlertInput: Equatable {
+    public var title: String
+    public var body: String
+    /// AlertInfo extraParams, already flattened by the host.
+    public var params: [String: String]
+    public var currentRegionName: String?
+    /// Object-sender alerts never drive evacuation.
+    public var senderIsObject: Bool
+    public init(title: String, body: String,
+                params: [String: String] = [:],
+                currentRegionName: String? = nil,
+                senderIsObject: Bool = false) {
+        self.title = title
+        self.body = body
+        self.params = params
+        self.currentRegionName = currentRegionName
+        self.senderIsObject = senderIsObject
+    }
+}
+
+public enum RegionRestartClassification: Equatable {
+    case restarting(regionName: String?, durationSeconds: Int?)
+    case cancelled(regionName: String?)
+    case none
+}
+
+public enum RegionRestartCountdownPolicy {
+    /// Sane restart window: two hours. Anything beyond is
+    /// treated as unknown, never overflowed into the past.
+    public static let maxDurationSeconds = 7_200
+    public static let tickIntervalSeconds: Double = 1
+    /// VoiceOver: the badge is labelled, never an assertive
+    /// live region re-announcing every tick.
+    public static let announcesPerTick = false
+    public static let usesTabularNumerals = true
+    public static let minTouchTargetPt: Double = 48
+    // Localization keys; the host owns the strings.
+    public static let countdownLabelKey = "region_restart.countdown"
+    public static let unknownCountdownKey = "region_restart.countdown_unknown"
+    public static let teleportLandmarkKey = "region_restart.teleport_landmark"
+    public static let teleportHomeKey = "region_restart.teleport_home"
+    public static let stayKey = "region_restart.stay"
+    public static let dismissKey = "region_restart.dismiss"
+    public static let cancelledKey = "region_restart.cancelled"
+
+    private static let cancelPhrases = [
+        "restart cancelled", "restart canceled",
+        "restart has been cancelled", "restart has been canceled",
+        "cancelling the restart", "canceling the restart",
+        "will not restart", "no longer restarting",
+        "restart aborted",
+    ]
+    private static let explicitSecondKeys = [
+        "restart_seconds", "restart_in_seconds",
+        "seconds_until_restart", "restart_delay_seconds",
+    ]
+    private static let explicitMinuteKeys = [
+        "restart_minutes", "restart_in_minutes",
+        "minutes_until_restart", "restart_delay_minutes",
+    ]
+    /// Generic keys can misread unrelated AlertInfo, so they
+    /// are consulted only after every explicit key misses.
+    private static let genericSecondKeys = [
+        "time", "remaining", "countdown",
+    ]
+    private static let regionNameKeys = [
+        "region_name", "regionname", "region",
+        "simulator_name", "sim_name",
+    ]
+
+    public static func classify(
+        _ input: RegionRestartAlertInput
+    ) -> RegionRestartClassification {
+        if input.senderIsObject { return .none }
+        let combined = (input.title + " " + input.body).lowercased()
+        let region = regionName(input: input, combined: combined)
+        // Cancellation is checked before restart.
+        if cancelPhrases.contains(where: { combined.contains($0) }) {
+            return .cancelled(regionName: region)
+        }
+        let namesRegion = combined.contains("region")
+            || combined.contains("simulator")
+            || combined.contains("rolling restart")
+        let restartVerb = combined.contains("restart")
+            || combined.contains("shut down")
+            || combined.contains("shutdown")
+        guard namesRegion && restartVerb else { return .none }
+        return .restarting(
+            regionName: region,
+            durationSeconds: durationSeconds(input: input,
+                                             combined: combined))
+    }
+
+    /// Param name wins, then a name in the text, then the
+    /// current region (never the reverse).
+    static func regionName(input: RegionRestartAlertInput,
+                           combined: String) -> String? {
+        let lowered = Dictionary(
+            input.params.map { ($0.key.lowercased(), $0.value) },
+            uniquingKeysWith: { first, _ in first })
+        for key in regionNameKeys {
+            if let value = lowered[key]?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !value.isEmpty {
+                return value
+            }
+        }
+        for marker in ["region:", "simulator:"] {
+            if let range = combined.range(of: marker) {
+                let tail = combined[range.upperBound...]
+                let stopWords: Set<String> = [
+                    "will", "is", "restart", "restarting",
+                    "shutting", "shutdown",
+                ]
+                var nameWords: [String] = []
+                for word in tail.split(whereSeparator: {
+                    $0.isWhitespace || $0 == "." || $0 == "("
+                }) {
+                    if stopWords.contains(String(word)) { break }
+                    nameWords.append(String(word))
+                }
+                let name = nameWords.joined(separator: " ")
+                if !name.isEmpty { return name }
+            }
+        }
+        let current = input.currentRegionName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (current?.isEmpty == false) ? current : nil
+    }
+
+    static func durationSeconds(input: RegionRestartAlertInput,
+                                combined: String) -> Int? {
+        let lowered = Dictionary(
+            input.params.map { ($0.key.lowercased(), $0.value) },
+            uniquingKeysWith: { first, _ in first })
+        for key in explicitSecondKeys {
+            if let raw = lowered[key] {
+                return validatedSeconds(raw, multiplier: 1)
+            }
+        }
+        for key in explicitMinuteKeys {
+            if let raw = lowered[key] {
+                return validatedSeconds(raw, multiplier: 60)
+            }
+        }
+        for key in genericSecondKeys {
+            if let raw = lowered[key] {
+                return validatedSeconds(raw, multiplier: 1)
+            }
+        }
+        return textDurationSeconds(combined)
+    }
+
+    /// Reject negative/non-finite/out-of-window values as
+    /// unknown; fractional values round up so the badge
+    /// never understates the time left.
+    static func validatedSeconds(_ raw: String,
+                                 multiplier: Double) -> Int? {
+        guard let value = Double(
+            raw.trimmingCharacters(in: .whitespaces)),
+            value.isFinite, value >= 0 else { return nil }
+        let seconds = value * multiplier
+        guard seconds.isFinite,
+              seconds <= Double(maxDurationSeconds) else { return nil }
+        return Int(seconds.rounded(.up))
+    }
+
+    /// Text fallback: H:MM:SS, M:SS, and h/m/s composites
+    /// ("1h 5m", "5 minutes", "90 seconds").
+    static func textDurationSeconds(_ combined: String) -> Int? {
+        if combined.contains("-") {
+            // A signed duration is malformed, not "now".
+            let words = combined.split(separator: " ")
+            if words.contains(where: {
+                $0.hasPrefix("-") && $0.dropFirst().first?.isNumber == true
+            }) { return nil }
+        }
+        for token in combined.split(whereSeparator: {
+            !($0.isNumber || $0 == ":")
+        }) where token.contains(":") {
+            let parts = token.split(separator: ":")
+            guard parts.count == 2 || parts.count == 3,
+                  let values = Optional(parts.map { Int($0) }),
+                  values.allSatisfy({ $0 != nil }) else { continue }
+            let nums = values.compactMap { $0 }
+            guard nums.dropFirst().allSatisfy({ $0 < 60 }) else { continue }
+            let total = nums.count == 3
+                ? nums[0] * 3600 + nums[1] * 60 + nums[2]
+                : nums[0] * 60 + nums[1]
+            return total <= maxDurationSeconds ? total : nil
+        }
+        let units: [(suffixes: [String], multiplier: Int)] = [
+            (["hours", "hour", "hrs", "hr", "h"], 3600),
+            (["minutes", "minute", "mins", "min", "m"], 60),
+            (["seconds", "second", "secs", "sec", "s"], 1),
+        ]
+        var total = 0
+        var found = false
+        let words = combined.split(whereSeparator: {
+            !($0.isNumber || $0.isLetter)
+        }).map(String.init)
+        var index = 0
+        while index < words.count {
+            let word = words[index]
+            var matched = false
+            for unit in units {
+                for suffix in unit.suffixes {
+                    if word.hasSuffix(suffix),
+                       let number = Int(word.dropLast(suffix.count)) {
+                        total += number * unit.multiplier
+                        found = true
+                        matched = true
+                        break
+                    }
+                    if let number = Int(word), index + 1 < words.count,
+                       words[index + 1] == suffix {
+                        total += number * unit.multiplier
+                        found = true
+                        matched = true
+                        index += 1
+                        break
+                    }
+                }
+                if matched { break }
+            }
+            index += 1
+            if total > maxDurationSeconds { return nil }
+        }
+        return found ? total : nil
+    }
+
+    /// Ceil remaining seconds, nil when duration is unknown
+    /// (no invented countdown), floored at zero.
+    public static func remainingSeconds(
+        restartAtMs: Int64?, nowMs: Int64
+    ) -> Int? {
+        guard let restartAtMs else { return nil }
+        let delta = restartAtMs &- nowMs
+        if delta <= 0 { return 0 }
+        return Int((delta + 999) / 1000)
+    }
+
+    public static func countdownText(remainingSeconds: Int) -> String {
+        let clamped = max(0, remainingSeconds)
+        let hours = clamped / 3600
+        let minutes = (clamped % 3600) / 60
+        let seconds = clamped % 60
+        if hours > 0 {
+            return "\(hours):\(padded(minutes)):\(padded(seconds))"
+        }
+        return "\(minutes):\(padded(seconds))"
+    }
+
+    private static func padded(_ value: Int) -> String {
+        value < 10 ? "0\(value)" : "\(value)"
+    }
+}
+
+public struct RegionRestartState: Equatable {
+    public var regionName: String?
+    /// Nil when the alert carried no usable duration.
+    public var restartAtMs: Int64?
+    public var rawMessage: String
+    public var notificationId: String
+    public var modal: Bool
+    public init(regionName: String?, restartAtMs: Int64?,
+                rawMessage: String, notificationId: String,
+                modal: Bool = false) {
+        self.regionName = regionName
+        self.restartAtMs = restartAtMs
+        self.rawMessage = rawMessage
+        self.notificationId = notificationId
+        self.modal = modal
+    }
+}
+
+public enum RegionRestartClearReason: Equatable {
+    case cancelled
+    case leftRegion
+    case disconnected
+    case superseded
+}
+
+public enum RegionRestartTransition: Equatable {
+    case none
+    case updated(RegionRestartState)
+    case superseded(previousId: String, state: RegionRestartState)
+    case cleared(notificationId: String,
+                 reason: RegionRestartClearReason)
+}
+
+public enum RegionRestartStateMachine {
+    public static func apply(
+        current: RegionRestartState?,
+        classification: RegionRestartClassification,
+        notificationId: String,
+        rawMessage: String,
+        nowMs: Int64,
+        modal: Bool = false
+    ) -> RegionRestartTransition {
+        switch classification {
+        case .none:
+            return .none
+        case .cancelled(let region):
+            guard let current else { return .none }
+            // A cancellation naming another region must not
+            // clear this region's countdown.
+            if let region, let active = current.regionName,
+               !sameRegion(region, active) {
+                return .none
+            }
+            return .cleared(notificationId: current.notificationId,
+                            reason: .cancelled)
+        case .restarting(let region, let duration):
+            let restartAt = duration.map { seconds -> Int64 in
+                let (value, overflow) = nowMs.addingReportingOverflow(
+                    Int64(seconds) * 1000)
+                return overflow ? Int64.max : value
+            }
+            guard let current else {
+                return .updated(RegionRestartState(
+                    regionName: region, restartAtMs: restartAt,
+                    rawMessage: rawMessage,
+                    notificationId: notificationId, modal: modal))
+            }
+            if let region, let active = current.regionName,
+               !sameRegion(region, active) {
+                return .superseded(
+                    previousId: current.notificationId,
+                    state: RegionRestartState(
+                        regionName: region, restartAtMs: restartAt,
+                        rawMessage: rawMessage,
+                        notificationId: notificationId, modal: modal))
+            }
+            // Same region (or unnamed follow-up): update the
+            // SAME notification in place, modal OR-ed.
+            return .updated(RegionRestartState(
+                regionName: region ?? current.regionName,
+                restartAtMs: restartAt ?? current.restartAtMs,
+                rawMessage: rawMessage,
+                notificationId: current.notificationId,
+                modal: current.modal || modal))
+        }
+    }
+
+    /// Handshake into a different region clears the state;
+    /// re-handshake into the same region keeps it.
+    public static func handshake(
+        current: RegionRestartState?, regionName: String?
+    ) -> RegionRestartTransition {
+        guard let current else { return .none }
+        if let regionName, let active = current.regionName,
+           sameRegion(regionName, active) {
+            return .none
+        }
+        if regionName == nil && current.regionName == nil {
+            return .none
+        }
+        return .cleared(notificationId: current.notificationId,
+                        reason: .leftRegion)
+    }
+
+    public static func disconnect(
+        current: RegionRestartState?
+    ) -> RegionRestartTransition {
+        guard let current else { return .none }
+        return .cleared(notificationId: current.notificationId,
+                        reason: .disconnected)
+    }
+
+    static func sameRegion(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.trimmingCharacters(in: .whitespaces).lowercased()
+            == rhs.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+}
+
+public struct RegionRestartLandmark: Equatable, Identifiable {
+    public var itemId: String
+    public var assetId: String?
+    public var label: String
+    public var isFavourite: Bool
+    public var isLink: Bool
+    public var id: String { itemId }
+    public init(itemId: String, assetId: String?, label: String,
+                isFavourite: Bool = false, isLink: Bool = false) {
+        self.itemId = itemId
+        self.assetId = assetId
+        self.label = label
+        self.isFavourite = isFavourite
+        self.isLink = isLink
+    }
+}
+
+public enum RegionRestartEvacuationPolicy {
+    public static let nullAssetId =
+        "00000000-0000-0000-0000-000000000000"
+
+    /// Favourites first (stable), deduped by resolved asset
+    /// then item, NULL asset skipped. When items share an
+    /// asset the favourite, then non-link, label wins
+    /// explicitly instead of first-seen winning by accident.
+    public static func evacuationLandmarks(
+        _ landmarks: [RegionRestartLandmark]
+    ) -> [RegionRestartLandmark] {
+        var chosen: [RegionRestartLandmark] = []
+        var seenItems = Set<String>()
+        for landmark in landmarks {
+            guard let asset = landmark.assetId?.lowercased(),
+                  !asset.isEmpty, asset != nullAssetId,
+                  !seenItems.contains(landmark.itemId) else { continue }
+            seenItems.insert(landmark.itemId)
+            if let index = chosen.firstIndex(where: {
+                $0.assetId?.lowercased() == asset
+            }) {
+                if isBetter(landmark, than: chosen[index]) {
+                    chosen[index] = landmark
+                }
+            } else {
+                chosen.append(landmark)
+            }
+        }
+        return chosen.enumerated().sorted { lhs, rhs in
+            if lhs.element.isFavourite != rhs.element.isFavourite {
+                return lhs.element.isFavourite
+            }
+            return lhs.offset < rhs.offset
+} .map { $0.element }
+    }
+
+    private static func isBetter(
+        _ candidate: RegionRestartLandmark,
+        than existing: RegionRestartLandmark
+    ) -> Bool {
+        if candidate.isFavourite != existing.isFavourite {
+            return candidate.isFavourite
+        }
+        return existing.isLink && !candidate.isLink
+    }
+
+    public enum Surface: Equatable {
+        case sheet
+        case notificationCard
+    }
+
+    public enum Action: Equatable {
+        case teleportLandmark(itemId: String)
+        case teleportHome
+        case stay
+        case dismiss
+    }
+
+    public struct ActionPlan: Equatable {
+        public var enabled: Bool
+        public var markRead: Bool
+        public var dismissCard: Bool
+        public init(enabled: Bool, markRead: Bool,
+                    dismissCard: Bool) {
+            self.enabled = enabled
+            self.markRead = markRead
+            self.dismissCard = dismissCard
+        }
+    }
+
+    /// Strict notificationId binding (no stale-card
+    /// fallback), teleports connected-gated, sheet
+    /// teleport/stay mark read while the card remains for
+    /// evacuation, card actions dismiss.
+    public static func actionPlan(
+        action: Action,
+        state: RegionRestartState?,
+        notificationId: String,
+        connected: Bool,
+        surface: Surface
+    ) -> ActionPlan {
+        let disabled = ActionPlan(enabled: false, markRead: false,
+                                  dismissCard: false)
+        guard let state, state.notificationId == notificationId
+        else { return disabled }
+        switch action {
+        case .teleportLandmark, .teleportHome:
+            guard connected else { return disabled }
+            return ActionPlan(enabled: true, markRead: true,
+                              dismissCard: surface == .notificationCard)
+        case .stay:
+            return ActionPlan(enabled: true, markRead: true,
+                              dismissCard: surface == .notificationCard)
+        case .dismiss:
+            return ActionPlan(enabled: true, markRead: true,
+                              dismissCard: true)
+        }
+    }
+}
+
 // MARK: - Unified system-dialog moment queue
 
 /// One pending system moment, ordered by `priority`
