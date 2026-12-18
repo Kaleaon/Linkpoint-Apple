@@ -3228,6 +3228,7 @@ extension LocalizedStrings.Shell {
         public static let channels = L10nKey(rawValue: "shell.upload.channels")
         public static let characters = L10nKey(rawValue: "shell.upload.characters")
         public static let clearQueue = L10nKey(rawValue: "shell.upload.clear_queue")
+        public static let clearUploaded = L10nKey(rawValue: "shell.upload.clear_uploaded")
         public static let conversion = L10nKey(rawValue: "shell.upload.conversion")
         public static let convertToYUp = L10nKey(rawValue: "shell.upload.convert_to_y_up")
         public static let convertedFromCollada = L10nKey(rawValue: "shell.upload.converted_from_collada")
@@ -3238,6 +3239,7 @@ extension LocalizedStrings.Shell {
         public static let dimensionsAreNotPowerOf = L10nKey(rawValue: "shell.upload.dimensions_are_not_power_of")
         public static let easeIn = L10nKey(rawValue: "shell.upload.ease_in")
         public static let easeOut = L10nKey(rawValue: "shell.upload.ease_out")
+        public static let expressionEmote = L10nKey(rawValue: "shell.upload.expression_emote")
         public static let facialExpression = L10nKey(rawValue: "shell.upload.facial_expression")
         public static let file = L10nKey(rawValue: "shell.upload.file")
         public static let frames = L10nKey(rawValue: "shell.upload.frames")
@@ -3246,11 +3248,14 @@ extension LocalizedStrings.Shell {
         public static let handPose = L10nKey(rawValue: "shell.upload.hand_pose")
         public static let joints = L10nKey(rawValue: "shell.upload.joints")
         public static let kind = L10nKey(rawValue: "shell.upload.kind")
+        public static let lindenBalance = L10nKey(rawValue: "shell.upload.linden_balance")
         public static let lines = L10nKey(rawValue: "shell.upload.lines")
         public static let llmeshPayload = L10nKey(rawValue: "shell.upload.llmesh_payload")
         public static let loopAnimation = L10nKey(rawValue: "shell.upload.loop_animation")
         public static let loopIn = L10nKey(rawValue: "shell.upload.loop_in")
+        public static let loopInPercent = L10nKey(rawValue: "shell.upload.loop_in_percent")
         public static let loopOut = L10nKey(rawValue: "shell.upload.loop_out")
+        public static let loopOutPercent = L10nKey(rawValue: "shell.upload.loop_out_percent")
         public static let materials = L10nKey(rawValue: "shell.upload.materials")
         public static let metallic = L10nKey(rawValue: "shell.upload.metallic")
         public static let modify = L10nKey(rawValue: "shell.upload.modify")
@@ -3263,6 +3268,9 @@ extension LocalizedStrings.Shell {
         public static let priority = L10nKey(rawValue: "shell.upload.priority")
         public static let queueTitle = L10nKey(rawValue: "shell.upload.queue_title")
         public static let removeItem = L10nKey(rawValue: "shell.upload.remove_item")
+        public static let removeQueueItem = L10nKey(rawValue: "shell.upload.remove_queue_item")
+        public static let retryFailed = L10nKey(rawValue: "shell.upload.retry_failed")
+        public static let retryFailedCount = L10nKey(rawValue: "shell.upload.retry_failed_count")
         public static let retryRemaining = L10nKey(rawValue: "shell.upload.retry_remaining")
         public static let roughness = L10nKey(rawValue: "shell.upload.roughness")
         public static let sampleRate = L10nKey(rawValue: "shell.upload.sample_rate")
@@ -3272,7 +3280,7 @@ extension LocalizedStrings.Shell {
         public static let transfer = L10nKey(rawValue: "shell.upload.transfer")
         public static let uploadReceipts = L10nKey(rawValue: "shell.upload.upload_receipts")
         public static let useCurrentFolder = L10nKey(rawValue: "shell.upload.use_current_folder")
-        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lines, llmeshPayload, loopAnimation, loopIn, loopOut, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder]
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder]
     }
 
     public enum Voice {

@@ -2181,11 +2181,29 @@ final class CommerceInventoryStore {
         transform: BuildStudioObjectTransform,
         typeMask: Int = MultipleObjectUpdateTypeMask.allTransforms
     ) -> Bool {
-        guard hasActiveSession, localId > 0, (typeMask & 0x07) != 0,
+        guard hasActiveSession,
+              localId > 0,
+              (typeMask & 0x07) != 0,
+              transform.hasFiniteComponents,
               let handler = onUpdateObjectTransform else {
             return false
         }
         return handler(localId, transform, typeMask)
+    }
+
+    /// Updates a prim or linked child transform (`MultipleObjectUpdate`, Medium 2).
+    /// When `isLinkedChild` is false, sets `MultipleObjectUpdateTypeMask.linkedSet` (`0x08`)
+    /// so the simulator transforms the entire linkset; when true, omits `0x08` to edit only the target prim.
+    @discardableResult
+    func updateObjectTransform(
+        localId: Int64,
+        transform: BuildStudioObjectTransform,
+        isLinkedChild: Bool
+    ) -> Bool {
+        let mask = isLinkedChild
+            ? MultipleObjectUpdateTypeMask.allTransforms
+            : (MultipleObjectUpdateTypeMask.allTransforms | MultipleObjectUpdateTypeMask.linkedSet)
+        return updateObjectTransform(localId: localId, transform: transform, typeMask: mask)
     }
 
     /// Updates a prim's geometric shape parameters (`ObjectShape`, Low 98).
@@ -5055,6 +5073,7 @@ final class CommerceInventoryStore {
         targetFolderId: UUID? = nil,
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
+        animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -5064,7 +5083,9 @@ final class CommerceInventoryStore {
                 name: name,
                 description: description,
                 bytes: bytes,
-                inspection: inspection
+                inspection: inspection,
+                fileName: fileName,
+                animationOptions: animationOptions
             )
             let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
             return try await uploadNewFileAgentInventory(
@@ -5099,7 +5120,11 @@ final class CommerceInventoryStore {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload
             }
-            payload = try AssetUploadLogic.prepareAnimationPayload(bytes: bytes, fileName: fileName)
+            payload = try AssetUploadLogic.prepareAnimationPayload(
+                bytes: bytes,
+                fileName: fileName,
+                options: animationOptions
+            )
         } else {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.emptyPayload

@@ -1324,6 +1324,12 @@ struct WorldViewportHostView: View {
                         buildStudioTarget = nil
                     },
                     onObjectTransformCommitted: { localId, transform in
+                        if transform.coordinateSpace == .attachmentLocal {
+                            renderingSettingsStore.sceneStore.updateSelfAttachmentTransform(
+                                localId: localId,
+                                transform: transform
+                            )
+                        }
                         controller.engine?.applyOptimisticPrimTransform(localId: localId, transform: transform)
                         controller.syncGizmoState()
                     }
@@ -2528,20 +2534,12 @@ struct WorldViewportHostView: View {
             showingDiagnosticsSheet = true
         case .presentBuildStudio(let localId, let objectId, let label, let initialFaceIndex):
             if localId > 0 {
-                let transform = controller.currentTransform(for: localId)
-                let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
-                    ? [localId]
-                    : controller.buildSelection.selectedLocalIds
-                buildStudioTarget = BuildStudioTarget(
+                buildStudioTarget = makeBuildStudioTarget(
                     localId: localId,
                     objectId: objectId,
                     label: label,
                     initialFaceIndex: initialFaceIndex,
-                    initialTab: initialFaceIndex >= 0 ? .texture : .object,
-                    initialTransform: transform,
-                    selectedLocalIds: selectedIds,
-                    editLinked: controller.buildSelection.editLinked,
-                    permissions: currentBuildPermissions
+                    initialTab: initialFaceIndex >= 0 ? .texture : .object
                 )
             } else {
                 buildStudioTarget = BuildStudioTarget(
@@ -3154,20 +3152,12 @@ struct WorldViewportHostView: View {
 
                     if resolved.showBuild {
                         Button {
-                            let transform = controller.currentTransform(for: pick.localId)
-                            let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
-                                ? [pick.localId]
-                                : controller.buildSelection.selectedLocalIds
-                            buildStudioTarget = BuildStudioTarget(
+                            buildStudioTarget = makeBuildStudioTarget(
                                 localId: pick.localId,
                                 objectId: pick.fullId,
                                 label: pick.label,
                                 initialFaceIndex: pick.face,
-                                initialTab: .object,
-                                initialTransform: transform,
-                                selectedLocalIds: selectedIds,
-                                editLinked: controller.buildSelection.editLinked,
-                                permissions: currentBuildPermissions
+                                initialTab: .object
                             )
                         } label: {
                             Label(L10n.Shell.Ui.build.key, systemImage: "hammer.fill")
@@ -3187,6 +3177,45 @@ struct WorldViewportHostView: View {
             in: RoundedRectangle(cornerRadius: 12)
         )
         .accessibilityIdentifier("world_pick_card")
+    }
+
+    private func makeBuildStudioTarget(
+        localId: Int64,
+        objectId: UUID?,
+        label: String,
+        initialFaceIndex: Int,
+        initialTab: BuildStudioTab
+    ) -> BuildStudioTarget {
+        let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
+            ? [localId]
+            : controller.buildSelection.selectedLocalIds
+        if let selfAttachment = renderingSettingsStore.sceneStore.selfAttachment(localId: localId) {
+            return BuildStudioTarget(
+                localId: localId,
+                objectId: objectId ?? selfAttachment.fullId,
+                label: label,
+                initialFaceIndex: initialFaceIndex,
+                initialTab: initialTab,
+                initialTransform: selfAttachment.attachmentTransform,
+                selectedLocalIds: selectedIds,
+                editLinked: controller.buildSelection.editLinked,
+                permissions: currentBuildPermissions,
+                coordinateSpace: .attachmentLocal,
+                attachmentPointName: selfAttachment.attachmentPointName
+            )
+        }
+        let transform = controller.currentTransform(for: localId)
+        return BuildStudioTarget(
+            localId: localId,
+            objectId: objectId,
+            label: label,
+            initialFaceIndex: initialFaceIndex,
+            initialTab: initialTab,
+            initialTransform: transform,
+            selectedLocalIds: selectedIds,
+            editLinked: controller.buildSelection.editLinked,
+            permissions: currentBuildPermissions
+        )
     }
 
     private var currentBuildPermissions: BuildStudioPermissions {

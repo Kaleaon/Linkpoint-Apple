@@ -1,111 +1,111 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
   "max_unwired_policies": 17,
+  "max_unwired_policy_symbols": 1898,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-world-state",
       "reason": "linkpoint-base U-67 live coarse agent position stream"
     },
     "Linkpoint/AppearanceBakeCasPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-inventory-appearance",
       "reason": "linkpoint-base U-67 AgentWearablesRequest and legacy appearance bake coordinator (cycle 536)"
     },
     "Linkpoint/ConsumedSeedHandoverPolicy.swift": {
-      "owner_wave": "wave-3-networking",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-networking",
       "reason": "linkpoint-base seed capability handover lifecycle hook"
     },
     "Linkpoint/EventQueueBackoffWatchdogPolicy.swift": {
-      "owner_wave": "wave-3-networking",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-networking",
       "reason": "linkpoint-base EventQueue backoff and watchdog liveness loop"
     },
     "Linkpoint/FilamentUploadGradingPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-rendering",
       "reason": "Filament Metal texture upload color grading pass"
     },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-inventory-appearance",
       "reason": "linkpoint-base U-67 AISv3 / UDP inventory fetch fallback"
     },
     "Linkpoint/InventoryParentBatchSortPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-inventory-appearance",
       "reason": "linkpoint-base U-67 batch inventory parent fetch responses"
     },
     "Linkpoint/InventoryRecordSkipPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-inventory-appearance",
       "reason": "linkpoint-base U-67 AISv3 inventory skeleton record parser"
     },
     "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
       "disposition": "deferred-local-world-runtime",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-world-state",
       "reason": "LocalRegion.swift currently models a flat 24 m plane and lacks a seeded fBm heightAt sampler and LocalWorldSession radial-step loop (cycle 580)"
     },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-world-state",
       "reason": "Requires linkpoint-base raw MapBlockReply packet dispatch export beside NavigationCoordinator.swift and SessionBridge.swift (cycle 563)"
     },
     "Linkpoint/RendererCrashSafetyPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-rendering",
       "reason": "Native Filament Metal renderer lifecycle crash guard"
     },
     "Linkpoint/SceneDirtyMotionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-rendering",
       "reason": "Native Filament Metal dirty-object transform sync loop"
     },
     "Linkpoint/SurfaceInfoTouchPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-world-state",
       "reason": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
     },
     "Linkpoint/TextureCompressionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-rendering",
       "reason": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
     },
     "Linkpoint/UnifiedShapeEditorPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-partial-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-inventory-appearance",
       "reason": "SwiftUI shape-editor state in ShapeStudioSheet.swift and AppearanceViews.swift is ready, while optional avatar_lad sex-tag metadata (SexTaggedSlider/SliderSex) awaits linkpoint-base export (cycle 531)"
     },
     "Linkpoint/UploadedCpuEvictionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-rendering",
       "reason": "Metal GPU texture upload completion callback for CPU buffer eviction"
     },
     "Linkpoint/WearableUdpPersistencePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
+      "owner_wave": "wave-3-world-state",
       "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   },
-  "max_unwired_policy_symbols": 1900,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -694,7 +694,6 @@
     ],
     "Linkpoint/HoverHeightSyncPolicy.swift": [
       "HoverHeightSyncPolicy.agentPreferencesPayload",
-      "HoverHeightSyncPolicy.clampedHover",
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
@@ -2068,7 +2067,6 @@
     ],
     "Linkpoint/TeleportRecoveryPolicy.swift": [
       "TeleportRecoveryController.homeActionAvailable",
-      "TeleportRecoveryController.retryFailed",
       "TeleportRecoveryController.retrySucceeded"
     ],
     "Linkpoint/TerrainProjectorShadowPolicy.swift": [

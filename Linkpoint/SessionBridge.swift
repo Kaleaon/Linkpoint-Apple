@@ -2903,7 +2903,9 @@ final class SessionBridge {
             )
         }
         commerceInventoryStore.onUpdateObjectTransform = { [weak self] localId, transform, typeMask in
-            guard let session = self?.session, localId > 0 else { return false }
+            guard let session = self?.session,
+                  localId > 0,
+                  transform.hasFiniteComponents else { return false }
             let quat = transform.packedQuaternionXYZ
             return session.updateObjectTransform(
                 localId: localId,
@@ -11559,6 +11561,7 @@ final class SessionBridge {
             rawObjectsByLocalId[Int64(obj.localId)] = obj
         }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
+        var selfAttachments: [SelfWornAttachmentRecord] = []
         var particleEmitters: [WorldParticleEmitterSpec] = []
         let waterPrimIdsByFullId: [UUID: WaterPrimDrawCommand] = Dictionary(
             uniqueKeysWithValues: renderingSettingsStore.waterPrimRenderer.drawCommands().map { ($0.objectId, $0) }
@@ -11806,6 +11809,42 @@ final class SessionBridge {
 
             let hoverTextAlpha = resolveHoverTextAlpha(obj)
             let primTextureAnim = resolveTextureAnim(obj)
+            let rawLocalPos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
+            let rawLocalRot = simd_quatf(
+                ix: obj.rotation.x,
+                iy: obj.rotation.y,
+                iz: obj.rotation.z,
+                r: obj.rotation.w
+            )
+            let selfAttachmentPoint = resolveSelfAttachmentPoint(
+                for: obj,
+                effectiveAttachmentPoint: effectiveAttachmentPoint,
+                selfLocalId: selfAvatarLocalId,
+                objectsByLocalId: rawObjectsByLocalId,
+                session: session
+            )
+            if let selfAttachmentPoint {
+                let resolvedName = commerceInventoryStore.objectPropertiesByLocalId[localId]?.name
+                    ?? fullId.flatMap { commerceInventoryStore.objectPropertiesById[$0]?.name }
+                    ?? displayName
+                selfAttachments.append(SelfWornAttachmentRecord(
+                    localId: localId,
+                    fullId: fullId,
+                    parentId: parentId > 0 ? parentId : nil,
+                    attachmentPoint: selfAttachmentPoint,
+                    name: resolvedName,
+                    localPosition: rawLocalPos,
+                    localRotation: rawLocalRot,
+                    scale: scale,
+                    inventoryItemId: resolveAttachmentInventoryItemId(for: obj),
+                    isHud: isHud
+                ))
+            }
+
+            let rigidLocalOffset: SIMD3<Float>? = (!obj.isAvatar && effectiveAttachmentPoint > 0 && !isHud)
+                ? rawLocalPos
+                : nil
+
             if !isHud, let emitter = resolveParticleEmitter(
                 for: obj,
                 localId: localId,
@@ -11838,6 +11877,7 @@ final class SessionBridge {
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
                 attachmentPoint: effectiveAttachmentPoint,
+                attachmentLocalOffset: rigidLocalOffset,
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity
@@ -11850,6 +11890,7 @@ final class SessionBridge {
             } else if !cullObjects.isEmpty {
                 renderingSettingsStore.ingestSceneObjects(cullObjects)
             }
+            renderingSettingsStore.sceneStore.replaceSelfAttachments(selfAttachments)
             let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
             for killedId in killedIds {
                 renderingSettingsStore.removeSceneObject(localId: killedId)
@@ -11957,6 +11998,68 @@ final class SessionBridge {
             array.set(index: Int32(index), value: value)
         }
         return array
+    }
+
+    private func resolveSelfAttachmentPoint(
+        for obj: linkpoint_base.SimObject,
+        effectiveAttachmentPoint: Int,
+        selfLocalId: Int64?,
+        objectsByLocalId: [Int64: linkpoint_base.SimObject],
+        session: ViewerSession
+    ) -> Int? {
+        guard !obj.isAvatar else { return nil }
+        guard isAttachedToSelf(obj: obj, selfLocalId: selfLocalId, session: session) else {
+            return nil
+        }
+        if effectiveAttachmentPoint > 0 {
+            return effectiveAttachmentPoint
+        }
+        var visited: Set<Int64> = [Int64(obj.localId)]
+        var currentParentId = Int64(obj.parentId)
+        var hops = 0
+        while currentParentId > 0 && hops < 16 {
+            guard !visited.contains(currentParentId) else { break }
+            visited.insert(currentParentId)
+            guard let parent = objectsByLocalId[currentParentId]
+                ?? session.scene.get(localId: currentParentId) else {
+                break
+            }
+            if parent.isAvatar {
+                break
+            }
+            let parentPoint = Int(parent.state)
+            if parentPoint > 0 {
+                return parentPoint
+            }
+            currentParentId = Int64(parent.parentId)
+            hops += 1
+        }
+        return nil
+    }
+
+    private func resolveAttachmentInventoryItemId(for obj: linkpoint_base.SimObject) -> UUID? {
+        for key in ["attachItemId", "attachmentItemId", "inventoryItemId"] {
+            if obj.responds(to: NSSelectorFromString(key)),
+               let raw = obj.value(forKey: key) {
+                let text = "\(raw)".trimmingCharacters(in: .whitespacesAndNewlines)
+                if let uuid = UUID(uuidString: text), uuid != AssetBlacklistPolicy.zeroUUID {
+                    return uuid
+                }
+            }
+        }
+        if obj.responds(to: NSSelectorFromString("nameValues")),
+           let raw = obj.value(forKey: "nameValues") as? String {
+            for line in raw.components(separatedBy: .newlines) {
+                let parts = line.split(whereSeparator: { $0.isWhitespace })
+                if parts.count >= 5,
+                   parts[0].caseInsensitiveCompare("AttachItemID") == .orderedSame,
+                   let uuid = UUID(uuidString: String(parts[4])),
+                   uuid != AssetBlacklistPolicy.zeroUUID {
+                    return uuid
+                }
+            }
+        }
+        return nil
     }
 
     private func isAttachedToSelf(
