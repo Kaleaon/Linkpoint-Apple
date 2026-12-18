@@ -151,7 +151,7 @@ final class CameraDirectorStore {
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Slerp
 
     /// Live avatar poser `.anim` v1.0 publishing is enabled via `PoserAnimEncoder`,
-    /// `NewFileAgentInventoryClient`, and `SessionBridge.startAnimation`.
+    /// `InventoryCapabilityUploadClient`, and `SessionBridge.startAnimation`.
     let supportsLiveAvatarPoser: Bool = true
     /// Client-side local self-avatar poser preview (applies to self avatar only).
     let supportsLocalSelfPoser: Bool = true

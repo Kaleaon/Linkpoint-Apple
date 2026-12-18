@@ -997,6 +997,8 @@ protocol WorldRenderEngine: AnyObject {
     func focusOnWorldPoint(_ target: SIMD3<Float>)
     /// Clear any active entity focus target when switching regions.
     func clearFocusTargetForRegionChange()
+    /// Focus camera in `.freeOrbit` on a world-space target at a close viewing distance.
+    func focusOn(target: SIMD3<Float>, distance: Float)
     /// Reset camera to default follow framing behind the avatar.
     func resetCamera()
 
@@ -1070,7 +1072,7 @@ protocol WorldRenderEngine: AnyObject {
 // MARK: - Camera & Projection Math (Z-up SL world -> Metal clip space)
 
 enum WorldCameraMath {
-    static let avatarEyeHeightMeters: Float = 1.65
+    static let avatarEyeHeightMeters: Float = CameraRigCouplingPolicy.defaultAvatarHeadHeight
     static let nearPlaneMeters: Float = 0.1
     static let farPlaneMeters: Float = SkyWorldDomainPolicy.cameraFarMeters
 
@@ -1084,11 +1086,22 @@ enum WorldCameraMath {
         disableCameraConstraints: Bool? = nil
     ) -> WorldEngineCameraPose {
         let clampedFov = min(max(fovDegrees, 25.0), 110.0)
-        let headTarget = SIMD3<Float>(
-            avatarPosition.x + cameraState.freeOffset.x,
-            avatarPosition.y + cameraState.freeOffset.y,
-            avatarPosition.z + avatarEyeHeightMeters + hoverHeight + cameraState.freeOffset.z
-        )
+        let headTarget: SIMD3<Float>
+        if cameraState.hasFocusTarget,
+           let focus = cameraState.focusTarget,
+           cameraState.mode != .mouselook {
+            headTarget = SIMD3<Float>(
+                focus.x + cameraState.freeOffset.x,
+                focus.y + cameraState.freeOffset.y,
+                focus.z + cameraState.freeOffset.z
+            )
+        } else {
+            headTarget = SIMD3<Float>(
+                avatarPosition.x + cameraState.freeOffset.x,
+                avatarPosition.y + cameraState.freeOffset.y,
+                avatarPosition.z + avatarEyeHeightMeters + hoverHeight + cameraState.freeOffset.z
+            )
+        }
         let cosPitch = cos(cameraState.pitch)
         let sinPitch = sin(cameraState.pitch)
         let forward = SIMD3<Float>(
@@ -4060,6 +4073,16 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             disableCameraConstraints: disableCameraConstraints
         )
         if hadSitOverride, let announcement = cameraState.lastSitCameraAnnouncement {
+            onCameraAnnouncement?(announcement)
+        }
+    }
+
+    func focusOn(target: SIMD3<Float>, distance: Float) {
+        cameraState.focusOn(
+            target: CameraVec3(x: target.x, y: target.y, z: target.z),
+            distance: distance
+        )
+        if let announcement = cameraState.lastSitCameraAnnouncement {
             onCameraAnnouncement?(announcement)
         }
     }

@@ -105,9 +105,30 @@ jobs:
           echo "should_build=${should_build}"
           echo "should_build=${should_build}" >> "${GITHUB_OUTPUT}"
 
+  static-guardrails:
+    name: Run static guardrails (Ubuntu)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run static guardrails
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: sh scripts/run-static-guardrails.sh
+
   package:
     name: Build simulator .app, run tests, and zip for Appetize
-    needs: detect-changes
+    needs: [detect-changes, static-guardrails]
     if: needs.detect-changes.outputs.should_build == 'true'
     runs-on: macos-15
     timeout-minutes: 60
@@ -212,10 +233,6 @@ jobs:
           key: ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-${{ hashFiles('Linkpoint-Apple/Package.swift') }}
           restore-keys: |
             ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-
-
-      - name: Run static guardrails
-        working-directory: Linkpoint-Apple
-        run: sh scripts/run-static-guardrails.sh
 
       - name: Run SwiftPM unit tests (LinkpointCore)
         working-directory: Linkpoint-Apple
@@ -529,9 +546,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-device/DerivedData
-          key: ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-
+            ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build Linkpoint (Release, iphoneos, unsigned)
         working-directory: Linkpoint-Apple
@@ -566,9 +583,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-device-tests/DerivedData
-          key: ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-
+            ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Verify LinkpointTests links against ios-arm64 (iphoneos build-for-testing)
         working-directory: Linkpoint-Apple
@@ -719,9 +736,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-macos/DerivedData
-          key: ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-
+            ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build and test native macOS app target
         working-directory: Linkpoint-Apple
@@ -911,9 +928,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-visionos/DerivedData
-          key: ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-
+            ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build native visionOS Simulator app target
         working-directory: Linkpoint-Apple

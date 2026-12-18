@@ -188,6 +188,8 @@ enum GitHubBugReportBuilder {
         #if canImport(UIKit)
             let device = UIDevice.current
             return "\(device.model) (\(device.systemName) \(device.systemVersion))"
+        #elseif os(macOS)
+            return "Mac (macOS \(ProcessInfo.processInfo.operatingSystemVersionString))"
         #else
             return "Headless (\(ProcessInfo.processInfo.operatingSystemVersionString))"
         #endif

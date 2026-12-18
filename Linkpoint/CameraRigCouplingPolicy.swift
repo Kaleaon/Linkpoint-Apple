@@ -189,6 +189,7 @@ struct CameraRigCouplingState: Equatable {
     var pitch: Float = CameraRigCouplingPolicy.defaultPitch
     var distance: Float = CameraRigCouplingPolicy.defaultDistance
     var hasFocusTarget = false
+    var focusTarget: CameraVec3?
     var freeOffset = CameraRigOffset.zero
     /// Relative yaw kept in coupled follow (0 = directly behind head).
     var lockedYawOffset: Float = 0
@@ -205,6 +206,7 @@ struct CameraRigCouplingState: Equatable {
             && lhs.pitch == rhs.pitch
             && lhs.distance == rhs.distance
             && lhs.hasFocusTarget == rhs.hasFocusTarget
+            && lhs.focusTarget == rhs.focusTarget
             && lhs.freeOffset == rhs.freeOffset
             && lhs.lockedYawOffset == rhs.lockedYawOffset
             && lhs.disableCameraConstraints == rhs.disableCameraConstraints
@@ -217,6 +219,7 @@ struct CameraRigCouplingState: Equatable {
          pitch: Float = CameraRigCouplingPolicy.defaultPitch,
          distance: Float = CameraRigCouplingPolicy.defaultDistance,
          hasFocusTarget: Bool = false,
+         focusTarget: CameraVec3? = nil,
          freeOffset: CameraRigOffset = .zero,
          lockedYawOffset: Float = 0,
          disableCameraConstraints: Bool = false,
@@ -226,6 +229,7 @@ struct CameraRigCouplingState: Equatable {
         self.pitch = pitch
         self.distance = distance
         self.hasFocusTarget = hasFocusTarget
+        self.focusTarget = focusTarget
         self.freeOffset = freeOffset
         self.lockedYawOffset = lockedYawOffset
         self.disableCameraConstraints = disableCameraConstraints
@@ -363,6 +367,7 @@ struct CameraRigCouplingState: Equatable {
         clearSitOverride(for: .focusOn)
         mode = .freeOrbit
         hasFocusTarget = true
+        focusTarget = nil
         lockedYawOffset = 0
         let dx = targetX - avatarX
         let dy = targetY - avatarY
@@ -385,6 +390,7 @@ struct CameraRigCouplingState: Equatable {
     mutating func clearFocusTarget(avatarYaw: Float? = nil) {
         let wasFocused = hasFocusTarget
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         if wasFocused {
             mode = .follow
@@ -395,10 +401,33 @@ struct CameraRigCouplingState: Equatable {
         }
     }
 
+    mutating func focusOn(
+        target: CameraVec3,
+        distance: Float = CameraRigCouplingPolicy.defaultFocusDistance
+    ) {
+        guard target.x.isFinite, target.y.isFinite, target.z.isFinite else { return }
+        clearSitOverride(for: .focusOn)
+        mode = .freeOrbit
+        hasFocusTarget = true
+        focusTarget = target
+        freeOffset = .zero
+        lockedYawOffset = 0
+        if distance.isFinite {
+            let maxDist = CameraRigCouplingPolicy.effectiveMaxDistance(
+                disableCameraConstraints: disableCameraConstraints
+            )
+            self.distance = min(
+                max(distance, CameraRigCouplingPolicy.minDistance),
+                maxDist
+            )
+        }
+    }
+
     mutating func enterMovementFollow(avatarYaw: Float) {
         clearSitOverride(for: .enterMovementFollow)
         mode = .follow
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         lockedYawOffset = 0
         yaw = CameraRigCouplingPolicy.wrapAngle(avatarYaw)
@@ -408,6 +437,7 @@ struct CameraRigCouplingState: Equatable {
         clearSitOverride(for: .enterCameraOnlyOrbit)
         mode = .freeOrbit
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
     }
 
@@ -416,6 +446,7 @@ struct CameraRigCouplingState: Equatable {
         if mode != .cameraPan {
             mode = .cameraPan
             hasFocusTarget = false
+            focusTarget = nil
             freeOffset = .zero
         }
     }
@@ -426,12 +457,14 @@ struct CameraRigCouplingState: Equatable {
             mode = .follow
             lockedYawOffset = 0
             hasFocusTarget = false
+            focusTarget = nil
             freeOffset = .zero
             distance = max(distance, 4.5)
         } else {
             mode = .mouselook
             lockedYawOffset = 0
             hasFocusTarget = false
+            focusTarget = nil
             freeOffset = .zero
         }
     }
@@ -447,6 +480,7 @@ struct CameraRigCouplingState: Equatable {
         case .mouselook: mode = .follow
         }
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         if mode == .follow || mode == .mouselook {
             lockedYawOffset = 0
@@ -461,6 +495,7 @@ struct CameraRigCouplingState: Equatable {
     ) {
         clearSitOverride(for: .snapToPreset(preset))
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         if preset.decouplesAvatar {
             mode = .freeOrbit
@@ -486,6 +521,7 @@ struct CameraRigCouplingState: Equatable {
     ) {
         clearSitOverride(for: .snapToCustomAngle(angle))
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         if angle.decouplesAvatar {
             mode = .freeOrbit
@@ -548,6 +584,7 @@ struct CameraRigCouplingState: Equatable {
         pitch = other.pitch
         distance = other.distance
         hasFocusTarget = other.hasFocusTarget
+        focusTarget = other.focusTarget
         freeOffset = other.freeOffset
         lockedYawOffset = other.lockedYawOffset
         disableCameraConstraints = other.disableCameraConstraints
@@ -581,6 +618,7 @@ struct CameraRigCouplingState: Equatable {
         clearSitOverride(for: .enterMovementFollow)
         mode = .follow
         hasFocusTarget = false
+        focusTarget = nil
         freeOffset = .zero
         lockedYawOffset = 0
         distance = CameraRigCouplingPolicy.defaultDistance
@@ -594,7 +632,7 @@ enum CameraRigCouplingPolicy {
     static let maxDistance: Float = 64
     static let unconstrainedMaxDistance: Float = 512
     static let defaultDistance: Float = 7.5
-    static let defaultFocusDistance: Float = 6.0
+    static let defaultFocusDistance: Float = 2.6
     static let defaultAvatarHeadHeight: Float = 1.65
     static let defaultPitch: Float = 0.32
 
