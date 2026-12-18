@@ -2301,7 +2301,8 @@ struct WorldViewportHostView: View {
             terrainPoint: terrainPoint,
             hasPendingRezPreset: controller.pendingRezPreset != nil,
             isBlockingOverlayOpen: controller.isBlockingOverlayOpen,
-            isRlvaTeleportLocationRestricted: isRlvaTplocRestricted
+            isRlvaTeleportLocationRestricted: isRlvaTplocRestricted,
+            rlvaBlockedNotice: DoubleTapMovementPolicy.rlvaTeleportLocationBlockedNotice
         )
         switch decision {
         case .ignore:

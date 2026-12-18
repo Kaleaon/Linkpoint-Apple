@@ -31,11 +31,11 @@ enum DoubleTapMovementPolicy {
 
     /// Maximum interval (milliseconds) between two touch taps on iOS to count
     /// as a double-tap when `UITouch.tapCount` is not already 2.
-    static let touchDoubleTapMaxIntervalMs: Double = 350
+    private static let touchDoubleTapMaxIntervalMs: Double = 350
 
     /// Maximum Manhattan distance (points) between the two touch taps on iOS
     /// to count as a double-tap.
-    static let touchDoubleTapMaxSlopPt: Double = 32
+    private static let touchDoubleTapMaxSlopPt: Double = 32
 
     /// Returns true when a touch-up event should be recognized as a double-tap
     /// without delaying single-tap delivery.
