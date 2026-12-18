@@ -735,6 +735,9 @@ private struct ImThreadDetailView: View {
                 },
                 textFieldAccessibilityIdentifier: "im_composer_field",
                 sendButtonAccessibilityIdentifier: "im_composer_send_button",
+                onTypingStateChanged: { isTyping in
+                    socialChatStore.sendImTyping(partnerId: partnerId, typing: isTyping)
+                },
                 onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }
             )
         }
@@ -744,11 +747,19 @@ private struct ImThreadDetailView: View {
             handleChatDrop(payloads)
         }
         .cockpitDropZoneOverlay(isTargeted: dropTargeted)
-        .onChange(of: partnerId) { _, _ in
+        .onAppear {
+            socialChatStore.noteImConversationVisible(partnerId, visible: true)
+        }
+        .onChange(of: partnerId) { oldPartnerId, newPartnerId in
+            socialChatStore.noteImConversationVisible(oldPartnerId, visible: false)
+            socialChatStore.sendImTyping(partnerId: oldPartnerId, typing: false)
+            socialChatStore.noteImConversationVisible(newPartnerId, visible: true)
             pendingShare = nil
             shareError = nil
         }
         .onDisappear {
+            socialChatStore.noteImConversationVisible(partnerId, visible: false)
+            socialChatStore.sendImTyping(partnerId: partnerId, typing: false)
             pendingShare = nil
             dropTargeted = false
         }

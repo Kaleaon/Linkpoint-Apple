@@ -20,14 +20,15 @@ import SwiftUI
 
 // MARK: - Floating Alert Toast Host
 
-/// Floating overlay host for live non-modal simulator alerts (`AlertMessage`,
-/// `AgentAlertMessage` with `modal == false`, `MeanCollisionAlert`, and
-/// `IM_FROM_TASK_AS_ALERT`).
+/// Floating overlay host for live non-modal simulator alerts, direct IMs, and
+/// non-snoozed group messages.
 ///
 /// Mounted via `.overlay(alignment: .top)` on the root session container so
 /// cards float cleanly above the 3D viewport without shifting layout.
 struct AlertToastHostView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var appReduceMotion
@@ -44,7 +45,7 @@ struct AlertToastHostView: View {
     }
 
     var body: some View {
-        let toasts = coordinator.activeAlertToasts
+        let toasts = coordinator.activeToasts
         VStack(spacing: 0) {
             if !toasts.isEmpty {
                 VStack(spacing: 8) {
@@ -52,7 +53,19 @@ struct AlertToastHostView: View {
                         AlertToastCardView(
                             item: item,
                             onDismiss: {
-                                coordinator.dismissAlertToast(id: item.id)
+                                coordinator.dismissToast(id: item.id)
+                            },
+                            onOpenConversation: openConversationAction(for: item),
+                            onQuickReply: quickReplyAction(for: item),
+                            onPauseAutoDismiss: { paused in
+                                if paused {
+                                    coordinator.pauseToastAutoDismiss(id: item.id)
+                                } else {
+                                    coordinator.resumeToastAutoDismiss(id: item.id)
+                                }
+                            },
+                            onTextInputFocusChanged: { focused in
+                                renderingSettingsStore.worldInputFocusController.textInputFocused = focused
                             }
                         )
                         .transition(cardTransition)
@@ -81,7 +94,39 @@ struct AlertToastHostView: View {
         }
     }
 
-    private func announceToastForVoiceOver(_ item: NotificationRecord) {
+    private func openConversationAction(for item: FloatingToastItem) -> (() -> Void)? {
+        switch item.target {
+        case .simulatorAlert:
+            return nil
+        case .directMessage(let partnerId, let partnerName):
+            return {
+                socialChatStore.openIm(partnerId: partnerId, partnerName: partnerName)
+                coordinator.dismissToast(id: item.id)
+            }
+        case .groupMessage(let groupId, _, _):
+            return {
+                socialChatStore.openGroupChat(groupId: groupId)
+                coordinator.dismissToast(id: item.id)
+            }
+        }
+    }
+
+    private func quickReplyAction(for item: FloatingToastItem) -> ((String) -> Bool)? {
+        switch item.target {
+        case .simulatorAlert:
+            return nil
+        case .directMessage(let partnerId, _):
+            return { draft in
+                socialChatStore.sendInstantMessage(partnerId: partnerId, text: draft)
+            }
+        case .groupMessage(let groupId, _, _):
+            return { draft in
+                socialChatStore.sendGroupChat(groupId: groupId, text: draft)
+            }
+        }
+    }
+
+    private func announceToastForVoiceOver(_ item: FloatingToastItem) {
         #if canImport(UIKit)
             var parts = [item.title]
             if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -96,58 +141,148 @@ struct AlertToastHostView: View {
 }
 
 private struct AlertToastCardView: View {
-    let item: NotificationRecord
+    let item: FloatingToastItem
     let onDismiss: () -> Void
+    let onOpenConversation: (() -> Void)?
+    let onQuickReply: ((String) -> Bool)?
+    let onPauseAutoDismiss: (Bool) -> Void
+    let onTextInputFocusChanged: (Bool) -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
+    @State private var isQuickReplyExpanded = false
+    @State private var replyDraft = ""
+    @State private var replyError: String?
+    @FocusState private var isReplyFocused: Bool
 
     private var minTouchTarget: CGFloat {
         CGFloat(NotificationCenterPolicy.minTouchTargetPt)
     }
 
+    private var iconName: String {
+        switch item.target {
+        case .simulatorAlert:
+            return "bell.badge.fill"
+        case .directMessage:
+            return "message.fill"
+        case .groupMessage:
+            return "person.3.fill"
+        }
+    }
+
+    private var canSendReply: Bool {
+        !replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "bell.badge.fill")
-                .linkpointFont(18, weight: .semibold)
-                .foregroundStyle(theme.scheme.primary.color)
-                .padding(.top, 2)
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: iconName)
+                    .linkpointFont(18, weight: .semibold)
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .linkpointFont(.subheadline)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(theme.scheme.onSurface.color)
-                    .lineLimit(2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(theme.scheme.onSurface.color)
+                        .lineLimit(2)
 
-                if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(item.subtitle)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(theme.scheme.primary.color)
-                        .lineLimit(1)
+                    if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(item.subtitle)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .lineLimit(1)
+                    }
+
+                    if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(item.body)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let onOpenConversation {
+                        releaseReplyFocus()
+                        onOpenConversation()
+                    } else {
+                        onDismiss()
+                    }
                 }
 
-                if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(item.body)
-                        .linkpointFont(.footnote)
+                if item.supportsQuickReply {
+                    Button {
+                        toggleQuickReply()
+                    } label: {
+                        Image(systemName: isQuickReplyExpanded ? "chevron.up" : "arrowshape.turn.up.left.fill")
+                            .linkpointFont(14, weight: .semibold)
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Shell.Contacts.messageAction.key)
+                    .accessibilityIdentifier("alert_toast_reply_\(item.id)")
+                }
+
+                Button {
+                    releaseReplyFocus()
+                    onDismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .linkpointFont(14, weight: .semibold)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(4)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Shell.Ui.dismissAlert.key)
+                .accessibilityIdentifier("alert_toast_dismiss_\(item.id)")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 2)
 
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .linkpointFont(14, weight: .semibold)
-                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                    .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
-                    .contentShape(Rectangle())
+            if item.supportsQuickReply, isQuickReplyExpanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        AccessibleLabeledField(L10n.Chat.messagePlaceholder.key) {
+                            TextField(L10n.Chat.messagePlaceholder.key, text: $replyDraft)
+                                .textFieldStyle(.roundedBorder)
+                                .focused($isReplyFocused)
+                                .submitLabel(.send)
+                                .frame(minHeight: minTouchTarget)
+                                .onSubmit { submitQuickReply() }
+                                .accessibilityIdentifier("alert_toast_reply_field_\(item.id)")
+                        }
+
+                        Button {
+                            submitQuickReply()
+                        } label: {
+                            Text(L10n.Common.send.key)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                                .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canSendReply)
+                        .accessibilityIdentifier("alert_toast_reply_send_\(item.id)")
+                    }
+
+                    if let replyError {
+                        Text(verbatim: replyError)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(theme.scheme.error.color)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("alert_toast_reply_error_\(item.id)")
+                    }
+                }
+                .padding(.trailing, 10)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.Shell.Ui.dismissAlert.key)
-            .accessibilityIdentifier("alert_toast_dismiss_\(item.id)")
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
@@ -161,10 +296,170 @@ private struct AlertToastCardView: View {
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.22), radius: 10, x: 0, y: 4)
-        .contentShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous))
-        .onTapGesture(perform: onDismiss)
+        .onChange(of: isReplyFocused) { _, focused in
+            onTextInputFocusChanged(focused)
+            onPauseAutoDismiss(focused || isQuickReplyExpanded)
+        }
+        .onDisappear {
+            releaseReplyFocus()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("alert_toast_card_\(item.id)")
+    }
+
+    private func toggleQuickReply() {
+        isQuickReplyExpanded.toggle()
+        replyError = nil
+        if isQuickReplyExpanded {
+            onPauseAutoDismiss(true)
+            isReplyFocused = true
+        } else {
+            releaseReplyFocus()
+        }
+    }
+
+    private func releaseReplyFocus() {
+        if isReplyFocused {
+            isReplyFocused = false
+        }
+        onTextInputFocusChanged(false)
+        onPauseAutoDismiss(false)
+    }
+
+    private func submitQuickReply() {
+        let trimmed = replyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let onQuickReply else { return }
+        if onQuickReply(trimmed) {
+            replyDraft = ""
+            replyError = nil
+            isQuickReplyExpanded = false
+            releaseReplyFocus()
+            onDismiss()
+        } else {
+            replyError = "Could not send message. Check your connection and try again."
+        }
+    }
+}
+
+// MARK: - Sticky Region Restart Countdown Banner
+
+/// Persistent top-overlay countdown banner surfaced whenever a simulator alert
+/// matches `RegionRestartAlertDetector` or `RegionRestartCountdownPolicy`.
+/// Bypasses Do Not Disturb and offers Teleport Home, Stay, and Dismiss actions.
+private struct RegionRestartCountdownBannerView: View {
+    let state: RegionRestartState
+    let onTeleportHome: () -> Void
+    let onStay: () -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(RegionRestartCountdownPolicy.minTouchTargetPt)
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: RegionRestartCountdownPolicy.tickIntervalSeconds)) { context in
+            let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000)
+            let remaining = RegionRestartCountdownPolicy.remainingSeconds(
+                restartAtMs: state.restartAtMs,
+                nowMs: nowMs
+            )
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .linkpointFont(18, weight: .semibold)
+                        .foregroundStyle(theme.scheme.error.color)
+                        .padding(.top, 2)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(verbatim: state.regionName ?? "Region Restart")
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(theme.scheme.onSurface.color)
+                                .lineLimit(1)
+
+                            if let remaining {
+                                Text(verbatim: RegionRestartCountdownPolicy.countdownText(remainingSeconds: remaining))
+                                    .linkpointFont(.subheadline)
+                                    .fontWeight(.bold)
+                                    .monospacedDigit()
+                                    .foregroundStyle(theme.scheme.onErrorContainer.color)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        theme.scheme.errorContainer.color,
+                                        in: Capsule()
+                                    )
+                                    .accessibilityIdentifier("region_restart_countdown_badge")
+                            }
+                        }
+
+                        if !state.rawMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(verbatim: state.rawMessage)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .linkpointFont(14, weight: .semibold)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.Common.dismiss.key)
+                    .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartDismissId)
+                }
+
+                HStack(spacing: 8) {
+                    Button(action: onTeleportHome) {
+                        Label {
+                            Text(L10n.Shell.Docked.teleportHomeA11y.key)
+                        } icon: {
+                            Image(systemName: "house.fill")
+                        }
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartTeleportHomeId)
+
+                    Button(action: onStay) {
+                        Text(L10n.Shell.Common.notNow.key)
+                            .linkpointFont(.subheadline)
+                            .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                            .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartStayId)
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .padding(.vertical, 10)
+            .background(
+                theme.scheme.surfaceContainerHigh.color.opacity(0.98),
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
+                    .stroke(theme.scheme.error.color.opacity(0.65), lineWidth: 1.5)
+            }
+            .shadow(color: .black.opacity(0.26), radius: 12, x: 0, y: 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("region_restart_countdown_banner")
+        }
     }
 }
 
@@ -510,7 +805,43 @@ struct NotificationPresentationOverlayModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .top) {
-                AlertToastHostView()
+                VStack(spacing: 6) {
+                    if let activeRestart = coordinator.activeRegionRestart {
+                        RegionRestartCountdownBannerView(
+                            state: activeRestart,
+                            onTeleportHome: {
+                                _ = coordinator.teleportHomeForRegionRestart {
+                                    teleportStore.teleportHome()
+                                }
+                            },
+                            onStay: {
+                                coordinator.stayForRegionRestart()
+                            },
+                            onDismiss: {
+                                coordinator.dismissRegionRestart()
+                            }
+                        )
+                        .frame(maxWidth: 460)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                        .transition(
+                            AccessibilityMotion.toastTransition(
+                                inApp: appReduceMotion,
+                                system: systemReduceMotion
+                            )
+                        )
+                    }
+                    AlertToastHostView()
+                }
+                .animation(
+                    AccessibilityMotion.overlayAnimation(
+                        inApp: appReduceMotion,
+                        system: systemReduceMotion,
+                        standard: .spring(response: 0.32, dampingFraction: 0.86)
+                    ),
+                    value: coordinator.activeRegionRestart?.notificationId
+                )
             }
             .overlay {
                 if !isYieldingToHigherPriorityModal {

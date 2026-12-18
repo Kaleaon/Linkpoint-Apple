@@ -4094,6 +4094,9 @@ struct SessionShellHost: View {
                 "tab:\(String(describing: tab))"
             )
         }
+        .onChange(of: isWorldZenMode, initial: true) { _, isZen in
+            lifecycleStore.setZenMode(isZen)
+        }
         .onChange(of: groupTargetTrigger) { _, _ in
             selectedTab = .people
         }

@@ -134,9 +134,10 @@ struct PresenceConfig: Codable, Equatable {
     var awayMessage: String = PresenceConfig.defaultAwayMessage
     var busyMessage: String = PresenceConfig.defaultBusyMessage
     var busyAutoDeclineTp: Bool = true
+    var sendTyping: Bool = true
 
     private enum CodingKeys: String, CodingKey {
-        case status, awayMessage, busyMessage, busyAutoDeclineTp
+        case status, awayMessage, busyMessage, busyAutoDeclineTp, sendTyping
     }
 
     static let defaultAwayMessage =
@@ -148,12 +149,14 @@ struct PresenceConfig: Codable, Equatable {
         status: PresenceStatus = .online,
         awayMessage: String = PresenceConfig.defaultAwayMessage,
         busyMessage: String = PresenceConfig.defaultBusyMessage,
-        busyAutoDeclineTp: Bool = true
+        busyAutoDeclineTp: Bool = true,
+        sendTyping: Bool = true
     ) {
         self.status = status
         self.awayMessage = awayMessage
         self.busyMessage = busyMessage
         self.busyAutoDeclineTp = busyAutoDeclineTp
+        self.sendTyping = sendTyping
     }
 
     // s1127: synthesized Codable does not use property defaults
@@ -165,6 +168,7 @@ struct PresenceConfig: Codable, Equatable {
         self.awayMessage = try container.decodeIfPresent(String.self, forKey: .awayMessage) ?? Self.defaultAwayMessage
         self.busyMessage = try container.decodeIfPresent(String.self, forKey: .busyMessage) ?? Self.defaultBusyMessage
         self.busyAutoDeclineTp = try container.decodeIfPresent(Bool.self, forKey: .busyAutoDeclineTp) ?? true
+        self.sendTyping = try container.decodeIfPresent(Bool.self, forKey: .sendTyping) ?? true
     }
 
     /// Android `activeAutoReplyText()`: nil when Online, else
@@ -202,6 +206,42 @@ enum PresenceStore {
     static func save(_ config: PresenceConfig, to defaults: UserDefaults = .standard) {
         guard let data = try? JSONEncoder().encode(config) else { return }
         defaults.set(data, forKey: defaultsKey)
+    }
+
+    /// Per-account UserDefaults key for `L10n.Settings.sendTyping`
+    /// (Firestorm `FSSendTypingState` parity).
+    static func sendTypingDefaultsKey(accountKey: String) -> String {
+        let normalized = accountKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "linkpoint.sendTyping.\(normalized)"
+    }
+
+    /// Loads the per-account `sendTyping` preference (defaults to `true`,
+    /// matching Firestorm's `FSSendTypingState` default).
+    static func loadSendTyping(
+        accountKey: String?,
+        fallback: Bool = true,
+        from defaults: UserDefaults = .standard
+    ) -> Bool {
+        guard let accountKey, !accountKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return fallback
+        }
+        let key = sendTypingDefaultsKey(accountKey: accountKey)
+        guard defaults.object(forKey: key) != nil else {
+            return fallback
+        }
+        return defaults.bool(forKey: key)
+    }
+
+    /// Persists the per-account `sendTyping` preference.
+    static func saveSendTyping(
+        _ enabled: Bool,
+        accountKey: String?,
+        to defaults: UserDefaults = .standard
+    ) {
+        guard let accountKey, !accountKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        defaults.set(enabled, forKey: sendTypingDefaultsKey(accountKey: accountKey))
     }
 }
 
@@ -317,6 +357,7 @@ struct PresenceSettingsView: View {
     @State private var awayDraft: String
     @State private var busyDraft: String
     @State private var autoDeclineTp: Bool
+    @State private var sendTyping: Bool
     @State private var orderingState = OfflinePresenceOrderingPolicy.State()
     @State private var widgetThrottler = PresenceWidgetPolicy.Throttler()
 
@@ -325,6 +366,7 @@ struct PresenceSettingsView: View {
         _awayDraft = State(initialValue: config.awayMessage)
         _busyDraft = State(initialValue: config.busyMessage)
         _autoDeclineTp = State(initialValue: config.busyAutoDeclineTp)
+        _sendTyping = State(initialValue: config.sendTyping)
     }
 
     private func orderingStatus(for status: PresenceStatus) -> OfflinePresenceOrderingPolicy.Status {
@@ -441,7 +483,15 @@ struct PresenceSettingsView: View {
                     summary: L10n.Shell.Presence.automaticallyRefusesIncomingTeleportOffers.localized(in: locale),
                     accessibilityIdentifier: "presence_busy_decline_tp_switch"
                 )
+                AccessibleSwitchRow(
+                    title: L10n.Settings.sendTyping.localized(in: locale),
+                    isOn: $sendTyping,
+                    accessibilityIdentifier: "presence_send_typing_switch"
+                )
             }
+        }
+        .onChange(of: sendTyping) { _, enabled in
+            socialChatStore.setSendTypingEnabled(enabled)
         }
         .linkpointFormSurface()
         .navigationTitle(L10n.Shell.Ui.presenceAutoResponse.key)
@@ -457,7 +507,8 @@ struct PresenceSettingsView: View {
                     socialChatStore.updatePresenceSettings(
                         awayMessage: awayDraft,
                         busyMessage: busyDraft,
-                        busyAutoDeclineTp: autoDeclineTp
+                        busyAutoDeclineTp: autoDeclineTp,
+                        sendTyping: sendTyping
                     )
                     _ = OfflinePresenceOrderingPolicy.apply(
                         orderingConfig(from: socialChatStore.presenceConfig),

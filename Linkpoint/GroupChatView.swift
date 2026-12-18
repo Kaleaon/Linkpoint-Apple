@@ -110,6 +110,19 @@ struct GroupChatView: View {
                 socialChatStore.consumeGroupTarget()
             }
         }
+        .onChange(of: openGroupId, initial: true) { oldGroupId, newGroupId in
+            if let oldGroupId, oldGroupId != newGroupId {
+                socialChatStore.noteGroupConversationVisible(oldGroupId, visible: false)
+            }
+            if let newGroupId {
+                socialChatStore.noteGroupConversationVisible(newGroupId, visible: true)
+            }
+        }
+        .onDisappear {
+            if let openGroupId {
+                socialChatStore.noteGroupConversationVisible(openGroupId, visible: false)
+            }
+        }
     }
 }
 

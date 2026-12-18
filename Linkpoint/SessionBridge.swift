@@ -1204,6 +1204,33 @@ final class SessionBridge {
         socialChatStore.onLiveWebLinkNotification = { [weak self] record in
             self?.lifecycleStore.notificationPresentation.onLiveNotification(record)
         }
+        lifecycleStore.isConversationOpenProvider = { [weak self] conversation in
+            self?.socialChatStore.isConversationVisible(conversation) ?? false
+        }
+        socialChatStore.onLiveDirectMessageToast = { [weak self] id, partnerId, partnerName, body, timestampMs, isMuted in
+            guard let self, self.lifecycleStore.notifyPrivateIM else { return }
+            self.lifecycleStore.notificationPresentation.onLiveDirectMessage(
+                id: id,
+                partnerId: partnerId,
+                partnerName: partnerName,
+                body: body,
+                timestampMs: timestampMs,
+                isMuted: isMuted
+            )
+        }
+        socialChatStore.onLiveGroupMessageToast = { [weak self] id, groupId, groupName, senderName, body, timestampMs, isMuted, isSnoozed in
+            guard let self, self.lifecycleStore.notifyGroupChat else { return }
+            self.lifecycleStore.notificationPresentation.onLiveGroupMessage(
+                id: id,
+                groupId: groupId,
+                groupName: groupName,
+                senderName: senderName,
+                body: body,
+                timestampMs: timestampMs,
+                isMuted: isMuted,
+                isSnoozed: isSnoozed
+            )
+        }
 
         // Minimap / Grid Search / Heading providers (teleport state & completion
         // are owned exclusively by NavigationCoordinator).
@@ -3410,6 +3437,19 @@ final class SessionBridge {
             }
             session.sendInstantMessage(toId: id, text: text)
             return true
+        }
+        socialChatStore.onSendImTyping = { [weak self] partnerId, typing in
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session,
+                  let id = Uuid.companion.parse(text: partnerId.uuidString)
+            else {
+                return
+            }
+            guard self.commerceInventoryStore.rlvaRestrictions.canSendIm(targetId: partnerId) else {
+                return
+            }
+            session.sendTyping(toId: id, typing: typing)
         }
         socialChatStore.socialActionsGateway = LiveSocialActionsGateway(sessionProvider: { [weak self] in
             self?.session
