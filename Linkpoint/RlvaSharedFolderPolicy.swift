@@ -1208,14 +1208,19 @@ struct RlvaUiGateDecision: Equatable {
 
     /// Notice for a touch refused by the `@fartouch` reach
     /// limit, or nil when the touch may proceed (session
-    /// 1531 host seam; wording from the cycle-754
-    /// `SharedMediaTouchNoticePolicy`, verbatim pending
-    /// catalog keys). HUD/self-attached touches are exempt
-    /// and an unknown distance never blocks.
+    /// 1531 host seam; localized session 1532). With a
+    /// `locale` the catalog string resolves in that locale
+    /// (the limit is always known here — an unset limit
+    /// never blocks); without one the exact English wording
+    /// from the cycle-754 `SharedMediaTouchNoticePolicy`
+    /// stands, so non-UI callers keep their text.
+    /// HUD/self-attached touches are exempt and an unknown
+    /// distance never blocks.
     static func farTouchBlockedNotice(
         store: RlvaRestrictionStore,
         distanceMeters: Float?,
-        isHudOrSelfAttached: Bool
+        isHudOrSelfAttached: Bool,
+        locale: Locale? = nil
     ) -> String? {
         let limit = store.maxTouchDistanceMeters()
         guard !touchAllowed(
@@ -1223,8 +1228,14 @@ struct RlvaUiGateDecision: Equatable {
             isHudOrSelfAttached: isHudOrSelfAttached,
             distanceMeters: distanceMeters
         ) else { return nil }
-        return SharedMediaTouchNoticePolicy.notice(
-            maxDistanceMeters: limit
+        guard let locale, let limit else {
+            return SharedMediaTouchNoticePolicy.notice(
+                maxDistanceMeters: limit
+            )
+        }
+        return L10n.Shell.Rlva.farTouchBlockedNotice.formatted(
+            in: locale,
+            ["distance": String(format: "%.1f", Double(limit))]
         )
     }
 

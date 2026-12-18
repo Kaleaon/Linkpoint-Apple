@@ -247804,6 +247804,77 @@
         }
       }
     },
+    "shell.rlva.far_touch_blocked_notice": {
+      "comment": "RLVa @fartouch blocked-touch notice (session 1532); machine-quality translations, native review owed. {distance} is the reach limit in metres, one decimal.",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اللمس محظور بسبب قيد RLVa على مسافة تتجاوز {distance} م."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berühren ist durch eine RLVa-Einschränkung über {distance} m hinaus blockiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch is blocked by RLVa beyond {distance} m."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar está bloqueado por una restricción de RLVa más allá de {distance} m."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toucher est bloqué par une restriction RLVa au-delà de {distance} m."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toccare è bloccato da una restrizione RLVa oltre {distance} m."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{distance} m を超えるタッチは RLVa 制限によりブロックされています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{distance} m를 초과하는 터치는 RLVa 제한으로 차단되어 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocar está bloqueado por uma restrição de RLVa além de {distance} m."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Касание заблокировано ограничением RLVa на расстоянии более {distance} м."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超过 {distance} 米的触摸已被 RLVa 限制阻止。"
+          }
+        }
+      }
+    },
     "shell.rlva.hud_hidden_notice": {
       "comment": "RLVa blocked-action notice (session 1490); machine-quality translations, native review owed. The (@behaviour) token stays literal.",
       "localizations": {

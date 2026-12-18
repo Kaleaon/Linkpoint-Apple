@@ -1049,4 +1049,28 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
             store: off, distanceMeters: 99, isHudOrSelfAttached: false))
     }
+
+    func testFarTouchNoticeLocalized() {
+        let s = store([("fartouch", "2.5", "n")])
+        // No locale: shipped English, byte-for-byte.
+        XCTAssertEqual(
+            RlvaUiGateDecision.farTouchBlockedNotice(
+                store: s, distanceMeters: 4, isHudOrSelfAttached: false),
+            "Touch is blocked by RLVa beyond 2.5 m.")
+        // Locale form resolves through the catalog key with
+        // the limit substituted for {distance}.
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            RlvaUiGateDecision.farTouchBlockedNotice(
+                store: s, distanceMeters: 4,
+                isHudOrSelfAttached: false, locale: en),
+            L10n.Shell.Rlva.farTouchBlockedNotice.formatted(
+                in: en, ["distance": "2.5"]))
+        XCTAssertTrue(L10n.Shell.Rlva.allKeys.contains(
+            L10n.Shell.Rlva.farTouchBlockedNotice))
+        // Within reach stays nil in the locale form too.
+        XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
+            store: s, distanceMeters: 2.5,
+            isHudOrSelfAttached: false, locale: en))
+    }
 }
