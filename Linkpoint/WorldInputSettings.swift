@@ -218,6 +218,7 @@ struct WorldInputSettingsView: View {
     /// writer today.
     @State private var controlStyle: MovementControlStyle = MovementPreferences.controlStyle()
     @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
+    @State private var doubleTapMovementMode: DoubleTapMovementMode = MovementPreferences.doubleTapMovementMode()
 
     private enum WorldCaptureButton: Hashable {
         case bindEsc, bindTab, clearBinding, cancel
@@ -246,6 +247,7 @@ struct WorldInputSettingsView: View {
             controllerMappingSection
             sensitivitySection
             touchJoystickSection
+            doubleTapMovementSection
             keyBindingsSection
             resetControlsSection
         }
@@ -255,12 +257,16 @@ struct WorldInputSettingsView: View {
         .onAppear {
             controlStyle = MovementPreferences.controlStyle()
             horizontalMode = MovementPreferences.horizontalMode()
+            doubleTapMovementMode = MovementPreferences.doubleTapMovementMode()
         }
         .onChange(of: controlStyle) { _, next in
             applyControlStyleChange(next)
         }
         .onChange(of: horizontalMode) { _, next in
             MovementPreferences.setHorizontalMode(next)
+        }
+        .onChange(of: doubleTapMovementMode) { _, next in
+            MovementPreferences.setDoubleTapMovementMode(next)
         }
         .sheet(isPresented: $showingCapture) {
             captureSheet
@@ -605,6 +611,27 @@ struct WorldInputSettingsView: View {
             Text(L10n.Shell.Controls.touchJoystick.key)
         } footer: {
             Text(L10n.Shell.Controls.theTouchJoystickIsThe.key)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var doubleTapMovementSection: some View {
+        Section {
+            Picker(L10n.Shell.Controls.doubleTapMovement.key, selection: $doubleTapMovementMode) {
+                ForEach(DoubleTapMovementMode.allCases, id: \.self) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 48)
+            .accessibilityLabel(L10n.Shell.Controls.doubleTapMovement.key)
+            .accessibilityHint(L10n.Shell.Controls.doubleTapMovementHint.key)
+            .accessibilityIdentifier("controls_double_tap_movement_picker")
+        } header: {
+            Text(L10n.Shell.Controls.doubleTapMovement.key)
+        } footer: {
+            Text(L10n.Shell.Controls.doubleTapMovementFooter.key)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
         }

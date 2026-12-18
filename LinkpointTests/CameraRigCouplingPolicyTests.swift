@@ -289,4 +289,126 @@ final class CameraRigCouplingPolicyTests: XCTestCase {
         rig.mode = .mouselook
         XCTAssertEqual(rig.pitch, 0, accuracy: 1e-5)
     }
+
+    func testDisableCameraConstraintsLiftsDistanceClampTo512Meters() {
+        XCTAssertEqual(
+            CameraRigCouplingPolicy.effectiveMaxDistance(constraintsDisabled: false),
+            CameraRigCouplingPolicy.maxDistance,
+            accuracy: 1e-5
+        )
+        XCTAssertEqual(
+            CameraRigCouplingPolicy.effectiveMaxDistance(constraintsDisabled: true),
+            CameraRigCouplingPolicy.unconstrainedMaxDistance,
+            accuracy: 1e-5
+        )
+        XCTAssertEqual(CameraRigCouplingPolicy.unconstrainedMaxDistance, 512, accuracy: 1e-5)
+
+        // Default constrained zoom clamps at 64 m.
+        var rig = CameraRigCouplingState(mode: .freeOrbit, distance: 10)
+        rig.zoom(deltaMeters: 200)
+        XCTAssertEqual(rig.distance, CameraRigCouplingPolicy.maxDistance, accuracy: 1e-4)
+
+        // Unconstrained zoom reaches up to 512 m and clamps beyond 512 m.
+        rig.zoom(deltaMeters: 200, constraintsDisabled: true)
+        XCTAssertEqual(rig.distance, 264, accuracy: 1e-4)
+        rig.zoom(deltaMeters: 1000, constraintsDisabled: true)
+        XCTAssertEqual(rig.distance, 512, accuracy: 1e-4)
+
+        // Capture, serialize, parse, and snap custom angle preserve 250 m when unconstrained,
+        // and clamp to 64 m when constrained.
+        rig.distance = 250
+        let unconstrainedCapture = rig.captureCustomAngle(avatarYaw: 0, constraintsDisabled: true)
+        XCTAssertEqual(unconstrainedCapture.distanceMeters, 250, accuracy: 1e-4)
+        let constrainedCapture = rig.captureCustomAngle(avatarYaw: 0, constraintsDisabled: false)
+        XCTAssertEqual(constrainedCapture.distanceMeters, 64, accuracy: 1e-4)
+
+        let parsedUnconstrained = CameraSnapAngle.parse(
+            unconstrainedCapture.serialize(),
+            constraintsDisabled: true
+        )
+        XCTAssertEqual(parsedUnconstrained?.distanceMeters ?? 0, 250, accuracy: 1e-4)
+        let parsedClamped = CameraSnapAngle.parse("0.0|0.2|900.0|1", constraintsDisabled: true)
+        XCTAssertEqual(parsedClamped?.distanceMeters ?? 0, 512, accuracy: 1e-4)
+        let parsedDefault = CameraSnapAngle.parse("0.0|0.2|900.0|1")
+        XCTAssertEqual(parsedDefault?.distanceMeters ?? 0, 64, accuracy: 1e-4)
+
+        var restored = CameraRigCouplingState()
+        restored.snapToCustomAngle(unconstrainedCapture, avatarYaw: 0, constraintsDisabled: true)
+        XCTAssertEqual(restored.distance, 250, accuracy: 1e-4)
+        restored.snapToCustomAngle(unconstrainedCapture, avatarYaw: 0, constraintsDisabled: false)
+        XCTAssertEqual(restored.distance, 64, accuracy: 1e-4)
+
+        // Re-enabling constraints while zoomed past 64 m clamps cleanly on the next zoom step.
+        rig.distance = 300
+        rig.zoom(deltaMeters: 0, constraintsDisabled: false)
+        XCTAssertEqual(rig.distance, 64, accuracy: 1e-4)
+
+        // Non-finite zoom deltas and distances never produce NaN.
+        rig.distance = 120
+        rig.zoom(deltaMeters: .nan, constraintsDisabled: true)
+        rig.zoom(deltaMeters: .infinity, constraintsDisabled: true)
+        XCTAssertEqual(rig.distance, 120, accuracy: 1e-4)
+        rig.distance = .nan
+        rig.zoom(deltaMeters: 5, constraintsDisabled: true)
+        XCTAssertEqual(rig.distance, CameraRigCouplingPolicy.defaultDistance + 5, accuracy: 1e-4)
+
+        // resetToDefault always returns to defaultDistance (7.5 m) behind the avatar.
+        rig.distance = 400
+        rig.resetToDefault(avatarYaw: 0.5)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertEqual(rig.distance, CameraRigCouplingPolicy.defaultDistance, accuracy: 1e-4)
+        XCTAssertEqual(rig.distance, 7.5, accuracy: 1e-4)
+    }
+
+    func testFocusOnWorldPointAndClearingTransitions() {
+        var rig = CameraRigCouplingState(mode: .follow, yaw: 0, pitch: 0.32, distance: 7.5)
+        rig.focusOnWorldPoint(
+            targetX: 150,
+            targetY: 140,
+            targetZ: 30,
+            avatarX: 128,
+            avatarY: 128,
+            avatarZ: 25,
+            avatarHeadHeight: 1.65
+        )
+        XCTAssertEqual(rig.mode, .freeOrbit)
+        XCTAssertTrue(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset.x, 22, accuracy: 1e-4)
+        XCTAssertEqual(rig.freeOffset.y, 12, accuracy: 1e-4)
+        XCTAssertEqual(rig.freeOffset.z, 3.35, accuracy: 1e-4)
+        XCTAssertEqual(rig.distance, CameraRigCouplingPolicy.defaultFocusDistance, accuracy: 1e-4)
+
+        // Non-finite target is ignored without corrupting state.
+        rig.focusOnWorldPoint(
+            targetX: .nan,
+            targetY: 0,
+            targetZ: 0,
+            avatarX: 128,
+            avatarY: 128,
+            avatarZ: 25
+        )
+        XCTAssertTrue(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset.x, 22, accuracy: 1e-4)
+
+        // Movement follow clears focus and resets freeOffset.
+        rig.enterMovementFollow(avatarYaw: 0.5)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertFalse(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset, .zero)
+
+        // Region-change clear also clears focus and resets freeOffset.
+        rig.focusOnWorldPoint(
+            targetX: 160,
+            targetY: 160,
+            targetZ: 40,
+            avatarX: 128,
+            avatarY: 128,
+            avatarZ: 25
+        )
+        XCTAssertTrue(rig.hasFocusTarget)
+        rig.clearFocusTarget(avatarYaw: 1.0)
+        XCTAssertEqual(rig.mode, .follow)
+        XCTAssertFalse(rig.hasFocusTarget)
+        XCTAssertEqual(rig.freeOffset, .zero)
+    }
 }

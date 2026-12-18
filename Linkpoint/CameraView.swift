@@ -94,6 +94,7 @@ struct CameraView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -444,6 +445,14 @@ struct CameraView: View {
                     modeButton(mode: mode, label: rigLabel, isSelected: isSelected)
                 }
             }
+            AccessibleSwitchRow(
+                title: L10n.Shell.QuickPrefs.disableCameraConstraints.localized(in: locale),
+                isOn: Binding(
+                    get: { renderingSettingsStore.disableCameraConstraints },
+                    set: { renderingSettingsStore.setDisableCameraConstraints($0) }
+                ),
+                accessibilityIdentifier: "camera_disable_camera_constraints"
+            )
         } header: {
             Text(L10n.Shell.Camera.cameraMode.key)
                 .accessibilityAddTraits(.isHeader)

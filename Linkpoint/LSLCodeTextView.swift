@@ -32,6 +32,9 @@ struct LSLCursorCommand: Equatable {
     }
 
     struct LSLCodeTextView: UIViewRepresentable {
+        @Environment(\.linkpointTextScale) private var textScale
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
         @Binding var text: String
         @Binding var cursorPosition: LSLCursorPosition
         let isEditable: Bool
@@ -89,6 +92,7 @@ struct LSLCursorCommand: Equatable {
             if textView.isEditable != isEditable {
                 textView.isEditable = isEditable
             }
+            let currentFontPointSize = coordinator.codeFont().pointSize
             coordinator.applyAppearance(to: container, palette: palette)
 
             var needsImmediateHighlight = false
@@ -106,12 +110,14 @@ struct LSLCursorCommand: Equatable {
             }
 
             if coordinator.lastPalette != palette
+                || coordinator.lastFontPointSize != currentFontPointSize
                 || coordinator.lastSearchMatches != searchMatches
                 || coordinator.lastActiveMatchIndex != activeMatchIndex {
                 needsImmediateHighlight = true
             }
 
             if needsImmediateHighlight {
+                coordinator.lastFontPointSize = currentFontPointSize
                 coordinator.applyHighlightingImmediately(
                     to: textView,
                     palette: palette,
@@ -148,6 +154,7 @@ struct LSLCursorCommand: Equatable {
             var isUpdatingFromTextView = false
             var isUpdatingProgrammatically = false
             var lastPalette: LSLSyntaxPalette?
+            var lastFontPointSize: CGFloat?
             var lastSearchMatches: [NSRange] = []
             var lastActiveMatchIndex: Int?
             var lastHandledCommandID: UUID?
@@ -161,9 +168,13 @@ struct LSLCursorCommand: Equatable {
                 highlightWorkItem?.cancel()
             }
 
-            private func codeFont() -> UIFont {
-                let size = UIFont.preferredFont(forTextStyle: .callout).pointSize
-                return UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            func codeFont() -> UIFont {
+                UiFontScale.scaledUIFont(
+                    style: .callout,
+                    scale: parent.textScale,
+                    design: .monospaced,
+                    dynamicTypeSize: parent.dynamicTypeSize
+                )
             }
 
             func applyAppearance(to container: LSLCodeEditorContainerView, palette: LSLSyntaxPalette) {
