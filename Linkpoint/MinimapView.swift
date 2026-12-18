@@ -317,14 +317,7 @@ struct MinimapView: View {
                     Text(region)
                         .linkpointFont(.caption)
                         .foregroundStyle(mapPalette.overlayInk.color)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(
-                            mapPalette.overlayScrimRGB.color.opacity(
-                                MapCartographicPalette.labelScrimAlpha
-                            )
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .minimapOverlayLabelScrim(mapPalette)
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
                 }
@@ -374,6 +367,7 @@ struct MinimapView: View {
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(mapPalette.overlayInk.color)
+                        .minimapOverlayLabelScrim(mapPalette)
                         .position(x: size / 2, y: size / 2 + 18)
                 }
             }
@@ -420,7 +414,8 @@ struct MinimapView: View {
                     .position(x: centre, y: centre)
                 Text(ring.label)
                     .linkpointFont(.caption2)
-                    .foregroundStyle(mapPalette.overlayInk.color.opacity(0.85))
+                    .foregroundStyle(mapPalette.overlayInk.color)
+                    .minimapOverlayLabelScrim(mapPalette)
                     .position(x: centre + 3, y: centre - radius + 11)
             }
         }
@@ -534,6 +529,7 @@ struct MinimapView: View {
                         Text("\(Int(distance.rounded())) m")
                             .linkpointFont(.caption2)
                             .foregroundStyle(mapPalette.overlayInk.color)
+                            .minimapOverlayLabelScrim(mapPalette)
                             .offset(y: 14)
                     }
                 }
@@ -600,6 +596,7 @@ struct MinimapView: View {
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(mapPalette.overlayInk.color)
+                            .minimapOverlayLabelScrim(mapPalette)
                     }
                 }
             )
@@ -628,6 +625,7 @@ struct MinimapView: View {
                     Text("\(Int(distance.rounded())) m")
                         .linkpointFont(.caption2)
                         .foregroundStyle(mapPalette.overlayInk.color)
+                        .minimapOverlayLabelScrim(mapPalette)
                         .offset(y: 14)
                 }
             }
@@ -1032,5 +1030,29 @@ struct MinimapView: View {
         Text(L10n.Shell.Minimap.mutedAvatarDotsArriveWith.key)
             .linkpointFont(.footnote)
             .foregroundStyle(.secondary)
+    }
+}
+
+/// Label scrim for minimap text drawn over the map tile
+/// (mirror cycles 725-726): opaque `overlayInk` on
+/// `overlayScrimRGB` at the single-sourced label-scrim
+/// alpha -- the exact
+/// composite the palette derivation enforces AA against for
+/// black and white tiles. Bare or translucent ink over an
+/// arbitrary tile has no contrast guarantee, so every
+/// tile-overlaid minimap label (region, YOU, range-ring,
+/// edge distance, ping type) rides this scrim.
+private extension View {
+    func minimapOverlayLabelScrim(
+        _ palette: MapCartographicPalette
+    ) -> some View {
+        padding(.horizontal, 4)
+            .padding(.vertical, 1)
+            .background(
+                palette.overlayScrimRGB.color.opacity(
+                    MapCartographicPalette.labelScrimAlpha
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }
