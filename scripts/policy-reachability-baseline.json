@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 34,
+  "max_unwired_policies": 33,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -193,12 +193,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "VoiceController synchronous detachActiveSession lifecycle guard (cycle 537)"
-    },
-    "Linkpoint/WearableLinkFetchPolicy.swift": {
-      "owner_wave": "wave-3-inventory-appearance",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "linkpoint-base U-67 wearable inventory link fetch verb"
     },
     "Linkpoint/WearableUdpPersistencePolicy.swift": {
       "owner_wave": "wave-3-world-state",
