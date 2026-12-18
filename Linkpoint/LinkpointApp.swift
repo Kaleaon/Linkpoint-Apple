@@ -2717,6 +2717,8 @@ struct SessionShellContainer<Content: View>: View {
             if socialChatStore.profileTarget == target {
                 socialChatStore.dismissProfile()
             }
+        case .marketplace:
+            commerceInventoryStore.refreshAfterMarketplaceDismissal()
         case .viewerUriGroupProfile(let presentation):
             if viewerUriRouter.presentedGroupProfile?.id == presentation.id {
                 viewerUriRouter.dismissPresentedGroupProfile()
@@ -2826,6 +2828,8 @@ struct SessionShellContainer<Content: View>: View {
         case .outfits:
             OutfitsView()
                 .linkpointScreenSurface()
+        case .marketplace(let url):
+            MarketplaceSafariSheetContainer(url: url)
         case .voiceControls(let plan):
             VoiceMixerView()
                 .padding(.horizontal, CGFloat(plan.sheetHorizontalPadding))
@@ -4246,6 +4250,16 @@ struct SessionShellHost: View {
             modalCoordinator.present(.tool(.blocked))
         case .calendar:
             modalCoordinator.present(.tool(.calendarComposer))
+        case .marketplace:
+            if case .present(let url) = MarketplacePolicy.launchDecision(
+                url: commerceInventoryStore.marketplaceUrl,
+                sheetPresented: {
+                    if case .marketplace = modalCoordinator.activeModal { return true }
+                    return false
+                }()
+            ) {
+                modalCoordinator.present(.marketplace(url))
+            }
         case .settings:
             modalCoordinator.present(.hub(.settings))
         case .diagnostics:

@@ -1206,6 +1206,10 @@ struct ObjectInteractionSheetView: View {
                     ? taskItems
                     : (canMutateContents ? commerceInventoryStore.taskInventoryContents(localId: object.localId) : []),
                 buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+                gridKey: commerceInventoryStore.activeGridKey,
+                fetchCurrencyQuote: { amount in
+                    await commerceInventoryStore.fetchLindeXQuote(amount: amount)
+                },
                 objectId: objectUUID,
                 spendGuardrailConfig: spendGuardrailConfig,
                 spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,

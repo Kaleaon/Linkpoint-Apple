@@ -393,6 +393,10 @@ final class SessionBridge {
         CustomGridStore.buyCurrencyURL(forGridKey: gridKey, in: defaults)
     }
 
+    static func marketplaceUrl(forGridKey gridKey: String, defaults: UserDefaults = .standard) -> String? {
+        CustomGridStore.marketplaceURL(forGridKey: gridKey, in: defaults)
+    }
+
     static var grids: [linkpoint_base.Grid] {
         builtInGrids + CustomGridStore.load().map {
             linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
@@ -4787,8 +4791,10 @@ final class SessionBridge {
                         gridKey: grid.key,
                         name: name,
                         agentId: agentUuid,
+                        sessionId: UUID(uuidString: result.sessionId),
                         endpointSecurityPolicy: gridPolicy,
-                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
+                        buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key),
+                        marketplaceUrl: Self.marketplaceUrl(forGridKey: grid.key)
                     )
                     self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()

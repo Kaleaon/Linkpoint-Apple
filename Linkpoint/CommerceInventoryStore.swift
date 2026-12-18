@@ -135,11 +135,18 @@ final class CommerceInventoryStore {
     }
 
     private(set) var selfId: UUID?
+    private(set) var activeSessionId: UUID?
     private(set) var activeGridKey: String?
     /// Validated HTTPS currency purchase URL for the active grid
     /// (`agni` / `aditi` -> LindeX; `nil` on custom/OpenSim grids unless
     /// explicitly configured with a valid HTTPS URL). Cleared on logout.
     private(set) var buyCurrencyUrl: URL?
+    /// Validated HTTPS Marketplace URL for the active grid
+    /// (`agni` / `aditi` -> `https://marketplace.secondlife.com/`; `nil` on
+    /// custom/OpenSim grids unless explicitly configured with a valid HTTPS URL).
+    /// Cleared on logout.
+    private(set) var marketplaceUrl: URL?
+    @ObservationIgnored var lindeXQuoteService = LindeXQuoteService()
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
     /// (`false` unless built with `LINKPOINT_ENABLE_LIVE_LINDEN_TRANSFERS`).
@@ -698,14 +705,21 @@ final class CommerceInventoryStore {
         gridKey: String,
         name: String,
         agentId: UUID?,
+        sessionId: UUID? = nil,
         endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
-        buyCurrencyUrl: String? = nil
+        buyCurrencyUrl: String? = nil,
+        marketplaceUrl: String? = nil
     ) {
         hasActiveSession = true
         activeGridKey = gridKey
+        activeSessionId = sessionId
         self.buyCurrencyUrl = BuyLindenShortfallPolicy.resolvedBuyCurrencyURL(
             gridKey: gridKey,
             configuredRawURL: buyCurrencyUrl
+        )
+        self.marketplaceUrl = MarketplacePolicy.resolvedMarketplaceURL(
+            gridKey: gridKey,
+            configuredRawURL: marketplaceUrl
         )
         selfId = agentId
         sessionLoginEpochSec = Int64(Date().timeIntervalSince1970)
@@ -1106,12 +1120,48 @@ final class CommerceInventoryStore {
         buyCurrencyUrl = BuyLindenShortfallPolicy.validatedURL(raw: rawURL)
     }
 
+    func applyMarketplaceUrl(_ rawURL: String?) {
+        marketplaceUrl = MarketplacePolicy.validatedURL(raw: rawURL)
+    }
+
+    /// Fetches a read-only LindeX USD quote for `amount` L$ on `agni`/`aditi`.
+    /// Returns `.idle` on non-Second Life grids and degrades cleanly to
+    /// `.unavailable` when offline or unauthenticated.
+    func fetchLindeXQuote(amount: Int) async -> LindeXQuoteState {
+        await lindeXQuoteService.quote(
+            gridKey: activeGridKey,
+            amount: amount,
+            agentId: selfId,
+            sessionId: activeSessionId
+        )
+    }
+
+    /// Refreshes both L$ balance and the Received Items inventory folder after
+    /// dismissing the in-app Marketplace Safari sheet.
+    func refreshAfterMarketplaceDismissal() {
+        let plan = MarketplacePolicy.returnPlan
+        if plan.refreshBalance {
+            refreshLindenBalance()
+        }
+        if plan.refreshReceivedItems {
+            let folderId = InventoryTabsPolicy.receivedItemsFolderId(inventorySnapshot)
+                ?? inventorySnapshot.rootFolderId
+            if let folderId {
+                fetchInventoryFolder(id: folderId) { _ in }
+            }
+        }
+    }
+
     func clearPaymentState() {
         lindenBalance = nil
         paymentNotices = []
         paymentTarget = nil
         activeGridKey = nil
+        activeSessionId = nil
         buyCurrencyUrl = nil
+        marketplaceUrl = nil
+        let quoteService = lindeXQuoteService
+        Task { await quoteService.clearCache() }
         objectOwnerIds = [:]
         groupOwnedObjects = [:]
         groupNames = [:]

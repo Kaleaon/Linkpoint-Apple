@@ -20,6 +20,7 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
     public let loginUrl: String
     public let allowInsecureHTTP: Bool
     public let buyCurrencyUrl: String?
+    public let marketplaceUrl: String?
     public let gridNick: String?
     public let welcomeUrl: String?
     public let registerUrl: String?
@@ -30,7 +31,7 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
     public var id: String { key }
 
     private enum CodingKeys: String, CodingKey {
-        case key, label, loginUrl, allowInsecureHTTP, buyCurrencyUrl
+        case key, label, loginUrl, allowInsecureHTTP, buyCurrencyUrl, marketplaceUrl
         case gridNick, welcomeUrl, registerUrl, passwordUrl, helpUrl, economyUrl
     }
 
@@ -40,6 +41,7 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
         loginUrl: String,
         allowInsecureHTTP: Bool = false,
         buyCurrencyUrl: String? = nil,
+        marketplaceUrl: String? = nil,
         gridNick: String? = nil,
         welcomeUrl: String? = nil,
         registerUrl: String? = nil,
@@ -52,6 +54,7 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
         self.loginUrl = loginUrl
         self.allowInsecureHTTP = allowInsecureHTTP
         self.buyCurrencyUrl = Self.normalizeBuyCurrencyURL(buyCurrencyUrl)
+        self.marketplaceUrl = Self.normalizeMarketplaceURL(marketplaceUrl)
         self.gridNick = Self.normalizeOptionalField(gridNick)
         self.welcomeUrl = Self.normalizeOptionalField(welcomeUrl)
         self.registerUrl = Self.normalizeOptionalField(registerUrl)
@@ -68,6 +71,9 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
         allowInsecureHTTP = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureHTTP) ?? false
         buyCurrencyUrl = Self.normalizeBuyCurrencyURL(
             try container.decodeIfPresent(String.self, forKey: .buyCurrencyUrl)
+        )
+        marketplaceUrl = Self.normalizeMarketplaceURL(
+            try container.decodeIfPresent(String.self, forKey: .marketplaceUrl)
         )
         gridNick = Self.normalizeOptionalField(
             try container.decodeIfPresent(String.self, forKey: .gridNick)
@@ -101,6 +107,11 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
 
     /// Trims optional buy-currency URL storage; returns `nil` when blank.
     public static func normalizeBuyCurrencyURL(_ raw: String?) -> String? {
+        normalizeOptionalField(raw)
+    }
+
+    /// Trims optional marketplace URL storage; returns `nil` when blank.
+    public static func normalizeMarketplaceURL(_ raw: String?) -> String? {
         normalizeOptionalField(raw)
     }
 
@@ -220,6 +231,7 @@ public enum CustomGridStore {
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: item.allowInsecureHTTP,
                 buyCurrencyUrl: item.buyCurrencyUrl,
+                marketplaceUrl: item.marketplaceUrl,
                 gridNick: item.gridNick,
                 welcomeUrl: item.welcomeUrl,
                 registerUrl: item.registerUrl,
@@ -245,6 +257,7 @@ public enum CustomGridStore {
         key: String? = nil,
         allowInsecureHTTP: Bool = false,
         buyCurrencyUrl: String? = nil,
+        marketplaceUrl: String? = nil,
         gridNick: String? = nil,
         welcomeUrl: String? = nil,
         registerUrl: String? = nil,
@@ -259,6 +272,7 @@ public enum CustomGridStore {
             loginUrl: loginUrl,
             allowInsecureHTTP: allowInsecureHTTP,
             buyCurrencyUrl: buyCurrencyUrl,
+            marketplaceUrl: marketplaceUrl,
             gridNick: gridNick,
             welcomeUrl: welcomeUrl,
             registerUrl: registerUrl,
@@ -287,6 +301,7 @@ public enum CustomGridStore {
         loginUrl: String,
         allowInsecureHTTP: Bool = false,
         buyCurrencyUrl: String? = nil,
+        marketplaceUrl: String? = nil,
         gridNick: String? = nil,
         welcomeUrl: String? = nil,
         registerUrl: String? = nil,
@@ -300,6 +315,7 @@ public enum CustomGridStore {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalizedUrl = CustomGridRecord.normalizeLoginURL(loginUrl)
         let normalizedBuyCurrencyUrl = CustomGridRecord.normalizeBuyCurrencyURL(buyCurrencyUrl)
+        let normalizedMarketplaceUrl = CustomGridRecord.normalizeMarketplaceURL(marketplaceUrl)
         let normalizedGridNick = CustomGridRecord.normalizeOptionalField(gridNick)
         let normalizedWelcomeUrl = CustomGridRecord.normalizeOptionalField(welcomeUrl)
         let normalizedRegisterUrl = CustomGridRecord.normalizeOptionalField(registerUrl)
@@ -323,6 +339,7 @@ public enum CustomGridStore {
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: allowInsecureHTTP,
                 buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing?.buyCurrencyUrl,
+                marketplaceUrl: normalizedMarketplaceUrl ?? existing?.marketplaceUrl,
                 gridNick: merged(normalizedGridNick, existing: existing?.gridNick),
                 welcomeUrl: merged(normalizedWelcomeUrl, existing: existing?.welcomeUrl),
                 registerUrl: merged(normalizedRegisterUrl, existing: existing?.registerUrl),
@@ -349,6 +366,7 @@ public enum CustomGridStore {
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: allowInsecureHTTP,
                 buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing.buyCurrencyUrl,
+                marketplaceUrl: normalizedMarketplaceUrl ?? existing.marketplaceUrl,
                 gridNick: merged(normalizedGridNick, existing: existing.gridNick),
                 welcomeUrl: merged(normalizedWelcomeUrl, existing: existing.welcomeUrl),
                 registerUrl: merged(normalizedRegisterUrl, existing: existing.registerUrl),
@@ -367,6 +385,7 @@ public enum CustomGridStore {
             loginUrl: normalizedUrl,
             allowInsecureHTTP: allowInsecureHTTP,
             buyCurrencyUrl: normalizedBuyCurrencyUrl,
+            marketplaceUrl: normalizedMarketplaceUrl,
             gridNick: normalizedGridNick,
             welcomeUrl: normalizedWelcomeUrl,
             registerUrl: normalizedRegisterUrl,
@@ -542,6 +561,7 @@ public enum CustomGridStore {
             loginUrl: existing.loginUrl,
             allowInsecureHTTP: allow,
             buyCurrencyUrl: existing.buyCurrencyUrl,
+            marketplaceUrl: existing.marketplaceUrl,
             gridNick: existing.gridNick,
             welcomeUrl: existing.welcomeUrl,
             registerUrl: existing.registerUrl,
@@ -560,6 +580,13 @@ public enum CustomGridStore {
         "agni": "https://secondlife.com/my/lindex/buy.php",
     ]
 
+    /// Built-in grid Marketplace URLs. OpenSim and test grids intentionally have
+    /// no entry so they never fall back to Second Life Marketplace.
+    public static let builtInMarketplaceURLs: [String: String] = [
+        "agni": MarketplacePolicy.secondLifeMarketplaceURLString,
+        "aditi": MarketplacePolicy.secondLifeMarketplaceURLString,
+    ]
+
     /// Resolves the raw `buyCurrencyUrl` configured for `gridKey`:
     /// - Custom grid keys (`custom:<id>`) read the persisted `CustomGridRecord.buyCurrencyUrl`.
     /// - Built-in grids consult `builtInBuyCurrencyURLs` (e.g. Second Life Agni).
@@ -574,6 +601,22 @@ public enum CustomGridStore {
             return record(forKey: trimmed, in: defaults)?.buyCurrencyUrl
         }
         return builtInBuyCurrencyURLs[trimmed.lowercased()]
+    }
+
+    /// Resolves the raw `marketplaceUrl` configured for `gridKey`:
+    /// - Custom grid keys (`custom:<id>`) read the persisted `CustomGridRecord.marketplaceUrl`.
+    /// - Built-in Second Life grids (`agni` / `aditi`) consult `builtInMarketplaceURLs`.
+    /// - Never falls back to `secondlife.com` on OpenSim or unconfigured custom grids.
+    public static func marketplaceURL(
+        forGridKey gridKey: String,
+        in defaults: UserDefaults = .standard
+    ) -> String? {
+        let trimmed = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if CustomGridRecord.isCustomGridKey(trimmed) {
+            return record(forKey: trimmed, in: defaults)?.marketplaceUrl
+        }
+        return builtInMarketplaceURLs[trimmed.lowercased()]
     }
 
     /// Removes the custom grid with `key` and returns the remaining records.
