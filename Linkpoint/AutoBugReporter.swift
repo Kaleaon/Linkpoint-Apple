@@ -289,6 +289,50 @@ final class AutoBugReporter {
         }
     }
 
+    /// Attach the host's live context provider exactly once
+    /// (mirror cycle 739, s1498 host-wiring catch-up). The
+    /// root view's `onAppear` can fire again for a new scene
+    /// in the single-window iOS lifecycle; re-assigning would
+    /// re-persist on every appearance and could swap in a
+    /// provider capturing a torn-down scene's stores, so a
+    /// second attach is refused and reported. Returns true
+    /// only for the attach that took effect.
+    @discardableResult
+    func attachContextProviderIfNeeded(
+        _ provider: @escaping () -> SessionContextSnapshot
+    ) -> Bool {
+        guard contextProvider == nil else { return false }
+        contextProvider = provider
+        return true
+    }
+
+    /// Build the host snapshot from raw store values: each
+    /// field is trimmed and a blank/`nil` value becomes the
+    /// "—" absent marker the persist path already treats as
+    /// missing, so a signed-out login screen never persists
+    /// empty strings as if they were real grid/avatar/region
+    /// values. Redaction still happens in `sanitized()`.
+    static func hostSnapshot(
+        gridName: String?,
+        avatarName: String?,
+        regionName: String?,
+        connectionState: String?,
+        layoutPack: String?
+    ) -> SessionContextSnapshot {
+        func field(_ raw: String?) -> String {
+            let clean = (raw ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return clean.isEmpty ? "—" : clean
+        }
+        var snapshot = SessionContextSnapshot()
+        snapshot.gridName = field(gridName)
+        snapshot.avatarName = field(avatarName)
+        snapshot.regionName = field(regionName)
+        snapshot.connectionState = field(connectionState)
+        snapshot.layoutPack = field(layoutPack)
+        return snapshot
+    }
+
     /// Previous run's persisted session context, loaded in
     /// `init` before this run records any breadcrumb (which
     /// overwrites the file). Attached to the unacknowledged

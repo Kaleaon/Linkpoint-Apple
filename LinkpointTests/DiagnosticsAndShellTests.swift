@@ -3244,4 +3244,49 @@ final class DiagnosticsAndShellTests: XCTestCase {
         )
         XCTAssertEqual(relaunched.previousRunContext?.currentScreen, "WORLD")
     }
+
+    func testHostContextProviderAttachOnceAndSnapshot739() throws {
+        // Blank/nil store values become the absent marker;
+        // real values are trimmed, never emptied.
+        let blank = AutoBugReporter.hostSnapshot(
+            gridName: "  ", avatarName: nil, regionName: "",
+            connectionState: nil, layoutPack: " classic "
+        )
+        XCTAssertEqual(blank.gridName, "—")
+        XCTAssertEqual(blank.avatarName, "—")
+        XCTAssertEqual(blank.regionName, "—")
+        XCTAssertEqual(blank.connectionState, "—")
+        XCTAssertEqual(blank.layoutPack, "classic")
+        let live = AutoBugReporter.hostSnapshot(
+            gridName: "agni", avatarName: " Kal ",
+            regionName: "Haven", connectionState: "connected",
+            layoutPack: nil
+        )
+        XCTAssertEqual(live.avatarName, "Kal")
+        XCTAssertEqual(live.regionName, "Haven")
+
+        // First attach wins; a repeated root onAppear (new
+        // scene) neither replaces the provider nor persists
+        // again through a swapped closure.
+        let savedAutoSend = DiagnosticsSettings.autoSend
+        DiagnosticsSettings.autoSend = false
+        defer { DiagnosticsSettings.autoSend = savedAutoSend }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("c739-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let reporter = AutoBugReporter(
+            reporter: .shared,
+            sessionContextDirectory: directory
+        )
+        XCTAssertTrue(reporter.attachContextProviderIfNeeded { live })
+        XCTAssertFalse(reporter.attachContextProviderIfNeeded { blank })
+        reporter.noteCurrentScreen("tab:world")
+        let loaded = try XCTUnwrap(
+            AutoBugReporter.loadPersistedSessionContext(in: directory)
+        )
+        XCTAssertEqual(loaded.currentScreen, "tab:world")
+        XCTAssertEqual(loaded.gridName, "agni")
+        XCTAssertEqual(loaded.regionName, "Haven")
+        XCTAssertEqual(loaded.connectionState, "connected")
+    }
 }

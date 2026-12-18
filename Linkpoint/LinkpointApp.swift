@@ -237,6 +237,37 @@ struct LinkpointApp: App {
                                 bridge.socialChatStore
                                     .chatLogExternalStorageContributor(),
                             ])
+                        // Mirror cycle 739 (s1498 host-wiring
+                        // catch-up): attach the live session
+                        // context provider once, so persisted
+                        // breadcrumbs carry real grid/avatar/
+                        // region/layout values instead of the
+                        // "—" defaults. Weak store captures:
+                        // the reporter is a singleton and must
+                        // not retain a scene's stores. Screen
+                        // noting lives in ContentView /
+                        // SessionShellHost (touch tab shell).
+                        AutoBugReporter.shared
+                            .attachContextProviderIfNeeded {
+                                [weak lifecycle = bridge.lifecycleStore,
+                                 weak teleport = bridge.teleportStore,
+                                 weak rendering = bridge.renderingSettingsStore] in
+                                let connected: Bool = {
+                                    guard let lifecycle else { return false }
+                                    if case .connected = lifecycle.state {
+                                        return true
+                                    }
+                                    return false
+                                }()
+                                return AutoBugReporter.hostSnapshot(
+                                    gridName: lifecycle?.lastGridKey,
+                                    avatarName: lifecycle?.signedInDisplayName,
+                                    regionName: teleport?.minimapSnapshot?.regionName,
+                                    connectionState: connected
+                                        ? "connected" : "not-connected",
+                                    layoutPack: rendering?.appearanceLayoutKey
+                                )
+                            }
                         navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
                         bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
                             navigationCoordinator?.autoPilotState ?? .idle
@@ -1767,6 +1798,14 @@ struct ContentView: View {
     @State private var shellGroupTargetTrigger = 0
     @State private var dockedGroupTargetTrigger = 0
 
+    /// c739 root screen name for crash-context noting; the
+    /// connected shell refines it per tab in SessionShellHost.
+    private var rootScreenName: String {
+        if lifecycleStore.activeShellSession != nil { return "shell" }
+        if lifecycleStore.isAutoReconnecting { return "reconnecting" }
+        return "login"
+    }
+
     var body: some View {
         Group {
             if let activeSession = lifecycleStore.activeShellSession {
@@ -1820,6 +1859,9 @@ struct ContentView: View {
             }
             sessionRecovery646.setAppActive(scenePhase == .active)
             sessionRecovery646.startPathMonitor()
+            // c739: name the root screen for previous-run
+            // crash context (login / reconnecting / shell).
+            AutoBugReporter.shared.noteCurrentScreen(rootScreenName)
         }
         .onChange(of: scenePhase) { _, phase in
             sessionRecovery646.setAppActive(phase == .active)
@@ -1836,6 +1878,7 @@ struct ContentView: View {
             if case .connected = state {
                 sessionRecovery646.noteRecovered()
             }
+            AutoBugReporter.shared.noteCurrentScreen(rootScreenName)
         }
         // c648: live base recoveryState feed into the banner;
         // nil (older base) leaves the shell feed in charge.
@@ -3984,6 +4027,16 @@ struct SessionShellHost: View {
         .background {
             WorldKeyCommandHostView(focusController: renderingSettingsStore.worldInputFocusController)
                 .frame(width: 0, height: 0)
+        }
+        .onAppear {
+            AutoBugReporter.shared.noteCurrentScreen(
+                "tab:\(String(describing: selectedTab))"
+            )
+        }
+        .onChange(of: selectedTab) { _, tab in
+            AutoBugReporter.shared.noteCurrentScreen(
+                "tab:\(String(describing: tab))"
+            )
         }
         .onChange(of: groupTargetTrigger) { _, _ in
             selectedTab = .people
