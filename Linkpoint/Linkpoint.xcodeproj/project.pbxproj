@@ -839,6 +839,8 @@
 		5E55104C0000000000000001 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */; };
 		D11310000000002B /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002D /* AccountFileStore.swift */; };
 		D11310000000002E /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002F /* AccountFileStoreTests.swift */; };
+		D724000000000001 /* NotecardDraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D724000000000002 /* NotecardDraftStore.swift */; };
+		D724000000000003 /* NotecardDraftStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D724000000000004 /* NotecardDraftStoreTests.swift */; };
 		D113100000000038 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000039 /* LoginValidation.swift */; };
 		D11310000000003A /* LaunchModalCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000003B /* LaunchModalCoordinator.swift */; };
 		D113100000000901 /* OnboardingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000902 /* OnboardingState.swift */; };
@@ -1791,6 +1793,8 @@
 		5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		D11310000000002D /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		D11310000000002F /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
+		D724000000000002 /* NotecardDraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardDraftStore.swift; sourceTree = "<group>"; };
+		D724000000000004 /* NotecardDraftStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardDraftStoreTests.swift; sourceTree = "<group>"; };
 		D113100000000039 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
 		D11310000000003B /* LaunchModalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalCoordinator.swift; sourceTree = "<group>"; };
 		D113100000000902 /* OnboardingState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingState.swift; sourceTree = "<group>"; };
@@ -2412,6 +2416,7 @@
 				D11310000000001F /* LocalChatModel.swift */,
 				A1B2C3D4E5F6F301 /* DockedPanelHostViews.swift */,
 				D11310000000002D /* AccountFileStore.swift */,
+				D724000000000002 /* NotecardDraftStore.swift */,
 				A1B2C3D4E5F60F01 /* Outfits.swift */,
 				A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */,
 				5A5000000000000000000002 /* ShapeSliderCatalog.swift */,
@@ -2827,6 +2832,7 @@
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
 				C4A7F1E2093B48D100000006 /* ChatFeedbackAndPaidOfferTests.swift */,
 				D11310000000002F /* AccountFileStoreTests.swift */,
+				D724000000000004 /* NotecardDraftStoreTests.swift */,
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
 				D113100000000906 /* OnboardingStateTests.swift */,
 				A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */,
@@ -3465,6 +3471,7 @@
 				D11310000000001B /* LocalChatModel.swift in Sources */,
 				A1B2C3D4E5F6F300 /* DockedPanelHostViews.swift in Sources */,
 				D11310000000002B /* AccountFileStore.swift in Sources */,
+				D724000000000001 /* NotecardDraftStore.swift in Sources */,
 				A1B2C3D4E5F60F00 /* Outfits.swift in Sources */,
 				A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */,
 				A1B2C3D4E5F6D910 /* SocialModels.swift in Sources */,
@@ -3852,6 +3859,7 @@
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				C4A7F1E2093B48D100000005 /* ChatFeedbackAndPaidOfferTests.swift in Sources */,
 				D11310000000002E /* AccountFileStoreTests.swift in Sources */,
+				D724000000000003 /* NotecardDraftStoreTests.swift in Sources */,
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,
 				D113100000000905 /* OnboardingStateTests.swift in Sources */,
 				A1B2C3D4E5F6042A /* WorldRenderEngineTests.swift in Sources */,

@@ -471,4 +471,107 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
 
         XCTAssertFalse(saveCalled)
     }
+
+    @MainActor
+    func testSaveNotecardTextRejectsNoModifyItemBeforeUpload() async {
+        let itemId = UUID()
+        let noModifyItem = InventoryItemInfo(
+            id: itemId,
+            parentId: UUID(),
+            name: "No-Modify Guide",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        var saveCalled = false
+        store.onSaveNotecardText = { _, _, _ in
+            saveCalled = true
+            return UUID()
+        }
+
+        do {
+            try await store.saveNotecardText(item: noModifyItem, body: "Attempted edit")
+            XCTFail("Expected non-modifiable notecard save to be rejected")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .notecardModifyPermissionDenied)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertFalse(saveCalled)
+    }
+
+    @MainActor
+    func testSaveAndCreateRejectOverLimitSerializedPayloadsBeforeUpload() async {
+        let itemId = UUID()
+        let item = InventoryItemInfo(
+            id: itemId,
+            parentId: UUID(),
+            name: "Large Guide",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID()
+        )
+        let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
+        var saveCalled = false
+        store.onSaveNotecardText = { _, _, _ in
+            saveCalled = true
+            return UUID()
+        }
+        var createCalled = false
+        store.onCreateNotecard = { _, _, _ in
+            createCalled = true
+            return nil
+        }
+
+        // Body fits raw 65,536 bytes, but full serialized payload with embedded block exceeds 65,536 bytes.
+        let overheadWithBlock = NotecardEditorRules.serializedByteCount(
+            String(repeating: "x", count: 60_000),
+            embeddedItemsBlock: block
+        ) - 60_000
+        let overLimitBodyWithBlock = String(repeating: "x", count: 65_536 - overheadWithBlock + 1)
+        let parsed = NotecardParser.parse(wire(body: "Original", block: block))
+        let context = P.EditContext(itemId: itemId.uuidString, parsed: parsed)
+
+        do {
+            try await store.saveNotecardText(
+                item: item,
+                body: overLimitBodyWithBlock,
+                editContext: context
+            )
+            XCTFail("Expected over-limit serialized payload to be rejected")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(
+                error,
+                .notecardPayloadTooLarge(limit: NotecardEditorRules.maxBodyBytes, overBy: 1)
+            )
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertFalse(saveCalled)
+
+        // Create also rejects over-limit serialized payloads before invoking handler/upload.
+        let overLimitCreateBody = String(repeating: "y", count: 65_536)
+        do {
+            try await store.createNotecard(
+                folderId: UUID(),
+                name: "Huge Note",
+                body: overLimitCreateBody
+            )
+            XCTFail("Expected over-limit create notecard payload to be rejected")
+        } catch let error as InventoryBridgeError {
+            if case .notecardPayloadTooLarge(let limit, let overBy) = error {
+                XCTAssertEqual(limit, NotecardEditorRules.maxBodyBytes)
+                XCTAssertGreaterThan(overBy, 0)
+            } else {
+                XCTFail("Unexpected InventoryBridgeError: \(error)")
+            }
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertFalse(createCalled)
+    }
 }

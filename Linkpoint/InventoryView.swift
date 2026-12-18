@@ -684,11 +684,13 @@ struct InventoryView: View {
                     supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
                     onRetry: { notecardReloadNonce += 1 },
                     onEdit: {
-                        guard NotecardEditorRules.canOpenEditorFromReader(
-                            loading: notecardLoading,
-                            error: notecardError,
-                            supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing
-                        ), let card = readingNotecard else { return }
+                        guard let card = readingNotecard,
+                              NotecardEditorRules.canOpenEditorFromReader(
+                                  loading: notecardLoading,
+                                  error: notecardError,
+                                  supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
+                                  canOwnerModify: card.canOwnerModify
+                              ) else { return }
                         let currentBody = notecardBody ?? ""
                         let currentContext = notecardEditContext
                         readingNotecard = nil
@@ -2769,6 +2771,25 @@ private struct InventoryNotecardReaderView: View {
         NotecardParser.extractLinks(bodyText ?? "")
     }
 
+    @ViewBuilder
+    private var notecardBodyText: some View {
+        let content = Text(
+            (bodyText ?? "").isEmpty
+                ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
+                : bodyText!
+        )
+        .linkpointFont(.body)
+        .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
+
+        if NotecardEditorRules.canCopyText(canOwnerCopy: notecard.canOwnerCopy) {
+            content.textSelection(.enabled)
+        } else {
+            content
+                .textSelection(.disabled)
+                .accessibilityHint(L10n.Shell.Inventory.notecardNoCopyHint.localized(in: locale))
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -2781,14 +2802,7 @@ private struct InventoryNotecardReaderView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                 } else {
-                    Text(
-                        (bodyText ?? "").isEmpty
-                            ? L10n.Shell.InventoryExt.notecardEmpty.localized(in: locale)
-                            : bodyText!
-                    )
-                    .linkpointFont(.body)
-                    .foregroundStyle((bodyText ?? "").isEmpty ? .secondary : .primary)
-                    .textSelection(.enabled)
+                    notecardBodyText
                     if !extractedLinks.isEmpty {
                         Divider()
                         AccessibleSectionHeader(L10n.Shell.Inventory.embeddedSlurlDestinations.localized(in: locale))
@@ -2815,7 +2829,8 @@ private struct InventoryNotecardReaderView: View {
             if NotecardEditorRules.canOpenEditorFromReader(
                 loading: loading,
                 error: error,
-                supportsNotecardEditing: supportsNotecardEditing
+                supportsNotecardEditing: supportsNotecardEditing,
+                canOwnerModify: notecard.canOwnerModify
             ) {
                 ToolbarItem(placement: .primaryAction) {
                     Button(L10n.Shell.Common.edit.key) { onEdit() }

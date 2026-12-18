@@ -1876,7 +1876,19 @@ extension LocalizedStrings.Shell {
         public static let newFolder = L10nKey(rawValue: "shell.inventory.new_folder")
         public static let newName = L10nKey(rawValue: "shell.inventory.new_name")
         public static let noMatchingDestinationFolders = L10nKey(rawValue: "shell.inventory.no_matching_destination_folders")
+        public static let notecardBytesCounter = L10nKey(rawValue: "shell.inventory.notecard_bytes_counter")
+        public static let notecardCreateAction = L10nKey(rawValue: "shell.inventory.notecard_create_action")
+        public static let notecardDiscardDraft = L10nKey(rawValue: "shell.inventory.notecard_discard_draft")
+        public static let notecardDraftRestored = L10nKey(rawValue: "shell.inventory.notecard_draft_restored")
+        public static let notecardEditTitle = L10nKey(rawValue: "shell.inventory.notecard_edit_title")
+        public static let notecardMoreEmbeddedItems = L10nKey(rawValue: "shell.inventory.notecard_more_embedded_items")
+        public static let notecardNewTitle = L10nKey(rawValue: "shell.inventory.notecard_new_title")
+        public static let notecardNoCopyHint = L10nKey(rawValue: "shell.inventory.notecard_no_copy_hint")
+        public static let notecardNoModifyNotice = L10nKey(rawValue: "shell.inventory.notecard_no_modify_notice")
+        public static let notecardPayloadOverLimit = L10nKey(rawValue: "shell.inventory.notecard_payload_over_limit")
+        public static let notecardReadyToCreate = L10nKey(rawValue: "shell.inventory.notecard_ready_to_create")
         public static let notecardTitle = L10nKey(rawValue: "shell.inventory.notecard_title")
+        public static let notecardUnsavedChanges = L10nKey(rawValue: "shell.inventory.notecard_unsaved_changes")
         public static let playGesture = L10nKey(rawValue: "shell.inventory.play_gesture")
         public static let protectedSystemFoldersCannotBe = L10nKey(rawValue: "shell.inventory.protected_system_folders_cannot_be")
         public static let readNotecard = L10nKey(rawValue: "shell.inventory.read_notecard")
@@ -1886,7 +1898,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToLandmark = L10nKey(rawValue: "shell.inventory.teleport_to_landmark")
         public static let thisLandmarkHasNoDestination = L10nKey(rawValue: "shell.inventory.this_landmark_has_no_destination")
         public static let unpackBoxRezCopyContents = L10nKey(rawValue: "shell.inventory.unpack_box_rez_copy_contents")
-        public static let allKeys: [L10nKey] = [alpha, confirmToStartTeleportingTo, deletePermanently, deletePermanently2, editNotecard, embeddedSlurlDestinations, filterDestinationFolders, findOriginal, findOriginalItemA11y, folderName, moveToFolder, moveToTrash, newFolder, newName, noMatchingDestinationFolders, notecardTitle, playGesture, protectedSystemFoldersCannotBe, readNotecard, rename, rezzesBoxCopiesContentsInto, searchLoadedFoldersItems, teleportToLandmark, thisLandmarkHasNoDestination, unpackBoxRezCopyContents]
+        public static let allKeys: [L10nKey] = [alpha, confirmToStartTeleportingTo, deletePermanently, deletePermanently2, editNotecard, embeddedSlurlDestinations, filterDestinationFolders, findOriginal, findOriginalItemA11y, folderName, moveToFolder, moveToTrash, newFolder, newName, noMatchingDestinationFolders, notecardBytesCounter, notecardCreateAction, notecardDiscardDraft, notecardDraftRestored, notecardEditTitle, notecardMoreEmbeddedItems, notecardNewTitle, notecardNoCopyHint, notecardNoModifyNotice, notecardPayloadOverLimit, notecardReadyToCreate, notecardTitle, notecardUnsavedChanges, playGesture, protectedSystemFoldersCannotBe, readNotecard, rename, rezzesBoxCopiesContentsInto, searchLoadedFoldersItems, teleportToLandmark, thisLandmarkHasNoDestination, unpackBoxRezCopyContents]
     }
 
     public enum InventoryExt {

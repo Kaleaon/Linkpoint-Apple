@@ -542,4 +542,237 @@ final class InventoryShoppingToolsTests: XCTestCase {
         XCTAssertTrue(NotecardEditorRules.shouldPreventInteractiveDismiss(isCreate: false, body: "hello", initialBody: "hello", saving: true))
         XCTAssertTrue(NotecardEditorRules.shouldPreventInteractiveDismiss(isCreate: true, body: "", initialBody: "", saving: false))
     }
+
+    func testSerializedPayloadByteCountAndExactBoundary() {
+        let emptyPayload = NotecardParser.encodeLindenNotecard("", embeddedItemsBlock: nil)
+        XCTAssertEqual(
+            NotecardEditorRules.serializedByteCount("", embeddedItemsBlock: nil),
+            emptyPayload.count
+        )
+
+        let embeddedBlock = Array((
+            "LLEmbeddedItems version 1\n{\ncount 1\n{\n"
+                + "ext char index 0\ninv_item\t0\n\t{\n"
+                + "\tname\tWelcome Landmark|\n\t}\n}\n}"
+        ).utf8)
+        let withEmbedded = NotecardParser.encodeLindenNotecard("Hello", embeddedItemsBlock: embeddedBlock)
+        XCTAssertEqual(
+            NotecardEditorRules.serializedByteCount("Hello", embeddedItemsBlock: embeddedBlock),
+            withEmbedded.count
+        )
+        XCTAssertGreaterThan(
+            NotecardEditorRules.serializedByteCount("Hello", embeddedItemsBlock: embeddedBlock),
+            NotecardEditorRules.serializedByteCount("Hello", embeddedItemsBlock: nil)
+        )
+
+        // Exact 65,536-byte serialized payload boundary (without embedded block).
+        let overheadNoBlock = NotecardEditorRules.serializedByteCount(
+            String(repeating: "a", count: 60_000),
+            embeddedItemsBlock: nil
+        ) - 60_000
+        let exactBodyNoBlock = String(repeating: "a", count: 65_536 - overheadNoBlock)
+        XCTAssertEqual(
+            NotecardEditorRules.serializedByteCount(exactBodyNoBlock, embeddedItemsBlock: nil),
+            65_536
+        )
+        XCTAssertFalse(
+            NotecardEditorRules.isSerializedPayloadOverLimit(exactBodyNoBlock, embeddedItemsBlock: nil)
+        )
+        XCTAssertEqual(
+            NotecardEditorRules.serializedPayloadOverLimitBy(exactBodyNoBlock, embeddedItemsBlock: nil),
+            0
+        )
+        XCTAssertTrue(
+            NotecardEditorRules.canSave(
+                isCreate: false,
+                title: "",
+                saving: false,
+                body: exactBodyNoBlock,
+                embeddedItemsBlock: nil,
+                canOwnerModify: true,
+                connectionState: .connected,
+                scene: .active
+            )
+        )
+
+        // 65,537 bytes (1 byte over serialized limit) must be rejected.
+        let oneOverBodyNoBlock = exactBodyNoBlock + "a"
+        XCTAssertEqual(
+            NotecardEditorRules.serializedByteCount(oneOverBodyNoBlock, embeddedItemsBlock: nil),
+            65_537
+        )
+        XCTAssertTrue(
+            NotecardEditorRules.isSerializedPayloadOverLimit(oneOverBodyNoBlock, embeddedItemsBlock: nil)
+        )
+        XCTAssertEqual(
+            NotecardEditorRules.serializedPayloadOverLimitBy(oneOverBodyNoBlock, embeddedItemsBlock: nil),
+            1
+        )
+        XCTAssertFalse(
+            NotecardEditorRules.canSave(
+                isCreate: false,
+                title: "",
+                saving: false,
+                body: oneOverBodyNoBlock,
+                embeddedItemsBlock: nil,
+                canOwnerModify: true,
+                connectionState: .connected,
+                scene: .active
+            )
+        )
+
+        // Exact 65,536-byte serialized payload boundary WITH embeddedItemsBlock.
+        let overheadWithBlock = NotecardEditorRules.serializedByteCount(
+            String(repeating: "b", count: 60_000),
+            embeddedItemsBlock: embeddedBlock
+        ) - 60_000
+        let exactBodyWithBlock = String(repeating: "b", count: 65_536 - overheadWithBlock)
+        XCTAssertEqual(
+            NotecardEditorRules.serializedByteCount(exactBodyWithBlock, embeddedItemsBlock: embeddedBlock),
+            65_536
+        )
+        XCTAssertFalse(
+            NotecardEditorRules.isSerializedPayloadOverLimit(exactBodyWithBlock, embeddedItemsBlock: embeddedBlock)
+        )
+        XCTAssertTrue(
+            NotecardEditorRules.canSave(
+                isCreate: false,
+                title: "",
+                saving: false,
+                body: exactBodyWithBlock,
+                embeddedItemsBlock: embeddedBlock
+            )
+        )
+
+        let oneOverWithBlock = exactBodyWithBlock + "b"
+        XCTAssertEqual(
+            NotecardEditorRules.serializedByteCount(oneOverWithBlock, embeddedItemsBlock: embeddedBlock),
+            65_537
+        )
+        XCTAssertTrue(
+            NotecardEditorRules.isSerializedPayloadOverLimit(oneOverWithBlock, embeddedItemsBlock: embeddedBlock)
+        )
+        XCTAssertEqual(
+            NotecardEditorRules.serializedPayloadOverLimitBy(oneOverWithBlock, embeddedItemsBlock: embeddedBlock),
+            1
+        )
+        XCTAssertFalse(
+            NotecardEditorRules.canSave(
+                isCreate: false,
+                title: "",
+                saving: false,
+                body: oneOverWithBlock,
+                embeddedItemsBlock: embeddedBlock
+            )
+        )
+    }
+
+    func testNotecardPermissionAndConnectionGateRules() {
+        // Copy permission gating for reader text selection.
+        XCTAssertTrue(NotecardEditorRules.canCopyText(canOwnerCopy: true))
+        XCTAssertFalse(NotecardEditorRules.canCopyText(canOwnerCopy: false))
+
+        // Modify permission gating for reader Edit button.
+        XCTAssertTrue(
+            NotecardEditorRules.canOpenEditorFromReader(
+                loading: false,
+                error: nil,
+                supportsNotecardEditing: true,
+                canOwnerModify: true
+            )
+        )
+        XCTAssertFalse(
+            NotecardEditorRules.canOpenEditorFromReader(
+                loading: false,
+                error: nil,
+                supportsNotecardEditing: true,
+                canOwnerModify: false
+            )
+        )
+
+        // Action sheet hides Edit Notecard when canOwnerModify is false.
+        let noModifyCard = InventoryItemInfo(
+            id: UUID(),
+            parentId: UUID(),
+            name: "Read Only Card",
+            assetType: InventoryActionLogic.assetNotecard,
+            description: "",
+            assetId: UUID(),
+            ownerMask: InventoryPermissions.permCopy
+        )
+        let caps = InventoryActionLogic.capabilities(for: .item(noModifyCard))
+        let visibility = InventoryActionSheetVisibility.evaluate(
+            target: .item(noModifyCard),
+            capabilities: caps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: true,
+            supportsBoxUnpacking: false
+        )
+        XCTAssertFalse(visibility.showsEditNotecard)
+
+        // Modify permission gating for edit-mode save (create mode ignores canOwnerModify).
+        XCTAssertFalse(
+            NotecardEditorRules.canSave(
+                isCreate: false,
+                title: "",
+                saving: false,
+                body: "hello",
+                embeddedItemsBlock: nil,
+                canOwnerModify: false,
+                connectionState: .connected,
+                scene: .active
+            )
+        )
+        XCTAssertTrue(
+            NotecardEditorRules.canSave(
+                isCreate: true,
+                title: "New Card",
+                saving: false,
+                body: "hello",
+                embeddedItemsBlock: nil,
+                canOwnerModify: false,
+                connectionState: .connected,
+                scene: .active
+            )
+        )
+
+        // SimulatorConnectionGatePolicy combinations for .notecardEditor.
+        let nonConnectedStates: [SimulatorConnectionGatePolicy.ConnectionState] = [
+            .disconnected,
+            .connecting,
+            .reconnecting,
+            .loggingOut,
+        ]
+        for state in nonConnectedStates {
+            XCTAssertFalse(
+                NotecardEditorRules.canSave(
+                    isCreate: false,
+                    title: "",
+                    saving: false,
+                    body: "hello",
+                    embeddedItemsBlock: nil,
+                    canOwnerModify: true,
+                    connectionState: state,
+                    scene: .active
+                ),
+                "Save must be blocked in state \(state)"
+            )
+        }
+        for scene in [SimulatorConnectionGatePolicy.SceneActivity.inactive, .background] {
+            XCTAssertFalse(
+                NotecardEditorRules.canSave(
+                    isCreate: false,
+                    title: "",
+                    saving: false,
+                    body: "hello",
+                    embeddedItemsBlock: nil,
+                    canOwnerModify: true,
+                    connectionState: .connected,
+                    scene: scene
+                ),
+                "Save must be blocked when scene is \(scene)"
+            )
+        }
+    }
 }
