@@ -1700,8 +1700,18 @@ struct DockedAreaSearchPanelHost: View {
     @State private var kindFilter: AreaSearchKindFilter = .all
     @State private var rangeFilter: AreaSearchRangeFilter = AreaSearchRangeModel.defaultRangeFilter
     @State private var forSaleOnly = false
+    @State private var permissionFilter = AreaSearchPermissionFilter.none
+    @State private var minPriceText = ""
+    @State private var maxPriceText = ""
+    @State private var minDistanceText = ""
+    @State private var maxDistanceText = ""
+    @State private var sortOption: AreaSearchSortOption = .distance
     @State private var objects: [TextModeObject] = []
     @State private var inspectedObject: TextModeObject?
+    @State private var buyTargetObject: TextModeObject?
+    @State private var pendingDeleteObject: TextModeObject?
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
+    @State private var showingSpendGuardrails = false
     @State private var teleportStatusBanner: String?
     var onClose: (() -> Void)?
 
@@ -1724,28 +1734,77 @@ struct DockedAreaSearchPanelHost: View {
         !commerceInventoryStore.rlvaRestrictions.isRestricted("tploc")
     }
 
+    private var parsedMinPrice: Int? {
+        let trimmed = minPriceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let value = Int(trimmed), value >= 0 else { return nil }
+        return value
+    }
+
+    private var parsedMaxPrice: Int? {
+        let trimmed = maxPriceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let value = Int(trimmed), value >= 0 else { return nil }
+        return value
+    }
+
+    private var parsedDistanceBounds: AreaSearchDistanceBounds {
+        let minVal = Double(minDistanceText.trimmingCharacters(in: .whitespacesAndNewlines))
+        let maxVal = Double(maxDistanceText.trimmingCharacters(in: .whitespacesAndNewlines))
+        return AreaSearchDistanceBounds(
+            minMetres: minVal.flatMap { ($0.isFinite && $0 >= 0) ? $0 : nil },
+            maxMetres: maxVal.flatMap { ($0.isFinite && $0 >= 0) ? $0 : nil }
+        )
+    }
+
     private var filteredObjects: [TextModeObject] {
         let origin = selfPosition
-        return objects.filter { obj in
+        let bounds = parsedDistanceBounds
+        let minPrice = parsedMinPrice
+        let maxPrice = parsedMaxPrice
+        var entries: [AreaSearchSortEntry<TextModeObject>] = []
+        entries.reserveCapacity(objects.count)
+        for obj in objects {
             let dist = AreaSearchRangeModel.distanceMetres(
                 from: origin,
                 to: (x: obj.x, y: obj.y, z: obj.z)
             )
-            guard AreaSearchRangeModel.matchesRange(dist, filter: rangeFilter) else {
-                return false
+            guard AreaSearchRangeModel.matchesDistance(
+                dist,
+                filter: rangeFilter,
+                customBounds: bounds
+            ) else {
+                continue
             }
             let meta = commerceInventoryStore.objectPropertiesByLocalId[obj.localId] ?? obj.worldMetadata
-            return AreaSearchFilter.matches(
+            guard AreaSearchFilter.matches(
                 query: queryText,
                 kind: kindFilter,
                 forSaleOnly: forSaleOnly,
+                permissions: permissionFilter,
+                minPrice: minPrice,
+                maxPrice: maxPrice,
                 localId: obj.localId,
                 fullId: obj.fullId,
                 isAvatar: obj.isAvatar,
                 isAnimeshRoot: obj.isAnimeshRoot,
                 metadata: meta
-            )
+            ) else {
+                continue
+            }
+            let displayName = meta?.displayName ?? obj.displayName
+            let isForSale = meta?.isForSale ?? (obj.saleType > 0)
+            let salePrice = meta?.salePrice ?? obj.salePrice
+            let ownerName = meta?.ownerName ?? obj.ownerName
+            entries.append(AreaSearchSortEntry(
+                payload: obj,
+                localId: obj.localId,
+                displayName: displayName,
+                distanceMetres: dist,
+                isForSale: isForSale,
+                salePrice: salePrice,
+                ownerName: ownerName
+            ))
         }
+        return AreaSearchFilter.sort(entries, by: sortOption).map(\.payload)
     }
 
     var body: some View {
@@ -1767,12 +1826,45 @@ struct DockedAreaSearchPanelHost: View {
         .onAppear {
             objects = commerceInventoryStore.nearbyObjects()
             commerceInventoryStore.startObjectPropertiesPrefetch(for: objects)
+            reloadAreaSearchSpendGuardrails()
         }
         .onDisappear {
             commerceInventoryStore.cancelObjectPropertiesPrefetch()
         }
         .sheet(item: $inspectedObject) { object in
             ObjectInteractionSheetView(object: object)
+        }
+        .sheet(item: $buyTargetObject) { object in
+            areaSearchBuySheet(for: object)
+        }
+        .sheet(
+            isPresented: $showingSpendGuardrails,
+            onDismiss: { reloadAreaSearchSpendGuardrails() },
+            content: { LindenSpendGuardrailsSettingsView() }
+        )
+        .alert(
+            L10n.Shell.Docked.deleteInWorldObjectTitle.key,
+            isPresented: Binding(
+                get: { pendingDeleteObject != nil },
+                set: { if !$0 { pendingDeleteObject = nil } }
+            ),
+            presenting: pendingDeleteObject
+        ) { target in
+            Button(L10n.Shell.Common.delete.key, role: .destructive) {
+                executeAreaSearchDelete(target)
+                pendingDeleteObject = nil
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingDeleteObject = nil
+            }
+        } message: { target in
+            let title = resolvedDisplayName(for: target)
+            Text(
+                L10n.Shell.Docked.deleteInWorldObjectConfirm.formatted(
+                    in: locale,
+                    values: ["object": title]
+                )
+            )
         }
         .linkpointSheetChrome(
             title: L10n.Shell.Docked.areaSearch,
@@ -1786,7 +1878,7 @@ struct DockedAreaSearchPanelHost: View {
     // (Appetize 49656100983, DockedPanelHostViews.swift:1081).
     private var filterFooterText: String {
         commerceInventoryStore.baseCapabilities.objectProperties
-            ? "Searches live object names, descriptions, creators, owners, and sale status across the region."
+            ? "Searches live object names, descriptions, creators, owners, permissions, and prices across the region."
             : L10n.Shell.Docked.areaFilterFooter.localized(in: locale)
     }
 
@@ -1811,6 +1903,18 @@ struct DockedAreaSearchPanelHost: View {
             .pickerStyle(.segmented)
             .frame(minHeight: 44)
 
+            Picker(L10n.Shell.Docked.areaSortBy.key, selection: $sortOption) {
+                ForEach(AreaSearchSortOption.allCases) { option in
+                    Text(option.labelKey.key).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("area_search_sort_picker")
+
+            permissionFilterBar
+            boundsFilterRows
+
             AccessibleSwitchRow(
                 title: L10n.Shell.Docked.forSaleOnly.localized(in: locale),
                 isOn: $forSaleOnly,
@@ -1822,6 +1926,99 @@ struct DockedAreaSearchPanelHost: View {
         } footer: {
             Text(filterFooterText)
                 .linkpointFont(.footnote)
+        }
+    }
+
+    private var permissionFilterBar: some View {
+        HStack(spacing: 8) {
+            permissionChip(
+                labelKey: L10n.Shell.Docked.areaPermCopy,
+                isSelected: permissionFilter.requireCopy,
+                identifier: "area_search_perm_copy"
+            ) {
+                permissionFilter.requireCopy.toggle()
+            }
+            permissionChip(
+                labelKey: L10n.Shell.Docked.areaPermModify,
+                isSelected: permissionFilter.requireModify,
+                identifier: "area_search_perm_modify"
+            ) {
+                permissionFilter.requireModify.toggle()
+            }
+            permissionChip(
+                labelKey: L10n.Shell.Docked.areaPermTransfer,
+                isSelected: permissionFilter.requireTransfer,
+                identifier: "area_search_perm_transfer"
+            ) {
+                permissionFilter.requireTransfer.toggle()
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L10n.Shell.Docked.areaPermissions.localized(in: locale))
+    }
+
+    private func permissionChip(
+        labelKey: L10nKey,
+        isSelected: Bool,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(labelKey.key)
+                .linkpointFont(.caption)
+                .fontWeight(isSelected ? .semibold : .regular)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(
+                    isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 8)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(
+                            isSelected ? Color.accentColor : Color.secondary.opacity(0.30),
+                            lineWidth: isSelected ? 1.5 : 1
+                        )
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var boundsFilterRows: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Docked.areaMinPrice.localized(in: locale),
+                    text: $minPriceText,
+                    prompt: "0",
+                    accessibilityIdentifier: "area_search_min_price_field"
+                )
+                .keyboardType(.numberPad)
+                AccessibleLabeledTextField(
+                    L10n.Shell.Docked.areaMaxPrice.localized(in: locale),
+                    text: $maxPriceText,
+                    prompt: "1000",
+                    accessibilityIdentifier: "area_search_max_price_field"
+                )
+                .keyboardType(.numberPad)
+            }
+            HStack(spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Docked.areaMinDistance.localized(in: locale),
+                    text: $minDistanceText,
+                    prompt: "0",
+                    accessibilityIdentifier: "area_search_min_distance_field"
+                )
+                .keyboardType(.decimalPad)
+                AccessibleLabeledTextField(
+                    L10n.Shell.Docked.areaMaxDistance.localized(in: locale),
+                    text: $maxDistanceText,
+                    prompt: "256",
+                    accessibilityIdentifier: "area_search_max_distance_field"
+                )
+                .keyboardType(.decimalPad)
+            }
         }
     }
 
@@ -1865,6 +2062,17 @@ struct DockedAreaSearchPanelHost: View {
         return L10n.Shell.Docked.objectKindSingle.localized(in: locale)
     }
 
+    private func resolvedDisplayName(for object: TextModeObject) -> String {
+        commerceInventoryStore.objectPropertiesByLocalId[object.localId]?.displayName ?? object.displayName
+    }
+
+    private func reloadAreaSearchSpendGuardrails() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
+    }
+
     private func handleAreaSearchTeleport(
         object: TextModeObject,
         displayName: String,
@@ -1901,6 +2109,122 @@ struct DockedAreaSearchPanelHost: View {
                 y: Float(y),
                 z: Float(z)
             )
+        )
+    }
+
+    private func handleAreaSearchRowAction(
+        _ action: AreaSearchRowActionKind,
+        for object: TextModeObject,
+        availability: AreaSearchRowActionAvailability
+    ) {
+        if let reason = availability.disabledReason(for: action) {
+            teleportStatusBanner = reason
+            return
+        }
+        let title = resolvedDisplayName(for: object)
+        switch action {
+        case .buy:
+            reloadAreaSearchSpendGuardrails()
+            buyTargetObject = object
+        case .take:
+            Task {
+                let taken = await commerceInventoryStore.takeObject(localId: object.localId)
+                if taken {
+                    objects = commerceInventoryStore.nearbyObjects()
+                    teleportStatusBanner = L10n.Shell.Docked.tookName.formatted(
+                        in: locale,
+                        values: ["name": title]
+                    )
+                } else {
+                    teleportStatusBanner = L10n.Shell.Docked.couldNotTakeName.formatted(
+                        in: locale,
+                        values: ["name": title]
+                    )
+                }
+            }
+        case .takeCopy:
+            Task {
+                let copied = await commerceInventoryStore.takeObjectCopy(localId: object.localId)
+                if copied {
+                    teleportStatusBanner = L10n.Shell.Docked.tookCopyName.formatted(
+                        in: locale,
+                        values: ["name": title]
+                    )
+                } else {
+                    teleportStatusBanner = L10n.Shell.Docked.couldNotTakeCopyName.formatted(
+                        in: locale,
+                        values: ["name": title]
+                    )
+                }
+            }
+        case .delete:
+            pendingDeleteObject = object
+        }
+    }
+
+    private func executeAreaSearchDelete(_ object: TextModeObject) {
+        let title = resolvedDisplayName(for: object)
+        Task {
+            let deleted = await commerceInventoryStore.deleteObject(localId: object.localId)
+            if deleted {
+                objects = commerceInventoryStore.nearbyObjects()
+                teleportStatusBanner = "Deleted \(title)."
+            } else {
+                teleportStatusBanner = "Could not delete \(title)."
+            }
+        }
+    }
+
+    private func areaSearchBuySheet(for object: TextModeObject) -> some View {
+        let cached = commerceInventoryStore.objectPropertiesByLocalId[object.localId]
+        let title = cached?.displayName ?? object.displayName
+        let saleType = cached?.saleType ?? object.saleType
+        let salePrice = cached?.salePrice ?? object.salePrice
+        let objectUUID = object.fullId.flatMap(UUID.init(uuidString:))
+        return ObjectBuySheetView(
+            objectName: title,
+            saleType: saleType,
+            saleTypeLabel: ObjectBuySheetLogic.saleTypeLabel(for: saleType),
+            salePrice: salePrice,
+            balance: commerceInventoryStore.lindenBalance,
+            contents: commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? [],
+            buyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString,
+            objectId: objectUUID,
+            spendGuardrailConfig: spendGuardrailConfig,
+            spendGuardrailLedger: commerceInventoryStore.spendGuardrailLedger,
+            onOpenSpendGuardrails: {
+                showingSpendGuardrails = true
+            },
+            onAppearRequest: {
+                reloadAreaSearchSpendGuardrails()
+                commerceInventoryStore.refreshLindenBalance()
+            },
+            onRefreshBalance: {
+                commerceInventoryStore.refreshLindenBalance()
+            },
+            onConfirmBuy: {
+                if let objectUUID {
+                    return await commerceInventoryStore.buyObject(
+                        objectId: objectUUID,
+                        localId: object.localId,
+                        saleType: saleType,
+                        salePrice: salePrice,
+                        objectName: title
+                    )
+                }
+                return await commerceInventoryStore.buyObject(
+                    localId: object.localId,
+                    saleType: saleType,
+                    salePrice: salePrice
+                )
+            },
+            onPurchased: { message in
+                teleportStatusBanner = message
+                buyTargetObject = nil
+            },
+            onDismiss: {
+                buyTargetObject = nil
+            }
         )
     }
 
@@ -1946,6 +2270,16 @@ struct DockedAreaSearchPanelHost: View {
             isRlvaTeleportAllowed: isRlvaTeleportAllowed,
             hasCoordinates: hasCoords
         )
+        let caps = commerceInventoryStore.baseCapabilities
+        let rowActions = AreaSearchRowActionAvailability(
+            isConnected: lifecycleStore.hasLiveSession,
+            isAvatar: object.isAvatar,
+            isForSale: isForSale,
+            canBuyCapability: commerceInventoryStore.canPreviewObjectPurchase || caps.buyObject,
+            canTakeCapability: caps.takeObject,
+            canTakeCopyCapability: caps.takeObjectCopy,
+            canDeleteCapability: caps.deleteObject
+        )
         return AreaSearchResultRowView(
             displayName: displayName,
             secondaryText: secondaryText,
@@ -1953,6 +2287,7 @@ struct DockedAreaSearchPanelHost: View {
             badgeText: badgeText,
             isForSale: isForSale,
             teleportAvailability: availability,
+            actionAvailability: rowActions,
             onInspect: {
                 inspectedObject = object
             },
@@ -1962,6 +2297,18 @@ struct DockedAreaSearchPanelHost: View {
                     displayName: displayName,
                     availability: availability
                 )
+            },
+            onBuy: {
+                handleAreaSearchRowAction(.buy, for: object, availability: rowActions)
+            },
+            onTake: {
+                handleAreaSearchRowAction(.take, for: object, availability: rowActions)
+            },
+            onTakeCopy: {
+                handleAreaSearchRowAction(.takeCopy, for: object, availability: rowActions)
+            },
+            onDelete: {
+                handleAreaSearchRowAction(.delete, for: object, availability: rowActions)
             }
         )
     }

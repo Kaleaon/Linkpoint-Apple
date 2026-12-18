@@ -634,13 +634,121 @@ public enum AreaSearchKindFilter: String, CaseIterable, Equatable, Sendable {
     }
 }
 
+/// Permission mask filter for Area Search (Copy, Modify, Transfer).
+public struct AreaSearchPermissionFilter: Equatable, Hashable, Sendable {
+    public static let none = AreaSearchPermissionFilter()
+
+    public static let permTransfer: Int64 = 0x0000_2000
+    public static let permModify: Int64 = 0x0000_4000
+    public static let permCopy: Int64 = 0x0000_8000
+
+    public var requireCopy: Bool
+    public var requireModify: Bool
+    public var requireTransfer: Bool
+
+    public init(
+        requireCopy: Bool = false,
+        requireModify: Bool = false,
+        requireTransfer: Bool = false
+    ) {
+        self.requireCopy = requireCopy
+        self.requireModify = requireModify
+        self.requireTransfer = requireTransfer
+    }
+
+    public var isActive: Bool {
+        requireCopy || requireModify || requireTransfer
+    }
+
+    /// Evaluates whether `metadata` satisfies all requested permission flags
+    /// using `ownerMask` (falling back to `baseMask` when `ownerMask == 0`)
+    /// unioned with `everyoneMask`.
+    public func matches(metadata: WorldObjectMetadata?) -> Bool {
+        guard isActive else { return true }
+        guard let metadata else { return false }
+        let effectiveMask: Int64 = (metadata.ownerMask != 0 ? metadata.ownerMask : metadata.baseMask)
+            | metadata.everyoneMask
+        if requireCopy && (effectiveMask & Self.permCopy) == 0 {
+            return false
+        }
+        if requireModify && (effectiveMask & Self.permModify) == 0 {
+            return false
+        }
+        if requireTransfer && (effectiveMask & Self.permTransfer) == 0 {
+            return false
+        }
+        return true
+    }
+}
+
+/// Sort order for Area Search results.
+public enum AreaSearchSortOption: String, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case distance
+    case name
+    case price
+    case owner
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .distance: return "Distance"
+        case .name: return "Name"
+        case .price: return "Price"
+        case .owner: return "Owner"
+        }
+    }
+
+    public var labelKey: L10nKey {
+        switch self {
+        case .distance: return L10n.Shell.Docked.areaSortDistance
+        case .name: return L10n.Shell.Docked.areaSortName
+        case .price: return L10n.Shell.Docked.areaSortPrice
+        case .owner: return L10n.Shell.Docked.areaSortOwner
+        }
+    }
+}
+
+/// Lightweight sort projection for Area Search results so sorting logic can be
+/// unit-tested in `LinkpointCore` independently of UI rows.
+public struct AreaSearchSortEntry<Payload>: Sendable where Payload: Sendable {
+    public let payload: Payload
+    public let localId: Int64
+    public let displayName: String
+    public let distanceMetres: Double?
+    public let isForSale: Bool
+    public let salePrice: Int
+    public let ownerName: String?
+
+    public init(
+        payload: Payload,
+        localId: Int64,
+        displayName: String,
+        distanceMetres: Double?,
+        isForSale: Bool,
+        salePrice: Int,
+        ownerName: String?
+    ) {
+        self.payload = payload
+        self.localId = localId
+        self.displayName = displayName
+        self.distanceMetres = distanceMetres
+        self.isForSale = isForSale
+        self.salePrice = salePrice
+        self.ownerName = ownerName
+    }
+}
+
 /// Pure-Swift Area Search filter matching live object names, descriptions,
-/// creators, owners, local IDs, UUIDs, and kinds.
+/// creators, owners, local IDs, UUIDs, kinds, permissions, and price bounds.
 public enum AreaSearchFilter {
     public static func matches(
         query: String,
         kind: AreaSearchKindFilter = .all,
         forSaleOnly: Bool = false,
+        permissions: AreaSearchPermissionFilter = .none,
+        minPrice: Int? = nil,
+        maxPrice: Int? = nil,
         localId: Int64,
         fullId: String?,
         isAvatar: Bool,
@@ -660,6 +768,22 @@ public enum AreaSearchFilter {
 
         if forSaleOnly && !(metadata?.isForSale ?? false) {
             return false
+        }
+
+        if !permissions.matches(metadata: metadata) {
+            return false
+        }
+
+        if minPrice != nil || maxPrice != nil {
+            guard let metadata, metadata.isForSale else {
+                return false
+            }
+            if let minPrice, metadata.salePrice < minPrice {
+                return false
+            }
+            if let maxPrice, metadata.salePrice > maxPrice {
+                return false
+            }
         }
 
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -684,6 +808,70 @@ public enum AreaSearchFilter {
         }
 
         return false
+    }
+
+    /// Sort Area Search entries deterministically by Distance, Name, Price, or Owner.
+    public static func sort<Payload: Sendable>(
+        _ entries: [AreaSearchSortEntry<Payload>],
+        by option: AreaSearchSortOption
+    ) -> [AreaSearchSortEntry<Payload>] {
+        entries.sorted { lhs, rhs in
+            switch option {
+            case .distance:
+                let ld = validDistance(lhs.distanceMetres) ?? .greatestFiniteMagnitude
+                let rd = validDistance(rhs.distanceMetres) ?? .greatestFiniteMagnitude
+                if ld != rd { return ld < rd }
+                return compareByNameThenId(lhs, rhs)
+            case .name:
+                let cmp = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                let ld = validDistance(lhs.distanceMetres) ?? .greatestFiniteMagnitude
+                let rd = validDistance(rhs.distanceMetres) ?? .greatestFiniteMagnitude
+                if ld != rd { return ld < rd }
+                return lhs.localId < rhs.localId
+            case .price:
+                if lhs.isForSale != rhs.isForSale { return lhs.isForSale }
+                if lhs.isForSale && rhs.isForSale && lhs.salePrice != rhs.salePrice {
+                    return lhs.salePrice < rhs.salePrice
+                }
+                return compareByNameThenId(lhs, rhs)
+            case .owner:
+                let lo = normalizedOwner(lhs.ownerName)
+                let ro = normalizedOwner(rhs.ownerName)
+                switch (lo, ro) {
+                case (let l?, let r?):
+                    let cmp = l.localizedCaseInsensitiveCompare(r)
+                    if cmp != .orderedSame { return cmp == .orderedAscending }
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    break
+                }
+                return compareByNameThenId(lhs, rhs)
+            }
+        }
+    }
+
+    private static func validDistance(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
+    private static func normalizedOwner(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func compareByNameThenId<Payload: Sendable>(
+        _ lhs: AreaSearchSortEntry<Payload>,
+        _ rhs: AreaSearchSortEntry<Payload>
+    ) -> Bool {
+        let cmp = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+        if cmp != .orderedSame { return cmp == .orderedAscending }
+        return lhs.localId < rhs.localId
     }
 }
 

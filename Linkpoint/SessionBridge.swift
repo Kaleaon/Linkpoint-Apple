@@ -1210,6 +1210,53 @@ final class SessionBridge {
         teleportStore.onRegionNameChanged = { [weak self] regionName in
             self?.lifecycleStore.updateConnectedRegionName(regionName)
         }
+        teleportStore.drawDistanceProvider = { [weak self] in
+            Double(self?.renderingSettingsStore.drawDistance ?? Int(RadarAlertEngine.defaultDrawRangeMetres))
+        }
+        teleportStore.radarDisplayNameProvider = { [weak self] rawName in
+            guard let self else {
+                let trimmed = rawName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return trimmed.isEmpty ? "Unknown resident" : trimmed
+            }
+            return RlvaUiGateDecision.displayResidentName(
+                rawName,
+                store: self.commerceInventoryStore.rlvaRestrictions
+            )
+        }
+        teleportStore.onRadarAlert = { [weak self] event in
+            self?.lifecycleStore.consumeViewerNotice(
+                message: event.message,
+                category: .general
+            )
+        }
+        teleportStore.onNearbyResidentsForProfilePrefetch = { [weak self] residentIds in
+            guard let self else { return }
+            self.socialChatStore.prefetchProfilesForRadar(ids: residentIds)
+            guard let snapshot = self.teleportStore.minimapSnapshot else { return }
+            for marker in snapshot.markers {
+                guard let uuid = UUID(uuidString: marker.id),
+                      let details = self.socialChatStore.cachedProfileDetails[uuid] else {
+                    continue
+                }
+                self.teleportStore.evaluateYoungAvatarAlert(
+                    residentId: uuid,
+                    residentName: marker.name ?? "Unknown resident",
+                    bornOn: details.bornOn
+                )
+            }
+        }
+        socialChatStore.onProfileDetailsCached = { [weak self] residentId, details in
+            guard let self,
+                  let snapshot = self.teleportStore.minimapSnapshot,
+                  let marker = snapshot.markers.first(where: { UUID(uuidString: $0.id) == residentId }) else {
+                return
+            }
+            self.teleportStore.evaluateYoungAvatarAlert(
+                residentId: residentId,
+                residentName: marker.name ?? "Unknown resident",
+                bornOn: details.bornOn
+            )
+        }
         teleportStore.groupMembershipsProvider = { [weak self] in
             self?.socialChatStore.groupMemberships ?? []
         }
@@ -7621,8 +7668,7 @@ final class SessionBridge {
             if let mapped {
                 if UiSoundEventCuePolicy
                     .effectForTeleportCompletion(
-                        previousWasCompleted:
-                            self.previousTeleportWasCompleted,
+                        previousWasCompleted: self.previousTeleportWasCompleted,
                         isCompleted: mapped.phase == .completed
                     ) != nil {
                     UiInteractionCuePlayer.shared.playEffect(
@@ -7771,14 +7817,12 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForFriendOnline(
-                               previousOnline:
-                                   self.lastKnownFriendOnline[id],
+                               previousOnline: self.lastKnownFriendOnline[id],
                                currentOnline: online
                            ) != nil {
                         UiInteractionCuePlayer.shared.playEffect(
                             .friendOnline,
-                            settings:
-                                self.voiceStore.soundAudioSettings
+                            settings: self.voiceStore.soundAudioSettings
                         )
                         cued = true
                     }
@@ -7921,13 +7965,10 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForNewGroupNotice(
-                               isFirstEmission:
-                                   isFirstEmission,
-                               alreadySeen:
-                                   self.seenGroupNoticeCueIds
-                                       .contains(row.id),
-                               noticeTimestampSec:
-                                   row.timestampMs / 1000,
+                               isFirstEmission: isFirstEmission,
+                               alreadySeen: self.seenGroupNoticeCueIds
+                                   .contains(row.id),
+                               noticeTimestampSec: row.timestampMs / 1000,
                                nowSec: nowSec
                            ) != nil {
                         UiInteractionCuePlayer.shared
@@ -8077,7 +8118,7 @@ final class SessionBridge {
                     let cueSuppressed =
                         self.suppressedRlvaChatEntryIds
                             .contains(entry.id)
-                        || self.suppressedRecvimChatEntryIds
+                            || self.suppressedRecvimChatEntryIds
                             .contains(entry.id)
                     // Keyword alert (session 1512): a
                     // matched incoming entry cues
@@ -8105,7 +8146,7 @@ final class SessionBridge {
                         if self.cachedKeywordMatcher?.config
                             != config
                             || self.cachedKeywordAvatarName
-                                != avatarName {
+                            != avatarName {
                             self.cachedKeywordMatcher =
                                 KeywordAlertMatcher.compile(
                                     config: config,
@@ -8365,10 +8406,10 @@ final class SessionBridge {
             if let self {
                 let isFirstEmission = !self.hasSeededOfferCueIds
                 for offerId in allById.keys
-                where UiSoundEventCuePolicy.effectForNewOffer(
-                    isFirstEmission: isFirstEmission,
-                    alreadySeen: self.seenOfferCueIds.contains(offerId)
-                ) != nil {
+                    where UiSoundEventCuePolicy.effectForNewOffer(
+                        isFirstEmission: isFirstEmission,
+                        alreadySeen: self.seenOfferCueIds.contains(offerId)
+                    ) != nil {
                     UiInteractionCuePlayer.shared.playEffect(
                         .offerReceived,
                         settings: self.voiceStore.soundAudioSettings
@@ -8460,11 +8501,9 @@ final class SessionBridge {
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForNewPayment(
-                               isFirstEmission:
-                                   isFirstEmission,
-                               alreadySeen:
-                                   self.seenPaymentCueKeys
-                                       .contains(key),
+                               isFirstEmission: isFirstEmission,
+                               alreadySeen: self.seenPaymentCueKeys
+                                   .contains(key),
                                success: record.success,
                                amount: record.amount
                            ) != nil {
