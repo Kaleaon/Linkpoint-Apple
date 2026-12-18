@@ -11,9 +11,6 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// Parsed key/value fields from an LLSD XML `<map>` response returned by
 /// Second Life capabilities (`UpdateAgentInventory`, `NewFileAgentInventory`,
@@ -57,15 +54,17 @@ struct SsaLlsdMap: Equatable {
     }
 }
 
-/// Minimal Foundation `XMLParser` helper for LLSD XML maps.
+/// LLSD XML helper for SSA shape upload and appearance bake capabilities.
 enum SsaLlsdXmlCodec {
+    private static let mapParseOptions = LlsdXmlCodec.MapParseOptions(
+        trimValues: true,
+        storeEmptyStringForUndef: false,
+        preserveNonEmptyOnDuplicateKey: true,
+        includeBinaryScalarTag: false
+    )
+
     static func escapeXml(_ raw: String) -> String {
-        raw
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
+        LlsdXmlCodec.xmlEscape(raw)
     }
 
     static func updateAgentInventoryStep1(itemId: UUID) -> String {
@@ -84,18 +83,18 @@ enum SsaLlsdXmlCodec {
         nextOwnerMask: UInt32 = 0x0008_2000,
         expectedUploadCost: Int = SsaShapeSaveBakePolicy.newExpectedCost
     ) -> String {
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-            + "<llsd><map>"
-            + "<key>folder_id</key><uuid>\(folderId.uuidString.lowercased())</uuid>"
-            + "<key>asset_type</key><string>\(escapeXml(assetType))</string>"
-            + "<key>inventory_type</key><string>\(escapeXml(inventoryType))</string>"
-            + "<key>name</key><string>\(escapeXml(name))</string>"
-            + "<key>description</key><string>\(escapeXml(description))</string>"
-            + "<key>everyone_mask</key><integer>0</integer>"
-            + "<key>group_mask</key><integer>0</integer>"
-            + "<key>next_owner_mask</key><integer>\(nextOwnerMask)</integer>"
-            + "<key>expected_upload_cost</key><integer>\(expectedUploadCost)</integer>"
-            + "</map></llsd>"
+        let data = LlsdXmlCodec.encodeNewFileAgentInventoryQuote(
+            folderId: folderId,
+            name: name,
+            description: description,
+            assetType: assetType,
+            inventoryType: inventoryType,
+            expectedUploadCost: expectedUploadCost,
+            nextOwnerMask: Int(nextOwnerMask),
+            everyoneMask: 0,
+            groupMask: 0
+        )
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func updateAvatarAppearance(cofVersion: Int) -> String {
@@ -106,72 +105,10 @@ enum SsaLlsdXmlCodec {
     }
 
     static func parseMap(from data: Data) -> SsaLlsdMap {
-        let delegate = LlsdMapParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.delegate = delegate
-        _ = parser.parse()
-        return delegate.map
-    }
-
-    private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
-        var map = SsaLlsdMap()
-        private var currentKey: String?
-        private var currentElement: String?
-        private var currentText = ""
-
-        func parser(
-            _ parser: XMLParser,
-            didStartElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?,
-            attributes attributeDict: [String: String] = [:]
-        ) {
-            currentElement = elementName.lowercased()
-            currentText = ""
+        guard let entries = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
+            return SsaLlsdMap()
         }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            currentText += string
-        }
-
-        func parser(
-            _ parser: XMLParser,
-            didEndElement elementName: String,
-            namespaceURI: String?,
-            qualifiedName qName: String?
-        ) {
-            let tag = elementName.lowercased()
-            let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if tag == "key" {
-                currentKey = trimmed
-            } else if let key = currentKey {
-                switch tag {
-                case "string", "uri", "uuid":
-                    if map.strings[key] == nil || !trimmed.isEmpty {
-                        map.strings[key] = trimmed
-                    }
-                    currentKey = nil
-                case "boolean":
-                    let lower = trimmed.lowercased()
-                    map.booleans[key] = (lower == "1" || lower == "true")
-                    currentKey = nil
-                case "integer":
-                    if let intVal = Int(trimmed) {
-                        map.integers[key] = intVal
-                    }
-                    currentKey = nil
-                case "real":
-                    map.strings[key] = trimmed
-                    currentKey = nil
-                case "undef":
-                    currentKey = nil
-                default:
-                    break
-                }
-            }
-            currentElement = nil
-            currentText = ""
-        }
+        return SsaLlsdMap(strings: entries)
     }
 }
 

@@ -302,4 +302,58 @@ final class InventoryStreamingPolicyTests: XCTestCase {
         )
         XCTAssertEqual(parsed.crc32, 0xABCD)
     }
+
+    func testCopyInventoryFromNotecardPacketSerialization() {
+        let notecardId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let objectId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+        let embeddedItem1 = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+        let targetFolder1 = UUID(uuidString: "44444444-4444-4444-4444-444444444444")!
+        let embeddedItem2 = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+        let targetFolder2 = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
+
+        XCTAssertEqual(InventoryStreaming.copyInventoryFromNotecardId, 0xFFFF_0000 | 265)
+
+        let msg = InventoryStreaming.copyInventoryFromNotecardMessage(
+            agentId: agent,
+            sessionId: session,
+            notecardItemId: notecardId,
+            objectId: objectId,
+            items: [
+                (itemId: embeddedItem1, folderId: targetFolder1),
+                (itemId: embeddedItem2, folderId: targetFolder2),
+            ]
+        )
+        XCTAssertEqual(msg.id, InventoryStreaming.copyInventoryFromNotecardId)
+        XCTAssertTrue(msg.reliable)
+        XCTAssertTrue(msg.zerocoded)
+        // 4 fixed UUIDs (64 B) + 1 count byte + 2 * (2 UUIDs = 32 B) = 129 bytes.
+        XCTAssertEqual(msg.body.count, 129)
+
+        var reader = RadarWireReader(msg.body)
+        XCTAssertEqual(reader.uuid(), agent)
+        XCTAssertEqual(reader.uuid(), session)
+        XCTAssertEqual(reader.uuid(), notecardId)
+        XCTAssertEqual(reader.uuid(), objectId)
+        XCTAssertEqual(reader.u8(), 2)
+        XCTAssertEqual(reader.uuid(), embeddedItem1)
+        XCTAssertEqual(reader.uuid(), targetFolder1)
+        XCTAssertEqual(reader.uuid(), embeddedItem2)
+        XCTAssertEqual(reader.uuid(), targetFolder2)
+
+        let rootId = UUID()
+        let texturesId = UUID()
+        let inboxId = UUID()
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: -1, version: 1),
+                texturesId: InventoryFolderInfo(id: texturesId, parentId: rootId, name: "Textures", typeDefault: 0, version: 1),
+                inboxId: InventoryFolderInfo(id: inboxId, parentId: rootId, name: "Received Items", typeDefault: 50, version: 1),
+            ],
+            items: [:],
+            loaded: [rootId, texturesId, inboxId]
+        )
+        XCTAssertEqual(InventoryStreaming.destinationFolderId(for: 0, in: snapshot), texturesId)
+        XCTAssertEqual(InventoryStreaming.destinationFolderId(for: 6, in: snapshot), inboxId)
+    }
 }
