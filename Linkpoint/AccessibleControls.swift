@@ -1527,17 +1527,25 @@ struct AccessibleHoldOrToggleAction: Equatable {
         let role: AccessibleStatusBannerRole
         let font: LinkpointTextStyle
         let announcement: String?
+        /// False for a banner restored after scene/process
+        /// recreation: it renders without re-announcing
+        /// feedback VoiceOver already heard (mirror
+        /// cycle 728). Default preserves live-region
+        /// behaviour for every existing caller.
+        let announceInitial: Bool
 
         init(
             _ message: String,
             role: AccessibleStatusBannerRole = .status,
             font: LinkpointTextStyle = .footnote,
-            announcement: String? = nil
+            announcement: String? = nil,
+            announceInitial: Bool = true
         ) {
             self.message = message
             self.role = role
             self.font = font
             self.announcement = announcement
+            self.announceInitial = announceInitial
         }
 
         private var foregroundColor: Color {
@@ -1568,9 +1576,13 @@ struct AccessibleHoldOrToggleAction: Equatable {
 
             switch role.priority {
             case .polite:
-                row.linkpointPoliteStatus(spokenText)
+                row.linkpointPoliteStatus(
+                    spokenText, announceInitial: announceInitial
+                )
             case .assertive:
-                row.linkpointAssertiveAlert(spokenText)
+                row.linkpointAssertiveAlert(
+                    spokenText, announceInitial: announceInitial
+                )
             }
         }
     }

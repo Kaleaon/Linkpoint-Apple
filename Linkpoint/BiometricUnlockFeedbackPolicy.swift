@@ -108,6 +108,42 @@ enum BiometricUnlockFeedbackPolicy {
         }
     }
 
+    /// Restores feedback persisted across scene/process
+    /// recreation from its message-key raw value (Android
+    /// `feedbackForMessageName`, 9924e50a, mirror cycle
+    /// 728). Unknown or absent values restore to no
+    /// feedback rather than guessing a message.
+    static func feedback(
+        forMessageKeyRawValue rawValue: String?
+    ) -> BiometricUnlockFeedback? {
+        guard let rawValue else { return nil }
+        let outcomes: [BiometricUnlockOutcome] = [
+            .notFound, .cancelled, .unavailable, .failed,
+        ]
+        return outcomes.lazy
+            .compactMap { feedback(for: $0) }
+            .first { $0.messageKey.rawValue == rawValue }
+    }
+
+    /// Next announce-once token for genuinely new
+    /// feedback: monotonic and never 0 (0 means "no
+    /// feedback yet"), so a repeat of the identical
+    /// failure still re-announces, while a banner
+    /// restored with its old token does not.
+    static func nextAnnouncementToken(current: Int) -> Int {
+        current == Int.max || current < 0 ? 1 : current + 1
+    }
+
+    /// True only for feedback created in this scene
+    /// instance: a token equal to the one restored at
+    /// first appearance was already announced before
+    /// recreation and must not re-announce.
+    static func shouldAnnounce(
+        token: Int, restoredToken: Int
+    ) -> Bool {
+        token != 0 && token != restoredToken
+    }
+
     /// Clears stale biometric unlock feedback when the user edits the password,
     /// switches accounts/grids, clears saved credentials, or starts a new unlock/login attempt.
     static func reduce(

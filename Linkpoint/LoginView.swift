@@ -59,6 +59,18 @@ struct LoginView: View {
     @State private var hasSavedPassword = false
     @State private var isUnlockingSavedPassword = false
     @State private var biometricUnlockFeedback: BiometricUnlockFeedback?
+    /// Persisted feedback identity + announce-once token
+    /// (Android `rememberSaveable`, 9924e50a, mirror
+    /// cycle 728): scene/process recreation restores the
+    /// banner instead of dropping it silently, and the
+    /// restored token suppresses a duplicate VoiceOver
+    /// announcement. Only the message-key raw value is
+    /// stored — never a password or error detail.
+    @SceneStorage("login.biometricUnlockMessageKey")
+    private var biometricUnlockMessageKeyRawValue = ""
+    @SceneStorage("login.biometricUnlockToken")
+    private var biometricUnlockToken = 0
+    @State private var biometricUnlockRestoredToken: Int?
     @State private var mfaCode = ""
     @State private var start = "last"
     /// Saved login profiles (O3 spec §6, mirror cycle 137):
@@ -1735,10 +1747,51 @@ struct LoginView: View {
                 AccessibleStatusBanner(
                     feedback.messageKey.localized(in: locale),
                     role: feedback.bannerRole,
-                    font: .footnote
+                    font: .footnote,
+                    announceInitial: BiometricUnlockFeedbackPolicy
+                        .shouldAnnounce(
+                            token: biometricUnlockToken,
+                            restoredToken: biometricUnlockRestoredToken
+                                ?? biometricUnlockToken
+                        )
                 )
                 .accessibilityIdentifier("login_biometric_unlock_feedback")
+                // Keyed by token: a new identical failure
+                // is a new node and re-announces; a
+                // restored banner keeps its token and
+                // announceInitial=false, so recreation
+                // stays silent.
+                .id(biometricUnlockToken)
             }
+            Color.clear
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+                .onAppear {
+                    guard biometricUnlockRestoredToken == nil
+                    else { return }
+                    biometricUnlockRestoredToken =
+                        biometricUnlockToken
+                    guard biometricUnlockFeedback == nil
+                    else { return }
+                    if let restored = BiometricUnlockFeedbackPolicy
+                        .feedback(
+                            forMessageKeyRawValue:
+                                biometricUnlockMessageKeyRawValue
+                                    .isEmpty
+                                    ? nil
+                                    : biometricUnlockMessageKeyRawValue
+                        ) {
+                        biometricUnlockFeedback = restored
+                    } else if !biometricUnlockMessageKeyRawValue
+                        .isEmpty {
+                        biometricUnlockMessageKeyRawValue = ""
+                    }
+                }
+                .onChange(of: biometricUnlockFeedback) {
+                    _, newValue in
+                    biometricUnlockMessageKeyRawValue =
+                        newValue?.messageKey.rawValue ?? ""
+                }
         }
 
         // Terms of Service presentation + explicit
@@ -2204,6 +2257,10 @@ struct LoginView: View {
                 }
             case .notFound, .cancelled, .unavailable, .failed:
                 if let feedback = BiometricUnlockFeedbackPolicy.feedback(for: outcome) {
+                    biometricUnlockToken = BiometricUnlockFeedbackPolicy
+                        .nextAnnouncementToken(
+                            current: biometricUnlockToken
+                        )
                     biometricUnlockFeedback = feedback
                     if feedback.shouldClearSavedPasswordAvailability {
                         hasSavedPassword = false

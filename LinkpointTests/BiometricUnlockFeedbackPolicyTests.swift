@@ -140,6 +140,70 @@ final class BiometricUnlockFeedbackPolicyTests: XCTestCase {
         )
     }
 
+    func testFeedbackRestoresFromPersistedMessageKey() {
+        // Mirror cycle 728 (Android 9924e50a vectors).
+        let outcomes: [BiometricUnlockOutcome] = [
+            .notFound, .cancelled, .unavailable, .failed,
+        ]
+        for outcome in outcomes {
+            let feedback = BiometricUnlockFeedbackPolicy
+                .feedback(for: outcome)
+            let restored = BiometricUnlockFeedbackPolicy
+                .feedback(
+                    forMessageKeyRawValue: feedback?.messageKey.rawValue
+                )
+            XCTAssertEqual(restored, feedback)
+        }
+        XCTAssertNil(
+            BiometricUnlockFeedbackPolicy
+                .feedback(forMessageKeyRawValue: nil)
+        )
+        XCTAssertNil(
+            BiometricUnlockFeedbackPolicy
+                .feedback(forMessageKeyRawValue: "NOPE")
+        )
+    }
+
+    func testAnnouncementTokenIsMonotonicAndNeverZero() {
+        XCTAssertEqual(
+            BiometricUnlockFeedbackPolicy
+                .nextAnnouncementToken(current: 0), 1
+        )
+        XCTAssertEqual(
+            BiometricUnlockFeedbackPolicy
+                .nextAnnouncementToken(current: 1), 2
+        )
+        XCTAssertEqual(
+            BiometricUnlockFeedbackPolicy
+                .nextAnnouncementToken(current: Int.max), 1
+        )
+        XCTAssertEqual(
+            BiometricUnlockFeedbackPolicy
+                .nextAnnouncementToken(current: -5), 1
+        )
+    }
+
+    func testRestoredFeedbackDoesNotReannounceButNewFailureDoes() {
+        XCTAssertTrue(
+            BiometricUnlockFeedbackPolicy
+                .shouldAnnounce(token: 1, restoredToken: 0)
+        )
+        XCTAssertFalse(
+            BiometricUnlockFeedbackPolicy
+                .shouldAnnounce(token: 1, restoredToken: 1)
+        )
+        let repeatToken = BiometricUnlockFeedbackPolicy
+            .nextAnnouncementToken(current: 1)
+        XCTAssertTrue(
+            BiometricUnlockFeedbackPolicy
+                .shouldAnnounce(token: repeatToken, restoredToken: 1)
+        )
+        XCTAssertFalse(
+            BiometricUnlockFeedbackPolicy
+                .shouldAnnounce(token: 0, restoredToken: 0)
+        )
+    }
+
     func testProfileSelectionNeverAutoUnlocks() {
         XCTAssertFalse(BiometricUnlockFeedbackPolicy.autoUnlockOnProfileSelection)
     }
