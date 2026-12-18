@@ -497,6 +497,19 @@ if [ -f "$DIRECTORY_CLASSIFIEDS_LAND_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; th
   fi
 fi
 
+# Apply staged script revocation & control-release patch
+# (Msg.RevokePermissions Low 193, Msg.ForceScriptControlRelease Low 192,
+# ViewerSession.revokePermissions, ViewerSession.forceScriptControlRelease)
+# if upstream linkpoint-base has not landed them yet (idempotent).
+SCRIPT_REVOCATION_PATCH="$REPO_ROOT/docs/linkpoint-base-script-revocation.patch"
+if [ -f "$SCRIPT_REVOCATION_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun revokePermissions(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged script revocation patch to $BASE"
+    git -C "$BASE" apply --check "$SCRIPT_REVOCATION_PATCH"
+    git -C "$BASE" apply "$SCRIPT_REVOCATION_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

@@ -305,6 +305,8 @@ final class SessionBridge {
     /// accept/decline and script dialog replies never poll `.value_`.
     private var latestCoreOffersById: [String: linkpoint_base.PendingOffer] = [:]
     private var latestCoreScriptDialogsById: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
+    private var latestCoreScriptPermissionsByPromptId: [String: linkpoint_base.PendingOffer.ScriptPermissions] = [:]
+    private var latestCoreLoadUrlOffersByNotificationId: [String: linkpoint_base.PendingOffer.LoadUrl] = [:]
     private var latestCoreNoticesById: [UUID: linkpoint_base.GroupNotice] = [:]
     private var latestCoreInvitesById: [UUID: linkpoint_base.GroupChatInvite] = [:]
     /// Tracks the last `session.scene.version` and local IDs ingested into
@@ -2386,33 +2388,18 @@ final class SessionBridge {
         commerceInventoryStore.onDispatchScriptWireMessage = { [weak self] message in
             guard let self, let session = self.session,
                   self.commerceInventoryStore.isConnected,
+                  self.isCoreSessionConnected,
                   message.viewerOutbound else {
                 return false
             }
-            let sessionObj = session as NSObject
-            let candidateSelectors: [String]
             switch message.lowNumber {
             case ScriptWireIdPolicy.revokePermissions.lowNumber:
-                candidateSelectors = [
-                    "revokePermissions",
-                    "revokeAllScriptPermissions",
-                ]
+                return session.revokePermissions()
             case ScriptWireIdPolicy.forceScriptControlRelease.lowNumber:
-                candidateSelectors = [
-                    "forceScriptControlRelease",
-                    "releaseScriptControls",
-                ]
+                return session.forceScriptControlRelease()
             default:
-                candidateSelectors = []
+                return false
             }
-            for selectorName in candidateSelectors {
-                let selector = NSSelectorFromString(selectorName)
-                if sessionObj.responds(to: selector) {
-                    _ = sessionObj.perform(selector)
-                    return true
-                }
-            }
-            return false
         }
         commerceInventoryStore.onCreateLandmark = { [weak self] name, description in
             guard let self, let session = self.session else { return false }
@@ -3947,15 +3934,19 @@ final class SessionBridge {
             guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
                 return .failed("Refused invalid ScriptAnswerYes wire ID (expected Low 132).")
             }
-            guard let self, let session = self.session else {
+            guard let self, let session = self.session, self.isCoreSessionConnected else {
                 return .failed("Not connected to simulator.")
             }
-            return Self.sendScriptAnswerYes(
-                on: session,
-                prompt: prompt,
-                answerBits: answerBits,
-                wireId: wireId
-            )
+            guard let offer = self.latestCoreScriptPermissionsByPromptId[prompt.id] else {
+                return .failed("Script permission request expired or is no longer active.")
+            }
+            if answerBits != 0 {
+                session.acceptOffer(offer: offer)
+            } else {
+                session.declineOffer(offer: offer)
+            }
+            self.latestCoreScriptPermissionsByPromptId.removeValue(forKey: prompt.id)
+            return .sent(wireId: wireId, answerBits: answerBits)
         }
 
         // Camera & Director remembered account wiring
@@ -5179,6 +5170,8 @@ final class SessionBridge {
         latestCoreOmnifilterSettings = nil
         latestCoreOffersById = [:]
         latestCoreScriptDialogsById = [:]
+        latestCoreScriptPermissionsByPromptId = [:]
+        latestCoreLoadUrlOffersByNotificationId = [:]
         latestCoreNoticesById = [:]
         latestCoreInvitesById = [:]
         lastIngestedSceneVersion = -1
@@ -7763,7 +7756,7 @@ final class SessionBridge {
         // the shell auto-relogin feed keeps driving the banner.
         startBaseRecoveryCollector648(for: session)
         startSimStatsCollectors(for: session)
-        startLiveNotificationProtocolCollectors(for: session)
+        startLiveSimulatorAlertCollectors(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
@@ -8652,6 +8645,10 @@ final class SessionBridge {
         ) { [weak self, weak socialChatStore] offers in
             var allById: [String: linkpoint_base.PendingOffer] = [:]
             var dialogById: [String: linkpoint_base.PendingOffer.ScriptDialog] = [:]
+            var scriptPermissionsByPromptId: [String: linkpoint_base.PendingOffer.ScriptPermissions] = [:]
+            var loadUrlsByOfferId: [String: linkpoint_base.PendingOffer.LoadUrl] = [:]
+            var scriptPermissionSnapshots: [LiveScriptPermissionOffer] = []
+            var loadUrlSnapshots: [LiveLoadUrlOffer] = []
             var offerRows: [PendingOfferRow] = []
             var dialogs: [ScriptDialog] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
@@ -8663,6 +8660,33 @@ final class SessionBridge {
                         dialogById[dialog.id] = script
                         dialogs.append(dialog)
                     }
+                    continue
+                }
+                if let permission = offer as? linkpoint_base.PendingOffer.ScriptPermissions {
+                    let snapshot = LiveScriptPermissionOffer(
+                        offerId: idString,
+                        taskId: "\(permission.taskId)",
+                        itemId: "\(permission.itemId)",
+                        objectName: permission.fromName,
+                        objectOwner: permission.text,
+                        questions: Int(permission.questions)
+                    )
+                    scriptPermissionsByPromptId[snapshot.promptId] = permission
+                    scriptPermissionSnapshots.append(snapshot)
+                    continue
+                }
+                if let loadUrl = offer as? linkpoint_base.PendingOffer.LoadUrl {
+                    let objectId = loadUrl.objectId.map { "\($0)" } ?? NotificationCenterPolicy.nullUUIDString
+                    loadUrlsByOfferId[idString] = loadUrl
+                    loadUrlSnapshots.append(
+                        LiveLoadUrlOffer(
+                            offerId: idString,
+                            objectName: loadUrl.fromName,
+                            objectId: objectId,
+                            message: loadUrl.text,
+                            url: loadUrl.url
+                        )
+                    )
                     continue
                 }
                 guard let uuid = UUID(uuidString: idString) else { continue }
@@ -8802,6 +8826,24 @@ final class SessionBridge {
             }
             self?.latestCoreOffersById = allById
             self?.latestCoreScriptDialogsById = dialogById
+            self?.latestCoreScriptPermissionsByPromptId = scriptPermissionsByPromptId
+            if let self {
+                let activeLoadUrlOfferIds = Set(loadUrlsByOfferId.keys)
+                self.latestCoreLoadUrlOffersByNotificationId = self.latestCoreLoadUrlOffersByNotificationId.filter {
+                    activeLoadUrlOfferIds.contains("\($0.value.id)")
+                }
+            }
+            if let newLoadUrlNotifications = socialChatStore?.applyLiveScriptAndUrlOffers(
+                scriptPermissions: scriptPermissionSnapshots,
+                loadUrls: loadUrlSnapshots,
+                nowMs: nowMs
+            ) {
+                for (notificationId, offerId) in newLoadUrlNotifications {
+                    if let coreOffer = loadUrlsByOfferId[offerId] {
+                        self?.latestCoreLoadUrlOffersByNotificationId[notificationId] = coreOffer
+                    }
+                }
+            }
             socialChatStore?.applyPendingOffers(offerRows)
             socialChatStore?.applyScriptDialogs(dialogs)
             socialChatStore?.syncLiveOffersAndDialogsToNotifications(nowMs: nowMs)
@@ -10383,43 +10425,16 @@ final class SessionBridge {
         return nil
     }
 
-    // MARK: - Live LoadURL (Low 194), IM_GOTO_URL (28), ScriptQuestion (Low 188) & ScriptAnswerYes (Low 132)
+    // MARK: - Live Simulator Alerts (IM_MESSAGE_BOX, IM_FROM_TASK_AS_ALERT, AlertMessage / AgentAlertMessage)
 
-    /// Dynamically subscribes to inbound `LoadURL` (`Low 194`), `IM_GOTO_URL` (`28`),
-    /// and `ScriptQuestion` (`Low 188`) flows when exposed by the active `linkpoint_base`
-    /// XCFramework. Older builds without these selectors fall back cleanly.
-    private func startLiveNotificationProtocolCollectors(for session: ViewerSession) {
+    /// Dynamically subscribes to inbound simulator alert flows (`IM_MESSAGE_BOX`,
+    /// `IM_FROM_TASK_AS_ALERT`, `AlertMessage`, `AgentAlertMessage`) when exposed by
+    /// the active `linkpoint_base` XCFramework. Older builds without these selectors
+    /// fall back cleanly.
+    private func startLiveSimulatorAlertCollectors(for session: ViewerSession) {
         let obj = session as NSObject
 
-        // 1. Inbound LoadURL (Low 194) and dedicated IM_GOTO_URL (28) flows
-        for selectorName in LinkpointBaseCapabilities.loadUrlEventSelectors {
-            guard obj.responds(to: NSSelectorFromString(selectorName)),
-                  let rawFlow = obj.value(forKey: selectorName)
-            else {
-                continue
-            }
-            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
-                FlowBridge.collectStateFlow(
-                    stateFlow,
-                    as: AnyObject.self,
-                    in: flowSubscriptions
-                ) { [weak self] payload in
-                    guard let self, self.session === session, let payload else { return }
-                    self.ingestLoadUrlPayload(payload)
-                }
-            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
-                FlowBridge.collectSharedFlow(
-                    sharedFlow,
-                    as: AnyObject.self,
-                    in: flowSubscriptions
-                ) { [weak self] payload in
-                    guard let self, self.session === session else { return }
-                    self.ingestLoadUrlPayload(payload)
-                }
-            }
-        }
-
-        // 2. Inbound IM_GOTO_URL (28), IM_MESSAGE_BOX (1), and IM_FROM_TASK_AS_ALERT (31)
+        // 1. Inbound IM_MESSAGE_BOX (1) and IM_FROM_TASK_AS_ALERT (31)
         // delivered over generic IM event streams
         for selectorName in ["imEvents", "instantMessageEvents"] {
             guard obj.responds(to: NSSelectorFromString(selectorName)),
@@ -10435,7 +10450,7 @@ final class SessionBridge {
                 guard let self, self.session === session else { return }
                 let dialog = Self.dynamicIntProperty(payload, keys: ["dialog", "imDialog"])
                 if dialog == NotificationCenterPolicy.imGotoURL {
-                    self.routeInboundLoadUrlObject(payload, forceGotoUrl: true)
+                    self.routeInboundGotoUrlObject(payload)
                 } else if dialog == NotificationCenterPolicy.imMessageBox {
                     self.routeInboundSimulatorAlertObject(
                         payload,
@@ -10452,35 +10467,7 @@ final class SessionBridge {
             }
         }
 
-        // 3. Inbound ScriptQuestion (Low 188) flows
-        for selectorName in LinkpointBaseCapabilities.scriptQuestionEventSelectors {
-            guard obj.responds(to: NSSelectorFromString(selectorName)),
-                  let rawFlow = obj.value(forKey: selectorName)
-            else {
-                continue
-            }
-            if let stateFlow = rawFlow as? Kotlinx_coroutines_coreStateFlow {
-                FlowBridge.collectStateFlow(
-                    stateFlow,
-                    as: AnyObject.self,
-                    in: flowSubscriptions
-                ) { [weak self] payload in
-                    guard let self, self.session === session, let payload else { return }
-                    self.ingestScriptQuestionPayload(payload)
-                }
-            } else if let sharedFlow = rawFlow as? Kotlinx_coroutines_coreSharedFlow {
-                FlowBridge.collectSharedFlow(
-                    sharedFlow,
-                    as: AnyObject.self,
-                    in: flowSubscriptions
-                ) { [weak self] payload in
-                    guard let self, self.session === session else { return }
-                    self.ingestScriptQuestionPayload(payload)
-                }
-            }
-        }
-
-        // 4. Inbound UDP & EventQueue Simulator Alert flows (AlertMessage / AgentAlertMessage)
+        // 2. Inbound UDP & EventQueue Simulator Alert flows (AlertMessage / AgentAlertMessage)
         for selectorName in LinkpointBaseCapabilities.simulatorAlertEventSelectors {
             guard obj.responds(to: NSSelectorFromString(selectorName)),
                   let rawFlow = obj.value(forKey: selectorName)
@@ -10586,17 +10573,7 @@ final class SessionBridge {
         return flattened
     }
 
-    private func ingestLoadUrlPayload(_ payload: AnyObject) {
-        if let list = payload as? [NSObject] {
-            for item in list {
-                routeInboundLoadUrlObject(item, forceGotoUrl: false)
-            }
-        } else if let item = payload as? NSObject {
-            routeInboundLoadUrlObject(item, forceGotoUrl: false)
-        }
-    }
-
-    private func routeInboundLoadUrlObject(_ item: NSObject, forceGotoUrl: Bool) {
+    private func routeInboundGotoUrlObject(_ item: NSObject) {
         let objectName = Self.dynamicStringProperty(
             item,
             keys: ["objectName", "fromName", "senderName"]
@@ -10609,128 +10586,32 @@ final class SessionBridge {
             item,
             keys: ["message", "prompt", "text"]
         ) ?? ""
-        let dialog = Self.dynamicIntProperty(item, keys: ["dialog", "imDialog"])
         let binaryBucket = Self.dynamicByteArrayProperty(
             item,
             keys: ["binaryBucket", "bucket", "payloadBytes"]
         )
-        let directUrl = Self.dynamicStringProperty(item, keys: ["url", "targetUrl"]) ?? ""
-
-        if forceGotoUrl
-            || dialog == NotificationCenterPolicy.imGotoURL
-            || !binaryBucket.isEmpty
-            || directUrl.isEmpty {
-            socialChatStore.recordGotoUrlInstantMessage(
-                objectName: objectName,
-                objectId: objectId,
-                message: message,
-                binaryBucket: binaryBucket
-            )
-        } else {
-            socialChatStore.recordWebLink(
-                objectName: objectName,
-                objectId: objectId,
-                message: message,
-                url: directUrl
-            )
-        }
-    }
-
-    private func ingestScriptQuestionPayload(_ payload: AnyObject) {
-        if let list = payload as? [NSObject] {
-            for item in list {
-                routeInboundScriptQuestionObject(item)
-            }
-        } else if let item = payload as? NSObject {
-            routeInboundScriptQuestionObject(item)
-        }
-    }
-
-    private func routeInboundScriptQuestionObject(_ item: NSObject) {
-        guard let taskId = Self.dynamicUuidStringProperty(item, keys: ["taskId", "objectId"]),
-              let itemId = Self.dynamicUuidStringProperty(item, keys: ["itemId", "scriptId"]),
-              let questions = Self.dynamicIntProperty(
-                  item,
-                  keys: ["questions", "permissions", "permissionMask"]
-              )
-        else {
-            return
-        }
-        let objectName = Self.dynamicStringProperty(item, keys: ["objectName", "name"]) ?? ""
-        let objectOwner = Self.dynamicStringProperty(item, keys: ["objectOwner", "ownerName"]) ?? ""
-        let receivedAtMs = Self.dynamicInt64Property(
-            item,
-            keys: ["receivedAtMs", "timestampMs", "receivedAt"]
-        ) ?? Int64(Date().timeIntervalSince1970 * 1000)
-
-        socialChatStore.recordScriptPermission(
-            taskId: taskId,
-            itemId: itemId,
+        socialChatStore.recordGotoUrlInstantMessage(
             objectName: objectName,
-            objectOwner: objectOwner,
-            questions: questions,
-            receivedAtMs: receivedAtMs
+            objectId: objectId,
+            message: message,
+            binaryBucket: binaryBucket
         )
     }
 
-    /// Dispatches `ScriptAnswerYes` (`Low 132`, `0xFFFF0084`, 68-byte layout)
-    /// through `linkpoint_base` using runtime selector probing so older builds
-    /// fail honestly without crashing or silently granting locally.
-    private static func sendScriptAnswerYes(
-        on session: ViewerSession,
-        prompt: ScriptPermissionPrompt,
-        answerBits: Int,
-        wireId: UInt32
-    ) -> ScriptPermissionSendOutcome {
-        guard ScriptWireIdPolicy.isValidAnswerWireId(wireId) else {
-            return .failed("Invalid ScriptAnswerYes wire ID (expected Low 132).")
-        }
-        guard let coreTaskId = Uuid.companion.parse(text: prompt.taskId),
-              let coreItemId = Uuid.companion.parse(text: prompt.itemId)
-        else {
-            return .failed("Invalid task or item UUID for ScriptAnswerYes.")
-        }
-
-        let obj = session as NSObject
-        for selectorName in LinkpointBaseCapabilities.scriptAnswerYesSelectors {
-            let selector = NSSelectorFromString(selectorName)
-            guard obj.responds(to: selector) else { continue }
-            let imp = obj.method(for: selector)
-            var returnsBool = false
-            if let method = class_getInstanceMethod(type(of: obj), selector) {
-                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
-                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
-                let encoding = String(cString: returnTypeBuffer)
-                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
+    private static func dynamicByteArrayProperty(_ obj: NSObject, keys: [String]) -> [UInt8] {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            guard let raw = obj.value(forKey: key) else { continue }
+            if let data = raw as? Data {
+                return Array(data)
             }
-            if returnsBool {
-                typealias AnswerScriptBoolIMP = @convention(c) (
-                    AnyObject,
-                    Selector,
-                    AnyObject,
-                    AnyObject,
-                    Int32
-                ) -> ObjCBool
-                let function = unsafeBitCast(imp, to: AnswerScriptBoolIMP.self)
-                let sent = function(obj, selector, coreTaskId, coreItemId, Int32(answerBits)).boolValue
-                guard sent else {
-                    return .failed("Simulator rejected or failed to transmit ScriptAnswerYes.")
-                }
-            } else {
-                typealias AnswerScriptVoidIMP = @convention(c) (
-                    AnyObject,
-                    Selector,
-                    AnyObject,
-                    AnyObject,
-                    Int32
-                ) -> Void
-                let function = unsafeBitCast(imp, to: AnswerScriptVoidIMP.self)
-                function(obj, selector, coreTaskId, coreItemId, Int32(answerBits))
+            if let kotlinBytes = raw as? KotlinByteArray {
+                return Array(Self.data(from: kotlinBytes))
             }
-            return .sent(wireId: wireId, answerBits: answerBits)
+            if let numbers = raw as? [NSNumber] {
+                return numbers.map(\.uint8Value)
+            }
         }
-
-        return .failed("Live script permission replies are not available in this linkpoint-base build yet.")
+        return []
     }
 
     private static func dynamicUuidStringProperty(_ obj: NSObject, keys: [String]) -> String? {
@@ -10756,22 +10637,6 @@ final class SessionBridge {
             }
         }
         return nil
-    }
-
-    private static func dynamicByteArrayProperty(_ obj: NSObject, keys: [String]) -> [UInt8] {
-        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-            guard let raw = obj.value(forKey: key) else { continue }
-            if let data = raw as? Data {
-                return Array(data)
-            }
-            if let kotlinBytes = raw as? KotlinByteArray {
-                return Array(Self.data(from: kotlinBytes))
-            }
-            if let numbers = raw as? [NSNumber] {
-                return numbers.map { $0.uint8Value }
-            }
-        }
-        return []
     }
 
     private static func probeBaseCapabilities(for session: ViewerSession) -> LinkpointBaseCapabilities {
@@ -11563,19 +11428,23 @@ final class SessionBridge {
     /// Guards `ViewerSession` notification-read synchronization by live
     /// connection state so disconnected sessions never invoke core verbs.
     private func syncNotificationReadWithSession(id: String) {
-        guard lifecycleStore.hasLiveSession, session != nil, isCoreSessionConnected else {
+        guard lifecycleStore.hasLiveSession, let session, isCoreSessionConnected else {
             return
         }
-        _ = id
+        if let loadUrlOffer = latestCoreLoadUrlOffersByNotificationId.removeValue(forKey: id) {
+            session.declineOffer(offer: loadUrlOffer)
+        }
     }
 
     /// Guards `ViewerSession` web-link-opened synchronization by live
     /// connection state so disconnected sessions never invoke core verbs.
     private func syncWebLinkOpenedWithSession(id: String) {
-        guard lifecycleStore.hasLiveSession, session != nil, isCoreSessionConnected else {
+        guard lifecycleStore.hasLiveSession, let session, isCoreSessionConnected else {
             return
         }
-        _ = id
+        if let loadUrlOffer = latestCoreLoadUrlOffersByNotificationId.removeValue(forKey: id) {
+            session.acceptOffer(offer: loadUrlOffer)
+        }
     }
 
     // MARK: - Live 3D Scene Snapshot (MetalKit Viewport Feed)
