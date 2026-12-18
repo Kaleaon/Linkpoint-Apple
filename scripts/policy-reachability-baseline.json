@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1877,
+  "max_unwired_policy_symbols": 1875,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1375,8 +1375,6 @@
       "NotificationCenterPolicy.cautionPermissions",
       "NotificationCenterPolicy.drawerWidthFraction",
       "NotificationCenterPolicy.imFriendshipOffered",
-      "NotificationCenterPolicy.imTypingStart",
-      "NotificationCenterPolicy.imTypingStop",
       "NotificationCenterPolicy.loadURLLow",
       "NotificationCenterPolicy.maxHistory",
       "NotificationCenterPolicy.offerBlockable",
