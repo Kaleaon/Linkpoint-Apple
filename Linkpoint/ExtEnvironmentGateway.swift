@@ -453,3 +453,171 @@ final class LiveExtEnvironmentGateway: ExtEnvironmentGateway {
         }
     }
 }
+
+// MARK: - EEP Grid Apply Coordinator
+
+/// Pure-Swift `@MainActor` coordinator shared by `DockedPanelHostViews` and
+/// `WorldViewportHostView` to synchronize `EepEditorSessionState` and
+/// orchestrate grid-apply publishing through `RenderingSettingsStore` fallback
+/// or `ExtEnvironmentGateway`.
+@MainActor
+enum EepGridApplyCoordinator {
+    /// Synchronizes connection, region, parcel, RLVa, capability, and
+    /// parcel/estate authority fields onto an `EepEditorSessionState`.
+    static func syncSessionState(
+        _ session: inout EepEditorSessionState,
+        isConnected: Bool,
+        regionName: String?,
+        parcel: ParcelSnapshot?,
+        rlvaEnabled: Bool,
+        rlvaCanSetEnvironment: Bool,
+        supportsInventoryAssetUpload: Bool,
+        supportsBaseEepGridApply: Bool,
+        sessionCapabilities: [String: String],
+        endpointSecurityPolicy: EndpointSecurityPolicy,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        estateOwnerId: UUID?,
+        isEstateManager: Bool,
+        isGodlike: Bool
+    ) {
+        session.isConnected = isConnected
+        session.regionName = regionName
+        session.parcelLocalId = parcel?.localId
+        session.parcelName = parcel?.displayName
+        session.rlvaEnabled = rlvaEnabled
+        session.rlvaCanSetEnvironment = rlvaCanSetEnvironment
+        session.supportsInventoryAssetUpload = supportsInventoryAssetUpload
+        let hasExtEnvCap = isConnected && (
+            ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+                from: sessionCapabilities,
+                policy: endpointSecurityPolicy
+            ) != nil || supportsBaseEepGridApply
+        )
+        session.updateGridApplySupport(
+            hasExtEnvironmentCapability: hasExtEnvCap,
+            parcel: parcel?.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isEstateManager: isEstateManager,
+            isGodlike: isGodlike
+        )
+    }
+
+    /// Orchestrates an EEP grid apply for either parcel or region scope:
+    /// guards `isWorking`, transitions via `beginGridApply`, falls back to
+    /// `renderingSettingsStore.applyEepToGrid` when direct `ExtEnvironment`
+    /// capability is absent, otherwise assembles `ParcelAdminAuthorityContext`
+    /// and invokes `gateway` (defaulting to `LiveExtEnvironmentGateway`).
+    static func applyToGrid(
+        scope: EepGridApplyScope,
+        draft: EepDraftState,
+        readSession: @MainActor () -> EepEditorSessionState,
+        updateSession: @MainActor ((inout EepEditorSessionState) -> Void) -> Void,
+        hasSession: Bool,
+        fallbackRegionName: String?,
+        parcel: ParcelSnapshot?,
+        lifecycleStore: SessionLifecycleStore,
+        renderingSettingsStore: RenderingSettingsStore,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        estateOwnerId: UUID?,
+        isEstateManager: Bool,
+        isGodlike: Bool,
+        onCapabilityGoneResync: @MainActor () -> Void,
+        gateway: (any ExtEnvironmentGateway)? = nil
+    ) async {
+        let initialSession = readSession()
+        guard !initialSession.isWorking else { return }
+        updateSession { $0.beginGridApply(scope) }
+
+        let parcelLocalId = initialSession.parcelLocalId ?? parcel?.localId
+        let hasDirectExtEnvCap = ExtEnvironmentLlsdCodec.validatedCapabilityURL(
+            from: lifecycleStore.sessionCapabilities,
+            policy: lifecycleStore.endpointSecurityPolicy
+        ) != nil
+        if !hasDirectExtEnvCap && renderingSettingsStore.baseCapabilities.eepGridApply {
+            let result = await renderingSettingsStore.applyEepToGrid(
+                scope: scope,
+                parcelLocalId: parcelLocalId,
+                draft: draft
+            )
+            switch result {
+            case .success(let updated):
+                renderingSettingsStore.clearEepLocalPreview()
+                updateSession {
+                    $0.completeGridApply(
+                        scope: scope,
+                        updatedRegionEnvironment: updated
+                    )
+                }
+            case .failure(let error):
+                updateSession {
+                    $0.failGridApply(
+                        scope: scope,
+                        message: error.localizedDescription
+                    )
+                }
+            }
+            return
+        }
+
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel?.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+        let parcelName = initialSession.parcelName ?? parcel?.displayName
+        let regionName = initialSession.regionName ?? fallbackRegionName
+        let activeGateway: any ExtEnvironmentGateway = gateway ?? LiveExtEnvironmentGateway(
+            capabilitiesProvider: { lifecycleStore.sessionCapabilities },
+            endpointPolicyProvider: { lifecycleStore.endpointSecurityPolicy },
+            onCapabilityGone: { goneUrl in
+                lifecycleStore.forgetGoneCapability(
+                    ExtEnvironmentLlsdCodec.capabilityKey,
+                    matching: goneUrl
+                )
+            }
+        )
+
+        let outcome = await activeGateway.applyEnvironment(
+            draft: draft,
+            scope: scope,
+            parcelLocalId: parcelLocalId,
+            parcelName: parcelName,
+            regionName: regionName,
+            authority: authority,
+            isEstateManager: isEstateManager,
+            hasSession: hasSession
+        )
+        switch outcome {
+        case .applied(let updated):
+            renderingSettingsStore.clearEepLocalPreview()
+            updateSession {
+                $0.completeGridApply(
+                    scope: scope,
+                    updatedRegionEnvironment: updated
+                )
+            }
+        case .capabilityGone(let error):
+            onCapabilityGoneResync()
+            updateSession {
+                $0.failGridApply(
+                    scope: scope,
+                    message: "ExtEnvironment capability is unavailable on this region (HTTP \(error.status)). Local preview and saved presets remain active."
+                )
+            }
+        case .notAuthorized:
+            updateSession {
+                $0.failGridApply(scope: scope, message: nil)
+            }
+        case .unavailable(let message), .failed(let message):
+            updateSession {
+                $0.failGridApply(scope: scope, message: message)
+            }
+        }
+    }
+}
