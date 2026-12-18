@@ -198,17 +198,21 @@ struct LinkpointApp: App {
             sharedSceneContent {
                 ContentView()
                     .overlay(alignment: .bottom) {
-                        if let banner = automationCoordinator.bannerState {
-                            AutomationStatusBannerView(
-                                banner: banner,
-                                onStop: { automationCoordinator.stopActiveRoutine() },
-                                onUndo: { _ = automationCoordinator.undoLastAutomationExecution() },
-                                onDismiss: { automationCoordinator.dismissBanner() }
-                            )
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 16)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        VStack(spacing: 8) {
+                            VoiceLiveCaptionOverlayView()
+                                .padding(.horizontal, 16)
+                            if let banner = automationCoordinator.bannerState {
+                                AutomationStatusBannerView(
+                                    banner: banner,
+                                    onStop: { automationCoordinator.stopActiveRoutine() },
+                                    onUndo: { _ = automationCoordinator.undoLastAutomationExecution() },
+                                    onDismiss: { automationCoordinator.dismissBanner() }
+                                )
+                                .padding(.horizontal, 16)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
                         }
+                        .padding(.bottom, 16)
                     }
                 #if os(macOS)
                     .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))

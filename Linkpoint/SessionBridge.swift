@@ -182,6 +182,23 @@ final class SessionBridge {
     private var isSceneInBackground = false
     /// Active iOS WebRTC voice engine installed on `session.voice.engine`.
     private var voiceEngine: IosWebRtcVoiceEngine?
+    /// On-device WebRTC playout live captions controller (SFSpeechRecognizer).
+    private lazy var voiceLiveCaptionController: VoiceLiveCaptionController = {
+        let controller = VoiceLiveCaptionController(
+            recognizerClient: IosSpeechVoiceCaptionRecognizer(),
+            setAudioTap: { [weak self] enabled, ringBuffer in
+                self?.voiceEngine?.setRemotePlayoutCaptionTap(enabled: enabled, ringBuffer: ringBuffer)
+            },
+            initialLocale: renderingSettingsStore.appLocale,
+            initialEnabled: renderingSettingsStore.accessibilitySettings.captionsMode.isInAppEnabled
+        )
+        controller.onStateChanged = { [weak self] captionState in
+            Task { @MainActor [weak self] in
+                self?.voiceStore.applyVoiceCaptionState(captionState)
+            }
+        }
+        return controller
+    }()
     private let voiceCoordinator = VoiceParityCoordinator()
     private var voiceSpatialTickTask: Task<Void, Never>?
     private var voiceGridKey: String?
@@ -981,6 +998,7 @@ final class SessionBridge {
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
             guard let self else { return }
             self.voiceStore.applyVoiceAudioInterrupted(interrupted)
+            self.voiceLiveCaptionController.onAudioInterruptionChanged(interrupted)
             self.inWorldAudioEngine.handleAudioInterruption(interrupted)
             if interrupted {
                 _ = self.voiceCoordinator.onAudioInterruption(true)
@@ -1821,6 +1839,21 @@ final class SessionBridge {
         voiceStore.onReconnectVoice = { [weak self] in
             self?.scheduleIceRestart(trigger: .touchReconnectVoice)
         }
+        voiceStore.onSetLiveCaptionsEnabled = { [weak self] enabled in
+            guard let self else { return }
+            var updated = self.renderingSettingsStore.accessibilitySettings
+            let nextMode: AccessibilityCaptionsMode = enabled ? .onDevice : .off
+            if updated.captionsMode != nextMode {
+                updated.captionsMode = nextMode
+                _ = self.renderingSettingsStore.applyAccessibilitySettings(updated)
+            } else {
+                self.voiceLiveCaptionController.setEnabled(enabled)
+            }
+        }
+        voiceStore.onClearLiveCaptionsTranscript = { [weak self] in
+            self?.voiceLiveCaptionController.clearTranscript()
+        }
+        voiceStore.applyVoiceCaptionState(voiceLiveCaptionController.currentState)
 
         // Camera & Director wiring
         cameraDirectorStore.onApplyCameraPresetSettings = { [weak self] settings in
@@ -3966,6 +3999,12 @@ final class SessionBridge {
         renderingSettingsStore.onRememberedAccount = { [weak self] in
             self?.lifecycleStore.rememberedAccount
         }
+        renderingSettingsStore.onAccessibilitySettingsChanged = { [weak self] settings in
+            self?.voiceLiveCaptionController.setEnabled(settings.captionsMode.isInAppEnabled)
+        }
+        renderingSettingsStore.onAppLocaleChanged = { [weak self] locale in
+            self?.voiceLiveCaptionController.updateLocale(locale)
+        }
         renderingSettingsStore.onApplyQuickCameraPreset = { [weak self] preset in
             self?.cameraDirectorStore.applyCameraPreset(preset.rawValue) ?? false
         }
@@ -4864,6 +4903,7 @@ final class SessionBridge {
         session.voice.engine = engine
         session.voice.gridKey = grid.key
         self.voiceEngine = engine
+        self.voiceLiveCaptionController.rebindAudioTapIfActive()
         self.applyGridTransitionForVoice(nextGridKey: grid.key)
         self.lastObservedRegionHandle = nil
         self.lastObservedRegionId = nil
@@ -5622,6 +5662,7 @@ final class SessionBridge {
             voiceStore.applyVoiceStatusMessage("Left voice channel.")
         }
         voiceEngine?.closeActivePeerConnections()
+        voiceLiveCaptionController.resetForVoiceLeave()
         voiceCallKitCoordinator.endActiveCall(
             reason: .remoteEnded,
             initiatedByCallKit: fromCallKit
@@ -7909,6 +7950,8 @@ final class SessionBridge {
             self.latestCoreVoiceState = coreState
             let mapped = coreState.map { self.mapCoreVoiceState($0) } ?? .idle
             self.voiceStore.updateVoiceSessionState(mapped)
+            self.voiceLiveCaptionController.updateLocalAgentId(self.lifecycleStore.selfId?.uuidString)
+            self.voiceLiveCaptionController.onVoiceSessionStateChanged(mapped)
             if mapped == .connected {
                 self.voiceCoordinator.noteConnected(channelUri: self.latestCoreParcelVoice?.channelUri)
                 self.voiceStore.applyVoiceActiveSpec(self.voiceCoordinator.activeSpec)
@@ -7954,7 +7997,7 @@ final class SessionBridge {
             session.voice.participants,
             as: [linkpoint_base.Uuid: linkpoint_base.VoiceParticipant].self,
             in: flowSubscriptions
-        ) { [weak voiceStore] participants in
+        ) { [weak self] participants in
             let rows = (participants ?? [:]).map { id, participant in
                 VoiceParticipantRow(
                     id: id.description,
@@ -7964,7 +8007,8 @@ final class SessionBridge {
                     muted: participant.muted
                 )
             }
-            voiceStore?.applyVoiceParticipants(rows)
+            self?.voiceStore.applyVoiceParticipants(rows)
+            self?.voiceLiveCaptionController.onParticipantsUpdated(rows)
         }
 
         // 3. TeleportSession StateFlow (cached for NavigationCoordinator's single foreground observer)
