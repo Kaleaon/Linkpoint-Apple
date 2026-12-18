@@ -1553,6 +1553,9 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
     let musicUrl: String
     let mediaUrl: String
     let flags: Int?
+    let salePrice: Int?
+    let authorizedBuyerId: UUID?
+    let updatesSaleInfo: Bool
     let requiredAction: ParcelAdminAction
 
     init(
@@ -1562,6 +1565,9 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         musicUrl: String,
         mediaUrl: String,
         flags: Int? = nil,
+        salePrice: Int? = nil,
+        authorizedBuyerId: UUID? = nil,
+        updatesSaleInfo: Bool = false,
         requiredAction: ParcelAdminAction = .editIdentity
     ) {
         self.parcelLocalId = parcelLocalId
@@ -1570,6 +1576,9 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
         self.flags = flags
+        self.salePrice = salePrice
+        self.authorizedBuyerId = authorizedBuyerId
+        self.updatesSaleInfo = updatesSaleInfo
         self.requiredAction = requiredAction
     }
 }

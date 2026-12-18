@@ -33,6 +33,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var buyParcel: Bool
     public var deedParcel: Bool
     public var abandonParcel: Bool
+    public var sellParcel: Bool
 
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
@@ -91,6 +92,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         buyParcel: Bool = false,
         deedParcel: Bool = false,
         abandonParcel: Bool = false,
+        sellParcel: Bool = false,
         muteListSync: Bool = false,
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
@@ -139,6 +141,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.buyParcel = buyParcel
         self.deedParcel = deedParcel
         self.abandonParcel = abandonParcel
+        self.sellParcel = sellParcel
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
         self.userReport = userReport
@@ -188,6 +191,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         buyParcel: true,
         deedParcel: true,
         abandonParcel: true,
+        sellParcel: true,
         muteListSync: true,
         localAssetDerender: true,
         userReport: true,
@@ -249,12 +253,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     }
 
     public var supportsAnyLandTransfer: Bool {
-        buyParcel || deedParcel || abandonParcel
+        buyParcel || deedParcel || abandonParcel || sellParcel
     }
 
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
-            || buyParcel || deedParcel || abandonParcel
+            || buyParcel || deedParcel || abandonParcel || sellParcel
     }
 
     public var supportsCreatorMaterialCommits: Bool {
@@ -358,6 +362,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             updateParcelProperties: hasAny([
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
                 "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
             ]),
             updateParcelAccessList: hasAny([
@@ -387,6 +392,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "abandonParcelLocalId:",
                 "releaseParcelLocalId:",
                 "abandonLandLocalId:",
+            ]),
+            sellParcel: hasAny([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
             ]),
             muteListSync: hasAny([
                 "requestMuteList",
@@ -639,19 +647,28 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
     public var musicUrl: String
     public var mediaUrl: String
     public var flags: Int
+    public var salePrice: Int?
+    public var authorizedBuyerId: UUID?
+    public var updatesSaleInfo: Bool
 
     public init(
         name: String,
         descriptionText: String,
         musicUrl: String,
         mediaUrl: String,
-        flags: Int
+        flags: Int,
+        salePrice: Int? = nil,
+        authorizedBuyerId: UUID? = nil,
+        updatesSaleInfo: Bool = false
     ) {
         self.name = name
         self.descriptionText = descriptionText
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
         self.flags = flags
+        self.salePrice = salePrice
+        self.authorizedBuyerId = authorizedBuyerId
+        self.updatesSaleInfo = updatesSaleInfo
     }
 }
 

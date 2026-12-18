@@ -125,7 +125,7 @@ STRING_LITERAL_LOCALIZED_RE = re.compile(r'\bString\s*\(\s*localized\s*:\s*"')
 L10N_KEY_DEF_RE = re.compile(r'L10nKey\s*\(\s*rawValue\s*:\s*"([^"]+)"\s*\)')
 RAW_LSK_RE = re.compile(r'\bLocalizedStringKey\s*\(\s*"([^"]+)"\s*\)')
 L10N_REF_RE = re.compile(
-    r"\b(?:L10n|LocalizedStrings)\.([A-Z][A-Za-z0-9_]*(?:\.(?:`[A-Za-z_][A-Za-z0-9_]*`|[A-Za-z_][A-Za-z0-9_]*))+)"
+    r"\b(?:L10n|LocalizedStrings)\s*\.\s*([A-Z][A-Za-z0-9_]*(?:\s*\.\s*(?:`[A-Za-z_][A-Za-z0-9_]*`|[A-Za-z_][A-Za-z0-9_]*))+)"
 )
 HELPER_MEMBERS = {"key", "rawValue", "localized", "formatted"}
 
@@ -603,7 +603,7 @@ def lint(repo_root: Path) -> list[str]:
 
         # Check every L10n.<Path> / LocalizedStrings.<Path> reference is defined.
         for match in L10N_REF_RE.finditer(code_only):
-            parts = [p.strip("`") for p in match.group(1).split(".")]
+            parts = [p.strip().strip("`") for p in match.group(1).split(".")]
             if len(parts) > 2 and parts[-1] in HELPER_MEMBERS:
                 parts.pop()
             if len(parts) < 2:

@@ -395,7 +395,7 @@ struct BuildStudioSheetView: View {
                         .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                 }
                 .disabled(!editHistory.canUndo)
-                .accessibilityLabel("Undo")
+                .accessibilityLabel(L10n.Shell.Director.undo.key)
                 .accessibilityValue("\(editHistory.undoCount) steps available")
                 .accessibilityIdentifier("build_studio_undo_button")
 
@@ -408,7 +408,7 @@ struct BuildStudioSheetView: View {
                         .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                 }
                 .disabled(!editHistory.canRedo)
-                .accessibilityLabel("Redo")
+                .accessibilityLabel(L10n.Shell.Director.redo.key)
                 .accessibilityValue("\(editHistory.redoCount) steps available")
                 .accessibilityIdentifier("build_studio_redo_button")
             }

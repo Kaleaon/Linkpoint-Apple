@@ -453,6 +453,8 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
     /// Exported Objective-C selectors from `ViewerSession` (aligned with `SessionBridge.probeBaseCapabilities`).
     static let updateParcelPropertiesSelector =
         "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:"
+    static let updateParcelPropertiesWithSaleSelector =
+        "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:"
     static let updateParcelAccessListSelector =
         "updateParcelAccessListLocalId:isBanList:entries:"
     static let requestParcelAccessListSelector =
@@ -482,6 +484,19 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
     private static let requestAccessListSelector = NSSelectorFromString(
         "requestParcelAccessListLocalId:isBanList:"
     )
+
+    private typealias UpdateParcelPropertiesWithSaleIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        NSString,
+        NSString,
+        NSString,
+        NSString,
+        Int32,
+        Int32,
+        AnyObject
+    ) -> ObjCBool
 
     private typealias RequestAccessListIMP = @convention(c) (
         AnyObject,
@@ -540,6 +555,7 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
     var capabilityStatus: CapabilityAvailability {
         guard let session = sessionProvider() as NSObject? else { return .unavailable }
         if session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesSelector))
+            || session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesWithSaleSelector))
             || session.responds(to: NSSelectorFromString(Self.updateParcelAccessListSelector))
             || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
@@ -562,20 +578,75 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         let obj = session as NSObject
-        guard obj.responds(to: NSSelectorFromString(Self.updateParcelPropertiesSelector)) else {
-            return .unsupported(
-                "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
+        let includesSaleFields = request.updatesSaleInfo
+            || request.salePrice != nil
+            || request.authorizedBuyerId != nil
+
+        if includesSaleFields {
+            let saleSel = NSSelectorFromString(Self.updateParcelPropertiesWithSaleSelector)
+            guard obj.responds(to: saleSel),
+                  let imp = obj.method(for: saleSel)
+            else {
+                return .unsupported(
+                    "Parcel sale mutation verbs are not yet exported by this linkpoint-base build."
+                )
+            }
+            let authBuyerCore: Uuid
+            if let buyerId = request.authorizedBuyerId,
+               let parsed = Uuid.companion.parse(text: buyerId.uuidString) {
+                authBuyerCore = parsed
+            } else {
+                authBuyerCore = Uuid.companion.ZERO
+            }
+            let fn = unsafeBitCast(imp, to: UpdateParcelPropertiesWithSaleIMP.self)
+            let sent = fn(
+                obj,
+                saleSel,
+                Int32(request.parcelLocalId),
+                request.name as NSString,
+                request.descriptionText as NSString,
+                request.musicUrl as NSString,
+                request.mediaUrl as NSString,
+                Int32(request.flags ?? 0),
+                Int32(max(0, request.salePrice ?? 0)),
+                authBuyerCore as AnyObject
             )
+            return sent.boolValue ? .sent : .failed("Failed to send parcel sale update to simulator.")
         }
-        let sent = session.updateParcelProperties(
-            localId: Int32(request.parcelLocalId),
-            name: request.name,
-            description: request.descriptionText,
-            musicUrl: request.musicUrl,
-            mediaUrl: request.mediaUrl,
-            flags: Int32(request.flags ?? 0)
+
+        if obj.responds(to: NSSelectorFromString(Self.updateParcelPropertiesSelector)) {
+            let sent = session.updateParcelProperties(
+                localId: Int32(request.parcelLocalId),
+                name: request.name,
+                description: request.descriptionText,
+                musicUrl: request.musicUrl,
+                mediaUrl: request.mediaUrl,
+                flags: Int32(request.flags ?? 0)
+            )
+            return sent ? .sent : .failed("Failed to send parcel property update to simulator.")
+        }
+
+        let saleSel = NSSelectorFromString(Self.updateParcelPropertiesWithSaleSelector)
+        if obj.responds(to: saleSel), let imp = obj.method(for: saleSel) {
+            let fn = unsafeBitCast(imp, to: UpdateParcelPropertiesWithSaleIMP.self)
+            let sent = fn(
+                obj,
+                saleSel,
+                Int32(request.parcelLocalId),
+                request.name as NSString,
+                request.descriptionText as NSString,
+                request.musicUrl as NSString,
+                request.mediaUrl as NSString,
+                Int32(request.flags ?? 0),
+                0,
+                Uuid.companion.ZERO as AnyObject
+            )
+            return sent.boolValue ? .sent : .failed("Failed to send parcel property update to simulator.")
+        }
+
+        return .unsupported(
+            "Parcel property mutation verbs are not yet exported by this linkpoint-base build."
         )
-        return sent ? .sent : .failed("Failed to send parcel property update to simulator.")
     }
 
     func updateParcelAccessList(

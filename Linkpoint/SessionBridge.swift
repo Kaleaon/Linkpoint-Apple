@@ -2627,6 +2627,15 @@ final class SessionBridge {
             }
             return session.giveInventoryItem(itemId: itemUuid, recipientId: recipientUuid)
         }
+        commerceInventoryStore.onGiveInventoryFolder = { [weak self] folderId, recipientId in
+            guard let session = self?.session,
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString),
+                  let recipientUuid = Uuid.companion.parse(text: recipientId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            return session.giveInventoryFolder(folderId: folderUuid, recipientId: recipientUuid)
+        }
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
@@ -4285,6 +4294,7 @@ final class SessionBridge {
                         endpointSecurityPolicy: gridPolicy,
                         buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key)
                     )
+                    self.commerceInventoryStore.wireInventoryShareHandler()
                     self.syncDataSaverPolicyToRuntime()
 
                     self.lifecycleStore.restoreNotificationsForAgent(agentId: result.agentId)
@@ -4423,6 +4433,7 @@ final class SessionBridge {
         directReplyConversations.removeAll()
         voiceCoordinator.onDisconnect()
         session = nil
+        commerceInventoryStore.clearInventoryShareHandler()
         bridgeLifecycleCoordinator.reset()
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
