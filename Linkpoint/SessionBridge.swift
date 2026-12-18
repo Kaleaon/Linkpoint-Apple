@@ -2965,6 +2965,15 @@ final class SessionBridge {
         }
         socialChatStore.onSendInstantMessage = { [weak self] partnerId, text in
             guard let session = self?.session, let id = Uuid.companion.parse(text: partnerId.uuidString) else { return false }
+            // `@sendim=n` host (session 1476): this seam carries
+            // manual sends (MessagesView, radar, dispatcher,
+            // draft reattach) and presence auto-replies alike,
+            // so one gate covers both; a per-target
+            // `@sendim:<uuid>=add` exception sends normally.
+            guard self?.commerceInventoryStore.rlvaRestrictions
+                .canSendIm(targetId: partnerId) == true else {
+                return false
+            }
             session.sendInstantMessage(toId: id, text: text)
             return true
         }
@@ -6506,6 +6515,16 @@ final class SessionBridge {
                               let id = Uuid.companion.parse(text: peerId.uuidString) else {
                             throw NSError(domain: "LinkpointDirectReply", code: 1)
                         }
+                        // `@sendim=n` host (session 1476): a
+                        // notification inline reply is still an
+                        // IM send; throwing routes to the
+                        // dispatcher's failure plan, never a
+                        // fake sent record.
+                        guard self?.commerceInventoryStore
+                            .rlvaRestrictions
+                            .canSendIm(targetId: peerId) == true else {
+                            throw NSError(domain: "LinkpointDirectReply", code: 3)
+                        }
                         session.sendInstantMessage(toId: id, text: text)
                     },
                     sendGroupChat: { [weak self] groupId, text in
@@ -7559,7 +7578,8 @@ final class SessionBridge {
             socialChatStore?.applyImChatEntries(imEntries)
             self?.evaluateBackgroundNotifications(
                 chatRows: list.filter {
-                    !suppressedRecvimIds.contains($0.id)
+                    !suppressedIds.contains($0.id)
+                        && !suppressedRecvimIds.contains($0.id)
                 },
                 groupIds: groupIds,
                 membershipNames: Dictionary(uniqueKeysWithValues: membershipNames.map { ($0.key.uuidString, $0.value) })

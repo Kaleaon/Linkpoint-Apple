@@ -329,6 +329,38 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
             store: s, senderId: senderB))
     }
 
+    func testSendImGateAndNotice() {
+        let targetA = UUID(uuidString: "55555555-5555-5555-5555-555555555555")!
+        let targetB = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "sendim", option: "", param: "n")
+        // Disabled RLVa sends everything.
+        XCTAssertTrue(s.canSendIm(targetId: targetA))
+        XCTAssertNil(RlvaUiGateDecision.sendImBlockedNotice(
+            store: s, targetId: targetA))
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imSendBlocked)
+        s.enabled = true
+        XCTAssertFalse(s.canSendIm(targetId: targetA))
+        XCTAssertTrue(RlvaUiGateDecision.decide(store: s).imSendBlocked)
+        XCTAssertTrue(RlvaUiGateDecision.sendImBlockedNotice(
+            store: s, targetId: targetA)?.contains("@sendim") == true)
+        XCTAssertNotNil(RlvaUiGateDecision.sendImBlockedNotice(
+            store: s, targetId: nil))
+        // A per-target exception sends normally; others stay blocked.
+        _ = s.handle(object: obj2, behaviour: "sendim",
+                     option: targetA.uuidString, param: "add")
+        XCTAssertTrue(s.canSendIm(targetId: targetA))
+        XCTAssertNil(RlvaUiGateDecision.sendImBlockedNotice(
+            store: s, targetId: targetA))
+        XCTAssertFalse(s.canSendIm(targetId: targetB))
+        // Lifting the lock restores sending for everyone.
+        _ = s.handle(object: obj, behaviour: "sendim", option: "", param: "y")
+        XCTAssertTrue(s.canSendIm(targetId: targetB))
+        XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imSendBlocked)
+        XCTAssertNil(RlvaUiGateDecision.sendImBlockedNotice(
+            store: s, targetId: targetB))
+    }
+
     func testClearAndReleaseDropSphere() {
         var s = store([("setsphere", "", "n"), ("fly", "", "n")])
         XCTAssertTrue(s.visionSphereState().active)
