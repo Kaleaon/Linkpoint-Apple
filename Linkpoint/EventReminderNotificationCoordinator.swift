@@ -344,9 +344,7 @@ public final class EventReminderNotificationCoordinator {
             content.sound = .default
             content.categoryIdentifier = payload.categoryIdentifier
             content.userInfo = payload.userInfo
-            if #available(iOS 15.0, macOS 12.0, *) {
-                content.interruptionLevel = .timeSensitive
-            }
+            content.interruptionLevel = .timeSensitive
 
             let interval = max(payload.fireDate.timeIntervalSince(now), 5.0)
             let trigger = UNTimeIntervalNotificationTrigger(

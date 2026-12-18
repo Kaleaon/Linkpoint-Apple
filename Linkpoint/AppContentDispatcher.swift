@@ -664,7 +664,7 @@ struct RadarScreenView: View {
                                 // so style with Text-returning modifiers here.
                                 let text = Text(badge)
                                     .font(.system(size: 11)) // linkpoint-theme-opt-out: Canvas GraphicsContext.draw requires a Text-returning font modifier
-                                    .foregroundColor(theme.scheme.onSurface.color)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
                                 context.draw(text, at: CGPoint(x: center.x + 14, y: center.y - 8), anchor: .leading)
                             }
                         }

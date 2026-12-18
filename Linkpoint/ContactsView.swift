@@ -1,7 +1,7 @@
 // ContactsView.swift — Unified resident contacts view (`MoreScreen.contacts`)
-// displaying synced grid friends with live online status alongside local
-// on-device entries from `LocalContactsStore` (`linkpoint.local_contacts.v1`),
-// with quick Profile, IM, and local note/SLurl actions.
+// displaying synced grid friends with live online status alongside per-account
+// on-device entries from `SocialChatStore.localContactsStore`
+// (`LocalContactsStore`), with quick Profile, IM, and local note/SLurl actions.
 
 import SwiftUI
 
@@ -12,11 +12,14 @@ struct ContactsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(SocialChatStore.self) private var socialChatStore
 
-    @State private var store = LocalContactsStore()
     @State private var searchQuery = ""
     @State private var showingAddSheet = false
     @State private var editingContact: LocalContact?
     @State private var prefilledDraft: ContactEditorDraft?
+
+    private var store: LocalContactsStore {
+        socialChatStore.localContactsStore
+    }
 
     private var allEntries: [ContactDirectoryEntry] {
         ContactsDirectoryMerger.merge(

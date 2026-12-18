@@ -671,11 +671,11 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
       if [ "$xtarget" = "xrosSimulatorArm64" ]; then
         SRC_FW="$(find_framework "$BASE/build/bin/iosSimulatorArm64")"
         DST_FW="$XROS_STAGE_DIR/xrosSimulatorArm64/linkpoint_base.framework"
-        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xrossimulator" "XRSimulator"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "visionossimulator" "XRSimulator"
       else
         SRC_FW="$(find_framework "$BASE/build/bin/iosArm64")"
         DST_FW="$XROS_STAGE_DIR/xrosArm64/linkpoint_base.framework"
-        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xros" "XROS"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "visionos" "XROS"
       fi
       echo "Synthesized visionOS framework ($xtarget): $DST_FW"
       set -- "$@" -framework "$DST_FW"

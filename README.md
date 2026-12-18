@@ -227,8 +227,8 @@ with per-account UserDefaults stores and `toBase()` /
 sheet (rule list + one-rule editor + rule-set manager +
 filter log + notecard import/export) with the Chat Commands
 tab (CmdLine master toggle + the 20 shipped words), the
-`ChatComposerView` bar (trim → `/lua` macro first → the core's
-`sendChatLine`, channel 0) wired through the bridge, over
+`ChatComposer` pipeline (trim → `/lua` macro first → the core's
+`sendChatLine`, channel 0; UI in `ChatScreenView` / `WorldChatBar`) wired through the bridge, over
 linkpoint-base `679aebeb`; the core runs all matching and all
 dispatch — the shell never re-implements either; see
 `docs/OMNIFILTER-IOS.md`), and the U-66 Director shell-side piece
