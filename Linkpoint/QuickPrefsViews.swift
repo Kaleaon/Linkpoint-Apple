@@ -246,9 +246,11 @@ enum QuickCameraPreset: String, CaseIterable, Equatable, Hashable {
 /// The drawer's pure numbers, kept free of the bridge so the test
 /// target can pin them without a session.
 enum QuickPrefsMath {
-    /// Hover-height clamp, metres (spec §3.4).
-    static let hoverMin: Float = -0.50
-    static let hoverMax: Float = 0.50
+    /// Hover-height clamp, metres (single source of truth in `HoverHeightSyncPolicy`).
+    static let hoverMin: Float = HoverHeightSyncPolicy.hoverMin
+    static let hoverMax: Float = HoverHeightSyncPolicy.hoverMax
+    /// Hover fine stepper adjustment, metres (±0.01 m).
+    static let hoverStepMeters: Float = 0.01
     /// Slider snap dead-zone: |v| < 0.015 snaps to 0 (T6).
     static let hoverSnapEpsilon: Float = 0.015
     /// Reset-button enable + host dead-zone: |v| > 0.004 (T6).
@@ -266,10 +268,29 @@ enum QuickPrefsMath {
     /// Complexity quantisation step (T17).
     static let complexityStep: Int = 5_000
 
+    /// Clamp a hover height value to `[hoverMin, hoverMax]`, rejecting non-finite inputs.
+    static func clampedHover(_ value: Float) -> Float? {
+        HoverHeightSyncPolicy.clampedHover(value)
+    }
+
+    /// Parse a user-entered hover height in metres, returning `nil` for invalid or non-finite text.
+    static func parseHoverInput(_ text: String) -> Float? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let parsed = Float(trimmed) else { return nil }
+        return clampedHover(parsed)
+    }
+
+    /// Format a hover height for direct numeric entry (millimeter precision).
+    static func formatHoverInput(_ value: Float) -> String {
+        let clamped = clampedHover(value) ?? 0
+        return String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), clamped)
+    }
+
     /// Snap a hover slider value: |v| < 0.015 → 0, else v (V7).
     /// Clamp is applied by the caller (bridge) before this.
     static func snapHover(_ value: Float) -> Float {
-        abs(value) < hoverSnapEpsilon ? 0 : value
+        guard value.isFinite else { return 0 }
+        return abs(value) < hoverSnapEpsilon ? 0 : value
     }
 
     /// Whether the Hover Reset button is enabled (V7): |h| > 0.004.
@@ -330,6 +351,7 @@ enum QuickPrefsMath {
         // Slider drafts (the LodSettingsView pattern): the slider binds
         // to the draft and commits on edit end.
         @State private var hoverDraft: Float = 0
+        @State private var hoverInputText: String = "0.000"
         @State private var drawDistanceDraft: Float = QuickPrefsMath.drawDistanceDefault
         @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
         @State private var showAutomationStudio: Bool = false
@@ -408,6 +430,7 @@ enum QuickPrefsMath {
                 gyroPrefs = GyroCameraPreferences.load()
                 hudLayout = Self.loadHudOverlayLayout()
                 hoverDraft = renderingSettingsStore.quickPrefsHoverHeight
+                hoverInputText = QuickPrefsMath.formatHoverInput(hoverDraft)
                 drawDistanceDraft = Float(renderingSettingsStore.drawDistance)
                 complexityDraft = Float(renderingSettingsStore.quickPrefsMaxAvatarComplexity)
             }
@@ -583,7 +606,7 @@ enum QuickPrefsMath {
                     ),
                     accessibilityIdentifier: "quick_prefs_fly"
                 )
-                // Hover Height (spec §3.4): slider + Reset.
+                // Hover Height (spec §3.4): 6 m slider, ±0.01 m fine steppers, direct numeric entry, and Reset.
                 AccessibleLabeledSlider(
                     label: L10n.Shell.Ui.hoverHeight.localized(in: locale),
                     value: $hoverDraft,
@@ -597,15 +620,57 @@ enum QuickPrefsMath {
                             // grid-sync path, not to this persist.
                             let snapped = QuickPrefsMath.snapHover(hoverDraft)
                             hoverDraft = snapped
+                            hoverInputText = QuickPrefsMath.formatHoverInput(snapped)
                             renderingSettingsStore.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
                         }
                     },
                     formatValue: { AccessibleControlsDefaults.formatSignedMeters(Double($0)) }
                 )
-                HStack {
-                    Spacer()
+                HStack(spacing: 8) {
+                    Button {
+                        if let next = QuickPrefsMath.clampedHover(hoverDraft - QuickPrefsMath.hoverStepMeters) {
+                            hoverDraft = next
+                            hoverInputText = QuickPrefsMath.formatHoverInput(next)
+                            renderingSettingsStore.setQuickPrefsHoverHeight(next, syncImmediately: true)
+                        }
+                    } label: {
+                        Image(systemName: "minus")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .linkpointTouchTarget()
+                    .accessibilityLabel("\(L10n.Shell.Ui.hoverHeight.localized(in: locale)) -0.01 m")
+                    .accessibilityIdentifier("quick_prefs_hover_minus")
+
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Ui.hoverHeight.localized(in: locale),
+                        text: $hoverInputText,
+                        prompt: "0.000",
+                        accessibilityIdentifier: "quick_prefs_hover_input"
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit {
+                        commitQuickPrefsHoverInput()
+                    }
+
+                    Button {
+                        if let next = QuickPrefsMath.clampedHover(hoverDraft + QuickPrefsMath.hoverStepMeters) {
+                            hoverDraft = next
+                            hoverInputText = QuickPrefsMath.formatHoverInput(next)
+                            renderingSettingsStore.setQuickPrefsHoverHeight(next, syncImmediately: true)
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .linkpointTouchTarget()
+                    .accessibilityLabel("\(L10n.Shell.Ui.hoverHeight.localized(in: locale)) +0.01 m")
+                    .accessibilityIdentifier("quick_prefs_hover_plus")
+
                     Button(L10n.Shell.QuickPrefs.reset000m.key) {
                         hoverDraft = 0
+                        hoverInputText = QuickPrefsMath.formatHoverInput(0)
                         renderingSettingsStore.setQuickPrefsHoverHeight(0, syncImmediately: true)
                     }
                     .buttonStyle(.bordered)
@@ -616,6 +681,16 @@ enum QuickPrefsMath {
                     .accessibilityHint(L10n.Shell.Ui.resetsAvatarHoverHeightTo0.key)
                 }
             }
+        }
+
+        private func commitQuickPrefsHoverInput() {
+            guard let parsed = QuickPrefsMath.parseHoverInput(hoverInputText) else {
+                hoverInputText = QuickPrefsMath.formatHoverInput(hoverDraft)
+                return
+            }
+            hoverDraft = parsed
+            hoverInputText = QuickPrefsMath.formatHoverInput(parsed)
+            renderingSettingsStore.setQuickPrefsHoverHeight(parsed, syncImmediately: true)
         }
 
         // MARK: Camera Presets (spec §2.3, §3.5)

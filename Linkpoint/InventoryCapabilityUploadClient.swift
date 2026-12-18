@@ -83,6 +83,7 @@ enum AssetUploadPayloadPreparer {
         description: String,
         bytes: Data,
         inspection: AssetInspection? = nil,
+        fileName: String? = nil,
         animationOptions: BvhAnimationOptions = BvhAnimationOptions()
     ) throws -> PreparedAssetUploadPayload {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -133,12 +134,14 @@ enum AssetUploadPayloadPreparer {
             guard !bytes.isEmpty else {
                 throw AssetUploadBridgeError.invalidPayload("Animation payload is empty.")
             }
-            if BvhToAnimEncoder.isBvhData(bytes, fileName: sanitizedName) {
+            let effectiveFileName = fileName ?? sanitizedName
+            if AssetUploadLogic.isBvhAnimation(bytes: bytes, fileName: effectiveFileName, inspection: inspection) ||
+                BvhToAnimEncoder.isBvhData(bytes, fileName: effectiveFileName) {
                 let encodedAnim: Data
                 do {
                     encodedAnim = try AssetUploadLogic.prepareAnimationPayload(
                         bytes: bytes,
-                        fileName: sanitizedName,
+                        fileName: effectiveFileName,
                         options: animationOptions
                     )
                 } catch {
@@ -157,7 +160,7 @@ enum AssetUploadPayloadPreparer {
             if case .animation(let existing) = inspection {
                 animInfo = existing
             } else {
-                animInfo = AssetUploadLogic.inspectAnimation(bytes: bytes, fileName: sanitizedName)
+                animInfo = AssetUploadLogic.inspectAnimation(bytes: bytes, fileName: effectiveFileName)
             }
             if let warning = animInfo.warning {
                 throw AssetUploadBridgeError.invalidPayload(warning)
