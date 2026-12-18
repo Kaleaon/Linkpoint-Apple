@@ -165,7 +165,122 @@ final class WorldViewportInteractionTests: XCTestCase {
         XCTAssertTrue(resolved.isAvatar)
         XCTAssertFalse(resolved.showTouch)
         XCTAssertFalse(resolved.showBuild)
+        XCTAssertFalse(resolved.showBuy)
+        XCTAssertFalse(resolved.showOpen)
+        XCTAssertFalse(resolved.showTake)
+        XCTAssertFalse(resolved.showTakeCopy)
+        XCTAssertFalse(resolved.showDelete)
+        XCTAssertFalse(resolved.needsObjectPropertiesFetch)
         XCTAssertEqual(resolved.paymentTarget, .resident(id: residentUuid, name: "Alex Resident"))
+    }
+
+    func testWorldPickActionResolverEvaluatesBuyOpenTakeTakeCopyAndDelete() {
+        let selfId = UUID()
+        let objectId = UUID()
+        let pick = WorldPickResult(
+            localId: 501,
+            fullId: objectId,
+            label: "Gift Box",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(128, 128, 22),
+            distanceMeters: 2.0,
+            clickAction: WorldClickAction.open.rawValue
+        )
+        let metadata = WorldObjectMetadata(
+            localId: 501,
+            fullId: objectId,
+            name: "Gift Box",
+            ownerId: selfId,
+            saleType: 2,
+            salePrice: 150,
+            baseMask: ObjectTakePolicy.permCopy,
+            ownerMask: ObjectTakePolicy.permCopy,
+            everyoneMask: 0,
+            clickAction: WorldClickAction.open.rawValue
+        )
+        let capabilities = LinkpointBaseCapabilities(
+            objectProperties: true,
+            taskInventory: true,
+            taskInventoryCopy: true,
+            buyObject: true,
+            deleteObject: true,
+            takeObject: true,
+            takeObjectCopy: true
+        )
+
+        let resolved = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: [],
+            metadata: metadata,
+            hasActiveSession: true,
+            capabilities: capabilities,
+            selfId: selfId,
+            canPreviewPurchase: true,
+            canMutateContents: true
+        )
+
+        XCTAssertEqual(resolved.clickAction, .open)
+        XCTAssertTrue(resolved.isForSale)
+        XCTAssertTrue(resolved.showBuy)
+        XCTAssertEqual(resolved.formattedBuyLabel, "Buy L$150")
+        XCTAssertTrue(resolved.showOpen)
+        XCTAssertTrue(resolved.showTake)
+        XCTAssertTrue(resolved.showTakeCopy)
+        XCTAssertTrue(resolved.showDelete)
+        XCTAssertFalse(resolved.needsObjectPropertiesFetch)
+    }
+
+    func testWorldPickActionResolverRequestsPropertiesWhenUncachedAndGatesNonOwnerTake() {
+        let selfId = UUID()
+        let otherOwnerId = UUID()
+        let objectId = UUID()
+        let pick = WorldPickResult(
+            localId: 502,
+            fullId: objectId,
+            label: "Public Bench",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(128, 128, 22),
+            distanceMeters: 2.5
+        )
+
+        let uncached = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: [],
+            hasActiveSession: true,
+            capabilities: LinkpointBaseCapabilities(takeObject: true, takeObjectCopy: true),
+            selfId: selfId
+        )
+        XCTAssertTrue(uncached.needsObjectPropertiesFetch)
+        XCTAssertFalse(uncached.showBuy)
+        XCTAssertFalse(uncached.showTake)
+        XCTAssertFalse(uncached.showTakeCopy)
+
+        let anyoneCopyMetadata = WorldObjectMetadata(
+            localId: 502,
+            fullId: objectId,
+            name: "Public Bench",
+            ownerId: otherOwnerId,
+            everyoneMask: ObjectTakePolicy.permCopy
+        )
+        let resolvedAnyoneCopy = WorldPickActionResolver.resolve(
+            pick: pick,
+            nearbyObjects: [],
+            metadata: anyoneCopyMetadata,
+            hasActiveSession: true,
+            capabilities: LinkpointBaseCapabilities(takeObject: true, takeObjectCopy: true),
+            selfId: selfId
+        )
+        XCTAssertFalse(resolvedAnyoneCopy.needsObjectPropertiesFetch)
+        XCTAssertFalse(resolvedAnyoneCopy.showTake)
+        XCTAssertTrue(resolvedAnyoneCopy.showTakeCopy)
     }
 
     // MARK: - RlvaAuditPolicy
