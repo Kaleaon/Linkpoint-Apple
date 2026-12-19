@@ -112,8 +112,6 @@ public enum RegionRestartCountdownPolicy {
     public static let stayKey = "region_restart.stay"
     public static let dismissKey = "region_restart.dismiss"
     public static let cancelledKey = "region_restart.cancelled"
-    public static let landmarkFallbackNameKey =
-        "region_restart.landmark_fallback_name"
 
     private static let cancelPhrases = [
         "restart cancelled", "restart canceled",

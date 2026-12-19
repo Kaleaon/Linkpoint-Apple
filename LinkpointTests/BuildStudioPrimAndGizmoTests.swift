@@ -1,7 +1,11 @@
 // Linkpoint for iOS — Unit tests for Build Studio prim verbs, parameter clamping,
 // permissions, gizmo throttle/rollback, 3D gizmo geometry/math, and multi-selection.
 
-@testable import LinkpointCore
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import simd
 import XCTest
 

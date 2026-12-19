@@ -1,7 +1,11 @@
 // OnboardingStateTests.swift — Unit tests for first-run welcome persistence,
 // launch gating policy, and 3D controls overlay visibility / replay rules.
 
-@testable import LinkpointCore
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class OnboardingStateTests: XCTestCase {

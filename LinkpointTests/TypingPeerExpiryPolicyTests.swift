@@ -1,5 +1,9 @@
 import XCTest
-@testable import LinkpointCore
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 759 (iOS), landed cycle 760. Android 55f6db85 parity.
 final class TypingPeerExpiryPolicyTests: XCTestCase {

@@ -3,7 +3,11 @@
 // media routing into SharedMediaSheetView.
 
 import Foundation
-@testable import LinkpointCore
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 import XCTest
 
 final class ParcelVideoPolicyTests: XCTestCase {
