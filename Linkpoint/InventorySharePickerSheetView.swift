@@ -119,7 +119,23 @@ struct InventorySharePickerSheetView: View {
         }
     }
 
-    var body: some View {
+    // Body decomposed further (s1591): the section split alone
+    // still left a diagnostic-less type-checker failure at `body`
+    // on device/simulator (554625d2 CI), so the toolbar, alert
+    // actions/message, presentation binding, and title each get
+    // their own typed builder/computed property.
+    private var confirmPresented: Binding<Bool> {
+        Binding(
+            get: { pendingTarget != nil },
+            set: { if !$0 { pendingTarget = nil } }
+        )
+    }
+
+    private var sheetTitle: String {
+        L10n.Shell.Ui.shareWith.formatted(in: locale, ["v1": "\(recipientName)"])
+    }
+
+    private var sheetList: some View {
         List {
             bannerSection
             breadcrumbSection
@@ -127,64 +143,77 @@ struct InventorySharePickerSheetView: View {
         }
         .linkpointFormSurface()
         .searchable(text: $query, prompt: "Search inventory")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.Common.close.key) { dismiss() }
-                    .frame(minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints))
-                    .accessibilityIdentifier("inventory_share_picker_close")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    refreshCurrentFolder()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .frame(
-                            minWidth: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints),
-                            minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints)
-                        )
-                }
-                .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
-                .accessibilityIdentifier("inventory_share_picker_refresh")
-            }
+    }
+
+    @ToolbarContentBuilder
+    private var sheetToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(L10n.Common.close.key) { dismiss() }
+                .frame(minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints))
+                .accessibilityIdentifier("inventory_share_picker_close")
         }
-        .alert(
-            confirmAlertTitle,
-            isPresented: Binding(
-                get: { pendingTarget != nil },
-                set: { if !$0 { pendingTarget = nil } }
-            ),
-            presenting: pendingTarget
-        ) { target in
-            let targetEvaluation = evaluateTarget(target)
-            Button(L10n.Shell.Common.share.key) {
-                pendingTarget = nil
-                dispatch(target)
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                refreshCurrentFolder()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .frame(
+                        minWidth: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints),
+                        minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints)
+                    )
             }
-            .disabled(
-                isVerifyingSubtree
-                    || guardMessage != nil
-                    || !targetEvaluation.canShare
-                    || targetEvaluation.hasUnloadedSubtree
-            )
-            Button(L10n.Common.cancel.key, role: .cancel) {
-                pendingTarget = nil
-            }
-        } message: { target in
-            Text(confirmAlertMessage(for: target))
+            .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
+            .accessibilityIdentifier("inventory_share_picker_refresh")
         }
-        .task(id: activeFolderId) {
-            if let activeFolderId, !snapshot.loaded.contains(activeFolderId) {
-                await fetchFolder(activeFolderId)
-            }
+    }
+
+    @ViewBuilder
+    private func confirmActions(for target: InventoryTarget) -> some View {
+        let targetEvaluation = evaluateTarget(target)
+        Button(L10n.Shell.Common.share.key) {
+            pendingTarget = nil
+            dispatch(target)
         }
-        .task(id: pendingTarget?.id) {
-            await verifyPendingSubtree()
-        }
-        .linkpointSheetChrome(
-            title: L10n.Shell.Ui.shareWith.formatted(in: locale, ["v1": "\(recipientName)"]),
-            showsDismissButton: false
+        .disabled(
+            isVerifyingSubtree
+                || guardMessage != nil
+                || !targetEvaluation.canShare
+                || targetEvaluation.hasUnloadedSubtree
         )
-        .accessibilityIdentifier("inventory_share_picker_sheet")
+        Button(L10n.Common.cancel.key, role: .cancel) {
+            pendingTarget = nil
+        }
+    }
+
+    private func confirmMessage(for target: InventoryTarget) -> some View {
+        Text(confirmAlertMessage(for: target))
+    }
+
+    var body: some View {
+        sheetList
+            .toolbar { sheetToolbar }
+            .alert(
+                confirmAlertTitle,
+                isPresented: confirmPresented,
+                presenting: pendingTarget
+            ) { target in
+                confirmActions(for: target)
+            } message: { target in
+                confirmMessage(for: target)
+            }
+            .task(id: activeFolderId) {
+                if let activeFolderId, !snapshot.loaded.contains(activeFolderId) {
+                    await fetchFolder(activeFolderId)
+                }
+            }
+            .task(id: pendingTarget?.id) {
+                await verifyPendingSubtree()
+            }
+            .linkpointSheetChrome(
+                title: sheetTitle,
+                showsDismissButton: false
+            )
+            .accessibilityIdentifier("inventory_share_picker_sheet")
     }
 
     private func folderRow(_ folder: InventoryFolderInfo) -> some View {

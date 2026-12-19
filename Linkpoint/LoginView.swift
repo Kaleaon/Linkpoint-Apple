@@ -2410,39 +2410,51 @@ private struct RetainedChatSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
+    // Decomposed (s1591): macOS CI still reported a
+    // diagnostic-less type-checker failure at this `body`
+    // (554625d2) after the chatScroll split, so the toolbar and
+    // title get typed builders and each row is its own View type.
+    private var sheetTitle: String {
+        L10n.Session.disconnectViewChat.localized(in: locale)
+    }
+
+    @ToolbarContentBuilder
+    private var closeToolbar: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button(L10n.Common.cancel.key) { dismiss() }
+                .accessibilityIdentifier(
+                    "login_disconnect_chat_close"
+                )
+        }
+    }
+
     var body: some View {
         chatScroll
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(L10n.Common.cancel.key) { dismiss() }
-                    .accessibilityIdentifier(
-                        "login_disconnect_chat_close"
-                    )
-            }
-        }
-        .linkpointSheetChrome(
-            title: L10n.Session.disconnectViewChat.localized(in: locale),
-            showsDismissButton: false
-        )
+            .toolbar { closeToolbar }
+            .linkpointSheetChrome(
+                title: sheetTitle,
+                showsDismissButton: false
+            )
     }
 
     private var chatScroll: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(lines) { line in
-                    retainedLineRow(line)
+                    RetainedChatLineView(line: line)
                 }
             }
             .padding()
         }
     }
+}
 
-    @ViewBuilder
-    private func retainedLineRow(
-        _ line: NetworkHandoverRecoveryPolicy.RetainedChatLine
-    ) -> some View {
+private struct RetainedChatLineView: View {
+    let line: NetworkHandoverRecoveryPolicy.RetainedChatLine
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(channelLabel(line.channel) + " · " + line.fromName)
+            Text(channelLabel + " · " + line.fromName)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
             Text(line.text)
@@ -2453,11 +2465,8 @@ private struct RetainedChatSheetView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func channelLabel(
-        _ channel: NetworkHandoverRecoveryPolicy
-            .RetainedChatChannel
-    ) -> String {
-        switch channel {
+    private var channelLabel: String {
+        switch line.channel {
         case .local: return "Local"
         case .im: return "IM"
         case .group: return "Group"
