@@ -320,8 +320,10 @@
 		A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6029E /* SignerGateTests.swift */; };
 		A1B2C3D4E5F602A1 /* RadarParity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A0 /* RadarParity.swift */; };
 		A1B2C3D4E5F602B9 /* RadarElevationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B8 /* RadarElevationPolicy.swift */; };
+		A1B2C3D4E5F602BD /* PeopleResidentFallbackPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602BC /* PeopleResidentFallbackPolicy.swift */; };
 		A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A2 /* RadarParityTests.swift */; };
 		A1B2C3D4E5F602BB /* RadarElevationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602BA /* RadarElevationPolicyTests.swift */; };
+		A1B2C3D4E5F602BF /* PeopleResidentFallbackPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602BE /* PeopleResidentFallbackPolicyTests.swift */; };
 		A1B2C3D4E5F602A5 /* AdaptiveFrameGovernor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A4 /* AdaptiveFrameGovernor.swift */; };
 		A1B2C3D4E5F602A7 /* PriorityTextureLoadQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A6 /* PriorityTextureLoadQueue.swift */; };
 		A1B2C3D4E5F602A9 /* SpatialOctree.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A8 /* SpatialOctree.swift */; };
@@ -1338,8 +1340,10 @@
 		A1B2C3D4E5F6029E /* SignerGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignerGateTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A0 /* RadarParity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarParity.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602B8 /* RadarElevationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarElevationPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602BC /* PeopleResidentFallbackPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleResidentFallbackPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A2 /* RadarParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarParityTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602BA /* RadarElevationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarElevationPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F602BE /* PeopleResidentFallbackPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleResidentFallbackPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A4 /* AdaptiveFrameGovernor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveFrameGovernor.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A6 /* PriorityTextureLoadQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PriorityTextureLoadQueue.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A8 /* SpatialOctree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialOctree.swift; sourceTree = "<group>"; };
@@ -2527,6 +2531,7 @@
 				A1B2C3D4E5F6029C /* SignerGate.swift */,
 				A1B2C3D4E5F602A0 /* RadarParity.swift */,
 				A1B2C3D4E5F602B8 /* RadarElevationPolicy.swift */,
+				A1B2C3D4E5F602BC /* PeopleResidentFallbackPolicy.swift */,
 				A1B2C3D4E5F602A4 /* AdaptiveFrameGovernor.swift */,
 				A1B2C3D4E5F602A6 /* PriorityTextureLoadQueue.swift */,
 				A1B2C3D4E5F602A8 /* SpatialOctree.swift */,
@@ -2700,6 +2705,7 @@
 				A1B2C3D4E5F6029E /* SignerGateTests.swift */,
 				A1B2C3D4E5F602A2 /* RadarParityTests.swift */,
 				A1B2C3D4E5F602BA /* RadarElevationPolicyTests.swift */,
+				A1B2C3D4E5F602BE /* PeopleResidentFallbackPolicyTests.swift */,
 				A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */,
 				A1B2C3D4E5F6F102 /* IndexedLRUCacheTests.swift */,
 				A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */,
@@ -3644,6 +3650,7 @@
 				A1B2C3D4E5F6029D /* SignerGate.swift in Sources */,
 				A1B2C3D4E5F602A1 /* RadarParity.swift in Sources */,
 				A1B2C3D4E5F602B9 /* RadarElevationPolicy.swift in Sources */,
+				A1B2C3D4E5F602BD /* PeopleResidentFallbackPolicy.swift in Sources */,
 				A1B2C3D4E5F602A5 /* AdaptiveFrameGovernor.swift in Sources */,
 				A1B2C3D4E5F602A7 /* PriorityTextureLoadQueue.swift in Sources */,
 				A1B2C3D4E5F602A9 /* SpatialOctree.swift in Sources */,
@@ -3793,6 +3800,7 @@
 				A1B2C3D4E5F6029F /* SignerGateTests.swift in Sources */,
 				A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */,
 				A1B2C3D4E5F602BB /* RadarElevationPolicyTests.swift in Sources */,
+				A1B2C3D4E5F602BF /* PeopleResidentFallbackPolicyTests.swift in Sources */,
 				A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */,
 				A1B2C3D4E5F6F103 /* IndexedLRUCacheTests.swift in Sources */,
 				A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */,

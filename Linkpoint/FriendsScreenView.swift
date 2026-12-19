@@ -26,6 +26,7 @@ struct FriendsScreenView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(ContactSetsStore.self) private var contactSetsStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
     @State private var selectedSetId: UUID?
@@ -37,6 +38,14 @@ struct FriendsScreenView: View {
     private var activeContactSet: ContactSet? {
         guard let selectedSetId else { return nil }
         return contactSetsStore.set(id: selectedSetId)
+    }
+
+    /// `@shownames=n` live value (mirror c776, same gate as
+    /// MinimapView s1485); root injects the commerce store.
+    private var hideResidentNames: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideNames
     }
 
     private var filteredFriends: [FriendRow] {
@@ -281,7 +290,10 @@ struct FriendsScreenView: View {
     }
 
     private func friendRow(_ friend: FriendRow) -> some View {
-        let gridName = friend.name.isEmpty ? "Resident" : friend.name
+        let gridName = PeopleResidentFallbackPolicy.displayName(
+            friend.name, hideNames: hideResidentNames,
+            residentFallback: L10n.Shell.Chat.residentFallback.localized(in: locale),
+            aResidentFallback: L10n.Shell.People.aResidentFallback.localized(in: locale))
         let displayName = contactSetsStore.displayName(for: friend.id, gridName: gridName)
         let subtitleGridName = contactSetsStore.secondaryGridName(for: friend.id, gridName: gridName)
         let memberSets = contactSetsStore.sets(for: friend.id)
@@ -375,7 +387,10 @@ struct FriendsScreenView: View {
     }
 
     private func nearbyRow(_ resident: NearbyResidentRow) -> some View {
-        let gridName = resident.name.isEmpty ? "Resident" : resident.name
+        let gridName = PeopleResidentFallbackPolicy.displayName(
+            resident.name, hideNames: hideResidentNames,
+            residentFallback: L10n.Shell.Chat.residentFallback.localized(in: locale),
+            aResidentFallback: L10n.Shell.People.aResidentFallback.localized(in: locale))
         let displayName = contactSetsStore.displayName(for: resident.id, gridName: gridName)
         let subtitleGridName = contactSetsStore.secondaryGridName(for: resident.id, gridName: gridName)
         let memberSets = contactSetsStore.sets(for: resident.id)
