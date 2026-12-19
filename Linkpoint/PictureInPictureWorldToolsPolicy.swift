@@ -21,6 +21,20 @@ enum PictureInPictureWorldToolsPolicy {
     static let minTouchTargetPt: Double = 44
     static let chipTestTag = "world_tools_pip_chip"
 
+    /// Catalog keys for the chip label (Android 6313d525
+    /// world_tools_pip / world_tools_pip_on, translated in all
+    /// tier-1 locales; en source stays PiP / PiP \u{00B7} ON).
+    /// The view resolves these with String(localized:locale:)
+    /// so the app bundle's Localizable.xcstrings governs.
+    static let labelKey = "shell.world_tools.pip"
+    static let labelOnKey = "shell.world_tools.pip_on"
+
+    static func labelKey(enabled: Bool) -> String {
+        enabled ? labelOnKey : labelKey
+    }
+
+    /// English source label; localized rendering goes through
+    /// labelKey(enabled:) + the string catalog.
     static func label(enabled: Bool) -> String {
         enabled ? "PiP \u{00B7} ON" : "PiP"
     }

@@ -160,6 +160,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
 /// `WorldDrawerGeometry` (top 112, max width 380); the host
 /// (the W8 mount) positions the panel TopStart.
 struct WorldToolsMenu: View {
+    @Environment(\.locale) private var locale
+
     /// Items backed by live native iOS actions/sheets in `WorldViewportHostView`.
     static let hostSupportedItems: Set<WorldToolsMenuItem> = [
         .photo,
@@ -308,8 +310,11 @@ struct WorldToolsMenu: View {
             .frame(minHeight: 48)
         case .pictureInPicture:
             ThemedHudChip(
-                label: PictureInPictureWorldToolsPolicy.label(
-                    enabled: pictureInPictureEnabled
+                label: AppLocalization.string(
+                    PictureInPictureWorldToolsPolicy.labelKey(
+                        enabled: pictureInPictureEnabled
+                    ),
+                    locale: locale
                 ),
                 systemImage: item.systemImage,
                 active: pictureInPictureEnabled,
