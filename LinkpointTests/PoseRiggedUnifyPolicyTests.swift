@@ -122,21 +122,28 @@ final class PoseRiggedUnifyPolicyTests: XCTestCase {
         @MainActor
         func testAvatarPoseCoordinatorSelfPoserOverridesAndAnimesh() {
             let coordinator = AvatarPoseCoordinator()
-            coordinator.trackAvatar(localId: 50, isSelf: true)
-            coordinator.trackAvatar(localId: 51, isSelf: false)
+            _ = coordinator.state(for: 50)
+            _ = coordinator.state(for: 51)
+            XCTAssertEqual(Set(coordinator.trackedAvatarIds), Set([50, 51]))
 
             let head = ["mHead": PoserQuat.fromEulerDegrees(pitch: 20, yaw: 0, roll: 0)]
-            let dirtied = coordinator.setSelfPoserOverrides(head)
-            XCTAssertEqual(Set(dirtied), Set([50, 51]))
+            coordinator.selfPoserOverrides = head
+            XCTAssertTrue(coordinator.state(for: 50).overridesDirty)
+            XCTAssertTrue(coordinator.state(for: 51).overridesDirty)
             XCTAssertEqual(coordinator.poserOverrides(isSelf: true), head)
             XCTAssertTrue(coordinator.poserOverrides(isSelf: false).isEmpty)
 
-            // Same map is a no-op.
-            XCTAssertTrue(coordinator.setSelfPoserOverrides(head).isEmpty)
+            // Same map is a no-op: clear the dirty flags, re-assign,
+            // and nothing is dirtied again.
+            coordinator.notePoseStepped(localId: 50, phaseSeconds: 0)
+            coordinator.notePoseStepped(localId: 51, phaseSeconds: 0)
+            coordinator.selfPoserOverrides = head
+            XCTAssertFalse(coordinator.state(for: 50).overridesDirty)
+            XCTAssertFalse(coordinator.state(for: 51).overridesDirty)
 
             // Mesh-only Animesh tracking.
-            XCTAssertFalse(coordinator.trackAnimesh(localId: 80, sculpt: .other))
-            XCTAssertTrue(coordinator.trackAnimesh(localId: 80, sculpt: .mesh))
+            XCTAssertFalse(coordinator.trackAnimesh(localId: 80, sculptKind: .other))
+            XCTAssertTrue(coordinator.trackAnimesh(localId: 80, sculptKind: .mesh))
             XCTAssertNotNil(coordinator.animeshState(for: 80))
 
             // RenderingSettingsStore forwards poser updates into AvatarPoseCoordinator.
