@@ -1400,7 +1400,7 @@ private struct IdentifiableMediaUrl: Identifiable {
 
 private enum LandCommerceCopy {
     static let readOnlyNotice =
-        "Land purchase, group deeding, and land abandonment are read-only on this linkpoint-base build."
+        "Land purchase, group deeding, and land abandonment are read-only in this build."
     static let estateCovenantTitle = "Estate Covenant"
     static let covenantTermsTitle = "Covenant Terms"
     static let covenantTermsEmpty = "No estate covenant terms were provided."
@@ -1913,7 +1913,7 @@ private struct BuyLandSheetView: View {
                         Text(LandCommerceCopy.areaLabel)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(area) m\u{00B2}")
+                        Text("\(area) m²")
                     }
                     .frame(minHeight: 44)
                 }
@@ -2443,7 +2443,7 @@ private struct DeedParcelSheetView: View {
                         Text(LandCommerceCopy.areaLabel)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(area) m\u{00B2}")
+                        Text("\(area) m²")
                     }
                     .frame(minHeight: 44)
                 }

@@ -1442,7 +1442,13 @@ struct GroupNoticeComposerSheetView: View {
             let sentText = L10n.Shell.Groups.noticeSentStatus.localized(in: locale)
             statusMessage = sentText
             onSent?(sentText)
-            dismiss()
+            // Mirror c767 guard: dismiss only on a successful
+            // send; every other outcome keeps the draft open.
+            if GroupNoticeSendGuardPolicy.shouldDismiss(
+                sendSucceeded: outcome == .sent
+            ) {
+                dismiss()
+            }
         case .invalidInput(let reason):
             statusIsError = true
             statusMessage = reason

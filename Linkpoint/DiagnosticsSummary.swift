@@ -268,7 +268,7 @@ struct DiagnosticsSummaryView: View {
                     .linkpointFont(.footnote, weight: isLive ? .semibold : .regular)
                     .foregroundStyle(statusColor)
             }
-            .frame(minHeight: 32, alignment: .leading)
+            .frame(minHeight: 44, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(plan.statusLine)
             .accessibilityIdentifier(plan.accessibilityIdentifier)

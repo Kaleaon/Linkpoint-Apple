@@ -209,7 +209,7 @@ private struct AlertToastCardView: View {
                     }
 
                     if item.messageCount > 1 {
-                        Text("\u{00D7}\u{2009}\(item.messageCount)")
+                        Text("× \(item.messageCount)")
                             .linkpointFont(.caption)
                             .foregroundStyle(theme.scheme.primary.color)
                             .lineLimit(1)

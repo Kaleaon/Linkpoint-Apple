@@ -2403,6 +2403,19 @@ final class SocialChatStore {
         guard groupMemberships.first(where: { $0.id == groupId })?.canSendNotices == true else {
             return .unauthorized
         }
+        // Mirror c767 guard (Android 609e42cc): empty subject
+        // first (validation below reports it), then a
+        // disconnected send surfaces the reconnecting copy
+        // directly instead of a generic failure; the composer
+        // keeps its draft on every non-send outcome.
+        let reconnectingCopy =
+            "Not connected. Reconnect to send a group notice."
+        if GroupNoticeSendGuardPolicy.decision(
+            subject: subject,
+            isConnected: hasActiveSession
+        ) == .disconnected {
+            return .failed(reconnectingCopy)
+        }
         let validated: GroupNoticeComposerValidation.ValidatedDraft
         switch GroupNoticeComposerValidation.validate(subject: subject, body: body) {
         case .valid(let draft):
@@ -2422,6 +2435,15 @@ final class SocialChatStore {
             _ = requestGroupNotices(groupId: groupId)
             return .sent
         case .failure(let error):
+            // Disconnect race: a failure carrying the exact
+            // reconnecting copy stays the reconnecting message,
+            // never the generic send-failed copy.
+            if GroupNoticeSendGuardPolicy.failurePresentation(
+                errorMessage: error.localizedDescription,
+                reconnectingMessage: reconnectingCopy
+            ) == .reconnecting {
+                return .failed(reconnectingCopy)
+            }
             return .failed(error.localizedDescription)
         case nil:
             return .failed("Unable to send group notice. Check your connection and try again.")

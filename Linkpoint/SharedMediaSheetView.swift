@@ -606,7 +606,7 @@ struct SharedMediaSheetView: View {
                         )
                         .linkpointFont(.caption, weight: isSelected ? .semibold : .regular)
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 44)
                     }
                     .buttonStyle(.bordered)
                     .tint(isSelected ? .accentColor : .secondary)

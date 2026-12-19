@@ -538,6 +538,12 @@ enum UiFontScalePolicy {
         if exemptFiles.contains(fileName) {
             return true
         }
+        // Canvas GraphicsContext.draw needs a Text-returning
+        // .font(_:); routing it through UiFontScale.font keeps
+        // Dynamic Type scaling, so that form is compliant.
+        if trimmedLine.contains(".font(UiFontScale.font(") {
+            return true
+        }
         if fileName == "MapRadarLogoAccessibility.swift"
             && (trimmedLine.contains("size: titleSize")
                 || trimmedLine.contains("size: subtitleSize")) {

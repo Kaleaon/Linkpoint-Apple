@@ -647,7 +647,7 @@ struct RadarScreenView: View {
                                 // GraphicsContext.draw needs a Text, not some View,
                                 // so style with Text-returning modifiers here.
                                 let text = Text(badge)
-                                    .font(.system(size: 11)) // linkpoint-theme-opt-out: Canvas GraphicsContext.draw requires a Text-returning font modifier
+                                    .font(UiFontScale.font(basePt: 11, scale: 1)) // Canvas GraphicsContext.draw requires a Text-returning font modifier; UiFontScale keeps Dynamic Type scaling
                                     .foregroundStyle(theme.scheme.onSurface.color)
                                 context.draw(text, at: CGPoint(x: center.x + 14, y: center.y - 8), anchor: .leading)
                             }
