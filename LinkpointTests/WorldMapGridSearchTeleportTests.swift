@@ -2186,9 +2186,14 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
         XCTAssertTrue(mergedLand.globalX > 0 && mergedLand.globalY > 0)
     }
 
-    func testTeleportStoreForwardsTypedRequestAndHydratesClassifiedAndLand() {
+    @MainActor
+    func testTeleportStoreForwardsTypedRequestAndHydratesClassifiedAndLand() async {
         let store = TeleportStore()
-        store.isSessionConnected = true
+        store.bindSession(gridKey: "agni", name: "Resident")
+        XCTAssertTrue(store.isSessionConnected)
+        // performGridSearch stamps the store's account maturity onto the
+        // effective request; pin it so the forwarded request matches.
+        store.accountMaturityProvider = { .moderate }
 
         var capturedRequest: GridSearchRequest?
         let classifiedId = UUID()
@@ -2216,6 +2221,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             queryStart: 100
         )
         store.performGridSearch(request: request)
+        await Task.yield()
 
         XCTAssertEqual(capturedRequest, request)
         XCTAssertEqual(store.activeGridSearchRequest, request)
@@ -2246,6 +2252,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
                 hydratedClassified = value
             }
         }
+        await Task.yield()
         XCTAssertEqual(classifiedFetchCount, 1)
         XCTAssertEqual(hydratedClassified?.simName, "Morris")
         XCTAssertEqual(store.cachedClassifiedDetail(classifiedId: classifiedId)?.simName, "Morris")
@@ -2274,6 +2281,7 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
                 hydratedLand = value
             }
         }
+        await Task.yield()
         XCTAssertEqual(hydratedLand?.simName, "Ahern")
         XCTAssertEqual(hydratedLand?.description, "Quiet mainland parcel")
         XCTAssertTrue((hydratedLand?.globalX ?? 0) > 0 && (hydratedLand?.globalY ?? 0) > 0)
