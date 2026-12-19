@@ -529,405 +529,405 @@ struct InventoryView: View {
 
     private var bodyStage2: some View {
         AnyView(bodyStage1)
-        .sheet(item: $giveTargetItem) { item in
-            InventoryGiveSheetView(
-                item: item,
-                friends: socialChatStore.friendsList,
-                nearbyResidents: socialChatStore.nearbyResidents,
-                onDismiss: { giveTargetItem = nil }
-            )
-            .linkpointScreenSurface()
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $linkManagerRequest) { request in
-            InventoryLinkManagerSheetView(
-                request: request,
-                onRevealLink: { link in
-                    linkManagerRequest = nil
-                    commerceInventoryStore.revealInventoryLink(link)
-                }
-            )
-            .environment(commerceInventoryStore)
-            .linkpointScreenSurface()
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $attachmentPickerItem) { item in
-            InventoryAttachmentPickerSheet(
-                item: item,
-                picker: $attachmentPickerModel,
-                onSelectPoint: { pointId in
-                    let addMode = attachmentPickerModel.addMode
-                    attachmentPickerItem = nil
-                    Task {
-                        _ = await commerceInventoryStore.wearablesController.attachItem(
-                            item,
-                            pointId: pointId,
-                            add: addMode
-                        )
+            .sheet(item: $giveTargetItem) { item in
+                InventoryGiveSheetView(
+                    item: item,
+                    friends: socialChatStore.friendsList,
+                    nearbyResidents: socialChatStore.nearbyResidents,
+                    onDismiss: { giveTargetItem = nil }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $linkManagerRequest) { request in
+                InventoryLinkManagerSheetView(
+                    request: request,
+                    onRevealLink: { link in
+                        linkManagerRequest = nil
+                        commerceInventoryStore.revealInventoryLink(link)
                     }
-                },
-                onCancel: {
-                    attachmentPickerItem = nil
-                }
-            )
-            .linkpointScreenSurface()
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(item: $moveRequest) { request in
-            InventoryMovePickerView(
-                request: request,
-                snapshot: snapshot,
-                searchQuery: $moveSearchQuery,
-                onPick: { dest in
-                    moveRequest = nil
-                    switch request {
-                    case .single(let target):
-                        runMutation("move") { done in
-                            switch target {
-                            case .folder(let folder):
-                                commerceInventoryStore.moveInventoryFolder(folderId: folder.id, newParentId: dest.id, completion: done)
-                            case .item(let item):
-                                commerceInventoryStore.moveInventoryItem(itemId: item.id, newFolderId: dest.id, completion: done)
-                            }
+                )
+                .environment(commerceInventoryStore)
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $attachmentPickerItem) { item in
+                InventoryAttachmentPickerSheet(
+                    item: item,
+                    picker: $attachmentPickerModel,
+                    onSelectPoint: { pointId in
+                        let addMode = attachmentPickerModel.addMode
+                        attachmentPickerItem = nil
+                        Task {
+                            _ = await commerceInventoryStore.wearablesController.attachItem(
+                                item,
+                                pointId: pointId,
+                                add: addMode
+                            )
                         }
-                    case .bulk:
-                        runBulkAction(.move, destinationId: dest.id)
+                    },
+                    onCancel: {
+                        attachmentPickerItem = nil
                     }
-                },
-                onCancel: { moveRequest = nil }
-            )
-        }
-        .alert(L10n.Shell.Inventory.newFolder.key, isPresented: Binding(
-            get: { createFolderParentId != nil },
-            set: { if !$0 { createFolderParentId = nil } }
-        )) {
-            TextField(L10n.Shell.Inventory.folderName.key, text: $newFolderName)
-            Button(L10n.Shell.Common.create.key) {
-                guard let parentId = createFolderParentId else { return }
-                let name = newFolderName
-                createFolderParentId = nil
-                runMutation("create folder") { done in
-                    commerceInventoryStore.createInventoryFolder(parentId: parentId, name: name, completion: done)
-                }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
             }
-            .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button(L10n.Common.cancel.key, role: .cancel) { createFolderParentId = nil }
-        } message: {
-            if let parentId = createFolderParentId {
-                let folderName = snapshot.folders[parentId]?.name ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
-                Text(L10n.Shell.InventoryExt.insideFolder.formatted(in: locale, ["folder": folderName]))
+            .sheet(item: $moveRequest) { request in
+                InventoryMovePickerView(
+                    request: request,
+                    snapshot: snapshot,
+                    searchQuery: $moveSearchQuery,
+                    onPick: { dest in
+                        moveRequest = nil
+                        switch request {
+                        case .single(let target):
+                            runMutation("move") { done in
+                                switch target {
+                                case .folder(let folder):
+                                    commerceInventoryStore.moveInventoryFolder(folderId: folder.id, newParentId: dest.id, completion: done)
+                                case .item(let item):
+                                    commerceInventoryStore.moveInventoryItem(itemId: item.id, newFolderId: dest.id, completion: done)
+                                }
+                            }
+                        case .bulk:
+                            runBulkAction(.move, destinationId: dest.id)
+                        }
+                    },
+                    onCancel: { moveRequest = nil }
+                )
             }
-        }
-        .alert(
-            renameAlertTitle,
-            isPresented: Binding(
-                get: { renamingTarget != nil },
-                set: { if !$0 { renamingTarget = nil } }
-            )
-        ) {
-            TextField(L10n.Shell.Inventory.newName.key, text: $renameText)
-            Button(L10n.Common.save.key) {
-                guard let target = renamingTarget else { return }
-                let name = renameText
-                renamingTarget = nil
-                runMutation("rename") { done in
-                    switch target {
-                    case .folder(let folder):
-                        commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: name, completion: done)
-                    case .item(let item):
-                        commerceInventoryStore.renameInventoryItem(itemId: item.id, newName: name, completion: done)
+            .alert(L10n.Shell.Inventory.newFolder.key, isPresented: Binding(
+                get: { createFolderParentId != nil },
+                set: { if !$0 { createFolderParentId = nil } }
+            )) {
+                TextField(L10n.Shell.Inventory.folderName.key, text: $newFolderName)
+                Button(L10n.Shell.Common.create.key) {
+                    guard let parentId = createFolderParentId else { return }
+                    let name = newFolderName
+                    createFolderParentId = nil
+                    runMutation("create folder") { done in
+                        commerceInventoryStore.createInventoryFolder(parentId: parentId, name: name, completion: done)
                     }
                 }
+                .disabled(newFolderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(L10n.Common.cancel.key, role: .cancel) { createFolderParentId = nil }
+            } message: {
+                if let parentId = createFolderParentId {
+                    let folderName = snapshot.folders[parentId]?.name ?? L10n.Shell.InventoryExt.inventoryRootFallback.localized(in: locale)
+                    Text(L10n.Shell.InventoryExt.insideFolder.formatted(in: locale, ["folder": folderName]))
+                }
             }
-            .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button(L10n.Common.cancel.key, role: .cancel) { renamingTarget = nil }
-        }
-        .alert(L10n.Shell.InventoryExt.deletePermanentlyTitle.key, isPresented: Binding(
-            get: { confirmPermanentDelete != nil },
-            set: { if !$0 { confirmPermanentDelete = nil } }
-        )) {
-            Button(L10n.Shell.Inventory.deletePermanently.key, role: .destructive) {
-                guard let target = confirmPermanentDelete else { return }
-                confirmPermanentDelete = nil
-                runMutation("delete") { done in
-                    switch target {
-                    case .folder(let folder):
-                        commerceInventoryStore.removeInventoryFolder(folderId: folder.id, completion: done)
-                    case .item(let item):
-                        commerceInventoryStore.removeInventoryItem(itemId: item.id, completion: done)
+            .alert(
+                renameAlertTitle,
+                isPresented: Binding(
+                    get: { renamingTarget != nil },
+                    set: { if !$0 { renamingTarget = nil } }
+                )
+            ) {
+                TextField(L10n.Shell.Inventory.newName.key, text: $renameText)
+                Button(L10n.Common.save.key) {
+                    guard let target = renamingTarget else { return }
+                    let name = renameText
+                    renamingTarget = nil
+                    runMutation("rename") { done in
+                        switch target {
+                        case .folder(let folder):
+                            commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: name, completion: done)
+                        case .item(let item):
+                            commerceInventoryStore.renameInventoryItem(itemId: item.id, newName: name, completion: done)
+                        }
                     }
                 }
+                .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(L10n.Common.cancel.key, role: .cancel) { renamingTarget = nil }
             }
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmPermanentDelete = nil }
-        } message: {
-            if let target = confirmPermanentDelete {
-                Text(L10n.Shell.InventoryExt.deletePermanentlyMessage.formatted(in: locale, ["name": target.name]))
-            }
-        }
-        .alert(L10n.Shell.InventoryExt.emptyTrashTitle.key, isPresented: Binding(
-            get: { confirmEmptyTrashFolder != nil },
-            set: { if !$0 { confirmEmptyTrashFolder = nil } }
-        )) {
-            Button(L10n.Shell.InventoryExt.emptyTrashAction.key, role: .destructive) {
-                guard let folder = confirmEmptyTrashFolder else { return }
-                confirmEmptyTrashFolder = nil
-                runMutation("empty Trash") { done in
-                    commerceInventoryStore.purgeInventoryFolder(folderId: folder.id, completion: done)
+            .alert(L10n.Shell.InventoryExt.deletePermanentlyTitle.key, isPresented: Binding(
+                get: { confirmPermanentDelete != nil },
+                set: { if !$0 { confirmPermanentDelete = nil } }
+            )) {
+                Button(L10n.Shell.Inventory.deletePermanently.key, role: .destructive) {
+                    guard let target = confirmPermanentDelete else { return }
+                    confirmPermanentDelete = nil
+                    runMutation("delete") { done in
+                        switch target {
+                        case .folder(let folder):
+                            commerceInventoryStore.removeInventoryFolder(folderId: folder.id, completion: done)
+                        case .item(let item):
+                            commerceInventoryStore.removeInventoryItem(itemId: item.id, completion: done)
+                        }
+                    }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmPermanentDelete = nil }
+            } message: {
+                if let target = confirmPermanentDelete {
+                    Text(L10n.Shell.InventoryExt.deletePermanentlyMessage.formatted(in: locale, ["name": target.name]))
                 }
             }
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmEmptyTrashFolder = nil }
-        } message: {
-            if let folder = confirmEmptyTrashFolder {
-                Text(L10n.Shell.InventoryExt.emptyTrashMessage.formatted(in: locale, ["name": folder.name]))
-            }
-        }
-        .alert(L10n.Shell.InventoryExt.moveToTrashTitle.key, isPresented: $confirmBulkDeleteToTrash) {
-            Button(L10n.Shell.Inventory.moveToTrash.key, role: .destructive) {
-                confirmBulkDeleteToTrash = false
-                runBulkAction(.deleteToTrash)
-            }
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmBulkDeleteToTrash = false }
-        } message: {
-            let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
-            if count == 1 {
-                Text(L10n.Shell.InventoryExt.moveToTrashOneMessage.key)
-            } else {
-                Text(L10n.Shell.InventoryExt.moveToTrashManyMessage.formatted(in: locale, ["count": "\(count)"]))
-            }
-        }
-        .alert(L10n.Shell.InventoryExt.shareNoCopyTitle.key, isPresented: $confirmBulkNoCopyShare) {
-            Button(L10n.Shell.Common.share.key, role: .destructive) {
-                let recipientId = pendingBulkShareRecipientId
-                pendingBulkShareRecipientId = nil
-                pendingBulkShareRecipientName = ""
-                confirmBulkNoCopyShare = false
-                if let recipientId {
-                    runBulkAction(.share, recipientId: recipientId)
+            .alert(L10n.Shell.InventoryExt.emptyTrashTitle.key, isPresented: Binding(
+                get: { confirmEmptyTrashFolder != nil },
+                set: { if !$0 { confirmEmptyTrashFolder = nil } }
+            )) {
+                Button(L10n.Shell.InventoryExt.emptyTrashAction.key, role: .destructive) {
+                    guard let folder = confirmEmptyTrashFolder else { return }
+                    confirmEmptyTrashFolder = nil
+                    runMutation("empty Trash") { done in
+                        commerceInventoryStore.purgeInventoryFolder(folderId: folder.id, completion: done)
+                    }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmEmptyTrashFolder = nil }
+            } message: {
+                if let folder = confirmEmptyTrashFolder {
+                    Text(L10n.Shell.InventoryExt.emptyTrashMessage.formatted(in: locale, ["name": folder.name]))
                 }
             }
-            Button(L10n.Common.cancel.key, role: .cancel) {
-                pendingBulkShareRecipientId = nil
-                pendingBulkShareRecipientName = ""
-                confirmBulkNoCopyShare = false
+            .alert(L10n.Shell.InventoryExt.moveToTrashTitle.key, isPresented: $confirmBulkDeleteToTrash) {
+                Button(L10n.Shell.Inventory.moveToTrash.key, role: .destructive) {
+                    confirmBulkDeleteToTrash = false
+                    runBulkAction(.deleteToTrash)
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmBulkDeleteToTrash = false }
+            } message: {
+                let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
+                if count == 1 {
+                    Text(L10n.Shell.InventoryExt.moveToTrashOneMessage.key)
+                } else {
+                    Text(L10n.Shell.InventoryExt.moveToTrashManyMessage.formatted(in: locale, ["count": "\(count)"]))
+                }
             }
-        } message: {
-            let recipient = pendingBulkShareRecipientName.isEmpty
-                ? L10n.Shell.InventoryExt.thisResidentFallback.localized(in: locale)
-                : pendingBulkShareRecipientName
-            Text(L10n.Shell.InventoryExt.shareNoCopyMessage.formatted(in: locale, ["recipient": recipient]))
-        }
-        .sheet(isPresented: $showBulkSharePicker) {
-            let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
-            InventoryBulkSharePickerSheet(
-                selectedCount: count,
-                friends: socialChatStore.friendsList,
-                nearbyResidents: socialChatStore.nearbyResidents,
-                onPickRecipient: { recipientId, recipientName in
-                    showBulkSharePicker = false
-                    let selectedTargets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
-                        snapshot: snapshot,
-                        selectedIds: multiSelectState.selectedIds
-                    )
-                    let caps = InventoryMultiSelectBulkPolicy.bulkCapabilities(
-                        facts: commerceInventoryStore.bulkTargetFacts(for: selectedTargets)
-                    )
-                    if caps.requiresNoCopyTransferConfirm {
-                        pendingBulkShareRecipientId = recipientId
-                        pendingBulkShareRecipientName = recipientName
-                        confirmBulkNoCopyShare = true
-                    } else {
+            .alert(L10n.Shell.InventoryExt.shareNoCopyTitle.key, isPresented: $confirmBulkNoCopyShare) {
+                Button(L10n.Shell.Common.share.key, role: .destructive) {
+                    let recipientId = pendingBulkShareRecipientId
+                    pendingBulkShareRecipientId = nil
+                    pendingBulkShareRecipientName = ""
+                    confirmBulkNoCopyShare = false
+                    if let recipientId {
                         runBulkAction(.share, recipientId: recipientId)
                     }
-                },
-                onCancel: { showBulkSharePicker = false }
-            )
-            .linkpointScreenSurface()
-            .presentationDetents([.medium, .large])
-        }
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingBulkShareRecipientId = nil
+                    pendingBulkShareRecipientName = ""
+                    confirmBulkNoCopyShare = false
+                }
+            } message: {
+                let recipient = pendingBulkShareRecipientName.isEmpty
+                    ? L10n.Shell.InventoryExt.thisResidentFallback.localized(in: locale)
+                    : pendingBulkShareRecipientName
+                Text(L10n.Shell.InventoryExt.shareNoCopyMessage.formatted(in: locale, ["recipient": recipient]))
+            }
+            .sheet(isPresented: $showBulkSharePicker) {
+                let count = multiSelectState.bulkSelection(in: snapshot).resolvedTargets(in: snapshot).count
+                InventoryBulkSharePickerSheet(
+                    selectedCount: count,
+                    friends: socialChatStore.friendsList,
+                    nearbyResidents: socialChatStore.nearbyResidents,
+                    onPickRecipient: { recipientId, recipientName in
+                        showBulkSharePicker = false
+                        let selectedTargets = InventoryMultiSelectBulkPolicy.resolveSelectedTargets(
+                            snapshot: snapshot,
+                            selectedIds: multiSelectState.selectedIds
+                        )
+                        let caps = InventoryMultiSelectBulkPolicy.bulkCapabilities(
+                            facts: commerceInventoryStore.bulkTargetFacts(for: selectedTargets)
+                        )
+                        if caps.requiresNoCopyTransferConfirm {
+                            pendingBulkShareRecipientId = recipientId
+                            pendingBulkShareRecipientName = recipientName
+                            confirmBulkNoCopyShare = true
+                        } else {
+                            runBulkAction(.share, recipientId: recipientId)
+                        }
+                    },
+                    onCancel: { showBulkSharePicker = false }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
     }
 
     private var bodyStage3: some View {
         AnyView(bodyStage2)
-        .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
-            get: { confirmLandmarkTeleport != nil },
-            set: { if !$0 { confirmLandmarkTeleport = nil } }
-        )) {
-            Button(L10n.Screen.teleport.key) {
-                guard let landmark = confirmLandmarkTeleport else { return }
-                confirmLandmarkTeleport = nil
-                navigation.teleportToLandmark(id: landmark.id.uuidString, name: landmark.name)
-            }
-            .disabled(confirmLandmarkTeleport?.assetId == nil)
-            Button(L10n.Common.cancel.key, role: .cancel) { confirmLandmarkTeleport = nil }
-        } message: {
-            if let landmark = confirmLandmarkTeleport {
-                if landmark.assetId == nil {
-                    Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
-                } else if !landmark.description.isEmpty {
-                    Text(landmark.description)
-                } else {
-                    Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
+            .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
+                get: { confirmLandmarkTeleport != nil },
+                set: { if !$0 { confirmLandmarkTeleport = nil } }
+            )) {
+                Button(L10n.Screen.teleport.key) {
+                    guard let landmark = confirmLandmarkTeleport else { return }
+                    confirmLandmarkTeleport = nil
+                    navigation.teleportToLandmark(id: landmark.id.uuidString, name: landmark.name)
+                }
+                .disabled(confirmLandmarkTeleport?.assetId == nil)
+                Button(L10n.Common.cancel.key, role: .cancel) { confirmLandmarkTeleport = nil }
+            } message: {
+                if let landmark = confirmLandmarkTeleport {
+                    if landmark.assetId == nil {
+                        Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
+                    } else if !landmark.description.isEmpty {
+                        Text(landmark.description)
+                    } else {
+                        Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
+                    }
                 }
             }
-        }
     }
 
     private var bodyStage4: some View {
         AnyView(bodyStage3)
-        .sheet(item: $readingNotecard) { notecard in
-            InventoryNotecardReaderView(
-                notecard: notecard,
-                bodyText: notecardBody,
-                editContext: notecardEditContext,
-                loading: notecardLoading,
-                error: notecardError,
-                supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
-                onRetry: { notecardReloadNonce += 1 },
-                onEdit: {
-                    guard let card = readingNotecard,
-                          NotecardEditorRules.canOpenEditorFromReader(
-                              loading: notecardLoading,
-                              error: notecardError,
-                              supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
-                              canOwnerModify: card.canOwnerModify
-                          ) else { return }
-                    let currentBody = notecardBody ?? ""
-                    let currentContext = notecardEditContext
-                    readingNotecard = nil
-                    deferModalPresentation {
-                        notecardEditorMode = .edit(
-                            item: card,
-                            initialText: currentBody,
-                            editContext: currentContext
-                        )
-                    }
-                },
-                onOpenSlurl: { dest in
-                    readingNotecard = nil
-                    deferModalPresentation {
-                        commerceInventoryStore.queueTeleportPrompt(dest)
-                    }
-                },
-                onOpenEmbeddedItem: { embeddedItem in
-                    openEmbeddedNotecardItem(embeddedItem, parentNotecard: notecard, dismissReader: true)
-                },
-                onCopyEmbeddedItem: { embeddedItem in
-                    await copyEmbeddedNotecardItem(embeddedItem, from: notecard)
-                },
-                linkLabelProvider: { span in
-                    viewerUriRouter.cachedEntityLabel(
-                        for: span,
-                        socialChatStore: socialChatStore,
-                        teleportStore: teleportStore
-                    )
-                },
-                onTapLink: { span in
-                    let currentBody = notecardBody ?? ""
-                    let senderTitle = notecard.name
-                    readingNotecard = nil
-                    notecardEditContext = nil
-                    deferModalPresentation {
-                        viewerUriRouter.openInlineLink(
-                            span,
-                            senderName: senderTitle,
-                            body: currentBody,
-                            socialChatStore: socialChatStore,
-                            teleportStore: teleportStore,
-                            lifecycleStore: lifecycleStore
-                        )
-                    }
-                },
-                onClose: {
-                    readingNotecard = nil
-                    notecardEditContext = nil
-                }
-            )
-        }
-        .sheet(item: $previewingTexture) { item in
-            InventoryTexturePreviewView(item: item, loadImage: { assetId in
-                await commerceInventoryStore.loadTexturePreview(assetId: assetId)
-            }, onDismiss: { previewingTexture = nil })
-        }
-        .sheet(item: $notecardEditorMode) { mode in
-            NotecardEditorView(
-                mode: mode,
-                onSave: { title, body, updatedBlock in
-                    switch mode {
-                    case .create(let folderId):
-                        try await commerceInventoryStore.createNotecard(
-                            folderId: folderId,
-                            name: title,
-                            body: body,
-                            embeddedItemsBlock: updatedBlock
-                        )
-                    case .edit(let item, _, let originalContext):
-                        let updatedContext: NotecardEmbeddedItemsPolicy.EditContext?
-                        if let updatedBlock {
-                            let parsedCount = NotecardEmbeddedItemsPolicy.parseEmbeddedItems(from: updatedBlock).count
-                            let count = parsedCount > 0
-                                ? parsedCount
-                                : NotecardEmbeddedItemsPolicy.embeddedItemNames(from: updatedBlock).count
-                            updatedContext = NotecardEmbeddedItemsPolicy.EditContext(
-                                itemId: item.id.uuidString,
-                                embeddedItemsBlock: updatedBlock,
-                                embeddedItemCount: count,
-                                embeddedSectionPresent: true
+            .sheet(item: $readingNotecard) { notecard in
+                InventoryNotecardReaderView(
+                    notecard: notecard,
+                    bodyText: notecardBody,
+                    editContext: notecardEditContext,
+                    loading: notecardLoading,
+                    error: notecardError,
+                    supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
+                    onRetry: { notecardReloadNonce += 1 },
+                    onEdit: {
+                        guard let card = readingNotecard,
+                              NotecardEditorRules.canOpenEditorFromReader(
+                                  loading: notecardLoading,
+                                  error: notecardError,
+                                  supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
+                                  canOwnerModify: card.canOwnerModify
+                              ) else { return }
+                        let currentBody = notecardBody ?? ""
+                        let currentContext = notecardEditContext
+                        readingNotecard = nil
+                        deferModalPresentation {
+                            notecardEditorMode = .edit(
+                                item: card,
+                                initialText: currentBody,
+                                editContext: currentContext
                             )
-                        } else {
-                            updatedContext = originalContext
                         }
-                        try await commerceInventoryStore.saveNotecardText(
-                            item: item,
-                            body: body,
-                            editContext: updatedContext
+                    },
+                    onOpenSlurl: { dest in
+                        readingNotecard = nil
+                        deferModalPresentation {
+                            commerceInventoryStore.queueTeleportPrompt(dest)
+                        }
+                    },
+                    onOpenEmbeddedItem: { embeddedItem in
+                        openEmbeddedNotecardItem(embeddedItem, parentNotecard: notecard, dismissReader: true)
+                    },
+                    onCopyEmbeddedItem: { embeddedItem in
+                        await copyEmbeddedNotecardItem(embeddedItem, from: notecard)
+                    },
+                    linkLabelProvider: { span in
+                        viewerUriRouter.cachedEntityLabel(
+                            for: span,
+                            socialChatStore: socialChatStore,
+                            teleportStore: teleportStore
+                        )
+                    },
+                    onTapLink: { span in
+                        let currentBody = notecardBody ?? ""
+                        let senderTitle = notecard.name
+                        readingNotecard = nil
+                        notecardEditContext = nil
+                        deferModalPresentation {
+                            viewerUriRouter.openInlineLink(
+                                span,
+                                senderName: senderTitle,
+                                body: currentBody,
+                                socialChatStore: socialChatStore,
+                                teleportStore: teleportStore,
+                                lifecycleStore: lifecycleStore
+                            )
+                        }
+                    },
+                    onClose: {
+                        readingNotecard = nil
+                        notecardEditContext = nil
+                    }
+                )
+            }
+            .sheet(item: $previewingTexture) { item in
+                InventoryTexturePreviewView(item: item, loadImage: { assetId in
+                    await commerceInventoryStore.loadTexturePreview(assetId: assetId)
+                }, onDismiss: { previewingTexture = nil })
+            }
+            .sheet(item: $notecardEditorMode) { mode in
+                NotecardEditorView(
+                    mode: mode,
+                    onSave: { title, body, updatedBlock in
+                        switch mode {
+                        case .create(let folderId):
+                            try await commerceInventoryStore.createNotecard(
+                                folderId: folderId,
+                                name: title,
+                                body: body,
+                                embeddedItemsBlock: updatedBlock
+                            )
+                        case .edit(let item, _, let originalContext):
+                            let updatedContext: NotecardEmbeddedItemsPolicy.EditContext?
+                            if let updatedBlock {
+                                let parsedCount = NotecardEmbeddedItemsPolicy.parseEmbeddedItems(from: updatedBlock).count
+                                let count = parsedCount > 0
+                                    ? parsedCount
+                                    : NotecardEmbeddedItemsPolicy.embeddedItemNames(from: updatedBlock).count
+                                updatedContext = NotecardEmbeddedItemsPolicy.EditContext(
+                                    itemId: item.id.uuidString,
+                                    embeddedItemsBlock: updatedBlock,
+                                    embeddedItemCount: count,
+                                    embeddedSectionPresent: true
+                                )
+                            } else {
+                                updatedContext = originalContext
+                            }
+                            try await commerceInventoryStore.saveNotecardText(
+                                item: item,
+                                body: body,
+                                editContext: updatedContext
+                            )
+                        }
+                    },
+                    onSaved: { _ in notecardEditorMode = nil },
+                    onDismiss: { notecardEditorMode = nil },
+                    onOpenEmbeddedItem: { embeddedItem in
+                        if case .edit(let item, _, _) = mode {
+                            notecardEditorMode = nil
+                            openEmbeddedNotecardItem(embeddedItem, parentNotecard: item, dismissReader: false)
+                        }
+                    },
+                    onCopyEmbeddedItem: { embeddedItem in
+                        if case .edit(let item, _, _) = mode {
+                            return await copyEmbeddedNotecardItem(embeddedItem, from: item)
+                        }
+                        return .failure(InventoryBridgeError.unsupportedVerb)
+                    },
+                    attachmentPickerSheet: { onSelect, onDismiss in
+                        AnyView(
+                            InventoryAssetPickerSheetView(
+                                filterMode: .notecardAttachment,
+                                title: L10n.Shell.Groups.attachInventoryItem.localized(in: locale),
+                                onSelectItem: onSelect,
+                                onDismiss: onDismiss
+                            )
                         )
                     }
-                },
-                onSaved: { _ in notecardEditorMode = nil },
-                onDismiss: { notecardEditorMode = nil },
-                onOpenEmbeddedItem: { embeddedItem in
-                    if case .edit(let item, _, _) = mode {
-                        notecardEditorMode = nil
-                        openEmbeddedNotecardItem(embeddedItem, parentNotecard: item, dismissReader: false)
-                    }
-                },
-                onCopyEmbeddedItem: { embeddedItem in
-                    if case .edit(let item, _, _) = mode {
-                        return await copyEmbeddedNotecardItem(embeddedItem, from: item)
-                    }
-                    return .failure(InventoryBridgeError.unsupportedVerb)
-                },
-                attachmentPickerSheet: { onSelect, onDismiss in
-                    AnyView(
-                        InventoryAssetPickerSheetView(
-                            filterMode: .notecardAttachment,
-                            title: L10n.Shell.Groups.attachInventoryItem.localized(in: locale),
-                            onSelectItem: onSelect,
-                            onDismiss: onDismiss
-                        )
-                    )
-                }
-            )
-        }
+                )
+            }
     }
 
     private var bodyStage5: some View {
         AnyView(bodyStage4)
-        .sheet(item: $editingScriptTarget) { target in
-            LSLEditorSheetView(target: target) {
-                editingScriptTarget = nil
+            .sheet(item: $editingScriptTarget) { target in
+                LSLEditorSheetView(target: target) {
+                    editingScriptTarget = nil
+                }
             }
-        }
-        .sheet(
-            item: $presentedMarketplace,
-            onDismiss: {
-                commerceInventoryStore.refreshAfterMarketplaceDismissal()
-                forceRefreshNonce += 1
-            },
-            content: { sheetURL in
-                MarketplaceSafariSheetContainer(url: sheetURL.url)
-            }
-        )
+            .sheet(
+                item: $presentedMarketplace,
+                onDismiss: {
+                    commerceInventoryStore.refreshAfterMarketplaceDismissal()
+                    forceRefreshNonce += 1
+                },
+                content: { sheetURL in
+                    MarketplaceSafariSheetContainer(url: sheetURL.url)
+                }
+            )
     }
 
     private var inventoryBody: some View {
@@ -1747,40 +1747,40 @@ struct InventoryView: View {
                 inMultiSelect: inMultiSelect
             )
         }
-            .listStyle(.plain)
-            .background {
-                GeometryReader { proxy in
-                    Color.clear
-                        .onAppear {
-                            containerWidth = Double(proxy.size.width)
-                        }
-                        .onChange(of: proxy.size.width) { _, width in
-                            containerWidth = Double(width)
-                        }
-                }
+        .listStyle(.plain)
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        containerWidth = Double(proxy.size.width)
+                    }
+                    .onChange(of: proxy.size.width) { _, width in
+                        containerWidth = Double(width)
+                    }
             }
-            .refreshable {
-                await refreshCurrentFolder()
-            }
-            .onChange(of: pendingScrollTargetId) { _, targetId in
-                guard let targetId else { return }
+        }
+        .refreshable {
+            await refreshCurrentFolder()
+        }
+        .onChange(of: pendingScrollTargetId) { _, targetId in
+            guard let targetId else { return }
+            scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
+        }
+        .onChange(of: visible.folders.map(\.id)) { _, _ in
+            if let targetId = pendingScrollTargetId {
                 scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
             }
-            .onChange(of: visible.folders.map(\.id)) { _, _ in
-                if let targetId = pendingScrollTargetId {
-                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
-                }
+        }
+        .onChange(of: visible.items.map(\.id)) { _, _ in
+            if let targetId = pendingScrollTargetId {
+                scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
             }
-            .onChange(of: visible.items.map(\.id)) { _, _ in
-                if let targetId = pendingScrollTargetId {
-                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
-                }
+        }
+        .onAppear {
+            if let targetId = pendingScrollTargetId {
+                scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
             }
-            .onAppear {
-                if let targetId = pendingScrollTargetId {
-                    scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
-                }
-            }
+        }
     }
 
     @ViewBuilder
@@ -1789,50 +1789,50 @@ struct InventoryView: View {
         isGlobalSearch: Bool,
         inMultiSelect: Bool
     ) -> some View {
-            ForEach(visible.folders) { folder in
-                let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
-                    snapshot: snapshot, folder: folder
-                )
-                InventoryFolderRow(
-                    folder: folder,
-                    snapshot: snapshot,
-                    showLocation: isGlobalSearch,
-                    isSelecting: inMultiSelect,
-                    isSelected: multiSelectState.contains(folder.id),
-                    isProtected: isProtected,
-                    onTap: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
-                            multiSelectState = multiSelectState.toggled(folder.id)
-                        case .inspect:
-                            highlightClearTask?.cancel()
-                            highlightedEntryId = nil
-                            if isGlobalSearch {
-                                path = snapshot.navigationPathTo(folder.id)
-                                filterQuery = ""
-                            } else {
-                                path.append(folder.id)
-                            }
-                        }
-                    },
-                    onLongPress: {
-                        if multiSelectState.isMultiSelectMode {
-                            multiSelectState = multiSelectState.toggled(folder.id)
+        ForEach(visible.folders) { folder in
+            let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
+                snapshot: snapshot, folder: folder
+            )
+            InventoryFolderRow(
+                folder: folder,
+                snapshot: snapshot,
+                showLocation: isGlobalSearch,
+                isSelecting: inMultiSelect,
+                isSelected: multiSelectState.contains(folder.id),
+                isProtected: isProtected,
+                onTap: {
+                    switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                    case .toggleSelection:
+                        multiSelectState = multiSelectState.toggled(folder.id)
+                    case .inspect:
+                        highlightClearTask?.cancel()
+                        highlightedEntryId = nil
+                        if isGlobalSearch {
+                            path = snapshot.navigationPathTo(folder.id)
+                            filterQuery = ""
                         } else {
-                            multiSelectState = multiSelectState.entered(initialId: folder.id)
+                            path.append(folder.id)
                         }
-                    },
-                    onOpenActions: {
-                        activeSheetTarget = .folder(folder)
                     }
-                )
-                .id(folder.id)
-                .listRowBackground(
-                    highlightedEntryId == folder.id
-                        ? theme.scheme.primaryContainer.color.opacity(0.45)
-                        : Color.clear
-                )
-            }
+                },
+                onLongPress: {
+                    if multiSelectState.isMultiSelectMode {
+                        multiSelectState = multiSelectState.toggled(folder.id)
+                    } else {
+                        multiSelectState = multiSelectState.entered(initialId: folder.id)
+                    }
+                },
+                onOpenActions: {
+                    activeSheetTarget = .folder(folder)
+                }
+            )
+            .id(folder.id)
+            .listRowBackground(
+                highlightedEntryId == folder.id
+                    ? theme.scheme.primaryContainer.color.opacity(0.45)
+                    : Color.clear
+            )
+        }
     }
 
     @ViewBuilder
@@ -1841,56 +1841,56 @@ struct InventoryView: View {
         isGlobalSearch: Bool,
         inMultiSelect: Bool
     ) -> some View {
-            ForEach(visible.items) { item in
-                InventoryItemRow(
-                    item: item,
-                    snapshot: snapshot,
-                    showLocation: isGlobalSearch,
-                    isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
-                    isSelecting: inMultiSelect,
-                    isSelected: multiSelectState.contains(item.id),
-                    onPrimaryTap: {
-                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                        case .toggleSelection:
-                            multiSelectState = multiSelectState.toggled(item.id)
-                        case .inspect:
-                            handlePrimaryItemTap(item)
-                        }
-                    },
-                    onLongPress: {
-                        if multiSelectState.isMultiSelectMode {
-                            multiSelectState = multiSelectState.toggled(item.id)
-                        } else {
-                            multiSelectState = multiSelectState.entered(initialId: item.id)
-                        }
-                    },
-                    onOpenActions: {
-                        activeSheetTarget = .item(item)
+        ForEach(visible.items) { item in
+            InventoryItemRow(
+                item: item,
+                snapshot: snapshot,
+                showLocation: isGlobalSearch,
+                isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
+                isSelecting: inMultiSelect,
+                isSelected: multiSelectState.contains(item.id),
+                onPrimaryTap: {
+                    switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                    case .toggleSelection:
+                        multiSelectState = multiSelectState.toggled(item.id)
+                    case .inspect:
+                        handlePrimaryItemTap(item)
                     }
-                )
-                .id(item.id)
-                .cockpitInventoryDragSource(
-                    payload: CockpitDragDropPolicy.Payload(
-                        itemId: item.id.uuidString,
-                        assetKind: CockpitDragDropPolicy
-                            .assetKind(forAssetType: item.assetType),
-                        name: item.name,
-                        canTransfer: item.canOwnerTransfer,
-                        isCopyable: item.canOwnerCopy
-                    ),
-                    enabled: AdaptiveSplitCockpitGeometry
-                        .inventoryDragEnabled(
-                            availableWidth: containerWidth,
-                            isMultiSelectMode: inMultiSelect,
-                            busy: mutationBusy || loading
-                        )
-                )
-                .listRowBackground(
-                    highlightedEntryId == item.id
-                        ? theme.scheme.primaryContainer.color.opacity(0.45)
-                        : Color.clear
-                )
-            }
+                },
+                onLongPress: {
+                    if multiSelectState.isMultiSelectMode {
+                        multiSelectState = multiSelectState.toggled(item.id)
+                    } else {
+                        multiSelectState = multiSelectState.entered(initialId: item.id)
+                    }
+                },
+                onOpenActions: {
+                    activeSheetTarget = .item(item)
+                }
+            )
+            .id(item.id)
+            .cockpitInventoryDragSource(
+                payload: CockpitDragDropPolicy.Payload(
+                    itemId: item.id.uuidString,
+                    assetKind: CockpitDragDropPolicy
+                        .assetKind(forAssetType: item.assetType),
+                    name: item.name,
+                    canTransfer: item.canOwnerTransfer,
+                    isCopyable: item.canOwnerCopy
+                ),
+                enabled: AdaptiveSplitCockpitGeometry
+                    .inventoryDragEnabled(
+                        availableWidth: containerWidth,
+                        isMultiSelectMode: inMultiSelect,
+                        busy: mutationBusy || loading
+                    )
+            )
+            .listRowBackground(
+                highlightedEntryId == item.id
+                    ? theme.scheme.primaryContainer.color.opacity(0.45)
+                    : Color.clear
+            )
+        }
     }
 
     private func scrollToRevealedRow(
