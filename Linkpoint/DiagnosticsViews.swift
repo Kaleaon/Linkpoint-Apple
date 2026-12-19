@@ -302,11 +302,11 @@ struct BugReportsView: View {
             urlOpener: { url in openURL(url) }
         )
         if launched {
-            githubNotice = payload.isTruncated
-                ? L10n.Shell.Diagnostics.openedGithubFingerprintCopied
-                    .formatted(in: locale, values: ["v1": report.id])
-                : L10n.Shell.Diagnostics.openedGithubFingerprintMarkdown
-                    .formatted(in: locale, values: ["v1": report.id])
+            if payload.isTruncated {
+                githubNotice = L10n.Shell.Diagnostics.openedGithubFingerprintCopied.formatted(in: locale, values: ["v1": report.id])
+            } else {
+                githubNotice = L10n.Shell.Diagnostics.openedGithubFingerprintMarkdown.formatted(in: locale, values: ["v1": report.id])
+            }
         } else {
             sharePayload = payload
             githubNotice = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."

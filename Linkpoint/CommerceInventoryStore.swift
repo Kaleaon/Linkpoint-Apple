@@ -3306,27 +3306,28 @@ final class CommerceInventoryStore {
         }
     }
 
-    #if canImport(UIKit)
-        /// Fetches and decodes an inventory texture (`assetType == 0`) through the
-        /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
-        func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
-            guard hasActiveSession else {
-                return .failure(InventoryBridgeError.noSession)
-            }
-            let result = await textureFetchSource.fetchDecodedImage(id: assetId)
-            switch result {
-            case .success(let decoded):
-                return .success(TexturePreviewImage(
-                    cgImage: decoded.cgImage,
-                    width: decoded.width,
-                    height: decoded.height,
-                    hasAlpha: decoded.hasAlpha
-                ))
-            case .failure(let error):
-                return .failure(TexturePreviewLoadError.underlying(error))
-            }
+    /// Fetches and decodes an inventory texture (`assetType == 0`) through the
+    /// foreground-only `ViewerAssetTextureFetchSource` using Apple `ImageIO`.
+    /// Session 1606: not UIKit-gated — the fetch source, decoded
+    /// image, and preview types are cross-platform (CoreGraphics /
+    /// ImageIO), and the macOS inventory sheet calls this too.
+    func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+        guard hasActiveSession else {
+            return .failure(InventoryBridgeError.noSession)
         }
-    #endif
+        let result = await textureFetchSource.fetchDecodedImage(id: assetId)
+        switch result {
+        case .success(let decoded):
+            return .success(TexturePreviewImage(
+                cgImage: decoded.cgImage,
+                width: decoded.width,
+                height: decoded.height,
+                hasAlpha: decoded.hasAlpha
+            ))
+        case .failure(let error):
+            return .failure(TexturePreviewLoadError.underlying(error))
+        }
+    }
 
     func unpackBoxItem(item: InventoryItemInfo) {
         activeUnpackTask?.cancel()

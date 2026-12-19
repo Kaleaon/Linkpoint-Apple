@@ -1842,55 +1842,77 @@ struct InventoryView: View {
         inMultiSelect: Bool
     ) -> some View {
         ForEach(visible.items) { item in
-            InventoryItemRow(
-                item: item,
-                snapshot: snapshot,
-                showLocation: isGlobalSearch,
-                isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
-                isSelecting: inMultiSelect,
-                isSelected: multiSelectState.contains(item.id),
-                onPrimaryTap: {
-                    switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                    case .toggleSelection:
-                        multiSelectState = multiSelectState.toggled(item.id)
-                    case .inspect:
-                        handlePrimaryItemTap(item)
-                    }
-                },
-                onLongPress: {
-                    if multiSelectState.isMultiSelectMode {
-                        multiSelectState = multiSelectState.toggled(item.id)
-                    } else {
-                        multiSelectState = multiSelectState.entered(initialId: item.id)
-                    }
-                },
-                onOpenActions: {
-                    activeSheetTarget = .item(item)
-                }
-            )
-            .id(item.id)
-            .cockpitInventoryDragSource(
-                payload: CockpitDragDropPolicy.Payload(
-                    itemId: item.id.uuidString,
-                    assetKind: CockpitDragDropPolicy
-                        .assetKind(forAssetType: item.assetType),
-                    name: item.name,
-                    canTransfer: item.canOwnerTransfer,
-                    isCopyable: item.canOwnerCopy
-                ),
-                enabled: AdaptiveSplitCockpitGeometry
-                    .inventoryDragEnabled(
-                        availableWidth: containerWidth,
-                        isMultiSelectMode: inMultiSelect,
-                        busy: mutationBusy || loading
-                    )
-            )
-            .listRowBackground(
-                highlightedEntryId == item.id
-                    ? theme.scheme.primaryContainer.color.opacity(0.45)
-                    : Color.clear
-            )
+            itemRow(item, isGlobalSearch: isGlobalSearch, inMultiSelect: inMultiSelect)
         }
+    }
+
+    // Session 1606: macOS type-check timeout at itemRows (1839);
+    // the row, its drag payload/enabled state, background, and
+    // tap handlers are separate expressions now, order and
+    // modifiers unchanged.
+    private func itemRow(
+        _ item: InventoryItemInfo,
+        isGlobalSearch: Bool,
+        inMultiSelect: Bool
+    ) -> some View {
+        InventoryItemRow(
+            item: item,
+            snapshot: snapshot,
+            showLocation: isGlobalSearch,
+            isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
+            isSelecting: inMultiSelect,
+            isSelected: multiSelectState.contains(item.id),
+            onPrimaryTap: { itemPrimaryTap(item) },
+            onLongPress: { itemLongPress(item) },
+            onOpenActions: { activeSheetTarget = .item(item) }
+        )
+        .id(item.id)
+        .cockpitInventoryDragSource(
+            payload: itemDragPayload(item),
+            enabled: itemDragEnabled(inMultiSelect: inMultiSelect)
+        )
+        .listRowBackground(itemRowBackground(item))
+    }
+
+    private func itemPrimaryTap(_ item: InventoryItemInfo) {
+        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+        case .toggleSelection:
+            multiSelectState = multiSelectState.toggled(item.id)
+        case .inspect:
+            handlePrimaryItemTap(item)
+        }
+    }
+
+    private func itemLongPress(_ item: InventoryItemInfo) {
+        if multiSelectState.isMultiSelectMode {
+            multiSelectState = multiSelectState.toggled(item.id)
+        } else {
+            multiSelectState = multiSelectState.entered(initialId: item.id)
+        }
+    }
+
+    private func itemDragPayload(_ item: InventoryItemInfo) -> CockpitDragDropPolicy.Payload {
+        CockpitDragDropPolicy.Payload(
+            itemId: item.id.uuidString,
+            assetKind: CockpitDragDropPolicy.assetKind(forAssetType: item.assetType),
+            name: item.name,
+            canTransfer: item.canOwnerTransfer,
+            isCopyable: item.canOwnerCopy
+        )
+    }
+
+    private func itemDragEnabled(inMultiSelect: Bool) -> Bool {
+        AdaptiveSplitCockpitGeometry.inventoryDragEnabled(
+            availableWidth: containerWidth,
+            isMultiSelectMode: inMultiSelect,
+            busy: mutationBusy || loading
+        )
+    }
+
+    private func itemRowBackground(_ item: InventoryItemInfo) -> Color {
+        highlightedEntryId == item.id
+            ? theme.scheme.primaryContainer.color.opacity(0.45)
+            : Color.clear
     }
 
     private func scrollToRevealedRow(
