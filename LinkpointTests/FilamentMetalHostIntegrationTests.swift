@@ -578,8 +578,8 @@ final class FilamentMetalHostIntegrationTests: XCTestCase {
 
     func testPbrMaterialUnifyPolicyGatesWarmupAndLitBlendByScenePhaseAndThermalState() {
         XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_skinned"))
-        XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_mask_skinned"))
-        XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_blend_skinned"))
+        XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_skinned_mask"))
+        XCTAssertTrue(PbrMaterialUnifyPolicy.retiredMaterialNames.contains("prim_lit_skinned_blend"))
 
         let inactivePlan = PbrMaterialUnifyPolicy.lifecyclePlan(phase: .inactive, memoryWarning: false)
         XCTAssertFalse(inactivePlan.mayWarmUp, "Material warmup must pause when scenePhase leaves .active")

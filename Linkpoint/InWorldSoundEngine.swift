@@ -424,10 +424,14 @@ struct InWorldSoundDecoder {
         // extreme source rate (tiny rate -> huge scaled
         // count) before the cap could apply, the s1456
         // resample trap class in this second resampler.
+        // Session 1579: round to nearest, never floor — exact
+        // durations land a hair under the integer in Double
+        // (480 frames at 48 kHz -> 440.999... at 44.1 kHz) and
+        // flooring silently dropped the final frame.
         let scaled = Double(sourceFrames) / ratio
         let outFrames: Int
         if scaled.isFinite, scaled < Double(InWorldSoundDecodedPCM.maxFrames) {
-            outFrames = min(max(1, Int(scaled.rounded(.down))), InWorldSoundDecodedPCM.maxFrames)
+            outFrames = min(max(1, Int(scaled.rounded())), InWorldSoundDecodedPCM.maxFrames)
         } else {
             outFrames = InWorldSoundDecodedPCM.maxFrames
         }

@@ -143,7 +143,10 @@ final class SculptAndPrimLinearPathTests: XCTestCase {
         )
         let submeshes = WorldPrimGeometryBuilder.buildSubmeshes(for: prim, meshSupply: supply)
         XCTAssertEqual(submeshes.count, 1)
-        XCTAssertEqual(submeshes[0].vertices.count, width * height)
+        // Sculpt type 1 wraps in X and the fixture's first/last
+        // columns differ, so the seam column is duplicated:
+        // (width + 1) x height vertices.
+        XCTAssertEqual(submeshes[0].vertices.count, (width + 1) * height)
         XCTAssertGreaterThan(submeshes[0].indices.count, 36)
     }
 

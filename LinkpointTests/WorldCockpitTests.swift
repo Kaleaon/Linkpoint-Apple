@@ -181,7 +181,7 @@ final class WorldCockpitTests: XCTestCase {
         let menu = WorldToolsMenu(cockpit: WorldCockpitState())
         XCTAssertEqual(
             menu.visibleItems,
-            [.photo, .gestures, .search, .camera, .quickTouch]
+            [.photo, .gestures, .search, .camera, .quickTouch, .pictureInPicture]
         )
     }
 
@@ -437,7 +437,7 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertFalse(defaultMenu.visibleItems.contains(.poser))
         XCTAssertEqual(
             defaultMenu.visibleItems,
-            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .buildStudio, .rlva, .inspect3D]
+            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .pictureInPicture, .buildStudio, .rlva, .inspect3D]
         )
 
         cockpit.poserAvailable = true
@@ -448,7 +448,7 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertTrue(poserEnabledMenu.visibleItems.contains(.poser))
         XCTAssertEqual(
             poserEnabledMenu.visibleItems,
-            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .buildStudio, .poser, .rlva, .inspect3D]
+            [.photo, .eepEditor, .gestures, .search, .camera, .quickTouch, .pictureInPicture, .buildStudio, .poser, .rlva, .inspect3D]
         )
     }
 

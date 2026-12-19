@@ -409,7 +409,16 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
         XCTAssertEqual(boundTextures, [false, true])
         XCTAssertEqual(
             events,
-            ["createView", "bind:nil", "createTarget:400x300", "bind:tex"]
+            [
+                // Install builds mono + left + right passes; resize
+                // unbinds, builds the mono half-res target, then the
+                // per-eye targets (eye viewport 400x600, half-res
+                // 200x300), and rebinds the mono texture.
+                "createView", "createView", "createView",
+                "bind:nil", "createTarget:400x300",
+                "createTarget:200x300", "createTarget:200x300",
+                "bind:tex",
+            ]
         )
 
         // Stereo per-eye refraction pass renders both eyes and tears down cleanly.

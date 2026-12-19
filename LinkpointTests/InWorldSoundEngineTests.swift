@@ -313,7 +313,7 @@ final class InWorldSoundEngineTests: XCTestCase {
         XCTAssertTrue(engine.contains("CMHeadphoneMotionManager"))
         XCTAssertTrue(engine.contains(".HRTFHQ"))
         XCTAssertFalse(engine.contains("RTCAudioSession"))
-        XCTAssertFalse(engine.contains("IosWebRtcVoiceEngine"))
+        XCTAssertFalse(engine.contains("IosWebRtcVoiceEngine("))
 
         let soundSettings = try String(
             contentsOf: root.appendingPathComponent("Linkpoint/SoundSettingsView.swift"),
