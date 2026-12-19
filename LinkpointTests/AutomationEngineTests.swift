@@ -642,20 +642,20 @@ final class AutomationEngineTests: XCTestCase {
         let rule1 = AutomationRule(
             id: "rule_1",
             name: "Rule 1",
-            triggerType: .lowPowerMode,
             routineId: "routine_1",
+            triggerType: .lowPowerMode,
+            enabled: true,
             debounceMs: 0,
-            cooldownMs: 0,
-            enabled: true
+            cooldownMs: 0
         )
         let rule2 = AutomationRule(
             id: "rule_2",
             name: "Rule 2",
-            triggerType: .thermalThrottle,
             routineId: "routine_2",
+            triggerType: .thermalThrottle,
+            enabled: true,
             debounceMs: 0,
-            cooldownMs: 0,
-            enabled: true
+            cooldownMs: 0
         )
 
         var captureCount = 0
@@ -704,20 +704,20 @@ final class AutomationEngineTests: XCTestCase {
         let bgRule = AutomationRule(
             id: "rule_bg",
             name: "Background Rule",
-            triggerType: .appBackground,
             routineId: BuiltInRoutines.stealthAway.id,
+            triggerType: .appBackground,
+            enabled: true,
             debounceMs: 5_000,
-            cooldownMs: 60_000,
-            enabled: true
+            cooldownMs: 60_000
         )
         let powerRule = AutomationRule(
             id: "rule_power",
             name: "Power Rule",
-            triggerType: .lowPowerMode,
             routineId: BuiltInRoutines.batterySaver.id,
+            triggerType: .lowPowerMode,
+            enabled: true,
             debounceMs: 5_000,
-            cooldownMs: 60_000,
-            enabled: true
+            cooldownMs: 60_000
         )
         let engine = AutomationRuleEngine(
             rulesProvider: { [bgRule, powerRule] },
@@ -749,7 +749,7 @@ final class AutomationEngineTests: XCTestCase {
         engine.resetForAccountChange()
         XCTAssertEqual(engine.pendingDebounceCount, 0)
         XCTAssertFalse(engine.routineStatus.isRunning)
-        XCTAssertEqual(engine.routineStatus, .idle)
+        XCTAssertEqual(engine.routineStatus, QuickRoutineStatus.idle)
         XCTAssertNil(engine.lastUndoSnapshot)
         XCTAssertNil(engine.bannerState)
         XCTAssertTrue(engine.events.isEmpty)

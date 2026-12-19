@@ -301,6 +301,7 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
 
     // MARK: - Phototools Depth of Field & Thermal Gating
 
+    @MainActor
     func testCinematicLookDepthOfFieldClampingAndThermalGating() {
         let store = CameraDirectorStore()
         var look = CinematicLookState()
@@ -342,6 +343,7 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
 
     // MARK: - Client-Only Studio Light Merging & Budget Cap
 
+    @MainActor
     func testStudioLightResolutionAndPunctualLightBudgetCap() {
         let store = CameraDirectorStore()
         var studio = StudioLightState()

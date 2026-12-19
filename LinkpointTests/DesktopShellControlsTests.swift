@@ -83,6 +83,7 @@ final class DesktopShellControlsTests: XCTestCase {
         XCTAssertNil(router.activeBuildStudioSelection)
     }
 
+    @MainActor
     func testDesktopWindowMappingCoversFourDetachableScenesOnly() {
         XCTAssertEqual(ShellCommandRouter.desktopWindow(for: .openLocalChat), .localChat)
         XCTAssertEqual(ShellCommandRouter.desktopWindow(for: .openInventory), .inventory)

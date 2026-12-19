@@ -362,6 +362,7 @@ final class OutfitLookbookStoreTests: XCTestCase {
         XCTAssertEqual(store.reclaimBytes(0), OutfitLookbookReclaimResult())
     }
 
+    @MainActor
     private func setThumbnailModified(
         _ store: OutfitLookbookStore,
         gridKey: String,

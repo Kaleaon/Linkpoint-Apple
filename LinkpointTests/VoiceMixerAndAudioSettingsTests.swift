@@ -30,8 +30,8 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
             voiceVolume: -0.2,
             parcelStreamVolume: 0.45,
             earsAtCamera: false,
-            headTrackedSpatialAudio: false,
             sfxVolume: 0.65,
+            headTrackedSpatialAudio: false,
             ambientVolume: 0.35,
             uiVolume: 0.9
         )
@@ -65,8 +65,8 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
             voiceVolume: 0.8,
             parcelStreamVolume: 0.6,
             earsAtCamera: true,
-            headTrackedSpatialAudio: true,
             sfxVolume: 0.8,
+            headTrackedSpatialAudio: true,
             ambientVolume: 0.4,
             uiVolume: 0.6
         )

@@ -9,6 +9,7 @@ import XCTest
 #endif
 
 final class TeleportRecoveryHostTests: XCTestCase {
+    @MainActor
     func testSaturatingRoundedIntNeverTraps() {
         // Session 1458: Int(Double) trapped on the
         // retry fallback for a saturated SLurl
@@ -230,6 +231,7 @@ final class TeleportRecoveryHostTests: XCTestCase {
         XCTAssertEqual(store.regionHealth(forRegion: "Ahern"), .unknown)
     }
 
+    @MainActor
     func testFailureReasonsCoverEveryCode() {
         XCTAssertEqual(
             TeleportStore.teleportRecoveryFailureReason(.clientOffline),
@@ -294,6 +296,7 @@ final class TeleportRecoveryHostTests: XCTestCase {
         XCTAssertEqual(store.teleportRecovery.sheet?.coordsText, "(64, 32, 30)")
     }
 
+    @MainActor
     func testParseRecoveryCoords() {
         let parsed = TeleportStore.parseRecoveryCoords("(64, 32, 30)")
         XCTAssertEqual(parsed.x, 64)

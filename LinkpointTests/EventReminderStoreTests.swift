@@ -269,6 +269,7 @@ final class EventReminderStoreTests: XCTestCase {
 
     // MARK: - Notification Payload & Calendar Payload
 
+    @MainActor
     func testNotificationPayloadIncludesCategoryAndDualSlurls() {
         let start = Date(timeIntervalSince1970: 1_765_555_200)
         let reminder = ScheduledEventReminder(
