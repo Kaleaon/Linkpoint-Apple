@@ -14,6 +14,7 @@ struct AbuseReportSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let prefill: AbuseReportPrefill
     var onSubmitted: ((String) -> Void)?
@@ -149,7 +150,7 @@ struct AbuseReportSheetView: View {
                     .accessibilityHidden(true)
                 Text(result.statusMessage)
                     .linkpointFont(.footnote)
-                    .foregroundStyle(result.isSubmitted ? Color.primary : Color.red)
+                    .foregroundStyle(result.isSubmitted ? theme.scheme.onSurface.color : theme.scheme.error.color)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityIdentifier("abuse_report_result_banner")

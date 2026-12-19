@@ -11,6 +11,7 @@
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
 
         private var snapshot: RlvaAuditSnapshot {
             WorldViewportActionCoordinator.rlvaAuditSnapshot(
@@ -30,7 +31,7 @@
                 Section {
                     HStack(alignment: .center, spacing: 12) {
                         Image(systemName: snapshot.enabled ? "lock.shield.fill" : "lock.open")
-                            .foregroundStyle(snapshot.enabled ? Color.orange : Color.secondary)
+                            .foregroundStyle(snapshot.enabled ? theme.extra.warn.color : theme.scheme.onSurfaceVariant.color)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(

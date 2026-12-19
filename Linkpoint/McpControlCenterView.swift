@@ -185,7 +185,7 @@ struct McpControlCenterView: View {
                     get: { coordinator.isRunningOrStarting },
                     set: { coordinator.setServerEnabled($0) }
                 ),
-                accessibilityId: McpControlCenterPolicy.enableTag
+                accessibilityIdentifier: McpControlCenterPolicy.enableTag
             )
 
             Text(coordinator.statusSummary)
