@@ -213,6 +213,13 @@ struct InventoryView: View {
     }
 
     var body: some View {
+        bodyStage5
+    }
+
+    // Session 1604: macOS type-check timeout at body (215);
+    // the modifier chain is staged through AnyView boundaries
+    // (s1595 hostLifecycle shape), order unchanged.
+    private var bodyStage1: some View {
         Group {
             if let rlvaBlockedNotice {
                 VStack(spacing: 12) {
@@ -518,6 +525,10 @@ struct InventoryView: View {
             highlightClearTask?.cancel()
             highlightClearTask = nil
         }
+    }
+
+    private var bodyStage2: some View {
+        AnyView(bodyStage1)
         .sheet(item: $giveTargetItem) { item in
             InventoryGiveSheetView(
                 item: item,
@@ -733,6 +744,10 @@ struct InventoryView: View {
             .linkpointScreenSurface()
             .presentationDetents([.medium, .large])
         }
+    }
+
+    private var bodyStage3: some View {
+        AnyView(bodyStage2)
         .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
             get: { confirmLandmarkTeleport != nil },
             set: { if !$0 { confirmLandmarkTeleport = nil } }
@@ -755,6 +770,10 @@ struct InventoryView: View {
                 }
             }
         }
+    }
+
+    private var bodyStage4: some View {
+        AnyView(bodyStage3)
         .sheet(item: $readingNotecard) { notecard in
             InventoryNotecardReaderView(
                 notecard: notecard,
@@ -890,6 +909,10 @@ struct InventoryView: View {
                 }
             )
         }
+    }
+
+    private var bodyStage5: some View {
+        AnyView(bodyStage4)
         .sheet(item: $editingScriptTarget) { target in
             LSLEditorSheetView(target: target) {
                 editingScriptTarget = nil
@@ -1694,102 +1717,36 @@ struct InventoryView: View {
         let isGlobalSearch = visible.isGlobalSearch
         let inMultiSelect = multiSelectState.isMultiSelectMode
         return ScrollViewReader { proxy in
-            List {
-                ForEach(visible.folders) { folder in
-                    let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
-                        snapshot: snapshot, folder: folder
-                    )
-                    InventoryFolderRow(
-                        folder: folder,
-                        snapshot: snapshot,
-                        showLocation: isGlobalSearch,
-                        isSelecting: inMultiSelect,
-                        isSelected: multiSelectState.contains(folder.id),
-                        isProtected: isProtected,
-                        onTap: {
-                            switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                            case .toggleSelection:
-                                multiSelectState = multiSelectState.toggled(folder.id)
-                            case .inspect:
-                                highlightClearTask?.cancel()
-                                highlightedEntryId = nil
-                                if isGlobalSearch {
-                                    path = snapshot.navigationPathTo(folder.id)
-                                    filterQuery = ""
-                                } else {
-                                    path.append(folder.id)
-                                }
-                            }
-                        },
-                        onLongPress: {
-                            if multiSelectState.isMultiSelectMode {
-                                multiSelectState = multiSelectState.toggled(folder.id)
-                            } else {
-                                multiSelectState = multiSelectState.entered(initialId: folder.id)
-                            }
-                        },
-                        onOpenActions: {
-                            activeSheetTarget = .folder(folder)
-                        }
-                    )
-                    .id(folder.id)
-                    .listRowBackground(
-                        highlightedEntryId == folder.id
-                            ? theme.scheme.primaryContainer.color.opacity(0.45)
-                            : Color.clear
-                    )
-                }
-                ForEach(visible.items) { item in
-                    InventoryItemRow(
-                        item: item,
-                        snapshot: snapshot,
-                        showLocation: isGlobalSearch,
-                        isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
-                        isSelecting: inMultiSelect,
-                        isSelected: multiSelectState.contains(item.id),
-                        onPrimaryTap: {
-                            switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
-                            case .toggleSelection:
-                                multiSelectState = multiSelectState.toggled(item.id)
-                            case .inspect:
-                                handlePrimaryItemTap(item)
-                            }
-                        },
-                        onLongPress: {
-                            if multiSelectState.isMultiSelectMode {
-                                multiSelectState = multiSelectState.toggled(item.id)
-                            } else {
-                                multiSelectState = multiSelectState.entered(initialId: item.id)
-                            }
-                        },
-                        onOpenActions: {
-                            activeSheetTarget = .item(item)
-                        }
-                    )
-                    .id(item.id)
-                    .cockpitInventoryDragSource(
-                        payload: CockpitDragDropPolicy.Payload(
-                            itemId: item.id.uuidString,
-                            assetKind: CockpitDragDropPolicy
-                                .assetKind(forAssetType: item.assetType),
-                            name: item.name,
-                            canTransfer: item.canOwnerTransfer,
-                            isCopyable: item.canOwnerCopy
-                        ),
-                        enabled: AdaptiveSplitCockpitGeometry
-                            .inventoryDragEnabled(
-                                availableWidth: containerWidth,
-                                isMultiSelectMode: inMultiSelect,
-                                busy: mutationBusy || loading
-                            )
-                    )
-                    .listRowBackground(
-                        highlightedEntryId == item.id
-                            ? theme.scheme.primaryContainer.color.opacity(0.45)
-                            : Color.clear
-                    )
-                }
-            }
+            entryListContent(
+                visible: visible,
+                isGlobalSearch: isGlobalSearch,
+                inMultiSelect: inMultiSelect,
+                proxy: proxy
+            )
+        }
+    }
+
+    // Session 1604: macOS type-check timeout at entryList
+    // (1696); rows and the list modifier chain are separate
+    // expressions now, order and modifiers unchanged.
+    private func entryListContent(
+        visible: InventoryVisibleEntries,
+        isGlobalSearch: Bool,
+        inMultiSelect: Bool,
+        proxy: ScrollViewProxy
+    ) -> some View {
+        List {
+            folderRows(
+                visible: visible,
+                isGlobalSearch: isGlobalSearch,
+                inMultiSelect: inMultiSelect
+            )
+            itemRows(
+                visible: visible,
+                isGlobalSearch: isGlobalSearch,
+                inMultiSelect: inMultiSelect
+            )
+        }
             .listStyle(.plain)
             .background {
                 GeometryReader { proxy in
@@ -1824,7 +1781,116 @@ struct InventoryView: View {
                     scrollToRevealedRow(targetId, visible: visible, proxy: proxy)
                 }
             }
-        }
+    }
+
+    @ViewBuilder
+    private func folderRows(
+        visible: InventoryVisibleEntries,
+        isGlobalSearch: Bool,
+        inMultiSelect: Bool
+    ) -> some View {
+            ForEach(visible.folders) { folder in
+                let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
+                    snapshot: snapshot, folder: folder
+                )
+                InventoryFolderRow(
+                    folder: folder,
+                    snapshot: snapshot,
+                    showLocation: isGlobalSearch,
+                    isSelecting: inMultiSelect,
+                    isSelected: multiSelectState.contains(folder.id),
+                    isProtected: isProtected,
+                    onTap: {
+                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                        case .toggleSelection:
+                            multiSelectState = multiSelectState.toggled(folder.id)
+                        case .inspect:
+                            highlightClearTask?.cancel()
+                            highlightedEntryId = nil
+                            if isGlobalSearch {
+                                path = snapshot.navigationPathTo(folder.id)
+                                filterQuery = ""
+                            } else {
+                                path.append(folder.id)
+                            }
+                        }
+                    },
+                    onLongPress: {
+                        if multiSelectState.isMultiSelectMode {
+                            multiSelectState = multiSelectState.toggled(folder.id)
+                        } else {
+                            multiSelectState = multiSelectState.entered(initialId: folder.id)
+                        }
+                    },
+                    onOpenActions: {
+                        activeSheetTarget = .folder(folder)
+                    }
+                )
+                .id(folder.id)
+                .listRowBackground(
+                    highlightedEntryId == folder.id
+                        ? theme.scheme.primaryContainer.color.opacity(0.45)
+                        : Color.clear
+                )
+            }
+    }
+
+    @ViewBuilder
+    private func itemRows(
+        visible: InventoryVisibleEntries,
+        isGlobalSearch: Bool,
+        inMultiSelect: Bool
+    ) -> some View {
+            ForEach(visible.items) { item in
+                InventoryItemRow(
+                    item: item,
+                    snapshot: snapshot,
+                    showLocation: isGlobalSearch,
+                    isFavourite: commerceInventoryStore.isInventoryFavourite(itemId: item.id),
+                    isSelecting: inMultiSelect,
+                    isSelected: multiSelectState.contains(item.id),
+                    onPrimaryTap: {
+                        switch InventoryMultiSelectBulkPolicy.rowTapDecision(state: multiSelectState) {
+                        case .toggleSelection:
+                            multiSelectState = multiSelectState.toggled(item.id)
+                        case .inspect:
+                            handlePrimaryItemTap(item)
+                        }
+                    },
+                    onLongPress: {
+                        if multiSelectState.isMultiSelectMode {
+                            multiSelectState = multiSelectState.toggled(item.id)
+                        } else {
+                            multiSelectState = multiSelectState.entered(initialId: item.id)
+                        }
+                    },
+                    onOpenActions: {
+                        activeSheetTarget = .item(item)
+                    }
+                )
+                .id(item.id)
+                .cockpitInventoryDragSource(
+                    payload: CockpitDragDropPolicy.Payload(
+                        itemId: item.id.uuidString,
+                        assetKind: CockpitDragDropPolicy
+                            .assetKind(forAssetType: item.assetType),
+                        name: item.name,
+                        canTransfer: item.canOwnerTransfer,
+                        isCopyable: item.canOwnerCopy
+                    ),
+                    enabled: AdaptiveSplitCockpitGeometry
+                        .inventoryDragEnabled(
+                            availableWidth: containerWidth,
+                            isMultiSelectMode: inMultiSelect,
+                            busy: mutationBusy || loading
+                        )
+                )
+                .listRowBackground(
+                    highlightedEntryId == item.id
+                        ? theme.scheme.primaryContainer.color.opacity(0.45)
+                        : Color.clear
+                )
+            }
     }
 
     private func scrollToRevealedRow(
