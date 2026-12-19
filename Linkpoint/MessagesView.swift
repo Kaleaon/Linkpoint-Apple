@@ -713,12 +713,11 @@ private struct ImThreadDetailView: View {
                 onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }
             )
         }
-        .cockpitInventoryDropDestination(
+        .cockpitWorldDropHost(
             isTargeted: $dropTargeted
         ) { payloads in
             handleChatDrop(payloads)
         }
-        .cockpitDropZoneOverlay(isTargeted: dropTargeted)
         .onAppear {
             socialChatStore.noteImConversationVisible(partnerId, visible: true)
         }

@@ -992,7 +992,7 @@ struct WorldViewportHostView: View {
     }
 
     private var hostLifecycle: some View {
-        hostLifecycleStage3
+        hostLifecycleStage4
     }
 
     private var hostLifecycleStage1: some View {
@@ -1090,7 +1090,10 @@ struct WorldViewportHostView: View {
     }
 
     private var hostLifecycleStage2: some View {
-        hostLifecycleStage1
+        // AnyView erasure at each stage boundary caps the
+        // nested ModifiedContent type the solver must infer
+        // (s1594's opaque stages still timed out at stage3).
+        AnyView(hostLifecycleStage1)
         .onChange(of: controller.cockpit.zenMode) { _, isZen in
             onZenModeChanged?(isZen)
             onWorldZenModeChanged?(isZen)
@@ -1173,7 +1176,7 @@ struct WorldViewportHostView: View {
     }
 
     private var hostLifecycleStage3: some View {
-        hostLifecycleStage2
+        AnyView(hostLifecycleStage2)
         .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
             syncHostFromStores()
         }
@@ -1228,6 +1231,10 @@ struct WorldViewportHostView: View {
                 lifecycleStore: lifecycleStore
             )
         }
+    }
+
+    private var hostLifecycleStage4: some View {
+        AnyView(hostLifecycleStage3)
         .onChange(of: clientAoStore.profile.enabled) { _, _ in
             syncHostFromStores()
         }
