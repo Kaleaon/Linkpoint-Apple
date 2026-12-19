@@ -322,6 +322,14 @@ final class SystemDialogPolicyTests: XCTestCase {
             ])
         XCTAssertEqual(landmarks.map(\.itemId), ["fav", "plain"])
         XCTAssertEqual(landmarks.first?.label, "Favourite label")
+        // Mirror cycle 789: unnamed landmark label falls
+        // back to the localized name, never blank.
+        XCTAssertEqual(RegionRestartEvacuationPolicy.displayLabel(
+            name: "", fallbackName: "Landmark"), "Landmark")
+        XCTAssertEqual(RegionRestartEvacuationPolicy.displayLabel(
+            name: "  \n ", fallbackName: "Repère"), "Repère")
+        XCTAssertEqual(RegionRestartEvacuationPolicy.displayLabel(
+            name: "  Home  ", fallbackName: "Landmark"), "Home")
         let state = RegionRestartState(
             regionName: "Alpha", restartAtMs: nil,
             rawMessage: "", notificationId: "n1")
@@ -698,7 +706,7 @@ final class SystemDialogPolicyTests: XCTestCase {
         XCTAssertEqual(landmarkTeleports, ["lm-fav"])
         XCTAssertEqual(dismissedCards, ["restart-act-1"])
 
-        // All seven typed L10n keys match RegionRestartCountdownPolicy constants.
+        // All eight typed L10n keys match RegionRestartCountdownPolicy constants.
         XCTAssertEqual(L10n.Shell.RegionRestart.countdown.rawValue, RegionRestartCountdownPolicy.countdownLabelKey)
         XCTAssertEqual(L10n.Shell.RegionRestart.countdownUnknown.rawValue, RegionRestartCountdownPolicy.unknownCountdownKey)
         XCTAssertEqual(L10n.Shell.RegionRestart.teleportLandmark.rawValue, RegionRestartCountdownPolicy.teleportLandmarkKey)
@@ -706,5 +714,6 @@ final class SystemDialogPolicyTests: XCTestCase {
         XCTAssertEqual(L10n.Shell.RegionRestart.stay.rawValue, RegionRestartCountdownPolicy.stayKey)
         XCTAssertEqual(L10n.Shell.RegionRestart.dismiss.rawValue, RegionRestartCountdownPolicy.dismissKey)
         XCTAssertEqual(L10n.Shell.RegionRestart.cancelled.rawValue, RegionRestartCountdownPolicy.cancelledKey)
+        XCTAssertEqual(L10n.Shell.RegionRestart.landmarkFallbackName.rawValue, RegionRestartCountdownPolicy.landmarkFallbackNameKey)
     }
 }

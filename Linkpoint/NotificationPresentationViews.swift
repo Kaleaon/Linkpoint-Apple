@@ -554,6 +554,15 @@ struct RegionRestartEvacuationControlsView: View {
         commerceInventoryStore.regionRestartEvacuationLandmarks()
     }
 
+    private func landmarkDisplayLabel(
+        _ landmark: RegionRestartLandmark
+    ) -> String {
+        RegionRestartEvacuationPolicy.displayLabel(
+            name: landmark.label,
+            fallbackName: L10n.Shell.RegionRestart
+                .landmarkFallbackName.localized(in: locale))
+    }
+
     private var effectiveSelectedLandmarkId: String {
         if landmarks.contains(where: { $0.itemId == selectedLandmarkId }) {
             return selectedLandmarkId
@@ -610,7 +619,7 @@ struct RegionRestartEvacuationControlsView: View {
             if !landmarks.isEmpty {
                 Picker(L10n.Shell.RegionRestart.teleportLandmark.key, selection: $selectedLandmarkId) {
                     ForEach(landmarks) { landmark in
-                        Text(landmark.isFavourite ? "★ \(landmark.label)" : landmark.label)
+                        Text(landmark.isFavourite ? "★ \(landmarkDisplayLabel(landmark))" : landmarkDisplayLabel(landmark))
                             .tag(landmark.itemId)
                     }
                 }

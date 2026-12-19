@@ -4333,7 +4333,8 @@ extension LocalizedStrings.Shell {
         public static let stay = L10nKey(rawValue: "region_restart.stay")
         public static let dismiss = L10nKey(rawValue: "region_restart.dismiss")
         public static let cancelled = L10nKey(rawValue: "region_restart.cancelled")
-        public static let allKeys: [L10nKey] = [countdown, countdownUnknown, teleportLandmark, teleportHome, stay, dismiss, cancelled]
+        public static let landmarkFallbackName = L10nKey(rawValue: "region_restart.landmark_fallback_name")
+        public static let allKeys: [L10nKey] = [countdown, countdownUnknown, teleportLandmark, teleportHome, stay, dismiss, cancelled, landmarkFallbackName]
     }
 
     public enum Thumbnail {

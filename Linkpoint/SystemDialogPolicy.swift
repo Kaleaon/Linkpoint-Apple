@@ -112,6 +112,8 @@ public enum RegionRestartCountdownPolicy {
     public static let stayKey = "region_restart.stay"
     public static let dismissKey = "region_restart.dismiss"
     public static let cancelledKey = "region_restart.cancelled"
+    public static let landmarkFallbackNameKey =
+        "region_restart.landmark_fallback_name"
 
     private static let cancelPhrases = [
         "restart cancelled", "restart canceled",
@@ -517,6 +519,18 @@ public struct RegionRestartLandmark: Equatable, Identifiable {
 public enum RegionRestartEvacuationPolicy {
     public static let nullAssetId =
         "00000000-0000-0000-0000-000000000000"
+
+    /// Picker label for an evacuation landmark: the trimmed
+    /// inventory name, or the host-localized fallback when
+    /// the item is unnamed (Android 119df818 contract;
+    /// never a blank row, never hardcoded English here).
+    public static func displayLabel(
+        name: String, fallbackName: String
+    ) -> String {
+        let trimmed = name.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fallbackName : trimmed
+    }
 
     /// Favourites first (stable), deduped by resolved asset
     /// then item, NULL asset skipped. When items share an

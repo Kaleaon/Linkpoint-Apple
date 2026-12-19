@@ -271,6 +271,11 @@ final class LocalizedStringsTests: XCTestCase {
             )
             XCTAssertEqual(L10n.Shell.LocalRegion.entityLoginUrl.localized(in: en), "Login URL")
             XCTAssertEqual(L10n.Shell.LocalRegion.entityInviteCode.localized(in: en), "Invite code")
+            // Mirror cycle 789: region-restart unnamed-landmark
+            // fallback (Android 119df818), exact values.
+            XCTAssertEqual(L10n.Shell.RegionRestart.landmarkFallbackName.localized(in: en), "Landmark")
+            XCTAssertEqual(L10n.Shell.RegionRestart.landmarkFallbackName.localized(in: fr), "Repère")
+            XCTAssertEqual(L10n.Shell.RegionRestart.landmarkFallbackName.localized(in: ja), "ランドマーク")
             XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
             XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 
