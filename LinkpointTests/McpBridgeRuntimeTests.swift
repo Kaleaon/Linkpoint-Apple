@@ -48,35 +48,40 @@ private final class MockMcpRelayTransport: McpRelayTransporting {
     private(set) var closeCalls = 0
     private(set) var lastUrl: String?
     private(set) var lastToken: String?
-    private(set) var lastHelloFrame: String?
+    private var serverSeam: McpRelayProtocol.ServerSeam?
     private var stateHandler: ((McpRelayConnectionState) -> Void)?
-    private var rpcHandler: ((String) -> String?)?
 
     func start(
-        relayUrl: String,
+        rawRelayUrl: String,
         bearerToken: String,
-        helloFrame: String,
-        onStateChange: @escaping (McpRelayConnectionState) -> Void,
-        onRpcRequest: @escaping (String) -> String?
-    ) {
+        serverSeam: McpRelayProtocol.ServerSeam,
+        onStateChanged: @escaping (McpRelayConnectionState) -> Void
+    ) throws {
         startCalls += 1
-        lastUrl = relayUrl
+        lastUrl = rawRelayUrl
         lastToken = bearerToken
-        lastHelloFrame = helloFrame
-        stateHandler = onStateChange
-        rpcHandler = onRpcRequest
-        onStateChange(McpRelayConnectionState(status: .connected, reconnectAttempt: 0))
+        self.serverSeam = serverSeam
+        stateHandler = onStateChanged
+        onStateChanged(McpRelayConnectionState(
+            active: true, connected: true, relayUrl: rawRelayUrl,
+            statusText: "Connected via encrypted WSS relay"
+        ))
     }
 
     func close() {
         closeCalls += 1
-        stateHandler?(McpRelayConnectionState(status: .disconnected, reconnectAttempt: 0))
+        stateHandler?(McpRelayConnectionState(
+            active: false, connected: false,
+            relayUrl: lastUrl ?? "", statusText: "Off"
+        ))
     }
 
     func simulateIncomingRelayFrame(_ text: String) -> String? {
-        McpRelayProtocol.handleIncomingRelayFrame(text) { [weak self] requestJson in
-            self?.rpcHandler?(requestJson)
-        }
+        guard let serverSeam else { return nil }
+        let outcome = McpRelayProtocol.handleIncomingRelayFrame(
+            text, server: serverSeam
+        )
+        return McpRelayClientPolicy.replyText(for: outcome)
     }
 }
 
@@ -158,6 +163,20 @@ final class McpBridgeRuntimeTests: XCTestCase {
         )
     }
 
+    private func assertRuntimeRunning(
+        _ coordinator: McpBridgeCoordinator,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        if case .running = coordinator.runtimeStatus {
+            // Running carries endpoint/scope payloads; case is the contract.
+        } else {
+            XCTFail(
+                "Expected .running runtimeStatus, got \(coordinator.runtimeStatus)",
+                file: file, line: line
+            )
+        }
+    }
+
     // MARK: - Platform Identity
 
     func testPlatformIdentityNeverUsesAndroidServerName() {
@@ -206,7 +225,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
 
         coordinator.setServerEnabled(true)
         XCTAssertEqual(mockServer.startCalls, 1)
-        XCTAssertEqual(coordinator.runtimeStatus, .running)
+        assertRuntimeRunning(coordinator)
         XCTAssertEqual(coordinator.lifecycleStatus, .running)
         XCTAssertTrue(coordinator.killSwitchChipVisible)
 
@@ -222,11 +241,11 @@ final class McpBridgeRuntimeTests: XCTestCase {
         let coordinator = makeCoordinator()
         coordinator.setServerEnabled(true)
 
-        XCTAssertEqual(coordinator.lifecycleStatus, .error)
-        if case .error(let message) = coordinator.runtimeStatus {
+        XCTAssertEqual(coordinator.lifecycleStatus, .failed("Port already in use"))
+        if case .failed(let message) = coordinator.runtimeStatus {
             XCTAssertTrue(message.contains("Port already in use"))
         } else {
-            XCTFail("Expected .error runtimeStatus, got \(coordinator.runtimeStatus)")
+            XCTFail("Expected .failed runtimeStatus, got \(coordinator.runtimeStatus)")
         }
     }
 
@@ -243,7 +262,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
                 }
             )
         )
-        coordinator.applyPermissionProfile(.fullControl)
+        coordinator.applyPermissionProfile(.fullAppTest)
         coordinator.setServerEnabled(true)
 
         coordinator.engageKillSwitch()
@@ -270,7 +289,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
     func testScenePhaseBackgroundAssertionAndExpirationStopsServer() {
         let coordinator = makeCoordinator()
         coordinator.setServerEnabled(true)
-        XCTAssertEqual(coordinator.runtimeStatus, .running)
+        assertRuntimeRunning(coordinator)
 
         coordinator.handleScenePhase(.background)
         #if os(iOS) || os(visionOS)
@@ -280,7 +299,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
             XCTAssertEqual(mockServer.stopCalls, 1)
         #else
             // macOS keeps the listener running in background without iOS task assertions.
-            XCTAssertEqual(coordinator.runtimeStatus, .running)
+            assertRuntimeRunning(coordinator)
         #endif
 
         coordinator.handleScenePhase(.active)
@@ -295,12 +314,12 @@ final class McpBridgeRuntimeTests: XCTestCase {
             )
         )
         coordinator.setServerEnabled(true)
-        XCTAssertEqual(coordinator.runtimeStatus, .running)
+        assertRuntimeRunning(coordinator)
 
         // 5 minutes elapsed: should NOT stop yet (disconnected timeout is 15 minutes).
         nowMs += 5 * 60 * 1_000
         XCTAssertFalse(coordinator.evaluateIdleWatchdogOnce())
-        XCTAssertEqual(coordinator.runtimeStatus, .running)
+        assertRuntimeRunning(coordinator)
 
         // Advance past 15 minutes total idle: watchdog must stop server.
         nowMs += 11 * 60 * 1_000
@@ -437,7 +456,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
                 }
             )
         )
-        coordinator.applyPermissionProfile(.fullControl)
+        coordinator.applyPermissionProfile(.fullAppTest)
         coordinator.setServerEnabled(true)
 
         let rezRequest = """
@@ -463,20 +482,22 @@ final class McpBridgeRuntimeTests: XCTestCase {
             )
         )
         coordinator.setRelayUrl("wss://relay.example.com/mcp")
-        coordinator.setAccessScope(.relay)
+        coordinator.setAccessScope(.internetRelay)
         coordinator.setServerEnabled(true)
 
         XCTAssertEqual(mockRelay.startCalls, 1)
         XCTAssertEqual(mockRelay.lastUrl, "wss://relay.example.com/mcp")
         XCTAssertEqual(mockRelay.lastToken, coordinator.bearerToken)
         // Hello frame MUST NOT carry the bearer token or credentials.
-        let hello = mockRelay.lastHelloFrame ?? ""
+        let hello = McpRelayClientPolicy.helloFrame()
         XCTAssertTrue(hello.contains("linkpoint_ready"))
         XCTAssertFalse(hello.contains(coordinator.bearerToken))
 
         // Relay RPC frame round-trip.
         let frame = """
-        {"type":"mcp_request","requestId":"req-42","body":{"jsonrpc":"2.0","id":42,"method":"tools/list"}}
+        {"bearerToken":"\(coordinator.bearerToken)","clientName":"RelayTest",\
+        "correlationId":"req-42","payload":{"jsonrpc":"2.0","id":42,\
+        "method":"tools/list"}}
         """
         let responseFrame = mockRelay.simulateIncomingRelayFrame(frame) ?? ""
         XCTAssertTrue(responseFrame.contains("mcp_response"))
@@ -490,7 +511,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
         )
         XCTAssertEqual(
             defaults.string(forKey: McpPrefsPolicy.accessScopeKey),
-            McpAccessScope.relay.rawValue
+            McpAccessScope.internetRelay.rawValue
         )
     }
 
@@ -498,20 +519,20 @@ final class McpBridgeRuntimeTests: XCTestCase {
 
     func testHudTopSlotsAndWorldToolsVisibilityReflectMcpKillSwitchState() {
         let hiddenPlan = HudMeasuredSlotLayout.solveTopSlots(
-            availableWidth: 420,
-            mcpKillSwitchVisible: false,
-            compactChrome: false
+            viewportWidth: 420, viewportHeight: 844,
+            mcpKillSwitchVisible: false
         )
-        XCTAssertFalse(hiddenPlan.contains(slotId: "mcp_kill_switch_chip"))
+        // No kill-switch chip: top-end cluster is the 48pt Zen toggle only.
+        XCTAssertEqual(hiddenPlan.topEndBounds.width, 48, accuracy: 0.001)
 
         let visiblePlan = HudMeasuredSlotLayout.solveTopSlots(
-            availableWidth: 420,
-            mcpKillSwitchVisible: true,
-            compactChrome: false
+            viewportWidth: 420, viewportHeight: 844,
+            mcpKillSwitchVisible: true
         )
-        XCTAssertTrue(visiblePlan.contains(slotId: "mcp_kill_switch_chip"))
+        // Kill-switch chip (112pt) + gap (8pt) widens the top-end cluster.
+        XCTAssertEqual(visiblePlan.topEndBounds.width, 168, accuracy: 0.001)
 
-        let cockpit = WorldCockpitState()
+        var cockpit = WorldCockpitState()
         XCTAssertFalse(WorldToolsMenu(cockpit: cockpit).visibleItems.contains(.mcpAgent))
         XCTAssertFalse(WorldToolsMenu(cockpit: cockpit).visibleItems.contains(.mcpKillSwitch))
 
