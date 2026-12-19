@@ -2400,6 +2400,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(ContactSetsStore.self) private var contactSetsStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
+    @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
     @Environment(\.linkpointTheme) private var theme
     @State private var modalCoordinator = SessionModalCoordinator()
     @State private var pendingAccountHubLogout: PendingDestructiveAction?
@@ -2604,6 +2605,32 @@ struct SessionShellContainer<Content: View>: View {
                     modalCoordinator.dismissIfActive { $0 == .notificationDrawer }
                 }
             }
+            .onChange(of: mcpCoordinator?.pendingApproval, initial: true) { _, approval in
+                if let approval {
+                    modalCoordinator.dismissIfActive { modal in
+                        if case .mcpApproval(let active) = modal {
+                            return active.id != approval.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.removeQueuedPrompts { modal in
+                        if case .mcpApproval(let queued) = modal {
+                            return queued.id != approval.id
+                        }
+                        return false
+                    }
+                    modalCoordinator.enqueuePrompt(.mcpApproval(approval))
+                } else {
+                    modalCoordinator.removeQueuedPrompts {
+                        if case .mcpApproval = $0 { return true }
+                        return false
+                    }
+                    modalCoordinator.dismissIfActive {
+                        if case .mcpApproval = $0 { return true }
+                        return false
+                    }
+                }
+            }
             .onChange(of: socialChatStore.profileTarget, initial: true) { _, target in
                 if let target {
                     modalCoordinator.transition(to: .residentProfile(target))
@@ -2757,6 +2784,12 @@ struct SessionShellContainer<Content: View>: View {
             if socialChatStore.showingNotificationDrawer {
                 socialChatStore.showingNotificationDrawer = false
             }
+        case .mcpApproval(let approval):
+            // Swipe-down dismissal without a button choice denies the
+            // tool call (the old dispatcher binding's nil-setter rule).
+            if mcpCoordinator?.pendingApproval?.id == approval.id {
+                mcpCoordinator?.denyPendingTool()
+            }
         case .accountHub:
             pendingAccountHubLogout = nil
         case .messages, .gridSearch, .areaSearch, .outfits, .voiceControls, .tool, .hub, .unavailable:
@@ -2874,6 +2907,13 @@ struct SessionShellContainer<Content: View>: View {
             ) != nil {
                 ScriptDialogView(targetDialogId: dialogId)
             }
+        case .mcpApproval(let approval):
+            McpApprovalSheetView(
+                approval: approval,
+                onApproveOnce: { mcpCoordinator?.approvePendingTool(forSession: false) },
+                onApproveSession: { mcpCoordinator?.approvePendingTool(forSession: true) },
+                onDeny: { mcpCoordinator?.denyPendingTool() }
+            )
         case .notificationDrawer:
             NotificationCenterDrawerView(
                 onOpenSettings: {

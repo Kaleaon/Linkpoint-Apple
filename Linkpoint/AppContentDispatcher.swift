@@ -2422,23 +2422,9 @@ extension EnvironmentValues {
                     modalCoordinator?.transition(to: .messages)
                 }
             }
-            .sheet(
-                item: Binding(
-                    get: { mcpCoordinator?.pendingApproval },
-                    set: { next in
-                        if next == nil {
-                            mcpCoordinator?.denyPendingTool()
-                        }
-                    }
-                )
-            ) { approval in
-                McpApprovalSheetView(
-                    approval: approval,
-                    onApproveOnce: { mcpCoordinator?.approvePendingTool(forSession: false) },
-                    onApproveSession: { mcpCoordinator?.approvePendingTool(forSession: true) },
-                    onDeny: { mcpCoordinator?.denyPendingTool() }
-                )
-            }
+            // MCP tool approval presents through SessionShellContainer's
+            // single root sheet (.mcpApproval system prompt, s1581) — no
+            // competing .sheet here.
         }
 
         private var peopleUnreadCount: Int {

@@ -156,6 +156,39 @@ final class SessionModalCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.promptQueue.isEmpty)
     }
 
+    func testMcpApprovalPromptQueuesBetweenPaymentAndScriptDialog() {
+        let coordinator = SessionModalCoordinator()
+        coordinator.present(.gridSearch)
+
+        let approval = McpPendingToolApproval(
+            id: UUID(),
+            toolName: "teleport",
+            argumentsSummary: "{}",
+            clientName: "test-client",
+            requestedAtMs: 1_000
+        )
+        let mcp: SessionModalDestination = .mcpApproval(approval)
+        let dialog: SessionModalDestination = .scriptDialog(id: "dialog-1")
+        let payment: SessionModalDestination = .lindenPayment(makePaymentTarget())
+
+        coordinator.enqueuePrompt(dialog)
+        coordinator.enqueuePrompt(mcp)
+        coordinator.enqueuePrompt(payment)
+        coordinator.enqueuePrompt(mcp) // duplicate is ignored
+
+        XCTAssertEqual(coordinator.activeModal, .gridSearch)
+        XCTAssertEqual(coordinator.promptQueue, [payment, mcp, dialog])
+        XCTAssertTrue(mcp.isSystemPrompt)
+        XCTAssertEqual(mcp.id, "prompt_mcp_approval_\(approval.id.uuidString)")
+
+        coordinator.dismiss()
+        XCTAssertEqual(coordinator.handleDismiss(), .gridSearch)
+        XCTAssertEqual(coordinator.activeModal, payment)
+        coordinator.dismiss()
+        XCTAssertEqual(coordinator.handleDismiss(), payment)
+        XCTAssertEqual(coordinator.activeModal, mcp)
+    }
+
     func testPendingTransitionTakesPrecedenceOverQueuedPrompts() {
         let coordinator = SessionModalCoordinator()
         coordinator.present(.accountHub)

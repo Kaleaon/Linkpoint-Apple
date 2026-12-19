@@ -99,6 +99,7 @@ enum SessionModalDestination: Identifiable, Equatable {
 
     case scriptDebitCaution(ScriptPermissionPrompt)
     case lindenPayment(PaymentTarget)
+    case mcpApproval(McpPendingToolApproval)
     case scriptPermission(ScriptPermissionPrompt)
     case scriptDialog(id: String)
     case notificationDrawer
@@ -135,6 +136,8 @@ enum SessionModalDestination: Identifiable, Equatable {
             return "prompt_script_debit_caution_\(prompt.id)"
         case .lindenPayment(let target):
             return "prompt_linden_payment_\(target.id)"
+        case .mcpApproval(let approval):
+            return "prompt_mcp_approval_\(approval.id.uuidString)"
         case .scriptPermission(let prompt):
             return "prompt_script_permission_\(prompt.id)"
         case .scriptDialog(let dialogId):
@@ -151,12 +154,14 @@ enum SessionModalDestination: Identifiable, Equatable {
             return 0
         case .lindenPayment:
             return 1
-        case .scriptPermission:
+        case .mcpApproval:
             return 2
-        case .scriptDialog:
+        case .scriptPermission:
             return 3
-        case .notificationDrawer:
+        case .scriptDialog:
             return 4
+        case .notificationDrawer:
+            return 5
         case .accountHub, .residentProfile, .viewerUriGroupProfile, .viewerUriDetail, .messages, .gridSearch,
              .areaSearch, .outfits, .marketplace, .voiceControls, .tool, .hub, .unavailable:
             return nil
@@ -174,8 +179,8 @@ enum SessionModalDestination: Identifiable, Equatable {
 /// - `transition(to:)` closes any active sheet first, records `pendingTransition`,
 ///   and promotes it inside `handleDismiss()` once UIKit finishes dismissal.
 /// - `enqueuePrompt(_:)` queues background system prompts in deterministic
-///   priority order (script debit caution > Linden payment > script permission >
-///   script dialog > notification drawer) when a sheet is active or dismissing,
+///   priority order (script debit caution > Linden payment > MCP tool approval >
+///   script permission > script dialog > notification drawer) when a sheet is active or dismissing,
 ///   and promotes the highest-priority prompt in `handleDismiss()` when no
 ///   `pendingTransition` is waiting.
 @MainActor
