@@ -28,6 +28,7 @@
     "shell.inventory_ext.sort_az",
     "shell.login.viewer_version",
     "shell.macro.callback_rule_line",
+    "shell.minimap.bearing_elevation_badge",
     "shell.minimap.distance_meters",
     "shell.minimap.waypoint_flag_label",
     "shell.minimap.waypoint_row_coords",

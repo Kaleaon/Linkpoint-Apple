@@ -364,7 +364,12 @@ enum NotecardEmbeddedItemsPolicy {
 
     static func embeddedItemNames(from block: [UInt8]?) -> [String] {
         guard let block, !block.isEmpty else { return [] }
+        // Normalize CRLF/CR first: Swift sees "\r\n" as one grapheme
+        // cluster, so split(whereSeparator: { $0 == "\n" }) never
+        // splits a CRLF block. Decoded copy only; raw bytes untouched.
         let text = String(decoding: block, as: UTF8.self)
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
         var names: [String] = []
         var depth = 0
         for rawLine in text.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" }) {
@@ -429,6 +434,8 @@ enum NotecardEmbeddedItemsPolicy {
         fallbackIndex: Int
     ) -> EmbeddedItem? {
         let text = String(decoding: rawEntry, as: UTF8.self)
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
         var depth = 0
         var sectionStack: [String] = []
         var pendingSection: String?
