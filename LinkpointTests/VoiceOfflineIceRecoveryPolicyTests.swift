@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 /// Mirror cycle 768 (iOS): Android a56dea42 offline ICE
 /// recovery park + synchronous ICE-failure decision.
