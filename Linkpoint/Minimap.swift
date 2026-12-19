@@ -512,11 +512,17 @@ enum MinimapDistanceLabel {
     }
 
     static func waypointFlagLabel(
-        distanceMetres: Double, bearingDegrees: Double,
+        distanceMetres: Double, bearingDegrees: Double?,
         locale: Locale? = nil
     ) -> String {
         let distance = RadarDistanceRounding
             .saturatingRoundedMeters(distanceMetres) ?? 0
+        // Cycle 780 (Android 66bcaac7): a same-position waypoint
+        // has no bearing — the flag shows distance only, never a
+        // fabricated 0° North.
+        guard let bearingDegrees else {
+            return text(metres: distanceMetres, locale: locale)
+        }
         let bearing = RadarDistanceRounding
             .saturatingRoundedMeters(bearingDegrees) ?? 0
         guard let locale else {
@@ -821,7 +827,10 @@ enum MinimapGeometry {
         let to = regionGridXY(handle: toHandle)
         let dx = Double(to.x - from.x) * regionSizeMetres
         let dy = Double(to.y - from.y) * regionSizeMetres
-        return bearingDegrees(dx: dx, dy: dy)
+        // Cycle 780: distinct handles can share a grid cell; a
+        // zero offset has no bearing (never North).
+        return SamePositionBearingPolicy
+            .knownBearingDegrees(dx: dx, dy: dy)
     }
 
     /// The region-to-region distance in metres (§6.3) — never
@@ -1144,7 +1153,24 @@ struct MinimapSnapshot: Equatable {
         let dx = waypoint.x - selfPosition.x
         let dy = waypoint.y - selfPosition.y
         let distance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
-        let bearing = MinimapGeometry.bearingDegrees(dx: dx, dy: dy)
+        // Cycle 780 (Android 66bcaac7): same-position waypoint —
+        // bearing unknown, never a fabricated 0°. The row falls
+        // back to the coords form (distance is zero by
+        // construction); no new localized copy invented.
+        guard let bearing = SamePositionBearingPolicy
+            .knownBearingDegrees(dx: dx, dy: dy) else {
+            if let locale {
+                return L10n.Shell.Minimap.waypointRowCoords
+                    .formatted(
+                        in: locale,
+                        values: [
+                            "waypoint": waypointWord,
+                            "coords": coords,
+                        ]
+                    )
+            }
+            return "WAYPOINT \u{00B7} \(coords) \u{00B7} \(Int(distance.rounded())) m"
+        }
         if let sender = waypoint.sender, let type = waypoint.pingType {
             let shownSender = hideResidentNames
                 ? locale.map {

@@ -709,7 +709,10 @@ struct MinimapView: View {
         let dx = waypoint.x - selfPosition.x
         let dy = waypoint.y - selfPosition.y
         let distance = MinimapGeometry.distanceMetres(dx: dx, dy: dy)
-        let bearing = MinimapGeometry.bearingDegrees(dx: dx, dy: dy)
+        // Cycle 780: nil at the avatar's own position — the flag
+        // label then shows distance only, never 0° North.
+        let bearing = SamePositionBearingPolicy
+            .knownBearingDegrees(dx: dx, dy: dy)
         return AnyView(
             flagGlyph(
                 at: (point.x, point.y),
