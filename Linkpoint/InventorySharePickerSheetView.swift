@@ -190,6 +190,10 @@ struct InventorySharePickerSheetView: View {
     }
 
     var body: some View {
+        sheetStage2
+    }
+
+    private var sheetStage1: some View {
         sheetList
             .toolbar { sheetToolbar }
             .alert(
@@ -201,6 +205,10 @@ struct InventorySharePickerSheetView: View {
             } message: { target in
                 confirmMessage(for: target)
             }
+    }
+
+    private var sheetStage2: some View {
+        sheetStage1
             .task(id: activeFolderId) {
                 if let activeFolderId, !snapshot.loaded.contains(activeFolderId) {
                     await fetchFolder(activeFolderId)

@@ -2264,7 +2264,7 @@
                 let appearance = prim.appearance(forFace: 0)
                 let tex = forceSilhouette ? whiteTexture : (resolveGpuTexture(
                     id: appearance.textureId,
-                    priorityTier: .otherAvatarOrHud,
+                    priorityTier: TexturePriorityTier.otherAvatarOrHud,
                     distanceSq: candidate.distSq
                 ) ?? whiteTexture)
                 let idx = offscreenInstances.count
@@ -2281,7 +2281,7 @@
                         uvFlags: SIMD4<Float>(0, 0, appearance.fullbright ? 1.0 : 0.0, 0)
                     )
                 )
-                primDraws.append((boxVertexBuffer, boxIndexBuffer, boxIndexCount, tex, idx))
+                primDraws.append((cubeVertexBuffer, cubeIndexBuffer, cubeIndexCount, tex, idx))
             }
 
             if let instanceBuffer = device.makeBuffer(

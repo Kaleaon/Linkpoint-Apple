@@ -13,6 +13,7 @@ struct MessagesView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
     /// `@shownames=n` live value (session 1483); the app
     /// root provides the commerce store to every embedding

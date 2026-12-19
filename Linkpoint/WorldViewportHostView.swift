@@ -116,6 +116,15 @@ final class WorldViewportHostController {
     var cameraDistanceMeters: Float = CameraRigCouplingPolicy.defaultDistance
     private var lastViewportSize = SIMD2<Float>(0, 0)
 
+    /// Last laid-out viewport size in points, for
+    /// snapshot capture dimensions.
+    var viewportSize: CGSize {
+        CGSize(
+            width: Double(lastViewportSize.x),
+            height: Double(lastViewportSize.y)
+        )
+    }
+
     func syncCameraDistanceFromEngine() {
         guard let engine else { return }
         let nextDistance: Float = engine.cameraState.mode == .mouselook ? 0 : engine.cameraState.distance
@@ -174,7 +183,7 @@ final class WorldViewportHostController {
 
     var showMinimapOverlay: Bool {
         let expanded = WorldHudSlotArchitecture.anySheetOrPickExpanded(
-            camControlsExpanded: cockpit.activeTool == .camera,
+            camControlsExpanded: false,
             activeToolPresent: cockpit.activeTool != .none,
             pickPresent: selectedPick != nil,
             sharedMediaPresent: hudOverlayState.hasSharedMediaTarget
@@ -1268,8 +1277,11 @@ struct WorldViewportHostView: View {
     }
 
     private var hostSheets: some View {
-        @Bindable var bindableController = controller
-        return hostLifecycle
+        hostSheetsStage3
+    }
+
+    private var hostSheetsStage1: some View {
+        hostLifecycle
             .sheet(isPresented: $showingGesturesSheet) {
                 GesturesView()
             }
@@ -1400,6 +1412,11 @@ struct WorldViewportHostView: View {
                     )
                 }
             )
+    }
+
+    private var hostSheetsStage2: some View {
+        @Bindable var bindableController = controller
+        return hostSheetsStage1
             .alert(
                 L10n.Shell.Docked.deleteInWorldObjectTitle.key,
                 isPresented: Binding(
@@ -1479,6 +1496,10 @@ struct WorldViewportHostView: View {
                     Text(spec.message)
                 }
             }
+    }
+
+    private var hostSheetsStage3: some View {
+        hostSheetsStage2
             .sheet(isPresented: $showingGraphicsSettingsSheet) {
                 GraphicsSettingsView()
             }
@@ -2775,7 +2796,7 @@ struct WorldViewportHostView: View {
             switch ParcelMediaContentKind.classify(url: url) {
             case .directVideo:
                 let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
-                    SharedMediaDomainMatcher.matches(host: host, pattern: pattern)
+                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
                 }
                 if isBlockedHost {
                     controller.buildStatusMessage = "Blocked media domain '\(host)' in Sound & Media settings."
@@ -2917,7 +2938,7 @@ struct WorldViewportHostView: View {
             return name
         }
         if case .connected(let session) = lifecycleStore.state,
-           let name = session.regionName?
+           let name = (session.regionName ?? "")
                .trimmingCharacters(in: .whitespacesAndNewlines),
            !name.isEmpty {
             return name
@@ -3754,7 +3775,7 @@ struct WorldViewportHostView: View {
         let rezPos = SIMD3<Float>(position.x, position.y, position.z + 0.5)
         let accepted = commerceInventoryStore.createPrim(
             preset: preset,
-            position: rezPos,
+            at: rezPos,
             scale: preset.defaultScale
         )
         controller.pendingRezPreset = nil

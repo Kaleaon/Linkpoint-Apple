@@ -257,20 +257,20 @@
                     wasPressed = false
                     return
                 }
-                if case .began = phase {
+                // SwiftUI's squeeze phase is discrete:
+                // `.ended` is the only phase it reports
+                // (no began/cancelled), so the ended
+                // event is the rising edge.
+                if case .ended = phase {
                     let opens = CockpitDragDropPolicy
                         .primaryActionOpensContextMenu(
                             wasPressed: wasPressed,
                             isPressed: true
                         )
-                    wasPressed = true
+                    wasPressed = false
                     if opens {
                         onPrimaryAction()
                     }
-                } else if case .ended = phase {
-                    wasPressed = false
-                } else if case .cancelled = phase {
-                    wasPressed = false
                 }
             }
         }

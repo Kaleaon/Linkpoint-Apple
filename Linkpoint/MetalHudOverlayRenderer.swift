@@ -125,7 +125,7 @@
             hasher.combine(prim.primParams.pathEnd.bitPattern)
             hasher.combine(prim.primParams.profileBegin.bitPattern)
             hasher.combine(prim.primParams.profileEnd.bitPattern)
-            hasher.combine(prim.primParams.hollow.bitPattern)
+            hasher.combine(prim.primParams.profileHollow.bitPattern)
             hasher.combine(prim.primParams.twist.bitPattern)
             hasher.combine(prim.primParams.twistBegin.bitPattern)
             hasher.combine(prim.primParams.taperX.bitPattern)
