@@ -119,7 +119,7 @@ struct DepthOfFieldControlsContent: View {
             range: 1.4 ... 16.0,
             enabled: lookState.depthOfFieldEnabled,
             accessibilityIdentifier: identifiers.fStopSlider,
-            valueFormatter: { value in
+            formatValue: { value in
                 String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
             }
         )
@@ -206,7 +206,7 @@ struct StudioLightControlsContent: View {
                 range: StudioLightState.minTemperatureKelvin ... StudioLightState.maxTemperatureKelvin,
                 enabled: studioLight.enabled,
                 accessibilityIdentifier: identifiers.temperatureSlider,
-                valueFormatter: { value in
+                formatValue: { value in
                     "\(Int(value.rounded())) K"
                 }
             )

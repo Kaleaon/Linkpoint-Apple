@@ -231,8 +231,9 @@ struct ChangeThumbnailSheetView: View {
                 onBeginLoading: {
                     busyMessage = L10n.Shell.Thumbnail.quotingFeeStatus.localized(in: locale)
                 },
-                onPick: { data, _ in
-                    Task { await handlePickedPhotoData(data) }
+                onPickBatch: { picks in
+                    guard let first = picks.first else { return }
+                    Task { await handlePickedPhotoData(first.0) }
                 },
                 onError: { detail in
                     busyMessage = nil

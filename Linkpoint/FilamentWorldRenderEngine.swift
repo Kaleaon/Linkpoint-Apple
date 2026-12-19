@@ -1399,16 +1399,22 @@
             let faceShader = LitBlendMaterialPolicy.selectFaceShader(
                 resolvedAlpha: resolvedAlpha,
                 fullbright: appearance.fullbright,
-                glow: Double(appearance.glow),
+                glow: appearance.glow,
                 hud: false,
                 allowLitBlend: allowLitBlend
             )
+            let litAlphaMode: LitBlendMaterialPolicy.AlphaMode
+            switch appearance.alphaMode {
+            case .opaque: litAlphaMode = .opaque
+            case .mask: litAlphaMode = .mask
+            case .blend: litAlphaMode = .blend
+            }
             let litVariant = LitBlendMaterialPolicy.litVariant(
                 fullbright: appearance.fullbright,
                 blend: isBlended,
-                alphaMode: appearance.alphaMode,
+                alphaMode: litAlphaMode,
                 colorAlpha: appearance.color.w,
-                glow: Double(appearance.glow),
+                glow: appearance.glow,
                 allowLitBlend: allowLitBlend
             )
             let materialName: String
@@ -1530,7 +1536,7 @@
             case .ultra: bridgeQuality = .ultra
             }
             bridge.configureColorGrading(
-                withToneMapper: bridgeToneMapper,
+                with: bridgeToneMapper,
                 exposureEv: Float(resolvedKey.exposureEv),
                 contrast: Float(resolvedKey.contrast),
                 saturation: Float(resolvedKey.saturation),
@@ -1546,7 +1552,7 @@
             appliedColorGradingKey = resolvedKey
         }
 
-        private func applyViewFog(pose: WorldCameraPose) {
+        private func applyViewFog(pose: WorldEngineCameraPose) {
             guard !isDestroyed else { return }
             let isUnderwater = pose.eye.z < waterState.waterHeight
             let horizonColor = SIMD3<Float>(
@@ -1648,7 +1654,7 @@
             }
         }
 
-        private func updateFlexiblePrims(pose: WorldCameraPose) {
+        private func updateFlexiblePrims(pose: WorldEngineCameraPose) {
             guard !isDestroyed else { return }
             let stepDivisor = FlexiblePrimUpdatePolicy.resolveStepDivisor(
                 tier: currentAdaptiveBudgetTier(),
@@ -1761,9 +1767,7 @@
                         withPackageData: pkg.data
                     )
                     self.loadedMaterials[name] = createdMaterial
-                    if let createdMaterial {
-                        self.warmUpMaterial(createdMaterial, name: name, highPriority: false)
-                    }
+                    self.warmUpMaterial(createdMaterial, name: name, highPriority: false)
                     return true
                 }
             )
