@@ -830,7 +830,7 @@ struct WorldViewportHostView: View {
     @AppStorage(HudOverlayLayoutPolicy.bottomPaddingKey) private var hudPaddingBottom: Double = HudOverlayLayoutSettings.defaultPadding
     @AppStorage(GyroCameraPreferences.enabledKey) private var handheldGyroEnabled: Bool = false
     @AppStorage(GyroCameraPreferences.sensitivityKey) private var handheldGyroSensitivity: Double = GyroCameraPolicy.defaultSensitivity
-    @AppStorage(PictureInPicturePolicy.settingKey) private var pipEnabled: Bool = PictureInPicturePolicy.settingDefaultEnabled
+    @AppStorage(PictureInPictureWorldToolsPolicy.settingKey) private var pipEnabled: Bool = PictureInPictureWorldToolsPolicy.defaultEnabled
     @State private var pipSession = PictureInPicturePolicy.Session()
     @State private var pipForegroundTracker = PictureInPicturePolicy.ForegroundTracker(initialVisibleCount: 1)
     #if os(iOS)

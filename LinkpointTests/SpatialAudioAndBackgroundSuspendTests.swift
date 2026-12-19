@@ -59,7 +59,7 @@ final class SpatialAudioAndBackgroundSuspendTests: XCTestCase {
         XCTAssertEqual(coordinator.mediaState, .gained)
         XCTAssertEqual(coordinator.suspension, .none)
         XCTAssertEqual(mediaUpdates.last?.0, .gained)
-        XCTAssertEqual(mediaUpdates.last?.1, .none)
+        XCTAssertEqual(mediaUpdates.last?.1, .some(.none))
         XCTAssertEqual(backend.events.last, "activateMedia")
     }
 
@@ -312,7 +312,7 @@ final class SpatialAudioAndBackgroundSuspendTests: XCTestCase {
         let pbxproj = try readRepoFile("Linkpoint/Linkpoint.xcodeproj/project.pbxproj")
         XCTAssertTrue(pbxproj.contains("InWorldAudioEngine.swift in Sources"))
         XCTAssertFalse(pbxproj.contains("InWorldSpatialAudioEngine.swift in Sources"))
-        XCTAssertFalse(pbxproj.contains("WorldSoundEngine.swift in Sources"))
+        XCTAssertFalse(pbxproj.contains("/* WorldSoundEngine.swift in Sources"))
         XCTAssertTrue(pbxproj.contains("SpatialAudioAndBackgroundSuspendTests.swift in Sources"))
     }
 }
