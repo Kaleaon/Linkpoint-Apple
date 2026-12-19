@@ -49,11 +49,26 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertEqual(MinimapZoom.close.localizedLabel(in: en), "CLOSE")
         XCTAssertEqual(MinimapZoom.medium.localizedLabel(in: en), "MEDIUM")
         XCTAssertEqual(MinimapZoom.far.localizedLabel(in: en), "FAR")
+        // Session 1551: marker(_:name:) is a local helper inside
+        // testMinimapShownamesGate1485, not in scope here; build the
+        // markers directly with the same field values.
         XCTAssertEqual(
-            marker(.friend, name: "Ada").localizedKindWord(in: en),
+            MinimapMarker(
+                id: "m", name: "Ada", kind: .friend,
+                x: 10, y: 10, z: 20,
+                distanceMetres: 12.4, bearingDegrees: 90,
+                altitudeMark: .none, isLeader: false,
+                pingType: nil
+            ).localizedKindWord(in: en),
             "FRIEND")
         XCTAssertEqual(
-            marker(.waypointFlag, name: nil).localizedKindWord(in: en),
+            MinimapMarker(
+                id: "m", name: nil, kind: .waypointFlag,
+                x: 10, y: 10, z: 20,
+                distanceMetres: 12.4, bearingDegrees: 90,
+                altitudeMark: .none, isLeader: false,
+                pingType: nil
+            ).localizedKindWord(in: en),
             "WAYPOINT")
         XCTAssertEqual(
             MinimapRangeRing(label: "Whisper", rangeMetres: 10)

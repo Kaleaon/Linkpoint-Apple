@@ -47,6 +47,15 @@
 // (`.linkpointPoliteStatus`, `.linkpointHeading`). Both SwiftUI view files remain
 // registered in `Linkpoint/Linkpoint.xcodeproj/project.pbxproj` for the iOS app target.
 
+// NOTE (session 1551): MapRadarLogoAccessibility.swift is INCLUDED, not
+// excluded — SlurlAndMinimapTests / EntityStatusAccessibilityTests reference
+// RadarAvatar / RadarAccessibility / RadarMarkerKind / LinkpointLogoSpec /
+// Crystal*Defaults, so excluding it broke the SwiftPM test target (41 unique
+// errors). The file imports only SwiftUI (UIAccessibility appears in comments
+// only) and every type it references (L10n, LinkpointRGB, ColorContrast,
+// linkpointFont, RadarDistanceRounding, linkpointTheme) already lives in an
+// included file.
+
 import PackageDescription
 
 let package = Package(
@@ -144,7 +153,6 @@ let package = Package(
                 "LSLEditorSheetView.swift",
                 "MacroConsoleView.swift",
                 "MacroPreferences.swift",
-                "MapRadarLogoAccessibility.swift",
                 "McpControlCenterView.swift",
                 "MessagesView.swift",
                 "MetalHudOverlayRenderer.swift",
