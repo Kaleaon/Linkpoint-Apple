@@ -1262,7 +1262,7 @@ private struct GroupBatchInviteSheet: View {
             .accessibilityIdentifier("group_batch_invite_role_picker")
 
             HStack(spacing: 8) {
-                TextField(L10n.Shell.Groups.addResidentUuidPlaceholder.key, text: $customUuidInput)
+                AccessibleLabeledTextField(L10n.Shell.Groups.addResidentUuidPlaceholder.key, text: $customUuidInput)
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_batch_invite_uuid_field")
@@ -1378,19 +1378,19 @@ private struct GroupRoleEditorSheet: View {
                     AccessibleStatusBanner(validationMessage, role: .error)
                 }
 
-                TextField(L10n.Shell.Groups.roleNamePlaceholder.key, text: $draft.name)
+                AccessibleLabeledTextField(L10n.Shell.Groups.roleNamePlaceholder.key, text: $draft.name)
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_role_name_field")
 
-                TextField(L10n.Shell.Groups.roleTitlePlaceholder.key, text: $draft.title)
+                AccessibleLabeledTextField(L10n.Shell.Groups.roleTitlePlaceholder.key, text: $draft.title)
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_role_title_field")
 
-                TextField(L10n.Shell.Groups.roleDescriptionPlaceholder.key, text: $draft.description)
+                AccessibleLabeledTextField(L10n.Shell.Groups.roleDescriptionPlaceholder.key, text: $draft.description)
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
@@ -1475,7 +1475,7 @@ private struct GroupBanAddSheet: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                TextField(L10n.Shell.Groups.addResidentUuidPlaceholder.key, text: $uuidInput)
+                AccessibleLabeledTextField(L10n.Shell.Groups.addResidentUuidPlaceholder.key, text: $uuidInput)
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_ban_uuid_field")

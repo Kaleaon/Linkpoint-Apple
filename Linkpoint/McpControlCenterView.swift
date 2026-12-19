@@ -296,6 +296,7 @@ struct McpControlCenterView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                     #endif
+                        .accessibilityLabel(McpControlCenterPolicy.publicFieldLabel)
                         .accessibilityIdentifier(McpControlCenterPolicy.publicFieldTag)
 
                     Text(publicFieldState.supportingText)
@@ -328,6 +329,7 @@ struct McpControlCenterView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                     #endif
+                        .accessibilityLabel(McpControlCenterPolicy.relayFieldLabel)
                         .accessibilityIdentifier(McpControlCenterPolicy.relayFieldTag)
 
                     Text(relayFieldState.supportingText)

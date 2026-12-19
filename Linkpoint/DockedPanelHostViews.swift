@@ -2627,7 +2627,7 @@ struct DockedPoserPanelHost: View {
             }
 
             Section {
-                TextField(
+                AccessibleLabeledTextField(
                     L10n.Shell.Docked.poserPoseNamePlaceholder.localized(in: locale),
                     text: $poseName
                 )

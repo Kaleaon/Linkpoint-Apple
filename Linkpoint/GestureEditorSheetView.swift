@@ -161,21 +161,21 @@ struct GestureEditorSheetView: View {
 
     private var detailsSection: some View {
         Section {
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorDescriptionLabel.key,
                 text: $descriptionText
             )
             .disabled(!item.canOwnerModify)
             .onChange(of: descriptionText) { hasUnsavedChanges = true }
 
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorTriggerLabel.key,
                 text: $document.trigger
             )
             .disabled(!item.canOwnerModify)
             .onChange(of: document.trigger) { hasUnsavedChanges = true }
 
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorReplaceWithLabel.key,
                 text: $document.replaceWith
             )
@@ -304,7 +304,7 @@ struct GestureEditorSheetView: View {
     private func stepFields(at index: Int) -> some View {
         switch document.steps[index].kind {
         case .animation(let name, let assetId, let stop):
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetNameLabel.key,
                 text: Binding(
                     get: { name },
@@ -315,7 +315,7 @@ struct GestureEditorSheetView: View {
             )
             .disabled(!item.canOwnerModify)
 
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetIdLabel.key,
                 text: Binding(
                     get: { assetId.uuidString.lowercased() },
@@ -341,7 +341,7 @@ struct GestureEditorSheetView: View {
             )
 
         case .sound(let name, let assetId, let flags):
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetNameLabel.key,
                 text: Binding(
                     get: { name },
@@ -352,7 +352,7 @@ struct GestureEditorSheetView: View {
             )
             .disabled(!item.canOwnerModify)
 
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetIdLabel.key,
                 text: Binding(
                     get: { assetId.uuidString.lowercased() },
@@ -367,7 +367,7 @@ struct GestureEditorSheetView: View {
             .disabled(!item.canOwnerModify)
 
         case .chat(let text, let flags):
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorChatMessageLabel.key,
                 text: Binding(
                     get: { text },
@@ -379,7 +379,7 @@ struct GestureEditorSheetView: View {
             .disabled(!item.canOwnerModify)
 
         case .wait(let seconds, let waitForTime, let waitForAnimations):
-            TextField(
+            AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorWaitSecondsLabel.key,
                 text: Binding(
                     get: { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), seconds) },

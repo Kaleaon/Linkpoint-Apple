@@ -178,17 +178,17 @@ struct AbuseReportSheetView: View {
 
     private var targetSection: some View {
         Section {
-            TextField(L10n.Shell.AbuseReport.abuserNameOptional.key, text: $draft.abuserName)
+            AccessibleLabeledTextField(L10n.Shell.AbuseReport.abuserNameOptional.key, text: $draft.abuserName)
                 .accessibilityIdentifier("abuse_report_abuser_name_field")
-            TextField(L10n.Shell.AbuseReport.abuserUuidOptional.key, text: $draft.abuserIdText)
+            AccessibleLabeledTextField(L10n.Shell.AbuseReport.abuserUuidOptional.key, text: $draft.abuserIdText)
             #if os(iOS)
                 .textInputAutocapitalization(.never)
             #endif
                 .autocorrectionDisabled()
                 .accessibilityIdentifier("abuse_report_abuser_uuid_field")
-            TextField(L10n.Shell.AbuseReport.objectNameOptional.key, text: $draft.objectName)
+            AccessibleLabeledTextField(L10n.Shell.AbuseReport.objectNameOptional.key, text: $draft.objectName)
                 .accessibilityIdentifier("abuse_report_object_name_field")
-            TextField(L10n.Shell.AbuseReport.objectUuidOptional.key, text: $draft.objectIdText)
+            AccessibleLabeledTextField(L10n.Shell.AbuseReport.objectUuidOptional.key, text: $draft.objectIdText)
             #if os(iOS)
                 .textInputAutocapitalization(.never)
             #endif
@@ -202,7 +202,7 @@ struct AbuseReportSheetView: View {
 
     private var locationSection: some View {
         Section {
-            TextField(L10n.Shell.AbuseReport.regionName.key, text: $draft.regionName)
+            AccessibleLabeledTextField(L10n.Shell.AbuseReport.regionName.key, text: $draft.regionName)
                 .accessibilityIdentifier("abuse_report_region_field")
             HStack(spacing: 12) {
                 coordinateField(label: "X", text: $xText, id: "abuse_report_coord_x")
@@ -245,7 +245,7 @@ struct AbuseReportSheetView: View {
     private var detailsSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                TextField(L10n.Shell.AbuseReport.briefSummaryRequired.key, text: $draft.summary)
+                AccessibleLabeledTextField(L10n.Shell.AbuseReport.briefSummaryRequired.key, text: $draft.summary)
                     .onChange(of: draft.summary) { _, newValue in
                         if newValue.count > AbuseReportValidator.maxSummaryLength {
                             draft.summary = AbuseReportValidator.clamp(

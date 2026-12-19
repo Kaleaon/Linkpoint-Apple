@@ -79,13 +79,19 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
             "TextField(L10n.Shell.Chat.filterByResidentChannelOr.key,",
         ],
         "FriendsScreenView.swift": [
-            "TextField(\"Filter residents…\", text: $searchText)",
+            "TextField(L10n.Shell.Ui.filterResidents.key, text: $searchText)",
+        ],
+        "GroupInfoHubView.swift": [
+            "L10n.Shell.Groups.searchMembersPlaceholder.key,",
+        ],
+        "LanguagePickerSheet.swift": [
+            "L10n.Shell.Language.pickerSearchPlaceholder.key,",
         ],
         "GridSearchView.swift": [
             "TextField(selectedTab.placeholder, text: $queryText)",
         ],
         "InventoryAssetPickerSheetView.swift": [
-            "TextField(\"Search loaded inventory\", text: $searchQuery)",
+            "TextField(L10n.Shell.Ui.searchLoadedInventory.key, text: $searchQuery)",
         ],
         "MoreHubStyle.swift": [
             "TextField(L10n.Common.search.key, text: $searchQuery)",
@@ -120,6 +126,33 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         "SnapshotPreviewSheetView.swift": [
             "\"Snapshot Name\",",
             "\"Description\",",
+        ],
+        // Custom-header fields: persistent visible label above the input
+        // plus a matching accessibility label (coordinate X/Y/Z, spend
+        // limits, MCP endpoint URLs, sell-land price/buyer).
+        "AbuseReportSheetView.swift": [
+            "TextField(label, text: text)",
+        ],
+        "LindenSpendGuardrailsSettingsView.swift": [
+            "text: $dailyCapInput",
+            "text: $singleThresholdInput",
+            "text: $duplicateWindowInput",
+        ],
+        "McpControlCenterView.swift": [
+            "McpControlCenterPolicy.publicFieldPlaceholder,",
+            "McpControlCenterPolicy.relayFieldPlaceholder,",
+        ],
+        "ParcelInfoView.swift": [
+            "text: $priceText",
+            "text: $authorizedBuyerText",
+        ],
+        // Single-field rename alert, single-input SLurl bar, and
+        // single-input history / places search bars.
+        "PlacesDrawerView.swift": [
+            "TextField(L10n.Shell.WorldMap.landmarkNameA11y.key, text: $renameDraft)",
+            "TextField(L10n.Shell.Automation.landmarkPlaceholder.key, text: $slurlInput)",
+            "TextField(TeleportHistoryDropdownPolicy.searchPlaceholder, text: $historyQuery)",
+            "TextField(GridSearchTab.places.placeholder, text: $searchQuery)",
         ],
     ]
 
@@ -258,6 +291,12 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
             "ShapeStudioSheet.swift",
             "TextModeView.swift",
             "WorldMapView.swift",
+            "AbuseReportSheetView.swift",
+            "DockedPanelHostViews.swift",
+            "GestureEditorSheetView.swift",
+            "GroupInfoHubView.swift",
+            "PlacesDrawerView.swift",
+            "RoutinesAndRulesView.swift",
         ]
 
         for fileName in migratedFiles {

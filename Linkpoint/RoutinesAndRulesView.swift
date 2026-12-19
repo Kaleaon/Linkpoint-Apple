@@ -729,7 +729,7 @@ struct RoutineBuilderSheet: View {
     var body: some View {
         Form {
             Section(L10n.Shell.Automation.routineDetailsHeader.key) {
-                TextField(L10n.Shell.Automation.routineNamePlaceholder.key, text: $name)
+                AccessibleLabeledTextField(L10n.Shell.Automation.routineNamePlaceholder.key, text: $name)
                     .linkpointFont(.body)
                     .accessibilityIdentifier("routine_builder_name_field")
 
@@ -832,11 +832,11 @@ struct RoutineBuilderSheet: View {
     private var stepParameterInputs: some View {
         switch selectedKind {
         case .outfit:
-            TextField(L10n.Shell.Automation.outfitPlaceholder.key, text: $outfitQuery)
+            AccessibleLabeledTextField(L10n.Shell.Automation.outfitPlaceholder.key, text: $outfitQuery)
                 .linkpointFont(.body)
         case .aoSet:
             if availableAoSetNames.isEmpty {
-                TextField(L10n.Shell.Automation.aoSetPlaceholder.key, text: $aoSetName)
+                AccessibleLabeledTextField(L10n.Shell.Automation.aoSetPlaceholder.key, text: $aoSetName)
                     .linkpointFont(.body)
             } else {
                 Picker(L10n.Shell.Automation.aoSetLabel.key, selection: $aoSetName) {
@@ -852,7 +852,7 @@ struct RoutineBuilderSheet: View {
                 }
             }
         case .landmark:
-            TextField(L10n.Shell.Automation.landmarkPlaceholder.key, text: $landmarkDestination)
+            AccessibleLabeledTextField(L10n.Shell.Automation.landmarkPlaceholder.key, text: $landmarkDestination)
                 .linkpointFont(.body)
         case .presence:
             Picker(L10n.Shell.Automation.statusLabel.key, selection: $presenceChoice) {
@@ -994,7 +994,7 @@ struct RuleEditorSheet: View {
     var body: some View {
         Form {
             Section(L10n.Shell.Automation.ruleHeader.key) {
-                TextField(L10n.Shell.Automation.ruleNamePlaceholder.key, text: $name)
+                AccessibleLabeledTextField(L10n.Shell.Automation.ruleNamePlaceholder.key, text: $name)
                     .linkpointFont(.body)
                     .accessibilityIdentifier("rule_editor_name_field")
 
@@ -1018,7 +1018,7 @@ struct RuleEditorSheet: View {
                 }
 
                 if triggerType.requiresLocationMatch {
-                    TextField(
+                    AccessibleLabeledTextField(
                         triggerType == .regionEnter
                             ? L10n.Shell.Automation.regionMatchPlaceholder.key
                             : L10n.Shell.Automation.parcelMatchPlaceholder.key,

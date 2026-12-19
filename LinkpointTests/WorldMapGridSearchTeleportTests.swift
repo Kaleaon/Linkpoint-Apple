@@ -1197,7 +1197,11 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             }
         }
 
-        try? await Task.sleep(for: .milliseconds(120))
+        // Poll for the timeout instead of a fixed sleep: under simulator
+        // load the 50 ms timer can fire well past a 120 ms window.
+        for _ in 0 ..< 200 where timeoutError == nil {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
         XCTAssertNotNil(timeoutError)
         XCTAssertTrue(timeoutError?.contains("8 seconds") == true)
         XCTAssertNil(store.cachedPlaceDetail(parcelId: parcelId))

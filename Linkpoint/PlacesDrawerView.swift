@@ -429,23 +429,27 @@ struct PlacesDrawerView: View {
 
             if showingCreateLandmarkForm {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(defaultLandmarkName, text: $newLandmarkName)
-                        .focused($focusedField, equals: .landmarkName)
-                        .linkpointFont(.subheadline)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 44)
-                        .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel(L10n.Shell.WorldMap.landmarkNameA11y.key)
-                        .accessibilityIdentifier("places_create_landmark_name_input")
+                    AccessibleLabeledField(L10n.Shell.WorldMap.landmarkNameA11y.key) {
+                        TextField(defaultLandmarkName, text: $newLandmarkName)
+                            .focused($focusedField, equals: .landmarkName)
+                            .linkpointFont(.subheadline)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 44)
+                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                            .accessibilityLabel(L10n.Shell.WorldMap.landmarkNameA11y.key)
+                            .accessibilityIdentifier("places_create_landmark_name_input")
+                    }
 
-                    TextField(L10n.Shell.WorldMap.descriptionOptional.key, text: $newLandmarkDescription)
-                        .focused($focusedField, equals: .landmarkDescription)
-                        .linkpointFont(.subheadline)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 44)
-                        .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
-                        .accessibilityLabel(L10n.Shell.WorldMap.landmarkDescriptionA11y.key)
-                        .accessibilityIdentifier("places_create_landmark_desc_input")
+                    AccessibleLabeledField(L10n.Shell.WorldMap.descriptionOptional.key) {
+                        TextField(L10n.Shell.WorldMap.descriptionOptional.key, text: $newLandmarkDescription)
+                            .focused($focusedField, equals: .landmarkDescription)
+                            .linkpointFont(.subheadline)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 44)
+                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                            .accessibilityLabel(L10n.Shell.WorldMap.landmarkDescriptionA11y.key)
+                            .accessibilityIdentifier("places_create_landmark_desc_input")
+                    }
 
                     Button {
                         createLandmarkHere()
