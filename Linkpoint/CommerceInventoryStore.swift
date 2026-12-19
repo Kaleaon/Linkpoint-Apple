@@ -2394,11 +2394,6 @@ final class CommerceInventoryStore {
         onGrabObject?(localId)
     }
 
-    @discardableResult
-    func moveGrabbedObject(localId: Int64, offset: [Float], position: [Float], timeSinceLastMs: Int64) -> Bool {
-        onMoveGrabbedObject?(localId, offset, position, timeSinceLastMs) ?? false
-    }
-
     func releaseGrab(localId: Int64) {
         onReleaseGrab?(localId)
     }
