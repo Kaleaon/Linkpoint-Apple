@@ -141,7 +141,7 @@ struct LocalRegionView: View {
                             .linkpointFont(.footnote)
                             .textSelection(.enabled)
                         Spacer()
-                        TimedCopyButton(valueToCopy: loginURL, subject: "login URL")
+                        TimedCopyButton(valueToCopy: loginURL, subject: L10n.Shell.LocalRegion.entityLoginUrl.localized(in: locale))
                             .accessibilityIdentifier("settings_local_region_copy_url")
                     }
                     if hostingShareable {
@@ -151,7 +151,7 @@ struct LocalRegionView: View {
                                 .linkpointFont(.footnote)
                                 .textSelection(.enabled)
                             Spacer()
-                            TimedCopyButton(valueToCopy: resolvedCode, subject: "invite code")
+                            TimedCopyButton(valueToCopy: resolvedCode, subject: L10n.Shell.LocalRegion.entityInviteCode.localized(in: locale))
                                 .accessibilityIdentifier("settings_local_region_copy_code")
                         }
                         Text(LocalizedStringKey("shell.local_region.add_this_login_url_as"))

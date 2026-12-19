@@ -174,28 +174,28 @@ struct EepEditorDrawerView: View {
     private var skyTabContent: some View {
         ThemedSectionTitle(title: "Sun & Moon Geometry")
         eepSlider(
-            label: "Sun Azimuth",
+            label: L10n.Shell.Ui.eepSliderSunAzimuth.localized(in: locale),
             value: \.sunAzimuth,
             range: EepRanges.sunAzimuth,
             formatted: { "\(Int($0.rounded()))°" },
             accessibilityId: "eep_sun_az"
         )
         eepSlider(
-            label: "Sun Elevation",
+            label: L10n.Shell.Ui.eepSliderSunElevation.localized(in: locale),
             value: \.sunElevation,
             range: EepRanges.sunElevation,
             formatted: { "\(Int($0.rounded()))°" },
             accessibilityId: "eep_sun_el"
         )
         eepSlider(
-            label: "Moon Brightness",
+            label: L10n.Shell.Ui.eepSliderMoonBrightness.localized(in: locale),
             value: \.moonBrightness,
             range: EepRanges.moonBrightness,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_moon_bright"
         )
         eepSlider(
-            label: "Star Brightness",
+            label: L10n.Shell.Ui.eepSliderStarBrightness.localized(in: locale),
             value: \.starBrightness,
             range: EepRanges.starBrightness,
             formatted: { "\(Int($0.rounded()))" },
@@ -205,49 +205,49 @@ struct EepEditorDrawerView: View {
         Divider()
         ThemedSectionTitle(title: "Sunlight & Horizon Colors")
         eepSlider(
-            label: "Sunlight Red",
+            label: L10n.Shell.Ui.eepSliderSunlightRed.localized(in: locale),
             value: \.sunlightR,
             range: EepRanges.sunlightChannel,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_sun_r"
         )
         eepSlider(
-            label: "Sunlight Green",
+            label: L10n.Shell.Ui.eepSliderSunlightGreen.localized(in: locale),
             value: \.sunlightG,
             range: EepRanges.sunlightChannel,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_sun_g"
         )
         eepSlider(
-            label: "Sunlight Blue",
+            label: L10n.Shell.Ui.eepSliderSunlightBlue.localized(in: locale),
             value: \.sunlightB,
             range: EepRanges.sunlightChannel,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_sun_b"
         )
         eepSlider(
-            label: "Ambient Light",
+            label: L10n.Shell.Ui.eepSliderAmbientLight.localized(in: locale),
             value: \.ambientLevel,
             range: EepRanges.unit,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_ambient"
         )
         eepSlider(
-            label: "Horizon Red",
+            label: L10n.Shell.Ui.eepSliderHorizonRed.localized(in: locale),
             value: \.blueHorizonR,
             range: EepRanges.horizonChannel,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_hor_r"
         )
         eepSlider(
-            label: "Horizon Green",
+            label: L10n.Shell.Ui.eepSliderHorizonGreen.localized(in: locale),
             value: \.blueHorizonG,
             range: EepRanges.horizonChannel,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_hor_g"
         )
         eepSlider(
-            label: "Horizon Blue",
+            label: L10n.Shell.Ui.eepSliderHorizonBlue.localized(in: locale),
             value: \.blueHorizonB,
             range: EepRanges.horizonChannel,
             formatted: Self.formatTwoDecimals,
@@ -257,42 +257,42 @@ struct EepEditorDrawerView: View {
         Divider()
         ThemedSectionTitle(title: "Atmosphere, Clouds & IBL")
         eepSlider(
-            label: "Haze Horizon",
+            label: L10n.Shell.Ui.eepSliderHazeHorizon.localized(in: locale),
             value: \.hazeHorizon,
             range: EepRanges.hazeHorizon,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_haze_hor"
         )
         eepSlider(
-            label: "Haze Density",
+            label: L10n.Shell.Ui.eepSliderHazeDensity.localized(in: locale),
             value: \.hazeDensity,
             range: EepRanges.hazeDensity,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_haze_den"
         )
         eepSlider(
-            label: "Cloud Coverage",
+            label: L10n.Shell.Ui.eepSliderCloudCoverage.localized(in: locale),
             value: \.cloudShadow,
             range: EepRanges.unit,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_cloud_cov"
         )
         eepSlider(
-            label: "Cloud Scale",
+            label: L10n.Shell.Ui.eepSliderCloudScale.localized(in: locale),
             value: \.cloudScale,
             range: EepRanges.cloudScale,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_cloud_scale"
         )
         eepSlider(
-            label: "Sky Gamma",
+            label: L10n.Shell.Ui.eepSliderSkyGamma.localized(in: locale),
             value: \.gamma,
             range: EepRanges.gamma,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_gamma"
         )
         eepSlider(
-            label: "Probe Ambiance",
+            label: L10n.Shell.Ui.eepSliderProbeAmbiance.localized(in: locale),
             value: \.probeAmbiance,
             range: EepRanges.probeAmbiance,
             formatted: Self.formatTwoDecimals,
@@ -306,35 +306,35 @@ struct EepEditorDrawerView: View {
     private var waterTabContent: some View {
         ThemedSectionTitle(title: "Water Absorption & Fog")
         eepSlider(
-            label: "Water Fog Red",
+            label: L10n.Shell.Ui.eepSliderWaterFogRed.localized(in: locale),
             value: \.fogR,
             range: EepRanges.unit,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_water_r"
         )
         eepSlider(
-            label: "Water Fog Green",
+            label: L10n.Shell.Ui.eepSliderWaterFogGreen.localized(in: locale),
             value: \.fogG,
             range: EepRanges.unit,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_water_g"
         )
         eepSlider(
-            label: "Water Fog Blue",
+            label: L10n.Shell.Ui.eepSliderWaterFogBlue.localized(in: locale),
             value: \.fogB,
             range: EepRanges.unit,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_water_b"
         )
         eepSlider(
-            label: "Fog Density",
+            label: L10n.Shell.Ui.eepSliderFogDensity.localized(in: locale),
             value: \.waterFogDensity,
             range: EepRanges.waterFogDensity,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_water_den"
         )
         eepSlider(
-            label: "Underwater Fog Mod",
+            label: L10n.Shell.Ui.eepSliderUnderwaterFogMod.localized(in: locale),
             value: \.underwaterFogMod,
             range: EepRanges.underwaterFogMod,
             formatted: Self.formatTwoDecimals,
@@ -344,28 +344,28 @@ struct EepEditorDrawerView: View {
         Divider()
         ThemedSectionTitle(title: "Surface Reflections & Waves")
         eepSlider(
-            label: "Fresnel Scale",
+            label: L10n.Shell.Ui.eepSliderFresnelScale.localized(in: locale),
             value: \.fresnelScale,
             range: EepRanges.unit,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_fresnel_scale"
         )
         eepSlider(
-            label: "Fresnel Offset",
+            label: L10n.Shell.Ui.eepSliderFresnelOffset.localized(in: locale),
             value: \.fresnelOffset,
             range: EepRanges.unit,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_fresnel_off"
         )
         eepSlider(
-            label: "Blur Multiplier",
+            label: L10n.Shell.Ui.eepSliderBlurMultiplier.localized(in: locale),
             value: \.blurMultiplier,
             range: EepRanges.blurMultiplier,
             formatted: Self.formatTwoDecimals,
             accessibilityId: "eep_blur_mult"
         )
         eepSlider(
-            label: "Wave Speed",
+            label: L10n.Shell.Ui.eepSliderWaveSpeed.localized(in: locale),
             value: \.waveSpeed,
             range: EepRanges.waveSpeed,
             formatted: Self.formatTwoDecimals,
@@ -431,7 +431,11 @@ struct EepEditorDrawerView: View {
             ),
             range: EepRanges.dayLengthHours,
             unit: .integer,
-            formattedValueOverride: "\(Int(sessionState.draft.dayLengthHours.rounded())) hrs"
+            formattedValueOverride: AppLocalization.string(
+                "shell.ui.eep_slider_day_length_hours",
+                locale: locale,
+                placeholders: ["hours": "\(Int(sessionState.draft.dayLengthHours.rounded()))"]
+            )
         )
         .accessibilityIdentifier("eep_day_length")
     }

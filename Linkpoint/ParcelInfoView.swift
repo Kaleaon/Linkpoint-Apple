@@ -625,16 +625,11 @@ struct ParcelInfoView: View {
                         Button {
                             sellLandPresentation = SellLandPresentation(mode: .configureSale)
                         } label: {
-                            let labelKey: L10nKey
-                            if !canSellLand {
-                                labelKey = L10n.Parcel.sellLandUnavailable
-                            } else if parcel.isForSale {
-                                labelKey = L10n.Parcel.editLandSale
-                            } else {
-                                labelKey = L10n.Parcel.sellLand
-                            }
                             Label(
-                                labelKey.localized(in: locale),
+                                (!canSellLand
+                                    ? L10n.Parcel.sellLandUnavailable
+                                    : parcel.isForSale ? L10n.Parcel.editLandSale : L10n.Parcel.sellLand)
+                                    .localized(in: locale),
                                 systemImage: "tag.fill"
                             )
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

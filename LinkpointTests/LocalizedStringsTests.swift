@@ -262,6 +262,15 @@ final class LocalizedStringsTests: XCTestCase {
                 L10n.Shell.WorldControls.padButtonHint.localized(in: en),
                 "Double-tap to step, or touch and hold to move continuously."
             )
+            // Mirror cycle 788: EEP slider + local-region entity labels (Android 5cea9ecc).
+            XCTAssertEqual(L10n.Shell.Ui.eepSliderSunAzimuth.localized(in: en), "Sun Azimuth")
+            XCTAssertEqual(L10n.Shell.Ui.eepSliderWaveSpeed.localized(in: en), "Wave Speed")
+            XCTAssertEqual(
+                L10n.Shell.Ui.eepSliderDayLengthHours.formatted(in: en, values: ["hours": "24"]),
+                "24 hrs"
+            )
+            XCTAssertEqual(L10n.Shell.LocalRegion.entityLoginUrl.localized(in: en), "Login URL")
+            XCTAssertEqual(L10n.Shell.LocalRegion.entityInviteCode.localized(in: en), "Invite code")
             XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
             XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 
