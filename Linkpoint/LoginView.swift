@@ -2432,7 +2432,7 @@ private struct RetainedChatSheetView: View {
         chatScroll
             .toolbar { closeToolbar }
             .linkpointSheetChrome(
-                title: sheetTitle,
+                verbatimTitle: sheetTitle,
                 showsDismissButton: false
             )
     }

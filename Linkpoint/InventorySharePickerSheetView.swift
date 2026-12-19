@@ -218,7 +218,7 @@ struct InventorySharePickerSheetView: View {
                 await verifyPendingSubtree()
             }
             .linkpointSheetChrome(
-                title: sheetTitle,
+                verbatimTitle: sheetTitle,
                 showsDismissButton: false
             )
             .accessibilityIdentifier("inventory_share_picker_sheet")
@@ -367,7 +367,7 @@ struct InventorySharePickerSheetView: View {
                 isLink: item.isLink,
                 canOwnerTransfer: item.canOwnerTransfer,
                 canOwnerCopy: item.canOwnerCopy,
-                inTrash: evaluation.blockedReason == .inTrash,
+                inTrash: evaluation.blockedReason == .trashItem,
                 recipientId: recipientId,
                 recipientName: recipientName,
                 selfId: lifecycleStore.selfId,
