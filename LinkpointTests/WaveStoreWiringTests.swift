@@ -183,7 +183,9 @@ final class WaveStoreWiringTests: XCTestCase {
 
     func testCameraDirectorStoreWave3WiringAndPoserGate() {
         let store = CameraDirectorStore()
-        XCTAssertFalse(store.supportsLiveAvatarPoser)
+        // Live .anim poser publishing is enabled (PoserAnimEncoder +
+        // upload client + SessionBridge.startAnimation).
+        XCTAssertTrue(store.supportsLiveAvatarPoser)
 
         var look = CinematicLookState()
         look.exposure = 0.5

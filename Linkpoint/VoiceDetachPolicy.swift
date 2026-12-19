@@ -323,7 +323,12 @@ final class VoiceDetachGate {
     ) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        if awaitingLeave == identity { awaitingLeave = nil }
+        // Only the identity actually detached and awaiting
+        // its leave() may finish it; a stale/foreign identity
+        // must not re-assert idle over (or report success
+        // against) state it never owned.
+        guard awaitingLeave == identity else { return false }
+        awaitingLeave = nil
         guard snapshot.identity == nil else { return false }
         snapshot.isIdle = true
         snapshot.participantIds = []

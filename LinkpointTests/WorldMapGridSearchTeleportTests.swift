@@ -1821,7 +1821,12 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             contentsOf: repoRoot.appendingPathComponent("Linkpoint/SessionBridge.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(sessionBridge.contains("directoryParcelTeleport:"))
+        let teleportStore = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/TeleportStore.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(teleportStore.contains("func teleportFromInspector("))
+        XCTAssertTrue(teleportStore.contains("SearchActionsPolicy.teleportToParcelDecision"))
         XCTAssertTrue(sessionBridge.contains("profile.groups"))
         XCTAssertTrue(sessionBridge.contains("canTeleportLocationProvider"))
         XCTAssertFalse(

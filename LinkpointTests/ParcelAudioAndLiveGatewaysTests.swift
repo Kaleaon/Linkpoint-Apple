@@ -395,7 +395,8 @@ final class ParcelAudioAndLiveGatewaysTests: XCTestCase {
         XCTAssertTrue(dockedHosts.contains("poser_slider_pitch"))
         XCTAssertTrue(dockedHosts.contains("poser_slider_yaw"))
         XCTAssertTrue(dockedHosts.contains("poser_slider_roll"))
-        XCTAssertTrue(dockedHosts.contains("applyEepToGrid"))
+        XCTAssertTrue(dockedHosts.contains("applyDockedEepToGrid"))
+        XCTAssertTrue(dockedHosts.contains("EepGridApplyCoordinator.applyToGrid"))
         XCTAssertTrue(dockedHosts.contains("saveEepInventoryAsset"))
 
         let sessionBridge = try readRepoFile("Linkpoint/SessionBridge.swift")

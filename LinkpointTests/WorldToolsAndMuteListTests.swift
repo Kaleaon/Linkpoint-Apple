@@ -668,9 +668,14 @@ final class WorldToolsAndMuteListTests: XCTestCase {
 
         let sessionBridge = try readFile("Linkpoint/SessionBridge.swift")
         XCTAssertTrue(sessionBridge.contains("teleportStore.onRequestParcelAccessLists"))
-        XCTAssertTrue(sessionBridge.contains("LinkpointBaseParcelAdminGateway.updateParcelPropertiesSelector"))
-        XCTAssertTrue(sessionBridge.contains("LinkpointBaseParcelAdminGateway.updateParcelAccessListSelector"))
-        XCTAssertTrue(sessionBridge.contains("LinkpointBaseParcelAdminGateway.returnParcelObjectsSelector"))
+        // SessionBridge dispatches through the ParcelAdminGateway
+        // protocol; the exported selectors live on the live gateway.
+        XCTAssertTrue(sessionBridge.contains("parcelAdminGateway.updateParcelProperties("))
+        XCTAssertTrue(sessionBridge.contains("parcelAdminGateway.updateParcelAccessList("))
+        XCTAssertTrue(sessionBridge.contains("parcelAdminGateway.returnParcelObjects("))
+        XCTAssertTrue(gateways.contains("static let updateParcelPropertiesSelector"))
+        XCTAssertTrue(gateways.contains("static let updateParcelAccessListSelector"))
+        XCTAssertTrue(gateways.contains("static let returnParcelObjectsSelector"))
 
         let teleportStore = try readFile("Linkpoint/TeleportStore.swift")
         XCTAssertFalse(teleportStore.contains("onUpdateParcelProperties"))
