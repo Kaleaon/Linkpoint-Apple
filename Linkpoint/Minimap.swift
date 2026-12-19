@@ -425,7 +425,14 @@ struct MinimapMarker: Identifiable, Equatable {
         } ?? "Unknown"
         let kind = locale.map { localizedKindWord(in: $0) }
             ?? kindWord
-        guard let distance = distanceMetres, let bearing = bearingDegrees else {
+        guard let distance = distanceMetres, let bearing = bearingDegrees,
+              let distanceMeters = RadarAccessibility.displayRoundedMeters(
+                  distanceMeters: distance
+              ),
+              bearing.isFinite,
+              let bearingRounded = RadarAccessibility
+                  .saturatingRoundedMeters(bearing)
+        else {
             return "\(shown) · \(kind)"
         }
         let direction = MinimapGeometry.directionWord(bearingDegrees: bearing)
@@ -441,8 +448,8 @@ struct MinimapMarker: Identifiable, Equatable {
                 in: locale,
                 values: [
                     "name": shown,
-                    "distance": "\(Int(distance.rounded()))",
-                    "bearing": "\(Int(bearing.rounded()))",
+                    "distance": "\(distanceMeters)",
+                    "bearing": "\(bearingRounded)",
                     "direction": direction,
                     "kind": kind,
                     "type": type,
@@ -451,7 +458,7 @@ struct MinimapMarker: Identifiable, Equatable {
                 ]
             )
         }
-        return "\(shown) — \(Int(distance.rounded())) m away · \(Int(bearing.rounded()))° \(direction) · \(kind)\(type)\(leader)\(mark)"
+        return "\(shown) — \(distanceMeters) m away · \(bearingRounded)° \(direction) · \(kind)\(type)\(leader)\(mark)"
     }
 }
 
@@ -467,7 +474,9 @@ enum MinimapDistanceLabel {
     static func text(
         metres: Double, locale: Locale? = nil
     ) -> String {
-        let rounded = Int(metres.rounded())
+        guard let rounded = RadarAccessibility.displayRoundedMeters(
+            distanceMeters: metres
+        ) else { return "\u{2014}" }
         guard let locale else { return "\(rounded) m" }
         return L10n.Shell.Minimap.distanceMeters.formatted(
             in: locale, values: ["distance": "\(rounded)"]
@@ -478,8 +487,10 @@ enum MinimapDistanceLabel {
         distanceMetres: Double, bearingDegrees: Double,
         locale: Locale? = nil
     ) -> String {
-        let distance = Int(distanceMetres.rounded())
-        let bearing = Int(bearingDegrees.rounded())
+        let distance = RadarAccessibility
+            .saturatingRoundedMeters(distanceMetres) ?? 0
+        let bearing = RadarAccessibility
+            .saturatingRoundedMeters(bearingDegrees) ?? 0
         guard let locale else {
             return "\(distance) m \u{00B7} \(bearing)\u{00B0}"
         }

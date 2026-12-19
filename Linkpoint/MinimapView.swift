@@ -539,7 +539,10 @@ struct MinimapView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                             .offset(y: -20)
                     }
-                    if let distance = marker.distanceMetres {
+                    if let distance = marker.distanceMetres,
+                       RadarAccessibility.displayRoundedMeters(
+                           distanceMeters: distance
+                       ) != nil {
                         Text(MinimapDistanceLabel.text(metres: distance, locale: locale))
                             .linkpointFont(.caption2)
                             .foregroundStyle(mapPalette.overlayInk.color)
@@ -632,7 +635,10 @@ struct MinimapView: View {
                         .background(mapPalette.badgeBackground)
                         .clipShape(RoundedRectangle(cornerRadius: 4))
                         .offset(y: -20)
-                } else if point.clamped, let distance = marker.distanceMetres {
+                } else if point.clamped, let distance = marker.distanceMetres,
+                          RadarAccessibility.displayRoundedMeters(
+                              distanceMeters: distance
+                          ) != nil {
                     // Edge arrow (§5.5): the triangle + the
                     // distance label. The label is the distance,
                     // not a name.
@@ -655,8 +661,14 @@ struct MinimapView: View {
     private func markerLabel(_ marker: MinimapMarker, edgeClamped: Bool) -> String {
         var parts: [String] = []
         if let name = marker.displayName(hideResidentNames: hideResidentNames) { parts.append(name) }
-        if let distance = marker.distanceMetres, let bearing = marker.bearingDegrees {
-            parts.append(L10n.Shell.Minimap.markerDistanceA11y.formatted(in: locale, values: ["distance": "\(Int(distance.rounded()))", "bearing": "\(Int(bearing.rounded()))", "direction": MinimapGeometry.directionWord(bearingDegrees: bearing)]))
+        if let distance = marker.distanceMetres, let bearing = marker.bearingDegrees,
+           let distanceMeters = RadarAccessibility.displayRoundedMeters(
+               distanceMeters: distance
+           ),
+           bearing.isFinite,
+           let bearingRounded = RadarAccessibility
+               .saturatingRoundedMeters(bearing) {
+            parts.append(L10n.Shell.Minimap.markerDistanceA11y.formatted(in: locale, values: ["distance": "\(distanceMeters)", "bearing": "\(bearingRounded)", "direction": MinimapGeometry.directionWord(bearingDegrees: bearing)]))
         }
         parts.append(marker.localizedKindWord(in: locale))
         if marker.isLeader { parts.append(L10n.Shell.Minimap.leaderA11y.localized(in: locale)) }

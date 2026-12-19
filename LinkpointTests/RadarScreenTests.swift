@@ -500,6 +500,32 @@ final class RadarScreenTests: XCTestCase {
         )
     }
 
+    func testRadarUnknownDistanceNeverOnChip() {
+        // Genuine 0 stays 0, rounding matches, unknown is nil
+        // (renders "—" / omitted), huge saturates instead of
+        // trapping in Int(rounded()). Android b03adaae.
+        XCTAssertEqual(
+            RadarAccessibility.displayRoundedMeters(distanceMeters: 0), 0)
+        XCTAssertEqual(
+            RadarAccessibility.displayRoundedMeters(distanceMeters: 14.4), 14)
+        XCTAssertEqual(
+            RadarAccessibility.displayRoundedMeters(distanceMeters: 14.5), 15)
+        XCTAssertNil(RadarAccessibility.displayRoundedMeters(distanceMeters: -5))
+        XCTAssertNil(RadarAccessibility.displayRoundedMeters(distanceMeters: .nan))
+        XCTAssertNil(
+            RadarAccessibility.displayRoundedMeters(distanceMeters: .infinity))
+        XCTAssertEqual(
+            RadarAccessibility.displayRoundedMeters(distanceMeters: 1e30),
+            Int.max)
+        XCTAssertNil(RadarAccessibility.saturatingRoundedMeters(.nan))
+        XCTAssertEqual(
+            RadarAccessibility.saturatingRoundedMeters(-1e30), Int.min)
+        XCTAssertEqual(MinimapDistanceLabel.text(metres: -5), "\u{2014}")
+        XCTAssertEqual(MinimapDistanceLabel.text(metres: .nan), "\u{2014}")
+        XCTAssertEqual(
+            MinimapDistanceLabel.text(metres: 1e30), "\(Int.max) m")
+    }
+
     func testExtremeDistancesAndCoordinatesDoNotTrap() {
         let huge = RadarResident(marker: makeMarker(distance: 1e30))
         XCTAssertEqual(huge.distanceText, "\(Int.max) m")

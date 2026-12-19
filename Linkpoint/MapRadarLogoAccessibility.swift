@@ -280,6 +280,27 @@ enum RadarMarkerKind {
 enum RadarAccessibility {
     static let emptySummary = "Region radar: 0 other avatars nearby"
 
+    /// Rounded metres saturating at Int bounds instead of
+    /// trapping (Android saturatingRoundedMeters, b03adaae);
+    /// nil only for NaN.
+    static func saturatingRoundedMeters(_ meters: Double) -> Int? {
+        if meters.isNaN { return nil }
+        if meters >= Double(Int.max) { return Int.max }
+        if meters <= Double(Int.min) { return Int.min }
+        return Int(meters.rounded())
+    }
+
+    /// Rounded metres for a distance chip, or nil (unknown)
+    /// for a negative/non-finite wire distance: "-5 m" is a
+    /// fabricated measurement, while a genuine 0 renders as 0.
+    /// Huge finite distances saturate, never trap.
+    static func displayRoundedMeters(distanceMeters: Double) -> Int? {
+        guard distanceMeters.isFinite, distanceMeters >= 0 else {
+            return nil
+        }
+        return saturatingRoundedMeters(distanceMeters)
+    }
+
     /// Legend sentence for the geometric markers — Android's
     /// radar_shape_legend content description, verbatim.
     static let shapeLegendLabel =
@@ -461,7 +482,7 @@ enum RadarAccessibility {
                 }
                 return "Region radar: \(countLabel)\(roleSuffix)"
             }
-            let meters = Int(d.rounded())
+            let meters = saturatingRoundedMeters(d) ?? 0
             if let locale {
                 let unit = (meters == 1
                     ? L10n.Shell.Radar.meterOne
@@ -481,7 +502,9 @@ enum RadarAccessibility {
         }
         let dx = nearest.x - s.x
         let dy = nearest.y - s.y
-        let meters = Int((nearestDistance ?? hypot(dx, dy)).rounded())
+        let meters = saturatingRoundedMeters(
+            nearestDistance ?? hypot(dx, dy)
+        ) ?? 0
         let unit: String
         if let locale {
             unit = (meters == 1
