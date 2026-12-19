@@ -7,7 +7,7 @@ index 9903e07..45ea7b4 100644
      private val groupsWaits = SynchronizedMap<Uuid, CompletableDeferred<List<app.linkpoint.core.directory.GroupHit>>>()
  
 +    /** Classifieds searches in flight, by the query id the grid answers under: (hits, reply status). */
-+    private val classifiedsWaits = SynchronizedMap<Uuid, CompletableDeferred<Pair<List<app.linkpoint.core.directory.ClassifiedHit>, Int>>>()
++    private val directoryClassifiedsWaits = SynchronizedMap<Uuid, CompletableDeferred<Pair<List<app.linkpoint.core.directory.ClassifiedHit>, Int>>>()
 +
 +    /** Land sales searches in flight, by the query id the grid answers under. */
 +    private val landWaits = SynchronizedMap<Uuid, CompletableDeferred<List<app.linkpoint.core.directory.LandHit>>>()
@@ -19,7 +19,7 @@ index 9903e07..45ea7b4 100644
          capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
          objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
          groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
-+        classifiedsWaits.valuesSnapshot().forEach { it.cancel() }; classifiedsWaits.clear()
++        directoryClassifiedsWaits.valuesSnapshot().forEach { it.cancel() }; directoryClassifiedsWaits.clear()
 +        landWaits.valuesSnapshot().forEach { it.cancel() }; landWaits.clear()
          parcelInfoWaits.valuesSnapshot().forEach { it.cancel() }; parcelInfoWaits.clear()
          eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
@@ -59,7 +59,7 @@ index 9903e07..45ea7b4 100644
                  groupsWaits.remove(m.queryId)?.complete(m.hits)
              }
 +            is Incoming.ClassifiedsSearchResults -> {
-+                classifiedsWaits.remove(m.queryId)?.complete(m.hits to m.status)
++                directoryClassifiedsWaits.remove(m.queryId)?.complete(m.hits to m.status)
 +            }
 +            is Incoming.LandSearchResults -> {
 +                landWaits.remove(m.queryId)?.complete(m.hits)
@@ -84,13 +84,13 @@ index 9903e07..45ea7b4 100644
 +    ): app.linkpoint.core.directory.DirectoryPage<app.linkpoint.core.directory.ClassifiedHit>? {
 +        requireConnected()
 +        val queryId = Uuid.random()
-+        val wait = classifiedsWaits[queryId] ?: run {
++        val wait = directoryClassifiedsWaits[queryId] ?: run {
 +            val d = CompletableDeferred<Pair<List<app.linkpoint.core.directory.ClassifiedHit>, Int>>()
-+            classifiedsWaits.putIfAbsent(queryId, d) ?: d
++            directoryClassifiedsWaits.putIfAbsent(queryId, d) ?: d
 +        }
 +        circuit!!.send(Messages.dirClassifiedQuery(agentId, sessionId, queryId, text.trim(), flags, category, queryStart))
 +        val (hits, status) = withTimeoutOrNull(8_000L) { wait.await() }
-+            ?: run { classifiedsWaits.remove(queryId); return null }
++            ?: run { directoryClassifiedsWaits.remove(queryId); return null }
 +        val page = app.linkpoint.core.directory.DirectoryPage(queryId, queryStart, hits, status)
 +        directoryStore.recordClassifieds(page)
 +        return page
@@ -131,7 +131,7 @@ index 9903e07..45ea7b4 100644
          _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
          objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
          groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
-+        classifiedsWaits.valuesSnapshot().forEach { it.cancel() }; classifiedsWaits.clear()
++        directoryClassifiedsWaits.valuesSnapshot().forEach { it.cancel() }; directoryClassifiedsWaits.clear()
 +        landWaits.valuesSnapshot().forEach { it.cancel() }; landWaits.clear()
          parcelInfoWaits.valuesSnapshot().forEach { it.cancel() }; parcelInfoWaits.clear()
          eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
