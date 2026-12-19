@@ -456,31 +456,40 @@ final class BuildStudioTextureLogicTests: XCTestCase {
     func testTextureEntryEncodeRoundTripsWithParse() {
         let defaultTex = UUID()
         let face2Tex = UUID()
+        // Production FaceAppearance: colour is RGBA floats; material byte
+        // 0x05 = bump 5, media byte 0x01 = hasMedia; face 2 material 0x20
+        // is the fullbright bit.
         let entry = TextureEntry(
-            defaultTexture: TextureEntryFace(
+            defaultFace: FaceAppearance(
                 textureId: defaultTex,
-                rgba: 0xFF80_4020,
+                color: [1.0, 128.0 / 255.0, 64.0 / 255.0, 32.0 / 255.0],
                 repeatU: 2.0,
                 repeatV: 1.5,
+                glow: 0.2,
                 offsetU: 0.25,
                 offsetV: -0.25,
                 rotation: 0.5,
-                material: 0x05,
-                media: 0x01,
-                glow: 0.2
+                fullbright: false,
+                bump: 5,
+                shiny: 0,
+                hasMedia: true,
+                texGen: 0
             ),
-            faceTextures: [
-                2: TextureEntryFace(
+            faces: [
+                2: FaceAppearance(
                     textureId: face2Tex,
-                    rgba: 0xFFFF_FFFF,
+                    color: [1.0, 1.0, 1.0, 1.0],
                     repeatU: 3.0,
                     repeatV: 3.0,
+                    glow: 0.4,
                     offsetU: 0.0,
                     offsetV: 0.0,
                     rotation: 0.0,
-                    material: 0x20,
-                    media: 0x00,
-                    glow: 0.4
+                    fullbright: true,
+                    bump: 0,
+                    shiny: 0,
+                    hasMedia: false,
+                    texGen: 0
                 ),
             ]
         )
@@ -490,40 +499,41 @@ final class BuildStudioTextureLogicTests: XCTestCase {
 
         let parsed = TextureEntry.parse(bytes)
         XCTAssertNotNil(parsed)
-        XCTAssertEqual(parsed?.defaultTexture.textureId, defaultTex)
-        XCTAssertEqual(parsed?.defaultTexture.rgba, 0xFF80_4020)
-        XCTAssertEqual(parsed?.defaultTexture.repeatU ?? 0, 2.0, accuracy: 1e-4)
-        XCTAssertEqual(parsed?.defaultTexture.repeatV ?? 0, 1.5, accuracy: 1e-4)
-        XCTAssertEqual(parsed?.defaultTexture.offsetU ?? 0, 0.25, accuracy: 1e-3)
-        XCTAssertEqual(parsed?.defaultTexture.offsetV ?? 0, -0.25, accuracy: 1e-3)
-        XCTAssertEqual(parsed?.defaultTexture.rotation ?? 0, 0.5, accuracy: 1e-2)
-        XCTAssertEqual(parsed?.defaultTexture.glow ?? 0, 0.2, accuracy: 1e-2)
-        XCTAssertEqual(parsed?.faceTextures[2]?.textureId, face2Tex)
-        XCTAssertEqual(parsed?.faceTextures[2]?.repeatU ?? 0, 3.0, accuracy: 1e-4)
-        XCTAssertEqual(parsed?.faceTextures[2]?.material, 0x20)
-        XCTAssertEqual(parsed?.faceTextures[2]?.glow ?? 0, 0.4, accuracy: 1e-2)
+        XCTAssertEqual(parsed?.defaultFace.textureId, defaultTex)
+        XCTAssertEqual(parsed?.defaultFace.color.count, 4)
+        XCTAssertEqual(parsed?.defaultFace.color[0] ?? 0, 1.0, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsed?.defaultFace.color[1] ?? 0, 128.0 / 255.0, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsed?.defaultFace.color[2] ?? 0, 64.0 / 255.0, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsed?.defaultFace.color[3] ?? 0, 32.0 / 255.0, accuracy: 1.0 / 255.0)
+        XCTAssertEqual(parsed?.defaultFace.repeatU ?? 0, 2.0, accuracy: 1e-4)
+        XCTAssertEqual(parsed?.defaultFace.repeatV ?? 0, 1.5, accuracy: 1e-4)
+        XCTAssertEqual(parsed?.defaultFace.offsetU ?? 0, 0.25, accuracy: 1e-3)
+        XCTAssertEqual(parsed?.defaultFace.offsetV ?? 0, -0.25, accuracy: 1e-3)
+        XCTAssertEqual(parsed?.defaultFace.rotation ?? 0, 0.5, accuracy: 1e-2)
+        XCTAssertEqual(parsed?.defaultFace.glow ?? 0, 0.2, accuracy: 1e-2)
+        XCTAssertEqual(parsed?.defaultFace.bump, 5)
+        XCTAssertEqual(parsed?.defaultFace.hasMedia, true)
+        XCTAssertEqual(parsed?.face(2).textureId, face2Tex)
+        XCTAssertEqual(parsed?.face(2).repeatU ?? 0, 3.0, accuracy: 1e-4)
+        XCTAssertEqual(parsed?.face(2).fullbright, true)
+        XCTAssertEqual(parsed?.face(2).glow ?? 0, 0.4, accuracy: 1e-2)
+        XCTAssertEqual(parsed?.explicitFaces, [2])
     }
 
     func testBuildPbrOverrideGltfJsonEmitsValidMaterialJson() throws {
         let baseMaterialId = UUID()
         let albedoId = UUID()
         let normalId = UUID()
+        // Production state carries factors + texture ids only; alpha < 1
+        // emits BLEND, and JSON is empty unless hasOverrides is set.
         let state = BuildStudioPbrEditorState(
             baseMaterialId: baseMaterialId,
-            baseColorTextureId: albedoId,
-            normalTextureId: normalId,
-            baseColorR: 0.8,
-            baseColorG: 0.6,
-            baseColorB: 0.4,
-            alphaFactor: 0.9,
             metallicFactor: 0.75,
             roughnessFactor: 0.3,
-            emissiveR: 0.1,
-            emissiveG: 0.2,
-            emissiveB: 0.3,
-            alphaMode: .mask,
-            alphaCutoff: 0.45,
-            doubleSided: true
+            alpha: 0.9,
+            baseColorTextureId: albedoId,
+            normalTextureId: normalId,
+            hasOverrides: true
         )
 
         let jsonString = BuildStudioTextureLogic.buildPbrOverrideGltfJson(from: state)
@@ -532,8 +542,13 @@ final class BuildStudioTextureLogicTests: XCTestCase {
         let materials = try XCTUnwrap(root["materials"] as? [[String: Any]])
         XCTAssertEqual(materials.count, 1)
         let material = materials[0]
-        XCTAssertEqual(material["alphaMode"] as? String, "MASK")
-        XCTAssertEqual(material["doubleSided"] as? Bool, true)
+        XCTAssertEqual(material["alphaMode"] as? String, "BLEND")
+        let pbr = try XCTUnwrap(material["pbrMetallicRoughness"] as? [String: Any])
+        XCTAssertEqual((pbr["metallicFactor"] as? NSNumber)?.doubleValue ?? 0, 0.75, accuracy: 1e-6)
+        XCTAssertEqual((pbr["roughnessFactor"] as? NSNumber)?.doubleValue ?? 0, 0.3, accuracy: 1e-6)
+        let baseColorFactor = try XCTUnwrap(pbr["baseColorFactor"] as? [NSNumber])
+        XCTAssertEqual(baseColorFactor.count, 4)
+        XCTAssertEqual(baseColorFactor[3].doubleValue, 0.9, accuracy: 1e-6)
 
         let images = try XCTUnwrap(root["images"] as? [[String: Any]])
         let uris = Set(images.compactMap { $0["uri"] as? String })

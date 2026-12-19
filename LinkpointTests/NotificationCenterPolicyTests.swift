@@ -220,7 +220,7 @@ final class NotificationCenterPolicyTests: XCTestCase {
             itemId: "22222222-2222-2222-2222-222222222222",
             objectName: "Dance Ball",
             objectOwner: "Host Resident",
-            questions: P.permTriggerAnimation
+            questions: 0x0010
         )
         let urlOffer = LiveLoadUrlOffer(
             offerId: "offer-url-1",
@@ -293,16 +293,16 @@ final class NotificationCenterPolicyTests: XCTestCase {
             itemId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
             objectName: "Pose Stand",
             objectOwner: "Creator",
-            questions: P.permTriggerAnimation
+            questions: 0x0010
         )
         store.applyLiveScriptAndUrlOffers(scriptPermissions: [grantOffer], loadUrls: [], nowMs: 1000)
         guard let grantPrompt = store.pendingScriptPermissions.first else {
             return XCTFail("Expected pending script permission prompt")
         }
         let grantOutcome = store.answerScriptPermission(grantPrompt, grant: true, sceneActive: true)
-        XCTAssertEqual(grantOutcome, .sent(wireId: 0xFFFF_0084, answerBits: P.permTriggerAnimation))
+        XCTAssertEqual(grantOutcome, .sent(wireId: 0xFFFF_0084, answerBits: 0x0010))
         XCTAssertEqual(recordedReplies.last?.wireId, 0xFFFF_0084)
-        XCTAssertEqual(recordedReplies.last?.answerBits, P.permTriggerAnimation)
+        XCTAssertEqual(recordedReplies.last?.answerBits, 0x0010)
         XCTAssertTrue(store.pendingScriptPermissions.isEmpty)
         XCTAssertEqual(store.scriptPermissionAuditLog.count, 1)
         XCTAssertNil(store.scriptPermissionErrorMessage)
@@ -337,7 +337,7 @@ final class NotificationCenterPolicyTests: XCTestCase {
             itemId: "ffffffff-ffff-ffff-ffff-ffffffffffff",
             objectName: "Vehicle HUD",
             objectOwner: "Driver",
-            questions: P.permTakeControls
+            questions: 0x0004
         )
         store.applyLiveScriptAndUrlOffers(scriptPermissions: [failedOffer], loadUrls: [], nowMs: 3000)
         guard let failedPrompt = store.pendingScriptPermissions.first else {

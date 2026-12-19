@@ -299,7 +299,7 @@ final class WorldSoundEngineTests: XCTestCase {
         XCTAssertEqual(fetchCount.value, 1)
 
         // 4. Even with PCM cache cleared and No-Asset-Fetch re-enabled, .sounds disk cache serves it.
-        pipeline.pcmCache.removeAll()
+        pipeline.pcmCache.clear()
         allowFetch = false
         let diskHitResult = await pipeline.loadClip(soundId: allowedId)
         guard case .success(let diskClip) = diskHitResult else {
@@ -330,7 +330,8 @@ final class WorldSoundEngineTests: XCTestCase {
         }
 
         XCTAssertEqual(controller.activeVoiceCount, 10)
-        XCTAssertEqual(controller.activeHrtfDirectives.count, HeadTrackedSpatialAudioPolicy.maxSpatialVoices)
+        XCTAssertEqual(controller.lastHrtfHqDirectives.count, HeadTrackedSpatialAudioPolicy.maxSpatialVoices)
+        XCTAssertEqual(controller.lastStereoOverflowChannels.count, 2)
         XCTAssertFalse(HeadTrackedSpatialAudioPolicy.voiceRerouted)
     }
 
@@ -355,10 +356,10 @@ final class WorldSoundEngineTests: XCTestCase {
         // Detach headphones -> triggers 250 ms constant-power crossfade to stereo fallback.
         var fallback = Self.activeSpatialStatus
         fallback.routeIsHeadphones = false
-        controller.applySpatialStatus(fallback, binauralRoute: .speakers)
+        controller.applySpatialStatus(fallback, binauralRoute: .builtInSpeaker)
 
         XCTAssertNotNil(controller.activeCrossfade)
-        XCTAssertEqual(controller.activeCrossfade?.transition.durationMilliseconds, 250)
+        XCTAssertEqual(controller.activeCrossfade?.transition.crossfadeMilliseconds, 250)
         XCTAssertEqual(controller.activeVoiceCount, 1)
 
         // Midpoint (125 ms): both subgraphs have non-zero constant-power gain (g_old^2 + g_new^2 ≈ 1).
@@ -396,7 +397,7 @@ final class WorldSoundEngineTests: XCTestCase {
         let controller = WorldSoundSceneController()
         var speakerStatus = Self.activeSpatialStatus
         speakerStatus.routeIsHeadphones = false
-        controller.applySpatialStatus(speakerStatus, binauralRoute: .speakers)
+        controller.applySpatialStatus(speakerStatus, binauralRoute: .builtInSpeaker)
 
         // Build a clip containing NaN and Infinity to confirm audio-thread sanitization.
         var dirtySamples = [Float](repeating: 0.5, count: 512)

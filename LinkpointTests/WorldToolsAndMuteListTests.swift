@@ -1142,7 +1142,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
 
         // Callbacks alone without runtime capabilities stay read-only.
         store.applyParcelCapabilities(.none)
-        store.saveParcelPropertiesHandler = { _, _ in .dispatched }
+        store.saveParcelPropertiesHandler = { _, _ in .sent }
         XCTAssertFalse(store.supportsParcelMutation)
 
         // Both capability flag and at least one wired callback enable parcel admin copy.
@@ -1153,11 +1153,11 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         store.saveParcelPropertiesHandler = nil
         XCTAssertFalse(store.supportsParcelMutation)
 
-        store.updateParcelAccessListHandler = { _, _ in .dispatched }
+        store.updateParcelAccessListHandler = { _, _ in .sent }
         XCTAssertTrue(store.supportsParcelMutation)
 
         store.updateParcelAccessListHandler = nil
-        store.returnParcelObjectsHandler = { _, _ in .dispatched }
+        store.returnParcelObjectsHandler = { _, _ in .sent }
         XCTAssertTrue(store.supportsParcelMutation)
 
         store.returnParcelObjectsHandler = nil
@@ -1417,12 +1417,12 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         store.applyTaskInventory(
             localId: localId,
             items: [
-                TaskInventoryEntry(
+                ShoppingTaskItem(
                     itemId: UUID(),
                     name: "Sit Script",
                     assetType: 10,
-                    invType: 10,
-                    isScript: true
+                    typeLabel: "Script",
+                    nextOwnerMask: 0x0000_8000
                 ),
             ]
         )
