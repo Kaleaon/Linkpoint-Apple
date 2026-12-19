@@ -590,8 +590,12 @@ final class McpBridgeCoordinator {
         let scopeAtStart = accessScope
         let relayUrlAtStart = relayUrl.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        server.start(config: config, evaluator: evaluator) { [weak self] result in
-            Task { @MainActor in
+        // Synchronous transports (and synchronous start failures) complete
+        // on the caller's thread; only off-main callbacks hop via Task, so
+        // a ready/failure delivered on main is never left as .starting
+        // until a later runloop turn (same pattern as
+        // dispatchJsonRpcFromTransport).
+        let handleStartResult: @MainActor (Result<Int, Error>) -> Void = { [weak self] result in
                 guard let self else { return }
                 switch result {
                 case .failure(let error):
@@ -626,8 +630,12 @@ final class McpBridgeCoordinator {
                                 bearerToken: self.bearerToken,
                                 serverSeam: seam
                             ) { [weak self] nextState in
-                                Task { @MainActor in
-                                    self?.relayState = nextState
+                                if Thread.isMainThread {
+                                    MainActor.assumeIsolated { self?.relayState = nextState }
+                                } else {
+                                    Task { @MainActor in
+                                        self?.relayState = nextState
+                                    }
                                 }
                             }
                         } catch {
@@ -651,6 +659,12 @@ final class McpBridgeCoordinator {
                     )
                     self.lifecycleStatus = self.lifecyclePolicy.status
                 }
+        }
+        server.start(config: config, evaluator: evaluator) { result in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { handleStartResult(result) }
+            } else {
+                Task { @MainActor in handleStartResult(result) }
             }
         }
     }
@@ -735,8 +749,12 @@ final class McpBridgeCoordinator {
                     return
                 }
                 let began = backgroundAssertions.beginAssertion { [weak self] in
-                    Task { @MainActor in
-                        self?.handleBackgroundAssertionExpired()
+                    if Thread.isMainThread {
+                        MainActor.assumeIsolated { self?.handleBackgroundAssertionExpired() }
+                    } else {
+                        Task { @MainActor in
+                            self?.handleBackgroundAssertionExpired()
+                        }
                     }
                 }
                 if !began {
