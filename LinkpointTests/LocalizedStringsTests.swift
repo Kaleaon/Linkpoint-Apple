@@ -132,7 +132,7 @@ final class LocalizedStringsTests: XCTestCase {
     }
 
     func testTypedKeyInventoryCountsAndUniqueness() {
-        XCTAssertEqual(LocalizedStrings.coreKeys.count, 395)
+        XCTAssertEqual(LocalizedStrings.coreKeys.count, 452)
         XCTAssertFalse(LocalizedStrings.shellKeys.isEmpty)
         XCTAssertEqual(
             LocalizedStrings.allKeys.count,

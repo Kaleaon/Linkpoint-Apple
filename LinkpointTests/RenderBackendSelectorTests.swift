@@ -394,12 +394,12 @@ final class RenderBackendSelectorTests: XCTestCase {
         XCTAssertEqual(capableStatus.activeBackend, .metal)
         XCTAssertEqual(capableStatus.activeEngine, .filamentMetal)
         XCTAssertEqual(capableStatus.activeEngine.label, "Metal (Filament)")
-        XCTAssertEqual(capableStatus.statusLine, "Metal (Filament) · Apple Test GPU · Metal 3")
+        XCTAssertEqual(capableStatus.statusLine, "Apple Test GPU · Metal 3 · active: Metal (Filament)")
 
         let incapableStatus = RenderBackendProbe.evaluatePreFlight(requested: .metal, capability: incapable)
         XCTAssertEqual(incapableStatus.activeBackend, .metalReduced)
         XCTAssertEqual(incapableStatus.activeEngine, .metalReduced)
-        XCTAssertTrue(incapableStatus.statusLine.hasPrefix("Reduced Metal (fallback)"))
+        XCTAssertTrue(incapableStatus.statusLine.hasPrefix("Old GPU · Metal · active: Reduced Metal"))
         XCTAssertFalse(incapableStatus.statusLine.contains("Metal (Filament)"))
 
         let initFailureStatus = RenderBackendProbe.buildInitFailureFallback(
@@ -409,14 +409,14 @@ final class RenderBackendSelectorTests: XCTestCase {
         )
         XCTAssertEqual(initFailureStatus.activeBackend, .metalReduced)
         XCTAssertEqual(initFailureStatus.activeEngine, .metalReduced)
-        XCTAssertTrue(initFailureStatus.statusLine.hasPrefix("Reduced Metal (fallback)"))
+        XCTAssertTrue(initFailureStatus.statusLine.hasPrefix("Apple Test GPU · Metal 3 · active: Reduced Metal"))
         XCTAssertFalse(initFailureStatus.statusLine.contains("Metal (Filament)"))
 
         // Explicit engine override ensures MetalWorldRenderEngine is never
         // mislabeled as "Metal (Filament)" even when requested == .metal.
         let stampedReduced = capableStatus.withActiveEngine(.metalReduced)
         XCTAssertEqual(stampedReduced.activeEngine, .metalReduced)
-        XCTAssertEqual(stampedReduced.statusLine, "Reduced Metal · Apple Test GPU · Metal 3")
+        XCTAssertEqual(stampedReduced.statusLine, "Apple Test GPU · Metal 3 · active: Reduced Metal")
         XCTAssertFalse(stampedReduced.statusLine.contains("Metal (Filament)"))
 
         let marker = RenderBackendProbe.encodeRenderAttemptMarker(backend: .metal)
@@ -426,6 +426,6 @@ final class RenderBackendSelectorTests: XCTestCase {
             marker: marker
         )
         XCTAssertEqual(recovered?.activeEngine, .metalReduced)
-        XCTAssertTrue(recovered?.statusLine.hasPrefix("Reduced Metal (fallback)") ?? false)
+        XCTAssertTrue(recovered?.statusLine.hasPrefix("Apple Test GPU · Metal 3 · active: Reduced Metal") ?? false)
     }
 }

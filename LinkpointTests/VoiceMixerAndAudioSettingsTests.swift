@@ -217,17 +217,17 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertTrue(shared.contains("AccessibleActionRow"))
         XCTAssertTrue(shared.contains("AccessibleControlsDefaults.minControlRowHeight"))
         XCTAssertTrue(shared.contains("ellipsis.circle"))
-        XCTAssertTrue(shared.contains(".accessibilityLabel(\"Moderation options\")"))
+        XCTAssertTrue(shared.contains(".accessibilityLabel(L10n.Shell.Voice.moderationOptions.key)"))
         XCTAssertTrue(shared.contains(".accessibilityHint("))
         XCTAssertTrue(shared.contains("isVoiceModerator"))
         XCTAssertTrue(shared.contains(".contextMenu"))
 
-        XCTAssertTrue(shared.contains("\"Mute for me only\""))
-        XCTAssertTrue(shared.contains("\"Unmute for me\""))
-        XCTAssertTrue(shared.contains("\"Mute voice\""))
-        XCTAssertTrue(shared.contains("\"Unmute voice\""))
-        XCTAssertTrue(shared.contains("\"Mute all voices\""))
-        XCTAssertTrue(shared.contains("\"Unmute all voices\""))
+        XCTAssertTrue(shared.contains("L10n.Shell.Voice.muteForMeOnly.key"))
+        XCTAssertTrue(shared.contains("L10n.Shell.Voice.unmuteForMe.key"))
+        XCTAssertTrue(shared.contains("L10n.Shell.Voice.muteVoice.key"))
+        XCTAssertTrue(shared.contains("L10n.Shell.Voice.unmuteVoice.key"))
+        XCTAssertTrue(shared.contains("L10n.Shell.Voice.muteAllVoices.key"))
+        XCTAssertTrue(shared.contains("L10n.Shell.Voice.unmuteAllVoices.key"))
     }
 
     func testAllVoiceViewsUseSharedVoiceProcessingSectionWithZeroDuplicateSteppers() throws {

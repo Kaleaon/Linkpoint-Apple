@@ -323,13 +323,13 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
     }
 
     // Cycle 643 engine-init partition guard: core + optional
-    // must cover the 20-material bundle catalog exactly, or a
+    // must cover the 21-material bundle catalog exactly, or a
     // catalog material would silently never load at init.
     func testStagedPartitionCoversBundleCatalogExactly() {
         let partitioned = StagedMaterialCatalog.coreNames
             + StagedMaterialCatalog.optionalNames
-        XCTAssertEqual(partitioned.count, 20)
-        XCTAssertEqual(Set(partitioned).count, 20)
+        XCTAssertEqual(partitioned.count, 21)
+        XCTAssertEqual(Set(partitioned).count, 21)
         XCTAssertEqual(Set(partitioned),
                        Set(MaterialBundlePolicy.catalog))
     }
