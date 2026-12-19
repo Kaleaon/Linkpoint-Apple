@@ -18,8 +18,8 @@ final class GroupInfoSheetModerationTests: XCTestCase {
             id: groupId,
             name: "Builders",
             acceptNotices: true,
-            listInProfile: true,
-            powers: GroupAdminPowers.memberInvite | GroupAdminPowers.memberEject
+            powers: GroupAdminPowers.inviteMembers | GroupAdminPowers.ejectMembers,
+            listInProfile: true
         )
         XCTAssertFalse(memberOnly.canEditGroupIdentity)
         XCTAssertFalse(memberOnly.canChangeIdentity)
@@ -28,8 +28,8 @@ final class GroupInfoSheetModerationTests: XCTestCase {
             id: groupId,
             name: "Builders",
             acceptNotices: true,
-            listInProfile: true,
-            powers: GroupMembership.changeIdentityPowerBit
+            powers: GroupMembership.changeIdentityPowerBit,
+            listInProfile: true
         )
         XCTAssertTrue(officer.canEditGroupIdentity)
         XCTAssertTrue(officer.canChangeIdentity)
@@ -95,16 +95,18 @@ final class GroupInfoSheetModerationTests: XCTestCase {
     func testSetGroupAcceptNoticesAndListInProfileUpdateIndependently() {
         let store = SocialChatStore()
         let groupId = UUID()
-        store.setActiveSession(true)
-        store.setGroups([
+        store.bindSession(gridKey: "test-grid", name: "Tester")
+        store.applyGroupMemberships([
             GroupMembership(
                 id: groupId,
                 name: "Builders",
                 acceptNotices: true,
-                listInProfile: true,
-                powers: 0
+                powers: 0,
+                listInProfile: true
             ),
         ])
+
+        store.applyMuteCapabilities(.allLive)
 
         var recordedCalls: [(UUID, Bool, Bool)] = []
         store.onSetGroupAcceptNotices = { id, acceptNotices, listInProfile in
@@ -143,7 +145,7 @@ final class GroupInfoSheetModerationTests: XCTestCase {
         let groupId = UUID()
         let roleA = UUID()
         let roleB = UUID()
-        store.setActiveSession(true)
+        store.bindSession(gridKey: "test-grid", name: "Tester")
 
         XCTAssertNil(store.activeGroupTitle(for: groupId))
 
@@ -158,8 +160,8 @@ final class GroupInfoSheetModerationTests: XCTestCase {
 
         store.applyGroupTitles(
             [
-                GroupTitleChoiceRow(roleId: roleA, title: "Member", isSelected: false),
-                GroupTitleChoiceRow(roleId: roleB, title: "Officer", isSelected: true),
+                GroupTitleChoiceRow(groupId: groupId, roleId: roleA, title: "Member", isSelected: false),
+                GroupTitleChoiceRow(groupId: groupId, roleId: roleB, title: "Officer", isSelected: true),
             ],
             for: groupId
         )
@@ -167,6 +169,10 @@ final class GroupInfoSheetModerationTests: XCTestCase {
 
         store.applyGroupOwnTitles([groupId: "Lead Architect"])
         XCTAssertEqual(store.activeGroupTitle(for: groupId), "Lead Architect")
+
+        store.applyGroupMemberships([
+            GroupMembership(id: groupId, name: "Builders", acceptNotices: true, powers: 0),
+        ])
 
         // Setting active title updates both groupOwnTitlesByGroup and groupTitlesByGroup.
         var sentRoleId: UUID?
@@ -211,11 +217,15 @@ final class GroupInfoSheetModerationTests: XCTestCase {
         // Offline session -> .offline
         var outcome: GroupAdminActionOutcome?
         store.updateGroupInfo(groupId: groupId, draft: draft) { outcome = $0 }
-        XCTAssertEqual(outcome, .offline)
+        if case .offline = outcome {
+            // Expected
+        } else {
+            XCTFail("Expected .offline, got \(String(describing: outcome))")
+        }
 
         // Active session without changeIdentity power -> .unauthorized
-        store.setActiveSession(true)
-        store.setGroups([
+        store.bindSession(gridKey: "test-grid", name: "Tester")
+        store.applyGroupMemberships([
             GroupMembership(id: groupId, name: "Builders", acceptNotices: true, powers: 0),
         ])
         store.updateGroupInfo(groupId: groupId, draft: draft) { outcome = $0 }
@@ -226,7 +236,7 @@ final class GroupInfoSheetModerationTests: XCTestCase {
         }
 
         // Grant changeIdentity power, test invalid input -> .invalidInput
-        store.setGroups([
+        store.applyGroupMemberships([
             GroupMembership(
                 id: groupId,
                 name: "Builders",
@@ -277,14 +287,14 @@ final class GroupInfoSheetModerationTests: XCTestCase {
     func testPerTabErrorsPopulateOnFailureAndClearOnApply() {
         let store = SocialChatStore()
         let groupId = UUID()
-        store.setActiveSession(true)
+        store.bindSession(gridKey: "test-grid", name: "Tester")
 
         store.onRequestGroupMembers = nil
         store.refreshGroupMembers(groupId: groupId)
         XCTAssertNotNil(store.groupMembersErrorByGroup[groupId])
 
         store.applyGroupMembers(
-            [GroupMemberRow(id: UUID(), displayName: "Test Resident")],
+            [GroupMemberRow(id: UUID(), groupId: groupId, name: "Test Resident")],
             for: groupId,
             append: false
         )
@@ -295,7 +305,7 @@ final class GroupInfoSheetModerationTests: XCTestCase {
         XCTAssertNotNil(store.groupRolesErrorByGroup[groupId])
 
         store.applyGroupRoles(
-            [GroupRoleRow(id: UUID(), name: "Everyone", title: "Member", description: "", memberCount: 1, powers: 0)],
+            [GroupRoleRow(id: UUID(), groupId: groupId, name: "Everyone", title: "Member", description: "", powers: 0, memberCount: 1)],
             for: groupId
         )
         XCTAssertNil(store.groupRolesErrorByGroup[groupId])
@@ -312,9 +322,10 @@ final class GroupInfoSheetModerationTests: XCTestCase {
             "setGroupRoleMembershipGroupId:roleId:memberId:add:",
             "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:",
         ]
-        let caps = LinkpointBaseCapabilities.probe { selector in
-            supportedSelectors.contains(selector)
-        }
+        let caps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { supportedSelectors.contains($0) },
+            groupInfoRespondsTo: { _ in false }
+        )
         XCTAssertTrue(caps.groupMembers)
         XCTAssertTrue(caps.groupTitles)
         XCTAssertTrue(caps.groupInvites)
@@ -322,7 +333,10 @@ final class GroupInfoSheetModerationTests: XCTestCase {
         XCTAssertTrue(caps.groupRoleMutations)
         XCTAssertTrue(caps.groupInfoUpdate)
 
-        let emptyCaps = LinkpointBaseCapabilities.probe { _ in false }
+        let emptyCaps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false }
+        )
         XCTAssertFalse(emptyCaps.groupMembers)
         XCTAssertFalse(emptyCaps.groupTitles)
         XCTAssertFalse(emptyCaps.groupInvites)
