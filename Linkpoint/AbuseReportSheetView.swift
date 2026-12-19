@@ -149,7 +149,7 @@ struct AbuseReportSheetView: View {
                     .accessibilityHidden(true)
                 Text(result.statusMessage)
                     .linkpointFont(.footnote)
-                    .foregroundStyle(result.isSubmitted ? .primary : .red)
+                    .foregroundStyle(result.isSubmitted ? Color.primary : Color.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityIdentifier("abuse_report_result_banner")
@@ -280,7 +280,7 @@ struct AbuseReportSheetView: View {
             AccessibleSwitchRow(
                 title: L10n.Shell.AbuseReport.includeViewerScreenshot.localized(in: locale),
                 isOn: $draft.includeScreenshot,
-                accessibilityId: "abuse_report_screenshot_toggle"
+                accessibilityIdentifier: "abuse_report_screenshot_toggle"
             )
 
             #if canImport(UIKit)

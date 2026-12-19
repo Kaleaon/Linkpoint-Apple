@@ -30,7 +30,7 @@
                 Section {
                     HStack(alignment: .center, spacing: 12) {
                         Image(systemName: snapshot.enabled ? "lock.shield.fill" : "lock.open")
-                            .foregroundStyle(snapshot.enabled ? .orange : .secondary)
+                            .foregroundStyle(snapshot.enabled ? Color.orange : Color.secondary)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(

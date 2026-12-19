@@ -307,7 +307,7 @@ final class SocialChatStore {
     @ObservationIgnored private var recordedOfferNotificationIds: Set<String> = []
     @ObservationIgnored private var recordedDialogNotificationIds: Set<String> = []
     @ObservationIgnored private var answeredNoticeAttachments: [UUID: GroupNoticeAttachmentState] = [:]
-    @ObservationIgnored private var signedInAgentId: UUID?
+    @ObservationIgnored private(set) var signedInAgentId: UUID?
     @ObservationIgnored private var signedInDisplayName: String?
 
     // MARK: - App-Only Excluded-Type State (UIKit / App Target)
