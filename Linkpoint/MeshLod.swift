@@ -244,6 +244,24 @@ final class MeshLodStore {
         failures[MeshLodKey(assetId: id, lod: lod ?? MeshLod.lodNames[3])] = error
     }
 
+    /// Record a transient no-capability failure for an id (mirror
+    /// cycle 786, Android 30bf10fb/91fa4cf5): the GetMesh2
+    /// capability was not yet available, so nothing was fetched
+    /// and the failure must not poison the store. Evicts the
+    /// download marker and every recorded failure for the id —
+    /// mirroring the trunk evicting its cached download/decode
+    /// jobs on `NoCapabilityException` — so the next `request(id:)`
+    /// retries once the capability lands. Decoded records are
+    /// kept: a transient capability gap never discards a mesh
+    /// already held. Permanent failures still go through
+    /// `noteFailed`, which keeps the id failed.
+    func noteTransientCapabilityFailure(id: UUID) {
+        downloads.remove(id)
+        for name in MeshLod.lodNames {
+            failures.removeValue(forKey: MeshLodKey(assetId: id, lod: name))
+        }
+    }
+
     /// The first recorded failure for an id — a per-LOD decode
     /// failure if one exists, else the download failure — or nil
     /// when nothing for this id has failed yet. Mirrors the trunk's
@@ -308,3 +326,4 @@ final class MeshLodStore {
         failures.removeAll()
     }
 }
+

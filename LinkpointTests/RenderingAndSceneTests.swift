@@ -124,6 +124,26 @@ final class RenderingAndSceneTests: XCTestCase {
         XCTAssertEqual(MeshLodStore.signatureWithLod(base: baseSig, lodName: nil), baseSig &* 31)
     }
 
+    func testMeshLodTransientCapabilityFailureDoesNotPoisonStore() {
+        // Mirror cycle 786 (Android 30bf10fb/91fa4cf5): a transient
+        // no-capability failure evicts the download marker and the
+        // recorded failure, so the next request retries; a
+        // permanent failure keeps the id failed.
+        let store = MeshLodStore()
+        let id = UUID()
+        XCTAssertTrue(store.request(id: id))
+        XCTAssertFalse(store.request(id: id))
+        store.noteFailed(id: id, error: NSError(domain: "test", code: 1))
+        XCTAssertNotNil(store.failure(id: id))
+        store.noteTransientCapabilityFailure(id: id)
+        XCTAssertNil(store.failure(id: id))
+        XCTAssertEqual(store.downloadCount, 0)
+        XCTAssertTrue(store.request(id: id))
+        store.noteFailed(id: id, error: NSError(domain: "test", code: 2))
+        XCTAssertFalse(store.request(id: id))
+        XCTAssertNotNil(store.failure(id: id))
+    }
+
     func testShadowClampingSunShadowsAndWaterFog() {
         XCTAssertEqual(shadowDetailClamped(-5), 0)
         XCTAssertEqual(shadowDetailClamped(1), 1)
@@ -1725,3 +1745,4 @@ final class RenderingAndSceneTests: XCTestCase {
         #endif
     }
 }
+
