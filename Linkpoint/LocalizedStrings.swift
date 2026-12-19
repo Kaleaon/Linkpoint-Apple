@@ -4107,6 +4107,7 @@ extension LocalizedStrings.Shell {
         public static let bridgeStatusHeader = L10nKey(rawValue: "shell.mcp.bridge_status_header")
         public static let clientLabel = L10nKey(rawValue: "shell.mcp.client_label")
         public static let copyClientConfigJson = L10nKey(rawValue: "shell.mcp.copy_client_config_json")
+        public static let copyConnectionBlock = L10nKey(rawValue: "shell.mcp.copy_connection_block")
         public static let copyToken = L10nKey(rawValue: "shell.mcp.copy_token")
         public static let emergencyKillSwitchHeader = L10nKey(rawValue: "shell.mcp.emergency_kill_switch_header")
         public static let engageEmergencyKillSwitch = L10nKey(rawValue: "shell.mcp.engage_emergency_kill_switch")
@@ -4117,7 +4118,7 @@ extension LocalizedStrings.Shell {
         public static let serverIdProtocol = L10nKey(rawValue: "shell.mcp.server_id_protocol")
         public static let toolApprovalRequired = L10nKey(rawValue: "shell.mcp.tool_approval_required")
         public static let toolLabel = L10nKey(rawValue: "shell.mcp.tool_label")
-        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bridgeStatusFooter, bridgeStatusHeader, clientLabel, copyClientConfigJson, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
+        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bridgeStatusFooter, bridgeStatusHeader, clientLabel, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
     }
 
     public enum Places {

@@ -379,6 +379,14 @@ struct McpControlCenterView: View {
                     .accessibilityIdentifier("mcp_rotate_token_button")
                 }
 
+                Button(L10n.Shell.Mcp.copyConnectionBlock.key) {
+                    copyToClipboard(coordinator.connectionBlock)
+                    noticeMessage = "MCP connection block copied"
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("mcp_copy_connection_block_button")
+
                 Button(L10n.Shell.Mcp.copyClientConfigJson.key) {
                     copyToClipboard(coordinator.clientConfigSnippet)
                     noticeMessage = "MCP client config JSON copied"

@@ -255,6 +255,37 @@ final class McpBridgeCoordinator {
         )
     }
 
+    /// One copy-paste block connecting any MCP agent (Android
+    /// McpConnectionBlock parity, Joe Dec 18, 2026). A configured
+    /// relay URL wins even before the relay scope is selected,
+    /// with the scope step named as the NOT READY reason until
+    /// it is.
+    var connectionBlock: String {
+        let relayConfigured = !relayUrl
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !McpConnectionBlockPolicy.isPlaceholderEndpoint(relayUrl)
+        let running: Bool
+        if case .running = runtimeStatus {
+            running = true
+        } else {
+            running = false
+        }
+        return McpConnectionBlockPolicy.build(
+            transport: relayConfigured
+                ? McpConnectionBlockPolicy.transportRelay
+                : McpConnectionBlockPolicy.transportHttp,
+            endpointUrl: relayConfigured
+                ? McpConnectionBlockPolicy.clientRelayEndpoint(relayUrl)
+                : primaryDisplayUrl,
+            bearerToken: bearerToken,
+            serverRunning: running
+                && (!relayConfigured || accessScope == .internetRelay),
+            extraProblem: relayConfigured && accessScope != .internetRelay
+                ? "select the Internet WSS Relay scope in Linkpoint so "
+                    + "the phone connects out to this relay address"
+                : nil)
+    }
+
     var serverName: String {
         McpPlatformIdentity.serverName
     }
