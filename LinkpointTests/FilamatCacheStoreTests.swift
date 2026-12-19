@@ -2,7 +2,11 @@
 // MobileMaterialCompiler cache half, 5726655a).
 
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class FilamatCacheStoreTests: XCTestCase {
     private var root: URL!

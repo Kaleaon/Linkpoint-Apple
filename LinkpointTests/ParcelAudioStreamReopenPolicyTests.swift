@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 // Mirror cycle 756 (iOS), landed session 1536 with
 // ParcelAudioStreamReopenPolicy.swift. Mirrors Android StreamMetaTest
