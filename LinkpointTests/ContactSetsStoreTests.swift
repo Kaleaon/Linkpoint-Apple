@@ -140,7 +140,7 @@ final class ContactSetsStoreTests: XCTestCase {
 
         for surface in [darkSurface, lightSurface] {
             for hex in testHexes {
-                for preset in [AccessibilityColourblindPreset.off, .deuteranopia, .protanopia, .tritanopia] {
+                for preset in [AccessibilityColourblindPreset.off, .deutan, .protan, .tritan] {
                     let aa = ContactSetsPolicy.resolvedColorRGB(
                         rawHex: hex,
                         against: surface,

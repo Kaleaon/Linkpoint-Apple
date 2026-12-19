@@ -217,7 +217,15 @@ final class VisionOsSpatialSceneTests: XCTestCase {
         XCTAssertEqual(store.liveSceneRevision, 1)
 
         let initialWaterRev = store.waterFogRevision
-        store.updateWaterSettings(WaterFogSettings(waterHeight: 24.5))
+        store.updateWaterSettings(
+            WaterFogSettings(
+                fogColor: WaterFog.defaultFogColor,
+                fogDensity: WaterFog.defaultFogDensity,
+                fogMod: WaterFog.defaultFogMod,
+                waterHeight: 24.5,
+                blurMultiplier: 0.04
+            )
+        )
         XCTAssertEqual(store.waterFogRevision, initialWaterRev + 1)
     }
 

@@ -1172,7 +1172,7 @@ final class NavigationCoordinatorTests: XCTestCase {
 
     func testFocusWorldMapCentersViewportAndPreservesPendingFocus() {
         let driver = MockNavigationDriver()
-        driver.currentRegionHandle = MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000)
+        driver.currentRegionHandle = Int64(MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1000))
         driver.currentRegionName = "Home Region"
         let coordinator = NavigationCoordinator(driver: driver)
 

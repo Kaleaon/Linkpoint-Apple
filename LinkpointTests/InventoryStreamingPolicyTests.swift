@@ -324,8 +324,8 @@ final class InventoryStreamingPolicyTests: XCTestCase {
             ]
         )
         XCTAssertEqual(msg.id, InventoryStreaming.copyInventoryFromNotecardId)
-        XCTAssertTrue(msg.reliable)
-        XCTAssertTrue(msg.zerocoded)
+        // RadarOutgoingMessage carries id+body only; reliability and
+        // zerocoding are wire-layer concerns, not message fields.
         // 4 fixed UUIDs (64 B) + 1 count byte + 2 * (2 UUIDs = 32 B) = 129 bytes.
         XCTAssertEqual(msg.body.count, 129)
 

@@ -445,9 +445,9 @@ final class BuildStudioLiveCommitTests: XCTestCase {
         store.bindSession(
             gridKey: "agni",
             name: "Builder Resident",
-            selfId: UUID(),
-            capabilities: ["ModifyMaterialParams": "https://sim.example.com/cap/modify"]
+            agentId: UUID()
         )
+        store.applyCapabilities(["ModifyMaterialParams": "https://sim.example.com/cap/modify"])
         XCTAssertEqual(store.modifyMaterialParamsCapUrl, "https://sim.example.com/cap/modify")
 
         var capturedLocalId: Int64?

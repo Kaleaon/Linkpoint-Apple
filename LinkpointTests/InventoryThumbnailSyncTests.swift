@@ -287,7 +287,7 @@ final class InventoryThumbnailSyncTests: XCTestCase {
         }
 
         let store = CommerceInventoryStore(aisLinkTransport: transport)
-        store.setActiveSession(true)
+        store.bindSession(gridKey: "test-grid", name: "Tester", agentId: nil)
         store.applyCapabilities(["InventoryAPIv3": "https://sim.example.com/cap/ais3"])
 
         let snapshot = InventorySnapshot(
@@ -344,7 +344,7 @@ final class InventoryThumbnailSyncTests: XCTestCase {
         }
 
         let store = CommerceInventoryStore(aisLinkTransport: transport)
-        store.setActiveSession(true)
+        store.bindSession(gridKey: "test-grid", name: "Tester", agentId: nil)
         // No InventoryAPIv3 capability (OpenSim / legacy grid).
         store.applyCapabilities([:])
         store.applyInventorySnapshot(

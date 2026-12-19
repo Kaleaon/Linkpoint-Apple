@@ -395,7 +395,7 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
             }
         )
 
-        let coordinator = FilamentFramePipelineCoordinator(sceneStore: SceneStore())
+        let coordinator = FilamentFramePipelineCoordinator()
         let sceneToken = NSObject()
         let cameraToken = NSObject()
         coordinator.installRefractionPass(engine: engine, scene: sceneToken, camera: cameraToken)
@@ -414,21 +414,14 @@ final class FilamentBridgeAndPipelineTests: XCTestCase {
 
         // Stereo per-eye refraction pass renders both eyes and tears down cleanly.
         events.removeAll()
-        coordinator.renderStereoRefractionEye(
-            .left,
-            viewportWidth: 400,
-            viewportHeight: 600,
-            engine: engine,
-            scene: sceneToken,
-            camera: cameraToken
-        ) { tex in
+        coordinator.renderStereoRefractionEye(.left) { tex in
             events.append(tex == nil ? "stereoBind:nil" : "stereoBind:tex")
         }
         XCTAssertTrue(events.contains("renderView"))
         XCTAssertTrue(events.contains("stereoBind:tex"))
 
-        coordinator.leaveStereoRefraction()
-        coordinator.destroy()
+        coordinator.leaveStereoRefraction { _ in }
+        coordinator.destroy(reflectionsEngine: ReflectionsEngineSpy().makeEngine())
         XCTAssertTrue(events.contains("destroyView"))
     }
 

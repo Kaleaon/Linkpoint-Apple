@@ -191,7 +191,7 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
             "-L$ 75"
         )
         XCTAssertEqual(
-            CommerceConfirmationPolicy.formatSignedLinden(1234) {
+            CommerceConfirmationPolicy.formatSignedLinden(1234) { _ in
                 "1,234"
             },
             "L$ 1,234"

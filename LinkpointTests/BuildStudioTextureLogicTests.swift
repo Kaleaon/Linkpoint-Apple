@@ -462,7 +462,7 @@ final class BuildStudioTextureLogicTests: XCTestCase {
         let entry = TextureEntry(
             defaultFace: FaceAppearance(
                 textureId: defaultTex,
-                color: [1.0, 128.0 / 255.0, 64.0 / 255.0, 32.0 / 255.0],
+                color: [1, Float(128) / 255, Float(64) / 255, Float(32) / 255],
                 repeatU: 2.0,
                 repeatV: 1.5,
                 glow: 0.2,

@@ -201,7 +201,7 @@ final class VoiceDetachPolicyTests: XCTestCase {
         XCTAssertFalse(coordinator.detachGate.currentSnapshot().isIdle)
 
         // Stale identity disconnect must be refused without clearing the active session.
-        let staleId = VoiceMirrorIdentity(sessionId: "stale", spec: "local")
+        let staleId = VoiceMirrorIdentity(sessionId: "stale", generation: 0)
         let refused = coordinator.detachForDisconnect(preserveIntent: false, expected: staleId)
         XCTAssertTrue(refused.refusedStale)
         XCTAssertEqual(coordinator.activeDetachIdentity, firstId)
