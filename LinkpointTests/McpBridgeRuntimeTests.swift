@@ -272,7 +272,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
 
         // Mutating tool must be rejected while kill switch is engaged.
         let blockedRequest = """
-        {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"linkpoint_teleport_home","arguments":{}}}
+        {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"teleport_history_action","arguments":{"action":"home"}}}
         """
         let blockedResponse = coordinator.processJsonRpc(blockedRequest, clientName: "TestClient") ?? ""
         XCTAssertTrue(blockedResponse.contains("Kill Switch"))
@@ -282,7 +282,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
         coordinator.resumeFromKillSwitch()
         XCTAssertFalse(coordinator.killSwitchEngaged)
         let allowedResponse = coordinator.processJsonRpc(blockedRequest, clientName: "TestClient") ?? ""
-        XCTAssertTrue(allowedResponse.contains("\"ok\":true") || allowedResponse.contains("teleport"))
+        XCTAssertTrue(allowedResponse.contains("Teleport home initiated"))
         XCTAssertEqual(teleportHomeCalls, 1)
     }
 
@@ -460,17 +460,22 @@ final class McpBridgeRuntimeTests: XCTestCase {
         coordinator.setServerEnabled(true)
 
         let rezRequest = """
-        {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"linkpoint_rez_prim","arguments":{}}}
+        {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"rez_prim","arguments":{"shape":"box"}}}
         """
+        // Confirmation floor: rez_prim asks even under fullAppTest;
+        // approve for the session, then the capability gate answers.
+        let approvalResponse = coordinator.processJsonRpc(rezRequest, clientName: "QA") ?? ""
+        XCTAssertTrue(approvalResponse.contains("requires interactive user approval"))
+        coordinator.approvePendingTool(forSession: true)
         let rezResponse = coordinator.processJsonRpc(rezRequest, clientName: "QA") ?? ""
         XCTAssertTrue(rezResponse.contains("capability-gated") || rezResponse.contains("unavailable"))
 
         let suiteRequest = """
-        {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"linkpoint_run_test_suite","arguments":{"suite":"smoke"}}}
+        {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"run_app_test_suite","arguments":{"suite":"security"}}}
         """
         let suiteResponse = coordinator.processJsonRpc(suiteRequest, clientName: "QA") ?? ""
-        XCTAssertTrue(suiteResponse.contains("session_init"))
-        XCTAssertTrue(suiteResponse.contains("mcp_token_valid"))
+        XCTAssertTrue(suiteResponse.contains("bearer_token_entropy"))
+        XCTAssertTrue(suiteResponse.contains("world_build_confirmation_floor"))
     }
 
     // MARK: - Outbound WSS Relay Transport
@@ -502,7 +507,7 @@ final class McpBridgeRuntimeTests: XCTestCase {
         let responseFrame = mockRelay.simulateIncomingRelayFrame(frame) ?? ""
         XCTAssertTrue(responseFrame.contains("mcp_response"))
         XCTAssertTrue(responseFrame.contains("req-42"))
-        XCTAssertTrue(responseFrame.contains("linkpoint_get_status"))
+        XCTAssertTrue(responseFrame.contains("get_app_state"))
 
         // Preferences persisted non-secret relay URL.
         XCTAssertEqual(

@@ -1020,6 +1020,21 @@ struct MinimapView: View {
                             )
                             .linkpointFont(.body)
                             Spacer()
+                            // s1566: 16-point badge bearing + elevation
+                            // delta (Android RadarElevationLogic, c765
+                            // policy) — hidden under RLVa @showloc=n,
+                            // absent without a self position.
+                            if !hideLocation, let selfPosition = snapshot.selfPosition,
+                               let bearing = RadarElevationPolicy.compassPoint(
+                                   dx: marker.x - selfPosition.x,
+                                   dy: marker.y - selfPosition.y
+                               ) {
+                                Text(
+                                    "\(bearing) \u00b7 \(RadarElevationPolicy.badgeLabel(deltaMeters: RadarElevationPolicy.elevationDeltaMeters(targetZ: marker.z, selfZ: selfPosition.z), hideLocation: hideLocation))"
+                                )
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                            }
                             if selectedMarkerId == marker.id {
                                 Text(L10n.Shell.Minimap.selected.key)
                                     .linkpointFont(.caption)
