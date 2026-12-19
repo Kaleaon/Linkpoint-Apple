@@ -699,8 +699,8 @@ enum GroupAdminPowers {
     static let sendNotices: UInt64 = GroupNoticePowers.sendNotices
     /// `GP_NOTICES_RECEIVE` (`1 << 43`): Receive group notices and view notice history.
     static let receiveNotices: UInt64 = GroupNoticePowers.receiveNotices
-    /// `GP_GROUP_BAN_ACCESS` (`1 << 54`): Manage the group ban list.
-    static let banMembers: UInt64 = 1 << 54
+    /// `GP_GROUP_BAN_ACCESS` (`1 << 51`): Manage the group ban list.
+    static let banMembers: UInt64 = 1 << 51
 
     /// Second Life zero UUID identifying the built-in Everyone role.
     static let everyoneRoleId = UUID(uuidString: "00000000-0000-0000-0000-000000000000") ?? UUID()
@@ -766,7 +766,7 @@ struct GroupMembership: Identifiable, Equatable {
     /// Second Life `GP_GROUP_CHANGE_IDENTITY` group ability bit (`1 << 11`).
     static let changeIdentityPowerBit: UInt64 = GroupAdminPowers.changeIdentity
 
-    /// Second Life `GP_GROUP_BAN_ACCESS` group ability bit (`1 << 54`).
+    /// Second Life `GP_GROUP_BAN_ACCESS` group ability bit (`1 << 51`).
     static let banMembersPowerBit: UInt64 = GroupAdminPowers.banMembers
 
     /// True when the resident's group role includes the Second Life
@@ -790,7 +790,7 @@ struct GroupMembership: Identifiable, Equatable {
         (powers & GroupAdminPowers.ejectMembers) != 0
     }
 
-    /// True when `powers` includes `GP_GROUP_BAN_ACCESS` (`1 << 54`).
+    /// True when `powers` includes `GP_GROUP_BAN_ACCESS` (`1 << 51`).
     var canBanMembers: Bool {
         (powers & GroupAdminPowers.banMembers) != 0
     }

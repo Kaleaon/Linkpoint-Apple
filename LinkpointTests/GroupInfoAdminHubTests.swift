@@ -23,7 +23,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         XCTAssertEqual(GroupAdminPowers.changeIdentity, 1 << 11)
         XCTAssertEqual(GroupAdminPowers.sendNotices, 1 << 42)
         XCTAssertEqual(GroupAdminPowers.receiveNotices, 1 << 43)
-        XCTAssertEqual(GroupAdminPowers.banMembers, 1 << 54)
+        XCTAssertEqual(GroupAdminPowers.banMembers, 1 << 51)
     }
 
     func testGroupMembershipPowerHelpersGateEachBitIndependently() {

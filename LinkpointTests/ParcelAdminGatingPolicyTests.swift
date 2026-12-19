@@ -31,7 +31,7 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         XCTAssertFalse(mask.contains(.sessionModerator))
         XCTAssertTrue(mask.contains(.landChangeIdentity))
         XCTAssertTrue(mask.contains(.landReturnGroupOwned))
-        XCTAssertEqual(ParcelGroupPowers.landChangeIdentity.rawValue, 1 << 15)
+        XCTAssertEqual(ParcelGroupPowers.landChangeIdentity.rawValue, 1 << 18)
         XCTAssertEqual(ParcelGroupPowers.landReturnGroupOwned.rawValue, 1 << 48)
     }
 

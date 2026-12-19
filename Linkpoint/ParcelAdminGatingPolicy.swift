@@ -54,6 +54,9 @@ import Foundation
 
 /// Second Life group power bits (llgroupmgr.h) that authorize
 /// land/parcel management, exact Android ParcelGroupPowers.
+/// Bit positions are official roles_constants.h GP_LAND_*
+/// values (Android db170a0e); the land block is not
+/// sequential from 15 (mirror cycle 773).
 public struct ParcelGroupPowers: OptionSet, Equatable, Sendable {
     public let rawValue: UInt64
     public init(rawValue: UInt64) { self.rawValue = rawValue }
@@ -61,20 +64,20 @@ public struct ParcelGroupPowers: OptionSet, Equatable, Sendable {
     public static let landDeed = ParcelGroupPowers(rawValue: 1 << 12)
     public static let landRelease = ParcelGroupPowers(rawValue: 1 << 13)
     public static let landSetSaleInfo = ParcelGroupPowers(rawValue: 1 << 14)
-    public static let landChangeIdentity = ParcelGroupPowers(rawValue: 1 << 15)
-    public static let landSetLandingPoint = ParcelGroupPowers(rawValue: 1 << 16)
-    public static let landChangeMedia = ParcelGroupPowers(rawValue: 1 << 17)
-    public static let landEdit = ParcelGroupPowers(rawValue: 1 << 18)
-    public static let landOptions = ParcelGroupPowers(rawValue: 1 << 19)
-    public static let landAllowEditLand = ParcelGroupPowers(rawValue: 1 << 20)
-    public static let landAllowFly = ParcelGroupPowers(rawValue: 1 << 21)
-    public static let landAllowCreate = ParcelGroupPowers(rawValue: 1 << 22)
-    public static let landAllowLandmark = ParcelGroupPowers(rawValue: 1 << 23)
-    public static let landAllowSetHome = ParcelGroupPowers(rawValue: 1 << 25)
-    public static let landManageAllowed = ParcelGroupPowers(rawValue: 1 << 26)
-    public static let landManageBanned = ParcelGroupPowers(rawValue: 1 << 27)
-    public static let landManagePasses = ParcelGroupPowers(rawValue: 1 << 28)
-    public static let landAdmin = ParcelGroupPowers(rawValue: 1 << 29)
+    public static let landChangeIdentity = ParcelGroupPowers(rawValue: 1 << 18)
+    public static let landSetLandingPoint = ParcelGroupPowers(rawValue: 1 << 19)
+    public static let landChangeMedia = ParcelGroupPowers(rawValue: 1 << 20)
+    public static let landEdit = ParcelGroupPowers(rawValue: 1 << 21)
+    public static let landOptions = ParcelGroupPowers(rawValue: 1 << 22)
+    public static let landAllowEditLand = ParcelGroupPowers(rawValue: 1 << 23)
+    public static let landAllowFly = ParcelGroupPowers(rawValue: 1 << 24)
+    public static let landAllowCreate = ParcelGroupPowers(rawValue: 1 << 25)
+    public static let landAllowLandmark = ParcelGroupPowers(rawValue: 1 << 26)
+    public static let landAllowSetHome = ParcelGroupPowers(rawValue: 1 << 28)
+    public static let landManageAllowed = ParcelGroupPowers(rawValue: 1 << 29)
+    public static let landManageBanned = ParcelGroupPowers(rawValue: 1 << 30)
+    public static let landManagePasses = ParcelGroupPowers(rawValue: 1 << 31)
+    public static let landAdmin = ParcelGroupPowers(rawValue: 1 << 32)
     public static let landReturnGroupSet = ParcelGroupPowers(rawValue: 1 << 33)
     public static let landReturnNonGroup = ParcelGroupPowers(rawValue: 1 << 34)
     /// Defined by Android but deliberately NOT in the mask.
