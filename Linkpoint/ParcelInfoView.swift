@@ -217,588 +217,588 @@ struct ParcelInfoView: View {
 
     private var parcelBodyStage2: some View {
         AnyView(parcelBodyStage1)
-        .sheet(isPresented: $showingAccessSheet) {
-            ParcelAccessListSheetView(
-                canManageAllowed: capabilities.updateParcelAccessList && canPerform(.manageAllowed),
-                canManageBanned: capabilities.updateParcelAccessList && canPerform(.manageBanned),
-                adminGroups: adminGroups
-            )
-        }
-        .sheet(item: $buyLandPresentation) { presentation in
-            if let parcel {
-                BuyLandSheetView(
-                    parcel: parcel,
-                    initialForGroup: presentation.forGroup,
-                    eligibleGroups: eligibleDeedGroups,
-                    adminGroups: adminGroups,
-                    onStatus: { message in
-                        statusMessage = message
-                    }
+            .sheet(isPresented: $showingAccessSheet) {
+                ParcelAccessListSheetView(
+                    canManageAllowed: capabilities.updateParcelAccessList && canPerform(.manageAllowed),
+                    canManageBanned: capabilities.updateParcelAccessList && canPerform(.manageBanned),
+                    adminGroups: adminGroups
                 )
             }
-        }
-        .sheet(item: $sellLandPresentation) { presentation in
-            if let parcel {
-                SellLandSheetView(
-                    parcel: parcel,
-                    initialMode: presentation.mode,
-                    adminGroups: adminGroups,
-                    onStatus: { message in
-                        statusMessage = message
-                    }
-                )
-            }
-        }
-        .sheet(isPresented: $showingDeedSheet) {
-            if let parcel {
-                DeedParcelSheetView(
-                    parcel: parcel,
-                    eligibleGroups: eligibleDeedGroups,
-                    adminGroups: adminGroups,
-                    onCompleted: { message in
-                        statusMessage = message
-                    }
-                )
-            }
-        }
-        .confirmationDialog(
-            abandonConfirmSpec.title,
-            isPresented: $showingAbandonConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(abandonConfirmSpec.confirmLabel, role: .destructive) {
-                executeAbandonLand()
-            }
-            .accessibilityIdentifier(abandonConfirmSpec.confirmAccessibilityId)
-            Button(L10n.Common.cancel.key, role: .cancel) {}
-                .accessibilityIdentifier(abandonConfirmSpec.dismissAccessibilityId)
-        } message: {
-            Text(abandonConfirmSpec.message)
-        }
-        .confirmationDialog(
-            returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
-            isPresented: Binding(
-                get: { pendingReturnKind != nil },
-                set: { if !$0 { pendingReturnKind = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: pendingReturnKind
-        ) { kind in
-            Button(returnConfirmSpec(for: kind)?.confirmLabel ?? "Return", role: .destructive) {
-                executeReturn(kind: kind)
-                pendingReturnKind = nil
-            }
-            Button(L10n.Common.cancel.key, role: .cancel) {
-                pendingReturnKind = nil
-            }
-        } message: { kind in
-            Text(returnConfirmSpec(for: kind)?.message ?? "Return objects from this parcel?")
-        }
-        .linkpointSheetChrome(
-            verbatimTitle: MoreScreen.parcel.localizedLabel(
-                in: locale,
-                parcelMutationAvailable: teleportStore.supportsParcelMutation
-            ),
-            showsDismissButton: false
-        )
-        .accessibilityIdentifier("parcel_info_view")
-        .sheet(item: $activeSafariMediaUrl) { item in
-            #if canImport(SafariServices) && canImport(UIKit)
-                SafariMediaSheetView(url: item.url)
-                    .ignoresSafeArea()
-            #else
-                VStack(spacing: 12) {
-                    Text(item.url.absoluteString)
-                        .linkpointFont(.footnote)
-                    Button(L10n.Shell.Ui.openInBrowser.key) {
-                        openURL(item.url)
-                        activeSafariMediaUrl = nil
-                    }
+            .sheet(item: $buyLandPresentation) { presentation in
+                if let parcel {
+                    BuyLandSheetView(
+                        parcel: parcel,
+                        initialForGroup: presentation.forGroup,
+                        eligibleGroups: eligibleDeedGroups,
+                        adminGroups: adminGroups,
+                        onStatus: { message in
+                            statusMessage = message
+                        }
+                    )
                 }
-                .padding()
-            #endif
-        }
-        .sheet(
-            item: $activeParcelVideo,
-            onDismiss: {
-                parcelAudioPlayer.setParcelVideoActive(false)
-            },
-            content: { target in
-                let settings = voiceStore.soundAudioSettings
-                let mediaState = parcelAudioPlayer.mediaAudioState
-                let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                    settings: settings,
-                    mediaState: mediaState,
-                    isVideoMuted: isParcelVideoMuted
-                )
-                let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                    settings: settings,
-                    mediaState: mediaState,
-                    isVideoMuted: isParcelVideoMuted
-                )
-                ParcelVideoPlayerSheetView(
-                    target: target,
-                    effectiveVolume: effectiveVolume,
-                    isMuted: isEffectivelyMuted,
-                    isMainMuted: settings.mainMuted,
-                    onToggleMute: {
-                        isParcelVideoMuted.toggle()
-                    },
-                    onClose: {
-                        activeParcelVideo = nil
-                        parcelAudioPlayer.setParcelVideoActive(false)
-                    }
-                )
             }
-        )
-        .sheet(item: $activeParcelWebSnapshot) { snapshot in
-            SharedMediaSheetView(
-                snapshot: snapshot,
+            .sheet(item: $sellLandPresentation) { presentation in
+                if let parcel {
+                    SellLandSheetView(
+                        parcel: parcel,
+                        initialMode: presentation.mode,
+                        adminGroups: adminGroups,
+                        onStatus: { message in
+                            statusMessage = message
+                        }
+                    )
+                }
+            }
+            .sheet(isPresented: $showingDeedSheet) {
+                if let parcel {
+                    DeedParcelSheetView(
+                        parcel: parcel,
+                        eligibleGroups: eligibleDeedGroups,
+                        adminGroups: adminGroups,
+                        onCompleted: { message in
+                            statusMessage = message
+                        }
+                    )
+                }
+            }
+            .confirmationDialog(
+                abandonConfirmSpec.title,
+                isPresented: $showingAbandonConfirm,
+                titleVisibility: .visible
+            ) {
+                Button(abandonConfirmSpec.confirmLabel, role: .destructive) {
+                    executeAbandonLand()
+                }
+                .accessibilityIdentifier(abandonConfirmSpec.confirmAccessibilityId)
+                Button(L10n.Common.cancel.key, role: .cancel) {}
+                    .accessibilityIdentifier(abandonConfirmSpec.dismissAccessibilityId)
+            } message: {
+                Text(abandonConfirmSpec.message)
+            }
+            .confirmationDialog(
+                returnConfirmSpec(for: pendingReturnKind)?.title ?? "Return Parcel Objects?",
+                isPresented: Binding(
+                    get: { pendingReturnKind != nil },
+                    set: { if !$0 { pendingReturnKind = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: pendingReturnKind
+            ) { kind in
+                Button(returnConfirmSpec(for: kind)?.confirmLabel ?? "Return", role: .destructive) {
+                    executeReturn(kind: kind)
+                    pendingReturnKind = nil
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingReturnKind = nil
+                }
+            } message: { kind in
+                Text(returnConfirmSpec(for: kind)?.message ?? "Return objects from this parcel?")
+            }
+            .linkpointSheetChrome(
+                verbatimTitle: MoreScreen.parcel.localizedLabel(
+                    in: locale,
+                    parcelMutationAvailable: teleportStore.supportsParcelMutation
+                ),
+                showsDismissButton: false
+            )
+            .accessibilityIdentifier("parcel_info_view")
+            .sheet(item: $activeSafariMediaUrl) { item in
+                #if canImport(SafariServices) && canImport(UIKit)
+                    SafariMediaSheetView(url: item.url)
+                        .ignoresSafeArea()
+                #else
+                    VStack(spacing: 12) {
+                        Text(item.url.absoluteString)
+                            .linkpointFont(.footnote)
+                        Button(L10n.Shell.Ui.openInBrowser.key) {
+                            openURL(item.url)
+                            activeSafariMediaUrl = nil
+                        }
+                    }
+                    .padding()
+                #endif
+            }
+            .sheet(
+                item: $activeParcelVideo,
                 onDismiss: {
-                    activeParcelWebSnapshot = nil
+                    parcelAudioPlayer.setParcelVideoActive(false)
+                },
+                content: { target in
+                    let settings = voiceStore.soundAudioSettings
+                    let mediaState = parcelAudioPlayer.mediaAudioState
+                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
+                        settings: settings,
+                        mediaState: mediaState,
+                        isVideoMuted: isParcelVideoMuted
+                    )
+                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
+                        settings: settings,
+                        mediaState: mediaState,
+                        isVideoMuted: isParcelVideoMuted
+                    )
+                    ParcelVideoPlayerSheetView(
+                        target: target,
+                        effectiveVolume: effectiveVolume,
+                        isMuted: isEffectivelyMuted,
+                        isMainMuted: settings.mainMuted,
+                        onToggleMute: {
+                            isParcelVideoMuted.toggle()
+                        },
+                        onClose: {
+                            activeParcelVideo = nil
+                            parcelAudioPlayer.setParcelVideoActive(false)
+                        }
+                    )
                 }
             )
-        }
+            .sheet(item: $activeParcelWebSnapshot) { snapshot in
+                SharedMediaSheetView(
+                    snapshot: snapshot,
+                    onDismiss: {
+                        activeParcelWebSnapshot = nil
+                    }
+                )
+            }
     }
 
     @ViewBuilder
     private var parcelListContent: some View {
-            if controlState.bannerVisible {
-                Section {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "lock.fill")
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(LocalizedStringKey("parcel.read_only_mode"))
-                                .linkpointFont(.subheadline)
-                                .fontWeight(.semibold)
-                            Text(ParcelAdminGatingPolicy.readOnlyNotice)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier(ParcelAdminGatingPolicy.readOnlyBannerAccessibilityId)
-                }
-            }
-
-            if let editDraft, editDraft.serverChangedWhileDirty {
-                Section {
-                    Text(L10n.Parcel.editServerChanged.key)
-                        .linkpointFont(.footnote)
-                    Button(L10n.Parcel.editKeepMyEdits.key) {
-                        var draft = editDraft
-                        draft.keepLocalEdits()
-                        self.editDraft = draft
-                    }
-                    .frame(minHeight: 44)
-                    Button(L10n.Parcel.editReloadServerValues.key) {
-                        var draft = editDraft
-                        draft.reloadServerValues()
-                        self.editDraft = draft
-                        applyEditDraftToFields()
-                    }
-                    .frame(minHeight: 44)
-                }
-            }
-
-            if let editDraft, editDraft.pendingParcelSwitch != nil {
-                Section {
-                    Text(L10n.Parcel.editUnsavedEdits.key)
-                        .linkpointFont(.footnote)
-                    Button(L10n.Parcel.editDiscardAndLoadNewParcel.key, role: .destructive) {
-                        var draft = editDraft
-                        draft.discardAndLoadPendingParcel()
-                        self.editDraft = draft
-                        loadedParcelLocalId = draft.localId
-                        applyEditDraftToFields()
-                    }
-                    .frame(minHeight: 44)
-                    Button(L10n.Parcel.editKeepEditing.key) {
-                        var draft = editDraft
-                        draft.keepEditingAfterParcelSwitch()
-                        self.editDraft = draft
-                    }
-                    .frame(minHeight: 44)
-                }
-            }
-            parcelMainContent
+        if controlState.bannerVisible {
             Section {
-                Button {
-                    saveParcelSettings()
-                } label: {
-                    Label(
-                        saving ? ParcelAdminGatingPolicy.savingMessage
-                            : (canSaveProperties ? "Save Parcel Settings" : "Save Parcel Settings (Read-Only)"),
-                        systemImage: "square.and.arrow.down"
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .disabled(!canSaveProperties)
-                .accessibilityIdentifier("parcel_save_button")
-
-                Button {
-                    showingAccessSheet = true
-                } label: {
-                    Label(
-                        canManageAccessLists ? "Manage Access & Ban Lists" : "Manage Access & Ban Lists (Read-Only)",
-                        systemImage: "person.2.slash"
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .disabled(!canManageAccessLists)
-                .accessibilityIdentifier("parcel_access_button")
-
-                Button(role: .destructive) {
-                    pendingReturnKind = .others
-                } label: {
-                    Label(
-                        canReturnOthers ? "Return Others' Objects" : "Return Others' Objects (Read-Only)",
-                        systemImage: "arrow.uturn.backward.circle"
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .disabled(!canReturnOthers)
-                .accessibilityIdentifier("parcel_return_others_button")
-
-                Button(role: .destructive) {
-                    pendingReturnKind = .group
-                } label: {
-                    Label(
-                        canReturnGroup ? "Return Group Objects" : "Return Group Objects (Read-Only)",
-                        systemImage: "person.3.sequence"
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
-                .disabled(!canReturnGroup)
-                .accessibilityIdentifier("parcel_return_group_button")
-            } header: {
-                Text(LocalizedStringKey("parcel.section.administration"))
-                    .accessibilityAddTraits(.isHeader)
-            } footer: {
-                Text(capabilities.supportsSlice2AnyParcelMutation
-                    ? "Each administrative action is gated by your parcel ownership and group power bits."
-                    : AppLocalization.string("parcel.read_only_note", locale: locale))
-                    .linkpointFont(.footnote)
-            }
-
-            if let statusMessage {
-                Section {
-                    Text(statusMessage)
-                        .linkpointFont(.footnote)
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lock.fill")
                         .foregroundStyle(.secondary)
-                        .linkpointPoliteStatus(statusMessage)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(LocalizedStringKey("parcel.read_only_mode"))
+                            .linkpointFont(.subheadline)
+                            .fontWeight(.semibold)
+                        Text(ParcelAdminGatingPolicy.readOnlyNotice)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(ParcelAdminGatingPolicy.readOnlyBannerAccessibilityId)
             }
+        }
+
+        if let editDraft, editDraft.serverChangedWhileDirty {
+            Section {
+                Text(L10n.Parcel.editServerChanged.key)
+                    .linkpointFont(.footnote)
+                Button(L10n.Parcel.editKeepMyEdits.key) {
+                    var draft = editDraft
+                    draft.keepLocalEdits()
+                    self.editDraft = draft
+                }
+                .frame(minHeight: 44)
+                Button(L10n.Parcel.editReloadServerValues.key) {
+                    var draft = editDraft
+                    draft.reloadServerValues()
+                    self.editDraft = draft
+                    applyEditDraftToFields()
+                }
+                .frame(minHeight: 44)
+            }
+        }
+
+        if let editDraft, editDraft.pendingParcelSwitch != nil {
+            Section {
+                Text(L10n.Parcel.editUnsavedEdits.key)
+                    .linkpointFont(.footnote)
+                Button(L10n.Parcel.editDiscardAndLoadNewParcel.key, role: .destructive) {
+                    var draft = editDraft
+                    draft.discardAndLoadPendingParcel()
+                    self.editDraft = draft
+                    loadedParcelLocalId = draft.localId
+                    applyEditDraftToFields()
+                }
+                .frame(minHeight: 44)
+                Button(L10n.Parcel.editKeepEditing.key) {
+                    var draft = editDraft
+                    draft.keepEditingAfterParcelSwitch()
+                    self.editDraft = draft
+                }
+                .frame(minHeight: 44)
+            }
+        }
+        parcelMainContent
+        Section {
+            Button {
+                saveParcelSettings()
+            } label: {
+                Label(
+                    saving ? ParcelAdminGatingPolicy.savingMessage
+                        : (canSaveProperties ? "Save Parcel Settings" : "Save Parcel Settings (Read-Only)"),
+                    systemImage: "square.and.arrow.down"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(!canSaveProperties)
+            .accessibilityIdentifier("parcel_save_button")
+
+            Button {
+                showingAccessSheet = true
+            } label: {
+                Label(
+                    canManageAccessLists ? "Manage Access & Ban Lists" : "Manage Access & Ban Lists (Read-Only)",
+                    systemImage: "person.2.slash"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(!canManageAccessLists)
+            .accessibilityIdentifier("parcel_access_button")
+
+            Button(role: .destructive) {
+                pendingReturnKind = .others
+            } label: {
+                Label(
+                    canReturnOthers ? "Return Others' Objects" : "Return Others' Objects (Read-Only)",
+                    systemImage: "arrow.uturn.backward.circle"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(!canReturnOthers)
+            .accessibilityIdentifier("parcel_return_others_button")
+
+            Button(role: .destructive) {
+                pendingReturnKind = .group
+            } label: {
+                Label(
+                    canReturnGroup ? "Return Group Objects" : "Return Group Objects (Read-Only)",
+                    systemImage: "person.3.sequence"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(!canReturnGroup)
+            .accessibilityIdentifier("parcel_return_group_button")
+        } header: {
+            Text(LocalizedStringKey("parcel.section.administration"))
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(capabilities.supportsSlice2AnyParcelMutation
+                ? "Each administrative action is gated by your parcel ownership and group power bits."
+                : AppLocalization.string("parcel.read_only_note", locale: locale))
+                .linkpointFont(.footnote)
+        }
+
+        if let statusMessage {
+            Section {
+                Text(statusMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .linkpointPoliteStatus(statusMessage)
+            }
+        }
     }
 
     @ViewBuilder
     private var parcelMainContent: some View {
-            if let parcel {
-                parcelIdentitySection(parcel)
-                parcelAccessSection(parcel)
-                parcelCovenantSection(parcel)
-                parcelMediaSection(parcel)
-                parcelFlagsSection(parcel)
-            } else {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(ParcelAdminGatingPolicy.waitingMessage)
-                            .linkpointFont(.body)
+        if let parcel {
+            parcelIdentitySection(parcel)
+            parcelAccessSection(parcel)
+            parcelCovenantSection(parcel)
+            parcelMediaSection(parcel)
+            parcelFlagsSection(parcel)
+        } else {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(ParcelAdminGatingPolicy.waitingMessage)
+                        .linkpointFont(.body)
+                        .foregroundStyle(.secondary)
+                    if let regionName, !regionName.isEmpty {
+                        Text(AppLocalization.string("parcel.current_region_value", locale: locale, placeholders: ["region": regionName]))
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
-                        if let regionName, !regionName.isEmpty {
-                            Text(AppLocalization.string("parcel.current_region_value", locale: locale, placeholders: ["region": regionName]))
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
                     }
-                    .padding(.vertical, 8)
-                    .accessibilityIdentifier("parcel_waiting_message")
-                } header: {
-                    Text(LocalizedStringKey("docked.parcel_details"))
-                        .accessibilityAddTraits(.isHeader)
                 }
+                .padding(.vertical, 8)
+                .accessibilityIdentifier("parcel_waiting_message")
+            } header: {
+                Text(LocalizedStringKey("docked.parcel_details"))
+                    .accessibilityAddTraits(.isHeader)
             }
+        }
     }
 
     @ViewBuilder
     private func parcelIdentitySection(_ parcel: ParcelSnapshot) -> some View {
-                Section {
-                    if canEditIdentity {
-                        AccessibleLabeledTextField(
-                            "Parcel Name",
-                            text: $draftName,
-                            accessibilityIdentifier: "parcel_name_input"
-                        )
-                        AccessibleLabeledTextField(
-                            "Description",
-                            text: $draftDescription,
-                            axis: .vertical,
-                            accessibilityIdentifier: "parcel_description_input"
-                        )
-                        .lineLimit(2 ... 5)
-                    } else {
-                        infoRow("Parcel", value: parcel.displayName)
-                        if !parcel.descriptionText.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(L10n.Parcel.description.key)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(parcel.descriptionText)
-                                    .linkpointFont(.body)
-                                    .textSelection(.enabled)
-                            }
-                            .padding(.vertical, 4)
-                        }
+        Section {
+            if canEditIdentity {
+                AccessibleLabeledTextField(
+                    "Parcel Name",
+                    text: $draftName,
+                    accessibilityIdentifier: "parcel_name_input"
+                )
+                AccessibleLabeledTextField(
+                    "Description",
+                    text: $draftDescription,
+                    axis: .vertical,
+                    accessibilityIdentifier: "parcel_description_input"
+                )
+                .lineLimit(2 ... 5)
+            } else {
+                infoRow("Parcel", value: parcel.displayName)
+                if !parcel.descriptionText.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.Parcel.description.key)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(parcel.descriptionText)
+                            .linkpointFont(.body)
+                            .textSelection(.enabled)
                     }
-                    if let regionName, !regionName.isEmpty {
-                        infoRow("Region", value: regionName)
-                    }
-                    infoRow("Local ID", value: "\(parcel.localId)")
-                    if let area = parcel.area {
-                        infoRow("Area", value: "\(area) m\u{00B2}")
-                    }
-                    if let total = parcel.totalPrims, let max = parcel.maxPrims {
-                        infoRow("Land Impact", value: "\(total) / \(max)")
-                    } else if let max = parcel.maxPrims {
-                        infoRow("Max Land Impact", value: "\(max)")
-                    }
-                } header: {
-                    Text(LocalizedStringKey("docked.parcel_details"))
-                        .accessibilityAddTraits(.isHeader)
+                    .padding(.vertical, 4)
                 }
+            }
+            if let regionName, !regionName.isEmpty {
+                infoRow("Region", value: regionName)
+            }
+            infoRow("Local ID", value: "\(parcel.localId)")
+            if let area = parcel.area {
+                infoRow("Area", value: "\(area) m\u{00B2}")
+            }
+            if let total = parcel.totalPrims, let max = parcel.maxPrims {
+                infoRow("Land Impact", value: "\(total) / \(max)")
+            } else if let max = parcel.maxPrims {
+                infoRow("Max Land Impact", value: "\(max)")
+            }
+        } header: {
+            Text(LocalizedStringKey("docked.parcel_details"))
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     @ViewBuilder
     private func parcelAccessSection(_ parcel: ParcelSnapshot) -> some View {
-                Section {
-                    infoRow("Access", value: authorityLabel)
-                    infoRow("Owner", value: parcel.ownerId?.uuidString ?? "Public / Unowned")
-                    infoRow("Group Owned", value: parcel.isGroupOwned ? "Yes" : "No")
-                    if let groupId = parcel.groupId {
-                        infoRow("Group ID", value: groupId.uuidString)
-                    }
-                    if let estateName = effectiveEstateName(for: parcel) {
-                        infoRow("Estate", value: estateName)
-                    }
-                    if parcel.isForSale {
-                        let saleAmount = max(0, parcel.salePrice ?? 0)
-                        infoRow("For Sale", value: "L$ \(saleAmount)")
-                        infoRow(
-                            "Sale Includes Objects",
-                            value: parcel.includesObjectsInSale ? "Yes" : "Land Only"
-                        )
-                        if let authorizedBuyerId = parcel.authorizedBuyerId,
-                           authorizedBuyerId.uuidString != "00000000-0000-0000-0000-000000000000" {
-                            infoRow("Authorized Buyer", value: authorizedBuyerId.uuidString)
-                        }
-                        Button {
-                            buyLandPresentation = BuyLandPresentation(forGroup: false)
-                        } label: {
-                            Label(
-                                canBuyLand ? "Buy Land" : "Buy Land (Unavailable)",
-                                systemImage: "cart.fill"
-                            )
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!canBuyLand)
-                        .accessibilityIdentifier("parcel_buy_land_button")
-
-                        Button {
-                            buyLandPresentation = BuyLandPresentation(forGroup: true)
-                        } label: {
-                            Label(
-                                canBuyForGroup ? "Buy for Group" : "Buy for Group (Unavailable)",
-                                systemImage: "person.3.fill"
-                            )
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(!canBuyForGroup)
-                        .accessibilityIdentifier("parcel_buy_for_group_button")
-                    }
-
-                    if canPerform(.sellLand) {
-                        Button {
-                            sellLandPresentation = SellLandPresentation(mode: .configureSale)
-                        } label: {
-                            Label(
-                                (!canSellLand
-                                    ? L10n.Parcel.sellLandUnavailable
-                                    : parcel.isForSale ? L10n.Parcel.editLandSale : L10n.Parcel.sellLand)
-                                    .localized(in: locale),
-                                systemImage: "tag.fill"
-                            )
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(!canSellLand)
-                        .accessibilityIdentifier("parcel_sell_land_button")
-
-                        if parcel.isForSale {
-                            Button(role: .destructive) {
-                                sellLandPresentation = SellLandPresentation(mode: .cancelSale)
-                            } label: {
-                                Label(
-                                    (canSellLand ? L10n.Parcel.cancelSale : L10n.Parcel.cancelSaleUnavailable)
-                                        .localized(in: locale),
-                                    systemImage: "xmark.circle.fill"
-                                )
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            }
-                            .buttonStyle(.bordered)
-                            .disabled(!canSellLand)
-                            .accessibilityIdentifier("parcel_cancel_sale_button")
-                        }
-                    }
-
-                    if !parcel.isGroupOwned && canPerform(.deedToGroup) {
-                        Button {
-                            showingDeedSheet = true
-                        } label: {
-                            Label(
-                                canDeedToGroup ? "Deed to Group" : "Deed to Group (Unavailable)",
-                                systemImage: "doc.text.fill"
-                            )
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .disabled(!canDeedToGroup)
-                        .accessibilityIdentifier("parcel_deed_to_group_button")
-                    }
-
-                    if canPerform(.abandonLand) {
-                        Button(role: .destructive) {
-                            showingAbandonConfirm = true
-                        } label: {
-                            Label(
-                                canAbandonLand ? "Abandon Land" : "Abandon Land (Unavailable)",
-                                systemImage: "flag.slash.fill"
-                            )
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        }
-                        .disabled(!canAbandonLand)
-                        .accessibilityIdentifier("parcel_abandon_land_button")
-                    }
-                } header: {
-                    Text(LocalizedStringKey("parcel.section.ownership"))
-                        .accessibilityAddTraits(.isHeader)
-                } footer: {
-                    if !capabilities.supportsAnyLandTransfer {
-                        Text(LandCommerceCopy.readOnlyNotice)
-                            .linkpointFont(.footnote)
-                            .accessibilityIdentifier("parcel_land_transfer_readonly_notice")
-                    }
+        Section {
+            infoRow("Access", value: authorityLabel)
+            infoRow("Owner", value: parcel.ownerId?.uuidString ?? "Public / Unowned")
+            infoRow("Group Owned", value: parcel.isGroupOwned ? "Yes" : "No")
+            if let groupId = parcel.groupId {
+                infoRow("Group ID", value: groupId.uuidString)
+            }
+            if let estateName = effectiveEstateName(for: parcel) {
+                infoRow("Estate", value: estateName)
+            }
+            if parcel.isForSale {
+                let saleAmount = max(0, parcel.salePrice ?? 0)
+                infoRow("For Sale", value: "L$ \(saleAmount)")
+                infoRow(
+                    "Sale Includes Objects",
+                    value: parcel.includesObjectsInSale ? "Yes" : "Land Only"
+                )
+                if let authorizedBuyerId = parcel.authorizedBuyerId,
+                   authorizedBuyerId.uuidString != "00000000-0000-0000-0000-000000000000" {
+                    infoRow("Authorized Buyer", value: authorizedBuyerId.uuidString)
                 }
+                Button {
+                    buyLandPresentation = BuyLandPresentation(forGroup: false)
+                } label: {
+                    Label(
+                        canBuyLand ? "Buy Land" : "Buy Land (Unavailable)",
+                        systemImage: "cart.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canBuyLand)
+                .accessibilityIdentifier("parcel_buy_land_button")
+
+                Button {
+                    buyLandPresentation = BuyLandPresentation(forGroup: true)
+                } label: {
+                    Label(
+                        canBuyForGroup ? "Buy for Group" : "Buy for Group (Unavailable)",
+                        systemImage: "person.3.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canBuyForGroup)
+                .accessibilityIdentifier("parcel_buy_for_group_button")
+            }
+
+            if canPerform(.sellLand) {
+                Button {
+                    sellLandPresentation = SellLandPresentation(mode: .configureSale)
+                } label: {
+                    Label(
+                        (!canSellLand
+                            ? L10n.Parcel.sellLandUnavailable
+                            : parcel.isForSale ? L10n.Parcel.editLandSale : L10n.Parcel.sellLand)
+                            .localized(in: locale),
+                        systemImage: "tag.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canSellLand)
+                .accessibilityIdentifier("parcel_sell_land_button")
+
+                if parcel.isForSale {
+                    Button(role: .destructive) {
+                        sellLandPresentation = SellLandPresentation(mode: .cancelSale)
+                    } label: {
+                        Label(
+                            (canSellLand ? L10n.Parcel.cancelSale : L10n.Parcel.cancelSaleUnavailable)
+                                .localized(in: locale),
+                            systemImage: "xmark.circle.fill"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!canSellLand)
+                    .accessibilityIdentifier("parcel_cancel_sale_button")
+                }
+            }
+
+            if !parcel.isGroupOwned && canPerform(.deedToGroup) {
+                Button {
+                    showingDeedSheet = true
+                } label: {
+                    Label(
+                        canDeedToGroup ? "Deed to Group" : "Deed to Group (Unavailable)",
+                        systemImage: "doc.text.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!canDeedToGroup)
+                .accessibilityIdentifier("parcel_deed_to_group_button")
+            }
+
+            if canPerform(.abandonLand) {
+                Button(role: .destructive) {
+                    showingAbandonConfirm = true
+                } label: {
+                    Label(
+                        canAbandonLand ? "Abandon Land" : "Abandon Land (Unavailable)",
+                        systemImage: "flag.slash.fill"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!canAbandonLand)
+                .accessibilityIdentifier("parcel_abandon_land_button")
+            }
+        } header: {
+            Text(LocalizedStringKey("parcel.section.ownership"))
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            if !capabilities.supportsAnyLandTransfer {
+                Text(LandCommerceCopy.readOnlyNotice)
+                    .linkpointFont(.footnote)
+                    .accessibilityIdentifier("parcel_land_transfer_readonly_notice")
+            }
+        }
     }
 
     @ViewBuilder
     private func parcelCovenantSection(_ parcel: ParcelSnapshot) -> some View {
-                if parcel.hasCovenantMetadata || teleportStore.currentCovenant != nil {
-                    Section {
-                        if let estateName = effectiveEstateName(for: parcel) {
-                            infoRow("Estate", value: estateName)
-                        }
-                        if let covenantId = teleportStore.currentCovenant?.covenantId ?? parcel.covenantId {
-                            infoRow("Covenant ID", value: covenantId.uuidString)
-                        }
-                        let covenantBody = effectiveCovenantText(for: parcel)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(LandCommerceCopy.covenantTermsTitle)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(covenantBody.isEmpty ? LandCommerceCopy.covenantTermsEmpty : covenantBody)
-                                .linkpointFont(.body)
-                                .textSelection(.enabled)
-                        }
-                        .padding(.vertical, 4)
-                        .accessibilityIdentifier("parcel_covenant_text")
-
-                        if capabilities.fetchEstateCovenant {
-                            Button {
-                                refreshCovenant(for: parcel.localId)
-                            } label: {
-                                Label(
-                                    refreshingCovenant ? LandCommerceCopy.refreshingCovenant : LandCommerceCopy.refreshCovenant,
-                                    systemImage: "arrow.clockwise"
-                                )
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            }
-                            .disabled(refreshingCovenant)
-                            .accessibilityIdentifier("parcel_covenant_refresh_button")
-                        }
-                    } header: {
-                        Text(LandCommerceCopy.estateCovenantTitle)
-                            .accessibilityAddTraits(.isHeader)
-                    }
+        if parcel.hasCovenantMetadata || teleportStore.currentCovenant != nil {
+            Section {
+                if let estateName = effectiveEstateName(for: parcel) {
+                    infoRow("Estate", value: estateName)
                 }
+                if let covenantId = teleportStore.currentCovenant?.covenantId ?? parcel.covenantId {
+                    infoRow("Covenant ID", value: covenantId.uuidString)
+                }
+                let covenantBody = effectiveCovenantText(for: parcel)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(LandCommerceCopy.covenantTermsTitle)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(covenantBody.isEmpty ? LandCommerceCopy.covenantTermsEmpty : covenantBody)
+                        .linkpointFont(.body)
+                        .textSelection(.enabled)
+                }
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("parcel_covenant_text")
+
+                if capabilities.fetchEstateCovenant {
+                    Button {
+                        refreshCovenant(for: parcel.localId)
+                    } label: {
+                        Label(
+                            refreshingCovenant ? LandCommerceCopy.refreshingCovenant : LandCommerceCopy.refreshCovenant,
+                            systemImage: "arrow.clockwise"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(refreshingCovenant)
+                    .accessibilityIdentifier("parcel_covenant_refresh_button")
+                }
+            } header: {
+                Text(LandCommerceCopy.estateCovenantTitle)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
     }
 
     @ViewBuilder
     private func parcelMediaSection(_ parcel: ParcelSnapshot) -> some View {
-                if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
-                    Section {
-                        if canEditMedia {
-                            AccessibleLabeledTextField(
-                                "Audio Stream URL",
-                                text: $draftMusicUrl,
-                                accessibilityIdentifier: "parcel_music_url_input"
-                            )
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            AccessibleLabeledTextField(
-                                "Parcel Media URL",
-                                text: $draftMediaUrl,
-                                accessibilityIdentifier: "parcel_media_url_input"
-                            )
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        }
-                        if let musicUrl = parcel.musicUrl {
-                            parcelAudioStreamSection(musicUrl: musicUrl)
-                        }
-                        if let mediaUrl = parcel.mediaUrl {
-                            parcelMediaHandoffSection(mediaUrl: mediaUrl)
-                        }
-                    } header: {
-                        Text(LocalizedStringKey("parcel.section.media_audio"))
-                            .accessibilityAddTraits(.isHeader)
-                    }
+        if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
+            Section {
+                if canEditMedia {
+                    AccessibleLabeledTextField(
+                        "Audio Stream URL",
+                        text: $draftMusicUrl,
+                        accessibilityIdentifier: "parcel_music_url_input"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    AccessibleLabeledTextField(
+                        "Parcel Media URL",
+                        text: $draftMediaUrl,
+                        accessibilityIdentifier: "parcel_media_url_input"
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 }
+                if let musicUrl = parcel.musicUrl {
+                    parcelAudioStreamSection(musicUrl: musicUrl)
+                }
+                if let mediaUrl = parcel.mediaUrl {
+                    parcelMediaHandoffSection(mediaUrl: mediaUrl)
+                }
+            } header: {
+                Text(LocalizedStringKey("parcel.section.media_audio"))
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
     }
 
     @ViewBuilder
     private func parcelFlagsSection(_ parcel: ParcelSnapshot) -> some View {
-                if canEditFlags {
-                    Section {
-                        flagToggleRow(title: "Allow Fly", bit: 1 << 0, id: "parcel_flag_fly")
-                        flagToggleRow(title: "Allow Scripts", bit: 1 << 1, id: "parcel_flag_scripts")
-                        flagToggleRow(title: "Allow Landmark", bit: 1 << 3, id: "parcel_flag_landmark")
-                        flagToggleRow(title: "Allow Create Objects", bit: 1 << 6, id: "parcel_flag_create")
-                        flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
-                        flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
-                    } header: {
-                        Text(L10n.Parcel.sectionFlags.key)
-                            .accessibilityAddTraits(.isHeader)
+        if canEditFlags {
+            Section {
+                flagToggleRow(title: "Allow Fly", bit: 1 << 0, id: "parcel_flag_fly")
+                flagToggleRow(title: "Allow Scripts", bit: 1 << 1, id: "parcel_flag_scripts")
+                flagToggleRow(title: "Allow Landmark", bit: 1 << 3, id: "parcel_flag_landmark")
+                flagToggleRow(title: "Allow Create Objects", bit: 1 << 6, id: "parcel_flag_create")
+                flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
+                flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
+            } header: {
+                Text(L10n.Parcel.sectionFlags.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        } else if !parcel.flagLabels.isEmpty {
+            Section {
+                ForEach(parcel.flagLabels, id: \.self) { label in
+                    HStack {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(label)
                     }
-                } else if !parcel.flagLabels.isEmpty {
-                    Section {
-                        ForEach(parcel.flagLabels, id: \.self) { label in
-                            HStack {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                Text(label)
-                            }
-                            .frame(minHeight: 44)
-                        }
-                    } header: {
-                        Text(LocalizedStringKey("parcel.section.flags"))
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                    .frame(minHeight: 44)
                 }
+            } header: {
+                Text(LocalizedStringKey("parcel.section.flags"))
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
     }
 
     @ViewBuilder
@@ -1604,9 +1604,9 @@ private struct SellLandSheetView: View {
                     .foregroundStyle(.secondary)
                 TextField("0", text: $priceText)
                     .linkpointFont(.body)
-                    #if canImport(UIKit)
-                        .keyboardType(.numberPad)
-                    #endif
+                #if canImport(UIKit)
+                    .keyboardType(.numberPad)
+                #endif
                     .frame(minHeight: 44)
                     .accessibilityLabel(L10n.Parcel.sellLandPriceLabel.localized(in: locale))
                     .accessibilityIdentifier("sell_land_price_field")
@@ -1624,10 +1624,10 @@ private struct SellLandSheetView: View {
                 #if canImport(UIKit)
                     .textInputAutocapitalization(.never)
                 #endif
-                .autocorrectionDisabled()
-                .frame(minHeight: 44)
-                .accessibilityLabel(L10n.Parcel.sellLandBuyerLabel.localized(in: locale))
-                .accessibilityIdentifier("sell_land_buyer_field")
+                    .autocorrectionDisabled()
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(L10n.Parcel.sellLandBuyerLabel.localized(in: locale))
+                    .accessibilityIdentifier("sell_land_buyer_field")
             }
 
             AccessibleSwitchRow(
