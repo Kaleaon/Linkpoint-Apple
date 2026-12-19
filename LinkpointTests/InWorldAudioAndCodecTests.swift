@@ -181,42 +181,41 @@ final class InWorldAudioAndCodecTests: XCTestCase {
         XCTAssertEqual(appliedCount, 4)
 
         let baseline = store.spatialAudioStatus
+        // Production Status is a derived six-gate snapshot: active
+        // only when every gate holds (no stored fallback path).
         let activeSpatial = HeadTrackedSpatialAudioPolicy.Status(
-            userEnabled: true,
-            hardwareSupported: true,
-            permissionGranted: true,
-            systemEnabled: true,
-            headphonesRouted: true,
-            motionAvailable: true,
-            motionActive: true,
-            spatializerActive: true,
-            fallbackReason: .none,
-            activePath: .appleHrtfHq
+            osSupportsHeadTracking: true,
+            headTrackerAvailable: true,
+            motionAuthorized: true,
+            routeIsHeadphones: true,
+            userPreferenceEnabled: true,
+            spatializerAvailable: true,
+            systemSpatialEnabled: true
         )
         store.applySpatialAudioStatus(activeSpatial)
         XCTAssertEqual(store.spatialAudioRouteChip.label, "5.1 SPATIALIZER")
         XCTAssertEqual(
             store.latestSpatialAudioAnnouncement,
-            HeadTrackedSpatialAudioPolicy.announcement(previous: baseline, current: activeSpatial)
+            HeadTrackedSpatialAudioPolicy.announcement(for: activeSpatial, previous: baseline)
         )
 
+        // Non-headphone route: preference/system gates hold, but the
+        // head-tracker, headphone-route, and spatializer gates do
+        // not, so the derived status falls back to stereo.
         let fallbackStatus = HeadTrackedSpatialAudioPolicy.Status(
-            userEnabled: true,
-            hardwareSupported: true,
-            permissionGranted: true,
-            systemEnabled: true,
-            headphonesRouted: false,
-            motionAvailable: false,
-            motionActive: false,
-            spatializerActive: false,
-            fallbackReason: .nonHeadphoneRoute,
-            activePath: .stereoFallback
+            osSupportsHeadTracking: true,
+            headTrackerAvailable: false,
+            motionAuthorized: true,
+            routeIsHeadphones: false,
+            userPreferenceEnabled: true,
+            spatializerAvailable: false,
+            systemSpatialEnabled: true
         )
         store.applySpatialAudioStatus(fallbackStatus)
         XCTAssertEqual(store.spatialAudioRouteChip.label, "STEREO FALLBACK")
         XCTAssertEqual(
             store.latestSpatialAudioAnnouncement,
-            HeadTrackedSpatialAudioPolicy.announcement(previous: activeSpatial, current: fallbackStatus)
+            HeadTrackedSpatialAudioPolicy.announcement(for: fallbackStatus, previous: activeSpatial)
         )
     }
 
@@ -359,7 +358,7 @@ final class InWorldAudioAndCodecTests: XCTestCase {
             .appendingPathComponent("linkpoint-sounds-cache-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let manager = AssetCacheManager(baseDirectory: tempDir)
+        let manager = AssetCacheManager(rootDir: tempDir)
         let soundId = UUID()
         let payload = Data("OggS\u{00}\u{02}test-sound-payload".utf8)
         manager.sounds.put(key: soundId.uuidString.lowercased(), data: payload)
