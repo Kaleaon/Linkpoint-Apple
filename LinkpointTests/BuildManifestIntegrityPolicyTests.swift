@@ -59,11 +59,18 @@ final class BuildManifestIntegrityPolicyTests: XCTestCase {
             .appendingPathComponent("project.pbxproj")
         let linkpointDir = repoRoot.appendingPathComponent("Linkpoint", isDirectory: true)
         let testsDir = repoRoot.appendingPathComponent("LinkpointTests", isDirectory: true)
+        // Test-contract policies live outside LinkpointTests/ but compile
+        // into the test target's Sources phase via ../LinkpointTestContracts
+        // file references; the audit must scan them as test disk sources.
+        let testContractsDir = repoRoot.appendingPathComponent(
+            "LinkpointTestContracts", isDirectory: true
+        )
 
         let fm = FileManager.default
         guard fm.isReadableFile(atPath: pbxprojURL.path),
               fm.fileExists(atPath: linkpointDir.path),
-              fm.fileExists(atPath: testsDir.path) else {
+              fm.fileExists(atPath: testsDir.path),
+              fm.fileExists(atPath: testContractsDir.path) else {
             throw XCTSkip("Repository manifest not accessible at \(pbxprojURL.path)")
         }
 
@@ -106,6 +113,7 @@ final class BuildManifestIntegrityPolicyTests: XCTestCase {
         let projectSwiftBasenames = Set(fileRefs.values.filter { $0.hasSuffix(".swift") })
         let appDiskSwift = try scanSwiftBasenames(in: linkpointDir, excludingDirectoryNamed: "Frameworks")
         let testDiskSwift = try scanSwiftBasenames(in: testsDir, excludingDirectoryNamed: nil)
+            .union(scanSwiftBasenames(in: testContractsDir, excludingDirectoryNamed: nil))
         let diskSwiftBasenames = appDiskSwift.union(testDiskSwift)
 
         let audit = BuildManifestIntegrityPolicy.audit(
