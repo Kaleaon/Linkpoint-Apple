@@ -398,6 +398,14 @@ final class AutoBugReporter {
     private let previousContextLock = NSLock()
     private var _currentScreen: String = "—"
     private var persistingSessionContext = false
+    /// Serializes session-context persists across threads
+    /// (session 1574): the deferred init persist on the IO
+    /// queue races breadcrumb persists on caller threads, and
+    /// the old drop-if-persisting guard could discard the
+    /// newest screen while the remove+move write left a
+    /// window where the file was absent entirely.
+    private let persistCondition = NSCondition()
+    private var persistingThread: Thread?
     /// When this reporter (this run) started; only crashes
     /// queued before it can be previous-run crashes.
     private let initMs: Int64
@@ -619,20 +627,32 @@ final class AutoBugReporter {
         // Load-before-overwrite, serialized with the deferred
         // init load (cycle 741).
         loadPreviousRunContextIfNeeded()
-        lock.lock()
-        if persistingSessionContext {
-            lock.unlock()
-            return
+        persistCondition.lock()
+        while persistingSessionContext {
+            // Re-entrancy (a context provider that itself
+            // records a breadcrumb) is refused rather than
+            // recursed; a persist on another thread is waited
+            // out so the newest state is never dropped.
+            if persistingThread === Thread.current {
+                persistCondition.unlock()
+                return
+            }
+            persistCondition.wait()
         }
         persistingSessionContext = true
+        persistingThread = Thread.current
+        persistCondition.unlock()
+        defer {
+            persistCondition.lock()
+            persistingSessionContext = false
+            persistingThread = nil
+            persistCondition.broadcast()
+            persistCondition.unlock()
+        }
+        lock.lock()
         let crumbs = breadcrumbRing
         let screen = _currentScreen
         lock.unlock()
-        defer {
-            lock.lock()
-            persistingSessionContext = false
-            lock.unlock()
-        }
         let snap = contextProvider?()
         let context = PersistedSessionContext(
             savedAtMs: Int64(Date().timeIntervalSince1970 * 1000),
@@ -666,8 +686,16 @@ final class AutoBugReporter {
             try handle.truncate(atOffset: 0)
             try handle.write(contentsOf: data)
             try handle.synchronize()
-            try? FileManager.default.removeItem(at: url)
-            try FileManager.default.moveItem(at: tmp, to: url)
+            try handle.close()
+            // Atomic replace: readers never observe the file
+            // absent between a remove and a move.
+            if FileManager.default.fileExists(atPath: url.path) {
+                _ = try FileManager.default.replaceItemAt(
+                    url, withItemAt: tmp
+                )
+            } else {
+                try FileManager.default.moveItem(at: tmp, to: url)
+            }
         } catch {
             // Best-effort: the in-memory ring still serves this
             // run's reports; only the previous-run attachment

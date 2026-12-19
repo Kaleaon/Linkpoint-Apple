@@ -246,7 +246,10 @@ public final class NotificationPresentationCoordinator {
                 applyRegionRestartClassification(restartClassification, record: record)
             }
             if record.modal {
-                enqueueModalAlert(record)
+                enqueueModalAlert(
+                    record,
+                    preemptsQueuedModals: restartClassification != .none
+                )
             } else if restartClassification == .none {
                 enqueueToast(FloatingToastItem(simulatorAlert: record))
             }
@@ -589,7 +592,17 @@ public final class NotificationPresentationCoordinator {
         }
     }
 
-    private func enqueueModalAlert(_ record: NotificationRecord) {
+    /// Queues a modal alert FIFO, except a region-restart modal
+    /// preempts a currently active non-restart modal (session
+    /// 1574): the restart countdown is time-critical, so it must
+    /// not sit behind an earlier object/estate alert until that
+    /// is acknowledged. The displaced modal stays queued behind
+    /// it and resurfaces on acknowledgement; restarts among
+    /// themselves keep FIFO order.
+    private func enqueueModalAlert(
+        _ record: NotificationRecord,
+        preemptsQueuedModals: Bool = false
+    ) {
         if activeModalAlert?.id == record.id {
             activeModalAlert = record
             if let index = modalAlertQueue.firstIndex(where: { $0.id == record.id }) {
@@ -603,8 +616,19 @@ public final class NotificationPresentationCoordinator {
             syncModalState()
             return
         }
-        modalAlertQueue.append(record)
-        syncModalState()
+        if preemptsQueuedModals,
+           let active = activeModalAlert,
+           classifyRegionRestart(active) == .none {
+            modalAlertQueue.insert(record, at: 0)
+            activeModalAlert = record
+            pendingModalAlerts = modalAlertQueue
+        } else if preemptsQueuedModals, activeModalAlert == nil {
+            modalAlertQueue.insert(record, at: 0)
+            syncModalState()
+        } else {
+            modalAlertQueue.append(record)
+            syncModalState()
+        }
         if !isDoNotDisturb() {
             triggerAlertFeedback()
         }

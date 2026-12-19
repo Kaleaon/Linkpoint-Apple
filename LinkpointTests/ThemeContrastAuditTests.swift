@@ -329,21 +329,36 @@ final class ThemeContrastAuditTests: XCTestCase {
         // a mid-grey scrim at label alpha over both a black and a
         // white tile, so derivation must move the scrim itself.
         XCTAssertEqual(MapCartographicPalette.labelScrimAlpha, 0.78)
-        for (raw, ink) in [
-            (LinkpointRGB(hex: 0xFF808080), LinkpointRGB.white),
-            (LinkpointRGB(hex: 0xFFB0B0B0), LinkpointRGB.black),
-        ] {
-            let scrim = MapCartographicPalette.labelScrim(raw)
-            XCTAssertNotEqual(scrim, raw)
-            for tile in [LinkpointRGB.black, LinkpointRGB.white] {
-                let composite = MapCartographicPalette.scrimComposite(
-                    scrim: scrim, tile: tile
-                )
-                XCTAssertGreaterThanOrEqual(
-                    ColorContrast.contrastRatio(ink, composite),
-                    ColorContrast.wcagAAText
-                )
-            }
+        // Mid grey admits no AA ink over both tile extremes
+        // (white fails over a white tile, black over a black
+        // one), so derivation must move the scrim itself.
+        let raw = LinkpointRGB(hex: 0xFF808080)
+        let scrim = MapCartographicPalette.labelScrim(raw)
+        XCTAssertNotEqual(scrim, raw)
+        for tile in [LinkpointRGB.black, LinkpointRGB.white] {
+            let composite = MapCartographicPalette.scrimComposite(
+                scrim: scrim, tile: tile
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(.white, composite),
+                ColorContrast.wcagAAText
+            )
+        }
+        // A light grey already admits black ink at AA over
+        // both composites, so it is returned untouched
+        // (session 1574: the earlier B0-must-move expectation
+        // was arithmetically wrong -- black is 6.0:1 over the
+        // black-tile composite and 11.7:1 over the white).
+        let light = LinkpointRGB(hex: 0xFFB0B0B0)
+        XCTAssertEqual(MapCartographicPalette.labelScrim(light), light)
+        for tile in [LinkpointRGB.black, LinkpointRGB.white] {
+            let composite = MapCartographicPalette.scrimComposite(
+                scrim: light, tile: tile
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(.black, composite),
+                ColorContrast.wcagAAText
+            )
         }
         // Scrims that already admit an AA ink are returned untouched.
         XCTAssertEqual(

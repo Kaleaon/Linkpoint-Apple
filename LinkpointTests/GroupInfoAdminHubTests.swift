@@ -323,7 +323,10 @@ final class GroupInfoAdminHubTests: XCTestCase {
                 memberCount: 20
             ),
         ], for: groupId)
-        XCTAssertEqual(store.groupRolesByGroup[groupId]?.first?.id, GroupAdminPowers.everyoneRoleId)
+        // Production sorts owner, then named roles, with the
+        // Everyone base role last (applyGroupRoles).
+        XCTAssertEqual(store.groupRolesByGroup[groupId]?.first?.id, roleId)
+        XCTAssertEqual(store.groupRolesByGroup[groupId]?.last?.id, GroupAdminPowers.everyoneRoleId)
 
         store.applyGroupTitles([
             GroupTitleChoiceRow(groupId: groupId, roleId: GroupAdminPowers.everyoneRoleId, title: "Member", isSelected: false),
@@ -348,6 +351,10 @@ final class GroupInfoAdminHubTests: XCTestCase {
         ])
 
         XCTAssertEqual(store.invitableGroups.map(\.id), [canInviteId])
+        // canInviteToGroup is session-gated like the other
+        // can* group actions; bind before asserting it.
+        XCTAssertFalse(store.canInviteToGroup(groupId: canInviteId))
+        store.bindSession(gridKey: "test-grid", name: "Tester")
         XCTAssertTrue(store.canInviteToGroup(groupId: canInviteId))
         XCTAssertFalse(store.canInviteToGroup(groupId: cannotInviteId))
     }
