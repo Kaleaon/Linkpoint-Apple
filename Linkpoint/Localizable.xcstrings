@@ -135256,6 +135256,290 @@
         }
       }
     },
+    "shell.diagnostics.opened_github_fingerprint_copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم فتح مشكلة GitHub لـ {v1} (تم نسخ التقرير الكامل إلى الحافظة)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub-Issue für {v1} geöffnet (vollständiger Bericht in Zwischenablage kopiert)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened GitHub issue for {v1} (full report copied to clipboard)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se abrió un issue de GitHub para {v1} (informe completo copiado al portapapeles)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub ouverte pour {v1} (rapport complet copié dans le presse-papiers)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub aperta per {v1} (report completo copiato negli appunti)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{v1} の GitHub イシューを開きました（レポート全体をクリップボードにコピー）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{v1}에 대한 GitHub 이슈를 열었습니다(전체 보고서를 클립보드에 복사)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue do GitHub aberta para {v1} (relatório completo copiado para a área de transferência)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыт GitHub issue для {v1} (полный отчёт скопирован в буфер обмена)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为 {v1} 打开 GitHub issue（完整报告已复制到剪贴板）。"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.opened_github_fingerprint_markdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم فتح مشكلة GitHub لـ {v1} (تم نسخ Markdown الكامل)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub-Issue für {v1} geöffnet (vollständiges Markdown kopiert)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened GitHub issue for {v1} (full Markdown copied)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se abrió un issue de GitHub para {v1} (Markdown completo copiado)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub ouverte pour {v1} (Markdown complet copié)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub aperta per {v1} (Markdown completo copiato)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{v1} の GitHub イシューを開きました（Markdown 全体をコピー）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{v1}에 대한 GitHub 이슈를 열었습니다(전체 Markdown 복사)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue do GitHub aberta para {v1} (Markdown completo copiado)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыт GitHub issue для {v1} (полный Markdown скопирован)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为 {v1} 打开 GitHub issue（完整 Markdown 已复制）。"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.opened_github_prefilled": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم فتح مشكلة GitHub مملوءة مسبقًا في Kaleaon/Linkpoint-Apple."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorausgefülltes GitHub-Issue in Kaleaon/Linkpoint-Apple geöffnet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se abrió un issue de GitHub prellenado en Kaleaon/Linkpoint-Apple."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub préremplie ouverte sur Kaleaon/Linkpoint-Apple."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub precompilata aperta su Kaleaon/Linkpoint-Apple."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaleaon/Linkpoint-Apple で入力済み GitHub イシューを開きました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaleaon/Linkpoint-Apple에 미리 채워진 GitHub 이슈를 열었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue pré-preenchida do GitHub aberta em Kaleaon/Linkpoint-Apple."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыт предзаполненный GitHub issue в Kaleaon/Linkpoint-Apple."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 Kaleaon/Linkpoint-Apple 打开预填的 GitHub issue。"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.opened_github_report_copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم فتح مشكلة GitHub في Kaleaon/Linkpoint-Apple (تم نسخ التقرير الكامل إلى الحافظة)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub-Issue in Kaleaon/Linkpoint-Apple geöffnet (vollständiger Bericht in Zwischenablage kopiert)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se abrió un issue de GitHub en Kaleaon/Linkpoint-Apple (informe completo copiado al portapapeles)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub ouverte sur Kaleaon/Linkpoint-Apple (rapport complet copié dans le presse-papiers)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue GitHub aperta su Kaleaon/Linkpoint-Apple (report completo copiato negli appunti)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaleaon/Linkpoint-Apple で GitHub イシューを開きました（レポート全体をクリップボードにコピー）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaleaon/Linkpoint-Apple에 GitHub 이슈를 열었습니다(전체 보고서를 클립보드에 복사)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue do GitHub aberta em Kaleaon/Linkpoint-Apple (relatório completo copiado para a área de transferência)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыт GitHub issue в Kaleaon/Linkpoint-Apple (полный отчёт скопирован в буфер обмена)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 Kaleaon/Linkpoint-Apple 打开 GitHub issue（完整报告已复制到剪贴板）。"
+          }
+        }
+      }
+    },
     "shell.diagnostics.queued_reports": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {

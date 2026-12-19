@@ -221,8 +221,8 @@ struct BugReportsView: View {
                     }
                     if launched {
                         manualSentMessage = payload.isTruncated
-                            ? "Opened GitHub issue on Kaleaon/Linkpoint-Apple (full report copied to clipboard)."
-                            : "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
+                            ? L10n.Shell.Diagnostics.openedGithubReportCopied.localized(in: locale)
+                            : L10n.Shell.Diagnostics.openedGithubPrefilled.localized(in: locale)
                     } else {
                         sharePayload = payload
                         manualSentMessage = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."
@@ -303,8 +303,10 @@ struct BugReportsView: View {
         )
         if launched {
             githubNotice = payload.isTruncated
-                ? "Opened GitHub issue for \(report.id) (full report copied to clipboard)."
-                : "Opened GitHub issue for \(report.id) (full Markdown copied)."
+                ? L10n.Shell.Diagnostics.openedGithubFingerprintCopied
+                    .formatted(in: locale, values: ["v1": report.id])
+                : L10n.Shell.Diagnostics.openedGithubFingerprintMarkdown
+                    .formatted(in: locale, values: ["v1": report.id])
         } else {
             sharePayload = payload
             githubNotice = "Couldn't open GitHub — the full report is on your clipboard. Use Share to send it another way."

@@ -1490,6 +1490,10 @@ extension LocalizedStrings.Shell {
         public static let endpointOverrideEmptyDefault = L10nKey(rawValue: "shell.diagnostics.endpoint_override_empty_default")
         public static let exportActions = L10nKey(rawValue: "shell.diagnostics.export_actions")
         public static let noReportsQueued = L10nKey(rawValue: "shell.diagnostics.no_reports_queued")
+        public static let openedGithubFingerprintCopied = L10nKey(rawValue: "shell.diagnostics.opened_github_fingerprint_copied")
+        public static let openedGithubFingerprintMarkdown = L10nKey(rawValue: "shell.diagnostics.opened_github_fingerprint_markdown")
+        public static let openedGithubPrefilled = L10nKey(rawValue: "shell.diagnostics.opened_github_prefilled")
+        public static let openedGithubReportCopied = L10nKey(rawValue: "shell.diagnostics.opened_github_report_copied")
         public static let queuedReports = L10nKey(rawValue: "shell.diagnostics.queued_reports")
         public static let reportAProblemManually = L10nKey(rawValue: "shell.diagnostics.report_a_problem_manually")
         public static let saveLocalSnapshot = L10nKey(rawValue: "shell.diagnostics.save_local_snapshot")
@@ -1500,7 +1504,7 @@ extension LocalizedStrings.Shell {
         public static let summaryCopied = L10nKey(rawValue: "shell.diagnostics.summary_copied")
         public static let sceneStatsSummary = L10nKey(rawValue: "shell.diagnostics.scene_stats_summary")
         public static let staleBadge = L10nKey(rawValue: "shell.diagnostics.stale_badge")
-        public static let allKeys: [L10nKey] = [automaticSending, clearAll, clearAllConfirmMessage, clearAllConfirmTitle, copiedMarkdownNotice, copySummary, endpointOverrideEmptyDefault, exportActions, noReportsQueued, queuedReports, reportAProblemManually, saveLocalSnapshot, sendNow, sentToGithub, sessionDiagnostics, shareSummary, summaryCopied, sceneStatsSummary, staleBadge]
+        public static let allKeys: [L10nKey] = [automaticSending, clearAll, clearAllConfirmMessage, clearAllConfirmTitle, copiedMarkdownNotice, copySummary, endpointOverrideEmptyDefault, exportActions, noReportsQueued, openedGithubFingerprintCopied, openedGithubFingerprintMarkdown, openedGithubPrefilled, openedGithubReportCopied, queuedReports, reportAProblemManually, saveLocalSnapshot, sendNow, sentToGithub, sessionDiagnostics, shareSummary, summaryCopied, sceneStatsSummary, staleBadge]
     }
 
     public enum Director {

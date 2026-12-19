@@ -295,6 +295,26 @@ final class LocalizedStringsTests: XCTestCase {
             XCTAssertEqual(L10n.Shell.BuildStudio.phantom.localized(in: Locale(identifier: "ru")), "Фантомный")
             XCTAssertEqual(L10n.Shell.BuildStudio.temporary.localized(in: Locale(identifier: "ru")), "Временный")
             XCTAssertEqual(L10n.Shell.BuildStudio.temporary.localized(in: en), "Temporary")
+            // Mirror cycle 793: bug-report GitHub-opened
+            // status notices (Android 175d781e), exact values.
+            XCTAssertEqual(
+                L10n.Shell.Diagnostics.openedGithubPrefilled.localized(in: en),
+                "Opened pre-filled GitHub issue on Kaleaon/Linkpoint-Apple."
+            )
+            XCTAssertEqual(
+                L10n.Shell.Diagnostics.openedGithubReportCopied.localized(in: fr),
+                "Issue GitHub ouverte sur Kaleaon/Linkpoint-Apple (rapport complet copié dans le presse-papiers)."
+            )
+            XCTAssertEqual(
+                L10n.Shell.Diagnostics.openedGithubFingerprintCopied
+                    .formatted(in: en, values: ["v1": "abc123"]),
+                "Opened GitHub issue for abc123 (full report copied to clipboard)."
+            )
+            XCTAssertEqual(
+                L10n.Shell.Diagnostics.openedGithubFingerprintMarkdown
+                    .formatted(in: ja, values: ["v1": "abc123"]),
+                "abc123 の GitHub イシューを開きました（Markdown 全体をコピー）。"
+            )
             XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
             XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 
