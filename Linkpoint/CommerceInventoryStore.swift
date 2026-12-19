@@ -1437,7 +1437,7 @@ final class CommerceInventoryStore {
         }
         if plan.refreshReceivedItems {
             let folderId = InventoryTabsPolicy.receivedItemsFolderId(inventorySnapshot)
-                ?? inventorySnapshot.rootFolderId
+                ?? inventorySnapshot.rootId
             if let folderId {
                 fetchInventoryFolder(id: folderId) { _ in }
             }
@@ -4237,7 +4237,7 @@ final class CommerceInventoryStore {
             description: payload.description
         )
         try? await fetchInventoryFolder(id: targetFolderId)
-        refreshInventorySnapshot()
+        _ = await refreshInventorySnapshot()
         return .success(linkId)
     }
 
@@ -4277,7 +4277,7 @@ final class CommerceInventoryStore {
         }
         if pasted > 0 {
             fetchInventoryFolder(id: targetFolderId) { _ in }
-            refreshInventorySnapshot()
+            _ = await refreshInventorySnapshot()
         }
         return (pasted, firstError)
     }
@@ -4314,7 +4314,7 @@ final class CommerceInventoryStore {
             )
         }
         try? await fetchInventoryFolder(id: targetFolderId)
-        refreshInventorySnapshot()
+        _ = await refreshInventorySnapshot()
         return .success(payloads.count)
     }
 
@@ -5358,6 +5358,18 @@ final class CommerceInventoryStore {
                 throw AssetUploadBridgeError.noSession
             case .missingUploadCapability:
                 throw AssetUploadBridgeError.noUploadCapability
+            case .missingProfileFeedCapability:
+                throw AssetUploadBridgeError.invalidPayload(
+                    SnapshotPreviewPolicy.profileFeedUnavailableMessage
+                )
+            case .missingSendPostcardCapability:
+                throw AssetUploadBridgeError.invalidPayload(
+                    SnapshotPreviewPolicy.postcardUnavailableMessage
+                )
+            case .invalidRecipientEmail:
+                throw AssetUploadBridgeError.invalidPayload(
+                    "Enter a valid recipient email address."
+                )
             case .invalidCapabilityURL:
                 throw AssetUploadBridgeError.invalidCapabilityURL
             case .invalidUploaderURL:

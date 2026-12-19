@@ -483,30 +483,3 @@ extension EventReminderFeedbackTone {
     }
 }
 
-/// Reusable warning banner paired with a Settings recovery button when local
-/// notification permission is denied, matching `VoiceMixerView`.
-struct EventReminderNotificationsDeniedBanner: View {
-    @Environment(\.locale) private var locale
-
-    let accessibilityIdentifier: String
-    let settingsButtonIdentifier: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            AccessibleStatusBanner(
-                L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
-                role: .warning,
-                font: .footnote
-            )
-            Spacer(minLength: 8)
-            Button(AppLocalization.string(.screenSettings, locale: locale)) {
-                PlatformBridge.openAppSettings()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-            .accessibilityIdentifier(settingsButtonIdentifier)
-        }
-        .accessibilityIdentifier(accessibilityIdentifier)
-    }
-}
