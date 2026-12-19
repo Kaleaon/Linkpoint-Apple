@@ -24,11 +24,14 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
         let headQuat = PoserEulerAngles(pitchDegrees: -10, yawDegrees: 20, rollDegrees: 5).toPoserQuat()
         let chestQuat = PoserEulerAngles(pitchDegrees: 6, yawDegrees: -12, rollDegrees: 2).toPoserQuat()
         let shoulderQuat = PoserEulerAngles(pitchDegrees: -45, yawDegrees: 15, rollDegrees: 30).toPoserQuat()
-        _ = overrides.set([
-            "mShoulderRight": shoulderQuat,
-            "mHead": headQuat,
-            "mChest": chestQuat,
-        ])
+        _ = overrides.set(
+            [
+                "mShoulderRight": shoulderQuat,
+                "mHead": headQuat,
+                "mChest": chestQuat,
+            ],
+            trackedAvatarIds: []
+        )
 
         let options = PoserAnimOptions(
             priority: 5,
@@ -111,10 +114,10 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
 
         let reconstructed = PoserAnimEncoder.dequantizeQuaternion(x: qPos.x, y: qPos.y, z: qPos.z)
         let len = sqrt(0.2 * 0.2 + 0.4 * 0.4 + 0.3 * 0.3 + 0.8 * 0.8)
-        XCTAssertEqual(reconstructed.x, 0.2 / len, accuracy: 0.001)
-        XCTAssertEqual(reconstructed.y, -0.4 / len, accuracy: 0.001)
-        XCTAssertEqual(reconstructed.z, 0.3 / len, accuracy: 0.001)
-        XCTAssertEqual(reconstructed.w, 0.8 / len, accuracy: 0.001)
+        XCTAssertEqual(Double(reconstructed.x), 0.2 / len, accuracy: 0.001)
+        XCTAssertEqual(Double(reconstructed.y), -0.4 / len, accuracy: 0.001)
+        XCTAssertEqual(Double(reconstructed.z), 0.3 / len, accuracy: 0.001)
+        XCTAssertEqual(Double(reconstructed.w), 0.8 / len, accuracy: 0.001)
         XCTAssertGreaterThanOrEqual(reconstructed.w, 0.0)
     }
 
@@ -521,7 +524,7 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
             mediaUrl: "",
             revision: 1
         )
-        store.applyParcelSnapshot(groupParcel)
+        store.applyParcelInfo(groupParcel)
 
         let saleOfficer = ParcelAdminGroup(
             id: groupId,
@@ -565,7 +568,7 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
         store.saveParcelPropertiesHandler = { [weak store] req, _ in
             dispatchedRequests.append(req)
             // Simulate simulator echo bumping revision.
-            store?.applyParcelSnapshot(
+            store?.applyParcelInfo(
                 ParcelSnapshot(
                     localId: 77,
                     name: "Group Harbor",
@@ -579,7 +582,7 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
                     salePrice: req.salePrice,
                     revision: 2,
                     authorizedBuyerId: req.authorizedBuyerId,
-                    saleIncludesObjects: (req.flags & ParcelSaleFlags.forSaleObjects) != 0
+                    saleIncludesObjects: ((req.flags ?? 0) & ParcelSaleFlags.forSaleObjects) != 0
                 )
             )
             return .sent
@@ -601,14 +604,14 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
         XCTAssertTrue(listReq.updatesSaleInfo)
         XCTAssertEqual(listReq.salePrice, 2500)
         XCTAssertEqual(listReq.authorizedBuyerId, buyerId)
-        XCTAssertNotEqual(listReq.flags & ParcelSaleFlags.forSale, 0)
-        XCTAssertNotEqual(listReq.flags & ParcelSaleFlags.forSaleObjects, 0)
-        XCTAssertEqual(listReq.flags & baseFlags, baseFlags)
+        XCTAssertNotEqual((listReq.flags ?? 0) & ParcelSaleFlags.forSale, 0)
+        XCTAssertNotEqual((listReq.flags ?? 0) & ParcelSaleFlags.forSaleObjects, 0)
+        XCTAssertEqual((listReq.flags ?? 0) & baseFlags, baseFlags)
 
         // 4. Cancelling the sale clears sale bits, price, and buyer while preserving base flags.
         store.saveParcelPropertiesHandler = { [weak store] req, _ in
             dispatchedRequests.append(req)
-            store?.applyParcelSnapshot(
+            store?.applyParcelInfo(
                 ParcelSnapshot(
                     localId: 77,
                     name: "Group Harbor",
@@ -641,8 +644,8 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
         XCTAssertTrue(cancelReq.updatesSaleInfo)
         XCTAssertEqual(cancelReq.salePrice, 0)
         XCTAssertNil(cancelReq.authorizedBuyerId)
-        XCTAssertEqual(cancelReq.flags & ParcelSaleFlags.forSale, 0)
-        XCTAssertEqual(cancelReq.flags & ParcelSaleFlags.forSaleObjects, 0)
-        XCTAssertEqual(cancelReq.flags & baseFlags, baseFlags)
+        XCTAssertEqual((cancelReq.flags ?? 0) & ParcelSaleFlags.forSale, 0)
+        XCTAssertEqual((cancelReq.flags ?? 0) & ParcelSaleFlags.forSaleObjects, 0)
+        XCTAssertEqual((cancelReq.flags ?? 0) & baseFlags, baseFlags)
     }
 }
