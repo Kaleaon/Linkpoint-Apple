@@ -91,7 +91,7 @@ final class AppearancePreviewTests: XCTestCase {
             LiveDesignPreviewCard.badgeLabels(
                 layout: LayoutPacks.pipBoy, palette: darkInk, crtEffectsEnabled: false
             ),
-            ["Terminal & Neon", "CRT OFF"]
+            ["Terminal & Neon", "Canonical", "CRT OFF"]
         )
     }
 
@@ -100,7 +100,7 @@ final class AppearancePreviewTests: XCTestCase {
             LiveDesignPreviewCard.badgeLabels(
                 layout: LayoutPacks.pipBoy, palette: darkInk, crtEffectsEnabled: true
             ),
-            ["Terminal & Neon", "CRT ON"]
+            ["Terminal & Neon", "Canonical", "CRT ON"]
         )
     }
 
@@ -120,17 +120,26 @@ final class AppearancePreviewTests: XCTestCase {
             LiveDesignPreviewCard.badgeLabels(
                 layout: LayoutPacks.liquidGlass, palette: lightDay, crtEffectsEnabled: false
             ),
-            ["Daylight", "Daylight"]
+            ["Daylight", "Canonical", "Daylight"]
         )
     }
 
-    func testBadgeLabelsAlwaysTwoForEveryPack() {
+    func testBadgeLabelsCanonicalCountForEveryPack() {
+        // Mirror cycle 794: canonical packs carry the extra
+        // Canonical badge between family and CRT/Daylight.
         for layout in LayoutPacks.all {
+            let labels = LiveDesignPreviewCard.badgeLabels(
+                layout: layout, palette: darkInk, crtEffectsEnabled: false
+            )
+            let expected = LiveDesignPreviewCard.isCanonicalLayout(layout) ? 3 : 2
             XCTAssertEqual(
-                LiveDesignPreviewCard.badgeLabels(
-                    layout: layout, palette: darkInk, crtEffectsEnabled: false
-                ).count,
-                2, "badgeLabels must return exactly two labels for \(layout.key)"
+                labels.count, expected,
+                "badgeLabels count for \(layout.key)"
+            )
+            XCTAssertEqual(
+                labels.contains("Canonical"),
+                LiveDesignPreviewCard.isCanonicalLayout(layout),
+                "Canonical badge presence for \(layout.key)"
             )
         }
     }

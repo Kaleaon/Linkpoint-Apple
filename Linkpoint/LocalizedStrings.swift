@@ -894,6 +894,7 @@ extension LocalizedStrings.Shell {
         public static let actionReset = L10nKey(rawValue: "shell.appearance.action_reset")
         public static let actionSave = L10nKey(rawValue: "shell.appearance.action_save")
         public static let actionShareLink = L10nKey(rawValue: "shell.appearance.action_share_link")
+        public static let canonicalBadge = L10nKey(rawValue: "shell.appearance.canonical_badge")
         public static let colorSwatchA11yLabel = L10nKey(rawValue: "shell.appearance.color_swatch_a11y_label")
         public static let colorSwatchHint = L10nKey(rawValue: "shell.appearance.color_swatch_hint")
         public static let colorTokensSection = L10nKey(rawValue: "shell.appearance.color_tokens_section")
@@ -924,7 +925,7 @@ extension LocalizedStrings.Shell {
         public static let themeStudioTitle = L10nKey(rawValue: "shell.appearance.theme_studio_title")
         public static let unsavedChangesMessage = L10nKey(rawValue: "shell.appearance.unsaved_changes_message")
         public static let unsavedChangesTitle = L10nKey(rawValue: "shell.appearance.unsaved_changes_title")
-        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, discardChanges, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle, unsavedChangesMessage, unsavedChangesTitle]
+        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, canonicalBadge, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, discardChanges, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle, unsavedChangesMessage, unsavedChangesTitle]
     }
 
     public enum AssetBlacklist {

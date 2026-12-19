@@ -70,6 +70,7 @@ struct LiveDesignPreviewCard: View {
     var palette: PaletteDef
     var crtEffectsEnabled: Bool = CrtEffectsPreference.shared.isEnabled
 
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
 
     private var isPipBoy: Bool { layout.navChrome == .pipBoy }
@@ -92,16 +93,34 @@ struct LiveDesignPreviewCard: View {
         max(layout.borderWidth, 1)
     }
 
+    /// Canonical layout keys shipped on iOS (Android
+    /// `LayoutPacks.isCanonical`; the full canonical set also
+    /// holds swiss/brutalist/skeuomorph/cyberpunk, not yet on iOS).
+    static let canonicalLayoutKeys: Set<String> = [
+        "terminal", "pipboy", "lcars", "metro", "frutiger_aero",
+        "rule_rail", "press", "liquid_glass", "m3_expressive",
+    ]
+
+    static func isCanonicalLayout(_ layout: LayoutPack) -> Bool {
+        canonicalLayoutKeys.contains(layout.key)
+    }
+
     /// The badge texts, in render order: the palette-family badge,
-    /// then the PIP_BOY-only CRT badge ("CRT ON" / "CRT OFF") or
+    /// the Canonical badge for a canonical layout pack (Android
+    /// `shell_appearance_canonical_badge`, mirror cycle 794), then
+    /// the PIP_BOY-only CRT badge ("CRT ON" / "CRT OFF") or
     /// the Daylight / Dark badge for every other chrome
     /// (`AppearancePicker.kt:336-346`).
     static func badgeLabels(
         layout: LayoutPack,
         palette: PaletteDef,
-        crtEffectsEnabled: Bool
+        crtEffectsEnabled: Bool,
+        locale: Locale = Locale(identifier: "en")
     ) -> [String] {
         var labels = [palette.family.label]
+        if isCanonicalLayout(layout) {
+            labels.append(L10n.Shell.Appearance.canonicalBadge.localized(in: locale))
+        }
         if layout.navChrome == .pipBoy {
             labels.append(crtEffectsEnabled ? "CRT ON" : "CRT OFF")
         } else {
@@ -145,6 +164,13 @@ struct LiveDesignPreviewCard: View {
                         accent: theme.scheme.secondary,
                         layout: layout
                     )
+                    if Self.isCanonicalLayout(layout) {
+                        AppearancePreviewBadge(
+                            text: L10n.Shell.Appearance.canonicalBadge.localized(in: locale),
+                            accent: theme.scheme.primary,
+                            layout: layout
+                        )
+                    }
                     if isPipBoy {
                         AppearancePreviewBadge(
                             text: crtEffectsEnabled ? "CRT ON" : "CRT OFF",

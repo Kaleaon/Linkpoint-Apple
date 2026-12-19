@@ -315,6 +315,11 @@ final class LocalizedStringsTests: XCTestCase {
                     .formatted(in: ja, values: ["v1": "abc123"]),
                 "abc123 の GitHub イシューを開きました（Markdown 全体をコピー）。"
             )
+            // Mirror cycle 794: canonical layout badge
+            // (Android 2b85f794), exact values.
+            XCTAssertEqual(L10n.Shell.Appearance.canonicalBadge.localized(in: en), "Canonical")
+            XCTAssertEqual(L10n.Shell.Appearance.canonicalBadge.localized(in: fr), "Canonique")
+            XCTAssertEqual(L10n.Shell.Appearance.canonicalBadge.localized(in: ja), "標準")
             XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
             XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 
