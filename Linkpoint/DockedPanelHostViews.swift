@@ -1851,10 +1851,10 @@ struct DockedAreaSearchPanelHost: View {
             ) else {
                 continue
             }
-            let displayName = meta?.displayName ?? obj.displayName
-            let isForSale = meta?.isForSale ?? (obj.saleType > 0)
-            let salePrice = meta?.salePrice ?? obj.salePrice
-            let ownerName = meta?.ownerName ?? obj.ownerName
+            let displayName = meta.displayName ?? obj.displayName
+            let isForSale = meta.isForSale ?? (obj.saleType > 0)
+            let salePrice = meta.salePrice ?? obj.salePrice
+            let ownerName = meta.ownerName ?? obj.ownerName
             entries.append(AreaSearchSortEntry(
                 payload: obj,
                 localId: obj.localId,

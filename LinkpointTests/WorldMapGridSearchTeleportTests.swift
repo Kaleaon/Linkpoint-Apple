@@ -1397,7 +1397,9 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
                 timeoutError = error.localizedDescription
             }
         }
-        try? await Task.sleep(for: .milliseconds(120))
+        for _ in 0 ..< 100 where timeoutError == nil {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         XCTAssertNotNil(timeoutError)
         XCTAssertTrue(timeoutError?.lowercased().contains("timed out") ?? false)
 

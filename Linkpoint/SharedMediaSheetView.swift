@@ -729,7 +729,7 @@ struct SharedMediaSheetView: View {
         VStack(spacing: 12) {
             Spacer()
             Image(systemName: "globe.badge.chevron.backward")
-                .linkpointFont(.title)
+                .linkpointFont(.title2)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(L10n.Settings.sharedMedia.key)

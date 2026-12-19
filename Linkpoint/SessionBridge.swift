@@ -1308,7 +1308,7 @@ final class SessionBridge {
             return RlvaUiGateDecision.displayResidentName(
                 rawName,
                 store: self.commerceInventoryStore.rlvaRestrictions
-            )
+            ) ?? "Unknown resident"
         }
         teleportStore.onRadarAlert = { [weak self] event in
             self?.lifecycleStore.consumeViewerNotice(
@@ -3104,12 +3104,12 @@ final class SessionBridge {
             guard let locomotion = self?.renderingSettingsStore.movementLocomotion else { return false }
             return locomotion.isSeated || locomotion.isGroundSitting
         }
-        commerceInventoryStore.onAvatarDistanceToObject = { [weak self] objectId, localId in
+        commerceInventoryStore.onAvatarDistanceToObject = { [weak self] (objectId: UUID?, localId: Int64) -> Double? in
             guard let self, let session = self.session,
                   let regionPos = self.latestCoreRegionInfo?.position, regionPos.size >= 3 else {
                 return nil
             }
-            let targetObj: linkpoint_base.SceneObject? = {
+            let targetObj = {
                 if localId > 0, let obj = session.scene.get(localId: localId) {
                     return obj
                 }
@@ -8344,7 +8344,7 @@ final class SessionBridge {
                 return GroupMembership(
                     id: id,
                     name: info.name,
-                    acceptNotices: info.acceptNotices,
+                    acceptNotices: info.acceptNotices?.boolValue ?? false,
                     powers: powers,
                     listInProfile: info.listInProfile
                 )
@@ -10737,7 +10737,11 @@ final class SessionBridge {
                 return Array(data)
             }
             if let kotlinBytes = raw as? KotlinByteArray {
-                return Array(Self.data(from: kotlinBytes))
+                let count = Int(kotlinBytes.size)
+                guard count > 0 else { return [] }
+                return (0 ..< count).map {
+                    UInt8(bitPattern: kotlinBytes.get(index: Int32($0)))
+                }
             }
             if let numbers = raw as? [NSNumber] {
                 return numbers.map(\.uint8Value)
@@ -12371,7 +12375,7 @@ final class SessionBridge {
         }
         guard let fetcher = fetcherObj else { return nil }
         let peekSel = NSSelectorFromString("peekId:")
-        let coreUuid = linkpoint_base.Uuid.companion.parse(s: id.uuidString)
+        let coreUuid = linkpoint_base.Uuid.companion.parse(text: id.uuidString)
         guard fetcher.responds(to: peekSel),
               let rawMat = fetcher.perform(peekSel, with: coreUuid)?.takeUnretainedValue() as? NSObject else {
             return nil

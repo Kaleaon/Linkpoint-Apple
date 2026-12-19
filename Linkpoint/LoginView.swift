@@ -2414,22 +2414,7 @@ private struct RetainedChatSheetView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(lines) { line in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(
-                            "\(channelLabel(line.channel))"
-                                + " · \(line.fromName)"
-                        )
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                        Text(line.text)
-                            .linkpointFont(.body)
-                            .textSelection(.enabled)
-                    }
-                    .frame(
-                        maxWidth: .infinity,
-                        alignment: .leading
-                    )
-                    .accessibilityElement(children: .combine)
+                    retainedLineRow(line)
                 }
             }
             .padding()
@@ -2446,6 +2431,22 @@ private struct RetainedChatSheetView: View {
             title: L10n.Session.disconnectViewChat.localized(in: locale),
             showsDismissButton: false
         )
+    }
+
+    @ViewBuilder
+    private func retainedLineRow(
+        _ line: NetworkHandoverRecoveryPolicy.RetainedChatLine
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(channelLabel(line.channel) + " · " + line.fromName)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+            Text(line.text)
+                .linkpointFont(.body)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func channelLabel(

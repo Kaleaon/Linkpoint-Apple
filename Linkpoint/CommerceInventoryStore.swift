@@ -613,7 +613,7 @@ final class CommerceInventoryStore {
         @ObservationIgnored var onCaptureViewportThumbnail: (() async -> UIImage?)?
     #endif
 
-    @ObservationIgnored private var hasActiveSession: Bool = false
+    @ObservationIgnored private(set) var hasActiveSession: Bool = false
     @ObservationIgnored private var lastRegionRestartLandmarkFetchNotificationId: String?
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var resolvedLandmarkDestinations: [UUID: SlurlDestination] = [:]

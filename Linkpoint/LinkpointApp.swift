@@ -3576,7 +3576,6 @@ struct DockedSessionHost: View {
                 session: session,
                 onOpenGraphicsSettings: { ref.window?.raisePanel("settings") },
                 onOpenVoiceControls: { ref.window?.raisePanel("voice") },
-                onOpenInventory: { ref.window?.raisePanel("inventory") },
                 onOpenAreaSearch: {
                     let route = SplitCockpitHeaderPolicy.areaSearchRoute(
                         cockpitDocked: true,
@@ -3588,7 +3587,8 @@ struct DockedSessionHost: View {
                     case .moreDestination:
                         ref.window?.raisePanel("area_search")
                     }
-                }
+                },
+                onOpenInventory: { ref.window?.raisePanel("inventory") }
             ),
             onStateChange: {
                 DockedSessionWindow.saveLayoutState($0)
