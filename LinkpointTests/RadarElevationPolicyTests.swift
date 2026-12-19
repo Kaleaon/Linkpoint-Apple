@@ -38,6 +38,26 @@ final class RadarElevationPolicyTests: XCTestCase {
         XCTAssertNil(RadarElevationPolicy.compassPoint(dx: 1, dy: .infinity))
     }
 
+    func testCompassLocalizedIntercardinals() {
+        // s1602: 8 intercardinal keys, exact Android values.
+        let fr = Locale(identifier: "fr")
+        let ja = Locale(identifier: "ja")
+        XCTAssertEqual(
+            RadarElevationPolicy.compassPoint(
+                dx: sin(22.5 * .pi / 180), dy: cos(22.5 * .pi / 180), locale: fr),
+            "Nord-nord-est")
+        XCTAssertEqual(
+            RadarElevationPolicy.compassPoint(
+                dx: sin(67.5 * .pi / 180), dy: cos(67.5 * .pi / 180), locale: fr),
+            "Est-nord-est")
+        XCTAssertEqual(
+            RadarElevationPolicy.compassPoint(
+                dx: sin(337.5 * .pi / 180), dy: cos(337.5 * .pi / 180), locale: ja),
+            "\u5317\u5317\u897f")
+        XCTAssertEqual(
+            RadarElevationPolicy.compassPoint(dx: 0, dy: 1, locale: fr), "Nord")
+    }
+
     func testElevationDeltaAndBadge() {
         XCTAssertEqual(RadarElevationPolicy.elevationDeltaMeters(targetZ: 30, selfZ: 25), 5)
         XCTAssertEqual(RadarElevationPolicy.elevationDeltaMeters(targetZ: 20, selfZ: 25), -5)

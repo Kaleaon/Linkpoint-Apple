@@ -1030,7 +1030,8 @@ struct MinimapView: View {
                             if !hideLocation, let selfPosition = snapshot.selfPosition,
                                let bearing = RadarElevationPolicy.compassPoint(
                                    dx: marker.x - selfPosition.x,
-                                   dy: marker.y - selfPosition.y
+                                   dy: marker.y - selfPosition.y,
+                                   locale: locale
                                ) {
                                 Text(
                                     L10n.Shell.Minimap.bearingElevationBadge.formatted(

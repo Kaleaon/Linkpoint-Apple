@@ -8,19 +8,21 @@ import Foundation
 /// VoiceOver label composed by the host row; no macOS window/menu
 /// state. UNVERIFIED-ON-APPLE (no Xcode in sandbox).
 enum RadarElevationPolicy {
-    /// 16 compass points clockwise from North, English fallback
-    /// verbatim from Android `social_radar_compass_*`. Landing
-    /// adds the 8 intercardinal L10n.Shell.Radar keys
-    /// (compassNorthNorthEast … compassNorthNorthWest) with
-    /// Android's ar/de/es/fr/it/ja/ko/pt-BR/ru/zh-CN translations;
-    /// the existing 8 keys (s1522) cover the rest.
-    // Private: only compassPoint(dx:dy:) reads it; a public
-    // symbol trips the unwired-policy ratchet (1876 > 1875).
-    private static let compassPoints = [
-        "North", "North-North-East", "North-East", "East-North-East",
-        "East", "East-South-East", "South-East", "South-South-East",
-        "South", "South-South-West", "South-West", "West-South-West",
-        "West", "West-North-West", "North-West", "North-North-West",
+    /// 16 compass points clockwise from North, localized via
+    /// L10n.Shell.Radar compass keys (Android
+    /// `social_radar_compass_*` values x11 locales; the 8
+    /// intercardinal keys landed s1602, the other 8 in s1522).
+    // Private: only compassPoint(dx:dy:locale:) reads it; a
+    // public symbol trips the unwired-policy ratchet.
+    private static let compassKeys: [L10nKey] = [
+        L10n.Shell.Radar.compassNorth, L10n.Shell.Radar.compassNorthNorthEast,
+        L10n.Shell.Radar.compassNorthEast, L10n.Shell.Radar.compassEastNorthEast,
+        L10n.Shell.Radar.compassEast, L10n.Shell.Radar.compassEastSouthEast,
+        L10n.Shell.Radar.compassSouthEast, L10n.Shell.Radar.compassSouthSouthEast,
+        L10n.Shell.Radar.compassSouth, L10n.Shell.Radar.compassSouthSouthWest,
+        L10n.Shell.Radar.compassSouthWest, L10n.Shell.Radar.compassWestSouthWest,
+        L10n.Shell.Radar.compassWest, L10n.Shell.Radar.compassWestNorthWest,
+        L10n.Shell.Radar.compassNorthWest, L10n.Shell.Radar.compassNorthNorthWest,
     ]
 
     /// 16-point bearing for an SL horizontal offset (dx East,
@@ -28,13 +30,15 @@ enum RadarElevationPolicy {
     /// boundaries at +/-11.25 deg). Nil when non-finite — never a
     /// fabricated North. Zero offset is North (Android contract;
     /// the spoken summary separately says "at current position").
-    static func compassPoint(dx: Double, dy: Double) -> String? {
+    static func compassPoint(
+        dx: Double, dy: Double, locale: Locale = Locale(identifier: "en")
+    ) -> String? {
         guard dx.isFinite, dy.isFinite else { return nil }
-        if dx == 0 && dy == 0 { return compassPoints[0] }
+        if dx == 0 && dy == 0 { return compassKeys[0].localized(in: locale) }
         let deg = (atan2(dx, dy) * 180 / Double.pi + 360)
             .truncatingRemainder(dividingBy: 360)
-        let index = Int((deg + 11.25) / 22.5) % compassPoints.count
-        return compassPoints[index]
+        let index = Int((deg + 11.25) / 22.5) % compassKeys.count
+        return compassKeys[index].localized(in: locale)
     }
 
     /// Rounded elevation delta (target - self), nil when either

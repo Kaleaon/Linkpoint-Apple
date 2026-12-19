@@ -2999,13 +2999,21 @@ extension LocalizedStrings.Shell {
         public static let meterOne = L10nKey(rawValue: "shell.radar.meter_one")
         public static let meterMany = L10nKey(rawValue: "shell.radar.meter_many")
         public static let compassNorth = L10nKey(rawValue: "shell.radar.compass_north")
+        public static let compassNorthNorthEast = L10nKey(rawValue: "shell.radar.compass_north_north_east")
         public static let compassNorthEast = L10nKey(rawValue: "shell.radar.compass_north_east")
+        public static let compassEastNorthEast = L10nKey(rawValue: "shell.radar.compass_east_north_east")
         public static let compassEast = L10nKey(rawValue: "shell.radar.compass_east")
+        public static let compassEastSouthEast = L10nKey(rawValue: "shell.radar.compass_east_south_east")
         public static let compassSouthEast = L10nKey(rawValue: "shell.radar.compass_south_east")
+        public static let compassSouthSouthEast = L10nKey(rawValue: "shell.radar.compass_south_south_east")
         public static let compassSouth = L10nKey(rawValue: "shell.radar.compass_south")
+        public static let compassSouthSouthWest = L10nKey(rawValue: "shell.radar.compass_south_south_west")
         public static let compassSouthWest = L10nKey(rawValue: "shell.radar.compass_south_west")
+        public static let compassWestSouthWest = L10nKey(rawValue: "shell.radar.compass_west_south_west")
         public static let compassWest = L10nKey(rawValue: "shell.radar.compass_west")
+        public static let compassWestNorthWest = L10nKey(rawValue: "shell.radar.compass_west_north_west")
         public static let compassNorthWest = L10nKey(rawValue: "shell.radar.compass_north_west")
+        public static let compassNorthNorthWest = L10nKey(rawValue: "shell.radar.compass_north_north_west")
         public static let shapeDiamond = L10nKey(rawValue: "shell.radar.shape_diamond")
         public static let shapeCrossedSquare = L10nKey(rawValue: "shell.radar.shape_crossed_square")
         public static let shapeCircle = L10nKey(rawValue: "shell.radar.shape_circle")
@@ -3022,7 +3030,7 @@ extension LocalizedStrings.Shell {
         public static let alertRegionLeave = L10nKey(rawValue: "shell.radar.alert_region_leave")
         public static let alertYoungAvatar = L10nKey(rawValue: "shell.radar.alert_young_avatar")
         public static let alertAgeThresholdDays = L10nKey(rawValue: "shell.radar.alert_age_threshold_days")
-        public static let allKeys: [L10nKey] = [follow, followUnavailableId, following, followingDistance, followingName, friend, imEnterMessage, imSendFailed, imUnavailableId, instantMessage, lookAt, lookingAt, mapBackdrop, mapBackdropA11y, messagePlaceholder, mute, muteUnavailableId, nearbyResidentsCount, noOtherResidentsNearby, notConnectedRadarHint, notConnectedSession, notNearbyToFollow, party, payLinden, profileUnavailableId, regionCoords, regionRadarNotConnected, sendIm, sentImTo, stop, stopAutopilotA11y, stopFollowing, stoppedFollowing, teleportSessionEnded, teleportToAvatar, viewProfile, walkTo, walkingTo, walkingToLabel, summaryEmpty, summaryCountOne, summaryCountMany, summaryFriendOne, summaryFriendMany, summaryBlocked, summaryPlain, summaryNearest, summaryNearestBearing, summaryNearestHere, meterOne, meterMany, compassNorth, compassNorthEast, compassEast, compassSouthEast, compassSouth, compassSouthWest, compassWest, compassNorthWest, shapeDiamond, shapeCrossedSquare, shapeCircle, spokenFriend, spokenBlocked, spokenResident, shapeLegend, alertsTitle, alertChatEnter, alertChatLeave, alertDrawEnter, alertDrawLeave, alertRegionEnter, alertRegionLeave, alertYoungAvatar, alertAgeThresholdDays]
+        public static let allKeys: [L10nKey] = [follow, followUnavailableId, following, followingDistance, followingName, friend, imEnterMessage, imSendFailed, imUnavailableId, instantMessage, lookAt, lookingAt, mapBackdrop, mapBackdropA11y, messagePlaceholder, mute, muteUnavailableId, nearbyResidentsCount, noOtherResidentsNearby, notConnectedRadarHint, notConnectedSession, notNearbyToFollow, party, payLinden, profileUnavailableId, regionCoords, regionRadarNotConnected, sendIm, sentImTo, stop, stopAutopilotA11y, stopFollowing, stoppedFollowing, teleportSessionEnded, teleportToAvatar, viewProfile, walkTo, walkingTo, walkingToLabel, summaryEmpty, summaryCountOne, summaryCountMany, summaryFriendOne, summaryFriendMany, summaryBlocked, summaryPlain, summaryNearest, summaryNearestBearing, summaryNearestHere, meterOne, meterMany, compassNorth, compassNorthNorthEast, compassNorthEast, compassEastNorthEast, compassEast, compassEastSouthEast, compassSouthEast, compassSouthSouthEast, compassSouth, compassSouthSouthWest, compassSouthWest, compassWestSouthWest, compassWest, compassWestNorthWest, compassNorthWest, compassNorthNorthWest, shapeDiamond, shapeCrossedSquare, shapeCircle, spokenFriend, spokenBlocked, spokenResident, shapeLegend, alertsTitle, alertChatEnter, alertChatLeave, alertDrawEnter, alertDrawLeave, alertRegionEnter, alertRegionLeave, alertYoungAvatar, alertAgeThresholdDays]
     }
 
     public enum Recording {
