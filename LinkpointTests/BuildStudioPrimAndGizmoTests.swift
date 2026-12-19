@@ -265,6 +265,7 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
     @MainActor
     func testCommerceInventoryStorePrimVerbsInvokeCallbacks() {
         let store = CommerceInventoryStore()
+        store.bindSession(gridKey: "test-grid", name: "Tester", agentId: UUID())
         var createdPreset: PrimCreationPreset?
         var updatedTransformId: Int64?
         var updatedShapeId: Int64?
@@ -304,7 +305,7 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             duplicatedIds = ids
             return true
         }
-        store.onDeRezObjects = { _, action in
+        store.onDeRezObjects = { _, action, _ in
             deRezzedAction = action
             return true
         }
@@ -312,12 +313,12 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             resetScriptItem = itemId
             return true
         }
-        store.onMoveGrabbedObject = { localId, _ in
+        store.onMoveGrabbedObject = { localId, _, _, _ in
             grabbedMoveId = localId
             return true
         }
 
-        XCTAssertTrue(store.createPrim(preset: .torus, position: SIMD3<Float>(128, 128, 25)))
+        XCTAssertTrue(store.createPrim(preset: .torus, at: SIMD3<Float>(128, 128, 25)))
         XCTAssertEqual(createdPreset, .torus)
 
         XCTAssertTrue(store.updateObjectTransform(localId: 42, transform: BuildStudioObjectTransform()))
@@ -346,7 +347,7 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertTrue(store.resetObjectScript(objectId: UUID(), itemId: scriptId))
         XCTAssertEqual(resetScriptItem, scriptId)
 
-        XCTAssertTrue(store.moveGrabbedObject(localId: 77, delta: SIMD3<Float>(1, 0, 0)))
+        XCTAssertTrue(store.moveGrabbedObject(localId: 77, offset: [1, 0, 0], position: [129, 128, 25]))
         XCTAssertEqual(grabbedMoveId, 77)
     }
 
@@ -769,7 +770,7 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
     @MainActor
     func testCommerceInventoryStoreDispatchesAttachmentLocalTransformAndRejectsNonFinite() {
         let store = CommerceInventoryStore()
-        store.hasActiveSession = true
+        store.bindSession(gridKey: "test-grid", name: "Tester", agentId: UUID())
 
         var capturedLocalId: Int64?
         var capturedTransform: BuildStudioObjectTransform?
@@ -844,9 +845,9 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             parentId: UUID(),
             name: "Mesh Hair",
             assetType: 6,
-            invType: 6,
+            description: "",
             assetId: UUID(),
-            description: ""
+            invType: 6
         )
         let resolvedById = sceneStore.resolveSelfAttachment(forItem: invItem)
         XCTAssertEqual(resolvedById?.localId, 901)
@@ -894,12 +895,12 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             attachmentPoint: 2,
             attachmentLocalOffset: SIMD3<Float>(-0.15, 0.0, -0.25)
         )
-        let m0 = BaseWorldRenderEngine.rigidAttachmentModelMatrix(
+        let m0 = WorldAvatarRigBuilder.rigidAttachmentModelMatrix(
             attachment: baseAttachment,
             parentAvatar: avatar,
             isFlying: false
         )
-        let m1 = BaseWorldRenderEngine.rigidAttachmentModelMatrix(
+        let m1 = WorldAvatarRigBuilder.rigidAttachmentModelMatrix(
             attachment: shiftedAttachment,
             parentAvatar: avatar,
             isFlying: false

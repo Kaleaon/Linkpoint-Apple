@@ -151,7 +151,7 @@ final class RadarPolarScopeTests: XCTestCase {
             z: 25,
             distanceMetres: 15,
             bearingDegrees: 90,
-            altitudeMark: .same
+            altitudeMark: .none
         )
         let chair = RadarPolarObject(
             localId: 42,
@@ -222,13 +222,13 @@ final class RadarPolarScopeTests: XCTestCase {
         let far = RadarResident(
             id: UUID().uuidString,
             name: "Bob",
-            kind: .resident,
+            kind: .other,
             x: 160,
             y: 128,
             z: 25,
             distanceMetres: 42.4,
             bearingDegrees: 90,
-            altitudeMark: .same
+            altitudeMark: .none
         )
         let near = RadarResident(
             id: UUID().uuidString,
@@ -239,7 +239,7 @@ final class RadarPolarScopeTests: XCTestCase {
             z: 25,
             distanceMetres: 7.2,
             bearingDegrees: 90,
-            altitudeMark: .same
+            altitudeMark: .none
         )
         let summary = RadarPolarScopeModel.nearestTargetSummary(residents: [far, near])
 
@@ -266,18 +266,18 @@ final class RadarPolarScopeTests: XCTestCase {
             z: 25,
             distanceMetres: 5,
             bearingDegrees: 0,
-            altitudeMark: .same
+            altitudeMark: .none
         )
         let resident = RadarResident(
             id: UUID().uuidString,
             name: "Resident",
-            kind: .resident,
+            kind: .other,
             x: 128,
             y: 128,
             z: 25,
             distanceMetres: 5,
             bearingDegrees: 0,
-            altitudeMark: .same
+            altitudeMark: .none
         )
 
         XCTAssertEqual(RadarPolarScopeModel.markerShape(for: friend, isBlocked: false), .friendDiamond)
