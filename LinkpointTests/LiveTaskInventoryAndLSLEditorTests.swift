@@ -171,7 +171,7 @@ final class LiveTaskInventoryAndLSLEditorTests: XCTestCase {
 
         let store = CommerceInventoryStore()
         store.bindSession(gridKey: "agni", name: "Scripter Resident", agentId: UUID())
-        store.setBaseCapabilities(.allLive)
+        store.applyBaseCapabilities(.allLive)
         store.onRequestTaskInventory = { _ in true }
         store.onTaskInventoryItems = { _ in remoteEntries }
         store.onRemoveTaskInventoryItem = { _, itemId in

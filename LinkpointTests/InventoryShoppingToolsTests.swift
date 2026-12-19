@@ -700,7 +700,7 @@ final class InventoryShoppingToolsTests: XCTestCase {
             assetId: UUID(),
             ownerMask: InventoryPermissions.permCopy
         )
-        let caps = InventoryActionLogic.capabilities(for: .item(noModifyCard))
+        let caps = InventoryActionLogic.capabilitiesFor(state: InventorySnapshot(), target: .item(noModifyCard))
         let visibility = InventoryActionSheetVisibility.evaluate(
             target: .item(noModifyCard),
             capabilities: caps,

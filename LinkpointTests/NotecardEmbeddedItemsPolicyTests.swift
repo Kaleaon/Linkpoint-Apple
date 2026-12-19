@@ -820,7 +820,7 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
 
         let store = CommerceInventoryStore()
         store.bindSession(gridKey: "agni", name: "Tester Resident", agentId: UUID())
-        store.inventorySnapshot = InventorySnapshot(
+        store.applyInventorySnapshot(InventorySnapshot(
             rootId: rootId,
             folders: [
                 rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: -1, version: 1),
@@ -828,7 +828,7 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
             ],
             items: [:],
             loaded: [rootId, landmarksFolderId]
-        )
+        ))
 
         var capturedArgs: (UUID, UUID, UUID, UUID)?
         var refreshedFolders: [UUID] = []

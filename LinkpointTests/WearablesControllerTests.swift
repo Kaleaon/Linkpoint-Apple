@@ -1708,7 +1708,7 @@ final class WearablesControllerTests: XCTestCase {
         transport.currentInventorySnapshot = snap
         let controller = WearablesController(transport: transport)
         controller.handleInboundAgentWearablesUpdate(
-            agentMatch: .matches,
+            agentMatch: .selfAgent,
             serial: 2,
             entries: [
                 InboundWearableEntry(slotCode: 0, itemId: shapeOriginal.id, assetId: shapeOriginal.assetId!, name: shapeOriginal.name),

@@ -617,7 +617,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
                 BodyShapeEditorPolicy.updateAgentInventoryCap: "https://sim.example/cap/UpdateAgentInventory",
             ],
             supportsLiveWearablePackets: true,
-            onLinkNewShapeToCof: { _, _, _, _ in nil }
+            onLinkNewShapeToCof: { _, _, _, _ in }
         )
 
         if case .error(let reason) = outcome.result {

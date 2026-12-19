@@ -240,7 +240,7 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
 
         let texA = UUID()
         let texB = UUID()
-        preloader.residentFullIndex.markResidentFull(texA)
+        preloader.residentFullIndex.markResidentFullForTest(texA, resident: true)
         XCTAssertTrue(preloader.residentFullIndex.isResidentFull(texA))
         XCTAssertFalse(preloader.residentFullIndex.isResidentFull(texB))
 

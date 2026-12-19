@@ -405,10 +405,12 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
         )
 
         // Cap at maxEntries (200), keeping newest records.
-        let overflow = (1 ... (LindenSpendLedgerStore.maxEntries + 35)).map { idx in
-            LindenSpendLedgerEntry(
+        let overflowCount = LindenSpendLedgerStore.maxEntries + 35
+        let overflow: [LindenSpendLedgerEntry] = (1 ... overflowCount).map { idx in
+            let ageMs = Int64(overflowCount - idx) * 100
+            return LindenSpendLedgerEntry(
                 id: Int64(idx),
-                timestampMs: nowMs - Int64((LindenSpendLedgerStore.maxEntries + 35 - idx) * 100),
+                timestampMs: nowMs - ageMs,
                 amount: 10,
                 targetId: target,
                 targetName: "Vendor \(idx)"
@@ -416,7 +418,7 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
         }
         let pruned = LindenSpendLedgerStore.prune(overflow, nowMs: nowMs, timeZone: utc)
         XCTAssertEqual(pruned.count, LindenSpendLedgerStore.maxEntries)
-        XCTAssertEqual(pruned.first?.id, Int64(LindenSpendLedgerStore.maxEntries + 35))
+        XCTAssertEqual(pruned.first?.id, Int64(overflowCount))
         XCTAssertEqual(pruned.last?.id, 36)
     }
 
@@ -516,7 +518,7 @@ final class LindenSpendGuardrailPolicyTests: XCTestCase {
         store.bindSession(gridKey: "opensim", name: "Alice Resident", agentId: UUID())
         store.applyLindenBalance(2_000)
         store.onPayResident = { _, _, _ in }
-        store.onBuyObject = { _, _, _, _, _ in .sent }
+        store.onBuyObject = { _, _, _, _, _ in .sent(destinationFolderId: UUID(), notice: nil) }
 
         let payResult = store.submitConfirmedPayment(
             target: .resident(id: target, name: "Vendor Owner"),
