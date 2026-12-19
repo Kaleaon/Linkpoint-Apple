@@ -2411,14 +2411,7 @@ private struct RetainedChatSheetView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                ForEach(lines) { line in
-                    retainedLineRow(line)
-                }
-            }
-            .padding()
-        }
+        chatScroll
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button(L10n.Common.cancel.key) { dismiss() }
@@ -2431,6 +2424,17 @@ private struct RetainedChatSheetView: View {
             title: L10n.Session.disconnectViewChat.localized(in: locale),
             showsDismissButton: false
         )
+    }
+
+    private var chatScroll: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(lines) { line in
+                    retainedLineRow(line)
+                }
+            }
+            .padding()
+        }
     }
 
     @ViewBuilder

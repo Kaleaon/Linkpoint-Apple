@@ -3109,7 +3109,7 @@ final class SessionBridge {
                   let regionPos = self.latestCoreRegionInfo?.position, regionPos.size >= 3 else {
                 return nil
             }
-            let targetObj = {
+            let targetObj: linkpoint_base.SimObject? = {
                 if localId > 0, let obj = session.scene.get(localId: localId) {
                     return obj
                 }
@@ -8344,9 +8344,9 @@ final class SessionBridge {
                 return GroupMembership(
                     id: id,
                     name: info.name,
-                    acceptNotices: info.acceptNotices?.boolValue ?? false,
+                    acceptNotices: info.acceptNotices,
                     powers: powers,
-                    listInProfile: info.listInProfile
+                    listInProfile: info.listInProfile?.boolValue ?? false
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
