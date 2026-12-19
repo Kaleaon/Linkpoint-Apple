@@ -50,15 +50,17 @@ enum RadarElevationPolicy {
         RadarAccessibility.saturatingRoundedMeters(targetZ - selfZ)
     }
 
-    /// Badge text: "+Nm" above, "-Nm" below, level word at 0
-    /// (Android `radar_elevation_level` "LEVEL"; landing uses the
-    /// localized key, not Android's hardcoded literal), em dash
-    /// when hidden by RLVa or unknown.
-    static func badgeLabel(deltaMeters: Int?, hideLocation: Bool) -> String {
+    /// Badge text: "+Nm" above, "-Nm" below, localized level
+    /// word at 0 (Android `radar_elevation_level` x11, s1603),
+    /// em dash when hidden by RLVa or unknown.
+    static func badgeLabel(
+        deltaMeters: Int?, hideLocation: Bool,
+        locale: Locale = Locale(identifier: "en")
+    ) -> String {
         if hideLocation || deltaMeters == nil { return "—" }
         guard let delta = deltaMeters else { return "—" }
         if delta > 0 { return "+\(delta)m" }
         if delta < 0 { return "\(delta)m" }
-        return "LEVEL"
+        return L10n.Shell.Radar.elevationLevel.localized(in: locale)
     }
 }

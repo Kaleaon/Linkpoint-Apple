@@ -1041,7 +1041,7 @@ struct MinimapView: View {
                                             "badge": RadarElevationPolicy.badgeLabel(
                                                 deltaMeters: RadarElevationPolicy.elevationDeltaMeters(
                                                     targetZ: marker.z, selfZ: selfPosition.z),
-                                                hideLocation: hideLocation),
+                                                hideLocation: hideLocation, locale: locale),
                                         ])
                                 )
                                 .linkpointFont(.caption)

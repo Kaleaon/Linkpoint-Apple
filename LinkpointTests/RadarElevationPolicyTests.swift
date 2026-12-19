@@ -53,7 +53,7 @@ final class RadarElevationPolicyTests: XCTestCase {
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(
                 dx: sin(337.5 * .pi / 180), dy: cos(337.5 * .pi / 180), locale: ja),
-            "\u5317\u5317\u897f")
+            "\u{5317}\u{5317}\u{897f}")
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(dx: 0, dy: 1, locale: fr), "Nord")
     }
@@ -67,5 +67,13 @@ final class RadarElevationPolicyTests: XCTestCase {
         XCTAssertEqual(RadarElevationPolicy.badgeLabel(deltaMeters: 0, hideLocation: false), "LEVEL")
         XCTAssertEqual(RadarElevationPolicy.badgeLabel(deltaMeters: 5, hideLocation: true), "—")
         XCTAssertEqual(RadarElevationPolicy.badgeLabel(deltaMeters: nil, hideLocation: false), "—")
+        XCTAssertEqual(
+            RadarElevationPolicy.badgeLabel(
+                deltaMeters: 0, hideLocation: false, locale: Locale(identifier: "fr")),
+            "NIVEAU")
+        XCTAssertEqual(
+            RadarElevationPolicy.badgeLabel(
+                deltaMeters: 0, hideLocation: false, locale: Locale(identifier: "es")),
+            "MISMO NIVEL")
     }
 }
