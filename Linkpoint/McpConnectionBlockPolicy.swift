@@ -54,7 +54,7 @@ public enum McpConnectionBlockPolicy {
     /// device or the home Wi-Fi (loopback / private LAN / .local),
     /// never from the internet — a LAN-only block is NOT READY,
     /// with the relay named as the fix.
-    static func isLocalOnlyEndpoint(_ endpointUrl: String) -> Bool {
+    private static func isLocalOnlyEndpoint(_ endpointUrl: String) -> Bool {
         let trimmed = endpointUrl
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()

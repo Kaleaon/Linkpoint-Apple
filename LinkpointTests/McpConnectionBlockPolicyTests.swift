@@ -86,15 +86,26 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
         XCTAssertTrue(block.contains("Status: NOT READY YET"))
         XCTAssertTrue(block.contains("not over the internet"))
         XCTAssertTrue(block.contains("Internet WSS Relay"))
-        XCTAssertTrue(
-            McpConnectionBlockPolicy.isLocalOnlyEndpoint(
-                "http://127.0.0.1:8765/mcp"))
-        XCTAssertTrue(
-            McpConnectionBlockPolicy.isLocalOnlyEndpoint(
-                "https://10.0.0.5:8765/mcp"))
-        XCTAssertFalse(
-            McpConnectionBlockPolicy.isLocalOnlyEndpoint(
-                "wss://relay.example.org/relay/room"))
+        // Local-only detection is private to the policy; pin it
+        // through the public block: loopback and private-LAN
+        // endpoints are NOT READY even while running with a token,
+        // a public relay endpoint is READY.
+        for localUrl in ["http://127.0.0.1:8765/mcp",
+                         "https://10.0.0.5:8765/mcp"] {
+            let localBlock = McpConnectionBlockPolicy.build(
+                transport: McpConnectionBlockPolicy.transportHttp,
+                endpointUrl: localUrl,
+                bearerToken: "bearer-1234567890",
+                serverRunning: true)
+            XCTAssertTrue(localBlock.contains("Status: NOT READY YET"))
+            XCTAssertTrue(localBlock.contains("not over the internet"))
+        }
+        let publicBlock = McpConnectionBlockPolicy.build(
+            transport: McpConnectionBlockPolicy.transportHttp,
+            endpointUrl: "wss://relay.example.org/relay/room",
+            bearerToken: "bearer-1234567890",
+            serverRunning: true)
+        XCTAssertTrue(publicBlock.contains("Status: READY"))
     }
 
     func testClientRelayEndpointFlipsAppRoleToClient() {
