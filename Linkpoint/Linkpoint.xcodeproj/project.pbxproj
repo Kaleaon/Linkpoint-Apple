@@ -322,10 +322,12 @@
 		A1B2C3D4E5F602B9 /* RadarElevationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B8 /* RadarElevationPolicy.swift */; };
 		A1B2C3D4E5F602BD /* PeopleResidentFallbackPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602BC /* PeopleResidentFallbackPolicy.swift */; };
 		A1B2C3D4E5F602FF /* GroupNoticeSendGuardPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602FE /* GroupNoticeSendGuardPolicy.swift */; };
+		A1B2C3D4E5F6042D /* VoiceOfflineIceRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6042C /* VoiceOfflineIceRecoveryPolicy.swift */; };
 		A1B2C3D4E5F602A3 /* RadarParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A2 /* RadarParityTests.swift */; };
 		A1B2C3D4E5F602BB /* RadarElevationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602BA /* RadarElevationPolicyTests.swift */; };
 		A1B2C3D4E5F602BF /* PeopleResidentFallbackPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602BE /* PeopleResidentFallbackPolicyTests.swift */; };
 		A1B2C3D4E5F6038B /* GroupNoticeSendGuardPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6038A /* GroupNoticeSendGuardPolicyTests.swift */; };
+		A1B2C3D4E5F6042F /* VoiceOfflineIceRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6042E /* VoiceOfflineIceRecoveryPolicyTests.swift */; };
 		A1B2C3D4E5F602A5 /* AdaptiveFrameGovernor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A4 /* AdaptiveFrameGovernor.swift */; };
 		A1B2C3D4E5F602A7 /* PriorityTextureLoadQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A6 /* PriorityTextureLoadQueue.swift */; };
 		A1B2C3D4E5F602A9 /* SpatialOctree.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602A8 /* SpatialOctree.swift */; };
@@ -1344,10 +1346,12 @@
 		A1B2C3D4E5F602B8 /* RadarElevationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarElevationPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602BC /* PeopleResidentFallbackPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleResidentFallbackPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602FE /* GroupNoticeSendGuardPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupNoticeSendGuardPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6042C /* VoiceOfflineIceRecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceOfflineIceRecoveryPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A2 /* RadarParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarParityTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602BA /* RadarElevationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadarElevationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602BE /* PeopleResidentFallbackPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleResidentFallbackPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6038A /* GroupNoticeSendGuardPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupNoticeSendGuardPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6042E /* VoiceOfflineIceRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceOfflineIceRecoveryPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A4 /* AdaptiveFrameGovernor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveFrameGovernor.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A6 /* PriorityTextureLoadQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PriorityTextureLoadQueue.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602A8 /* SpatialOctree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialOctree.swift; sourceTree = "<group>"; };
@@ -2537,6 +2541,7 @@
 				A1B2C3D4E5F602B8 /* RadarElevationPolicy.swift */,
 				A1B2C3D4E5F602BC /* PeopleResidentFallbackPolicy.swift */,
 				A1B2C3D4E5F602FE /* GroupNoticeSendGuardPolicy.swift */,
+				A1B2C3D4E5F6042C /* VoiceOfflineIceRecoveryPolicy.swift */,
 				A1B2C3D4E5F602A4 /* AdaptiveFrameGovernor.swift */,
 				A1B2C3D4E5F602A6 /* PriorityTextureLoadQueue.swift */,
 				A1B2C3D4E5F602A8 /* SpatialOctree.swift */,
@@ -2712,6 +2717,7 @@
 				A1B2C3D4E5F602BA /* RadarElevationPolicyTests.swift */,
 				A1B2C3D4E5F602BE /* PeopleResidentFallbackPolicyTests.swift */,
 				A1B2C3D4E5F6038A /* GroupNoticeSendGuardPolicyTests.swift */,
+				A1B2C3D4E5F6042E /* VoiceOfflineIceRecoveryPolicyTests.swift */,
 				A1B2C3D4E5F602B2 /* AdaptiveOptimizationPipelineTests.swift */,
 				A1B2C3D4E5F6F102 /* IndexedLRUCacheTests.swift */,
 				A1B2C3D4E5F6030F /* MoreHubStyleTests.swift */,
@@ -3658,6 +3664,7 @@
 				A1B2C3D4E5F602B9 /* RadarElevationPolicy.swift in Sources */,
 				A1B2C3D4E5F602BD /* PeopleResidentFallbackPolicy.swift in Sources */,
 				A1B2C3D4E5F602FF /* GroupNoticeSendGuardPolicy.swift in Sources */,
+				A1B2C3D4E5F6042D /* VoiceOfflineIceRecoveryPolicy.swift in Sources */,
 				A1B2C3D4E5F602A5 /* AdaptiveFrameGovernor.swift in Sources */,
 				A1B2C3D4E5F602A7 /* PriorityTextureLoadQueue.swift in Sources */,
 				A1B2C3D4E5F602A9 /* SpatialOctree.swift in Sources */,
@@ -3809,6 +3816,7 @@
 				A1B2C3D4E5F602BB /* RadarElevationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F602BF /* PeopleResidentFallbackPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6038B /* GroupNoticeSendGuardPolicyTests.swift in Sources */,
+				A1B2C3D4E5F6042F /* VoiceOfflineIceRecoveryPolicyTests.swift in Sources */,
 				A1B2C3D4E5F602B3 /* AdaptiveOptimizationPipelineTests.swift in Sources */,
 				A1B2C3D4E5F6F103 /* IndexedLRUCacheTests.swift in Sources */,
 				A1B2C3D4E5F6030E /* MoreHubStyleTests.swift in Sources */,

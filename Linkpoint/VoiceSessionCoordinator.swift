@@ -120,6 +120,7 @@ final class VoiceParityCoordinator {
     private(set) var startedWithCachedIceServers: Bool = false
     private(set) var isIceRetry: Bool = false
     private(set) var retryAlreadyTriggered: Bool = false
+    private(set) var pendingOfflineRecoverySpec: VoiceParityPolicy.Spec?
     private(set) var microphoneMuted: Bool = VoiceParityPolicy.initialMicrophoneMuted
     private(set) var pushToTalkActive: Bool = false
     private(set) var listenOnly: Bool = false
@@ -246,6 +247,87 @@ final class VoiceParityCoordinator {
             retryAlreadyTriggered = true
         }
         return shouldRetry
+    }
+
+    /// Park a voice recovery spec until connectivity returns
+    /// (mirror cycle 768, Android a56dea42). The host re-reads
+    /// connectivity (NWPathMonitor/scenePhase) synchronously at
+    /// the park instant and passes it in: still-offline parks,
+    /// already-online proceeds immediately so the spec is never
+    /// stranded, stale generation/session aborts untouched.
+    @discardableResult
+    func parkOfflineRecovery(
+        spec: VoiceParityPolicy.Spec,
+        expectedGeneration: Int,
+        requiredSessionMatches: Bool,
+        isOnlineAtParkInstant: Bool
+    ) -> VoiceOfflineIceRecoveryPolicy.ParkDecision {
+        let decision = VoiceOfflineIceRecoveryPolicy.parkDecision(
+            generationCurrent: expectedGeneration == generation,
+            requiredSessionMatches: requiredSessionMatches,
+            isOnlineAtParkInstant: isOnlineAtParkInstant
+        )
+        if decision == .parked {
+            pendingOfflineRecoverySpec = spec
+        }
+        return decision
+    }
+
+    /// Hand the parked spec to the connectivity-return handover,
+    /// exactly once.
+    func takePendingOfflineRecoverySpec() -> VoiceParityPolicy.Spec? {
+        defer { pendingOfflineRecoverySpec = nil }
+        return pendingOfflineRecoverySpec
+    }
+
+    /// Synchronous ICE-failure decision (mirror cycle 768): the
+    /// host calls this inside session teardown, before the failed
+    /// state transition and event emit, so the current session
+    /// emits IceConnectionFailed exactly once. Offline parks
+    /// before the attempt budget; online launches one recovery
+    /// (retryAlreadyTriggered is the once-only latch); exhausted
+    /// budget clears any parked spec and ends continuity. On
+    /// `.parkOffline` the host follows with `parkOfflineRecovery`.
+    /// `maxAttempts` is supplied by the host; no cap is pinned here.
+    func offlineIceFailureDecision(
+        sessionIsCurrent: Bool,
+        expectedGeneration: Int,
+        isOnlineAtParkInstant: Bool,
+        currentAttempt: Int,
+        maxAttempts: Int
+    ) -> VoiceOfflineIceRecoveryPolicy.IceFailureDecision {
+        let decision = VoiceOfflineIceRecoveryPolicy.iceFailureDecision(
+            isCurrentSession: sessionIsCurrent,
+            generationCurrent: expectedGeneration == generation,
+            isOnlineAtParkInstant: isOnlineAtParkInstant,
+            currentAttempt: currentAttempt,
+            maxAttempts: maxAttempts,
+            retryAlreadyTriggered: retryAlreadyTriggered,
+            startedWithCachedIceServers: startedWithCachedIceServers,
+            hasCachedIceServers: !cachedProvisionedIceServers.isEmpty
+        )
+        switch decision.action {
+        case .launchRecovery:
+            retryAlreadyTriggered = true
+        case .terminateContinuity:
+            pendingOfflineRecoverySpec = nil
+        default:
+            break
+        }
+        return decision
+    }
+
+    /// The session-event collector must not re-handle
+    /// IceConnectionFailed (the synchronous handler above owns
+    /// it) and forwards nothing from a stale session.
+    func shouldForwardCollectedVoiceEvent(
+        sessionIsCurrent: Bool,
+        isIceConnectionFailed: Bool
+    ) -> Bool {
+        VoiceOfflineIceRecoveryPolicy.shouldForwardCollectedEvent(
+            isCurrentSession: sessionIsCurrent,
+            isIceConnectionFailed: isIceConnectionFailed
+        )
     }
 
     // MARK: - Region / parcel auto-rejoin
