@@ -58,56 +58,72 @@ struct InventorySharePickerSheetView: View {
         return InventorySharePickerPolicy.filterEntries(state: snapshot, currentFolderId: activeFolderId, query: query)
     }
 
+    // Split into section builders: the monolithic body tripped the
+    // device Release type checker ("failed to produce diagnostic
+    // for expression" at `body`, a45d5341 CI).
+    @ViewBuilder
+    private var bannerSection: some View {
+        if let guardMessage {
+            Section {
+                AccessibleStatusBanner(guardMessage, role: .error)
+                    .accessibilityIdentifier("inventory_share_picker_guard_banner")
+            }
+        } else if let feedback {
+            Section {
+                AccessibleStatusBanner(feedback, role: feedbackIsError ? .error : .status)
+                    .accessibilityIdentifier("inventory_share_picker_feedback_banner")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var breadcrumbSection: some View {
+        if !visible.isGlobalSearch, let activeFolderId {
+            Section {
+                HStack(spacing: 8) {
+                    if activeFolderId != snapshot.rootId,
+                       let parentId = snapshot.folders[activeFolderId]?.parentId {
+                        Button {
+                            currentFolderId = parentId
+                        } label: {
+                            DirectionalIcon(.chevronBackward)
+                                .frame(minWidth: 48, minHeight: 48)
+                        }
+                        .accessibilityLabel(L10n.Shell.Ui.upOneFolder.localized(in: locale))
+                        .accessibilityIdentifier("inventory_share_picker_up")
+                    }
+                    Text(snapshot.folderBreadcrumb(activeFolderId))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+    }
+
+    private var entriesSection: some View {
+        Section {
+            if visible.folders.isEmpty && visible.items.isEmpty {
+                Text(L10n.Shell.Ui.nothingToShareHereYet.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("inventory_share_picker_empty")
+            }
+            ForEach(visible.folders) { folder in
+                folderRow(folder)
+            }
+            ForEach(visible.items) { item in
+                itemRow(item)
+            }
+        }
+    }
+
     var body: some View {
         List {
-            if let guardMessage {
-                Section {
-                    AccessibleStatusBanner(guardMessage, role: .error)
-                        .accessibilityIdentifier("inventory_share_picker_guard_banner")
-                }
-            } else if let feedback {
-                Section {
-                    AccessibleStatusBanner(feedback, role: feedbackIsError ? .error : .status)
-                        .accessibilityIdentifier("inventory_share_picker_feedback_banner")
-                }
-            }
-
-            if !visible.isGlobalSearch, let activeFolderId {
-                Section {
-                    HStack(spacing: 8) {
-                        if activeFolderId != snapshot.rootId,
-                           let parentId = snapshot.folders[activeFolderId]?.parentId {
-                            Button {
-                                currentFolderId = parentId
-                            } label: {
-                                DirectionalIcon(.chevronBackward)
-                                    .frame(minWidth: 48, minHeight: 48)
-                            }
-                            .accessibilityLabel(L10n.Shell.Ui.upOneFolder.localized(in: locale))
-                            .accessibilityIdentifier("inventory_share_picker_up")
-                        }
-                        Text(snapshot.folderBreadcrumb(activeFolderId))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                }
-            }
-            Section {
-                if visible.folders.isEmpty && visible.items.isEmpty {
-                    Text(L10n.Shell.Ui.nothingToShareHereYet.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 48)
-                        .accessibilityIdentifier("inventory_share_picker_empty")
-                }
-                ForEach(visible.folders) { folder in
-                    folderRow(folder)
-                }
-                ForEach(visible.items) { item in
-                    itemRow(item)
-                }
-            }
+            bannerSection
+            breadcrumbSection
+            entriesSection
         }
         .linkpointFormSurface()
         .searchable(text: $query, prompt: "Search inventory")

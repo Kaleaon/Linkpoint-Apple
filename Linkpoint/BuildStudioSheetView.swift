@@ -1338,7 +1338,7 @@ struct BuildStudioSheetView: View {
         let pos = target.initialTransform.position
         let accepted = commerceInventoryStore.createPrim(
             preset: selectedCreatePreset,
-            position: pos,
+            at: pos,
             scale: selectedCreatePreset.defaultScale
         )
         status = accepted
@@ -2029,8 +2029,15 @@ struct BuildStudioSheetView: View {
                             Spacer()
                             if item.assetType == 10 || item.typeLabel.lowercased().contains("script") {
                                 Button(L10n.Shell.Common.reset.key) {
+                                    guard let objectId = target.objectId else {
+                                        status = BuildStudioStatus(
+                                            message: "Could not reset script \(item.name).",
+                                            isError: true
+                                        )
+                                        return
+                                    }
                                     let accepted = commerceInventoryStore.resetObjectScript(
-                                        objectId: target.objectId,
+                                        objectId: objectId,
                                         itemId: item.itemId
                                     )
                                     status = accepted
