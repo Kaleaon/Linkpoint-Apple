@@ -4114,9 +4114,14 @@ extension LocalizedStrings.Shell {
         public static let argumentsLabel = L10nKey(rawValue: "shell.mcp.arguments_label")
         public static let auditLogHeader = L10nKey(rawValue: "shell.mcp.audit_log_header")
         public static let bearerTokenAndConfigHeader = L10nKey(rawValue: "shell.mcp.bearer_token_and_config_header")
+        public static let bearerTokenRotatedNotice = L10nKey(rawValue: "shell.mcp.bearer_token_rotated_notice")
         public static let bridgeStatusFooter = L10nKey(rawValue: "shell.mcp.bridge_status_footer")
         public static let bridgeStatusHeader = L10nKey(rawValue: "shell.mcp.bridge_status_header")
         public static let clientLabel = L10nKey(rawValue: "shell.mcp.client_label")
+        public static let clipboardLabelBearerToken = L10nKey(rawValue: "shell.mcp.clipboard_label_bearer_token")
+        public static let clipboardLabelClientJson = L10nKey(rawValue: "shell.mcp.clipboard_label_client_json")
+        public static let clipboardLabelConnectionBlock = L10nKey(rawValue: "shell.mcp.clipboard_label_connection_block")
+        public static let copiedNotice = L10nKey(rawValue: "shell.mcp.copied_notice")
         public static let copyClientConfigJson = L10nKey(rawValue: "shell.mcp.copy_client_config_json")
         public static let copyConnectionBlock = L10nKey(rawValue: "shell.mcp.copy_connection_block")
         public static let copyToken = L10nKey(rawValue: "shell.mcp.copy_token")
@@ -4129,7 +4134,7 @@ extension LocalizedStrings.Shell {
         public static let serverIdProtocol = L10nKey(rawValue: "shell.mcp.server_id_protocol")
         public static let toolApprovalRequired = L10nKey(rawValue: "shell.mcp.tool_approval_required")
         public static let toolLabel = L10nKey(rawValue: "shell.mcp.tool_label")
-        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bridgeStatusFooter, bridgeStatusHeader, clientLabel, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
+        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
     }
 
     public enum People {

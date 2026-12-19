@@ -366,7 +366,7 @@ struct McpControlCenterView: View {
 
                     Button(L10n.Shell.Mcp.copyToken.key) {
                         copyToClipboard(coordinator.bearerToken)
-                        noticeMessage = "Bearer token copied to clipboard"
+                        noticeMessage = copiedNotice(labelKey: L10n.Shell.Mcp.clipboardLabelBearerToken)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
@@ -374,7 +374,7 @@ struct McpControlCenterView: View {
 
                     Button(L10n.Shell.Mcp.rotateToken.key) {
                         _ = coordinator.rotateBearerToken()
-                        noticeMessage = "Bearer token rotated in Keychain"
+                        noticeMessage = L10n.Shell.Mcp.bearerTokenRotatedNotice.localized(in: locale)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
@@ -383,7 +383,7 @@ struct McpControlCenterView: View {
 
                 Button(L10n.Shell.Mcp.copyConnectionBlock.key) {
                     copyToClipboard(coordinator.connectionBlock)
-                    noticeMessage = "MCP connection block copied"
+                    noticeMessage = copiedNotice(labelKey: L10n.Shell.Mcp.clipboardLabelConnectionBlock)
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: 44)
@@ -391,7 +391,7 @@ struct McpControlCenterView: View {
 
                 Button(L10n.Shell.Mcp.copyClientConfigJson.key) {
                     copyToClipboard(coordinator.clientConfigSnippet)
-                    noticeMessage = "MCP client config JSON copied"
+                    noticeMessage = copiedNotice(labelKey: L10n.Shell.Mcp.clipboardLabelClientJson)
                 }
                 .buttonStyle(.bordered)
                 .frame(minHeight: 44)
@@ -516,6 +516,17 @@ struct McpControlCenterView: View {
                 }
             }
         }
+    }
+
+    /// Mirror cycle 785 (Android bb13eebb): localized clipboard
+    /// label substituted into the localized copied-notice template
+    /// (`{label}`), resolved in the SwiftUI environment locale so
+    /// live language switching applies on touch devices.
+    private func copiedNotice(labelKey: L10nKey) -> String {
+        L10n.Shell.Mcp.copiedNotice.formatted(
+            in: locale,
+            ["label": labelKey.localized(in: locale)]
+        )
     }
 
     private func copyToClipboard(_ text: String) {

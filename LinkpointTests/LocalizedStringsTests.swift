@@ -280,4 +280,35 @@ final class LocalizedStringsTests: XCTestCase {
             XCTAssertFalse(jaTeleport.contains("{reason}"))
         #endif
     }
+
+    // Mirror cycle 785 (Android bb13eebb): MCP clipboard labels and
+    // copied/rotated notices resolve in the environment locale.
+    func testMcpClipboardNoticeLocalization() {
+        let en = Locale(identifier: "en")
+        let de = Locale(identifier: "de")
+        #if !canImport(LinkpointCore) && canImport(UIKit)
+            XCTAssertEqual(
+                L10n.Shell.Mcp.clipboardLabelConnectionBlock.localized(in: en),
+                "MCP connection block"
+            )
+            XCTAssertEqual(
+                L10n.Shell.Mcp.copiedNotice.formatted(
+                    in: en,
+                    values: ["label": "MCP connection block"]
+                ),
+                "MCP connection block copied to clipboard"
+            )
+            XCTAssertEqual(
+                L10n.Shell.Mcp.copiedNotice.formatted(
+                    in: de,
+                    values: ["label": L10n.Shell.Mcp.clipboardLabelClientJson.localized(in: de)]
+                ),
+                "MCP-Client-JSON in Zwischenablage kopiert"
+            )
+            XCTAssertEqual(
+                L10n.Shell.Mcp.bearerTokenRotatedNotice.localized(in: en),
+                "Bearer token rotated"
+            )
+        #endif
+    }
 }
