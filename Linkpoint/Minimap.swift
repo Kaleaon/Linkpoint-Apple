@@ -426,11 +426,11 @@ struct MinimapMarker: Identifiable, Equatable {
         let kind = locale.map { localizedKindWord(in: $0) }
             ?? kindWord
         guard let distance = distanceMetres, let bearing = bearingDegrees,
-              let distanceMeters = RadarAccessibility.displayRoundedMeters(
+              let distanceMeters = RadarDistanceRounding.displayRoundedMeters(
                   distanceMeters: distance
               ),
               bearing.isFinite,
-              let bearingRounded = RadarAccessibility
+              let bearingRounded = RadarDistanceRounding
                   .saturatingRoundedMeters(bearing)
         else {
             return "\(shown) · \(kind)"
@@ -462,6 +462,34 @@ struct MinimapMarker: Identifiable, Equatable {
     }
 }
 
+/// Pure distance rounding for radar/minimap chips (session
+/// 1547). Lives in this SwiftPM-included file because
+/// `RadarAccessibility` sits in the SwiftPM-excluded
+/// MapRadarLogoAccessibility.swift; that enum delegates here so
+/// there is one implementation. Android:
+/// saturatingRoundedMeters / displayRoundedMeters (b03adaae).
+enum RadarDistanceRounding {
+    /// Rounded metres saturating at Int bounds instead of
+    /// trapping; nil only for NaN.
+    static func saturatingRoundedMeters(_ meters: Double) -> Int? {
+        if meters.isNaN { return nil }
+        if meters >= Double(Int.max) { return Int.max }
+        if meters <= Double(Int.min) { return Int.min }
+        return Int(meters.rounded())
+    }
+
+    /// Rounded metres for a distance chip, or nil (unknown)
+    /// for a negative/non-finite wire distance: "-5 m" is a
+    /// fabricated measurement, while a genuine 0 renders as 0.
+    /// Huge finite distances saturate, never trap.
+    static func displayRoundedMeters(distanceMeters: Double) -> Int? {
+        guard distanceMeters.isFinite, distanceMeters >= 0 else {
+            return nil
+        }
+        return saturatingRoundedMeters(distanceMeters)
+    }
+}
+
 /// Numeric metre labels for the minimap canvas (session 1524):
 /// the edge-arrow distance label and the waypoint flag label.
 /// These were the last verbatim canvas strings — a bare
@@ -474,7 +502,7 @@ enum MinimapDistanceLabel {
     static func text(
         metres: Double, locale: Locale? = nil
     ) -> String {
-        guard let rounded = RadarAccessibility.displayRoundedMeters(
+        guard let rounded = RadarDistanceRounding.displayRoundedMeters(
             distanceMeters: metres
         ) else { return "\u{2014}" }
         guard let locale else { return "\(rounded) m" }
@@ -487,9 +515,9 @@ enum MinimapDistanceLabel {
         distanceMetres: Double, bearingDegrees: Double,
         locale: Locale? = nil
     ) -> String {
-        let distance = RadarAccessibility
+        let distance = RadarDistanceRounding
             .saturatingRoundedMeters(distanceMetres) ?? 0
-        let bearing = RadarAccessibility
+        let bearing = RadarDistanceRounding
             .saturatingRoundedMeters(bearingDegrees) ?? 0
         guard let locale else {
             return "\(distance) m \u{00B7} \(bearing)\u{00B0}"

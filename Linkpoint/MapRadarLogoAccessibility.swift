@@ -284,10 +284,7 @@ enum RadarAccessibility {
     /// trapping (Android saturatingRoundedMeters, b03adaae);
     /// nil only for NaN.
     static func saturatingRoundedMeters(_ meters: Double) -> Int? {
-        if meters.isNaN { return nil }
-        if meters >= Double(Int.max) { return Int.max }
-        if meters <= Double(Int.min) { return Int.min }
-        return Int(meters.rounded())
+        RadarDistanceRounding.saturatingRoundedMeters(meters)
     }
 
     /// Rounded metres for a distance chip, or nil (unknown)
@@ -295,10 +292,9 @@ enum RadarAccessibility {
     /// fabricated measurement, while a genuine 0 renders as 0.
     /// Huge finite distances saturate, never trap.
     static func displayRoundedMeters(distanceMeters: Double) -> Int? {
-        guard distanceMeters.isFinite, distanceMeters >= 0 else {
-            return nil
-        }
-        return saturatingRoundedMeters(distanceMeters)
+        RadarDistanceRounding.displayRoundedMeters(
+            distanceMeters: distanceMeters
+        )
     }
 
     /// Legend sentence for the geometric markers — Android's

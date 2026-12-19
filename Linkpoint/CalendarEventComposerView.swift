@@ -470,16 +470,4 @@ struct CalendarEventComposerView: View {
     }
 }
 
-extension EventReminderFeedbackTone {
-    var bannerRole: AccessibleStatusBannerRole {
-        switch self {
-        case .status:
-            return .status
-        case .warning:
-            return .warning
-        case .error:
-            return .error
-        }
-    }
-}
 

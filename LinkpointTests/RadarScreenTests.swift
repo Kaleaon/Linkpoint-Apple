@@ -505,25 +505,33 @@ final class RadarScreenTests: XCTestCase {
         // (renders "—" / omitted), huge saturates instead of
         // trapping in Int(rounded()). Android b03adaae.
         XCTAssertEqual(
-            RadarAccessibility.displayRoundedMeters(distanceMeters: 0), 0)
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 0), 0)
         XCTAssertEqual(
-            RadarAccessibility.displayRoundedMeters(distanceMeters: 14.4), 14)
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 14.4), 14)
         XCTAssertEqual(
-            RadarAccessibility.displayRoundedMeters(distanceMeters: 14.5), 15)
-        XCTAssertNil(RadarAccessibility.displayRoundedMeters(distanceMeters: -5))
-        XCTAssertNil(RadarAccessibility.displayRoundedMeters(distanceMeters: .nan))
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 14.5), 15)
+        XCTAssertNil(RadarDistanceRounding.displayRoundedMeters(distanceMeters: -5))
+        XCTAssertNil(RadarDistanceRounding.displayRoundedMeters(distanceMeters: .nan))
         XCTAssertNil(
-            RadarAccessibility.displayRoundedMeters(distanceMeters: .infinity))
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: .infinity))
         XCTAssertEqual(
-            RadarAccessibility.displayRoundedMeters(distanceMeters: 1e30),
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 1e30),
             Int.max)
-        XCTAssertNil(RadarAccessibility.saturatingRoundedMeters(.nan))
+        XCTAssertNil(RadarDistanceRounding.saturatingRoundedMeters(.nan))
         XCTAssertEqual(
-            RadarAccessibility.saturatingRoundedMeters(-1e30), Int.min)
+            RadarDistanceRounding.saturatingRoundedMeters(-1e30), Int.min)
         XCTAssertEqual(MinimapDistanceLabel.text(metres: -5), "\u{2014}")
         XCTAssertEqual(MinimapDistanceLabel.text(metres: .nan), "\u{2014}")
         XCTAssertEqual(
             MinimapDistanceLabel.text(metres: 1e30), "\(Int.max) m")
+    }
+
+    func testReminderToneBannerRoleMapping() {
+        // Session 1547: bannerRole moved to the SwiftPM-included
+        // AccessibleControls.swift; GridSearchView reads it.
+        XCTAssertEqual(EventReminderFeedbackTone.status.bannerRole, .status)
+        XCTAssertEqual(EventReminderFeedbackTone.warning.bannerRole, .warning)
+        XCTAssertEqual(EventReminderFeedbackTone.error.bannerRole, .error)
     }
 
     func testExtremeDistancesAndCoordinatesDoNotTrap() {

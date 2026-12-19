@@ -3347,3 +3347,20 @@ struct AccessibleHoldOrToggleAction: Equatable {
         }
     }
 #endif
+
+/// Reminder-feedback tone as a banner role (session 1547:
+/// moved verbatim from CalendarEventComposerView.swift, which
+/// is SwiftPM-excluded, because the SwiftPM-included
+/// GridSearchView.swift reads it).
+extension EventReminderFeedbackTone {
+    var bannerRole: AccessibleStatusBannerRole {
+        switch self {
+        case .status:
+            return .status
+        case .warning:
+            return .warning
+        case .error:
+            return .error
+        }
+    }
+}
