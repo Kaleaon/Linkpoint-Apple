@@ -902,7 +902,8 @@ struct GroupSessionView: View {
                 hint: "Message \(resolvedName)",
                 mentionCandidatesProvider: MentionCompletion.candidatesProvider(
                     socialChatStore: socialChatStore,
-                    lifecycleStore: lifecycleStore
+                    lifecycleStore: lifecycleStore,
+                    hideResidentNames: hideResidentNames
                 ),
                 onSend: { line in socialChatStore.sendGroupChat(groupId: groupId, text: line) }
             )
