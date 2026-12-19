@@ -84,6 +84,9 @@ struct ParcelVideoPlayerSheetView: View {
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .linkpointLoadingStatus(
+                            L10n.Common.loading.localized(in: locale)
+                        )
                 }
             #elseif canImport(AVKit) && canImport(AVFoundation)
                 if let player {
@@ -93,6 +96,9 @@ struct ParcelVideoPlayerSheetView: View {
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .linkpointLoadingStatus(
+                            L10n.Common.loading.localized(in: locale)
+                        )
                 }
             #else
                 VStack(spacing: 12) {

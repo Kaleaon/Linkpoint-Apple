@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1875,
+  "max_unwired_policy_symbols": 1874,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -585,7 +585,6 @@
       "EndpointSecurityPolicy.parseIpv6",
       "EndpointSecurityPolicy.redirectStatuses",
       "EndpointSecurityPolicy.registrableDomain",
-      "EndpointSecurityPolicy.requireHttpsOrLoopback",
       "EndpointSecurityPolicy.sanitizeOptionalHttpsUrl",
       "EndpointSecurityPolicy.selectHttpsSplashUrl",
       "EndpointSecurityPolicy.shouldBlockSplashNavigation",

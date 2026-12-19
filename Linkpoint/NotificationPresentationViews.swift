@@ -538,6 +538,7 @@ struct RegionRestartEvacuationControlsView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let notificationId: String
     let surface: RegionRestartEvacuationPolicy.Surface
@@ -636,11 +637,15 @@ struct RegionRestartEvacuationControlsView: View {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
+                        .accessibilityHidden(true)
                     Text(L10n.Shell.RegionRestart.teleportLandmark.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 }
                 .frame(minHeight: minTouchTarget)
+                .linkpointLoadingStatus(
+                    L10n.Shell.RegionRestart.teleportLandmark.localized(in: locale)
+                )
                 .accessibilityIdentifier("region_restart_landmarks_loading")
             }
 

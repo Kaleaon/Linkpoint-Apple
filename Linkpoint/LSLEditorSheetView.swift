@@ -620,6 +620,7 @@ struct LSLEditorSheetView: View {
                         if compiling {
                             ProgressView()
                                 .controlSize(.small)
+                                .accessibilityHidden(true)
                         }
                         Text(compiling ? "Compiling…" : "Save & Compile")
                     }

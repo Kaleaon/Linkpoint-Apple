@@ -141,6 +141,7 @@ struct AvatarHealthSheetView: View {
                         Spacer(minLength: 8)
                         if isRebaking {
                             ProgressView()
+                                .accessibilityHidden(true)
                         }
                     }
                     .frame(minHeight: minTouchTarget)
@@ -170,6 +171,7 @@ struct AvatarHealthSheetView: View {
                         Spacer(minLength: 8)
                         if isRefreshingAttachments {
                             ProgressView()
+                                .accessibilityHidden(true)
                         }
                     }
                     .frame(minHeight: minTouchTarget)

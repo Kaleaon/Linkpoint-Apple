@@ -2660,6 +2660,7 @@ struct DockedPoserPanelHost: View {
                     HStack(spacing: 8) {
                         if isBusy {
                             ProgressView()
+                                .accessibilityHidden(true)
                         }
                         Text(
                             cameraDirectorStore.livePoserPublishPhase == .quoting
@@ -2967,6 +2968,7 @@ private struct PublishLivePoseConfirmationSheet: View {
                     HStack(spacing: 8) {
                         if uploading {
                             ProgressView()
+                                .accessibilityHidden(true)
                         }
                         Text(
                             uploading

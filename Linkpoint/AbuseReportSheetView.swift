@@ -374,6 +374,7 @@ struct AbuseReportSheetView: View {
                     if isSubmitting {
                         ProgressView()
                             .padding(.trailing, 6)
+                            .accessibilityHidden(true)
                         Text(L10n.Shell.AbuseReport.sendingAbuseReport.key)
                     } else {
                         Label(L10n.Shell.AbuseReport.sendAbuseReport.key, systemImage: "exclamationmark.shield.fill")
@@ -381,6 +382,11 @@ struct AbuseReportSheetView: View {
                     Spacer()
                 }
                 .frame(minHeight: 48)
+                .linkpointPoliteStatus(
+                    isSubmitting
+                        ? L10n.Shell.AbuseReport.sendingAbuseReport.localized(in: locale)
+                        : nil
+                )
             }
             .buttonStyle(.borderedProminent)
             .disabled(!canSend)

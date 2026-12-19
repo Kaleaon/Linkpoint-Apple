@@ -115,10 +115,14 @@ struct GestureEditorSheetView: View {
             Section {
                 HStack(spacing: 10) {
                     ProgressView()
+                        .accessibilityHidden(true)
                     Text(L10n.Shell.Gestures.editorLoadingAsset.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .linkpointLoadingStatus(
+                    L10n.Shell.Gestures.editorLoadingAsset.localized(in: locale)
+                )
             }
         }
         if socialChatStore.textModePreferences.noAssetFetch {

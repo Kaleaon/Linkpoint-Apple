@@ -418,6 +418,16 @@ final class GroupNoticeComposerTests: XCTestCase {
         }
         XCTAssertTrue(sentPayloads.isEmpty)
 
+        // c767 guard: a valid notice while disconnected surfaces the
+        // reconnecting copy and never dispatches (draft preserved).
+        XCTAssertEqual(
+            store.publishGroupNotice(groupId: groupId, subject: "Live Set", body: "Starts now"),
+            .failed("Not connected. Reconnect to send a group notice.")
+        )
+        XCTAssertTrue(sentPayloads.isEmpty)
+
+        store.bindSession(gridKey: "test-grid", name: "Tester")
+
         // Valid notice with attachment dispatches and refreshes group notices.
         let outcome = store.publishGroupNotice(
             groupId: groupId,

@@ -1653,6 +1653,7 @@ private struct SellLandSheetView: View {
                     HStack(spacing: 8) {
                         if submitting {
                             ProgressView()
+                                .accessibilityHidden(true)
                         }
                         Text(confirmButtonLabel)
                             .linkpointFont(.headline)
@@ -2098,6 +2099,7 @@ private struct BuyLandSheetView: View {
         case .loading:
             HStack(spacing: 10) {
                 ProgressView()
+                    .accessibilityHidden(true)
                 Text(LandCommerceCopy.loadingCovenant)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
