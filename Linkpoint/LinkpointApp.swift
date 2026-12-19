@@ -122,7 +122,7 @@ struct LinkpointApp: App {
     }
 
     @ViewBuilder
-    private func sharedSceneContent<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private func sharedSceneContent<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
         LinkpointAccessibilityEnvironmentBridge(
             renderingSettingsStore: bridge.renderingSettingsStore
         ) {

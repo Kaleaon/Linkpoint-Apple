@@ -992,6 +992,10 @@ struct WorldViewportHostView: View {
     }
 
     private var hostLifecycle: some View {
+        hostLifecycleStage3
+    }
+
+    private var hostLifecycleStage1: some View {
         ZStack {
             // 1. Live MetalKit 3D viewport + shared transparent HUD overlay + accessible WorldSurfaceView
             viewportLayer
@@ -1083,6 +1087,10 @@ struct WorldViewportHostView: View {
             onWorldZenModeChanged?(false)
             controller.detach()
         }
+    }
+
+    private var hostLifecycleStage2: some View {
+        hostLifecycleStage1
         .onChange(of: controller.cockpit.zenMode) { _, isZen in
             onZenModeChanged?(isZen)
             onWorldZenModeChanged?(isZen)
@@ -1162,6 +1170,10 @@ struct WorldViewportHostView: View {
         .onChange(of: pipEnabled) { _, _ in
             syncPictureInPictureEligibility()
         }
+    }
+
+    private var hostLifecycleStage3: some View {
+        hostLifecycleStage2
         .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
             syncHostFromStores()
         }
@@ -2932,16 +2944,17 @@ struct WorldViewportHostView: View {
     }
 
     private var currentDoubleTapRegionName: String {
-        if let name = teleportStore.minimapSnapshot?.regionName
+        if let name = teleportStore.minimapSnapshot?.regionName?
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !name.isEmpty {
             return name
         }
-        if case .connected(let session) = lifecycleStore.state,
-           let name = (session.regionName ?? "")
-               .trimmingCharacters(in: .whitespacesAndNewlines),
-           !name.isEmpty {
-            return name
+        if case .connected(let session) = lifecycleStore.state {
+            let name = (session.regionName ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty {
+                return name
+            }
         }
         return ""
     }
