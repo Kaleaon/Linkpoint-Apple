@@ -1762,7 +1762,7 @@ private struct OutfitActionSheetView: View {
         )
     }
 
-    private func primaryActionLabel(for action: SavedOutfitItemPrimaryAction) -> LocalizedStringKey {
+    private func primaryActionLabel(for action: OutfitActionPolicy.SavedOutfitItemPrimaryAction) -> LocalizedStringKey {
         switch action {
         case .wear:
             return L10n.Shell.Outfits.wear.key
@@ -1777,7 +1777,7 @@ private struct OutfitActionSheetView: View {
         }
     }
 
-    private func isPrimaryActionEnabled(for state: SavedOutfitItemActionState) -> Bool {
+    private func isPrimaryActionEnabled(for state: OutfitActionPolicy.SavedOutfitItemActionState) -> Bool {
         switch state.primaryAction {
         case .takeOff, .detach:
             return state.canTakeOffOrDetach

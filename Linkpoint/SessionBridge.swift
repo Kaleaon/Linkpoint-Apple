@@ -767,9 +767,9 @@ final class SessionBridge {
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
         taskInventoryGateway: (any TaskInventoryGateway)? = nil,
-        localRegionRuntime: LocalRegionRuntime = LocalRegionRuntime()
+        localRegionRuntime: LocalRegionRuntime? = nil
     ) {
-        self.localRegionRuntime = localRegionRuntime
+        self.localRegionRuntime = localRegionRuntime ?? LocalRegionRuntime()
         installDiagnosticsCrashHandlers()
         let sessionBox = SessionBox()
         self.sessionBox = sessionBox
@@ -4348,7 +4348,7 @@ final class SessionBridge {
         resolvedMfaToken: String,
         resolvedMfaHash: String,
         readyStatus: LocalRegionStatus,
-        attempt653: ConnectResultRetention653.Token
+        attempt653: Int
     ) {
         let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
             gridKey: grid.key,
@@ -4414,7 +4414,7 @@ final class SessionBridge {
         allowInsecureHTTP: Bool,
         resolvedMfaToken: String,
         resolvedMfaHash: String,
-        attempt653: ConnectResultRetention653.Token
+        attempt653: Int
     ) {
         let request = LoginRequest(
             grid: grid,
@@ -4693,7 +4693,7 @@ final class SessionBridge {
         resolvedMfaToken: String,
         resolvedMfaHash: String,
         readyStatus: LocalRegionStatus,
-        attempt655: ReconnectAttemptToken655.Token
+        attempt655: Int
     ) {
         let resolution = LocalSimulatorAutoStartPolicy.resolveTarget(
             gridKey: grid.key,
@@ -4761,7 +4761,7 @@ final class SessionBridge {
         allowInsecureHTTP: Bool,
         resolvedMfaToken: String,
         resolvedMfaHash: String,
-        attempt655: ReconnectAttemptToken655.Token
+        attempt655: Int
     ) {
         let request = LoginRequest(
             grid: grid,
@@ -10227,8 +10227,8 @@ final class SessionBridge {
                 rawUdpSelector,
                 InventoryStreaming.copyInventoryFromNotecardId,
                 packet.body as NSData,
-                ObjCBool(packet.reliable),
-                ObjCBool(packet.zerocoded)
+                ObjCBool(true), // reliable (template)
+                ObjCBool(true) // zerocoded (template)
             ).boolValue
         }
 
@@ -10758,15 +10758,6 @@ final class SessionBridge {
             }
             let text = String(describing: raw).trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { return text }
-        }
-        return nil
-    }
-
-    private static func dynamicInt64Property(_ obj: NSObject, keys: [String]) -> Int64? {
-        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
-            if let number = obj.value(forKey: key) as? NSNumber {
-                return number.int64Value
-            }
         }
         return nil
     }

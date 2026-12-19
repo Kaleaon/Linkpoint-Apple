@@ -796,7 +796,7 @@ import Foundation
                 UnsafeMutableRawPointer(unit),
                 { actionFlags, timestamp, busNumber, frameCount, inputData, renderContext in
                     guard let renderContext else { return noErr }
-                    let audioUnit = renderContext.assumingMemoryBound(to: ComponentInstanceRecord.self)
+                    let audioUnit = unsafeBitCast(renderContext, to: AudioUnit.self)
                     return AudioUnitRender(
                         audioUnit,
                         actionFlags,
