@@ -26,8 +26,8 @@ final class PictureInPictureWorldToolsPolicyTests: XCTestCase {
                        "shell.world_tools.pip")
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.labelKey(enabled: true),
                        "shell.world_tools.pip_on")
-        XCTAssertNotEqual(PictureInPictureWorldToolsPolicy.labelKey,
-                          PictureInPictureWorldToolsPolicy.labelOnKey)
+        XCTAssertNotEqual(PictureInPictureWorldToolsPolicy.labelKey(enabled: false),
+                          PictureInPictureWorldToolsPolicy.labelKey(enabled: true))
     }
     func testTapRequestsOppositeOnly() {
         XCTAssertTrue(PictureInPictureWorldToolsPolicy.requestedEnabled(current: false))

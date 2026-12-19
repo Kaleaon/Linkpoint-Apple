@@ -333,6 +333,7 @@ struct ChangeThumbnailSheetView: View {
                 .accessibilityIdentifier("change_thumbnail_pick_texture")
             }
 
+            #if canImport(UIKit)
             if canCaptureViewport && (isAisSupported || isOutfitFolder) {
                 Button {
                     errorMessage = nil
@@ -357,6 +358,7 @@ struct ChangeThumbnailSheetView: View {
                 .accessibilityHint(L10n.Shell.Thumbnail.captureViewportHint.key)
                 .accessibilityIdentifier("change_thumbnail_capture_viewport")
             }
+            #endif
 
             #if canImport(UIKit)
                 if isAisSupported || isOutfitFolder {

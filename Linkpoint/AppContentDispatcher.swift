@@ -505,7 +505,7 @@ struct RadarScreenView: View {
             polarObjects: [RadarPolarObject],
             nearestSummary: RadarNearestTargetSummary
         ) -> some View {
-            let spatialSummary = snapshot.map(RadarAccessibility.summarizeMinimap)
+            let spatialSummary = snapshot.map { RadarAccessibility.summarizeMinimap($0, locale: locale) }
                 ?? L10n.Shell.Radar.regionRadarNotConnected.localized(in: locale)
             let preset = renderingSettingsStore.accessibilitySettings.colourblind
             let friendColor = AccessibilityCueColors.color(for: .radarFriend, preset: preset)

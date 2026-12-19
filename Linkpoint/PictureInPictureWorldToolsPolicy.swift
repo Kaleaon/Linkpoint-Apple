@@ -26,11 +26,8 @@ enum PictureInPictureWorldToolsPolicy {
     /// tier-1 locales; en source stays PiP / PiP \u{00B7} ON).
     /// The view resolves these with String(localized:locale:)
     /// so the app bundle's Localizable.xcstrings governs.
-    static let labelKey = "shell.world_tools.pip"
-    static let labelOnKey = "shell.world_tools.pip_on"
-
     static func labelKey(enabled: Bool) -> String {
-        enabled ? labelOnKey : labelKey
+        enabled ? "shell.world_tools.pip_on" : "shell.world_tools.pip"
     }
 
     /// English source label; localized rendering goes through
