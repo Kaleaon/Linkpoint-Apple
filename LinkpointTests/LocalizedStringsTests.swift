@@ -246,9 +246,15 @@ final class LocalizedStringsTests: XCTestCase {
             XCTAssertEqual(jaSystem, "システム言語")
 
             XCTAssertEqual(L10n.Common.cancel.localized(in: en), "Cancel")
-            // Session 1535: movement-pad labels.
-            XCTAssertEqual(L10n.Common.forward.localized(in: en), "Forward")
-            XCTAssertEqual(L10n.Common.back.localized(in: en), "Back")
+            // Session 1535: movement-pad labels. Mirror cycle 791
+            // (Android 2a53c48f): forward/back use the movement-action
+            // keys like turn/strafe, not navigation Common keys.
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.moveForward.localized(in: en), "Move Forward")
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.moveBackward.localized(in: en), "Move Backward")
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.moveForward.localized(in: fr), "Avancer")
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.moveBackward.localized(in: fr), "Reculer")
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.moveForward.localized(in: ja), "\u524d\u9032")
+            XCTAssertEqual(L10n.Shell.Typed.WorldAction.moveBackward.localized(in: ja), "\u5f8c\u9000")
             XCTAssertEqual(L10n.Shell.Typed.WorldAction.turnLeft.localized(in: en), "Turn Left")
             XCTAssertEqual(L10n.Shell.Typed.WorldAction.strafeRight.localized(in: en), "Strafe Right")
             XCTAssertEqual(L10n.Shell.WorldControls.runOn.localized(in: en), "Run on")
@@ -333,3 +339,4 @@ final class LocalizedStringsTests: XCTestCase {
         #endif
     }
 }
+

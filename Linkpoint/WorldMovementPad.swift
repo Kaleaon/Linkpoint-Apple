@@ -134,7 +134,7 @@ struct WorldDPadColumn: View {
     var body: some View {
         VStack(spacing: 4) {
             WorldPadButton(
-                label: L10n.Common.forward.localized(in: locale),
+                label: L10n.Shell.Typed.WorldAction.moveForward.localized(in: locale),
                 systemImage: "chevron.up",
                 accessibilityId: "world_move_forward",
                 onPressedChanged: { setPressed(forward: $0) },
@@ -189,7 +189,7 @@ struct WorldDPadColumn: View {
                     onTapStep: { renderingSettingsStore.movementTapStep(.strafe, direction: 1) }
                 )
                 WorldPadButton(
-                    label: L10n.Common.back.localized(in: locale),
+                    label: L10n.Shell.Typed.WorldAction.moveBackward.localized(in: locale),
                     systemImage: "chevron.down",
                     accessibilityId: "world_move_back",
                     onPressedChanged: { setPressed(backward: $0) },
@@ -306,3 +306,4 @@ struct WorldMovementPad: View {
         renderingSettingsStore.setMovementControlStyle(next)
     }
 }
+
