@@ -61,6 +61,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case search
     case camera
     case quickTouch
+    case pictureInPicture
     case rlva
     case inspect3D
     case buildStudio
@@ -88,6 +89,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .search: return "world_area_search_chip"
         case .camera: return "world_camera_mode_chip"
         case .quickTouch: return "world_quick_touch_chip"
+        case .pictureInPicture: return PictureInPictureWorldToolsPolicy.chipTestTag
         case .rlva: return "world_rlva_badge"
         case .inspect3D: return "world_inspect_3d_button"
         case .buildStudio: return "world_build_studio_chip"
@@ -109,6 +111,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .search: return "Search"
         case .camera: return "Camera"
         case .quickTouch: return "Quick-Touch"
+        case .pictureInPicture: return "PiP"
         case .rlva: return "RLVa"
         case .inspect3D: return "Inspect 3D"
         case .buildStudio: return "Build Studio"
@@ -136,6 +139,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .search: return WorldHudSymbols.search
         case .camera: return WorldHudSymbols.camera
         case .quickTouch: return "bolt.fill"
+        case .pictureInPicture: return "pip.fill"
         case .rlva: return "shield.fill"
         case .inspect3D: return "ant.fill"
         case .buildStudio: return "hammer.fill"
@@ -164,6 +168,7 @@ struct WorldToolsMenu: View {
         .search,
         .camera,
         .quickTouch,
+        .pictureInPicture,
         .rlva,
         .inspect3D,
         .buildStudio,
@@ -196,6 +201,12 @@ struct WorldToolsMenu: View {
     /// `host.setQuickTouchEnabled(!quickTouch)`). Host
     /// callback — no verb on iOS yet.
     var onToggleQuickTouch: () -> Void = {}
+    /// Host-confirmed PiP setting state (Android 03008bcd chip
+    /// label PiP / PiP - ON). Label follows this, never the tap.
+    var pictureInPictureEnabled: Bool = false
+    /// PiP chip tapped: host flips the persisted setting and
+    /// re-syncs eligibility; placement only, gate unchanged.
+    var onTogglePictureInPicture: () -> Void = {}
     /// Whether the World render/SimStats HUD is currently visible
     /// (`show_render_stats || performance_monitor_enabled`).
     var renderStatsVisible: Bool = false
@@ -211,7 +222,7 @@ struct WorldToolsMenu: View {
     var visibleItems: [WorldToolsMenuItem] {
         var items: [WorldToolsMenuItem] = [.photo]
         if cockpit.canOpenEepEditor { items.append(.eepEditor) }
-        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch])
+        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch, .pictureInPicture])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }
         if cockpit.poserAvailable { items.append(.poser) }
         if cockpit.outfitsAvailable { items.append(.outfits) }
@@ -295,6 +306,17 @@ struct WorldToolsMenu: View {
                 onTap: onToggleQuickTouch
             )
             .frame(minHeight: 48)
+        case .pictureInPicture:
+            ThemedHudChip(
+                label: PictureInPictureWorldToolsPolicy.label(
+                    enabled: pictureInPictureEnabled
+                ),
+                systemImage: item.systemImage,
+                active: pictureInPictureEnabled,
+                accessibilityId: item.testTag,
+                onTap: onTogglePictureInPicture
+            )
+            .frame(minHeight: max(48, PictureInPictureWorldToolsPolicy.minTouchTargetPt))
         case .rlva:
             ThemedHudChip(
                 label: cockpit.rlvaRestrictionCount > 0

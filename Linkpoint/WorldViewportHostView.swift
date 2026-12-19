@@ -2039,6 +2039,12 @@ struct WorldViewportHostView: View {
                             onToggleQuickTouch: {
                                 controller.cockpit.quickTouchEnabled.toggle()
                             },
+                            pictureInPictureEnabled: pipEnabled,
+                            onTogglePictureInPicture: {
+                                pipEnabled = PictureInPictureWorldToolsPolicy
+                                    .requestedEnabled(current: pipEnabled)
+                                syncPictureInPictureEligibility()
+                            },
                             renderStatsVisible: showRenderStats || performanceMonitorEnabled,
                             onToggleRenderStats: {
                                 var state = RenderStatsHudState(
@@ -2982,6 +2988,10 @@ struct WorldViewportHostView: View {
             showingCameraSheet = true
         case .toggleQuickTouch:
             controller.cockpit.quickTouchEnabled.toggle()
+        case .togglePictureInPicture:
+            pipEnabled = PictureInPictureWorldToolsPolicy
+                .requestedEnabled(current: pipEnabled)
+            syncPictureInPictureEligibility()
         case .presentRlvaAuditSheet:
             showingRlvaAuditSheet = true
         case .presentDiagnosticsSheet:

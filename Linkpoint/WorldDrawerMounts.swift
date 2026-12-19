@@ -117,6 +117,10 @@ enum WorldDrawerGeometry {
         var onCycleCameraMode: () -> Void = {}
         /// Quick-Touch chip tapped. Host callback.
         var onToggleQuickTouch: () -> Void = {}
+        /// Host-confirmed PiP setting state for the World Tools chip.
+        var pictureInPictureEnabled: Bool = false
+        /// PiP chip tapped. Host callback.
+        var onTogglePictureInPicture: () -> Void = {}
         /// Whether the World stats HUD is currently visible.
         var renderStatsVisible: Bool = false
         /// Optional Stats chip callback (`RenderStatsHudPolicy`).
@@ -151,6 +155,8 @@ enum WorldDrawerGeometry {
                             },
                             onCycleCameraMode: onCycleCameraMode,
                             onToggleQuickTouch: onToggleQuickTouch,
+                            pictureInPictureEnabled: pictureInPictureEnabled,
+                            onTogglePictureInPicture: onTogglePictureInPicture,
                             renderStatsVisible: renderStatsVisible,
                             onToggleRenderStats: onToggleRenderStats,
                             onClose: {
