@@ -181,7 +181,7 @@ final class SceneStore: SceneCullIndex {
         guard !candidates.isEmpty else { return nil }
 
         let candidateIds: Set<UUID> = Set(
-            [item.id, item.linkedItemId, item.assetId, resolvedItem?.id, resolvedItem?.linkedItemId, resolvedItem?.assetId]
+            [item.id, item.assetId, resolvedItem?.id, resolvedItem?.assetId]
                 .compactMap { $0 }
         )
 

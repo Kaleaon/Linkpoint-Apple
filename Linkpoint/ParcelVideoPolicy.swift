@@ -96,7 +96,7 @@ enum ParcelVideoAudioPolicy {
         if clamped.mainMuted || isVideoMuted {
             return 0.0
         }
-        let raw = clamped.mainVolume * clamped.parcelStreamVolume * mediaState.volumeScale
+        let raw = Float(Double(clamped.mainVolume * clamped.parcelStreamVolume) * mediaState.volumeScale)
         guard raw.isFinite else { return 0.0 }
         return min(max(raw, 0.0), 1.0)
     }

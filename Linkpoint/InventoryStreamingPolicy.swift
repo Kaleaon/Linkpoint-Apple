@@ -447,9 +447,7 @@ enum InventoryStreaming {
                 notecardItemId: notecardItemId,
                 objectId: objectId,
                 items: items
-            ),
-            reliable: true,
-            zerocoded: true
+            )
         )
     }
 

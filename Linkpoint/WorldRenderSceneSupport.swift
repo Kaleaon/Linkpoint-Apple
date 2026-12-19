@@ -104,7 +104,7 @@ struct WorldTerrainFingerprint {
         heights: [Float],
         waterHeight: Float,
         maxCellsPerSide: Int,
-        apply: (WorldBuiltMesh) -> Bool
+        apply: ((vertices: [WorldLitVertex], indices: [UInt32])) -> Bool
     ) -> Bool {
         let fingerprint = Self.compute(heights: heights, waterHeight: waterHeight)
         guard fingerprint != lastFingerprint else { return false }
@@ -174,7 +174,7 @@ struct WorldPrimSubmeshCache<Submesh> {
     ///   - onEvict: Optional per-submesh destroy callback invoked when entries are evicted at cap.
     mutating func retainOrBuild(
         for prim: WorldRenderPrim,
-        meshSupply: PrimMeshSupply?,
+        meshSupply: WaterPrimMeshSupply?,
         timeSeconds: Float = 0,
         makeSubmesh: (WorldBuiltSubmesh) -> Submesh?,
         makeFallback: () -> Submesh?,

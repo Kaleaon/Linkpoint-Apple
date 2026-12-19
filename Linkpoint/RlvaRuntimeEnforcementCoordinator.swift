@@ -257,7 +257,7 @@ final class RlvaRuntimeEnforcementCoordinator {
     var onVisionSphereChanged: ((RlvaVisionSphereState) -> Void)?
 
     /// Projects `RlvaRestrictionStore` into `RlvaRunSitLockPolicy.Restrictions`.
-    static func runSitRestrictions(
+    nonisolated static func runSitRestrictions(
         from store: RlvaRestrictionStore
     ) -> RlvaRunSitLockPolicy.Restrictions {
         let sitTpKeysByObject: [[String]] = store.byObject.keys
@@ -280,7 +280,7 @@ final class RlvaRuntimeEnforcementCoordinator {
 
     /// Projects `RlvaRestrictionStore` camera limits through `minCameraDistanceMeters()`
     /// and `maxCameraDistanceMeters()`.
-    static func cameraLimits(from store: RlvaRestrictionStore) -> CameraLimits {
+    nonisolated static func cameraLimits(from store: RlvaRestrictionStore) -> CameraLimits {
         CameraLimits(
             minDistanceMeters: store.minCameraDistanceMeters(),
             maxDistanceMeters: store.maxCameraDistanceMeters()
@@ -288,7 +288,7 @@ final class RlvaRuntimeEnforcementCoordinator {
     }
 
     /// Formats a user-facing inline RLVa notice for a blocked sit or stand decision.
-    static func sitBlockedNotice(for block: RlvaRunSitLockPolicy.SitBlock) -> String {
+    nonisolated static func sitBlockedNotice(for block: RlvaRunSitLockPolicy.SitBlock) -> String {
         switch block {
         case .sitLocked:
             return "Blocked by RLVa: sitting is restricted."

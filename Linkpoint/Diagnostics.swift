@@ -907,7 +907,7 @@ final class DiagnosticsReporter {
         )
         let integrity = Self.runtimeIntegritySummary()
         if integrity["transport_boundary_clean"] != "true" {
-            DiagnosticsLog.buffer.append("Transport boundary violation detected on startup")
+            DiagnosticsLog.buffer.add("Transport boundary violation detected on startup")
         }
     }
 

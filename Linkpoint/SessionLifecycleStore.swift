@@ -404,6 +404,12 @@ final class SessionLifecycleStore {
     }
 
     private(set) var state: LoginState = .idle
+
+    /// Region name of the connected session, nil when not connected.
+    var connectedRegionName: String? {
+        if case .connected(let current) = state { return current.regionName }
+        return nil
+    }
     /// True while the app scene is `.active` in the foreground.
     /// `WorldViewportHostView` observes this alongside `scenePhase` to stop
     /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
