@@ -150,9 +150,9 @@ final class GroupInfoAdminHubTests: XCTestCase {
             visibleCount: 50
         )
         XCTAssertEqual(firstPage.totalMatches, 65)
-        XCTAssertEqual(firstPage.visibleRows.count, 50)
+        XCTAssertEqual(firstPage.items.count, 50)
         XCTAssertTrue(firstPage.hasMore)
-        XCTAssertTrue(firstPage.visibleRows.first?.isOnline ?? false)
+        XCTAssertTrue(firstPage.items.first?.isOnline ?? false)
 
         let byName = GroupRosterFilter.filterAndPaginate(
             members: members,
@@ -160,7 +160,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             visibleCount: 50
         )
         XCTAssertEqual(byName.totalMatches, 1)
-        XCTAssertEqual(byName.visibleRows.first?.name, "Aria Vance")
+        XCTAssertEqual(byName.items.first?.name, "Aria Vance")
         XCTAssertFalse(byName.hasMore)
 
         let byTitle = GroupRosterFilter.filterAndPaginate(
@@ -169,7 +169,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             visibleCount: 50
         )
         XCTAssertEqual(byTitle.totalMatches, 1)
-        XCTAssertEqual(byTitle.visibleRows.first?.title, "Lead Builder")
+        XCTAssertEqual(byTitle.items.first?.title, "Lead Builder")
     }
 
     // MARK: - Role Validation & Built-In Role Protection
@@ -366,7 +366,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         ])
 
         // 1. Offline gating when hasActiveSession is false.
-        store.hasActiveSession = false
+        XCTAssertFalse(store.hasActiveSession)
         var offlineOutcome: GroupAdminActionOutcome?
         store.inviteGroupMembers(groupId: groupId, roleId: roleId, residentIds: [targetId]) { offlineOutcome = $0 }
         if case .offline = offlineOutcome {
@@ -376,7 +376,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         }
 
         // 2. Unauthorized gating when connected without required power bits.
-        store.hasActiveSession = true
+        store.bindSession(gridKey: "test-grid", name: "Tester")
         var unauthInvite: GroupAdminActionOutcome?
         store.inviteGroupMembers(groupId: groupId, roleId: roleId, residentIds: [targetId]) { unauthInvite = $0 }
         if case .unauthorized = unauthInvite {
@@ -468,7 +468,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             | GroupAdminPowers.assignAnyRole
             | GroupAdminPowers.removeFromRoles
             | GroupAdminPowers.changeRoleAbilities
-        store.hasActiveSession = true
+        store.bindSession(gridKey: "test-grid", name: "Tester")
         store.applyGroupMemberships([
             GroupMembership(id: groupId, name: "Builders", acceptNotices: true, powers: fullPowers),
         ])
@@ -563,7 +563,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
     // MARK: - LinkpointBaseCapabilities Runtime Probing
 
     func testCapabilitiesProbeDetectsGroupAdminSelectors() {
-        let empty = LinkpointBaseCapabilities.probe(respondsTo: { _ in false })
+        let empty = LinkpointBaseCapabilities.probe(sessionRespondsTo: { _ in false }, groupInfoRespondsTo: { _ in false })
         XCTAssertFalse(empty.groupMembers)
         XCTAssertFalse(empty.groupRoles)
         XCTAssertFalse(empty.groupTitles)
@@ -572,20 +572,20 @@ final class GroupInfoAdminHubTests: XCTestCase {
         XCTAssertFalse(empty.groupBans)
         XCTAssertFalse(empty.groupRoleMutations)
 
-        let probed = LinkpointBaseCapabilities.probe(respondsTo: { selector in
+        let probed = LinkpointBaseCapabilities.probe(sessionRespondsTo: { selector in
             switch selector {
             case "requestGroupMembersGroupId:completionHandler:",
-                 "requestGroupRolesGroupId:completionHandler:",
-                 "setActiveGroupTitleGroupId:roleId:completionHandler:",
-                 "inviteToGroupGroupId:roleId:residentIds:completionHandler:",
-                 "ejectGroupMembersGroupId:memberIds:completionHandler:",
-                 "requestGroupBanListGroupId:completionHandler:",
-                 "createGroupRoleGroupId:name:title:description:powers:completionHandler:":
+                 "requestGroupRolesGroupId:",
+                 "setGroupTitleRoleGroupId:roleId:",
+                 "inviteToGroupGroupId:inviteeId:roleId:",
+                 "ejectGroupMemberGroupId:memberId:",
+                 "requestGroupBansGroupId:",
+                 "createGroupRoleGroupId:name:title:description:powers:":
                 return true
             default:
                 return false
             }
-        })
+        }, groupInfoRespondsTo: { _ in false })
         XCTAssertTrue(probed.groupMembers)
         XCTAssertTrue(probed.groupRoles)
         XCTAssertTrue(probed.groupTitles)
