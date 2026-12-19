@@ -203,6 +203,7 @@
       "shell.app_shell.cache",
       "shell.app_shell.teleport_action",
       "shell.appearance.color_swatch_a11y_label",
+      "shell.build_studio.phantom",
       "shell.common.details",
       "shell.common.name",
       "shell.common.status",

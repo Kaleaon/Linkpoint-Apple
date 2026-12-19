@@ -1102,13 +1102,14 @@ extension LocalizedStrings.Shell {
         public static let takeCopy = L10nKey(rawValue: "shell.build_studio.take_copy")
         public static let tapGround = L10nKey(rawValue: "shell.build_studio.tap_ground")
         public static let tapGroundToRez = L10nKey(rawValue: "shell.build_studio.tap_ground_to_rez")
+        public static let temporary = L10nKey(rawValue: "shell.build_studio.temporary")
         public static let toggleEditLinkedA11y = L10nKey(rawValue: "shell.build_studio.toggle_edit_linked_a11y")
         public static let toggleGridSnapA11y = L10nKey(rawValue: "shell.build_studio.toggle_grid_snap_a11y")
         public static let toggleMultiselectA11y = L10nKey(rawValue: "shell.build_studio.toggle_multiselect_a11y")
         public static let transform = L10nKey(rawValue: "shell.build_studio.transform")
         public static let transparency = L10nKey(rawValue: "shell.build_studio.transparency")
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
-        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, clickAction, copyToInventory, createNewPrim, createPrim, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, linkCount, locked, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
+        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, clickAction, copyToInventory, createNewPrim, createPrim, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, linkCount, locked, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
     }
 
     public enum Cache {

@@ -1717,7 +1717,7 @@ struct BuildStudioSheetView: View {
                     accessibilityIdentifier: "build_obj_flag_physical"
                 )
                 AccessibleSwitchRow(
-                    title: L10n.Shell.AssetBlacklist.temporary.localized(in: locale),
+                    title: L10n.Shell.BuildStudio.temporary.localized(in: locale),
                     isOn: $objectFlags.temporary,
                     accessibilityIdentifier: "build_obj_flag_temporary"
                 )

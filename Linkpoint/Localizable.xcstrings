@@ -111199,7 +111199,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phantomobjekt"
+            "value": "Phantom"
           }
         },
         "en": {
@@ -111247,13 +111247,13 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Призрачный"
+            "value": "Фантомный"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "虚体"
+            "value": "幻影"
           }
         }
       }
@@ -112315,6 +112315,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻点地面以生成 {shape}"
+          }
+        }
+      }
+    },
+    "shell.build_studio.temporary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مؤقت"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporär"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporaire"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporaneo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時的"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "임시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporário"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Временный"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "临时"
           }
         }
       }

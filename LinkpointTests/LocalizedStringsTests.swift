@@ -289,6 +289,12 @@ final class LocalizedStringsTests: XCTestCase {
             XCTAssertEqual(L10n.Shell.ShapeStudio.categoryHead.localized(in: fr), "Tête")
             XCTAssertEqual(L10n.Shell.ShapeStudio.categoryEyes.localized(in: ja), "目")
             XCTAssertEqual(L10n.Shell.ShapeStudio.categoryLegs.localized(in: ja), "脚")
+            // Mirror cycle 792: prim flag toggle labels
+            // (Android c95240b4), exact values.
+            XCTAssertEqual(L10n.Shell.BuildStudio.phantom.localized(in: Locale(identifier: "de")), "Phantom")
+            XCTAssertEqual(L10n.Shell.BuildStudio.phantom.localized(in: Locale(identifier: "ru")), "Фантомный")
+            XCTAssertEqual(L10n.Shell.BuildStudio.temporary.localized(in: Locale(identifier: "ru")), "Временный")
+            XCTAssertEqual(L10n.Shell.BuildStudio.temporary.localized(in: en), "Temporary")
             XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
             XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 
