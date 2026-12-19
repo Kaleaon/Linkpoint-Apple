@@ -41,7 +41,7 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
         XCTAssertEqual(P.slidersForCategory("head", in: sliders).count, 0)
         XCTAssertEqual(P.slidersForCategory("Arms", in: sliders).count, 0)
         XCTAssertEqual(P.categoryLabelKey("Head"),
-                       "settings_outfits_appearance_shape_cat_head")
+                       "shell.shape_studio.category_head")
         // Android falls back to Body; iOS returns nil (defect).
         XCTAssertNil(P.categoryLabelKey("Arms"))
         XCTAssertNil(P.categoryLabelKey("Extremities"))

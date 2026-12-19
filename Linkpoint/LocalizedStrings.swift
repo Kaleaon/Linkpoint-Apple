@@ -3073,6 +3073,15 @@ extension LocalizedStrings.Shell {
     }
 
     public enum ShapeStudio {
+        public static let categoryBody = L10nKey(rawValue: "shell.shape_studio.category_body")
+        public static let categoryChin = L10nKey(rawValue: "shell.shape_studio.category_chin")
+        public static let categoryEars = L10nKey(rawValue: "shell.shape_studio.category_ears")
+        public static let categoryEyes = L10nKey(rawValue: "shell.shape_studio.category_eyes")
+        public static let categoryHead = L10nKey(rawValue: "shell.shape_studio.category_head")
+        public static let categoryLegs = L10nKey(rawValue: "shell.shape_studio.category_legs")
+        public static let categoryMouth = L10nKey(rawValue: "shell.shape_studio.category_mouth")
+        public static let categoryNose = L10nKey(rawValue: "shell.shape_studio.category_nose")
+        public static let categoryTorso = L10nKey(rawValue: "shell.shape_studio.category_torso")
         public static let categorySlidersA11y = L10nKey(rawValue: "shell.shape_studio.category_sliders_a11y")
         public static let closeShapeStudioA11y = L10nKey(rawValue: "shell.shape_studio.close_shape_studio_a11y")
         public static let descriptionOptionalPlaceholder = L10nKey(rawValue: "shell.shape_studio.description_optional_placeholder")
@@ -3097,7 +3106,7 @@ extension LocalizedStrings.Shell {
         public static let title = L10nKey(rawValue: "shell.shape_studio.title")
         public static let unsavedChangesMessage = L10nKey(rawValue: "shell.shape_studio.unsaved_changes_message")
         public static let unsavedChangesTitle = L10nKey(rawValue: "shell.shape_studio.unsaved_changes_title")
-        public static let allKeys: [L10nKey] = [categorySlidersA11y, closeShapeStudioA11y, descriptionOptionalPlaceholder, discardChanges, dismissAppearanceStatusA11y, loadingWornShape, noModifyBanner, reset, resetSlidersA11y, retryAppearanceSyncA11y, saveAndContinue, saveAsCopyA11y, saveAsEllipsis, saveAsMessage, saveAsNew, saveAsNewShapeA11y, saveChangesA11y, saveCopy, saveShapeAsTitle, shapeNamePlaceholder, syncingAppearanceA11y, title, unsavedChangesMessage, unsavedChangesTitle]
+        public static let allKeys: [L10nKey] = [categoryBody, categoryChin, categoryEars, categoryEyes, categoryHead, categoryLegs, categoryMouth, categoryNose, categorySlidersA11y, categoryTorso, closeShapeStudioA11y, descriptionOptionalPlaceholder, discardChanges, dismissAppearanceStatusA11y, loadingWornShape, noModifyBanner, reset, resetSlidersA11y, retryAppearanceSyncA11y, saveAndContinue, saveAsCopyA11y, saveAsEllipsis, saveAsMessage, saveAsNew, saveAsNewShapeA11y, saveChangesA11y, saveCopy, saveShapeAsTitle, shapeNamePlaceholder, syncingAppearanceA11y, title, unsavedChangesMessage, unsavedChangesTitle]
     }
 
     public enum Sound {

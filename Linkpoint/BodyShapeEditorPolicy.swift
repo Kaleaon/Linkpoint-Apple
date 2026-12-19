@@ -123,7 +123,7 @@ enum BodyShapeEditorPolicy {
     /// note above: Android falls back to Body).
     static func categoryLabelKey(_ category: String) -> String? {
         guard shapeCategories.contains(category) else { return nil }
-        return "settings_outfits_appearance_shape_cat_"
+        return "shell.shape_studio.category_"
             + category.lowercased()
     }
 

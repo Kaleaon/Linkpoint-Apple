@@ -276,6 +276,13 @@ final class LocalizedStringsTests: XCTestCase {
             XCTAssertEqual(L10n.Shell.RegionRestart.landmarkFallbackName.localized(in: en), "Landmark")
             XCTAssertEqual(L10n.Shell.RegionRestart.landmarkFallbackName.localized(in: fr), "Repère")
             XCTAssertEqual(L10n.Shell.RegionRestart.landmarkFallbackName.localized(in: ja), "ランドマーク")
+            // Mirror cycle 790: shape-editor category labels
+            // (Android ffef99ec), exact values.
+            XCTAssertEqual(L10n.Shell.ShapeStudio.categoryBody.localized(in: en), "Body")
+            XCTAssertEqual(L10n.Shell.ShapeStudio.categoryTorso.localized(in: en), "Torso")
+            XCTAssertEqual(L10n.Shell.ShapeStudio.categoryHead.localized(in: fr), "Tête")
+            XCTAssertEqual(L10n.Shell.ShapeStudio.categoryEyes.localized(in: ja), "目")
+            XCTAssertEqual(L10n.Shell.ShapeStudio.categoryLegs.localized(in: ja), "脚")
             XCTAssertEqual(L10n.Common.cancel.localized(in: fr), "Annuler")
             XCTAssertEqual(L10n.Common.cancel.localized(in: ja), "キャンセル")
 

@@ -403,28 +403,48 @@ struct ShapeStudioSheet: View {
         .accessibilityIdentifier("shape_studio_category_bar")
     }
 
+    /// Localized chip/header label; the category key itself
+    /// stays the stable English id (Android shapeCategoryLabel,
+    /// unknown -> raw category). Touch sheet, environment locale.
+    private func categoryLabel(_ category: String) -> String {
+        let key: L10nKey?
+        switch category {
+        case "Body": key = L10n.Shell.ShapeStudio.categoryBody
+        case "Chin": key = L10n.Shell.ShapeStudio.categoryChin
+        case "Ears": key = L10n.Shell.ShapeStudio.categoryEars
+        case "Eyes": key = L10n.Shell.ShapeStudio.categoryEyes
+        case "Head": key = L10n.Shell.ShapeStudio.categoryHead
+        case "Legs": key = L10n.Shell.ShapeStudio.categoryLegs
+        case "Mouth": key = L10n.Shell.ShapeStudio.categoryMouth
+        case "Nose": key = L10n.Shell.ShapeStudio.categoryNose
+        case "Torso": key = L10n.Shell.ShapeStudio.categoryTorso
+        default: key = nil
+        }
+        return key?.localized(in: locale) ?? category
+    }
+
     @ViewBuilder
     private func categoryChipButton(category: String, index: Int, isSelected: Bool) -> some View {
         if isSelected {
-            Button(category) {
+            Button(categoryLabel(category)) {
                 selectedCategoryIndex = index
             }
             .buttonStyle(.borderedProminent)
             .disabled(!saveSwitchGuard.canSwitchLayer)
             .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-            .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": category]))
+            .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": categoryLabel(category)]))
             .accessibilityAddTraits(.isSelected)
             .accessibilityIdentifier("shape_studio_cat_\(category.lowercased())")
         } else {
-            Button(category) {
+            Button(categoryLabel(category)) {
                 selectedCategoryIndex = index
             }
             .buttonStyle(.bordered)
             .disabled(!saveSwitchGuard.canSwitchLayer)
             .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                    minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-            .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": category]))
+            .accessibilityLabel(L10n.Shell.ShapeStudio.categorySlidersA11y.formatted(in: locale, values: ["category": categoryLabel(category)]))
             .accessibilityIdentifier("shape_studio_cat_\(category.lowercased())")
         }
     }
@@ -482,7 +502,7 @@ struct ShapeStudioSheet: View {
                     )
                 }
             } header: {
-                Text("\(selectedCategory) (\(categorySliders.count))")
+                Text("\(categoryLabel(selectedCategory)) (\(categorySliders.count))")
             }
         }
         .linkpointFormSurface()
