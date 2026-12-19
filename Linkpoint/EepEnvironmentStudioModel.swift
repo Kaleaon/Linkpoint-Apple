@@ -1039,7 +1039,9 @@ struct EepEditorSessionState: Equatable, Sendable {
     /// Transitions the studio into the in-flight grid-write state.
     mutating func beginGridApply(_ scope: EepGridApplyScope) {
         isWorking = true
-        pendingGridApply = scope
+        // The confirmation is consumed once the write begins;
+        // `pendingGridApply` tracks an unconfirmed request only.
+        pendingGridApply = nil
         errorMessage = nil
         statusMessage = (scope == .parcel)
             ? "Applying EEP to parcel..."

@@ -100,7 +100,7 @@ enum LocalePackCatalogPolicy {
         entry("it", "IT", "Italiano", "Italian", "it", false,
               ["one", "many", "other"],
               ["Italian", "Italiano", "it"]),
-        entry("pt-BR", "PT", "Português", "Portuguese", "pt-BR", false,
+        entry("pt-BR", "PT", "Português (Brasil)", "Portuguese", "pt-BR", false,
               ["one", "many", "other"],
               ["Portuguese", "Portugues", "Português",
                "Brazilian Portuguese", "pt", "pt-BR"]),

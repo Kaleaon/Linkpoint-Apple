@@ -63,6 +63,15 @@ enum ExtEnvironmentLlsdCodec {
               !raw.isEmpty else {
             return nil
         }
+        // Grid-apply PUTs an environment payload to this URL:
+        // cleartext to a remote host is never acceptable, even
+        // when the host itself is public. Loopback http stays
+        // available for local/OpenSim grids under `.allowLocal`.
+        guard (try? EndpointSecurityPolicy.requireHttpsOrLoopback(
+            raw, allowLoopback: policy.allowsLocal
+        )) != nil else {
+            return nil
+        }
         return raw
     }
 

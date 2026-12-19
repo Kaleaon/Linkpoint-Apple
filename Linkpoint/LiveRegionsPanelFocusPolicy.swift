@@ -76,8 +76,8 @@ enum LiveRegionsPanelFocusPolicy {
     /// TransitionPoliteAnnouncer gate: only a non-blank
     /// announcement renders/updates the polite live region.
     static func transitionAnnouncement(_ announcement: String) -> String? {
-        announcement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? nil : announcement
+        let trimmed = announcement.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
