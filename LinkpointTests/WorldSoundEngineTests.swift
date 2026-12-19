@@ -39,19 +39,20 @@ final class WorldSoundEngineTests: XCTestCase {
             samples: samples,
             sampleRateHz: BinauralHrtfMixerPolicy.sampleRateHz,
             sourceSampleRateHz: 44_100,
-            sourceChannelCount: 1,
+            sourceChannels: 1,
             wasTruncated: false
         )
     }
 
     private static var activeSpatialStatus: HeadTrackedSpatialAudioPolicy.Status {
         HeadTrackedSpatialAudioPolicy.Status(
-            systemSpatializerEnabled: true,
-            headphonesAttached: true,
+            osSupportsHeadTracking: true,
             headTrackerAvailable: true,
-            headTrackerActive: true,
+            motionAuthorized: true,
+            routeIsHeadphones: true,
             userPreferenceEnabled: true,
-            backendReady: true
+            spatializerAvailable: true,
+            systemSpatialEnabled: true
         )
     }
 
@@ -74,8 +75,8 @@ final class WorldSoundEngineTests: XCTestCase {
             voiceVolume: 0.9,
             parcelStreamVolume: 0.5,
             earsAtCamera: false,
-            headTrackedSpatialAudio: false,
             sfxVolume: 1.5,
+            headTrackedSpatialAudio: false,
             ambientVolume: -0.25,
             uiVolume: 0.6
         )
@@ -137,7 +138,7 @@ final class WorldSoundEngineTests: XCTestCase {
         XCTAssertNotNil(store.spatialAudioAnnouncement)
 
         var fallbackStatus = Self.activeSpatialStatus
-        fallbackStatus.headphonesAttached = false
+        fallbackStatus.routeIsHeadphones = false
         store.applySpatialAudioStatus(fallbackStatus)
         XCTAssertEqual(store.spatialAudioRouteChip.label, "STEREO FALLBACK")
         XCTAssertEqual(
@@ -154,14 +155,14 @@ final class WorldSoundEngineTests: XCTestCase {
     func testOggVorbisDecoderDecodesValidMonoFixtureAndCapsLength() {
         let soundId = UUID()
         let data = Self.validMonoOggData
-        XCTAssertTrue(OggVorbisDecoder.isOggContainer(data))
+        XCTAssertTrue(OggVorbisDecoder.isOggVorbisHeader(data))
 
         switch OggVorbisDecoder.decode(soundId: soundId, data: data) {
         case .success(let clip):
             XCTAssertEqual(clip.soundId, soundId)
             XCTAssertEqual(clip.sampleRateHz, BinauralHrtfMixerPolicy.sampleRateHz)
             XCTAssertEqual(clip.sourceSampleRateHz, 44_100)
-            XCTAssertEqual(clip.sourceChannelCount, 1)
+            XCTAssertEqual(clip.sourceChannels, 1)
             XCTAssertEqual(clip.samples.count, 288)
             XCTAssertFalse(clip.wasTruncated)
             let peak = clip.samples.map { abs($0) }.max() ?? 0
@@ -171,7 +172,7 @@ final class WorldSoundEngineTests: XCTestCase {
             XCTFail("Expected valid Ogg Vorbis fixture to decode, got \(error)")
         }
 
-        switch OggVorbisDecoder.decode(soundId: soundId, data: data, maxSamples: 100) {
+        switch OggVorbisDecoder.decode(soundId: soundId, data: data, maxOutputSamples: 100) {
         case .success(let clip):
             XCTAssertEqual(clip.samples.count, 100)
             XCTAssertTrue(clip.wasTruncated)
@@ -182,18 +183,18 @@ final class WorldSoundEngineTests: XCTestCase {
 
     func testOggVorbisDecoderRejectsEmptyAndInvalidContainers() {
         let soundId = UUID()
-        if case .failure(.emptyInput) = OggVorbisDecoder.decode(soundId: soundId, data: Data()) {
+        if case .failure(.emptyData) = OggVorbisDecoder.decode(soundId: soundId, data: Data()) {
             // Expected.
         } else {
-            XCTFail("Expected emptyInput error")
+            XCTFail("Expected emptyData error")
         }
 
         let garbage = Data(repeating: 0xAB, count: 64)
-        XCTAssertFalse(OggVorbisDecoder.isOggContainer(garbage))
-        if case .failure(.notOgg) = OggVorbisDecoder.decode(soundId: soundId, data: garbage) {
+        XCTAssertFalse(OggVorbisDecoder.isOggVorbisHeader(garbage))
+        if case .failure(.notOggContainer) = OggVorbisDecoder.decode(soundId: soundId, data: garbage) {
             // Expected.
         } else {
-            XCTFail("Expected notOgg error")
+            XCTFail("Expected notOggContainer error")
         }
     }
 
@@ -353,7 +354,7 @@ final class WorldSoundEngineTests: XCTestCase {
 
         // Detach headphones -> triggers 250 ms constant-power crossfade to stereo fallback.
         var fallback = Self.activeSpatialStatus
-        fallback.headphonesAttached = false
+        fallback.routeIsHeadphones = false
         controller.applySpatialStatus(fallback, binauralRoute: .speakers)
 
         XCTAssertNotNil(controller.activeCrossfade)
@@ -394,7 +395,7 @@ final class WorldSoundEngineTests: XCTestCase {
     func testSoftwareRendererSuspendsOnBackgroundAndSanitizesNonFiniteSamples() {
         let controller = WorldSoundSceneController()
         var speakerStatus = Self.activeSpatialStatus
-        speakerStatus.headphonesAttached = false
+        speakerStatus.routeIsHeadphones = false
         controller.applySpatialStatus(speakerStatus, binauralRoute: .speakers)
 
         // Build a clip containing NaN and Infinity to confirm audio-thread sanitization.
@@ -407,7 +408,7 @@ final class WorldSoundEngineTests: XCTestCase {
             samples: dirtySamples,
             sampleRateHz: BinauralHrtfMixerPolicy.sampleRateHz,
             sourceSampleRateHz: 44_100,
-            sourceChannelCount: 1,
+            sourceChannels: 1,
             wasTruncated: false
         )
 
