@@ -82,6 +82,7 @@ public struct FloatingToastItem: Equatable, Identifiable, Sendable {
 ///   and non-snoozed group messages appear as floating toasts capped at
 ///   `maxVisibleToasts` simultaneous cards, coalescing identical messages
 ///   within `coalesceWindowMs`, and auto-dismissing after `toastAutoDismissMs`
+///   (quick-reply toasts after `quickReplyToastAutoDismissMs`)
 ///   without marking simulator alert notifications read.
 /// - Expanding inline quick-reply on an IM or group toast pauses its
 ///   auto-dismiss timer until the reply field loses focus or collapses.
@@ -104,6 +105,11 @@ public final class NotificationPresentationCoordinator {
     public nonisolated static let maxVisibleToasts = 2
     public nonisolated static let coalesceWindowMs: Int64 = 3_000
     public nonisolated static let defaultToastAutoDismissMs: Int64 = 6_000
+
+    /// Quick-reply (direct IM / group) toasts live longer than
+    /// dismiss-only alerts so there is time to read and answer
+    /// inline (Android QuickReplyToastPolicy.TOAST_TTL_MS parity).
+    public nonisolated static let quickReplyToastAutoDismissMs: Int64 = 10_000
 
     /// Arrivals older than this are replay/history, not live messages
     /// (Android QuickReplyToastPolicy.STALE_MESSAGE_MS parity).
@@ -165,6 +171,7 @@ public final class NotificationPresentationCoordinator {
     @ObservationIgnored private let onMarkWebLinkOpened: (String) -> Void
     @ObservationIgnored private let clockMs: () -> Int64
     @ObservationIgnored private let toastAutoDismissMs: Int64
+    @ObservationIgnored private let quickReplyToastAutoDismissMs: Int64
     @ObservationIgnored private let timerScheduler: TimerScheduler
 
     @ObservationIgnored private var modalAlertQueue: [NotificationRecord] = []
@@ -186,6 +193,7 @@ public final class NotificationPresentationCoordinator {
         onMarkWebLinkOpened: @escaping (String) -> Void = { _ in },
         clockMs: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) },
         toastAutoDismissMs: Int64 = NotificationPresentationCoordinator.defaultToastAutoDismissMs,
+        quickReplyToastAutoDismissMs: Int64 = NotificationPresentationCoordinator.quickReplyToastAutoDismissMs,
         timerScheduler: @escaping TimerScheduler = NotificationPresentationCoordinator.defaultTimerScheduler
     ) {
         self.isDoNotDisturb = isDoNotDisturb
@@ -197,6 +205,7 @@ public final class NotificationPresentationCoordinator {
         self.onMarkWebLinkOpened = onMarkWebLinkOpened
         self.clockMs = clockMs
         self.toastAutoDismissMs = toastAutoDismissMs
+        self.quickReplyToastAutoDismissMs = quickReplyToastAutoDismissMs
         self.timerScheduler = timerScheduler
     }
 
@@ -696,7 +705,11 @@ public final class NotificationPresentationCoordinator {
     private func scheduleToastAutoDismiss(id: String) {
         cancelToastTimer(id: id)
         guard !pausedToastIds.contains(id) else { return }
-        toastCancellers[id] = timerScheduler(toastAutoDismissMs) { [weak self] in
+        let delayMs = activeToasts.first(where: { $0.id == id })
+            .map { $0.supportsQuickReply
+                ? quickReplyToastAutoDismissMs : toastAutoDismissMs }
+            ?? toastAutoDismissMs
+        toastCancellers[id] = timerScheduler(delayMs) { [weak self] in
             self?.expireToast(id: id)
         }
     }

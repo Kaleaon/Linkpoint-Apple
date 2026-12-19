@@ -13,8 +13,13 @@ import Foundation
 //    a distinct live alert and must not be marked read by dismissing
 //    the toast already on screen. iOS NotificationRecord has no
 //    groupId field, so simulator alerts key on kind + senderId
-//    (referenceId is not assumed to be a group); DM/group toasts key
-//    on their target kind + partner/group UUID.
+//    (referenceId is not assumed to be a group) plus display text,
+//    so distinct alerts never fold into one another. DM/group
+//    toasts key on target kind + partner/group UUID only —
+//    Android QuickReplyToastPolicy.coalesceKey parity (kind plus
+//    conversation, never display text): a follow-up line in the
+//    same conversation folds into the visible card (latest body
+//    and count, session 1540) instead of stacking a second card.
 //
 // Wiring (session 1537): enqueueToast switches on
 // ToastCoalescePolicy.decision(...) (.coalesce attaches the id to
@@ -41,22 +46,21 @@ public enum ToastCoalescePolicy {
     }
 
     public static func key(for toast: FloatingToastItem) -> String {
-        let kind: String
-        let source: String
         switch toast.target {
         case .simulatorAlert(let record):
-            kind = record.kind.rawValue
-            source = trimmed(record.senderId)
+            return [record.kind.rawValue, trimmed(record.senderId),
+                    trimmed(toast.title), trimmed(toast.subtitle),
+                    trimmed(toast.body)]
+                .joined(separator: "\u{0000}")
         case .directMessage(let partnerId, _):
-            kind = "DIRECT_MESSAGE"
-            source = partnerId.uuidString.lowercased()
+            return ["DIRECT_MESSAGE",
+                    partnerId.uuidString.lowercased()]
+                .joined(separator: "\u{0000}")
         case .groupMessage(let groupId, _, _):
-            kind = "GROUP_MESSAGE"
-            source = groupId.uuidString.lowercased()
+            return ["GROUP_MESSAGE",
+                    groupId.uuidString.lowercased()]
+                .joined(separator: "\u{0000}")
         }
-        return [kind, source, trimmed(toast.title),
-                trimmed(toast.subtitle), trimmed(toast.body)]
-            .joined(separator: "\u{0000}")
     }
 
     private static func trimmed(_ value: String?) -> String {

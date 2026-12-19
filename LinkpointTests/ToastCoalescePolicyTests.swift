@@ -84,4 +84,37 @@ final class ToastCoalescePolicyTests: XCTestCase {
         XCTAssertNotEqual(ToastCoalescePolicy.key(for: dmA),
                           ToastCoalescePolicy.key(for: group))
     }
+
+    func testQuickReplyKeyIgnoresDisplayTextButAlertKeyDoesNot() {
+        // Android coalesceKey parity: kind plus conversation, never
+        // display text — a follow-up line folds into the visible
+        // card. Simulator alerts keep text identity so distinct
+        // alerts from one sender never fold together.
+        let a = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let dmFirst = FloatingToastItem(
+            id: "1", title: "Alice", body: "First line", timestampMs: 0,
+            target: .directMessage(partnerId: a, partnerName: "Alice"))
+        let dmSecond = FloatingToastItem(
+            id: "2", title: "Alice", body: "Second line", timestampMs: 0,
+            target: .directMessage(partnerId: a, partnerName: "Alice"))
+        XCTAssertEqual(ToastCoalescePolicy.key(for: dmFirst),
+                       ToastCoalescePolicy.key(for: dmSecond))
+        let groupFirst = FloatingToastItem(
+            id: "3", title: "Bob", subtitle: "Builders", body: "One",
+            timestampMs: 0,
+            target: .groupMessage(groupId: a, groupName: "Builders",
+                                  senderName: "Bob"))
+        let groupSecond = FloatingToastItem(
+            id: "4", title: "Carol", subtitle: "Builders", body: "Two",
+            timestampMs: 0,
+            target: .groupMessage(groupId: a, groupName: "Builders",
+                                  senderName: "Carol"))
+        XCTAssertEqual(ToastCoalescePolicy.key(for: groupFirst),
+                       ToastCoalescePolicy.key(for: groupSecond))
+        XCTAssertNotEqual(
+            ToastCoalescePolicy.key(for: alert(id: "5", senderId: "s1",
+                                               body: "One")),
+            ToastCoalescePolicy.key(for: alert(id: "6", senderId: "s1",
+                                               body: "Two")))
+    }
 }

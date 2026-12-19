@@ -707,6 +707,59 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertEqual(scheduler.activeCount, 2)
     }
 
+    func testQuickReplyToastsUseTenSecondTtlAndFoldPerConversation() {
+        let scheduler = FakeTimerScheduler()
+        var now: Int64 = 10_000
+        let coordinator = NotificationPresentationCoordinator(
+            clockMs: { now },
+            timerScheduler: scheduler.schedule
+        )
+        let aliceId = UUID()
+
+        // Quick-reply toast arms the 10-second TTL, not the 6-second
+        // alert TTL (Android TOAST_TTL_MS parity).
+        coordinator.onLiveDirectMessage(
+            id: "im-1", partnerId: aliceId, partnerName: "Alice",
+            body: "First line", timestampMs: 9_000
+        )
+        XCTAssertEqual(scheduler.timers.count, 1)
+        XCTAssertEqual(
+            scheduler.timers[0].delayMs,
+            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs)
+
+        // A different follow-up line in the same conversation inside
+        // the coalesce window folds into the visible card: latest
+        // body, count 2, refreshed 10-second expiry.
+        now += 1_000
+        coordinator.onLiveDirectMessage(
+            id: "im-2", partnerId: aliceId, partnerName: "Alice",
+            body: "Second line", timestampMs: 9_500
+        )
+        XCTAssertEqual(coordinator.activeToasts.map(\.id), ["im-1"])
+        XCTAssertEqual(coordinator.activeToasts.first?.body, "Second line")
+        XCTAssertEqual(coordinator.activeToasts.first?.messageCount, 2)
+        XCTAssertEqual(scheduler.timers.count, 2)
+        XCTAssertTrue(scheduler.timers[0].cancelled)
+        XCTAssertEqual(
+            scheduler.timers[1].delayMs,
+            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs)
+
+        // Pause/resume keeps the quick-reply TTL.
+        coordinator.pauseToastAutoDismiss(id: "im-1")
+        coordinator.resumeToastAutoDismiss(id: "im-1")
+        XCTAssertEqual(scheduler.timers.count, 3)
+        XCTAssertEqual(
+            scheduler.timers[2].delayMs,
+            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs)
+
+        // Dismiss-only alerts keep the 6-second TTL.
+        coordinator.onLiveNotification(alertRecord(id: "a1", body: "Ping"))
+        XCTAssertEqual(scheduler.timers.count, 4)
+        XCTAssertEqual(
+            scheduler.timers[3].delayMs,
+            NotificationPresentationCoordinator.defaultToastAutoDismissMs)
+    }
+
     func testProtectedCapDropsNewToastInsteadOfEvictingPaused() {
         let scheduler = FakeTimerScheduler()
         let coordinator = NotificationPresentationCoordinator(
