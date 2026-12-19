@@ -1030,7 +1030,15 @@ struct MinimapView: View {
                                    dy: marker.y - selfPosition.y
                                ) {
                                 Text(
-                                    "\(bearing) \u00b7 \(RadarElevationPolicy.badgeLabel(deltaMeters: RadarElevationPolicy.elevationDeltaMeters(targetZ: marker.z, selfZ: selfPosition.z), hideLocation: hideLocation))"
+                                    L10n.Shell.Minimap.bearingElevationBadge.formatted(
+                                        in: locale,
+                                        values: [
+                                            "bearing": bearing,
+                                            "badge": RadarElevationPolicy.badgeLabel(
+                                                deltaMeters: RadarElevationPolicy.elevationDeltaMeters(
+                                                    targetZ: marker.z, selfZ: selfPosition.z),
+                                                hideLocation: hideLocation),
+                                        ])
                                 )
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)

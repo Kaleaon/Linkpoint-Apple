@@ -1,5 +1,9 @@
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 /// Mirror cycle 776 (iOS), staged c766: Android c719f72a vectors.
 final class PeopleResidentFallbackPolicyTests: XCTestCase {
