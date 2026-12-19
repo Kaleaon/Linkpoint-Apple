@@ -10,17 +10,20 @@ final class GroupInfoAdminHubTests: XCTestCase {
     // MARK: - Power-Bit Constants & GroupMembership Gating
 
     func testGroupAdminPowerBitConstantsMatchSecondLifeSpec() {
-        XCTAssertEqual(GroupAdminPowers.memberInvite, 1 << 1)
-        XCTAssertEqual(GroupAdminPowers.memberEject, 1 << 2)
-        XCTAssertEqual(GroupAdminPowers.roleCreate, 1 << 4)
-        XCTAssertEqual(GroupAdminPowers.roleDelete, 1 << 5)
-        XCTAssertEqual(GroupAdminPowers.roleProperties, 1 << 6)
-        XCTAssertEqual(GroupAdminPowers.roleAssignMemberLimited, 1 << 7)
-        XCTAssertEqual(GroupAdminPowers.roleAssignMember, 1 << 8)
-        XCTAssertEqual(GroupAdminPowers.roleRemoveMember, 1 << 9)
-        XCTAssertEqual(GroupAdminPowers.roleChangeActions, 1 << 10)
+        XCTAssertEqual(GroupAdminPowers.inviteMembers, 1 << 1)
+        XCTAssertEqual(GroupAdminPowers.ejectMembers, 1 << 2)
+        XCTAssertEqual(GroupAdminPowers.memberOptions, 1 << 3)
+        XCTAssertEqual(GroupAdminPowers.createRoles, 1 << 4)
+        XCTAssertEqual(GroupAdminPowers.deleteRoles, 1 << 5)
+        XCTAssertEqual(GroupAdminPowers.changeRoleProperties, 1 << 6)
+        XCTAssertEqual(GroupAdminPowers.assignLimitedRoles, 1 << 7)
+        XCTAssertEqual(GroupAdminPowers.assignAnyRole, 1 << 8)
+        XCTAssertEqual(GroupAdminPowers.removeFromRoles, 1 << 9)
+        XCTAssertEqual(GroupAdminPowers.changeRoleAbilities, 1 << 10)
+        XCTAssertEqual(GroupAdminPowers.changeIdentity, 1 << 11)
         XCTAssertEqual(GroupAdminPowers.sendNotices, 1 << 42)
-        XCTAssertEqual(GroupAdminPowers.groupBanAccess, 1 << 51)
+        XCTAssertEqual(GroupAdminPowers.receiveNotices, 1 << 43)
+        XCTAssertEqual(GroupAdminPowers.banMembers, 1 << 54)
     }
 
     func testGroupMembershipPowerHelpersGateEachBitIndependently() {
@@ -44,7 +47,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             id: groupId,
             name: "Builders",
             acceptNotices: true,
-            powers: GroupAdminPowers.memberInvite
+            powers: GroupAdminPowers.inviteMembers
         )
         XCTAssertTrue(inviter.canInviteMembers)
         XCTAssertFalse(inviter.canEjectMembers)
@@ -54,7 +57,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             id: groupId,
             name: "Builders",
             acceptNotices: true,
-            powers: GroupAdminPowers.roleAssignMemberLimited
+            powers: GroupAdminPowers.assignLimitedRoles
         )
         XCTAssertTrue(limitedAssigner.canAssignLimitedRoles)
         XCTAssertFalse(limitedAssigner.canAssignAnyRole)
@@ -65,7 +68,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             id: groupId,
             name: "Builders",
             acceptNotices: true,
-            powers: GroupAdminPowers.groupBanAccess | GroupAdminPowers.memberEject
+            powers: GroupAdminPowers.banMembers | GroupAdminPowers.ejectMembers
         )
         XCTAssertTrue(banOfficer.canBanMembers)
         XCTAssertTrue(banOfficer.canEjectMembers)
@@ -75,10 +78,10 @@ final class GroupInfoAdminHubTests: XCTestCase {
             id: groupId,
             name: "Builders",
             acceptNotices: true,
-            powers: GroupAdminPowers.roleCreate
-                | GroupAdminPowers.roleDelete
-                | GroupAdminPowers.roleProperties
-                | GroupAdminPowers.roleChangeActions
+            powers: GroupAdminPowers.createRoles
+                | GroupAdminPowers.deleteRoles
+                | GroupAdminPowers.changeRoleProperties
+                | GroupAdminPowers.changeRoleAbilities
         )
         XCTAssertTrue(roleManager.canCreateRoles)
         XCTAssertTrue(roleManager.canDeleteRoles)
@@ -144,7 +147,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         let firstPage = GroupRosterFilter.filterAndPaginate(
             members: members,
             query: "",
-            visibleLimit: 50
+            visibleCount: 50
         )
         XCTAssertEqual(firstPage.totalMatches, 65)
         XCTAssertEqual(firstPage.visibleRows.count, 50)
@@ -154,7 +157,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         let byName = GroupRosterFilter.filterAndPaginate(
             members: members,
             query: "aria",
-            visibleLimit: 50
+            visibleCount: 50
         )
         XCTAssertEqual(byName.totalMatches, 1)
         XCTAssertEqual(byName.visibleRows.first?.name, "Aria Vance")
@@ -163,7 +166,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         let byTitle = GroupRosterFilter.filterAndPaginate(
             members: members,
             query: "builder",
-            visibleLimit: 50
+            visibleCount: 50
         )
         XCTAssertEqual(byTitle.totalMatches, 1)
         XCTAssertEqual(byTitle.visibleRows.first?.title, "Lead Builder")
@@ -182,7 +185,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             powers: 0,
             memberCount: 42
         )
-        XCTAssertTrue(everyone.isEveryone)
+        XCTAssertTrue(everyone.isEveryoneRole)
         XCTAssertFalse(everyone.isDeletable)
 
         let owners = GroupRoleRow(
@@ -193,7 +196,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             description: "Group owners",
             powers: UInt64.max,
             memberCount: 1,
-            isOwnersRole: true
+            isOwnerRole: true
         )
         XCTAssertFalse(owners.isDeletable)
 
@@ -203,7 +206,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             name: "Officers",
             title: "Officer",
             description: "Moderation team",
-            powers: GroupAdminPowers.memberInvite | GroupAdminPowers.memberEject,
+            powers: GroupAdminPowers.inviteMembers | GroupAdminPowers.ejectMembers,
             memberCount: 4
         )
         XCTAssertTrue(officer.isDeletable)
@@ -235,7 +238,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
             name: "  Hosts  ",
             title: "  Event Host  ",
             description: "  Runs events  ",
-            powers: GroupAdminPowers.memberInvite
+            powers: GroupAdminPowers.inviteMembers
         )
         if case .valid(let normalized) = GroupRoleValidation.validate(validDraft) {
             XCTAssertEqual(normalized.name, "Hosts")
@@ -280,7 +283,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
                 title: "Officer",
                 onlineStatus: "Online",
                 isOnline: true,
-                agentPowers: GroupAdminPowers.memberInvite,
+                agentPowers: GroupAdminPowers.inviteMembers,
                 isOwner: false
             ),
             GroupMemberRow(
@@ -307,7 +310,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
                 name: "Moderators",
                 title: "Mod",
                 description: "Handles moderation",
-                powers: GroupAdminPowers.memberEject,
+                powers: GroupAdminPowers.ejectMembers,
                 memberCount: 2
             ),
             GroupRoleRow(
@@ -340,7 +343,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         let canInviteId = UUID()
         let cannotInviteId = UUID()
         store.applyGroupMemberships([
-            GroupMembership(id: canInviteId, name: "Hosts", acceptNotices: true, powers: GroupAdminPowers.memberInvite),
+            GroupMembership(id: canInviteId, name: "Hosts", acceptNotices: true, powers: GroupAdminPowers.inviteMembers),
             GroupMembership(id: cannotInviteId, name: "Visitors", acceptNotices: true, powers: 0),
         ])
 
@@ -395,7 +398,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         if case .unauthorized = unauthBan {
             // expected
         } else {
-            XCTFail("Expected .unauthorized for ban without bit 51")
+            XCTFail("Expected .unauthorized for ban without bit 54")
         }
 
         var unauthRoleCreate: GroupAdminActionOutcome?
@@ -410,15 +413,15 @@ final class GroupInfoAdminHubTests: XCTestCase {
         }
 
         // 3. Unsupported-bridge fallback when authorized but handler closure is nil.
-        let fullOfficerPowers = GroupAdminPowers.memberInvite
-            | GroupAdminPowers.memberEject
-            | GroupAdminPowers.groupBanAccess
-            | GroupAdminPowers.roleCreate
-            | GroupAdminPowers.roleDelete
-            | GroupAdminPowers.roleProperties
-            | GroupAdminPowers.roleAssignMember
-            | GroupAdminPowers.roleRemoveMember
-            | GroupAdminPowers.roleChangeActions
+        let fullOfficerPowers = GroupAdminPowers.inviteMembers
+            | GroupAdminPowers.ejectMembers
+            | GroupAdminPowers.banMembers
+            | GroupAdminPowers.createRoles
+            | GroupAdminPowers.deleteRoles
+            | GroupAdminPowers.changeRoleProperties
+            | GroupAdminPowers.assignAnyRole
+            | GroupAdminPowers.removeFromRoles
+            | GroupAdminPowers.changeRoleAbilities
         store.applyGroupMemberships([
             GroupMembership(id: groupId, name: "Builders", acceptNotices: true, powers: fullOfficerPowers),
         ])
@@ -456,15 +459,15 @@ final class GroupInfoAdminHubTests: XCTestCase {
         let memberId = UUID()
         let customRoleId = UUID()
 
-        let fullPowers = GroupAdminPowers.memberInvite
-            | GroupAdminPowers.memberEject
-            | GroupAdminPowers.groupBanAccess
-            | GroupAdminPowers.roleCreate
-            | GroupAdminPowers.roleDelete
-            | GroupAdminPowers.roleProperties
-            | GroupAdminPowers.roleAssignMember
-            | GroupAdminPowers.roleRemoveMember
-            | GroupAdminPowers.roleChangeActions
+        let fullPowers = GroupAdminPowers.inviteMembers
+            | GroupAdminPowers.ejectMembers
+            | GroupAdminPowers.banMembers
+            | GroupAdminPowers.createRoles
+            | GroupAdminPowers.deleteRoles
+            | GroupAdminPowers.changeRoleProperties
+            | GroupAdminPowers.assignAnyRole
+            | GroupAdminPowers.removeFromRoles
+            | GroupAdminPowers.changeRoleAbilities
         store.hasActiveSession = true
         store.applyGroupMemberships([
             GroupMembership(id: groupId, name: "Builders", acceptNotices: true, powers: fullPowers),
@@ -515,7 +518,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
         var saveOutcome: GroupAdminActionOutcome?
         store.saveGroupRole(
             groupId: groupId,
-            draft: GroupRoleDraft(roleId: nil, name: "Greeters", title: "Greeter", description: "Welcomes visitors", powers: GroupAdminPowers.memberInvite)
+            draft: GroupRoleDraft(roleId: nil, name: "Greeters", title: "Greeter", description: "Welcomes visitors", powers: GroupAdminPowers.inviteMembers)
         ) { saveOutcome = $0 }
         XCTAssertTrue(saveOutcome?.isSuccess ?? false)
         XCTAssertTrue(store.groupRolesByGroup[groupId]?.contains(where: { $0.id == customRoleId }) ?? false)
