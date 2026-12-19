@@ -11,7 +11,6 @@ import XCTest
 final class SamePositionBearingPolicyTests: XCTestCase {
     func testSamePositionHasNoBearing() {
         XCTAssertNil(SamePositionBearingPolicy.knownBearingDegrees(dx: 0, dy: 0))
-        XCTAssertFalse(SamePositionBearingPolicy.showsBearing(dx: 0, dy: 0))
     }
 
     func testNonFiniteHasNoBearing() {
@@ -32,6 +31,6 @@ final class SamePositionBearingPolicyTests: XCTestCase {
         XCTAssertEqual(ne ?? -1, 45, accuracy: 0.001)
         // A genuinely tiny offset is still a direction, not zero.
         XCTAssertNotNil(SamePositionBearingPolicy.knownBearingDegrees(dx: 0.001, dy: 0))
-        XCTAssertTrue(SamePositionBearingPolicy.showsBearing(dx: 0, dy: -0.001))
+        XCTAssertNotNil(SamePositionBearingPolicy.knownBearingDegrees(dx: 0, dy: -0.001))
     }
 }

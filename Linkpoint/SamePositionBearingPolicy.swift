@@ -31,10 +31,4 @@ enum SamePositionBearingPolicy {
         return degrees
     }
 
-    /// Whether a row may show a bearing segment for this offset.
-    /// Distance is unaffected: a same-position target still shows
-    /// its (zero) distance, just no direction.
-    static func showsBearing(dx: Double, dy: Double) -> Bool {
-        knownBearingDegrees(dx: dx, dy: dy) != nil
-    }
 }

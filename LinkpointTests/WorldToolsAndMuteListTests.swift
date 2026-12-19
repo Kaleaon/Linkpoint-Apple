@@ -581,7 +581,7 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         let capOffProp = await store.updateParcelProperties(draft: draft, selfId: ownerId, groups: [])
         XCTAssertEqual(capOffProp, .notAuthorized)
         XCTAssertEqual(propDispatched, 0)
-        XCTAssertTrue(store.parcelAdminStatusMessage?.contains("not supported") == true)
+        XCTAssertEqual(store.parcelAdminStatusMessage, "Parcel property updates are not supported by this linkpoint-base build.")
 
         let capOffAccess = await store.updateParcelAccessList(
             isBanList: true,
@@ -592,12 +592,12 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertFalse(capOffAccess)
         XCTAssertEqual(accessDispatched, 0)
         XCTAssertTrue(store.parcelBanList.isEmpty)
-        XCTAssertTrue(store.parcelAdminStatusMessage?.contains("not supported") == true)
+        XCTAssertEqual(store.parcelAdminStatusMessage, "Parcel access-list updates are not supported by this linkpoint-base build.")
 
         let capOffReturn = await store.returnParcelObjects(kind: .group, selfId: ownerId, groups: [])
         XCTAssertFalse(capOffReturn)
         XCTAssertEqual(returnDispatched, 0)
-        XCTAssertTrue(store.parcelAdminStatusMessage?.contains("not supported") == true)
+        XCTAssertEqual(store.parcelAdminStatusMessage, "Parcel object returns are not supported by this linkpoint-base build.")
 
         // 3. Capabilities enabled -> authorized access-list update & object return dispatch cleanly.
         store.applyParcelCapabilities(.allLive)

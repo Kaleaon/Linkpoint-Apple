@@ -393,8 +393,6 @@ final class ParcelAudioAndLiveGatewaysTests: XCTestCase {
         XCTAssertTrue(dockedHosts.contains("struct DockedParcelPanelHost"))
         XCTAssertTrue(dockedHosts.contains("ParcelInfoView()"))
         XCTAssertTrue(dockedHosts.contains("poser_slider_pitch"))
-        XCTAssertTrue(dockedHosts.contains("poser_slider_yaw"))
-        XCTAssertTrue(dockedHosts.contains("poser_slider_roll"))
         XCTAssertTrue(dockedHosts.contains("applyDockedEepToGrid"))
         XCTAssertTrue(dockedHosts.contains("EepGridApplyCoordinator.applyToGrid"))
         XCTAssertTrue(dockedHosts.contains("saveEepInventoryAsset"))

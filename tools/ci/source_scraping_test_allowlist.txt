@@ -45,7 +45,7 @@ LinkpointTests/LoginLocalizationTests.swift 20
 LinkpointTests/MotionAndShadowSharedControlsPolicyTests.swift 40
 LinkpointTests/MultiplatformBuildConfigTests.swift 42
 LinkpointTests/NotificationPresentationCoordinatorTests.swift 14
-LinkpointTests/ParcelAudioAndLiveGatewaysTests.swift 35
+LinkpointTests/ParcelAudioAndLiveGatewaysTests.swift 34
 LinkpointTests/ParcelAudioAndPhotoToolsTests.swift 57
 LinkpointTests/ParcelAudioPolicyTests.swift 15
 LinkpointTests/ParcelVideoPolicyTests.swift 16
@@ -57,5 +57,5 @@ LinkpointTests/UiCopyHygieneTests.swift 11
 LinkpointTests/UiFontScaleTests.swift 8
 LinkpointTests/VisionOsSpatialSceneTests.swift 14
 LinkpointTests/VoiceMixerAndAudioSettingsTests.swift 45
-LinkpointTests/WorldMapGridSearchTeleportTests.swift 50
+LinkpointTests/WorldMapGridSearchTeleportTests.swift 47
 LinkpointTests/WorldToolsAndMuteListTests.swift 29

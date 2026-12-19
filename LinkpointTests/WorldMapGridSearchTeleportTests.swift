@@ -1421,8 +1421,6 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             flags: 0x01
         )
         XCTAssertEqual(blankSimPlace.rowSubtitle, "Moderate")
-        XCTAssertFalse(blankSimPlace.rowSubtitle.hasPrefix("·"))
-        XCTAssertFalse(blankSimPlace.rowSubtitle.contains("· ·"))
 
         let populatedPlace = GridSearchPlaceResult(
             id: UUID().uuidString,
@@ -1440,8 +1438,6 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             flags: 0x00
         )
         XCTAssertEqual(blankCategoryAndSimEvent.rowSubtitle, "General")
-        XCTAssertFalse(blankCategoryAndSimEvent.rowSubtitle.hasPrefix("·"))
-        XCTAssertFalse(blankCategoryAndSimEvent.rowSubtitle.contains("· ·"))
 
         let blankSimEvent = GridSearchEventResult(
             id: 42,
@@ -1451,7 +1447,6 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             flags: 0x02
         )
         XCTAssertEqual(blankSimEvent.rowSubtitle, "Live Music · Adult")
-        XCTAssertFalse(blankSimEvent.rowSubtitle.contains("· ·"))
 
         let populatedEvent = GridSearchEventResult(
             id: 43,
