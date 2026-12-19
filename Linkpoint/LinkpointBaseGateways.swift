@@ -327,7 +327,7 @@ final class LinkpointBaseDirectorySearchGateway: DirectorySearchGateway {
                     return
                 }
                 timeoutTask.cancel()
-                let resolvedId = UUID(uuidString: "\(detail.id)") ?? classifiedId
+                let resolvedId = classifiedId
                 let parcelUuid = UUID(uuidString: "\(detail.parcelId)")
                 let snapshotUuid = UUID(uuidString: "\(detail.snapshotId)")
                 let classified = GridSearchClassifiedResult(
