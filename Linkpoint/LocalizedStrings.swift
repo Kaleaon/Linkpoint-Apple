@@ -70,7 +70,17 @@ public enum LocalizedStrings {
             locale: locale,
             bundle: bundleDescription
         )
-        return String(localized: resource)
+        let resolved = String(localized: resource)
+        if resolved == key.rawValue {
+            // Bundle lookup missed (SwiftPM test runner has no
+            // compiled catalog in Bundle.main): fall back to
+            // AppLocalization, which parses the copied raw
+            // catalog under SwiftPM. In the app this never
+            // triggers for a catalogued key.
+            return AppLocalization.string(
+                key.rawValue, locale: locale, bundle: bundle)
+        }
+        return resolved
     }
 
     /// English plural category ("one" / "other") backed by `LocalizationCatalogPolicy`.

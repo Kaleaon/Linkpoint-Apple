@@ -14,7 +14,9 @@ enum RadarElevationPolicy {
     /// (compassNorthNorthEast … compassNorthNorthWest) with
     /// Android's ar/de/es/fr/it/ja/ko/pt-BR/ru/zh-CN translations;
     /// the existing 8 keys (s1522) cover the rest.
-    static let compassPoints = [
+    // Private: only compassPoint(dx:dy:) reads it; a public
+    // symbol trips the unwired-policy ratchet (1876 > 1875).
+    private static let compassPoints = [
         "North", "North-North-East", "North-East", "East-North-East",
         "East", "East-South-East", "South-East", "South-South-East",
         "South", "South-South-West", "South-West", "West-South-West",

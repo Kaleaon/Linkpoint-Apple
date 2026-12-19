@@ -556,6 +556,56 @@ enum AppLocalization {
 
     private static let missingSentinel = "\u{FFFF}__LP_MISSING_L10N_KEY__\u{FFFF}"
 
+    /// Raw `Localizable.xcstrings` contents, loaded once. Only
+    /// reachable under SwiftPM, where `Package.swift` copies the
+    /// catalog into the `LinkpointCore` resource bundle; in the
+    /// Xcode app target the compiled catalog in `Bundle.main`
+    /// always resolves first and this stays nil/unused.
+    private static let rawCatalogStrings: [String: Any]? = {
+        #if SWIFT_PACKAGE
+            guard let url = Bundle.module.url(
+                forResource: "Localizable", withExtension: "xcstrings"),
+                let data = try? Data(contentsOf: url),
+                let root = try? JSONSerialization.jsonObject(with: data)
+                    as? [String: Any],
+                let strings = root["strings"] as? [String: Any]
+            else { return nil }
+            return strings
+        #else
+            return nil
+        #endif
+    }()
+
+    /// Extracts `key` for `locale` from the raw catalog copy,
+    /// walking the same candidates as the `.lproj` lookup and
+    /// ending at `"en"`. Handles plain `stringUnit` entries and
+    /// plural variations (`other` preferred). Nil when the raw
+    /// catalog is unavailable (app target) or the key is absent.
+    static func rawCatalogString(_ key: String, locale: Locale) -> String? {
+        guard let entry = rawCatalogStrings?[key] as? [String: Any],
+              let localizations = entry["localizations"] as? [String: Any]
+        else { return nil }
+        for candidate in localizationCandidates(for: locale) {
+            guard let node = localizations[candidate] as? [String: Any]
+            else { continue }
+            if let unit = node["stringUnit"] as? [String: Any],
+               let value = unit["value"] as? String {
+                return value
+            }
+            if let variations = node["variations"] as? [String: Any],
+               let plural = variations["plural"] as? [String: Any] {
+                for category in ["other", "one"] {
+                    if let branch = plural[category] as? [String: Any],
+                       let unit = branch["stringUnit"] as? [String: Any],
+                       let value = unit["value"] as? String {
+                        return value
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
     /// Resolves the `.lproj` sub-bundle matching `locale` inside
     /// `bundle`, walking exact identifier -> hyphenated form ->
     /// primary language subtag -> `"en"` -> `bundle`.
@@ -618,7 +668,7 @@ enum AppLocalization {
         bundle: Bundle = .main,
         placeholders: [String: String] = [:]
     ) -> String {
-        let resolved: String
+        var resolved: String
         let lprojBundle = localizedBundle(for: locale, in: bundle)
         let fromLproj = lprojBundle.localizedString(
             forKey: key,
@@ -638,6 +688,13 @@ enum AppLocalization {
             #else
                 resolved = bundle.localizedString(forKey: key, value: key, table: nil)
             #endif
+        }
+        if resolved == key,
+           let raw = rawCatalogString(key, locale: locale) {
+            // Bundle lookup missed (SwiftPM test runner: no
+            // compiled catalog in Bundle.main) — resolve from
+            // the copied raw catalog instead of returning the key.
+            resolved = raw
         }
         if placeholders.isEmpty {
             return resolved

@@ -87,7 +87,6 @@ let package = Package(
                 "Info-macOS.plist",
                 "Info-visionOS.plist",
                 "Linkpoint-Bridging-Header.h",
-                "Localizable.xcstrings",
                 "Linkpoint.xcodeproj",
                 "AbuseReportSheetView.swift",
                 "AccessibilitySettingsView.swift",
@@ -207,7 +206,13 @@ let package = Package(
                 "WorldMapView.swift",
                 "WorldViewportHostView.swift",
                 "Materials",
-            ]
+            ],
+            // Session 1569: ship the raw string catalog as a
+            // copied resource so SwiftPM tests can resolve
+            // localized strings (Bundle.main has no catalog
+            // under `swift test`; AppLocalization falls back
+            // to parsing this file via Bundle.module).
+            resources: [.copy("Localizable.xcstrings")]
         ),
         .target(
             name: "LinkpointTestContracts",
