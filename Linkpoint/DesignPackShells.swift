@@ -881,7 +881,7 @@ struct DesignPackHeaderActions: View {
                     .linkpointFont(.footnote, weight: .semibold)
                 Text(plan.label)
                     .linkpointFont(.footnote, weight: .semibold, design: theme.layout.bodyDesign)
-                    .lineLimit(1)
+                    .accessibleLineLimit(1)
             }
             .foregroundStyle(colors.foreground)
             .padding(.horizontal, 10)
@@ -972,29 +972,35 @@ struct AccountHubSheet: View {
             VStack(alignment: .leading, spacing: Self.sectionSpacing) {
                 // Resident header: avatar + dot, name, and
                 // "gridLabel · status · balance".
-                HStack(spacing: 10) {
-                    ZStack(alignment: .bottomTrailing) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .linkpointFont(Self.avatarSize)
-                            .foregroundStyle(scheme.primary.color)
-                        MorePresenceIndicator(
-                            status: presenceStatus,
-                            size: Self.sheetDotSize,
-                            borderWidth: Self.sheetDotBorderWidth,
-                            surfaceColor: scheme.surfaceContainerLow.color
-                        )
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 10
+                ) {
+                    HStack(spacing: 10) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(systemName: "person.crop.circle.fill")
+                                .linkpointFont(Self.avatarSize)
+                                .foregroundStyle(scheme.primary.color)
+                            MorePresenceIndicator(
+                                status: presenceStatus,
+                                size: Self.sheetDotSize,
+                                borderWidth: Self.sheetDotBorderWidth,
+                                surfaceColor: scheme.surfaceContainerLow.color
+                            )
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(accountLabel)
+                                .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
+                                .foregroundStyle(scheme.onSurface.color)
+                                .accessibleLineLimit(1)
+                            Text("\(gridLabel) · \(presenceStatus.label) · \(balance)")
+                                .linkpointFont(12, weight: .regular, design: layout.bodyDesign)
+                                .foregroundStyle(scheme.onSurfaceVariant.color)
+                                .accessibleLineLimit(1)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(accountLabel)
-                            .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
-                            .foregroundStyle(scheme.onSurface.color)
-                            .lineLimit(1)
-                        Text("\(gridLabel) · \(presenceStatus.label) · \(balance)")
-                            .linkpointFont(12, weight: .regular, design: layout.bodyDesign)
-                            .foregroundStyle(scheme.onSurfaceVariant.color)
-                            .lineLimit(1)
-                    }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Button(action: onOpenMyProfile) {
                         Text(L10n.Shell.Design.myProfile.key)
                             .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
@@ -1008,9 +1014,13 @@ struct AccountHubSheet: View {
                 }
 
                 // Presence quick-switch strip.
-                HStack {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 8
+                ) {
                     MoreSectionTitleView(title: "Presence")
-                    Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Button(action: onOpenPresenceSettings) {
                         HStack(spacing: 4) {
                             Image(systemName: "pencil")
@@ -1018,12 +1028,17 @@ struct AccountHubSheet: View {
                             Text(L10n.Shell.Design.autoReply.key)
                                 .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
                         }
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(scheme.primary.color)
                     .accessibilityIdentifier("account_hub_autoreply_button")
                 }
-                HStack(spacing: 6) {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 6
+                ) {
                     ForEach(MorePresenceStatus.allCases, id: \.self) { status in
                         DesignPackPresenceChip(
                             status: status,
@@ -1036,7 +1051,11 @@ struct AccountHubSheet: View {
                 // Teleport History — only when Back/Forward is available.
                 if showsTeleportHistory {
                     MoreSectionTitleView(title: "Teleport History")
-                    HStack(spacing: 8) {
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: 8
+                    ) {
                         Button(action: onTeleportBack) {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.backward")
@@ -1274,7 +1293,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                 .linkpointFont(PipBoyShellStyle.tabIconSize)
                             Text(theme.header(tab.localizedLabel(in: locale)))
                                 .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1)
                         }
                         .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                         .frame(maxWidth: .infinity, minHeight: PipBoyShellStyle.tabMinHeight, alignment: .leading)
@@ -1317,20 +1336,24 @@ struct PipBoyConsoleShellView<Content: View>: View {
                 Divider()
                     .background(scheme.primary.color)
                     .frame(height: PipBoyShellStyle.dividerThickness)
-                HStack(alignment: .center) {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 8
+                ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(PipBoyShellStyle.bracketedTitle(context.title))
                             .linkpointFont(16, weight: .bold, design: layout.displayDesign)
                             .foregroundStyle(scheme.primary.color)
-                            .lineLimit(1)
+                            .accessibleLineLimit(1)
                         if !context.subtitle.isEmpty {
                             Text(theme.header(context.subtitle))
                                 .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1)
                         }
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     DesignPackHeaderActions(context: context)
                 }
                 .padding(.leading, PipBoyShellStyle.topBarHorizontalPadding)
@@ -1350,7 +1373,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                         .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
                                         .tracking(PipBoyShellStyle.topTabLetterSpacing)
                                         .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                                        .lineLimit(1)
+                                        .accessibleLineLimit(1)
                                         .padding(.horizontal, PipBoyShellStyle.topTabHorizontalPadding)
                                         .padding(.vertical, PipBoyShellStyle.topTabVerticalPadding)
                                         .frame(minWidth: PipBoyShellStyle.topTabMinWidth, minHeight: PipBoyShellStyle.topTabMinHeight)
@@ -1393,7 +1416,11 @@ struct PipBoyConsoleShellView<Content: View>: View {
                     Divider()
                         .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
                         .frame(height: PipBoyShellStyle.telemetryDividerThickness)
-                    HStack(spacing: PipBoyShellStyle.telemetrySpacing) {
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: PipBoyShellStyle.telemetrySpacing
+                    ) {
                         PipBoyTelemetryCellView(
                             label: "TAB",
                             value: context.selectedTab.localizedLabel(in: locale).uppercased()
@@ -1421,16 +1448,21 @@ private struct PipBoyTelemetryCellView: View {
 
     var body: some View {
         let scheme = theme.scheme
-        HStack {
+        AccessibleAdaptiveStack(
+            horizontalAlignment: .center,
+            verticalAlignment: .leading,
+            spacing: 4,
+            verticalSpacing: 2
+        ) {
             Text(label)
                 .linkpointFont(11, weight: .regular, design: theme.layout.bodyDesign)
                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                .lineLimit(1)
-            Spacer()
+                .accessibleLineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(value)
                 .linkpointFont(11, weight: .bold, design: theme.layout.bodyDesign)
                 .foregroundStyle(scheme.primary.color)
-                .lineLimit(1)
+                .accessibleLineLimit(1)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, PipBoyShellStyle.cellHorizontalPadding)
@@ -1489,7 +1521,7 @@ struct StargateCommandShellView<Content: View>: View {
                                     .linkpointFont(StargateShellStyle.tabIconSize)
                                 Text(theme.header(tab.localizedLabel(in: locale)))
                                     .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
-                                    .lineLimit(1)
+                                    .accessibleLineLimit(1)
                             }
                             .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                             .frame(maxWidth: .infinity, minHeight: StargateShellStyle.tabMinHeight)
@@ -1529,13 +1561,17 @@ struct StargateCommandShellView<Content: View>: View {
                         .frame(height: StargateShellStyle.chevronStripHeight)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 2)
-                    HStack(alignment: .center) {
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: 8
+                    ) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(context.title)
                                 .linkpointFont(16, weight: .bold, design: layout.displayDesign)
                                 .tracking(StargateShellStyle.titleLetterSpacing)
                                 .foregroundStyle(scheme.primary.color)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1)
                             if !context.subtitle.isEmpty {
                                 Text(StargateShellStyle.chevronSubtitle(
                                     activeIndex: activeChevronIndex,
@@ -1543,10 +1579,10 @@ struct StargateCommandShellView<Content: View>: View {
                                 ))
                                 .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1)
                             }
                         }
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         DesignPackHeaderActions(context: context)
                     }
                     .padding(.leading, StargateShellStyle.topBarHorizontalPadding)
@@ -1585,7 +1621,7 @@ struct StargateCommandShellView<Content: View>: View {
                                             .linkpointFont(StargateShellStyle.dockIconSize)
                                         Text(theme.header(tab.localizedLabel(in: locale)))
                                             .linkpointFont(StargateShellStyle.dockLabelFontSize, weight: active ? .bold : .medium, design: layout.bodyDesign)
-                                            .lineLimit(1)
+                                            .accessibleLineLimit(1)
                                     }
                                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                                     .frame(maxWidth: .infinity, minHeight: StargateShellStyle.dockTabMinHeight)
@@ -1718,7 +1754,7 @@ struct LiquidGlassShellView<Content: View>: View {
                                         .linkpointFont(LiquidGlassShellStyle.pillIconSize)
                                     Text(tab.localizedLabel(in: locale))
                                         .linkpointFont(11, weight: active ? .semibold : .regular, design: layout.bodyDesign)
-                                        .lineLimit(1)
+                                        .accessibleLineLimit(1)
                                 }
                                 .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                                 .frame(maxWidth: .infinity, minHeight: LiquidGlassShellStyle.pillMinHeight)
@@ -1753,20 +1789,24 @@ struct LiquidGlassShellView<Content: View>: View {
 
             VStack(spacing: 0) {
                 // Floating frosted capsule canopy.
-                HStack {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 8
+                ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.title)
                             .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
                             .foregroundStyle(scheme.onSurface.color)
-                            .lineLimit(1)
+                            .accessibleLineLimit(1)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
                                 .linkpointFont(11, weight: .regular, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1)
                         }
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     DesignPackHeaderActions(context: context)
                 }
                 .padding(.leading, LiquidGlassShellStyle.canopyRowStartPadding)
@@ -1798,7 +1838,7 @@ struct LiquidGlassShellView<Content: View>: View {
                                         .linkpointFont(LiquidGlassShellStyle.dockPillIconSize)
                                     Text(tab.localizedLabel(in: locale))
                                         .linkpointFont(LiquidGlassShellStyle.dockPillLabelFontSize, weight: active ? .semibold : .regular, design: layout.bodyDesign)
-                                        .lineLimit(1)
+                                        .accessibleLineLimit(1)
                                 }
                                 .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                                 .frame(maxWidth: .infinity, minHeight: LiquidGlassShellStyle.dockPillMinHeight)
@@ -1868,7 +1908,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                 Text(tab.localizedLabel(in: locale))
                     .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                    .accessibleLineLimit(1)
             }
             .padding(.vertical, 6)
             .padding(.horizontal, 8)
@@ -1895,7 +1935,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                 Text(tab.localizedLabel(in: locale))
                     .linkpointFont(11, weight: active ? .bold : .medium, design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                    .accessibleLineLimit(1)
             }
             .padding(.vertical, 6)
             .padding(.horizontal, 2)
@@ -1922,20 +1962,24 @@ struct M3ExpressiveShellView<Content: View>: View {
 
             VStack(spacing: 0) {
                 // Top app bar.
-                HStack(alignment: .center) {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 8
+                ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.title)
                             .linkpointFont(22, weight: .bold, design: layout.displayDesign)
                             .foregroundStyle(scheme.onSurface.color)
-                            .lineLimit(1)
+                            .accessibleLineLimit(1)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
                                 .linkpointFont(11, weight: .semibold, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.primary.color)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1)
                         }
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     DesignPackHeaderActions(context: context)
                 }
                 .padding(.horizontal, 16)
@@ -2024,7 +2068,7 @@ struct DefaultTabShellView<Content: View>: View {
                         design: layout.bodyDesign
                     )
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                    .accessibleLineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: DefaultTabShellStyle.tabMinHeight)
             .padding(.horizontal, 6)
@@ -2059,7 +2103,7 @@ struct DefaultTabShellView<Content: View>: View {
                         design: layout.bodyDesign
                     )
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                    .lineLimit(1)
+                    .accessibleLineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: DefaultTabShellStyle.tabMinHeight)
             .padding(.horizontal, 2)
@@ -2096,32 +2140,33 @@ struct DefaultTabShellView<Content: View>: View {
             VStack(spacing: 0) {
                 let isWin95 = layout.navChrome == .win95Classic
                 let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
-                HStack(alignment: .center, spacing: 8) {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 8
+                ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(theme.header(context.title))
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityHeading(.h1)
                             .linkpointFont(.title3, weight: layout.headlineWeight)
                             .foregroundStyle(scheme.onSurface.color)
-                            .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                            .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
                             .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
                                 .linkpointFont(.caption, weight: .medium)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
                                 .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         }
                     }
                     .frame(
                         minWidth: isWin95 ? CGFloat(menuBarPlan.minWidth) : nil,
-                        maxWidth: isWin95 && menuBarPlan.flexibleWidth ? .infinity : nil,
+                        maxWidth: .infinity,
                         alignment: .leading
                     )
                     .layoutPriority(isWin95 && menuBarPlan.yieldsToHeaderActions ? 0 : 1)
-                    if !(isWin95 && menuBarPlan.flexibleWidth) {
-                        Spacer(minLength: 8)
-                    }
                     DesignPackHeaderActions(context: context)
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
@@ -2228,8 +2273,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                         weight: active ? .semibold : .medium,
                         design: layout.bodyDesign
                     )
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .accessibleLineLimit(1)
             }
             .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
             .frame(
@@ -2283,7 +2327,11 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                 // Top header bar.
                 let isWin95 = layout.navChrome == .win95Classic
                 let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
-                HStack(alignment: .center, spacing: 8) {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: 8
+                ) {
                     VStack(alignment: .leading, spacing: 2) {
                         #if canImport(UIKit)
                             Text(theme.header(context.title))
@@ -2295,7 +2343,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                                 )
                                 .tracking(layout.headerLetterSpacing)
                                 .foregroundStyle(scheme.onSurface.color)
-                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
                                 .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         #else
                             Text(theme.header(context.title))
@@ -2308,7 +2356,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                                 )
                                 .tracking(layout.headerLetterSpacing)
                                 .foregroundStyle(scheme.onSurface.color)
-                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
                                 .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         #endif
                         if !context.subtitle.isEmpty {
@@ -2319,19 +2367,16 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                                     design: layout.bodyDesign
                                 )
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
-                                .lineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
                                 .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         }
                     }
                     .frame(
                         minWidth: isWin95 ? CGFloat(menuBarPlan.minWidth) : nil,
-                        maxWidth: isWin95 && menuBarPlan.flexibleWidth ? .infinity : nil,
+                        maxWidth: .infinity,
                         alignment: .leading
                     )
                     .layoutPriority(isWin95 && menuBarPlan.yieldsToHeaderActions ? 0 : 1)
-                    if !(isWin95 && menuBarPlan.flexibleWidth) {
-                        Spacer(minLength: 4)
-                    }
                     DesignPackHeaderActions(context: context)
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
