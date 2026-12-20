@@ -687,7 +687,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onNearbyObjects: (() -> [TextModeObject])?
     @ObservationIgnored var onTouchObject: ((Int64) -> Void)?
-    @ObservationIgnored var onTouchObjectFace: ((Int64, Int, (Float, Float), (Float, Float)) -> Void)?
+    @ObservationIgnored var onTouchObjectFace: ((Int64, Int, (Float, Float), (Float, Float), (Float, Float, Float)?) -> Void)?
     @ObservationIgnored var onGrabObject: ((Int64) -> Void)?
     @ObservationIgnored var onMoveGrabbedObject: ((Int64, [Float], [Float], Int64) -> Bool)?
     @ObservationIgnored var onReleaseGrab: ((Int64) -> Void)?
@@ -2388,8 +2388,14 @@ final class CommerceInventoryStore {
         onTouchObject?(localId)
     }
 
-    func touchObject(localId: Int64, face: Int, uv: (Float, Float), st: (Float, Float)) {
-        onTouchObjectFace?(localId, face, uv, st)
+    func touchObject(
+        localId: Int64,
+        face: Int,
+        uv: (Float, Float),
+        st: (Float, Float),
+        position: (Float, Float, Float)? = nil
+    ) {
+        onTouchObjectFace?(localId, face, uv, st, position)
     }
 
     func grabObject(localId: Int64) {

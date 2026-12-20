@@ -773,6 +773,8 @@ struct WorldPickResult: Equatable {
     var worldPosition: SIMD3<Float>
     var distanceMeters: Float
     var clickAction: Int
+    var hudRootLocalId: Int64?
+    var hudTouchPosition: SIMD3<Float>?
 
     var resolvedClickAction: WorldClickAction {
         WorldClickAction.fromWireValue(clickAction)
@@ -792,7 +794,9 @@ struct WorldPickResult: Equatable {
         st: SIMD2<Float>,
         worldPosition: SIMD3<Float>,
         distanceMeters: Float,
-        clickAction: Int = 0
+        clickAction: Int = 0,
+        hudRootLocalId: Int64? = nil,
+        hudTouchPosition: SIMD3<Float>? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -808,6 +812,8 @@ struct WorldPickResult: Equatable {
         self.worldPosition = worldPosition
         self.distanceMeters = distanceMeters
         self.clickAction = clickAction
+        self.hudRootLocalId = hudRootLocalId
+        self.hudTouchPosition = hudTouchPosition
     }
 }
 
@@ -1253,6 +1259,8 @@ protocol WorldRenderEngine: AnyObject {
     func resetHudLayout()
     /// Select a worn HUD by local id, or nil to hide.
     func selectHud(localId: Int64?)
+    /// Promote an already-visible worn HUD to the front visual and pick layer.
+    func bringHudToFront(localId: Int64)
     /// Explicitly show or hide a worn HUD by root local id.
     func setHudVisible(localId: Int64, visible: Bool)
     /// Compute per-HUD render & pick plans for all currently visible multi-prim HUD linksets.
@@ -2864,6 +2872,25 @@ enum WorldSceneRayPicker {
 
             if let best = bestHit {
                 let hitPos = rayOrigin + rayDir * best.hit.t
+                let projectedTouch = UnifiedHudPresentationPolicy.touchPosition(
+                    touchX: Double(point.x),
+                    touchY: Double(point.y),
+                    viewportWidth: Double(viewportSize.x),
+                    viewportHeight: Double(viewportSize.y),
+                    anchorY: plan.linkset.anchorY,
+                    anchorZ: plan.linkset.anchorZ,
+                    userScale: plan.userScale,
+                    offsetH: plan.offsetH,
+                    offsetV: plan.offsetV,
+                    paddingH: plan.paddingH,
+                    paddingTop: plan.paddingTop,
+                    paddingBottom: plan.paddingBottom
+                )
+                let hudTouchPos = SIMD3<Float>(
+                    Float(projectedTouch.x),
+                    Float(projectedTouch.y),
+                    Float(projectedTouch.z)
+                )
                 return WorldPickResult(
                     localId: best.prim.localId,
                     fullId: best.prim.fullId,
@@ -2878,7 +2905,9 @@ enum WorldSceneRayPicker {
                     st: best.hit.uv,
                     worldPosition: hitPos,
                     distanceMeters: best.hit.t,
-                    clickAction: best.prim.clickAction
+                    clickAction: best.prim.clickAction,
+                    hudRootLocalId: plan.linkset.rootLocalId,
+                    hudTouchPosition: hudTouchPos
                 )
             }
         }
@@ -4690,10 +4719,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let localId {
             let uid = UInt64(bitPattern: localId)
             hudVisibilityState.setVisible(uid, true)
+            _ = hudVisibilityState.bringToFront(uid)
             hudVisibilityState.setActiveEdit(uid)
         } else {
             hudVisibilityState.setActiveEdit(nil)
         }
+        noteHudOverlayChanged()
+        onVirtualNodesInvalidated?()
+    }
+
+    func bringHudToFront(localId: Int64) {
+        let uid = UInt64(bitPattern: localId)
+        guard hudVisibilityState.bringToFront(uid) else { return }
+        hudSuppressionToken = nil
         noteHudOverlayChanged()
         onVirtualNodesInvalidated?()
     }

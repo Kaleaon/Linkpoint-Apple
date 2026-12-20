@@ -1152,6 +1152,11 @@
             hudEntitiesDirty = true
         }
 
+        override func bringHudToFront(localId: Int64) {
+            super.bringHudToFront(localId: localId)
+            hudEntitiesDirty = true
+        }
+
         override func setShowAllHuds(_ show: Bool) {
             super.setShowAllHuds(show)
             hudEntitiesDirty = true

@@ -681,6 +681,9 @@ public enum LocalizedStrings {
         public static let flyDown = L10nKey(rawValue: "world.fly_down")
         public static let flyUp = L10nKey(rawValue: "world.fly_up")
         public static let hideTouchControls = L10nKey(rawValue: "world.hide_touch_controls")
+        public static let hudBringToFront = L10nKey(rawValue: "world.hud_bring_to_front")
+        public static let hudBringToFrontNamed = L10nKey(rawValue: "world.hud_bring_to_front_named")
+        public static let hudFrontBadge = L10nKey(rawValue: "world.hud_front_badge")
         public static let moveBackward = L10nKey(rawValue: "world.move_backward")
         public static let moveForward = L10nKey(rawValue: "world.move_forward")
         public static let moveLeft = L10nKey(rawValue: "world.move_left")
@@ -702,7 +705,7 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
+        public static let allKeys: [L10nKey] = [clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
     }
 
     public enum Shell {}
