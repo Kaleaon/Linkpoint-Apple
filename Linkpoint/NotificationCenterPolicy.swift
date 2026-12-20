@@ -202,6 +202,7 @@ public enum NotificationCenterPolicy {
     // MARK: Script permissions
 
     public static let permDebit = 0x0002
+    private static let permExperience = 0x2000
     public static let permPrivilegedDebit = 0x80000
     public static let cautionPermissions = permDebit | permPrivilegedDebit
 
@@ -211,6 +212,10 @@ public enum NotificationCenterPolicy {
 
     public static func isDebitRequest(questions: Int) -> Bool {
         questions & permDebit != 0
+    }
+
+    public static func isExperienceRequest(questions: Int) -> Bool {
+        questions & permExperience != 0
     }
 
     public static func permissionLabels(questions: Int) -> [String] {

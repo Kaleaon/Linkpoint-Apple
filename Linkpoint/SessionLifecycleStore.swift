@@ -938,6 +938,30 @@ final class SessionLifecycleStore {
 
     // MARK: - Capabilities (Reactive StateFlow Feed)
 
+    /// Registered Second Life Experiences capability names validated through
+    /// `EndpointSecurityPolicy.filterCapabilityUrls`.
+    static let experienceCapabilityKeys: [String] = ExperienceCapabilityKey.allKeys
+
+    /// Validated Experience capability URLs currently advertised by the region.
+    var experienceCapabilities: [String: String] {
+        ExperienceLlsdCodec.filteredExperienceCapabilities(
+            from: sessionCapabilities,
+            policy: endpointSecurityPolicy
+        )
+    }
+
+    /// Honest availability state for Experiences capabilities on the current session.
+    var experienceCapabilityAvailability: CapabilityAvailability {
+        guard activeShellSession != nil else { return .unavailable }
+        return experienceCapabilities.isEmpty ? .unavailable : .available
+    }
+
+    /// Honest availability state for a specific Experience capability key.
+    func experienceCapabilityAvailability(for key: String) -> CapabilityAvailability {
+        guard activeShellSession != nil else { return .unavailable }
+        return experienceCapabilities[key] != nil ? .available : .unavailable
+    }
+
     func applyCapabilities(_ capabilities: [String: String]) {
         let filtered = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
         sessionCapabilities = filtered

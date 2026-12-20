@@ -194,15 +194,20 @@ enum LlsdXmlCodec {
         return nil
     }
 
-    private static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
+    /// Parses an LLSD XML payload into a recursive Foundation tree of
+    /// `[String: Any]`, `[Any]`, `String`, and `NSNull`, with external entity
+    /// resolution disabled.
+    static func parseLlsdTree(_ data: Data) -> Any? {
         let delegate = LlsdTreeParserDelegate()
         let parser = XMLParser(data: data)
         parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse(), let root = delegate.rootValue as? [String: Any] else {
-            return nil
-        }
-        return root
+        guard parser.parse() else { return nil }
+        return delegate.rootValue
+    }
+
+    private static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
+        parseLlsdTree(data) as? [String: Any]
     }
 
     private static func extractAisCategoryThumbnails(from root: [String: Any]) -> AisCategoryThumbnails {

@@ -83,12 +83,21 @@ struct ViewerUriGroupProfilePresentation: Equatable, Identifiable {
     var id: UUID { group.id }
 }
 
+/// Presentation state for a `secondlife:///app/experience/<uuid>/profile` sheet.
+struct ViewerUriExperienceProfilePresentation: Equatable, Identifiable {
+    let experienceId: UUID
+    let action: ViewerUri.ExperienceAction
+
+    var id: UUID { experienceId }
+}
+
 /// Pure, testable route plan produced by `ViewerUriRouter.resolveRoute`.
 enum ViewerUriRoute: Equatable {
     case externalSlurl(String)
     case residentProfile(id: UUID, name: String)
     case instantMessage(partnerId: UUID, partnerName: String)
     case groupProfile(group: GridSearchGroupResult)
+    case experienceProfile(id: UUID, action: ViewerUri.ExperienceAction)
     case chatConfirmation(PendingViewerChatCommand)
     case parcelDetails(ViewerUriParcelDetails)
     case objectDetails(ViewerUriObjectDetails)
@@ -104,6 +113,9 @@ final class ViewerUriRouter {
 
     /// Active group profile sheet hydrated through `TeleportStore`.
     private(set) var presentedGroupProfile: ViewerUriGroupProfilePresentation?
+
+    /// Active experience profile sheet hydrated through `ExperienceCacheStore`.
+    private(set) var presentedExperienceProfile: ViewerUriExperienceProfilePresentation?
 
     /// Active informational detail sheet for `parcel` or `objectim` URIs.
     private(set) var presentedDetail: ViewerUriDetailPresentation?
@@ -137,6 +149,9 @@ final class ViewerUriRouter {
         case .group(let id, _):
             let resolved = nonEmpty(groupNameResolver(id)) ?? "Group"
             return .groupProfile(group: GridSearchGroupResult(id: id, name: resolved))
+
+        case .experience(let id, let action):
+            return .experienceProfile(id: id, action: action)
 
         case .chat(let channel, let message):
             return .chatConfirmation(PendingViewerChatCommand(channel: channel, message: message))
@@ -290,6 +305,12 @@ final class ViewerUriRouter {
         case .groupProfile(let group):
             presentAndHydrateGroupProfile(group, forceRefresh: false, teleportStore: teleportStore)
 
+        case .experienceProfile(let id, let action):
+            presentedExperienceProfile = ViewerUriExperienceProfilePresentation(
+                experienceId: id,
+                action: action
+            )
+
         case .chatConfirmation(let command):
             pendingChatCommand = command
 
@@ -362,6 +383,10 @@ final class ViewerUriRouter {
         presentedGroupProfile = nil
     }
 
+    func dismissPresentedExperienceProfile() {
+        presentedExperienceProfile = nil
+    }
+
     func dismissPresentedDetail() {
         presentedDetail = nil
     }
@@ -369,6 +394,7 @@ final class ViewerUriRouter {
     func reset() {
         pendingChatCommand = nil
         presentedGroupProfile = nil
+        presentedExperienceProfile = nil
         presentedDetail = nil
     }
 

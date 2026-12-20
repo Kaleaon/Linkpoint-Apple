@@ -58,6 +58,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case calendarComposer
     case contacts
     case parcelInfo
+    case experiences
     case objects
     case areaSearch
     case blocked
@@ -84,6 +85,7 @@ enum SessionModalDestination: Identifiable, Equatable {
     case accountHub
     case residentProfile(ResidentProfileTarget)
     case viewerUriGroupProfile(ViewerUriGroupProfilePresentation)
+    case viewerUriExperienceProfile(ViewerUriExperienceProfilePresentation)
     case viewerUriDetail(ViewerUriDetailPresentation)
     case messages
     case gridSearch
@@ -112,6 +114,8 @@ enum SessionModalDestination: Identifiable, Equatable {
             return "user_resident_profile_\(target.id.uuidString)"
         case .viewerUriGroupProfile(let presentation):
             return "user_viewer_uri_group_\(presentation.id.uuidString)"
+        case .viewerUriExperienceProfile(let presentation):
+            return "user_viewer_uri_experience_\(presentation.id.uuidString)"
         case .viewerUriDetail(let detail):
             return "user_\(detail.id)"
         case .messages:
@@ -162,7 +166,8 @@ enum SessionModalDestination: Identifiable, Equatable {
             return 4
         case .notificationDrawer:
             return 5
-        case .accountHub, .residentProfile, .viewerUriGroupProfile, .viewerUriDetail, .messages, .gridSearch,
+        case .accountHub, .residentProfile, .viewerUriGroupProfile, .viewerUriExperienceProfile,
+             .viewerUriDetail, .messages, .gridSearch,
              .areaSearch, .outfits, .marketplace, .voiceControls, .tool, .hub, .unavailable:
             return nil
         }
