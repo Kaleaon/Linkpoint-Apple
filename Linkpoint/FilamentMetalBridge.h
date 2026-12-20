@@ -11,6 +11,7 @@
 
 #if ((defined(TARGET_OS_IOS) && TARGET_OS_IOS) || (defined(TARGET_OS_OSX) && TARGET_OS_OSX)) && (!defined(TARGET_OS_VISION) || !TARGET_OS_VISION)
 #import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <simd/simd.h>
@@ -68,6 +69,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) uint32_t indexCount;
 @end
 
+@interface LPFilamentInstanceBuffer : NSObject
+@property (nonatomic, readonly) uint32_t instanceCount;
+@end
+
 @interface LPFilamentEntity : NSObject
 @property (nonatomic, readonly) int32_t rawId;
 @end
@@ -85,6 +90,7 @@ typedef NS_ENUM(NSInteger, LPFilamentLightType) {
 typedef NS_ENUM(NSInteger, LPFilamentSamplerMode) {
     LPFilamentSamplerModeRepeatLinear = 0,
     LPFilamentSamplerModeClampLinear = 1,
+    LPFilamentSamplerModeClampNearest = 2,
 };
 
 typedef NS_ENUM(NSInteger, LPFilamentSsaoQuality) {
@@ -263,6 +269,11 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 - (void)destroyTexture:(LPFilamentTexture *)texture;
 
 - (nullable LPFilamentRenderTarget *)createOffscreenRenderTargetWithWidth:(uint32_t)width height:(uint32_t)height;
+/// Creates a zero-copy offscreen render target backed by an external IOSurface/CVMetalTextureCache
+/// `MTLTexture` (no CPU `readPixels` copy required for VideoToolbox encoding).
+- (nullable LPFilamentRenderTarget *)createRenderTargetWithExternalMetalTexture:(id<MTLTexture>)metalTexture
+                                                                          width:(uint32_t)width
+                                                                         height:(uint32_t)height;
 - (void)destroyRenderTarget:(LPFilamentRenderTarget *)renderTarget;
 
 // MARK: Skybox & IndirectLight (IBL)
@@ -312,7 +323,7 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 /// Interleaved skinned vertex format: float3 position, float4 tangent(quat), float2 uv0, uchar4 joints, float4 weights (56 bytes/vertex).
 - (nullable LPFilamentVertexBuffer *)createSkinnedVertexBufferWithData:(NSData *)vertexData vertexCount:(uint32_t)vertexCount;
 
-/// Dynamic interleaved particle vertex format: float3 position (12), uchar4 normalized color (4), float2 uv0 (8) (24 bytes/vertex).
+/// Dynamic interleaved particle vertex format: float3 position (12), unnormalized half4 linear HDR color (8), float2 uv0 (8) (28 bytes/vertex).
 - (nullable LPFilamentVertexBuffer *)createParticleVertexBufferWithVertexCount:(uint32_t)vertexCount;
 
 /// Updates an existing dynamic particle vertex buffer in place without recreating the GPU handle.
@@ -322,6 +333,13 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 
 - (nullable LPFilamentIndexBuffer *)createIndexBufferWithUInt16Data:(NSData *)indexData indexCount:(uint32_t)indexCount;
 - (void)destroyIndexBuffer:(LPFilamentIndexBuffer *)indexBuffer;
+
+- (nullable LPFilamentInstanceBuffer *)createInstanceBufferWithCapacity:(uint32_t)instanceCount
+                                                        localTransforms:(const simd_float4x4 *)localTransforms;
+- (void)updateInstanceBuffer:(LPFilamentInstanceBuffer *)instanceBuffer
+             localTransforms:(const simd_float4x4 *)localTransforms
+                       count:(uint32_t)instanceCount;
+- (void)destroyInstanceBuffer:(LPFilamentInstanceBuffer *)instanceBuffer;
 
 - (void)buildRenderableOnEntity:(LPFilamentEntity *)entity
                    vertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer
@@ -335,6 +353,22 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
                     castShadows:(BOOL)castShadows
                  receiveShadows:(BOOL)receiveShadows
                       boneCount:(NSUInteger)boneCount;
+
+- (void)buildInstancedRenderableOnEntity:(LPFilamentEntity *)entity
+                            vertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer
+                             indexBuffer:(LPFilamentIndexBuffer *)indexBuffer
+                        materialInstance:(LPFilamentMaterialInstance *)materialInstance
+                          instanceBuffer:(LPFilamentInstanceBuffer *)instanceBuffer
+                           instanceCount:(uint32_t)instanceCount
+                               boundsMin:(simd_float3)boundsMin
+                               boundsMax:(simd_float3)boundsMax
+                         layerMaskSelect:(uint8_t)layerMaskSelect
+                         layerMaskValues:(uint8_t)layerMaskValues
+                                 culling:(BOOL)culling
+                             castShadows:(BOOL)castShadows
+                          receiveShadows:(BOOL)receiveShadows;
+
+- (void)setReceiveShadows:(BOOL)receiveShadows onEntity:(LPFilamentEntity *)entity;
 
 - (void)setMaterialInstance:(LPFilamentMaterialInstance *)materialInstance atPrimitiveIndex:(NSUInteger)primitiveIndex onEntity:(LPFilamentEntity *)entity;
 - (void)setGeometryIndexCount:(uint32_t)indexCount

@@ -23,6 +23,8 @@ struct OutfitsView: View {
 private struct OutfitsContentView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
     var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -535,6 +537,25 @@ private struct OutfitsContentView: View {
                 }
                 .accessibilityLabel(L10n.Shell.LinkManager.auditBrokenLinksA11y.key)
                 .accessibilityIdentifier("outfits_broken_links_button")
+
+                Button {
+                    if clientAoAdapter.runtime.poseStandActive {
+                        clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
+                    } else {
+                        clientAoAdapter.startPoseStand()
+                    }
+                } label: {
+                    Image(systemName: "figure.arms.open")
+                        .foregroundStyle(
+                            clientAoAdapter.runtime.poseStandActive
+                                ? theme.accent.color
+                                : .primary
+                        )
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(!commerceInventoryStore.isConnected)
+                .accessibilityLabel(L10n.Shell.AvatarHealth.poseStand.key)
+                .accessibilityIdentifier("outfits_pose_stand_button")
 
                 Button {
                     showingAvatarHealthSheet = true

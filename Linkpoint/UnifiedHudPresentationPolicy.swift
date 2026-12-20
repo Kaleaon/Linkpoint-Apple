@@ -294,6 +294,65 @@ enum UnifiedHudPresentationPolicy {
                 direction: Vec3(x: 1, y: 0, z: 0))
     }
 
+    /// HUD touch coordinate conversion: returns the ObjectGrab SurfaceInfo
+    /// position `(0, anchorY * aspect + localY, anchorZ + localZ)` for a touch
+    /// at viewport points `(touchX, touchY)` by inverting `fitMatrix` in the
+    /// same orthographic view space as `pickRay`. Both axes normalize by
+    /// `viewportHeight` and remain invariant under `userScale`, pan offsets
+    /// (`offsetH`, `offsetV`), and safe-area edge padding for a given aspect
+    /// ratio.
+    static func touchPosition(
+        touchX: Double,
+        touchY: Double,
+        viewportWidth: Double,
+        viewportHeight: Double,
+        anchorY: Double,
+        anchorZ: Double,
+        userScale: Double = 1,
+        offsetH: Double = 0,
+        offsetV: Double = 0,
+        paddingH: Double = 0,
+        paddingTop: Double = 0,
+        paddingBottom: Double = 0
+    ) -> Vec3 {
+        let w = (viewportWidth.isFinite && viewportWidth > 0) ? viewportWidth : 1
+        let h = (viewportHeight.isFinite && viewportHeight > 0) ? viewportHeight : 1
+        let safeTouchX = touchX.isFinite ? touchX : w * 0.5
+        let safeTouchY = touchY.isFinite ? touchY : h * 0.5
+        let rawAspect = w / h
+        let safeAspect = rawAspect.isFinite ? max(rawAspect, 0.1) : 1
+        let rawNdcX = 2 * (safeTouchX / w) - 1
+        let rawNdcY = 1 - 2 * (safeTouchY / h)
+        let safeNdcX = rawNdcX.isFinite ? rawNdcX : 0
+        let safeNdcY = rawNdcY.isFinite ? rawNdcY : 0
+        let safeOffsetH = offsetH.isFinite ? offsetH : 0
+        let safeOffsetV = offsetV.isFinite ? offsetV : 0
+        let safeAnchorY = anchorY.isFinite ? min(max(anchorY, -1), 1) : 0
+        let safeAnchorZ = anchorZ.isFinite ? min(max(anchorZ, -1), 1) : 0
+        let s = nativeScale(userScale: userScale)
+        let viewX = safeNdcX * safeAspect
+        let viewY = safeNdcY
+        let anchor = anchorViewPosition(
+            anchorY: safeAnchorY,
+            anchorZ: safeAnchorZ,
+            aspect: safeAspect,
+            paddingH: paddingH,
+            paddingTop: paddingTop,
+            paddingBottom: paddingBottom
+        )
+        let rawLocalY = -(viewX - anchor.x + safeOffsetH) / s
+        let rawLocalZ = (viewY - anchor.y - safeOffsetV) / s
+        let localY = rawLocalY.isFinite ? rawLocalY : 0
+        let localZ = rawLocalZ.isFinite ? rawLocalZ : 0
+        let rawY = safeAnchorY * safeAspect + localY
+        let rawZ = safeAnchorZ + localZ
+        return Vec3(
+            x: 0,
+            y: rawY.isFinite ? rawY : 0,
+            z: rawZ.isFinite ? rawZ : 0
+        )
+    }
+
     // MARK: Temporary suppression (snapshot capture)
 
     /// Generation-bound suppression token. Restore only honours
@@ -319,6 +378,25 @@ enum UnifiedHudPresentationPolicy {
         private(set) var manuallyHiddenIds: Set<UInt64> = []
         private var generation: UInt64 = 0
         private var liveTokenGeneration: UInt64?
+
+        /// The front-most visible HUD id (end of `visibleIds`), or nil when no HUDs are visible.
+        var frontHudId: UInt64? { visibleIds.last }
+
+        /// Promote an already-visible HUD to the front layer (end of `visibleIds`).
+        /// Moving a background HUD to the front invalidates any live suppression token
+        /// and returns `true`; returns `false` when `id` is hidden or already front-most.
+        @discardableResult
+        mutating func bringToFront(_ id: UInt64) -> Bool {
+            guard let index = visibleIds.firstIndex(of: id),
+                  index < visibleIds.count - 1 else {
+                return false
+            }
+            liveTokenGeneration = nil
+            generation &+= 1
+            visibleIds.remove(at: index)
+            visibleIds.append(id)
+            return true
+        }
 
         mutating func setVisible(_ id: UInt64, _ visible: Bool) {
             // A user change invalidates any suppression token.

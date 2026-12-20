@@ -236,4 +236,522 @@ final class ViewerAssetTextureFetchSourceTests: XCTestCase {
         XCTAssertNotNil(delegate)
         XCTAssertEqual(delegate?.policy, .publicOnly)
     }
+
+    func testHighPrioritySharedTextureStreamerPumpsCoalesceToSingleDownloadPerTexture() async {
+        let pngData = makeTestImageData(width: 32, height: 32)
+        let counter = LockedCounter()
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                counter.increment()
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                return (pngData, 200)
+            }
+        )
+
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 16 * 1024 * 1024,
+            maxGeometryPoolBytes: 1024 * 1024
+        )
+        defer { pool.shutdown() }
+
+        let ids = (0 ..< 10).map { _ in UUID() }
+        for (index, id) in ids.enumerated() {
+            XCTAssertNil(pool.requestTextureAsync(
+                fetcher: source,
+                id: id,
+                priorityTier: TexturePriorityTier.selfAvatar,
+                distanceSq: Float(index + 1),
+                targetMaxDimension: 256,
+                highPriority: true
+            ))
+        }
+
+        let dispatched = pool.pumpAsyncStreams(fetcher: source, maxDispatches: 16)
+        XCTAssertEqual(dispatched, 10)
+
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            let allFull = ids.allSatisfy { id in
+                guard let entry = pool.peekTexture(id: id) else { return false }
+                return !entry.data.isPreviewMip
+            }
+            if allFull {
+                break
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        for id in ids {
+            let entry = pool.peekTexture(id: id)
+            XCTAssertNotNil(entry, "Expected high-priority texture \(id) to be pooled")
+            XCTAssertFalse(entry?.data.isPreviewMip == true)
+        }
+        // High-priority pump dispatches both observeMipAsync and observeFullAsync;
+        // coalescing + raw-byte reuse must result in exactly 10 network fetches, not 20.
+        XCTAssertEqual(counter.value, 10)
+    }
+
+    func testPrefetchMipPromotedToFullReusesRawBytesWithoutRedownload() async {
+        let pngData = makeTestImageData(width: 32, height: 32)
+        let counter = LockedCounter()
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                counter.increment()
+                try? await Task.sleep(nanoseconds: 5_000_000)
+                return (pngData, 200)
+            }
+        )
+
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 16 * 1024 * 1024,
+            maxGeometryPoolBytes: 1024 * 1024
+        )
+        defer { pool.shutdown() }
+
+        let ids = (0 ..< 10).map { _ in UUID() }
+        for (index, id) in ids.enumerated() {
+            XCTAssertTrue(pool.prefetchTextureMipAsync(
+                fetcher: source,
+                id: id,
+                targetMaxDimension: 64,
+                priorityScore: Float(index + 1)
+            ))
+        }
+
+        // Pump prefetches in batches respecting maxConcurrentPrefetchActive until all 10 land as preview mips.
+        let prefetchDeadline = Date().addingTimeInterval(5)
+        while Date() < prefetchDeadline {
+            _ = pool.pumpAsyncStreams(
+                fetcher: source,
+                maxDispatches: 16,
+                maxConcurrentPrefetchActive: 10
+            )
+            if ids.allSatisfy({ pool.peekTexture(id: $0)?.data.isPreviewMip == true }) {
+                break
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        for id in ids {
+            XCTAssertTrue(pool.peekTexture(id: id)?.data.isPreviewMip == true)
+        }
+        XCTAssertEqual(counter.value, 10)
+
+        // Promote all 10 prefetched textures to full resolution.
+        for (index, id) in ids.enumerated() {
+            _ = pool.requestTextureAsync(
+                fetcher: source,
+                id: id,
+                priorityTier: TexturePriorityTier.worldNear,
+                distanceSq: Float(index + 1),
+                targetMaxDimension: 256,
+                highPriority: false
+            )
+        }
+
+        let promoteDispatched = pool.pumpAsyncStreams(fetcher: source, maxDispatches: 16)
+        XCTAssertEqual(promoteDispatched, 10)
+
+        let fullDeadline = Date().addingTimeInterval(5)
+        while Date() < fullDeadline {
+            let allFull = ids.allSatisfy { id in
+                guard let entry = pool.peekTexture(id: id) else { return false }
+                return !entry.data.isPreviewMip
+            }
+            if allFull {
+                break
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        for id in ids {
+            let entry = pool.peekTexture(id: id)
+            XCTAssertNotNil(entry)
+            XCTAssertFalse(entry?.data.isPreviewMip == true)
+        }
+        // Raw bytes cached during prefetch must serve all 10 full promotions without re-downloading.
+        XCTAssertEqual(counter.value, 10)
+    }
+
+    func testConcurrentFetchDecodedImageCoalescesNetworkAndDecode() async {
+        let pngData = makeTestImageData(width: 24, height: 24)
+        let loaderCalls = LockedCounter()
+        let decodeCalls = LockedCounter()
+
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 1024,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                loaderCalls.increment()
+                try? await Task.sleep(nanoseconds: 25_000_000)
+                return (pngData, 200)
+            },
+            imageDecoder: { data, maxDim in
+                decodeCalls.increment()
+                return ImageIOTextureDecoder.decode(data: data, maxDimension: maxDim)
+            }
+        )
+
+        let id = UUID()
+        let results = await withTaskGroup(of: Result<DecodedTextureImage, ViewerAssetTextureError>.self) { group in
+            for _ in 0 ..< 8 {
+                group.addTask {
+                    await source.fetchDecodedImage(id: id, maxDimension: 512)
+                }
+            }
+            var collected: [Result<DecodedTextureImage, ViewerAssetTextureError>] = []
+            for await result in group {
+                collected.append(result)
+            }
+            return collected
+        }
+
+        XCTAssertEqual(results.count, 8)
+        for result in results {
+            switch result {
+            case .success(let decoded):
+                XCTAssertEqual(decoded.width, 24)
+                XCTAssertEqual(decoded.height, 24)
+            case .failure(let error):
+                XCTFail("Expected .success for concurrent caller, got \(error)")
+            }
+        }
+        XCTAssertEqual(loaderCalls.value, 1)
+        XCTAssertEqual(decodeCalls.value, 1)
+    }
+
+    func testFailedFetchDoesNotPoisonSubsequentRetry() async {
+        struct TransientNetworkError: LocalizedError {
+            var errorDescription: String? { "Transient connection reset" }
+        }
+
+        let pngData = makeTestImageData(width: 12, height: 12)
+        let attempts = LockedCounter()
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                let attempt = attempts.incrementAndGet()
+                if attempt == 1 {
+                    return (Data(), 500)
+                }
+                if attempt == 2 {
+                    throw TransientNetworkError()
+                }
+                return (pngData, 200)
+            }
+        )
+
+        let id = UUID()
+        let first = await source.fetchDecodedImage(id: id, maxDimension: 256)
+        if case .failure(let error) = first {
+            XCTAssertEqual(error, .httpStatus(500))
+        } else {
+            XCTFail("Expected HTTP 500 failure on first attempt")
+        }
+
+        let second = await source.fetchDecodedImage(id: id, maxDimension: 256)
+        if case .failure(let error) = second {
+            if case .networkFailure = error {
+                // Expected transient network error.
+            } else {
+                XCTFail("Expected .networkFailure on second attempt, got \(error)")
+            }
+        } else {
+            XCTFail("Expected network failure on second attempt")
+        }
+
+        let third = await source.fetchDecodedImage(id: id, maxDimension: 256)
+        switch third {
+        case .success(let decoded):
+            XCTAssertEqual(decoded.width, 12)
+            XCTAssertEqual(decoded.height, 12)
+        case .failure(let error):
+            XCTFail("Expected recovery on third attempt, got \(error)")
+        }
+        XCTAssertEqual(attempts.value, 3)
+    }
+
+    func testClearAllAndInvalidateSessionClearCachesAndPreventCrossGridReuse() async {
+        let gridAPng = makeTestImageData(width: 8, height: 8)
+        let gridBPng = makeTestImageData(width: 16, height: 16)
+        let gridCPng = makeTestImageData(width: 24, height: 24)
+        let state = LockedValue(0)
+        let loaderCalls = LockedCounter()
+
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                loaderCalls.increment()
+                switch state.value {
+                case 0: return (gridAPng, 200)
+                case 1: return (gridBPng, 200)
+                default: return (gridCPng, 200)
+                }
+            }
+        )
+
+        let sharedId = UUID()
+        let fromGridA = await source.fetchDecodedImage(id: sharedId, maxDimension: 256)
+        if case .success(let img) = fromGridA {
+            XCTAssertEqual(img.width, 8)
+        } else {
+            XCTFail("Expected grid A fetch to succeed")
+        }
+        XCTAssertGreaterThan(source.cachedRawByteCount, 0)
+        XCTAssertEqual(source.cachedDecodedImageCount, 1)
+
+        // Switching grids via clearAll() must evict both decoded and raw caches.
+        state.value = 1
+        source.clearAll()
+        XCTAssertEqual(source.cachedRawByteCount, 0)
+        XCTAssertEqual(source.cachedDecodedImageCount, 0)
+        XCTAssertEqual(source.cachedFullCount, 0)
+        XCTAssertEqual(source.cachedMipCount, 0)
+
+        let fromGridB = await source.fetchDecodedImage(id: sharedId, maxDimension: 256)
+        if case .success(let img) = fromGridB {
+            XCTAssertEqual(img.width, 16)
+        } else {
+            XCTFail("Expected grid B fetch to succeed after clearAll")
+        }
+
+        // Switching grids via invalidateSession() must also clear both decoded and raw caches.
+        state.value = 2
+        source.invalidateSession(resettingPolicyTo: .publicOnly)
+        XCTAssertEqual(source.cachedRawByteCount, 0)
+        XCTAssertEqual(source.cachedDecodedImageCount, 0)
+        XCTAssertEqual(source.cachedFullCount, 0)
+        XCTAssertEqual(source.cachedMipCount, 0)
+
+        let fromGridC = await source.fetchDecodedImage(id: sharedId, maxDimension: 256)
+        if case .success(let img) = fromGridC {
+            XCTAssertEqual(img.width, 24)
+        } else {
+            XCTFail("Expected grid C fetch to succeed after invalidateSession")
+        }
+        XCTAssertEqual(loaderCalls.value, 3)
+    }
+
+    func testBoundedLRUCapsAndDecodedImageReuseForPreviewMip() async {
+        let pngData = makeTestImageData(width: 16, height: 16)
+        let loaderCalls = LockedCounter()
+        let decodeCalls = LockedCounter()
+        let cap = 4
+
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                loaderCalls.increment()
+                return (pngData, 200)
+            },
+            maxRawCacheBytes: pngData.count * 2,
+            maxFullCacheEntries: cap,
+            maxMipCacheEntries: cap,
+            maxDecodedImageCacheEntries: cap,
+            imageDecoder: { data, maxDim in
+                decodeCalls.increment()
+                return ImageIOTextureDecoder.decode(data: data, maxDimension: maxDim)
+            }
+        )
+
+        // Fetch 10 distinct textures; caches must stay bounded to configured caps.
+        let ids = (0 ..< 10).map { _ in UUID() }
+        for id in ids {
+            let result = await source.fetchDecodedImage(id: id, maxDimension: 256)
+            if case .failure(let error) = result {
+                XCTFail("Unexpected failure: \(error)")
+            }
+            XCTAssertLessThanOrEqual(source.cachedDecodedImageCount, cap)
+            XCTAssertLessThanOrEqual(source.cachedFullCount, cap)
+            XCTAssertLessThanOrEqual(source.cachedRawByteCount, pngData.count * 2)
+        }
+
+        // Most recently fetched ID is still in decodedImageCache; a preview mip
+        // request for a smaller dimension must reuse it without downloading or decoding.
+        let recentId = ids[9]
+        let loaderBeforeMip = loaderCalls.value
+        let decodeBeforeMip = decodeCalls.value
+        let mipResult = await source.fetchDecodedImage(id: recentId, maxDimension: 64, isPreviewMip: true)
+        if case .failure(let error) = mipResult {
+            XCTFail("Expected preview mip to reuse cached full decode, got \(error)")
+        }
+        XCTAssertEqual(loaderCalls.value, loaderBeforeMip)
+        XCTAssertEqual(decodeCalls.value, decodeBeforeMip)
+
+        // Single raw payload exceeding maxRawCacheBytes must not be stored in rawByteCache.
+        let tinyBudgetSource = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in (pngData, 200) },
+            maxRawCacheBytes: max(pngData.count - 1, 1)
+        )
+        let oversizeId = UUID()
+        let oversizeResult = await tinyBudgetSource.fetchDecodedImage(id: oversizeId, maxDimension: 128)
+        if case .failure(let error) = oversizeResult {
+            XCTFail("Expected decode to succeed even when raw payload exceeds raw cache budget, got \(error)")
+        }
+        XCTAssertEqual(tinyBudgetSource.cachedRawByteCount, 0)
+    }
+
+    func testCoalescingAndRawByteReuseBenchmark() async {
+        let pngData = makeTestImageData(width: 32, height: 32)
+        let concurrentCallers = 8
+        let rounds = 3
+        let decodedCap = 6
+
+        // Simulated shared-bandwidth network loader: concurrent transfers contend
+        // on the same link, mirroring real mobile/Wi-Fi texture fetch latency.
+        func simulatedNetworkFetch(activeCounter: LockedCounter) async -> (Data, Int) {
+            let active = activeCounter.incrementAndGet()
+            defer { activeCounter.decrement() }
+            let delayNs = UInt64(active) * 6_000_000
+            try? await Task.sleep(nanoseconds: delayNs)
+            return (pngData, 200)
+        }
+
+        // Baseline (before): uncoalesced independent fetch + decode per caller.
+        let baselineLoaderCalls = LockedCounter()
+        let baselineDecodeCalls = LockedCounter()
+        var baselineDurationsNs: [UInt64] = []
+        for _ in 0 ..< rounds {
+            let active = LockedCounter()
+            let start = DispatchTime.now().uptimeNanoseconds
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0 ..< concurrentCallers {
+                    group.addTask {
+                        baselineLoaderCalls.increment()
+                        let (data, _) = await simulatedNetworkFetch(activeCounter: active)
+                        baselineDecodeCalls.increment()
+                        _ = ImageIOTextureDecoder.decode(data: data, maxDimension: 512)
+                    }
+                }
+            }
+            baselineDurationsNs.append(DispatchTime.now().uptimeNanoseconds - start)
+        }
+
+        // Coalesced (after): ViewerAssetTextureFetchSource with in-flight coalescing.
+        let coalescedLoaderCalls = LockedCounter()
+        let coalescedDecodeCalls = LockedCounter()
+        var coalescedDurationsNs: [UInt64] = []
+        var peakDecodedEntries = 0
+        let active = LockedCounter()
+
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 1024,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                coalescedLoaderCalls.increment()
+                return await simulatedNetworkFetch(activeCounter: active)
+            },
+            maxDecodedImageCacheEntries: decodedCap,
+            imageDecoder: { data, maxDim in
+                coalescedDecodeCalls.increment()
+                return ImageIOTextureDecoder.decode(data: data, maxDimension: maxDim)
+            }
+        )
+
+        for _ in 0 ..< rounds {
+            let id = UUID()
+            let start = DispatchTime.now().uptimeNanoseconds
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0 ..< concurrentCallers {
+                    group.addTask {
+                        let result = await source.fetchDecodedImage(id: id, maxDimension: 512)
+                        if case .failure(let error) = result {
+                            XCTFail("Unexpected failure in coalesced benchmark: \(error)")
+                        }
+                    }
+                }
+            }
+            coalescedDurationsNs.append(DispatchTime.now().uptimeNanoseconds - start)
+            peakDecodedEntries = max(peakDecodedEntries, source.cachedDecodedImageCount)
+        }
+
+        // Also populate past decodedCap to verify peak decoded cache entries stay bounded.
+        for _ in 0 ..< (decodedCap + 4) {
+            _ = await source.fetchDecodedImage(id: UUID(), maxDimension: 256)
+            peakDecodedEntries = max(peakDecodedEntries, source.cachedDecodedImageCount)
+        }
+
+        let baselineMedian = baselineDurationsNs.sorted()[baselineDurationsNs.count / 2]
+        let coalescedMedian = coalescedDurationsNs.sorted()[coalescedDurationsNs.count / 2]
+
+        XCTAssertEqual(baselineLoaderCalls.value, rounds * concurrentCallers)
+        XCTAssertEqual(baselineDecodeCalls.value, rounds * concurrentCallers)
+        XCTAssertEqual(coalescedLoaderCalls.value, rounds + decodedCap + 4)
+        XCTAssertEqual(coalescedDecodeCalls.value, rounds + decodedCap + 4)
+        XCTAssertLessThanOrEqual(peakDecodedEntries, decodedCap)
+        XCTAssertLessThan(
+            coalescedMedian,
+            baselineMedian,
+            "Coalesced median (\(coalescedMedian) ns) should be faster than uncoalesced baseline (\(baselineMedian) ns)"
+        )
+    }
+}
+
+private final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage = 0
+
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func increment() {
+        lock.lock()
+        storage += 1
+        lock.unlock()
+    }
+
+    func incrementAndGet() -> Int {
+        lock.lock()
+        storage += 1
+        let current = storage
+        lock.unlock()
+        return current
+    }
+
+    func decrement() {
+        lock.lock()
+        storage -= 1
+        lock.unlock()
+    }
+}
+
+private final class LockedValue<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: T
+
+    init(_ initial: T) {
+        self.storage = initial
+    }
+
+    var value: T {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            storage = newValue
+            lock.unlock()
+        }
+    }
 }

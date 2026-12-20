@@ -210,6 +210,16 @@ enum AccessibleControlsDefaults {
     /// NOT the trunk's 48dp.
     static let minControlRowHeight: CGFloat = 44
 
+    /// Resolves an optional caller-supplied minimum control height against
+    /// the 44pt HIG floor (`minControlRowHeight`), ignoring `nil` or
+    /// non-finite values.
+    static func resolvedControlMinHeight(_ requested: CGFloat?) -> CGFloat {
+        guard let requested, requested.isFinite else {
+            return minControlRowHeight
+        }
+        return max(requested, minControlRowHeight)
+    }
+
     /// The chat announcement throttle window, milliseconds — the
     /// trunk's CHAT_ANNOUNCE_THROTTLE_MS, unchanged.
     static let chatAnnounceThrottleMs: Int64 = 1_500
@@ -1300,6 +1310,21 @@ struct AccessibleHoldOrToggleAction: Equatable {
             isLatchedByToggle = true
         }
     }
+
+    /// Force-releases any in-progress hold (e.g. focus loss, disappear,
+    /// disablement, or app backgrounding). Returns `true` when the caller
+    /// should deactivate the underlying action.
+    @discardableResult
+    mutating func forceRelease(clearLatched: Bool = false) -> Bool {
+        let shouldDeactivate = isHolding || (clearLatched && isActive)
+        if shouldDeactivate {
+            isHolding = false
+            isLatchedByToggle = false
+            isActive = false
+            pressStartMs = nil
+        }
+        return shouldDeactivate
+    }
 }
 
 #if canImport(SwiftUI)
@@ -1526,6 +1551,21 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 .accessibilityHeading(level)
         }
 
+        /// Selectable navigation or status control (WCAG 2.2 SC 4.1.2 — G135, G10).
+        /// Applies an explicit spoken label, exposes `.isSelected` when active,
+        /// and preserves the control's accessibility identifier across UIKit and
+        /// non-UIKit SwiftUI builds.
+        func linkpointSelectableControl(
+            label: String,
+            isSelected: Bool,
+            identifier: String
+        ) -> some View {
+            self
+                .accessibilityIdentifier(identifier)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+
         /// Entity-qualified accessible name for a repeated row action
         /// (mirror cycle 477, Android PR #182): the spoken label
         /// begins with the exact visible `action` text, then the
@@ -1689,6 +1729,51 @@ struct AccessibleHoldOrToggleAction: Equatable {
                     spokenText, announceInitial: announceInitial
                 )
             }
+        }
+    }
+
+    /// Shared render-fallback notice banner (WCAG 2.2 SC 4.1.3 / ARIA22)
+    /// that exposes its controls inside a `.contain` container and politely
+    /// announces fallback status without moving VoiceOver focus.
+    struct AccessibleRenderFallbackBanner: View {
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+        let message: String
+        let onDismiss: () -> Void
+        let onOpenSettings: () -> Void
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(message)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.primary)
+                HStack(spacing: 12) {
+                    Button(L10n.Common.dismiss.key) {
+                        onDismiss()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("render_fallback_dismiss_button")
+
+                    Button(L10n.Shell.Connected.openGraphicsSettings.key) {
+                        onOpenSettings()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("render_fallback_settings_button")
+                }
+            }
+            .padding(10)
+            .background(
+                theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+                in: RoundedRectangle(cornerRadius: 10)
+            )
+            .accessibilityElement(children: .contain)
+            .linkpointPoliteStatus(message)
+            .accessibilityIdentifier("render_fallback_banner")
         }
     }
 
@@ -2903,10 +2988,12 @@ struct AccessibleHoldOrToggleAction: Equatable {
     /// the `.isSelected` accessibility trait (WCAG 1.4.1, 4.1.2, 2.5.8).
     struct AccessibleFilterChip: View {
         @Environment(\.linkpointTheme) private var theme
+        @Environment(\.isEnabled) private var isEnabled
         let label: String
         let isSelected: Bool
         var tint: Color = .accentColor
         var isFullWidth: Bool = false
+        var minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
         var accessibilityLabelText: String?
         /// Entity this chip acts on (mirror cycle 477): when set and
         /// no explicit accessibility label is given, the spoken name
@@ -2921,6 +3008,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
             isSelected: Bool,
             tint: Color = .accentColor,
             isFullWidth: Bool = false,
+            minHeight: CGFloat? = nil,
             accessibilityLabel: String? = nil,
             entityName: String? = nil,
             fallbackEntity: String = "",
@@ -2930,6 +3018,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
             self.isSelected = isSelected
             self.tint = tint
             self.isFullWidth = isFullWidth
+            self.minHeight = AccessibleControlsDefaults.resolvedControlMinHeight(minHeight)
             self.accessibilityLabelText = accessibilityLabel
             self.entityName = entityName
             self.fallbackEntity = fallbackEntity
@@ -2940,6 +3029,27 @@ struct AccessibleHoldOrToggleAction: Equatable {
             accessibilityLabelText ?? AccessibleControlsDefaults.formatEntityActionLabel(
                 action: label, entity: entityName, fallbackEntity: fallbackEntity
             )
+        }
+
+        private var foregroundColor: Color {
+            if !isEnabled {
+                return .secondary
+            }
+            return isSelected ? tint : .primary
+        }
+
+        private var backgroundColor: Color {
+            if !isEnabled {
+                return theme.scheme.surfaceVariant.color.opacity(0.55)
+            }
+            return isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color
+        }
+
+        private var borderColor: Color {
+            if !isEnabled {
+                return separatorBorderColor
+            }
+            return isSelected ? tint : separatorBorderColor
         }
 
         var body: some View {
@@ -2958,16 +3068,16 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 .padding(.horizontal, 12)
                 .frame(
                     maxWidth: isFullWidth ? .infinity : nil,
-                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    minHeight: minHeight
                 )
-                .foregroundStyle(isSelected ? tint : .primary)
+                .foregroundStyle(foregroundColor)
                 .background(
-                    isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color,
+                    backgroundColor,
                     in: RoundedRectangle(cornerRadius: 10)
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(isSelected ? tint : separatorBorderColor, lineWidth: isSelected ? 2 : 1)
+                        .stroke(borderColor, lineWidth: isSelected ? 2 : 1)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
@@ -3321,17 +3431,22 @@ struct AccessibleHoldOrToggleAction: Equatable {
         }
     }
 
-    private struct AccessibleHoldOrToggleActionModifier: ViewModifier {
+    private struct AccessibleHoldOrToggleActionModifier<FocusShape: InsettableShape>: ViewModifier {
         let isActive: Bool
+        let isDisabled: Bool
         let label: String
         let activeValue: String
         let inactiveValue: String
         let hint: String
         let activeAnnouncement: String?
         let inactiveAnnouncement: String?
+        let focusShape: FocusShape
         let onActiveChanged: (Bool) -> Void
 
+        @Environment(\.scenePhase) private var scenePhase
+        @FocusState private var isFocused: Bool
         @State private var state = AccessibleHoldOrToggleAction()
+        @State private var holdState = HoldActionState()
 
         private func nowMs() -> Int64 {
             Int64(Date().timeIntervalSince1970 * 1000)
@@ -3345,35 +3460,77 @@ struct AccessibleHoldOrToggleAction: Equatable {
             }
         }
 
+        private func beginPress(source: HoldActivationSource) {
+            guard !isDisabled else { return }
+            guard holdState.press(source) == .startHold else { return }
+            let wasActive = state.isActive
+            let next = state.pressBegan(nowMs: nowMs())
+            if next != wasActive || next != isActive {
+                onActiveChanged(next)
+            }
+        }
+
+        private func endPress(source: HoldActivationSource) {
+            guard !isDisabled else { return }
+            guard holdState.release(source) == .endHold else { return }
+            let wasActive = state.isActive
+            let wasLatched = state.isLatchedByToggle
+            let next = state.pressEnded(nowMs: nowMs())
+            if next != wasActive || next != isActive {
+                onActiveChanged(next)
+                announceIfConfigured(active: next)
+            } else if !wasLatched && state.isLatchedByToggle {
+                announceIfConfigured(active: true)
+            }
+        }
+
+        private func releaseHeldState(clearLatched: Bool = false) {
+            let endedHold = holdState.forceReleaseAll() == .endHold
+            let deactivatedState = state.forceRelease(clearLatched: clearLatched)
+            if endedHold || deactivatedState || (clearLatched && isActive) {
+                state.syncExternal(isActive: false)
+                onActiveChanged(false)
+            }
+        }
+
         func body(content: Content) -> some View {
             content
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { _ in
-                            let wasActive = state.isActive
-                            let next = state.pressBegan(nowMs: nowMs())
-                            if next != wasActive || next != isActive {
-                                onActiveChanged(next)
-                            }
+                            beginPress(source: .touch)
                         }
                         .onEnded { _ in
-                            let wasActive = state.isActive
-                            let wasLatched = state.isLatchedByToggle
-                            let next = state.pressEnded(nowMs: nowMs())
-                            if next != wasActive || next != isActive {
-                                onActiveChanged(next)
-                                announceIfConfigured(active: next)
-                            } else if !wasLatched && state.isLatchedByToggle {
-                                announceIfConfigured(active: true)
-                            }
+                            endPress(source: .touch)
                         }
                 )
+                .focusable(!isDisabled)
+                .focused($isFocused)
+                .linkpointFocusRing(isFocused: isFocused && !isDisabled, shape: focusShape)
+                .onKeyPress(phases: .all) { keyPress in
+                    guard !isDisabled else { return .ignored }
+                    let activationKey = HoldActivationKey.from(character: keyPress.key.character)
+                    guard HoldActionAccessibility.consumes(key: activationKey) else {
+                        return .ignored
+                    }
+                    if keyPress.phase.contains(.down) {
+                        beginPress(source: .keyboard)
+                    } else if keyPress.phase.contains(.repeat) {
+                        _ = holdState.press(.keyboard)
+                    } else if keyPress.phase.contains(.up) {
+                        endPress(source: .keyboard)
+                    }
+                    return .handled
+                }
+                .disabled(isDisabled)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(label)
                 .accessibilityValue(isActive ? activeValue : inactiveValue)
                 .accessibilityHint(hint)
                 .accessibilityAction {
+                    guard !isDisabled else { return }
+                    _ = holdState.forceReleaseAll()
                     let next = state.toggle()
                     onActiveChanged(next)
                     announceIfConfigured(active: next)
@@ -3384,20 +3541,61 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 .onChange(of: isActive) { _, newValue in
                     state.syncExternal(isActive: newValue)
                 }
-                .onDisappear {
-                    if state.isHolding {
-                        state.syncExternal(isActive: false)
-                        onActiveChanged(false)
+                .onChange(of: isFocused) { _, focused in
+                    if !focused {
+                        releaseHeldState()
                     }
+                }
+                .onChange(of: isDisabled) { _, disabled in
+                    if disabled {
+                        releaseHeldState(clearLatched: true)
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase != .active {
+                        releaseHeldState(clearLatched: true)
+                    }
+                }
+                .onDisappear {
+                    releaseHeldState(clearLatched: true)
                 }
         }
     }
 
     extension View {
-        /// Applies press-and-hold touch interaction alongside single-tap latch
-        /// and VoiceOver double-tap toggling (WCAG 2.2 SC 2.5.7 & SC 4.1.2).
+        /// Applies press-and-hold touch interaction alongside single-tap latch,
+        /// keyboard activation (Space/Return), contrast focus ring, and
+        /// VoiceOver double-tap toggling (WCAG 2.2 SC 2.1.1, 2.4.7, 2.5.7 & 4.1.2).
+        func accessibleHoldOrToggleAction<FocusShape: InsettableShape>(
+            isActive: Bool,
+            isDisabled: Bool = false,
+            label: String,
+            activeValue: String = "Active",
+            inactiveValue: String = "Inactive",
+            hint: String = "Double-tap or tap to toggle, or touch and hold.",
+            activeAnnouncement: String? = nil,
+            inactiveAnnouncement: String? = nil,
+            focusShape: FocusShape,
+            onActiveChanged: @escaping (Bool) -> Void
+        ) -> some View {
+            modifier(AccessibleHoldOrToggleActionModifier(
+                isActive: isActive,
+                isDisabled: isDisabled,
+                label: label,
+                activeValue: activeValue,
+                inactiveValue: inactiveValue,
+                hint: hint,
+                activeAnnouncement: activeAnnouncement,
+                inactiveAnnouncement: inactiveAnnouncement,
+                focusShape: focusShape,
+                onActiveChanged: onActiveChanged
+            ))
+        }
+
+        /// Convenience overload using a 10 pt rounded-rectangle focus ring.
         func accessibleHoldOrToggleAction(
             isActive: Bool,
+            isDisabled: Bool = false,
             label: String,
             activeValue: String = "Active",
             inactiveValue: String = "Inactive",
@@ -3406,15 +3604,201 @@ struct AccessibleHoldOrToggleAction: Equatable {
             inactiveAnnouncement: String? = nil,
             onActiveChanged: @escaping (Bool) -> Void
         ) -> some View {
-            modifier(AccessibleHoldOrToggleActionModifier(
+            accessibleHoldOrToggleAction(
                 isActive: isActive,
+                isDisabled: isDisabled,
                 label: label,
                 activeValue: activeValue,
                 inactiveValue: inactiveValue,
                 hint: hint,
                 activeAnnouncement: activeAnnouncement,
                 inactiveAnnouncement: inactiveAnnouncement,
+                focusShape: RoundedRectangle(cornerRadius: 10),
                 onActiveChanged: onActiveChanged
+            )
+        }
+    }
+
+    // MARK: - Adaptive layout & dynamic line limits (WCAG 1.4.4 / 1.4.10)
+
+    /// Pure policy governing when Linkpoint views switch from compact
+    /// horizontal layouts and single-line caps into expanded reflow mode
+    /// (WCAG 2.2 SC 1.4.4 Resize Text & SC 1.4.10 Reflow).
+    ///
+    /// Expanded mode activates whenever the user enables an Accessibility
+    /// Dynamic Type category (`dynamicTypeSize.isAccessibilitySize`) or an
+    /// in-app text scale multiplier at or above `1.25`
+    /// (`AccessibilityTextScale.large` / `.extraLarge`).
+    enum LinkpointAccessibleTextScalePolicy {
+        /// Minimum `linkpointTextScale` multiplier that triggers expanded
+        /// reflow layout and lifted line limits (`AccessibilityTextScale.large`).
+        static let expandedScaleThreshold: CGFloat = 1.25
+
+        /// Returns `true` when `dynamicTypeSize` is an accessibility size
+        /// or `textScale` is at or above `expandedScaleThreshold`.
+        static func isExpanded(
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: CGFloat
+        ) -> Bool {
+            dynamicTypeSize.isAccessibilitySize || textScale >= expandedScaleThreshold
+        }
+
+        /// Convenience overload accepting `AccessibilityTextScale`.
+        static func isExpanded(
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: AccessibilityTextScale
+        ) -> Bool {
+            isExpanded(
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale.multiplier
+            )
+        }
+
+        /// Resolves the line limit for the current text-scale environment:
+        /// keeps `standardLimit` at standard sizes and switches to
+        /// `expandedLimit` (default `nil`, unlimited wrapping) in expanded
+        /// text mode.
+        static func resolvedLineLimit(
+            standardLimit: Int?,
+            expandedLimit: Int? = nil,
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: CGFloat
+        ) -> Int? {
+            isExpanded(dynamicTypeSize: dynamicTypeSize, textScale: textScale)
+                ? expandedLimit
+                : standardLimit
+        }
+
+        /// Convenience overload accepting `AccessibilityTextScale`.
+        static func resolvedLineLimit(
+            standardLimit: Int?,
+            expandedLimit: Int? = nil,
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: AccessibilityTextScale
+        ) -> Int? {
+            resolvedLineLimit(
+                standardLimit: standardLimit,
+                expandedLimit: expandedLimit,
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale.multiplier
+            )
+        }
+    }
+
+    /// Adaptive stack backed by SwiftUI `AnyLayout` that renders an
+    /// `HStackLayout` at standard text sizes and switches to a `VStackLayout`
+    /// when `LinkpointAccessibleTextScalePolicy.isExpanded` is `true`.
+    ///
+    /// Using `AnyLayout` preserves SwiftUI view identity and assistive
+    /// technology focus state across axis changes (WCAG G179 / G206) without
+    /// double-measuring children in scrolling lists.
+    struct AccessibleAdaptiveStack<Content: View>: View {
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.linkpointTextScale) private var textScale
+
+        let horizontalAlignment: VerticalAlignment
+        let verticalAlignment: HorizontalAlignment
+        let horizontalSpacing: CGFloat?
+        let verticalSpacing: CGFloat?
+        @ViewBuilder let content: () -> Content
+
+        init(
+            horizontalAlignment: VerticalAlignment = .center,
+            verticalAlignment: HorizontalAlignment = .leading,
+            spacing: CGFloat? = nil,
+            verticalSpacing: CGFloat? = nil,
+            @ViewBuilder content: @escaping () -> Content
+        ) {
+            self.horizontalAlignment = horizontalAlignment
+            self.verticalAlignment = verticalAlignment
+            horizontalSpacing = spacing
+            self.verticalSpacing = verticalSpacing ?? spacing
+            self.content = content
+        }
+
+        var body: some View {
+            let isExpanded = LinkpointAccessibleTextScalePolicy.isExpanded(
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale
+            )
+            let layout: AnyLayout = isExpanded
+                ? AnyLayout(VStackLayout(alignment: verticalAlignment, spacing: verticalSpacing))
+                : AnyLayout(HStackLayout(alignment: horizontalAlignment, spacing: horizontalSpacing))
+            layout {
+                content()
+            }
+        }
+    }
+
+    /// Adaptive action-row container backed by `ViewThatFits(in: .horizontal)`
+    /// for variable-width controls that should reflow vertically before
+    /// clipping on narrow viewports. Prefer `AccessibleAdaptiveStack` inside
+    /// repeating list rows to avoid double-measurement scroll jank.
+    struct AccessibleFittingStack<Content: View>: View {
+        let horizontalAlignment: VerticalAlignment
+        let verticalAlignment: HorizontalAlignment
+        let horizontalSpacing: CGFloat?
+        let verticalSpacing: CGFloat?
+        @ViewBuilder let content: () -> Content
+
+        init(
+            horizontalAlignment: VerticalAlignment = .center,
+            verticalAlignment: HorizontalAlignment = .leading,
+            spacing: CGFloat? = nil,
+            verticalSpacing: CGFloat? = nil,
+            @ViewBuilder content: @escaping () -> Content
+        ) {
+            self.horizontalAlignment = horizontalAlignment
+            self.verticalAlignment = verticalAlignment
+            horizontalSpacing = spacing
+            self.verticalSpacing = verticalSpacing ?? spacing
+            self.content = content
+        }
+
+        var body: some View {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: horizontalAlignment, spacing: horizontalSpacing) {
+                    content()
+                }
+                VStack(alignment: verticalAlignment, spacing: verticalSpacing) {
+                    content()
+                }
+            }
+        }
+    }
+
+    private struct AccessibleLineLimitModifier: ViewModifier {
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.linkpointTextScale) private var textScale
+
+        let standardLimit: Int?
+        let expandedLimit: Int?
+
+        func body(content: Content) -> some View {
+            let limit = LinkpointAccessibleTextScalePolicy.resolvedLineLimit(
+                standardLimit: standardLimit,
+                expandedLimit: expandedLimit,
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale
+            )
+            content
+                .lineLimit(limit)
+                .fixedSize(horizontal: false, vertical: limit == nil)
+        }
+    }
+
+    extension View {
+        /// Keeps `standardLimit` at default text sizes and switches to
+        /// `expandedLimit` (default `nil`, unlimited wrapping) when
+        /// `LinkpointAccessibleTextScalePolicy.isExpanded` is `true`
+        /// (WCAG F69 / F102).
+        func accessibleLineLimit(
+            _ standardLimit: Int?,
+            expandedLimit: Int? = nil
+        ) -> some View {
+            modifier(AccessibleLineLimitModifier(
+                standardLimit: standardLimit,
+                expandedLimit: expandedLimit
             ))
         }
     }

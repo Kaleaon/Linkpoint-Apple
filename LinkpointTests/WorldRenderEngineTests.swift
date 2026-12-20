@@ -2407,4 +2407,304 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertFalse(store.disableCameraConstraints)
         XCTAssertFalse(UserDefaults.standard.bool(forKey: key))
     }
+
+    // MARK: - 3D In-World Name Tags & Hover Text Projection
+
+    func testProjectedWorldLabelsProjectsAvatarsAndHoverTextWithColorAndFriendCoding() throws {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0 // Looking along +X
+        engine.cameraState.pitch = 0
+        engine.fovDegrees = 60
+
+        let friendAvatar = WorldRenderPrim(
+            localId: 101,
+            name: "Avatar 101",
+            position: SIMD3<Float>(110, 100, 20),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            avatarDisplayName: "Alice Wonderland",
+            avatarUsername: "alice.resident",
+            isFriend: true
+        )
+        let strangerAvatar = WorldRenderPrim(
+            localId: 102,
+            name: "Bob Resident",
+            position: SIMD3<Float>(115, 102, 20),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            avatarDisplayName: "Bob Resident",
+            avatarUsername: "Bob Resident",
+            isFriend: false
+        )
+        let vendorPrim = WorldRenderPrim(
+            localId: 201,
+            name: "Vendor",
+            hoverText: "Tip Jar\nL$50 suggested",
+            hoverTextColor: SIMD3<Float>(0.2, 0.9, 0.4),
+            hoverTextAlpha: 0.85,
+            position: SIMD3<Float>(108, 99, 20.5),
+            scale: SIMD3<Float>(1.0, 1.0, 1.2)
+        )
+        engine.syncScene(prims: [friendAvatar, strangerAvatar, vendorPrim], wornHuds: [])
+
+        var settings = WorldOverlayLabelSettings.default
+        settings.showUsername = true
+        settings.showDistance = true
+        settings.friendHighlightColor = .amber
+
+        let viewport = SIMD2<Float>(800, 600)
+        let labels = engine.projectedWorldLabels(viewportSize: viewport, settings: settings)
+        XCTAssertEqual(labels.count, 3)
+
+        // Back-to-front order: farthest (102 at +15m) -> middle (101 at +10m) -> nearest (201 at +8m)
+        XCTAssertEqual(labels.map(\.localId), [102, 101, 201])
+
+        let friendLabel = try XCTUnwrap(labels.first { $0.localId == 101 })
+        XCTAssertEqual(friendLabel.kind, .avatarNameTag)
+        XCTAssertEqual(friendLabel.primaryText, "Alice Wonderland")
+        XCTAssertEqual(friendLabel.secondaryText, "alice.resident")
+        XCTAssertTrue(friendLabel.isFriend)
+        XCTAssertEqual(friendLabel.color, WorldNameTagFriendColor.amber.rgb)
+        XCTAssertNotNil(friendLabel.distanceText)
+        XCTAssertEqual(friendLabel.screenX, 400, accuracy: 2.0)
+        XCTAssertGreaterThan(friendLabel.screenY, 0)
+        XCTAssertLessThan(friendLabel.screenY, 600)
+
+        // Duplicate username matching display name is suppressed on secondaryText.
+        let strangerLabel = try XCTUnwrap(labels.first { $0.localId == 102 })
+        XCTAssertNil(strangerLabel.secondaryText)
+        XCTAssertFalse(strangerLabel.isFriend)
+        XCTAssertEqual(strangerLabel.color, SIMD3<Float>(1, 1, 1))
+
+        let vendorLabel = try XCTUnwrap(labels.first { $0.localId == 201 })
+        XCTAssertEqual(vendorLabel.kind, .objectHoverText)
+        XCTAssertEqual(vendorLabel.primaryText, "Tip Jar\nL$50 suggested")
+        XCTAssertEqual(vendorLabel.color.x, 0.2, accuracy: 0.001)
+        XCTAssertEqual(vendorLabel.color.y, 0.9, accuracy: 0.001)
+        XCTAssertEqual(vendorLabel.color.z, 0.4, accuracy: 0.001)
+        XCTAssertEqual(vendorLabel.alpha, 0.85, accuracy: 0.01)
+    }
+
+    func testProjectedWorldLabelsFiltersWaterMarkersZeroAlphaHudsSelfAndBehindCamera() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        let prims: [WorldRenderPrim] = [
+            // Self avatar -> excluded
+            WorldRenderPrim(
+                localId: 1,
+                name: "Self",
+                position: SIMD3<Float>(105, 100, 20),
+                isAvatar: true,
+                isSelfAvatar: true
+            ),
+            // Behind camera -> excluded
+            WorldRenderPrim(
+                localId: 2,
+                name: "Behind",
+                position: SIMD3<Float>(90, 100, 20),
+                isAvatar: true,
+                avatarDisplayName: "Behind Resident"
+            ),
+            // Water marker by text -> excluded
+            WorldRenderPrim(
+                localId: 3,
+                name: "Water",
+                hoverText: "LP_WATER:1",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(106, 100, 20)
+            ),
+            // Water prim by flag -> excluded
+            WorldRenderPrim(
+                localId: 4,
+                name: "WaterFlag",
+                hoverText: "Visible text on water prim",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(106, 100, 20),
+                isWaterPrim: true
+            ),
+            // Zero-alpha hover text -> excluded
+            WorldRenderPrim(
+                localId: 5,
+                name: "HiddenText",
+                hoverText: "Invisible",
+                hoverTextAlpha: 0.0,
+                position: SIMD3<Float>(106, 100, 20)
+            ),
+            // Worn HUD attachment (point 31 = HUD Center 2) -> excluded
+            WorldRenderPrim(
+                localId: 6,
+                name: "HudButton",
+                hoverText: "HUD Hover",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(106, 100, 20),
+                attachmentPoint: 31
+            ),
+            // Valid in-world hover text -> included
+            WorldRenderPrim(
+                localId: 7,
+                name: "ValidSign",
+                hoverText: "Welcome!",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(108, 100, 20)
+            ),
+        ]
+        engine.syncScene(prims: prims, wornHuds: [])
+
+        let labels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: .default
+        )
+        XCTAssertEqual(labels.map(\.localId), [7])
+    }
+
+    func testProjectedWorldLabelsSortsBackToFrontAppliesDistanceFadeAndCapsNearest() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        var prims: [WorldRenderPrim] = []
+        for idx in 1 ... 60 {
+            let dist = Float(idx) // 1 m ... 60 m ahead
+            prims.append(WorldRenderPrim(
+                localId: Int64(idx),
+                name: "Resident \(idx)",
+                position: SIMD3<Float>(100 + dist, 100, 20),
+                isAvatar: true,
+                avatarDisplayName: "Resident \(idx)"
+            ))
+        }
+        engine.syncScene(prims: prims, wornHuds: [])
+
+        var settings = WorldOverlayLabelSettings.default
+        settings.maxLabelDistanceMeters = 64
+        settings.maxVisibleLabels = 48
+
+        let labels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: settings
+        )
+        XCTAssertEqual(labels.count, 48)
+        // Nearest 48 retained (ids 1...48), sorted back-to-front (48 down to 1).
+        XCTAssertEqual(labels.first?.localId, 48)
+        XCTAssertEqual(labels.last?.localId, 1)
+
+        // Verify distance fade beyond 75% of maxDistance (48 m of 64 m -> still ~1.0; at 56 m -> ~0.5).
+        let fadePrim = WorldRenderPrim(
+            localId: 999,
+            name: "Far",
+            position: SIMD3<Float>(156, 100, 20),
+            isAvatar: true,
+            avatarDisplayName: "Far Resident"
+        )
+        engine.syncScene(prims: [fadePrim], wornHuds: [])
+        let faded = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: settings
+        )
+        XCTAssertEqual(faded.count, 1)
+        XCTAssertLessThan(faded[0].alpha, 0.7)
+        XCTAssertGreaterThan(faded[0].alpha, 0.2)
+    }
+
+    func testProjectedWorldLabelsRespectsNameTagVisibilityModesAndFloatingTextToggle() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        let nearAvatar = WorldRenderPrim(
+            localId: 10,
+            name: "Near",
+            position: SIMD3<Float>(110, 100, 20),
+            isAvatar: true,
+            avatarDisplayName: "Near Resident"
+        )
+        let farAvatar = WorldRenderPrim(
+            localId: 11,
+            name: "Far",
+            position: SIMD3<Float>(135, 100, 20),
+            isAvatar: true,
+            avatarDisplayName: "Far Resident"
+        )
+        let hoverObject = WorldRenderPrim(
+            localId: 12,
+            name: "Sign",
+            hoverText: "Info",
+            position: SIMD3<Float>(112, 100, 20)
+        )
+        engine.syncScene(prims: [nearAvatar, farAvatar, hoverObject], wornHuds: [])
+
+        // Nearby only caps avatar name tags at 20 m while keeping object text.
+        var nearbySettings = WorldOverlayLabelSettings.default
+        nearbySettings.nameTagMode = .nearbyOnly
+        nearbySettings.maxLabelDistanceMeters = 64
+        let nearbyLabels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: nearbySettings
+        )
+        XCTAssertEqual(nearbyLabels.map(\.localId), [12, 10])
+
+        // Name tags off + floating object text on -> only object text.
+        var objectsOnly = WorldOverlayLabelSettings.default
+        objectsOnly.nameTagMode = .off
+        objectsOnly.showFloatingObjectText = true
+        let objectLabels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: objectsOnly
+        )
+        XCTAssertEqual(objectLabels.map(\.localId), [12])
+
+        // Both off -> empty.
+        var allOff = WorldOverlayLabelSettings.default
+        allOff.nameTagMode = .off
+        allOff.showFloatingObjectText = false
+        XCTAssertTrue(engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: allOff
+        ).isEmpty)
+    }
+
+    @MainActor
+    func testRenderingSettingsStorePersistsWorldOverlayLabelSettings() {
+        let key = RenderingSettingsStore.worldOverlayLabelSettingsDefaultsKey
+        let previousValue = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let previousValue {
+                UserDefaults.standard.set(previousValue, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+
+        UserDefaults.standard.removeObject(forKey: key)
+        let store = RenderingSettingsStore()
+        XCTAssertEqual(store.worldOverlayLabelSettings, .default)
+
+        let custom = WorldOverlayLabelSettings(
+            nameTagMode: .nearbyOnly,
+            showUsername: true,
+            showDistance: false,
+            friendHighlightColor: .violet,
+            showFloatingObjectText: false,
+            maxLabelDistanceMeters: 96,
+            maxVisibleLabels: 32
+        )
+        store.updateWorldOverlayLabelSettings(custom)
+        XCTAssertEqual(store.worldOverlayLabelSettings, custom)
+
+        let reloaded = RenderingSettingsStore.loadWorldOverlayLabelSettings()
+        XCTAssertEqual(reloaded, custom)
+
+        store.resetWorldOverlayLabelSettings()
+        XCTAssertEqual(store.worldOverlayLabelSettings, .default)
+    }
 }
