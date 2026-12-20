@@ -912,4 +912,306 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertEqual(m1.columns.3.x - m0.columns.3.x, -0.15, accuracy: 0.0001)
         XCTAssertEqual(m1.columns.3.z - m0.columns.3.z, -0.25, accuracy: 0.0001)
     }
+
+    // MARK: - Align Gizmo, Ruler Frames, and Grid Options
+
+    func testAlignGizmoGeometryRequiresTwoObjectsAndValidBounds() {
+        let eye = SIMD3<Float>(128, 120, 28)
+        let bounds = WorldGizmoBounds(
+            min: SIMD3<Float>(126, 127, 24),
+            max: SIMD3<Float>(130, 129, 26)
+        )
+
+        let singleSelection = WorldGizmoState(
+            mode: .align,
+            targetLocalId: 10,
+            selectedLocalIds: [10],
+            anchorPosition: bounds.center,
+            selectionBounds: bounds
+        )
+        XCTAssertFalse(singleSelection.isVisible)
+        let emptySingle = WorldGizmoGeometryBuilder.buildMesh(for: singleSelection, cameraEye: eye)
+        XCTAssertTrue(emptySingle.vertices.isEmpty)
+        XCTAssertTrue(emptySingle.indices.isEmpty)
+
+        let missingBounds = WorldGizmoState(
+            mode: .align,
+            targetLocalId: 10,
+            selectedLocalIds: [10, 20],
+            anchorPosition: bounds.center,
+            selectionBounds: nil
+        )
+        XCTAssertFalse(missingBounds.isVisible)
+
+        let validAlign = WorldGizmoState(
+            mode: .align,
+            targetLocalId: 10,
+            selectedLocalIds: [10, 20],
+            anchorPosition: bounds.center,
+            selectionBounds: bounds
+        )
+        XCTAssertTrue(validAlign.isVisible)
+        let mesh = WorldGizmoGeometryBuilder.buildMesh(for: validAlign, cameraEye: eye)
+        XCTAssertFalse(mesh.vertices.isEmpty)
+        XCTAssertFalse(mesh.indices.isEmpty)
+        XCTAssertEqual(mesh.indices.count % 3, 0)
+    }
+
+    func testMultiObjectAlignmentMathMinCenterMaxAndPack() {
+        let itemA = WorldGizmoAlignItem(
+            localId: 1,
+            position: SIMD3<Float>(10, 20, 30),
+            scale: SIMD3<Float>(2, 1, 1) // X: [9, 11], Y: [19.5, 20.5], Z: [29.5, 30.5]
+        )
+        let itemB = WorldGizmoAlignItem(
+            localId: 2,
+            position: SIMD3<Float>(18, 24, 34),
+            scale: SIMD3<Float>(4, 2, 2) // X: [16, 20], Y: [23, 25], Z: [33, 35]
+        )
+        let itemC = WorldGizmoAlignItem(
+            localId: 3,
+            position: SIMD3<Float>(14, 22, 32),
+            scale: SIMD3<Float>(2, 1, 3) // X: [13, 15], Y: [21.5, 22.5], Z: [30.5, 33.5]
+        )
+        let items = [itemA, itemB, itemC]
+
+        let bounds = WorldGizmoMath.computeSelectionBounds(items: items)
+        XCTAssertNotNil(bounds)
+        XCTAssertEqual(bounds?.min.x ?? 0, 9.0, accuracy: 0.001)
+        XCTAssertEqual(bounds?.max.x ?? 0, 20.0, accuracy: 0.001)
+        XCTAssertEqual(bounds?.center.x ?? 0, 14.5, accuracy: 0.001)
+
+        // Min along X -> all min X edges align to 9.0
+        let minX = WorldGizmoMath.computeAlignedPositions(items: items, axis: .x, operation: .min)
+        XCTAssertEqual(minX[1]?.x ?? 0, 10.0, accuracy: 0.001) // width 2 -> center 10
+        XCTAssertEqual(minX[2]?.x ?? 0, 11.0, accuracy: 0.001) // width 4 -> center 11
+        XCTAssertEqual(minX[3]?.x ?? 0, 10.0, accuracy: 0.001) // width 2 -> center 10
+        XCTAssertEqual(minX[2]?.y ?? 0, 24.0, accuracy: 0.001) // Y preserved
+
+        // Max along X -> all max X edges align to 20.0
+        let maxX = WorldGizmoMath.computeAlignedPositions(items: items, axis: .x, operation: .max)
+        XCTAssertEqual(maxX[1]?.x ?? 0, 19.0, accuracy: 0.001) // width 2 -> center 19
+        XCTAssertEqual(maxX[2]?.x ?? 0, 18.0, accuracy: 0.001) // width 4 -> center 18
+        XCTAssertEqual(maxX[3]?.x ?? 0, 19.0, accuracy: 0.001) // width 2 -> center 19
+
+        // Center along Y -> all centers align to (19.5 + 25.0) / 2 = 22.25
+        let centerY = WorldGizmoMath.computeAlignedPositions(items: items, axis: .y, operation: .center)
+        XCTAssertEqual(centerY[1]?.y ?? 0, 22.25, accuracy: 0.001)
+        XCTAssertEqual(centerY[2]?.y ?? 0, 22.25, accuracy: 0.001)
+        XCTAssertEqual(centerY[3]?.y ?? 0, 22.25, accuracy: 0.001)
+
+        // Pack along X -> sorted by min X (itemA [9..11], itemC [13..15], itemB [16..20])
+        // Packed flush from 9.0: itemA [9..11] (c=10), itemC [11..13] (c=12), itemB [13..17] (c=15)
+        let packX = WorldGizmoMath.computeAlignedPositions(items: items, axis: .x, operation: .pack)
+        XCTAssertEqual(packX[1]?.x ?? 0, 10.0, accuracy: 0.001)
+        XCTAssertEqual(packX[3]?.x ?? 0, 12.0, accuracy: 0.001)
+        XCTAssertEqual(packX[2]?.x ?? 0, 15.0, accuracy: 0.001)
+    }
+
+    func testRotatedPrimWorldBoundsComputesAxisAlignedExtents() {
+        // A 4x2x1 box rotated 90 degrees around Z has world extents 2x4x1
+        let rotZ90 = simd_quatf(angle: Float.pi / 2.0, axis: SIMD3<Float>(0, 0, 1))
+        let bounds = WorldGizmoAlignItem.worldBounds(
+            position: SIMD3<Float>(100, 100, 25),
+            rotation: rotZ90,
+            scale: SIMD3<Float>(4, 2, 1)
+        )
+        XCTAssertEqual(bounds.extents.x, 2.0, accuracy: 0.001)
+        XCTAssertEqual(bounds.extents.y, 4.0, accuracy: 0.001)
+        XCTAssertEqual(bounds.extents.z, 1.0, accuracy: 0.001)
+    }
+
+    func testRulerFrameDragTransformsWorldLocalAndReference() {
+        // Camera looking straight down -Z onto (128, 128, 25) with +Y up and +X right
+        let pose = WorldEngineCameraPose(
+            eye: SIMD3<Float>(128, 128, 35),
+            center: SIMD3<Float>(128, 128, 25),
+            up: SIMD3<Float>(0, 1, 0),
+            fovDegrees: 60
+        )
+        let viewport = SIMD2<Float>(800, 600)
+
+        // Object rotated 90 degrees around Z: its local +X points along world +Y
+        let rotatedObject = BuildStudioObjectTransform(
+            position: SIMD3<Float>(128, 128, 25),
+            rotationDegrees: SIMD3<Float>(0, 0, 90),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+
+        // 1. World ruler mode: dragging +X moves along world +X (Y unchanged)
+        let worldSnap = WorldGizmoSnapConfig(enabled: false, rulerMode: .world)
+        let worldMoved = WorldGizmoMath.computeDragTransform(
+            mode: .move,
+            axis: .x,
+            startPoint: SIMD2<Float>(400, 300),
+            currentPoint: SIMD2<Float>(520, 300),
+            viewportSize: viewport,
+            pose: pose,
+            initialTransform: rotatedObject,
+            snap: worldSnap
+        )
+        XCTAssertGreaterThan(worldMoved.position.x, rotatedObject.position.x)
+        XCTAssertEqual(worldMoved.position.y, rotatedObject.position.y, accuracy: 0.001)
+
+        // 2. Local ruler mode: dragging local +X upward on screen moves along world +Y (X unchanged)
+        let localSnap = WorldGizmoSnapConfig(enabled: false, rulerMode: .local)
+        let localMoved = WorldGizmoMath.computeDragTransform(
+            mode: .move,
+            axis: .x,
+            startPoint: SIMD2<Float>(400, 300),
+            currentPoint: SIMD2<Float>(400, 200),
+            viewportSize: viewport,
+            pose: pose,
+            initialTransform: rotatedObject,
+            snap: localSnap
+        )
+        XCTAssertEqual(localMoved.position.x, rotatedObject.position.x, accuracy: 0.001)
+        XCTAssertGreaterThan(localMoved.position.y, rotatedObject.position.y)
+
+        // 3. Reference ruler mode: unrotated object using a 90-deg Z reference moves along world +Y for X axis
+        let unrotatedObject = BuildStudioObjectTransform(
+            position: SIMD3<Float>(128, 128, 25),
+            rotationDegrees: .zero,
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        let refRotZ90 = simd_quatf(angle: Float.pi / 2.0, axis: SIMD3<Float>(0, 0, 1))
+        let refSnap = WorldGizmoSnapConfig(enabled: false, rulerMode: .reference, referenceLocalId: 777)
+        let refMoved = WorldGizmoMath.computeDragTransform(
+            mode: .move,
+            axis: .x,
+            startPoint: SIMD2<Float>(400, 300),
+            currentPoint: SIMD2<Float>(400, 200),
+            viewportSize: viewport,
+            pose: pose,
+            initialTransform: unrotatedObject,
+            snap: refSnap,
+            referenceRotation: refRotZ90
+        )
+        XCTAssertEqual(refMoved.position.x, unrotatedObject.position.x, accuracy: 0.001)
+        XCTAssertGreaterThan(refMoved.position.y, unrotatedObject.position.y)
+    }
+
+    func testAbsoluteWorldGridAndSubUnitSnapping() {
+        let pose = WorldEngineCameraPose(
+            eye: SIMD3<Float>(128, 120, 25),
+            center: SIMD3<Float>(128, 128, 25),
+            up: SIMD3<Float>(0, 0, 1),
+            fovDegrees: 60
+        )
+        let viewport = SIMD2<Float>(800, 600)
+        // Start off-grid at x = 128.13
+        let offGrid = BuildStudioObjectTransform(
+            position: SIMD3<Float>(128.13, 128, 25),
+            rotationDegrees: .zero,
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+
+        // Absolute world grid snapping with step 0.50m lands on exact 0.50m world multiple
+        let absSnap = WorldGizmoSnapConfig(
+            enabled: true,
+            gridStepMeters: 0.50,
+            rulerMode: .world,
+            subUnitSnapping: false,
+            absoluteWorldGrid: true
+        )
+        let absMoved = WorldGizmoMath.computeDragTransform(
+            mode: .move,
+            axis: .x,
+            startPoint: SIMD2<Float>(400, 300),
+            currentPoint: SIMD2<Float>(490, 300),
+            viewportSize: viewport,
+            pose: pose,
+            initialTransform: offGrid,
+            snap: absSnap
+        )
+        let absRemainder = abs(absMoved.position.x.truncatingRemainder(dividingBy: 0.50))
+        XCTAssertTrue(absRemainder < 0.001 || abs(absRemainder - 0.50) < 0.001)
+
+        // Sub-unit snapping halves effective linear & scale steps
+        let subSnap = WorldGizmoSnapConfig(
+            enabled: true,
+            gridStepMeters: 0.50,
+            angleStepDegrees: 15.0,
+            scaleStepMeters: 0.20,
+            subUnitSnapping: true
+        )
+        XCTAssertEqual(subSnap.effectiveGridStepMeters, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(subSnap.effectiveScaleStepMeters, 0.10, accuracy: 0.0001)
+        XCTAssertEqual(subSnap.effectiveAngleStepDegrees, 15.0, accuracy: 0.0001)
+    }
+
+    func testSnapConfigClampingAndUserDefaultsPersistence() {
+        let outOfRange = WorldGizmoSnapConfig(
+            enabled: true,
+            gridStepMeters: 99.0,
+            angleStepDegrees: 400.0,
+            scaleStepMeters: 0.0001,
+            rulerMode: .local,
+            referenceLocalId: 42,
+            subUnitSnapping: true,
+            absoluteWorldGrid: true
+        )
+        XCTAssertEqual(outOfRange.gridStepMeters, WorldGizmoSnapConfig.maxGridStepMeters, accuracy: 0.0001)
+        XCTAssertEqual(outOfRange.angleStepDegrees, WorldGizmoSnapConfig.maxAngleStepDegrees, accuracy: 0.0001)
+        XCTAssertEqual(outOfRange.scaleStepMeters, WorldGizmoSnapConfig.minScaleStepMeters, accuracy: 0.0001)
+
+        let suiteName = "test.gizmoSnapConfig.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        outOfRange.savePersisted(to: defaults)
+        let loaded = WorldGizmoSnapConfig.loadPersisted(from: defaults)
+        XCTAssertEqual(loaded.enabled, true)
+        XCTAssertEqual(loaded.gridStepMeters, WorldGizmoSnapConfig.maxGridStepMeters, accuracy: 0.0001)
+        XCTAssertEqual(loaded.angleStepDegrees, WorldGizmoSnapConfig.maxAngleStepDegrees, accuracy: 0.0001)
+        XCTAssertEqual(loaded.scaleStepMeters, WorldGizmoSnapConfig.minScaleStepMeters, accuracy: 0.0001)
+        XCTAssertEqual(loaded.rulerMode, .local)
+        XCTAssertNil(loaded.referenceLocalId)
+        XCTAssertEqual(loaded.subUnitSnapping, true)
+        XCTAssertEqual(loaded.absoluteWorldGrid, true)
+    }
+
+    func testWorldBuildSelectionCanAlignRequiresTwoObjects() {
+        var selection = WorldBuildSelectionState()
+        XCTAssertFalse(selection.canAlign)
+        selection.selectSingle(101)
+        XCTAssertFalse(selection.canAlign)
+        selection.toggleSelection(202)
+        XCTAssertTrue(selection.canAlign)
+        selection.editLinked = true
+        XCTAssertTrue(selection.canAlign)
+    }
+
+    @MainActor
+    func testCommerceStoreUpdateObjectPositionsUsesPositionAndLinkedSetMasks() {
+        let store = CommerceInventoryStore()
+        store.hasActiveSession = true
+        var recorded: [(Int64, Int)] = []
+        store.onUpdateObjectTransform = { localId, _, typeMask in
+            recorded.append((localId, typeMask))
+            return localId != 202
+        }
+
+        let updates: [(localId: Int64, transform: BuildStudioObjectTransform)] = [
+            (101, BuildStudioObjectTransform(position: SIMD3<Float>(10, 20, 30))),
+            (202, BuildStudioObjectTransform(position: SIMD3<Float>(10, 25, 30))),
+        ]
+
+        let linksetResult = store.updateObjectPositions(updates, editLinked: false)
+        XCTAssertFalse(linksetResult.allAccepted)
+        XCTAssertEqual(linksetResult.rejectedLocalIds, [202])
+        XCTAssertEqual(recorded.count, 2)
+        XCTAssertEqual(recorded[0].1, MultipleObjectUpdateTypeMask.position | MultipleObjectUpdateTypeMask.linkedSet)
+        XCTAssertEqual(recorded[1].1, MultipleObjectUpdateTypeMask.position | MultipleObjectUpdateTypeMask.linkedSet)
+
+        recorded.removeAll()
+        let linkedChildResult = store.updateObjectPositions(
+            [(101, BuildStudioObjectTransform(position: SIMD3<Float>(12, 20, 30)))],
+            editLinked: true
+        )
+        XCTAssertTrue(linkedChildResult.allAccepted)
+        XCTAssertTrue(linkedChildResult.rejectedLocalIds.isEmpty)
+        XCTAssertEqual(recorded.count, 1)
+        XCTAssertEqual(recorded[0].1, MultipleObjectUpdateTypeMask.position)
+    }
 }

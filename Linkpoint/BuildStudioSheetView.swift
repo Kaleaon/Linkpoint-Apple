@@ -151,6 +151,168 @@ private struct BuildStudioEditSnapshot: Equatable {
     let baseMaterialUuidText: String
 }
 
+/// Reusable Grid & Ruler Options popover view shared by the 3D gizmo toolbar and Build Studio.
+struct BuildStudioGridOptionsView: View {
+    @Environment(\.locale) private var locale
+
+    @Binding var snap: WorldGizmoSnapConfig
+    let selectedLocalId: Int64?
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(BuildStudioAssetPickerPolicy.minTouchTarget)
+    }
+
+    private func rulerModeTitle(_ mode: WorldGizmoRulerMode) -> String {
+        switch mode {
+        case .world: return L10n.Shell.BuildStudio.rulerWorld.localized(in: locale)
+        case .local: return L10n.Shell.BuildStudio.rulerLocal.localized(in: locale)
+        case .reference: return L10n.Shell.BuildStudio.rulerReference.localized(in: locale)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L10n.Shell.BuildStudio.gridOptions.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.Shell.BuildStudio.rulerMode.key)
+                        .linkpointFont(.caption, weight: .semibold)
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 6) {
+                        ForEach(WorldGizmoRulerMode.allCases) { mode in
+                            let selected = snap.rulerMode == mode
+                            Button {
+                                snap.rulerMode = mode
+                            } label: {
+                                Text(rulerModeTitle(mode))
+                                    .linkpointFont(.caption, weight: .semibold)
+                                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(selected ? Color.accentColor : .secondary)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityIdentifier("world_gizmo_ruler_\(mode.rawValue)")
+                        }
+                    }
+                }
+
+                if snap.rulerMode == .reference {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let refId = snap.referenceLocalId, refId > 0 {
+                            Text(
+                                L10n.Shell.BuildStudio.referenceObjectValue.formatted(
+                                    in: locale,
+                                    values: ["id": "\(refId)"]
+                                )
+                            )
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                        } else {
+                            Text(L10n.Shell.BuildStudio.referenceObjectNone.key)
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        HStack(spacing: 8) {
+                            Button {
+                                if let selectedLocalId, selectedLocalId > 0 {
+                                    snap.referenceLocalId = selectedLocalId
+                                }
+                            } label: {
+                                Text(L10n.Shell.BuildStudio.useSelectedAsReference.key)
+                                    .linkpointFont(.caption, weight: .semibold)
+                                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled((selectedLocalId ?? 0) <= 0)
+                            .accessibilityIdentifier("world_gizmo_set_reference")
+
+                            if snap.referenceLocalId != nil {
+                                Button {
+                                    snap.referenceLocalId = nil
+                                } label: {
+                                    Text(L10n.Shell.BuildStudio.clearReference.key)
+                                        .linkpointFont(.caption, weight: .semibold)
+                                        .frame(minHeight: minTouchTarget)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("world_gizmo_clear_reference")
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.snapToGrid.localized(in: locale),
+                    isOn: $snap.enabled,
+                    accessibilityIdentifier: "world_gizmo_grid_snap_enabled"
+                )
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.BuildStudio.gridResolution.localized(in: locale),
+                    value: $snap.gridStepMeters,
+                    range: WorldGizmoSnapConfig.minGridStepMeters ... WorldGizmoSnapConfig.maxGridStepMeters,
+                    step: 0.01,
+                    accessibilityIdentifier: "world_gizmo_grid_step_slider",
+                    formatValue: { String(format: "%.2f m", $0) }
+                )
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.BuildStudio.rotationStep.localized(in: locale),
+                    value: $snap.angleStepDegrees,
+                    range: WorldGizmoSnapConfig.minAngleStepDegrees ... WorldGizmoSnapConfig.maxAngleStepDegrees,
+                    step: 1.0,
+                    accessibilityIdentifier: "world_gizmo_angle_step_slider",
+                    formatValue: { String(format: "%.2f°", $0) }
+                )
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.BuildStudio.scaleStep.localized(in: locale),
+                    value: $snap.scaleStepMeters,
+                    range: WorldGizmoSnapConfig.minScaleStepMeters ... WorldGizmoSnapConfig.maxScaleStepMeters,
+                    step: 0.01,
+                    accessibilityIdentifier: "world_gizmo_scale_step_slider",
+                    formatValue: { String(format: "%.2f m", $0) }
+                )
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.subUnitSnapping.localized(in: locale),
+                    isOn: $snap.subUnitSnapping,
+                    accessibilityIdentifier: "world_gizmo_subunit_snap_toggle"
+                )
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.absoluteWorldGrid.localized(in: locale),
+                    isOn: $snap.absoluteWorldGrid,
+                    enabled: snap.rulerMode == .world,
+                    accessibilityIdentifier: "world_gizmo_absolute_world_grid_toggle"
+                )
+
+                Button {
+                    let refId = snap.referenceLocalId
+                    var defaults = WorldGizmoSnapConfig()
+                    defaults.referenceLocalId = refId
+                    snap = defaults
+                } label: {
+                    Text(L10n.Shell.BuildStudio.resetGridDefaults.key)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("world_gizmo_reset_grid_defaults")
+            }
+            .padding(16)
+        }
+        .frame(minWidth: 300, idealWidth: 340, maxHeight: 540)
+        .accessibilityIdentifier("world_gizmo_grid_options_popover")
+    }
+}
+
 /// Native SwiftUI Build Studio inspector sheet for Legacy Texture & glTF PBR Material editing.
 struct BuildStudioSheetView: View {
     @Environment(\.self) private var environment
@@ -166,6 +328,11 @@ struct BuildStudioSheetView: View {
     var onApplyGeneralUpdate: (
         (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
             -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
+    )?
+    var onUpdateGizmoSnap: ((WorldGizmoSnapConfig) -> Void)?
+    var onAlignSelection: (
+        (_ axis: WorldGizmoAxis, _ operation: WorldGizmoAlignOperation)
+            -> (status: BuildStudioStatus, updatedPrimaryTransform: BuildStudioObjectTransform?)
     )?
 
     @State private var selectedTab: BuildStudioTab
@@ -197,6 +364,8 @@ struct BuildStudioSheetView: View {
     @State private var copiedTransform: BuildStudioObjectTransform?
     @State private var objectFlags: BuildStudioObjectFlags
     @State private var editLinked: Bool
+    @State private var gizmoSnap: WorldGizmoSnapConfig
+    @State private var showingGridOptionsPopover = false
 
     // Shape tab state
     @State private var shapeDraft: BuildStudioPrimShapeDraft
@@ -241,6 +410,12 @@ struct BuildStudioSheetView: View {
         onApplyGeneralUpdate: (
             (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
                 -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
+        )? = nil,
+        initialGizmoSnap: WorldGizmoSnapConfig? = nil,
+        onUpdateGizmoSnap: ((WorldGizmoSnapConfig) -> Void)? = nil,
+        onAlignSelection: (
+            (_ axis: WorldGizmoAxis, _ operation: WorldGizmoAlignOperation)
+                -> (status: BuildStudioStatus, updatedPrimaryTransform: BuildStudioObjectTransform?)
         )? = nil
     ) {
         self.target = target
@@ -249,6 +424,8 @@ struct BuildStudioSheetView: View {
         self.onRequestTapToRez = onRequestTapToRez
         self.onObjectTransformCommitted = onObjectTransformCommitted
         self.onApplyGeneralUpdate = onApplyGeneralUpdate
+        self.onUpdateGizmoSnap = onUpdateGizmoSnap
+        self.onAlignSelection = onAlignSelection
 
         _selectedTab = State(initialValue: target.initialTab)
         let resolvedGeneral = target.initialGeneral ?? BuildStudioGeneralDraft(name: target.label)
@@ -266,6 +443,7 @@ struct BuildStudioSheetView: View {
         _scaleZText = State(initialValue: String(format: "%.3f", target.initialTransform.scale.z))
         _objectFlags = State(initialValue: target.initialFlags)
         _editLinked = State(initialValue: target.editLinked)
+        _gizmoSnap = State(initialValue: initialGizmoSnap ?? WorldGizmoSnapConfig.loadPersisted())
         _shapeDraft = State(initialValue: target.initialShape)
 
         let initialWorkingState = BuildStudioWorkingState(
@@ -1745,6 +1923,10 @@ struct BuildStudioSheetView: View {
                 if !target.isAttachmentMode {
                     Divider()
 
+                    alignAndRulerSection
+
+                    Divider()
+
                     Text(L10n.Shell.BuildStudio.objectVerbs.key)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
@@ -1807,6 +1989,155 @@ struct BuildStudioSheetView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var alignAndRulerSection: some View {
+        let canAlignSelection = target.selectedLocalIds.count >= 2 && !target.isAttachmentMode
+        let snapBinding = Binding<WorldGizmoSnapConfig>(
+            get: { gizmoSnap },
+            set: { updated in
+                let clamped = updated.clamped()
+                gizmoSnap = clamped
+                clamped.savePersisted()
+                onUpdateGizmoSnap?(clamped)
+            }
+        )
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.Shell.BuildStudio.alignObjects.key)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+
+            if !canAlignSelection {
+                Text(L10n.Shell.BuildStudio.alignSelectTwoHint.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            ForEach(WorldGizmoAxis.allCases) { axis in
+                let axisTitle = axisLabel(axis)
+                HStack(spacing: 6) {
+                    Text(axisTitle)
+                        .linkpointFont(.caption, weight: .bold)
+                        .frame(width: 22, alignment: .leading)
+
+                    ForEach(WorldGizmoAlignOperation.allCases) { op in
+                        let opLabel = alignOperationTitle(op)
+                        Button {
+                            performAlign(axis: axis, operation: op)
+                        } label: {
+                            Text(opLabel)
+                                .linkpointFont(.caption, weight: .semibold)
+                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!canAlignSelection)
+                        .accessibilityLabel(
+                            L10n.Shell.BuildStudio.alignAxisA11y.formatted(
+                                in: locale,
+                                values: [
+                                    "axis": axisTitle,
+                                    "operation": opLabel,
+                                ]
+                            )
+                        )
+                        .accessibilityIdentifier("build_obj_align_\(axis.rawValue)_\(op.rawValue)")
+                    }
+                }
+            }
+
+            Divider()
+
+            Text(L10n.Shell.BuildStudio.rulerAndGrid.key)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+
+            HStack(spacing: 6) {
+                ForEach(WorldGizmoRulerMode.allCases) { mode in
+                    let selected = gizmoSnap.rulerMode == mode
+                    Button {
+                        var next = gizmoSnap
+                        next.rulerMode = mode
+                        snapBinding.wrappedValue = next
+                    } label: {
+                        Text(rulerModeTitle(mode))
+                            .linkpointFont(.caption, weight: .semibold)
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(selected ? Color.accentColor : .secondary)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("build_obj_ruler_\(mode.rawValue)")
+                }
+            }
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.BuildStudio.snapToGrid.localized(in: locale),
+                isOn: Binding(
+                    get: { gizmoSnap.enabled },
+                    set: { enabled in
+                        var next = gizmoSnap
+                        next.enabled = enabled
+                        snapBinding.wrappedValue = next
+                    }
+                ),
+                accessibilityIdentifier: "build_obj_grid_snap_toggle"
+            )
+
+            Button {
+                showingGridOptionsPopover = true
+            } label: {
+                Label(L10n.Shell.BuildStudio.gridOptions.key, systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(L10n.Shell.BuildStudio.gridOptionsA11y.key)
+            .accessibilityIdentifier("build_obj_grid_options")
+            .popover(isPresented: $showingGridOptionsPopover) {
+                BuildStudioGridOptionsView(
+                    snap: snapBinding,
+                    selectedLocalId: target.localId
+                )
+            }
+        }
+    }
+
+    private func axisLabel(_ axis: WorldGizmoAxis) -> String {
+        switch axis {
+        case .x: return "X"
+        case .y: return "Y"
+        case .z: return "Z"
+        }
+    }
+
+    private func alignOperationTitle(_ operation: WorldGizmoAlignOperation) -> String {
+        switch operation {
+        case .min: return L10n.Shell.BuildStudio.alignMin.localized(in: locale)
+        case .center: return L10n.Shell.BuildStudio.alignCenter.localized(in: locale)
+        case .max: return L10n.Shell.BuildStudio.alignMax.localized(in: locale)
+        case .pack: return L10n.Shell.BuildStudio.alignPack.localized(in: locale)
+        }
+    }
+
+    private func rulerModeTitle(_ mode: WorldGizmoRulerMode) -> String {
+        switch mode {
+        case .world: return L10n.Shell.BuildStudio.rulerWorld.localized(in: locale)
+        case .local: return L10n.Shell.BuildStudio.rulerLocal.localized(in: locale)
+        case .reference: return L10n.Shell.BuildStudio.rulerReference.localized(in: locale)
+        }
+    }
+
+    private func performAlign(axis: WorldGizmoAxis, operation: WorldGizmoAlignOperation) {
+        guard target.selectedLocalIds.count >= 2, !target.isAttachmentMode else { return }
+        if let onAlignSelection {
+            let outcome = onAlignSelection(axis, operation)
+            status = outcome.status
+            if let updated = outcome.updatedPrimaryTransform {
+                applyTransformFields(updated)
+            }
+        } else {
+            status = BuildStudioStatus(message: "Alignment requires an active 3D viewport.", isError: true)
         }
     }
 
