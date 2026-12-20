@@ -3443,3 +3443,49 @@ public enum PrivacyShieldRedactedSpokenLabels {
         return value
     }
 }
+
+/// Mirror cycle 820 (iOS): Traveller fallback display name.
+///
+/// Android origin ae0ffcbd ("localize web-link chat title and
+/// Traveller fallback name"): entering a local world with a blank
+/// display name resolves `world_traveller_fallback_name`
+/// ("Traveller") in the app locale instead of a hardcoded string;
+/// a non-blank name is trimmed and used verbatim. The web-link
+/// half landed on iOS in cycle 815 (1e559f33); this is the
+/// Traveller half, which had no iOS seam yet.
+///
+/// iOS parameters: resolve once at the local-world entry tap in
+/// the single-window entry sheet (safe-area aware, VoiceOver
+/// reads the resolved name), never cache across a locale change
+/// or scene-phase cycle, and require no entitlement — a display
+/// name is presentation only, never an identity credential.
+public enum TravellerFallbackNameLabels {
+    public static let english = "Traveller"
+
+    public static let key = L10n.Shell.World.travellerFallbackName
+
+    /// Resolved display name for local-world entry in `locale`.
+    public static func resolve(displayName: String?, in locale: Locale) -> String {
+        resolve(displayName: displayName) { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        displayName: String?,
+        localized: (L10nKey) -> String
+    ) -> String {
+        let trimmed = (displayName ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+        let value = localized(key)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty
+            || value == key.rawValue
+            || value == "world_traveller_fallback_name"
+        {
+            return english
+        }
+        return value
+    }
+}

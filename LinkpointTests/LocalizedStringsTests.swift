@@ -393,3 +393,49 @@ final class LocalizedStringsTests: XCTestCase {
         #endif
     }
 }
+
+/// Mirror cycle 820 (iOS): Traveller fallback name vectors,
+/// mirroring Android ae0ffcbd semantics.
+final class TravellerFallbackNameLabelsTests: XCTestCase {
+    func testNonBlankNameTrimmedVerbatim() {
+        let resolved = TravellerFallbackNameLabels.resolve(
+            displayName: "  Kal  "
+        ) { _ in "Voyageur" }
+        XCTAssertEqual(resolved, "Kal")
+    }
+
+    func testBlankNameUsesLocalizedFallback() {
+        for blank in [nil, "", "   ", "\n\t"] as [String?] {
+            let resolved = TravellerFallbackNameLabels.resolve(
+                displayName: blank
+            ) { _ in "Voyageur" }
+            XCTAssertEqual(resolved, "Voyageur")
+        }
+    }
+
+    func testBlankCatalogDegradesToEnglish() {
+        let resolved = TravellerFallbackNameLabels.resolve(
+            displayName: ""
+        ) { _ in "  " }
+        XCTAssertEqual(resolved, "Traveller")
+    }
+
+    func testRawKeyCatalogDegradesToEnglish() {
+        for raw in [
+            "shell.world.traveller_fallback_name",
+            "world_traveller_fallback_name",
+        ] {
+            let resolved = TravellerFallbackNameLabels.resolve(
+                displayName: nil
+            ) { _ in raw }
+            XCTAssertEqual(resolved, "Traveller")
+        }
+    }
+
+    func testLocalizedFallbackTrimmed() {
+        let resolved = TravellerFallbackNameLabels.resolve(
+            displayName: ""
+        ) { _ in "  Reisender\n" }
+        XCTAssertEqual(resolved, "Reisender")
+    }
+}

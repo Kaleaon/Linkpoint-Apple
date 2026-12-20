@@ -3470,7 +3470,8 @@ extension LocalizedStrings.Shell {
     public enum World {
         public static let cam = L10nKey(rawValue: "shell.world.cam")
         public static let fly = L10nKey(rawValue: "shell.world.fly")
-        public static let allKeys: [L10nKey] = [cam, fly]
+        public static let travellerFallbackName = L10nKey(rawValue: "shell.world.traveller_fallback_name")
+        public static let allKeys: [L10nKey] = [cam, fly, travellerFallbackName]
     }
 
     public enum WorldControls {
