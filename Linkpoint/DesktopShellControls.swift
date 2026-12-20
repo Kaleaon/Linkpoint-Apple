@@ -74,6 +74,7 @@ final class ShellCommandRouter {
         case openAppearance
         case openAnimationOverrider
         case captureSnapshot
+        case sitOnGround
         case standUp
         case cycleCameraMode
         case setCameraMode(CameraRigMode)
@@ -129,6 +130,7 @@ final class ShellCommandRouter {
              .openAppearance,
              .openAnimationOverrider,
              .captureSnapshot,
+             .sitOnGround,
              .standUp,
              .cycleCameraMode,
              .setCameraMode,
