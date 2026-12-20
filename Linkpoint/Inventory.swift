@@ -202,13 +202,48 @@ struct InventoryItemInfo: Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
+/// Thread-safe lazy cache for `WearableResolutionPolicy.Inventory` stored
+/// inside `InventorySnapshot` so value copies share the materialized index
+/// without rebuilding it eagerly on every `session.inventory` emission.
+private final class LazyWearablePolicyInventoryBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cached: WearableResolutionPolicy.Inventory?
+
+    var isMaterialized: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cached != nil
+    }
+
+    func getOrBuild(
+        _ build: () -> WearableResolutionPolicy.Inventory
+    ) -> WearableResolutionPolicy.Inventory {
+        lock.lock()
+        if let existing = cached {
+            lock.unlock()
+            return existing
+        }
+        lock.unlock()
+
+        let built = build()
+        lock.lock()
+        if let existing = cached {
+            lock.unlock()
+            return existing
+        }
+        cached = built
+        lock.unlock()
+        return built
+    }
+}
+
 /// A value-type copy of the base `InventoryState` (rootId /
 /// folders / items / loaded), converted once at the bridge so the
 /// workspace and the pure helpers work in Foundation types.
 /// The base state itself is the authority; the snapshot is a
 /// read — mutations go through the bridge verbs and the view
 /// re-reads the snapshot after each one.
-struct InventorySnapshot: Equatable {
+struct InventorySnapshot: Equatable, Sendable {
     let rootId: UUID?
     let folders: [UUID: InventoryFolderInfo]
     let items: [UUID: [InventoryItemInfo]]
@@ -219,7 +254,13 @@ struct InventorySnapshot: Equatable {
     private let cachedCurrentOutfitFolderId: UUID?
     private let cachedMyOutfitsFolderId: UUID?
     private let itemById: [UUID: InventoryItemInfo]
-    private let cachedPolicyInventory: WearableResolutionPolicy.Inventory
+    private let policyInventoryBox: LazyWearablePolicyInventoryBox
+
+    /// True once `toWearablePolicyInventory()` (or a wearable helper that
+    /// resolves links) has materialized the cached wearable policy index.
+    var hasCachedWearablePolicyInventory: Bool {
+        policyInventoryBox.isMaterialized
+    }
 
     init(rootId: UUID? = nil,
          folders: [UUID: InventoryFolderInfo] = [:],
@@ -252,24 +293,37 @@ struct InventorySnapshot: Equatable {
         self.cachedCurrentOutfitFolderId = currentOutfitId
         self.cachedMyOutfitsFolderId = myOutfitsId
 
-        let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
         let totalItemCount = items.values.reduce(0) { $0 + $1.count }
-        var flattenedPolicyItems: [WearableResolutionPolicy.Item] = []
-        flattenedPolicyItems.reserveCapacity(totalItemCount)
         var byId: [UUID: InventoryItemInfo] = [:]
         byId.reserveCapacity(totalItemCount)
-        for folderId in sortedFolderIds {
-            if let list = items[folderId] {
-                for item in list {
-                    flattenedPolicyItems.append(item.toWearablePolicyItem())
-                    if byId[item.id] == nil {
-                        byId[item.id] = item
-                    }
-                }
+        for list in items.values {
+            for item in list where byId[item.id] == nil {
+                byId[item.id] = item
             }
         }
         self.itemById = byId
-        self.cachedPolicyInventory = WearableResolutionPolicy.Inventory(items: flattenedPolicyItems)
+        self.policyInventoryBox = LazyWearablePolicyInventoryBox()
+    }
+
+    init(rootId: UUID?,
+         folders: [UUID: InventoryFolderInfo],
+         items: [UUID: [InventoryItemInfo]],
+         loaded: Set<UUID>,
+         childrenByParent: [UUID: [InventoryFolderInfo]],
+         cachedTrashFolderId: UUID?,
+         cachedCurrentOutfitFolderId: UUID?,
+         cachedMyOutfitsFolderId: UUID?,
+         itemById: [UUID: InventoryItemInfo]) {
+        self.rootId = rootId
+        self.folders = folders
+        self.items = items
+        self.loaded = loaded
+        self.childrenByParent = childrenByParent
+        self.cachedTrashFolderId = cachedTrashFolderId
+        self.cachedCurrentOutfitFolderId = cachedCurrentOutfitFolderId
+        self.cachedMyOutfitsFolderId = cachedMyOutfitsFolderId
+        self.itemById = itemById
+        self.policyInventoryBox = LazyWearablePolicyInventoryBox()
     }
 
     static func == (lhs: InventorySnapshot, rhs: InventorySnapshot) -> Bool {
@@ -337,6 +391,10 @@ struct InventorySnapshot: Equatable {
         (childrenByParent[folder] ?? []).sorted(by: inventoryNameOrder)
     }
 
+    fileprivate func unsortedChildren(of folder: UUID) -> [InventoryFolderInfo] {
+        childrenByParent[folder] ?? []
+    }
+
     /// Returns the Trash system folder (`FT_TRASH = 14`), if
     /// present in the folder skeleton.
     func trashFolderId() -> UUID? {
@@ -366,16 +424,191 @@ struct InventorySnapshot: Equatable {
         itemById[id]
     }
 
+    /// Returns a new snapshot with `item` inserted or replaced in its target
+    /// folder, updating only the affected folder list(s) and `itemById` without
+    /// rebuilding folder indexes or wearable caches.
+    func upsertingItem(_ item: InventoryItemInfo) -> InventorySnapshot {
+        var nextItems = items
+        var nextItemById = itemById
+        if let existing = nextItemById[item.id] {
+            if var oldList = nextItems[existing.parentId] {
+                oldList.removeAll { $0.id == item.id }
+                nextItems[existing.parentId] = oldList
+            }
+            if existing.parentId != item.parentId,
+               var destList = nextItems[item.parentId] {
+                destList.removeAll { $0.id == item.id }
+                nextItems[item.parentId] = destList
+            }
+        }
+        var dest = nextItems[item.parentId] ?? []
+        dest.append(item)
+        nextItems[item.parentId] = dest
+        nextItemById[item.id] = item
+        return InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: nextItems,
+            loaded: loaded,
+            childrenByParent: childrenByParent,
+            cachedTrashFolderId: cachedTrashFolderId,
+            cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
+            cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            itemById: nextItemById
+        )
+    }
+
+    /// Returns a new snapshot with `itemIds` removed from their owning folders,
+    /// touching only folders that actually contain a removed item.
+    func removingItems(ids itemIds: Set<UUID>) -> (snapshot: InventorySnapshot, changed: Bool) {
+        guard !itemIds.isEmpty else { return (self, false) }
+        var affectedFolderIds: Set<UUID> = []
+        for itemId in itemIds {
+            if let existing = itemById[itemId] {
+                affectedFolderIds.insert(existing.parentId)
+            }
+        }
+        guard !affectedFolderIds.isEmpty else { return (self, false) }
+
+        var nextItems = items
+        var nextItemById = itemById
+        var changed = false
+        for folderId in affectedFolderIds {
+            guard let list = nextItems[folderId] else { continue }
+            let filtered = list.filter { !itemIds.contains($0.id) }
+            if filtered.count != list.count {
+                nextItems[folderId] = filtered
+                changed = true
+            }
+        }
+        guard changed else { return (self, false) }
+        for itemId in itemIds {
+            nextItemById.removeValue(forKey: itemId)
+        }
+        let next = InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: nextItems,
+            loaded: loaded,
+            childrenByParent: childrenByParent,
+            cachedTrashFolderId: cachedTrashFolderId,
+            cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
+            cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            itemById: nextItemById
+        )
+        return (next, true)
+    }
+
+    /// Applies folder and item thumbnail overlays incrementally without
+    /// rebuilding unchanged folder or item indexes.
+    func applyingThumbnailOverlay(
+        folderOverlay: [UUID: UUID?],
+        itemOverlay: [UUID: UUID?]
+    ) -> (snapshot: InventorySnapshot, changed: Bool) {
+        guard !folderOverlay.isEmpty || !itemOverlay.isEmpty else {
+            return (self, false)
+        }
+
+        var nextFolders = folders
+        var nextChildrenByParent = childrenByParent
+        var foldersChanged = false
+        for (folderId, overlayThumb) in folderOverlay {
+            guard var folder = nextFolders[folderId] else { continue }
+            let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
+            if folder.thumbnailId != normalized {
+                folder.thumbnailId = normalized
+                nextFolders[folderId] = folder
+                if let parentId = folder.parentId,
+                   var siblings = nextChildrenByParent[parentId],
+                   let idx = siblings.firstIndex(where: { $0.id == folderId }) {
+                    siblings[idx] = folder
+                    nextChildrenByParent[parentId] = siblings
+                }
+                foldersChanged = true
+            }
+        }
+
+        var nextItems = items
+        var nextItemById = itemById
+        var itemsChanged = false
+        if !itemOverlay.isEmpty {
+            var affectedFolderIds: Set<UUID> = []
+            for (itemId, overlayThumb) in itemOverlay {
+                guard let existing = nextItemById[itemId] else { continue }
+                let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
+                if existing.thumbnailId != normalized {
+                    affectedFolderIds.insert(existing.parentId)
+                }
+            }
+            for folderId in affectedFolderIds {
+                guard var list = nextItems[folderId] else { continue }
+                var listChanged = false
+                for index in list.indices {
+                    let itemId = list[index].id
+                    if let overlayThumb = itemOverlay[itemId] {
+                        let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
+                        if list[index].thumbnailId != normalized {
+                            list[index].thumbnailId = normalized
+                            nextItemById[itemId] = list[index]
+                            listChanged = true
+                        }
+                    }
+                }
+                if listChanged {
+                    nextItems[folderId] = list
+                    itemsChanged = true
+                }
+            }
+        }
+
+        guard foldersChanged || itemsChanged else {
+            return (self, false)
+        }
+        let next = InventorySnapshot(
+            rootId: rootId,
+            folders: nextFolders,
+            items: nextItems,
+            loaded: loaded,
+            childrenByParent: nextChildrenByParent,
+            cachedTrashFolderId: cachedTrashFolderId,
+            cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
+            cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            itemById: nextItemById
+        )
+        return (next, true)
+    }
+
     /// Builds a deterministically ordered `WearableResolutionPolicy.Inventory`
-    /// across all loaded folders so `AT_LINK` chains resolve consistently.
+    /// across all loaded folders on first use so `AT_LINK` chains resolve
+    /// consistently without eagerly double-indexing on every snapshot update.
     func toWearablePolicyInventory() -> WearableResolutionPolicy.Inventory {
-        cachedPolicyInventory
+        policyInventoryBox.getOrBuild {
+            let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
+            let totalItemCount = items.values.reduce(0) { $0 + $1.count }
+            var flattened: [WearableResolutionPolicy.Item] = []
+            flattened.reserveCapacity(totalItemCount)
+            var byId: [UUID: WearableResolutionPolicy.Item] = [:]
+            byId.reserveCapacity(totalItemCount)
+            for folderId in sortedFolderIds {
+                if let list = items[folderId] {
+                    for item in list {
+                        let policyItem = item.toWearablePolicyItem()
+                        flattened.append(policyItem)
+                        if byId[policyItem.id] == nil {
+                            byId[policyItem.id] = policyItem
+                        }
+                    }
+                }
+            }
+            return WearableResolutionPolicy.Inventory(items: flattened, preindexedById: byId)
+        }
     }
 
     /// Follows `AT_LINK` (24) chains across loaded folders using
     /// `WearableResolutionPolicy.Inventory.resolveItem(_:)`.
     func resolveLinkedItem(_ item: InventoryItemInfo) -> InventoryItemInfo {
-        let resolved = cachedPolicyInventory.resolveItem(item.toWearablePolicyItem())
+        guard item.assetType == WearableResolutionPolicy.assetLink else { return item }
+        let resolved = toWearablePolicyInventory().resolveItem(item.toWearablePolicyItem())
         if resolved.id == item.id { return item }
         return itemById[resolved.id] ?? item
     }
@@ -638,6 +871,402 @@ struct InventorySnapshot: Equatable {
     /// so the base landing and the shell agree on the set.
     func staleDescendantIds(under refreshedParent: UUID, serverFolderIds: Set<UUID>) -> Set<UUID> {
         subtreeFolderIds(refreshedParent).subtracting([refreshedParent]).subtracting(serverFolderIds)
+    }
+}
+
+/// Per-session incremental builder for `InventorySnapshot`.
+///
+/// Caches parsed `UUID` values (bounded to `maxUuidCacheEntries`), reuses
+/// unchanged `InventoryFolderInfo` entries and `[InventoryItemInfo]` arrays
+/// across emissions, and updates `childrenByParent`, `itemById`, and system
+/// folder caches incrementally for only the folders that changed.
+final class InventorySnapshotBridge {
+    static let defaultMaxUuidCacheEntries = 65_536
+
+    private let maxUuidCacheEntries: Int
+    private var uuidCache: [String: UUID] = [:]
+    private var folders: [UUID: InventoryFolderInfo] = [:]
+    private var items: [UUID: [InventoryItemInfo]] = [:]
+    private var childrenByParent: [UUID: [InventoryFolderInfo]] = [:]
+    private var itemById: [UUID: InventoryItemInfo] = [:]
+    private var cachedTrashFolderId: UUID?
+    private var cachedCurrentOutfitFolderId: UUID?
+    private var cachedMyOutfitsFolderId: UUID?
+
+    #if canImport(linkpoint_base)
+        private var previousKotlinFolders: [UUID: InventoryFolder] = [:]
+        private var previousRawItemsByFolder: [UUID: AnyObject] = [:]
+        private var previousKotlinItemsByFolder: [UUID: [InventoryItem]] = [:]
+    #endif
+
+    init(maxUuidCacheEntries: Int = InventorySnapshotBridge.defaultMaxUuidCacheEntries) {
+        self.maxUuidCacheEntries = max(0, maxUuidCacheEntries)
+    }
+
+    var cachedUUIDCount: Int {
+        uuidCache.count
+    }
+
+    /// Resets all cached UUID parses, converted folder/item slices, and
+    /// incremental indexes on disconnect, reconnect, or logout.
+    func reset() {
+        uuidCache.removeAll(keepingCapacity: false)
+        folders.removeAll(keepingCapacity: false)
+        items.removeAll(keepingCapacity: false)
+        childrenByParent.removeAll(keepingCapacity: false)
+        itemById.removeAll(keepingCapacity: false)
+        cachedTrashFolderId = nil
+        cachedCurrentOutfitFolderId = nil
+        cachedMyOutfitsFolderId = nil
+        #if canImport(linkpoint_base)
+            previousKotlinFolders.removeAll(keepingCapacity: false)
+            previousRawItemsByFolder.removeAll(keepingCapacity: false)
+            previousKotlinItemsByFolder.removeAll(keepingCapacity: false)
+        #endif
+    }
+
+    /// Parses a UUID string using the bounded per-session cache so repeated
+    /// folder, creator, owner, and group UUIDs parse once per session.
+    func parseUUID(_ raw: String) -> UUID? {
+        if let cached = uuidCache[raw] {
+            return cached
+        }
+        guard let parsed = UUID(uuidString: raw) else { return nil }
+        if uuidCache.count < maxUuidCacheEntries {
+            uuidCache[raw] = parsed
+        }
+        return parsed
+    }
+
+    /// Incrementally applies a pure-Swift folder/item state against the
+    /// previous converted state, reusing unchanged folder slices and updating
+    /// `childrenByParent`, `itemById`, and system folder caches only for
+    /// changed folders.
+    func apply(
+        rootId: UUID?,
+        folders incomingFolders: [UUID: InventoryFolderInfo],
+        items incomingItems: [UUID: [InventoryItemInfo]],
+        loaded: Set<UUID>
+    ) -> InventorySnapshot {
+        applyFolderDelta(incomingFolders)
+        applyItemDelta(incomingItems)
+        return InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: items,
+            loaded: loaded,
+            childrenByParent: childrenByParent,
+            cachedTrashFolderId: cachedTrashFolderId,
+            cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
+            cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            itemById: itemById
+        )
+    }
+
+    #if canImport(linkpoint_base)
+        /// Incrementally converts a live `linkpoint_base.InventoryState` into an
+        /// `InventorySnapshot`, reusing unchanged folder/item conversions and
+        /// caching parsed UUID strings across emissions.
+        func convert(_ base: InventoryState) -> InventorySnapshot {
+            let rootId = base.rootId.flatMap { parseUUID("\($0)") }
+
+            var nextFolders: [UUID: InventoryFolderInfo] = [:]
+            nextFolders.reserveCapacity(base.folders.count)
+            var nextKotlinFolders: [UUID: InventoryFolder] = [:]
+            nextKotlinFolders.reserveCapacity(base.folders.count)
+            for (key, folder) in base.folders {
+                guard let id = parseUUID("\(key)") else { continue }
+                nextKotlinFolders[id] = folder
+                if let prevKotlin = previousKotlinFolders[id],
+                   prevKotlin === folder,
+                   let prevConverted = folders[id] {
+                    nextFolders[id] = prevConverted
+                } else {
+                    let converted = InventoryFolderInfo(
+                        id: id,
+                        parentId: folder.parentId.flatMap { parseUUID("\($0)") },
+                        name: folder.name,
+                        typeDefault: Int(folder.typeDefault),
+                        version: Int(folder.version)
+                    )
+                    if let prevConverted = folders[id], prevConverted == converted {
+                        nextFolders[id] = prevConverted
+                    } else {
+                        nextFolders[id] = converted
+                    }
+                }
+            }
+            previousKotlinFolders = nextKotlinFolders
+
+            var nextItems: [UUID: [InventoryItemInfo]] = [:]
+            nextItems.reserveCapacity(base.items.count)
+            var nextRawItems: [UUID: AnyObject] = [:]
+            nextRawItems.reserveCapacity(base.items.count)
+            var nextKotlinItems: [UUID: [InventoryItem]] = [:]
+            nextKotlinItems.reserveCapacity(base.items.count)
+            for (key, list) in base.items {
+                guard let folderId = parseUUID("\(key)") else { continue }
+                let rawObj = list as AnyObject
+                nextRawItems[folderId] = rawObj
+                nextKotlinItems[folderId] = list
+                if let prevRaw = previousRawItemsByFolder[folderId],
+                   prevRaw === rawObj,
+                   let prevConverted = items[folderId] {
+                    nextItems[folderId] = prevConverted
+                } else if let prevKotlinList = previousKotlinItemsByFolder[folderId],
+                          prevKotlinList.count == list.count,
+                          zip(prevKotlinList, list).allSatisfy({ $0 === $1 }),
+                          let prevConverted = items[folderId] {
+                    nextItems[folderId] = prevConverted
+                } else {
+                    let converted = convertKotlinItems(list, folderId: folderId)
+                    if let prevConverted = items[folderId], prevConverted == converted {
+                        nextItems[folderId] = prevConverted
+                    } else {
+                        nextItems[folderId] = converted
+                    }
+                }
+            }
+            previousRawItemsByFolder = nextRawItems
+            previousKotlinItemsByFolder = nextKotlinItems
+
+            var loaded = Set<UUID>()
+            loaded.reserveCapacity(base.loaded.count)
+            for rawId in base.loaded {
+                if let uuid = parseUUID("\(rawId)") {
+                    loaded.insert(uuid)
+                }
+            }
+
+            return apply(
+                rootId: rootId,
+                folders: nextFolders,
+                items: nextItems,
+                loaded: loaded
+            )
+        }
+
+        private func convertKotlinItems(
+            _ list: [InventoryItem],
+            folderId: UUID
+        ) -> [InventoryItemInfo] {
+            var converted: [InventoryItemInfo] = []
+            converted.reserveCapacity(list.count)
+            for item in list {
+                guard let id = parseUUID("\(item.id)") else { continue }
+                converted.append(InventoryItemInfo(
+                    id: id,
+                    parentId: folderId,
+                    name: item.name,
+                    assetType: Int(item.assetType),
+                    description: item.description_,
+                    assetId: item.assetId.flatMap { parseUUID("\($0)") },
+                    invType: Int(item.invType),
+                    flags: Int(item.flags),
+                    creatorId: parseUUID("\(item.creatorId)") ?? InventoryStreaming.nullUuid,
+                    ownerId: parseUUID("\(item.ownerId)") ?? InventoryStreaming.nullUuid,
+                    groupId: parseUUID("\(item.groupId)") ?? InventoryStreaming.nullUuid,
+                    groupOwned: item.groupOwned,
+                    baseMask: UInt32(bitPattern: item.baseMask),
+                    ownerMask: UInt32(bitPattern: item.ownerMask),
+                    groupMask: UInt32(bitPattern: item.groupMask),
+                    everyoneMask: UInt32(bitPattern: item.everyoneMask),
+                    nextOwnerMask: UInt32(bitPattern: item.nextOwnerMask),
+                    saleType: Int(item.saleType),
+                    salePrice: Int(item.salePrice),
+                    creationDate: item.creationDate
+                ))
+            }
+            return converted
+        }
+    #endif
+
+    // MARK: - Incremental Index Maintenance
+
+    private func applyFolderDelta(_ incoming: [UUID: InventoryFolderInfo]) {
+        var needsTrashRecompute = false
+        var needsCurrentOutfitRecompute = false
+        var needsMyOutfitsRecompute = false
+
+        // 1. Remove deleted folders.
+        if !folders.isEmpty {
+            var removedIds: [UUID] = []
+            for id in folders.keys where incoming[id] == nil {
+                removedIds.append(id)
+            }
+            for id in removedIds {
+                if let old = folders.removeValue(forKey: id) {
+                    removeChild(old)
+                    if cachedTrashFolderId == id {
+                        cachedTrashFolderId = nil
+                        needsTrashRecompute = true
+                    }
+                    if cachedCurrentOutfitFolderId == id {
+                        cachedCurrentOutfitFolderId = nil
+                        needsCurrentOutfitRecompute = true
+                    }
+                    if cachedMyOutfitsFolderId == id {
+                        cachedMyOutfitsFolderId = nil
+                        needsMyOutfitsRecompute = true
+                    }
+                }
+            }
+        }
+
+        // 2. Insert added folders and update modified folders.
+        for (id, incomingFolder) in incoming {
+            if let existing = folders[id] {
+                if existing == incomingFolder { continue }
+                folders[id] = incomingFolder
+                if existing.parentId == incomingFolder.parentId {
+                    replaceChild(incomingFolder)
+                } else {
+                    removeChild(existing)
+                    appendChild(incomingFolder)
+                }
+                if cachedTrashFolderId == id && incomingFolder.typeDefault != 14 {
+                    cachedTrashFolderId = nil
+                    needsTrashRecompute = true
+                } else if cachedTrashFolderId == nil && incomingFolder.typeDefault == 14 {
+                    cachedTrashFolderId = id
+                }
+                if cachedCurrentOutfitFolderId == id
+                    && incomingFolder.typeDefault != AgentWearablesFoundationPolicy.ftCurrentOutfit {
+                    cachedCurrentOutfitFolderId = nil
+                    needsCurrentOutfitRecompute = true
+                } else if cachedCurrentOutfitFolderId == nil
+                    && incomingFolder.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit {
+                    cachedCurrentOutfitFolderId = id
+                }
+                if cachedMyOutfitsFolderId == id
+                    && incomingFolder.typeDefault != AgentWearablesFoundationPolicy.ftMyOutfits {
+                    cachedMyOutfitsFolderId = nil
+                    needsMyOutfitsRecompute = true
+                } else if cachedMyOutfitsFolderId == nil
+                    && incomingFolder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
+                    cachedMyOutfitsFolderId = id
+                }
+            } else {
+                folders[id] = incomingFolder
+                appendChild(incomingFolder)
+                if cachedTrashFolderId == nil && incomingFolder.typeDefault == 14 {
+                    cachedTrashFolderId = id
+                }
+                if cachedCurrentOutfitFolderId == nil
+                    && incomingFolder.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit {
+                    cachedCurrentOutfitFolderId = id
+                }
+                if cachedMyOutfitsFolderId == nil
+                    && incomingFolder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
+                    cachedMyOutfitsFolderId = id
+                }
+            }
+        }
+
+        if needsTrashRecompute && cachedTrashFolderId == nil {
+            cachedTrashFolderId = folders.values.first { $0.typeDefault == 14 }?.id
+        }
+        if needsCurrentOutfitRecompute && cachedCurrentOutfitFolderId == nil {
+            cachedCurrentOutfitFolderId = folders.values.first {
+                $0.typeDefault == AgentWearablesFoundationPolicy.ftCurrentOutfit
+            }?.id
+        }
+        if needsMyOutfitsRecompute && cachedMyOutfitsFolderId == nil {
+            cachedMyOutfitsFolderId = folders.values.first {
+                $0.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits
+            }?.id
+        }
+    }
+
+    private func applyItemDelta(_ incoming: [UUID: [InventoryItemInfo]]) {
+        var removedFolderIds: [UUID] = []
+        if !items.isEmpty {
+            for folderId in items.keys where incoming[folderId] == nil {
+                removedFolderIds.append(folderId)
+            }
+        }
+
+        var changedFolders: [(folderId: UUID, oldList: [InventoryItemInfo]?, newList: [InventoryItemInfo])] = []
+        for (folderId, incomingList) in incoming {
+            if let existingList = items[folderId] {
+                if Self.sharesIdenticalBuffer(existingList, incomingList) || existingList == incomingList {
+                    continue
+                }
+                changedFolders.append((folderId: folderId, oldList: existingList, newList: incomingList))
+            } else {
+                changedFolders.append((folderId: folderId, oldList: nil, newList: incomingList))
+            }
+        }
+
+        guard !removedFolderIds.isEmpty || !changedFolders.isEmpty else { return }
+
+        // Phase 1: remove old items from removed/changed folders first so
+        // cross-folder moves within a single emission cannot clobber the
+        // destination folder's insertion in Phase 2.
+        for folderId in removedFolderIds {
+            if let oldList = items.removeValue(forKey: folderId) {
+                for item in oldList where itemById[item.id]?.parentId == folderId {
+                    itemById.removeValue(forKey: item.id)
+                }
+            }
+        }
+        for change in changedFolders {
+            if let oldList = change.oldList {
+                for item in oldList where itemById[item.id]?.parentId == change.folderId {
+                    itemById.removeValue(forKey: item.id)
+                }
+            }
+        }
+
+        // Phase 2: apply new item lists and index their items.
+        for change in changedFolders {
+            items[change.folderId] = change.newList
+            for item in change.newList {
+                itemById[item.id] = item
+            }
+        }
+    }
+
+    private func appendChild(_ folder: InventoryFolderInfo) {
+        guard let parentId = folder.parentId else { return }
+        childrenByParent[parentId, default: []].append(folder)
+    }
+
+    private func removeChild(_ folder: InventoryFolderInfo) {
+        guard let parentId = folder.parentId,
+              var siblings = childrenByParent[parentId] else { return }
+        siblings.removeAll { $0.id == folder.id }
+        if siblings.isEmpty {
+            childrenByParent.removeValue(forKey: parentId)
+        } else {
+            childrenByParent[parentId] = siblings
+        }
+    }
+
+    private func replaceChild(_ folder: InventoryFolderInfo) {
+        guard let parentId = folder.parentId else { return }
+        if var siblings = childrenByParent[parentId],
+           let idx = siblings.firstIndex(where: { $0.id == folder.id }) {
+            siblings[idx] = folder
+            childrenByParent[parentId] = siblings
+        } else {
+            childrenByParent[parentId, default: []].append(folder)
+        }
+    }
+
+    /// O(1) fast path checking whether two Swift arrays share the exact same
+    /// copy-on-write storage buffer (or are both empty).
+    private static func sharesIdenticalBuffer(
+        _ lhs: [InventoryItemInfo],
+        _ rhs: [InventoryItemInfo]
+    ) -> Bool {
+        if lhs.count != rhs.count { return false }
+        if lhs.isEmpty { return true }
+        return lhs.withUnsafeBufferPointer { lBuf in
+            rhs.withUnsafeBufferPointer { rBuf in
+                lBuf.baseAddress != nil && lBuf.baseAddress == rBuf.baseAddress
+            }
+        }
     }
 }
 
@@ -1705,6 +2334,21 @@ enum InventoryDeepSearchLogic {
     /// deep search so large inventories do not stall the session.
     static let maxConcurrentFetches = 3
 
+    /// Returns the number of known folders in `snapshot` that have not yet
+    /// been fetched, excluding any in `excluded`, in O(F) time without BFS
+    /// traversal, queue allocation, or string sorting.
+    static func unloadedFolderCount(
+        in snapshot: InventorySnapshot,
+        excluding excluded: Set<UUID> = []
+    ) -> Int {
+        var count = 0
+        for folderId in snapshot.folders.keys where !snapshot.loaded.contains(folderId)
+            && !excluded.contains(folderId) {
+            count += 1
+        }
+        return count
+    }
+
     /// Returns known folder UUIDs that have not yet been fetched,
     /// excluding any in [excluded]. Ordered breadth-first from `rootId`
     /// (with deterministic name order per level) so shallow folders load
@@ -1713,32 +2357,95 @@ enum InventoryDeepSearchLogic {
         in snapshot: InventorySnapshot,
         excluding excluded: Set<UUID> = []
     ) -> [UUID] {
+        let folderCount = snapshot.folders.count
+        if folderCount == 0 { return [] }
+
         var visited = Set<UUID>()
+        visited.reserveCapacity(folderCount)
         var result: [UUID] = []
 
         if let rootId = snapshot.rootId, snapshot.folders[rootId] != nil {
             var queue: [UUID] = [rootId]
+            queue.reserveCapacity(folderCount)
+            var head = 0
             visited.insert(rootId)
-            while !queue.isEmpty {
-                let current = queue.removeFirst()
+            while head < queue.count {
+                let current = queue[head]
+                head += 1
                 if !snapshot.loaded.contains(current) && !excluded.contains(current) {
                     result.append(current)
                 }
-                for child in snapshot.children(of: current) where visited.insert(child.id).inserted {
-                    queue.append(child.id)
+                let children = snapshot.unsortedChildren(of: current)
+                if children.count == 1 {
+                    let childId = children[0].id
+                    if visited.insert(childId).inserted {
+                        queue.append(childId)
+                    }
+                } else if children.count > 1 {
+                    for childId in sortedFolderIds(children) where visited.insert(childId).inserted {
+                        queue.append(childId)
+                    }
                 }
             }
         }
 
-        let orphans = snapshot.folders.values
-            .filter { !visited.contains($0.id) }
-            .sorted(by: inventoryNameOrder)
-        for folder in orphans {
-            if !snapshot.loaded.contains(folder.id) && !excluded.contains(folder.id) {
-                result.append(folder.id)
+        if visited.count < folderCount {
+            var unloadedOrphans: [InventoryFolderInfo] = []
+            for folder in snapshot.folders.values where !visited.contains(folder.id)
+                && !snapshot.loaded.contains(folder.id)
+                && !excluded.contains(folder.id) {
+                unloadedOrphans.append(folder)
+            }
+            if !unloadedOrphans.isEmpty {
+                result.append(contentsOf: sortedFolderIds(unloadedOrphans))
             }
         }
         return result
+    }
+
+    /// Drains up to `limit` pending folder IDs from `wave` starting at
+    /// `cursor`, skipping IDs that were removed, already loaded, or
+    /// already `attempted`.
+    static func nextWaveBatch(
+        from wave: [UUID],
+        cursor: inout Int,
+        in snapshot: InventorySnapshot,
+        attempted: inout Set<UUID>,
+        limit: Int = maxConcurrentFetches
+    ) -> [UUID] {
+        guard limit > 0 else { return [] }
+        var batch: [UUID] = []
+        batch.reserveCapacity(limit)
+        while cursor < wave.count && batch.count < limit {
+            let candidate = wave[cursor]
+            cursor += 1
+            if snapshot.folders[candidate] == nil
+                || snapshot.loaded.contains(candidate)
+                || attempted.contains(candidate) {
+                continue
+            }
+            attempted.insert(candidate)
+            batch.append(candidate)
+        }
+        return batch
+    }
+
+    private static func sortedFolderIds(_ folders: [InventoryFolderInfo]) -> [UUID] {
+        if folders.count <= 1 {
+            return folders.map { $0.id }
+        }
+        var keyed: [(id: UUID, lowercaseName: String)] = []
+        keyed.reserveCapacity(folders.count)
+        for folder in folders {
+            keyed.append((id: folder.id, lowercaseName: folder.name.lowercased()))
+        }
+        keyed.sort { lhs, rhs in
+            if lhs.lowercaseName != rhs.lowercaseName {
+                return lhs.lowercaseName < rhs.lowercaseName
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        return keyed.map { $0.id }
     }
 }
 

@@ -6,6 +6,8 @@ import Foundation
 import Observation
 #if canImport(UIKit)
     import UIKit
+#elseif canImport(AppKit)
+    import AppKit
 #endif
 
 /// Pure-Swift snapshot of region state fed reactively from `session.region`.
@@ -137,6 +139,12 @@ final class TeleportStore {
     private(set) var parcelAccessList: [ParcelAccessEntry] = []
     /// Parcel ban-list entries for the active parcel.
     private(set) var parcelBanList: [ParcelAccessEntry] = []
+    /// Per-owner parcel object counts returned by `ParcelObjectOwnersReply`.
+    private(set) var parcelObjectOwners: [ParcelObjectOwnerEntry] = []
+    /// Whether an object-owners refresh request is currently in flight.
+    private(set) var parcelObjectOwnersLoading: Bool = false
+    /// Status or unsupported notice for the Object Owners sheet.
+    private(set) var parcelObjectOwnersStatusMessage: String?
     /// Most recent estate covenant reply for the active region/parcel.
     private(set) var currentCovenant: ParcelCovenantReply?
     /// Runtime capability flags probed on `linkpoint_base` (Slice 2).
@@ -161,6 +169,16 @@ final class TeleportStore {
     /// Bounded LRU cache (64 entries) and sanitized login `map-server-url`
     /// for grid-aware world map tiles. Cleared on logout and grid switch.
     let worldMapTileStore = WorldMapTileStore()
+    #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+        /// Bounded 64-entry LRU cache of pre-decoded `PlatformImage` tiles for
+        /// `loadMapTileImage`, synchronized with `worldMapTileStore.cacheGeneration`.
+        @ObservationIgnored private let decodedMapTileCache = MapTileLRUCache<PlatformImage>(
+            maxEntries: WorldMapTileStore.defaultMaxEntries
+        )
+        @ObservationIgnored private var decodedMapTileGeneration: UInt64 = 0
+        /// Optional test hook observing whether `loadMapTileImage` decoded off `@MainActor`.
+        @ObservationIgnored var onMapTileImageDecode: (@Sendable (Bool) -> Void)?
+    #endif
     /// Policy-enforcing ephemeral `URLSession` holder for world map tile fetches.
     @ObservationIgnored private let mapTileSessionHolder = EndpointPolicySessionHolder(policy: .publicOnly)
     /// Active grid `EndpointSecurityPolicy` enforced on `map-server-url` and tile fetches.
@@ -227,6 +245,8 @@ final class TeleportStore {
     @ObservationIgnored var saveParcelPropertiesHandler: ((ParcelPropertiesUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var updateParcelAccessListHandler: ((ParcelAccessListUpdateRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var returnParcelObjectsHandler: ((ParcelReturnObjectsRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var requestParcelObjectOwnersHandler: ((Int) async -> ParcelObjectOwnersGatewayOutcome)?
+    @ObservationIgnored var resolveParcelObjectOwnerNamesHandler: (([ParcelObjectOwnerEntry]) async -> [ParcelObjectOwnerEntry])?
     @ObservationIgnored var requestEstateCovenantHandler: ((Int) async -> ParcelCovenantGatewayOutcome)?
     @ObservationIgnored var buyParcelHandler: ((ParcelBuyRequest, [ParcelAdminGroup]) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var deedParcelHandler: ((ParcelDeedRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
@@ -394,6 +414,7 @@ final class TeleportStore {
             rawMapServerURL: nil,
             policy: endpointSecurityPolicy
         )
+        syncDecodedMapTileCache()
         worldMapBlocks = [:]
         worldMapBlocksUpdatedAt = nil
         lastTeleportTarget = nil
@@ -418,6 +439,7 @@ final class TeleportStore {
                 rawMapServerURL: worldMapTileStore.mapServerURL,
                 policy: policy
             )
+            syncDecodedMapTileCache()
         }
         rebuildMinimapSnapshot()
     }
@@ -860,6 +882,7 @@ final class TeleportStore {
             rawMapServerURL: raw,
             policy: effectivePolicy
         )
+        syncDecodedMapTileCache()
         rebuildMinimapSnapshot()
     }
 
@@ -1218,13 +1241,47 @@ final class TeleportStore {
         currentRegionTerrainHeights = heights
     }
 
-    #if canImport(UIKit)
+    private func syncDecodedMapTileCache() {
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            let currentGeneration = worldMapTileStore.cacheGeneration
+            if decodedMapTileGeneration != currentGeneration {
+                decodedMapTileCache.clear()
+                decodedMapTileGeneration = currentGeneration
+            }
+        #endif
+    }
+
+    #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+        /// Number of decoded `PlatformImage` entries currently cached for `loadMapTileImage` (<= 64).
+        var cachedMapTileImageCount: Int {
+            syncDecodedMapTileCache()
+            return decodedMapTileCache.size()
+        }
+
         /// Asynchronously loads a grid-aware map tile image using `MapSearchTeleportPolicy.tileURL`
-        /// and `WorldMapTileStore` (`MapTileLRUCache`, 64 entries). Returns nil when `map-server-url`
-        /// is absent/invalid (never falling back to Second Life tile hosts).
-        func loadMapTileImage(x: Int, y: Int, zoomLevel: Int = 1) async -> UIImage? {
-            if let cached = worldMapTileStore.cachedTileData(x: x, y: y, zoomLevel: zoomLevel),
-               let image = UIImage(data: cached) {
+        /// and `WorldMapTileStore` (`MapTileLRUCache`, 64 entries). Decodes tile bytes off
+        /// `@MainActor` via `MapTileImageDecoder` and caches decoded `PlatformImage` instances
+        /// in a bounded 64-entry LRU cache that clears on grid switch or logout.
+        /// Returns nil when `map-server-url` is absent/invalid (never falling back to Second Life tile hosts).
+        func loadMapTileImage(x: Int, y: Int, zoomLevel: Int = 1) async -> PlatformImage? {
+            syncDecodedMapTileCache()
+            let tileKey = WorldMapTileKey(x: x, y: y, zoomLevel: zoomLevel).cacheKey
+            let startGeneration = worldMapTileStore.cacheGeneration
+            if let cachedImage = decodedMapTileCache.get(tileKey) {
+                return cachedImage
+            }
+            if let cachedData = worldMapTileStore.cachedTileData(x: x, y: y, zoomLevel: zoomLevel) {
+                let decodeHook = onMapTileImageDecode
+                guard let cgImage = await MapTileImageDecoder.decodeCGImageOffMain(
+                          from: cachedData,
+                          onDecode: decodeHook
+                      ),
+                      worldMapTileStore.cacheGeneration == startGeneration else {
+                    syncDecodedMapTileCache()
+                    return nil
+                }
+                let image = MapTileImageDecoder.makePlatformImage(from: cgImage)
+                decodedMapTileCache.put(tileKey, image)
                 return image
             }
             guard let url = worldMapTileStore.tileURL(x: x, y: y, zoomLevel: zoomLevel),
@@ -1238,15 +1295,31 @@ final class TeleportStore {
                 )
                 guard let http = response as? HTTPURLResponse,
                       (200 ... 299).contains(http.statusCode),
-                      let image = UIImage(data: data) else {
+                      !data.isEmpty,
+                      worldMapTileStore.cacheGeneration == startGeneration else {
+                    syncDecodedMapTileCache()
                     return nil
                 }
+                let decodeHook = onMapTileImageDecode
+                guard let cgImage = await MapTileImageDecoder.decodeCGImageOffMain(
+                          from: data,
+                          onDecode: decodeHook
+                      ),
+                      worldMapTileStore.cacheGeneration == startGeneration else {
+                    syncDecodedMapTileCache()
+                    return nil
+                }
+                let image = MapTileImageDecoder.makePlatformImage(from: cgImage)
                 worldMapTileStore.storeTileData(data, x: x, y: y, zoomLevel: zoomLevel)
+                decodedMapTileCache.put(tileKey, image)
                 return image
             } catch {
                 return nil
             }
         }
+    #endif
+
+    #if canImport(UIKit)
 
         /// Renders a procedural terrain tile for the current region using
         /// `WorldMapTerrainRenderer.renderTerrainRGBA` and `MapSearchTeleportPolicy.terrainBandColor`.
@@ -2626,7 +2699,13 @@ final class TeleportStore {
         revision: Int64? = nil,
         nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
     ) {
+        let previousLocalId = currentParcel?.localId
         currentParcel = parcel
+        if parcel?.localId != previousLocalId {
+            parcelObjectOwners = []
+            parcelObjectOwnersLoading = false
+            parcelObjectOwnersStatusMessage = nil
+        }
         if let parcel {
             parcelRevision = max(parcelRevision + 1, parcel.revision)
             if let parcelEstateOwner = parcel.estateOwnerId {
@@ -2702,7 +2781,7 @@ final class TeleportStore {
         authority: ParcelAdminAuthorityContext,
         nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
     ) -> ParcelAdminGatewayOutcome {
-        guard authority.canPerform(request.mode.requiredAction) else {
+        guard request.effectiveRequiredActions.allSatisfy({ authority.canPerform($0) }) else {
             parcelAdminSaving = false
             parcelAdminStatusMessage = ParcelSaveSyncWait.message(
                 for: .notAuthorized,
@@ -2781,9 +2860,8 @@ final class TeleportStore {
             confirmedMessage: confirmedMessage
         )
 
-        let timeoutNs = UInt64(ParcelSaveSyncWait.timeoutSeconds * 1_000_000_000)
         parcelSaveTimeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: timeoutNs)
+            try? await Task.sleep(for: .seconds(ParcelSaveSyncWait.timeoutSeconds))
             guard let self, !Task.isCancelled else { return }
             self.checkParcelSaveWaitTimeout()
         }
@@ -2978,7 +3056,7 @@ final class TeleportStore {
                 )
                 return outcome
             }
-            try? await Task.sleep(nanoseconds: parcelSaveWaitPollIntervalNs)
+            try? await Task.sleep(for: .nanoseconds(parcelSaveWaitPollIntervalNs))
         }
     }
 
@@ -3129,6 +3207,126 @@ final class TeleportStore {
             return false
         }
         return true
+    }
+
+    /// Queries per-owner object counts for the current parcel via
+    /// `ParcelObjectOwnersRequest` (Low 56) and resolves resident/group display names.
+    @discardableResult
+    func refreshParcelObjectOwners() async -> ParcelObjectOwnersGatewayOutcome {
+        guard hasActiveSession else {
+            let message = "Not connected to grid."
+            parcelObjectOwnersStatusMessage = message
+            return .failed(message)
+        }
+        guard let parcel = currentParcel else {
+            let message = ParcelAdminGatingPolicy.waitingMessage
+            parcelObjectOwnersStatusMessage = message
+            return .failed(message)
+        }
+        guard parcelCapabilities.parcelObjectOwners else {
+            let message = "Parcel object owner queries are not supported by this linkpoint-base build."
+            parcelObjectOwners = []
+            parcelObjectOwnersStatusMessage = message
+            return .unsupported(message)
+        }
+        parcelObjectOwnersLoading = true
+        parcelObjectOwnersStatusMessage = nil
+        defer { parcelObjectOwnersLoading = false }
+
+        let outcome = await requestParcelObjectOwnersHandler?(parcel.localId)
+            ?? .unsupported("Parcel object owner queries are pending linkpoint-base support.")
+        switch outcome {
+        case .loaded(let rawEntries):
+            let resolved: [ParcelObjectOwnerEntry]
+            if let resolver = resolveParcelObjectOwnerNamesHandler {
+                resolved = await resolver(rawEntries)
+            } else {
+                resolved = rawEntries
+            }
+            parcelObjectOwners = resolved
+            parcelObjectOwnersStatusMessage = resolved.isEmpty ? "No objects found on this parcel." : nil
+            return .loaded(resolved)
+        case .unsupported(let message):
+            parcelObjectOwners = []
+            parcelObjectOwnersStatusMessage = message
+            return .unsupported(message)
+        case .failed(let message):
+            parcelObjectOwnersStatusMessage = message
+            return .failed(message)
+        }
+    }
+
+    /// Returns objects belonging only to `ownerIds` using `RT_LIST` (`1 << 4`),
+    /// gating every selected owner category through `ParcelAdminGatingPolicy.canPerform`
+    /// and never falling back to blanket returns when `RT_LIST` is unavailable.
+    @discardableResult
+    func returnParcelObjects(
+        forOwnerIds ownerIds: [UUID],
+        selfId: UUID?,
+        groups: [ParcelAdminGroup]
+    ) async -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return .failed("Not connected to grid.")
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .failed(ParcelAdminGatingPolicy.waitingMessage)
+        }
+        var seen: Set<UUID> = []
+        let uniqueOwnerIds = ownerIds.filter { seen.insert($0).inserted }
+        guard !uniqueOwnerIds.isEmpty else {
+            let message = "Select at least one owner before returning objects."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .failed(message)
+        }
+
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike
+        )
+        let ownersById = Dictionary(uniqueKeysWithValues: parcelObjectOwners.map { ($0.ownerId, $0) })
+        var requiredActions: [ParcelAdminAction] = []
+        for ownerId in uniqueOwnerIds {
+            let action: ParcelAdminAction
+            if let entry = ownersById[ownerId] {
+                action = entry.requiredReturnAction(for: parcel.adminParcel)
+            } else {
+                action = .returnNonGroup
+            }
+            if !requiredActions.contains(action) {
+                requiredActions.append(action)
+            }
+        }
+        guard requiredActions.allSatisfy({ authority.canPerform($0) }) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        guard parcelCapabilities.returnParcelObjectsByOwner else {
+            let message = "Per-owner parcel object returns (RT_LIST) are not supported by this linkpoint-base build."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .unsupported(message)
+        }
+
+        let request = ParcelReturnObjectsRequest(
+            parcelLocalId: parcel.localId,
+            mode: .selectedOwners,
+            ownerIds: uniqueOwnerIds,
+            requiredActions: requiredActions
+        )
+        let outcome = returnParcelObjects(request, authority: authority)
+        if case .sent = outcome, parcelCapabilities.parcelObjectOwners {
+            _ = await refreshParcelObjectOwners()
+        }
+        return outcome
     }
 
     /// Requests the active region's estate covenant when supported by `linkpoint-base`.
@@ -3309,6 +3507,9 @@ final class TeleportStore {
         isGodlike = false
         parcelAccessList = []
         parcelBanList = []
+        parcelObjectOwners = []
+        parcelObjectOwnersLoading = false
+        parcelObjectOwnersStatusMessage = nil
         currentCovenant = nil
         parcelCapabilities = .none
         onResetForLogout?()
@@ -3328,6 +3529,7 @@ final class TeleportStore {
         lastRadarAlertBanner = nil
         recentRadarAlerts = []
         worldMapTileStore.clear()
+        syncDecodedMapTileCache()
         mapTileSessionHolder.resetAndInvalidate(policy: .publicOnly)
         worldMapBlocks = [:]
         worldMapBlocksUpdatedAt = nil

@@ -635,6 +635,14 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         "requestParcelAccessListLocalId:timeoutMs:completionHandler:"
     static let returnParcelObjectsSelector =
         "returnParcelObjectsLocalId:returnType:"
+    static let returnParcelObjectsByOwnerSelector =
+        "returnParcelObjectsLocalId:returnType:ownerIds:"
+    static let returnParcelObjectsOwnerListSelector =
+        "returnParcelObjectsLocalId:ownerIds:"
+    static let requestParcelObjectOwnersTimeoutSelector =
+        "requestParcelObjectOwnersLocalId:timeoutMs:completionHandler:"
+    static let requestParcelObjectOwnersSelector =
+        "requestParcelObjectOwnersLocalId:completionHandler:"
     static let requestEstateCovenantTimeoutSelector =
         "requestEstateCovenantTimeoutMs:completionHandler:"
     static let buyParcelSelector =
@@ -644,10 +652,17 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
     static let abandonParcelSelector =
         "abandonParcelLocalId:"
 
+    /// Second Life UDP message numbers for Object Owners & targeted return.
+    static let parcelObjectOwnersRequestLow: Int = 56
+    static let parcelObjectOwnersReplyLow: Int = 57
+    static let parcelReturnObjectsLow: Int = 199
+
     // Second Life `llparcel.h` ReturnType bitmask values.
-    private static let returnTypeOwner: Int32 = 1 << 1
-    private static let returnTypeGroup: Int32 = 1 << 2
-    private static let returnTypeOther: Int32 = 1 << 3
+    private static let returnTypeOwner: Int32 = ParcelReturnObjectsSelectorRouter.returnTypeOwner
+    private static let returnTypeGroup: Int32 = ParcelReturnObjectsSelectorRouter.returnTypeGroup
+    private static let returnTypeOther: Int32 = ParcelReturnObjectsSelectorRouter.returnTypeOther
+    private static let returnTypeList: Int32 = ParcelReturnObjectsSelectorRouter.returnTypeList
+    private static let objectOwnersReplyTimeoutMs: Int64 = 10_000
 
     private let sessionProvider: () -> ViewerSession?
 
@@ -675,6 +690,36 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         ObjCBool
     ) -> ObjCBool
 
+    private typealias ReturnParcelObjectsByOwnerWithTypeIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        Int32,
+        NSArray
+    ) -> ObjCBool
+
+    private typealias ReturnParcelObjectsOwnerListOnlyIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        NSArray
+    ) -> ObjCBool
+
+    private typealias RequestParcelObjectOwnersTimeoutIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        Int64,
+        @escaping @convention(block) (AnyObject?, Error?) -> Void
+    ) -> Void
+
+    private typealias RequestParcelObjectOwnersSimpleIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        @escaping @convention(block) (AnyObject?, Error?) -> Void
+    ) -> Void
+
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
@@ -685,6 +730,10 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             || session.responds(to: NSSelectorFromString(Self.updateParcelPropertiesWithSaleSelector))
             || session.responds(to: NSSelectorFromString(Self.updateParcelAccessListSelector))
             || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector))
+            || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsByOwnerSelector))
+            || session.responds(to: NSSelectorFromString(Self.returnParcelObjectsOwnerListSelector))
+            || session.responds(to: NSSelectorFromString(Self.requestParcelObjectOwnersTimeoutSelector))
+            || session.responds(to: NSSelectorFromString(Self.requestParcelObjectOwnersSelector))
             || session.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.deedParcelSelector))
@@ -808,32 +857,233 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         authority: ParcelAdminAuthorityContext,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome {
-        guard authority.canPerform(request.mode.requiredAction) else {
+        guard request.effectiveRequiredActions.allSatisfy({ authority.canPerform($0) }) else {
             return .notAuthorized
         }
         guard hasSession, let session = sessionProvider() else {
             return .failed("Not connected to grid")
         }
         let obj = session as NSObject
-        guard obj.responds(to: NSSelectorFromString(Self.returnParcelObjectsSelector)) else {
-            return .unsupported(
-                "Parcel object return verbs are not yet exported by this linkpoint-base build."
+        let plan = ParcelReturnObjectsSelectorRouter.returnPlan(for: request) { selectorName in
+            obj.responds(to: NSSelectorFromString(selectorName))
+        }
+        switch plan {
+        case .targetedWithReturnType(let selectorName, let returnType):
+            let sel = NSSelectorFromString(selectorName)
+            guard let imp = obj.method(for: sel) else {
+                return .unsupported(
+                    "Per-owner parcel object returns (RT_LIST) are not yet exported by this linkpoint-base build."
+                )
+            }
+            let coreOwnerIds = request.ownerIds.compactMap { Uuid.companion.parse(text: $0.uuidString) }
+            guard coreOwnerIds.count == request.ownerIds.count, !coreOwnerIds.isEmpty else {
+                return .failed("Invalid owner IDs for parcel object return.")
+            }
+            let fn = unsafeBitCast(imp, to: ReturnParcelObjectsByOwnerWithTypeIMP.self)
+            let sent = fn(
+                obj,
+                sel,
+                Int32(truncatingIfNeeded: request.parcelLocalId),
+                returnType,
+                coreOwnerIds as NSArray
+            )
+            return sent.boolValue
+                ? .sent
+                : .failed("Failed to send targeted parcel object return request to simulator.")
+        case .targetedOwnerListOnly(let selectorName):
+            let sel = NSSelectorFromString(selectorName)
+            guard let imp = obj.method(for: sel) else {
+                return .unsupported(
+                    "Per-owner parcel object returns (RT_LIST) are not yet exported by this linkpoint-base build."
+                )
+            }
+            let coreOwnerIds = request.ownerIds.compactMap { Uuid.companion.parse(text: $0.uuidString) }
+            guard coreOwnerIds.count == request.ownerIds.count, !coreOwnerIds.isEmpty else {
+                return .failed("Invalid owner IDs for parcel object return.")
+            }
+            let fn = unsafeBitCast(imp, to: ReturnParcelObjectsOwnerListOnlyIMP.self)
+            let sent = fn(
+                obj,
+                sel,
+                Int32(truncatingIfNeeded: request.parcelLocalId),
+                coreOwnerIds as NSArray
+            )
+            return sent.boolValue
+                ? .sent
+                : .failed("Failed to send targeted parcel object return request to simulator.")
+        case .blanket(_, let returnType):
+            let sent = session.returnParcelObjects(
+                localId: Int32(request.parcelLocalId),
+                returnType: returnType
+            )
+            return sent ? .sent : .failed("Failed to send parcel object return request to simulator.")
+        case .invalidEmptyOwnerList:
+            return .failed("Select at least one owner before returning objects.")
+        case .unsupported(let message):
+            return .unsupported(message)
+        }
+    }
+
+    func requestParcelObjectOwners(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelObjectOwnersGatewayOutcome {
+        guard hasSession, let session = sessionProvider() else {
+            return .failed("Not connected to grid")
+        }
+        let obj = session as NSObject
+        let plan = ParcelReturnObjectsSelectorRouter.objectOwnersQueryPlan { selectorName in
+            obj.responds(to: NSSelectorFromString(selectorName))
+        }
+        switch plan {
+        case .unsupported(let message):
+            return .unsupported(message)
+        case .withTimeout(let selectorName):
+            let sel = NSSelectorFromString(selectorName)
+            guard let imp = obj.method(for: sel) else {
+                return .unsupported(
+                    "Parcel object owner queries (ParcelObjectOwnersRequest) are not yet exported by this linkpoint-base build."
+                )
+            }
+            let fn = unsafeBitCast(imp, to: RequestParcelObjectOwnersTimeoutIMP.self)
+            return await withCheckedContinuation { continuation in
+                let lock = NSLock()
+                var resumed = false
+                let finish: (ParcelObjectOwnersGatewayOutcome) -> Void = { outcome in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !resumed else { return }
+                    resumed = true
+                    continuation.resume(returning: outcome)
+                }
+                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                    if let error {
+                        finish(.failed(error.localizedDescription))
+                        return
+                    }
+                    finish(Self.decodeParcelObjectOwners(rawResult))
+                }
+                fn(obj, sel, Int32(truncatingIfNeeded: parcelLocalId), Self.objectOwnersReplyTimeoutMs, completion)
+            }
+        case .withoutTimeout(let selectorName):
+            let sel = NSSelectorFromString(selectorName)
+            guard let imp = obj.method(for: sel) else {
+                return .unsupported(
+                    "Parcel object owner queries (ParcelObjectOwnersRequest) are not yet exported by this linkpoint-base build."
+                )
+            }
+            let fn = unsafeBitCast(imp, to: RequestParcelObjectOwnersSimpleIMP.self)
+            return await withCheckedContinuation { continuation in
+                let lock = NSLock()
+                var resumed = false
+                let finish: (ParcelObjectOwnersGatewayOutcome) -> Void = { outcome in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !resumed else { return }
+                    resumed = true
+                    continuation.resume(returning: outcome)
+                }
+                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
+                    if let error {
+                        finish(.failed(error.localizedDescription))
+                        return
+                    }
+                    finish(Self.decodeParcelObjectOwners(rawResult))
+                }
+                fn(obj, sel, Int32(truncatingIfNeeded: parcelLocalId), completion)
+            }
+        }
+    }
+
+    private static func decodeParcelObjectOwners(_ rawResult: AnyObject?) -> ParcelObjectOwnersGatewayOutcome {
+        guard let rawResult else {
+            return .failed("Timed out waiting for parcel object owners reply.")
+        }
+        let rawItems: [Any]
+        if let array = rawResult as? [Any] {
+            rawItems = array
+        } else if let wrapper = rawResult as? NSObject {
+            if wrapper.responds(to: NSSelectorFromString("owners")),
+               let owners = wrapper.value(forKey: "owners") as? [Any] {
+                rawItems = owners
+            } else if wrapper.responds(to: NSSelectorFromString("entries")),
+                      let entries = wrapper.value(forKey: "entries") as? [Any] {
+                rawItems = entries
+            } else {
+                return .failed("Unexpected parcel object owners reply payload.")
+            }
+        } else {
+            return .failed("Unexpected parcel object owners reply payload.")
+        }
+
+        let decoded: [ParcelObjectOwnerEntry] = rawItems.compactMap { item in
+            guard let entryObj = item as? NSObject else { return nil }
+            guard let ownerId = extractUuid(from: entryObj, keys: ["ownerId", "ownerID", "agentId", "id"]) else {
+                return nil
+            }
+            let isGroupOwned = extractBool(from: entryObj, keys: ["isGroupOwned", "groupOwned"]) ?? false
+            let objectCount = extractInt(from: entryObj, keys: ["count", "objectCount", "primCount"]) ?? 0
+            let rawTimestamp = extractInt64(
+                from: entryObj,
+                keys: ["timeStamp", "timestamp", "mostRecentTimestamp", "lastModified"]
+            )
+            let timestamp: Date? = rawTimestamp.flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
+            let displayName = extractString(from: entryObj, keys: ["displayName", "name"]) ?? ""
+            return ParcelObjectOwnerEntry(
+                ownerId: ownerId,
+                isGroupOwned: isGroupOwned,
+                objectCount: objectCount,
+                mostRecentTimestamp: timestamp,
+                displayName: displayName
             )
         }
-        let returnType: Int32
-        switch request.mode {
-        case .nonGroup:
-            returnType = Self.returnTypeOther
-        case .groupOwned:
-            returnType = Self.returnTypeGroup
-        case .groupSet:
-            returnType = Self.returnTypeOwner
+        return .loaded(ParcelObjectOwnersReplyReducer.merge(decoded))
+    }
+
+    private static func extractUuid(from obj: NSObject, keys: [String]) -> UUID? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let value = obj.value(forKey: key),
+               let parsed = UUID(uuidString: String(describing: value).trimmingCharacters(in: .whitespacesAndNewlines)) {
+                return parsed
+            }
         }
-        let sent = session.returnParcelObjects(
-            localId: Int32(request.parcelLocalId),
-            returnType: returnType
-        )
-        return sent ? .sent : .failed("Failed to send parcel object return request to simulator.")
+        return nil
+    }
+
+    private static func extractBool(from obj: NSObject, keys: [String]) -> Bool? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.boolValue
+            }
+        }
+        return nil
+    }
+
+    private static func extractInt(from obj: NSObject, keys: [String]) -> Int? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.intValue
+            }
+        }
+        return nil
+    }
+
+    private static func extractInt64(from obj: NSObject, keys: [String]) -> Int64? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let number = obj.value(forKey: key) as? NSNumber {
+                return number.int64Value
+            }
+        }
+        return nil
+    }
+
+    private static func extractString(from obj: NSObject, keys: [String]) -> String? {
+        for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+            if let text = obj.value(forKey: key) as? String {
+                return text
+            }
+        }
+        return nil
     }
 
     func requestParcelAccessList(

@@ -283,6 +283,128 @@ final class WorldViewportInteractionTests: XCTestCase {
         XCTAssertTrue(resolvedAnyoneCopy.showTakeCopy)
     }
 
+    func testWorldPickActionResolverGatesDerenderForObjectsHudDisconnectedAndAvatars() {
+        let selfId = UUID()
+        let objectId = UUID()
+        let residentId = UUID()
+
+        let inWorldObject = WorldPickResult(
+            localId: 601,
+            fullId: objectId,
+            label: "Neon Sign",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(10, 20, 22),
+            distanceMeters: 3.0
+        )
+        let connectedObject = WorldPickActionResolver.resolve(
+            pick: inWorldObject,
+            nearbyObjects: [],
+            hasActiveSession: true
+        )
+        XCTAssertTrue(connectedObject.showDerender)
+
+        let disconnectedObject = WorldPickActionResolver.resolve(
+            pick: inWorldObject,
+            nearbyObjects: [],
+            hasActiveSession: false
+        )
+        XCTAssertFalse(disconnectedObject.showDerender)
+
+        let unresolvedUuidObject = WorldPickResult(
+            localId: 602,
+            fullId: nil,
+            label: "Unresolved Prim",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(10, 20, 22),
+            distanceMeters: 3.0
+        )
+        XCTAssertFalse(
+            WorldPickActionResolver.resolve(
+                pick: unresolvedUuidObject,
+                nearbyObjects: [],
+                hasActiveSession: true
+            ).showDerender
+        )
+
+        let hudPrim = WorldPickResult(
+            localId: 603,
+            fullId: objectId,
+            label: "HUD Button",
+            isHudPrim: true,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: .zero,
+            distanceMeters: 0.5
+        )
+        XCTAssertFalse(
+            WorldPickActionResolver.resolve(
+                pick: hudPrim,
+                nearbyObjects: [],
+                hasActiveSession: true
+            ).showDerender
+        )
+
+        let otherAvatar = WorldPickResult(
+            localId: 604,
+            fullId: residentId,
+            label: "Taylor Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(12, 22, 22),
+            distanceMeters: 4.0
+        )
+        let resolvedOtherAvatar = WorldPickActionResolver.resolve(
+            pick: otherAvatar,
+            nearbyObjects: [],
+            hasActiveSession: true,
+            avatarContext: WorldPickAvatarContext(signedInAgentId: selfId, isConnected: true)
+        )
+        XCTAssertFalse(resolvedOtherAvatar.showDerender)
+        let derenderAction = resolvedOtherAvatar.avatarActions.first { $0.kind == .derender }
+        let blacklistAction = resolvedOtherAvatar.avatarActions.first { $0.kind == .derenderBlacklist }
+        XCTAssertEqual(derenderAction?.section, .moderationAndInfo)
+        XCTAssertEqual(derenderAction?.isEnabled, true)
+        XCTAssertEqual(derenderAction?.isDestructive, false)
+        XCTAssertEqual(blacklistAction?.section, .moderationAndInfo)
+        XCTAssertEqual(blacklistAction?.isEnabled, true)
+        XCTAssertEqual(blacklistAction?.isDestructive, true)
+
+        let selfAvatar = WorldPickResult(
+            localId: 605,
+            fullId: selfId,
+            label: "Local Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(10, 20, 22),
+            distanceMeters: 0.5
+        )
+        let resolvedSelfAvatar = WorldPickActionResolver.resolve(
+            pick: selfAvatar,
+            nearbyObjects: [],
+            hasActiveSession: true,
+            avatarContext: WorldPickAvatarContext(signedInAgentId: selfId, isConnected: true)
+        )
+        XCTAssertFalse(resolvedSelfAvatar.showDerender)
+        XCTAssertFalse(resolvedSelfAvatar.avatarActions.contains { $0.kind == .derender })
+        XCTAssertFalse(resolvedSelfAvatar.avatarActions.contains { $0.kind == .derenderBlacklist })
+    }
+
     // MARK: - RlvaAuditPolicy
 
     func testRlvaAuditSnapshotDisabledDefaultsToAllowAll() {

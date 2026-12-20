@@ -665,7 +665,7 @@ final class NavigationCoordinatorTests: XCTestCase {
 
         // Longer than two 250ms poll intervals: a wrongly-running
         // background loop would have refreshed by now.
-        try? await Task.sleep(nanoseconds: 600_000_000)
+        try? await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(driver.refreshCoreCalls, 0)
 
         // Return to foreground: single 250ms polling task queries core
@@ -680,7 +680,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         let deadline = ContinuousClock.now + .seconds(10)
         while coordinator.teleportSession?.phase != .completed,
               ContinuousClock.now < deadline {
-            try? await Task.sleep(nanoseconds: 25_000_000)
+            try? await Task.sleep(for: .milliseconds(25))
         }
         XCTAssertGreaterThanOrEqual(driver.refreshCoreCalls, 1)
         XCTAssertEqual(coordinator.teleportSession?.phase, .completed)
@@ -689,7 +689,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         // Single loop: terminal phase stops polling, so the refresh
         // count is stable across further poll intervals.
         let settledRefreshCalls = driver.refreshCoreCalls
-        try? await Task.sleep(nanoseconds: 600_000_000)
+        try? await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(driver.refreshCoreCalls, settledRefreshCalls)
         XCTAssertEqual(driver.completedNotifications, 1)
     }
@@ -883,7 +883,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         let step: UInt64 = 5_000_000
         var elapsed: UInt64 = 0
         while (loader.inFlightCount > 0 || loader.pendingCount > 0) && elapsed < timeoutNanoseconds {
-            try? await Task.sleep(nanoseconds: step)
+            try? await Task.sleep(for: .nanoseconds(step))
             elapsed += step
         }
     }
@@ -995,7 +995,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         )
 
         // Wait briefly for cancellation handler to record cancelled off-screen tile.
-        try? await Task.sleep(nanoseconds: 25_000_000)
+        try? await Task.sleep(for: .milliseconds(25))
 
         let overlapKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 1000, y: 1000, mapServerURL: server))
         let droppedKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 1001, y: 1000, mapServerURL: server))
@@ -1030,7 +1030,7 @@ final class NavigationCoordinatorTests: XCTestCase {
             center: (x: 2500.5, y: 2500.5),
             mapServerURL: server
         )
-        try? await Task.sleep(nanoseconds: 25_000_000)
+        try? await Task.sleep(for: .milliseconds(25))
         let disjointKey0 = try XCTUnwrap(MapTileLoader.cacheKey(x: 2000, y: 2000, mapServerURL: server))
         let disjointKey1 = try XCTUnwrap(MapTileLoader.cacheKey(x: 2001, y: 2000, mapServerURL: server))
         let disjointCancelled = await gate2.cancelledKeys
@@ -1165,7 +1165,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         coordinator.setMapOrRadarVisible(true)
         coordinator.scheduleVisibleWorldMapTiles(width: 390, height: 600)
         coordinator.setForegroundActive(false)
-        try? await Task.sleep(nanoseconds: 80_000_000)
+        try? await Task.sleep(for: .milliseconds(80))
         let bgRequests = await recorder.totalRequests
         XCTAssertEqual(bgRequests, 0)
     }
@@ -1359,6 +1359,222 @@ final class NavigationCoordinatorTests: XCTestCase {
         let bounds = coordinator.worldMapViewport.visibleGridBounds(width: 400, height: 400)
         XCTAssertTrue(coordinator.visibleMapOverlayItems(in: bounds).isEmpty)
     }
+
+    // MARK: - Off-Main ImageIO Decoding, CachedImage Benchmark & Revision Coalescing
+
+    private static let valid4x4PNGData = Data([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
+        0x08, 0x02, 0x00, 0x00, 0x00, 0x26, 0x93, 0x09,
+        0x29, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x50, 0x48, 0x58, 0x00,
+        0x47, 0x0C, 0xC4, 0x71, 0x00, 0xCC, 0x43, 0x12,
+        0x01, 0xB0, 0xB4, 0x9C, 0xD7, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60,
+        0x82,
+    ])
+
+    func testMapTileLoaderOffMainDecodeAndGestureBenchmark256Tiles() async throws {
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let decodeRecorder = DecodeThreadRecorder()
+        let pngData = Self.valid4x4PNGData
+        let loader = MapTileLoader(maxEntries: 256, maxConcurrentFetches: 6) { _ in
+            pngData
+        }
+        loader.onImageDecode = { isMainThread in
+            decodeRecorder.record(isMainThread: isMainThread)
+        }
+
+        let server = "https://tiles.mygrid.example/maps/"
+        var coords: [(x: Int, y: Int)] = []
+        coords.reserveCapacity(256)
+        for dx in 0 ..< 16 {
+            for dy in 0 ..< 16 {
+                coords.append((x: 1000 + dx, y: 1000 + dy))
+            }
+        }
+
+        loader.syncVisibleTiles(
+            coordinates: coords,
+            center: (x: 1008.0, y: 1008.0),
+            mapServerURL: server
+        )
+        await waitUntilIdle(loader)
+        XCTAssertEqual(loader.cachedCount, 256)
+
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            let initialCounts = decodeRecorder.snapshot()
+            XCTAssertEqual(initialCounts.total, 256)
+            XCTAssertEqual(initialCounts.onMainThread, 0)
+
+            let firstImage = try XCTUnwrap(
+                loader.cachedImage(x: 1000, y: 1000, mapServerURL: server)
+            )
+            let lastImage = try XCTUnwrap(
+                loader.cachedImage(x: 1015, y: 1015, mapServerURL: server)
+            )
+
+            // Baseline: synchronous main-thread PlatformImage(data:) decoding over 256 tiles.
+            let baselineStart = ContinuousClock.now
+            var baselineDecoded = 0
+            for _ in 0 ..< 256 {
+                if PlatformImage(data: pngData) != nil {
+                    baselineDecoded += 1
+                }
+            }
+            let baselineDuration = baselineStart.duration(to: .now)
+            XCTAssertEqual(baselineDecoded, 256)
+
+            // Post-fix: 120 simulated pan/zoom gesture frames over 256 cached tiles
+            // must perform zero decodes, zero spurious observation invalidations, and
+            // average under 1 ms per frame.
+            let invalidations = Counter()
+            withObservationTracking {
+                _ = loader.revision
+            } onChange: {
+                invalidations.value += 1
+            }
+
+            let frameCount = 120
+            let lookupStart = ContinuousClock.now
+            var hitCount = 0
+            for _ in 0 ..< frameCount {
+                for coord in coords {
+                    if loader.cachedImage(x: coord.x, y: coord.y, mapServerURL: server) != nil {
+                        hitCount += 1
+                    }
+                }
+            }
+            let lookupDuration = lookupStart.duration(to: .now)
+            let totalLookupMs = Double(lookupDuration.components.seconds) * 1000.0
+                + Double(lookupDuration.components.attoseconds) / 1e15
+            let averageFrameMs = totalLookupMs / Double(frameCount)
+            let baselineMs = Double(baselineDuration.components.seconds) * 1000.0
+                + Double(baselineDuration.components.attoseconds) / 1e15
+
+            XCTAssertEqual(hitCount, frameCount * 256)
+            XCTAssertEqual(invalidations.value, 0)
+
+            let afterCounts = decodeRecorder.snapshot()
+            XCTAssertEqual(afterCounts.total, 256)
+            XCTAssertEqual(afterCounts.onMainThread, 0)
+
+            // Repeat lookups return the exact cached PlatformImage instance without re-decoding.
+            XCTAssertTrue(loader.cachedImage(x: 1000, y: 1000, mapServerURL: server) === firstImage)
+            XCTAssertTrue(loader.cachedImage(x: 1015, y: 1015, mapServerURL: server) === lastImage)
+            XCTAssertLessThan(averageFrameMs, 1.0, "Expected <1ms/frame cachedImage lookup (got \(averageFrameMs)ms vs baseline \(baselineMs)ms)")
+        #endif
+
+        // Non-decodable raw bytes keep cachedData and cachedCount intact while cachedImage returns nil.
+        let nonDecodableLoader = MapTileLoader(maxEntries: 4) { _ in
+            Data([0x89, 0x50, 0x4E, 0x47])
+        }
+        let nonDecodableTask = nonDecodableLoader.requestTile(x: 1000, y: 1000, mapServerURL: server)
+        await nonDecodableTask?.value
+        XCTAssertEqual(nonDecodableLoader.cachedCount, 1)
+        XCTAssertEqual(
+            nonDecodableLoader.cachedData(x: 1000, y: 1000, mapServerURL: server),
+            Data([0x89, 0x50, 0x4E, 0x47])
+        )
+        #if canImport(UIKit) || canImport(AppKit)
+            XCTAssertNil(nonDecodableLoader.cachedImage(x: 1000, y: 1000, mapServerURL: server))
+        #endif
+    }
+
+    func testMapTileLoaderEvictsDecodedImagesInLockstepOnLRUAndClearAndPolicyChange() async {
+        let pngData = Self.valid4x4PNGData
+        let loader = MapTileLoader(maxEntries: 2) { _ in pngData }
+        let server = "https://tiles.mygrid.example/maps/"
+
+        await loader.requestTile(x: 1000, y: 1000, mapServerURL: server)?.value
+        await loader.requestTile(x: 1001, y: 1000, mapServerURL: server)?.value
+        XCTAssertEqual(loader.cachedCount, 2)
+        // Touch (1000, 1000) so (1001, 1000) becomes LRU eldest.
+        XCTAssertNotNil(loader.cachedData(x: 1000, y: 1000, mapServerURL: server))
+
+        await loader.requestTile(x: 1002, y: 1000, mapServerURL: server)?.value
+        XCTAssertEqual(loader.cachedCount, 2)
+        XCTAssertNil(loader.cachedData(x: 1001, y: 1000, mapServerURL: server))
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            XCTAssertNotNil(loader.cachedImage(x: 1000, y: 1000, mapServerURL: server))
+            XCTAssertNil(loader.cachedImage(x: 1001, y: 1000, mapServerURL: server))
+            XCTAssertNotNil(loader.cachedImage(x: 1002, y: 1000, mapServerURL: server))
+        #endif
+
+        let revisionBeforeClear = loader.revision
+        loader.clear()
+        XCTAssertEqual(loader.cachedCount, 0)
+        XCTAssertEqual(loader.revision, revisionBeforeClear + 1)
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            XCTAssertNil(loader.cachedImage(x: 1000, y: 1000, mapServerURL: server))
+        #endif
+
+        await loader.requestTile(x: 1000, y: 1000, mapServerURL: server)?.value
+        XCTAssertEqual(loader.cachedCount, 1)
+        let revisionBeforePolicy = loader.revision
+        loader.updateEndpointSecurityPolicy(.allowLocalTesting)
+        XCTAssertEqual(loader.cachedCount, 0)
+        XCTAssertEqual(loader.revision, revisionBeforePolicy + 1)
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            XCTAssertNil(loader.cachedImage(x: 1000, y: 1000, mapServerURL: server))
+        #endif
+    }
+
+    func testMapTileLoaderCoalescesConcurrentBurstRevisionsAndFlushesSingleTileImmediately() async {
+        let pngData = Self.valid4x4PNGData
+        let server = "https://tiles.mygrid.example/maps/"
+
+        // Single-tile fetch flushes revision immediately without waiting for the 16 ms window.
+        let singleLoader = MapTileLoader(maxEntries: 8) { _ in pngData }
+        XCTAssertEqual(singleLoader.revision, 0)
+        await singleLoader.requestTile(x: 1000, y: 1000, mapServerURL: server)?.value
+        XCTAssertEqual(singleLoader.revision, 1)
+
+        // Concurrent burst of 6 arriving tiles coalesces into a single revision increment.
+        let gate = GatedTileFetcher()
+        let burstLoader = MapTileLoader(maxEntries: 16, maxConcurrentFetches: 6) { url in
+            try await gate.fetch(url)
+        }
+        let burstCoords = (0 ..< 6).map { (x: 1000 + $0, y: 1000) }
+        burstLoader.syncVisibleTiles(
+            coordinates: burstCoords,
+            center: (x: 1002.5, y: 1000.5),
+            mapServerURL: server
+        )
+        await gate.waitForActiveCount(6)
+        let revisionBeforeBurst = burstLoader.revision
+
+        await gate.releaseAll()
+        await waitUntilIdle(burstLoader)
+
+        XCTAssertEqual(burstLoader.cachedCount, 6)
+        XCTAssertEqual(burstLoader.revision - revisionBeforeBurst, 1)
+    }
+}
+
+private final class DecodeThreadRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var total = 0
+    private var onMainThread = 0
+
+    func record(isMainThread: Bool) {
+        lock.lock()
+        total += 1
+        if isMainThread {
+            onMainThread += 1
+        }
+        lock.unlock()
+    }
+
+    func snapshot() -> (total: Int, onMainThread: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (total, onMainThread)
+    }
 }
 
 private actor TileFetchMetricsRecorder {
@@ -1383,7 +1599,7 @@ private actor TileFetchMetricsRecorder {
         }
         defer { activeCount -= 1 }
         if delayNanoseconds > 0 {
-            try await Task.sleep(nanoseconds: delayNanoseconds)
+            try await Task.sleep(for: .nanoseconds(delayNanoseconds))
         }
         try Task.checkCancellation()
         if shouldFail?(url) == true {
@@ -1438,7 +1654,7 @@ private actor GatedTileFetcher {
         let step: UInt64 = 5_000_000
         var elapsed: UInt64 = 0
         while continuations.count < target && elapsed < timeoutNanoseconds {
-            try? await Task.sleep(nanoseconds: step)
+            try? await Task.sleep(for: .nanoseconds(step))
             elapsed += step
         }
     }

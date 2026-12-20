@@ -1269,4 +1269,89 @@ extension SharedStateSimStatsPolicyTests {
             "Selected file is empty or unreadable."
         )
     }
+
+    // MARK: - UploadDefaultAndThumbnailAssetLabels (session 1668)
+
+    func testUploadDefaultAndThumbnailAssetLabels() {
+        let english = UploadDefaultAndThumbnailAssetLabels.english
+        XCTAssertEqual(english.defaultAssetName, "Uploaded Asset")
+        XCTAssertEqual(
+            english.defaultAssetDescription,
+            "Uploaded from Linkpoint"
+        )
+        XCTAssertEqual(
+            english.thumbnailName(targetName: "Agni"),
+            "Agni Thumbnail"
+        )
+        XCTAssertEqual(
+            english.thumbnailName(targetName: "  "),
+            "Thumbnail"
+        )
+        XCTAssertEqual(
+            english.thumbnailDescription(targetName: "Agni"),
+            "Thumbnail for Agni"
+        )
+        XCTAssertEqual(
+            english.thumbnailName(
+                targetName: String(repeating: "x", count: 80)
+            ).count,
+            63
+        )
+        let german = UploadDefaultAndThumbnailAssetLabels
+            .resolve { key in
+                if key == L10n.Shell.Upload.defaultAssetName {
+                    return "Hochgeladenes Asset"
+                }
+                if key
+                    == L10n.Shell.Upload.defaultAssetDescription {
+                    return "Von Linkpoint hochgeladen"
+                }
+                if key == L10n.Shell.Thumbnail.uploadAssetName {
+                    return "%1$@ Miniaturansicht"
+                }
+                if key
+                    == L10n.Shell.Thumbnail.uploadAssetDescription {
+                    return "Miniaturansicht f\u{00FC}r %1$@"
+                }
+                return key.rawValue
+            }
+        XCTAssertEqual(
+            german.thumbnailName(targetName: "Agni"),
+            "Agni Miniaturansicht"
+        )
+        XCTAssertEqual(
+            german.thumbnailName(targetName: ""),
+            "Miniaturansicht"
+        )
+        XCTAssertTrue(
+            german.thumbnailDescription(targetName: "Agni")
+                .hasPrefix("Miniaturansicht f")
+        )
+        // Placeholder-less / raw-key values degrade to
+        // English; rendering never rescans an inserted name.
+        let broken = UploadDefaultAndThumbnailAssetLabels
+            .resolve { key in
+                key == L10n.Shell.Thumbnail.uploadAssetName
+                    ? "Miniaturansicht" : key.rawValue
+            }
+        XCTAssertEqual(broken, .english)
+        XCTAssertEqual(
+            english.thumbnailName(targetName: "Tip %1$@"),
+            "Tip %1$@ Thumbnail"
+        )
+        for key in [
+            L10n.Shell.Upload.defaultAssetName,
+            L10n.Shell.Upload.defaultAssetDescription,
+        ] {
+            XCTAssertTrue(L10n.Shell.Upload.allKeys.contains(key))
+        }
+        for key in [
+            L10n.Shell.Thumbnail.uploadAssetName,
+            L10n.Shell.Thumbnail.uploadAssetDescription,
+        ] {
+            XCTAssertTrue(
+                L10n.Shell.Thumbnail.allKeys.contains(key)
+            )
+        }
+    }
 }

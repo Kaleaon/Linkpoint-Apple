@@ -37,6 +37,7 @@ import SwiftUI
 struct InventoryView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     var embeddedInNavigationStack: Bool = false
@@ -264,18 +265,17 @@ struct InventoryView: View {
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
-        .onChange(of: commerceInventoryStore.inventorySnapshot) { _, snap in
+        .onChange(of: commerceInventoryStore.inventoryRevision) { _, _ in
+            let snap = commerceInventoryStore.inventorySnapshot
             // Keep the navigation path valid if a parent folder
             // was moved or deleted (trunk LaunchedEffect).
             let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
             if validPrefix.count != path.count {
                 path = validPrefix
             }
-            var validIds = Set(snap.folders.keys)
-            for list in snap.items.values {
-                for item in list { validIds.insert(item.id) }
+            if !multiSelectState.selectedIds.isEmpty {
+                multiSelectState = multiSelectState.retainingValid(in: snap)
             }
-            multiSelectState = multiSelectState.retainingValid(validIds)
         }
         .onChange(
             of: commerceInventoryStore.unpackProgress
@@ -1210,7 +1210,6 @@ struct InventoryView: View {
 
     @ViewBuilder
     private var deepSearchBanner: some View {
-        let unloadedCount = InventoryDeepSearchLogic.unloadedFolderIds(in: snapshot).count
         if isDeepSearching {
             HStack(spacing: 10) {
                 ProgressView()
@@ -1258,25 +1257,28 @@ struct InventoryView: View {
                     ? L10n.Shell.InventoryExt.searchingUnloadedFolders.localized(in: locale)
                     : nil
             )
-        } else if unloadedCount > 0 {
-            let unloadedLabel = unloadedCount == 1
-                ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
-                : L10n.Shell.InventoryExt.searchUnloadedMany.formatted(in: locale, ["count": "\(unloadedCount)"])
-            HStack {
-                Button {
-                    startDeepSearch()
-                } label: {
-                    Label(
-                        unloadedLabel,
-                        systemImage: "arrow.down.circle"
-                    )
-                    .linkpointFont(.subheadline)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        } else {
+            let unloadedCount = InventoryDeepSearchLogic.unloadedFolderCount(in: snapshot)
+            if unloadedCount > 0 {
+                let unloadedLabel = unloadedCount == 1
+                    ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
+                    : L10n.Shell.InventoryExt.searchUnloadedMany.formatted(in: locale, ["count": "\(unloadedCount)"])
+                HStack {
+                    Button {
+                        startDeepSearch()
+                    } label: {
+                        Label(
+                            unloadedLabel,
+                            systemImage: "arrow.down.circle"
+                        )
+                        .linkpointFont(.subheadline)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityLabel(unloadedLabel)
+                    .accessibilityIdentifier("inventory_deep_search_start")
                 }
-                .accessibilityLabel(unloadedLabel)
-                .accessibilityIdentifier("inventory_deep_search_start")
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
         }
     }
 
@@ -1433,7 +1435,7 @@ struct InventoryView: View {
                 }
             }
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 
     private func bulkActionIcon(_ action: InventoryBulkAction) -> String {
@@ -2336,16 +2338,29 @@ struct InventoryView: View {
         deepSearchTask = Task { @MainActor in
             var attempted = Set<UUID>()
             let maxConcurrent = InventoryDeepSearchLogic.maxConcurrentFetches
+            var waveQueue = initialQueue
+            var waveCursor = 0
 
             while !Task.isCancelled {
-                let pending = InventoryDeepSearchLogic.unloadedFolderIds(
-                    in: commerceInventoryStore.inventorySnapshot,
-                    excluding: attempted
+                let currentSnapshot = commerceInventoryStore.inventorySnapshot
+                let batch = InventoryDeepSearchLogic.nextWaveBatch(
+                    from: waveQueue,
+                    cursor: &waveCursor,
+                    in: currentSnapshot,
+                    attempted: &attempted,
+                    limit: maxConcurrent
                 )
-                if pending.isEmpty { break }
-                deepSearchTotal = max(deepSearchTotal, deepSearchCompleted + pending.count)
-                let batch = Array(pending.prefix(maxConcurrent))
-                for id in batch { attempted.insert(id) }
+                if batch.isEmpty {
+                    let nextWave = InventoryDeepSearchLogic.unloadedFolderIds(
+                        in: currentSnapshot,
+                        excluding: attempted
+                    )
+                    if nextWave.isEmpty { break }
+                    deepSearchTotal = max(deepSearchTotal, deepSearchCompleted + nextWave.count)
+                    waveQueue = nextWave
+                    waveCursor = 0
+                    continue
+                }
 
                 await withTaskGroup(of: Error?.self) { group in
                     for folderId in batch {
@@ -3778,6 +3793,7 @@ private struct InventoryWearablesNoticeBanner: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
+            .linkpointPoliteStatus(notice)
             .accessibilityIdentifier("inventory_wearables_notice_banner")
         }
     }
