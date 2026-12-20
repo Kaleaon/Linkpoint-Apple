@@ -1970,3 +1970,130 @@ struct UploadDecodeAndTaskCopyLabels: Equatable {
         render(copyNotArrivedTimeout, itemName)
     }
 }
+
+// MARK: - UploadDefaultAndThumbnailAssetLabels (session 1668)
+
+/// Android 37b0f4cb: localized upload default asset
+/// name/description and thumbnail upload asset
+/// name/description. English defaults reproduce the
+/// prior hardcoded seams byte-identically; blank,
+/// raw-key, placeholder-less, or stray-% catalog
+/// values degrade per-field to English (cycle-822/830
+/// shape). Rendering is single-pass literal, so a
+/// placeholder-shaped target name stays literal.
+struct UploadDefaultAndThumbnailAssetLabels: Equatable {
+    var defaultAssetName = "Uploaded Asset"
+    var defaultAssetDescription = "Uploaded from Linkpoint"
+    /// Template containing one %1$@ for the target name.
+    var thumbnailAssetName = "%1$@ Thumbnail"
+    /// Template containing one %1$@ for the target name.
+    var thumbnailAssetDescription = "Thumbnail for %1$@"
+
+    static let english = UploadDefaultAndThumbnailAssetLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> UploadDefaultAndThumbnailAssetLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> UploadDefaultAndThumbnailAssetLabels {
+        UploadDefaultAndThumbnailAssetLabels(
+            defaultAssetName: plain(
+                localized(L10n.Shell.Upload.defaultAssetName),
+                key: L10n.Shell.Upload.defaultAssetName,
+                androidKey: "commerce_upload_default_asset_name"
+            ) ?? english.defaultAssetName,
+            defaultAssetDescription: plain(
+                localized(
+                    L10n.Shell.Upload.defaultAssetDescription
+                ),
+                key: L10n.Shell.Upload.defaultAssetDescription,
+                androidKey:
+                    "commerce_upload_default_asset_description"
+            ) ?? english.defaultAssetDescription,
+            thumbnailAssetName: template(
+                localized(L10n.Shell.Thumbnail.uploadAssetName),
+                key: L10n.Shell.Thumbnail.uploadAssetName,
+                androidKey: "thumbnail_upload_asset_name"
+            ) ?? english.thumbnailAssetName,
+            thumbnailAssetDescription: template(
+                localized(
+                    L10n.Shell.Thumbnail.uploadAssetDescription
+                ),
+                key: L10n.Shell.Thumbnail.uploadAssetDescription,
+                androidKey: "thumbnail_upload_asset_description"
+            ) ?? english.thumbnailAssetDescription
+        )
+    }
+
+    /// Thumbnail upload asset name, clamped to Second
+    /// Life's 63-character inventory name limit. A blank
+    /// target degrades to the localized thumbnail word
+    /// alone (prior English seam: "Thumbnail").
+    func thumbnailName(targetName: String) -> String {
+        let trimmed = targetName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let rendered = render(thumbnailAssetName, trimmed)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(rendered.prefix(63))
+    }
+
+    /// Thumbnail upload asset description, clamped to
+    /// the 127-character description limit.
+    func thumbnailDescription(targetName: String) -> String {
+        let trimmed = targetName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let rendered = render(
+            thumbnailAssetDescription, trimmed
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(rendered.prefix(127))
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let normalized = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "%1$s", with: "%1$@")
+        guard !normalized.isEmpty,
+              normalized != key.rawValue,
+              normalized != androidKey,
+              normalized.components(separatedBy: "%1$@").count == 2,
+              !normalized.replacingOccurrences(
+                  of: "%1$@", with: ""
+              ).contains("%"),
+              !normalized.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return normalized
+    }
+
+    private func render(
+        _ template: String, _ value: String
+    ) -> String {
+        template.replacingOccurrences(of: "%1$@", with: value)
+    }
+}

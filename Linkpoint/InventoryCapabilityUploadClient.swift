@@ -118,10 +118,18 @@ enum AssetUploadPayloadPreparer {
         bytes: Data,
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
-        animationOptions: BvhAnimationOptions = BvhAnimationOptions()
+        animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
+        defaultAssetName: String = "Uploaded Asset"
     ) throws -> PreparedAssetUploadPayload {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sanitizedName = String((trimmedName.isEmpty ? "Uploaded Asset" : trimmedName).prefix(maxNameLength))
+        let trimmedDefault = defaultAssetName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackName = trimmedDefault.isEmpty
+            ? "Uploaded Asset" : trimmedDefault
+        let sanitizedName = String(
+            (trimmedName.isEmpty ? fallbackName : trimmedName)
+                .prefix(maxNameLength)
+        )
         let sanitizedDescription = String(
             description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxDescriptionLength)
         )

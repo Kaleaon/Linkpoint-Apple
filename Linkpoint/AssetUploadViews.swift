@@ -46,7 +46,9 @@ struct AssetUploadView: View {
     @State private var kind: UploadAssetKind = .mesh
     @State private var queue = AssetUploadQueueState()
     @State private var imagePreviews: [UUID: PlatformImage] = [:]
-    @State private var defaultDescriptionText: String = "Uploaded from Linkpoint"
+    /// Nil until the user edits it: the untouched default
+    /// resolves localized at use time (session 1668).
+    @State private var defaultDescriptionText: String? = nil
     @State private var permModify: Bool = true
     @State private var permCopy: Bool = true
     @State private var permTransfer: Bool = true
@@ -142,7 +144,13 @@ struct AssetUploadView: View {
 
     private var selectedDescriptionBinding: Binding<String> {
         Binding(
-            get: { selectedItem?.assetDescription ?? defaultDescriptionText },
+            get: {
+                selectedItem?.assetDescription
+                    ?? defaultDescriptionText
+                    ?? UploadDefaultAndThumbnailAssetLabels
+                        .localized(in: locale)
+                        .defaultAssetDescription
+            },
             set: { newValue in
                 let clamped = AssetUploadQueueItem.clampDescription(newValue)
                 defaultDescriptionText = clamped
@@ -702,7 +710,10 @@ struct AssetUploadView: View {
         let insertedIds = queue.enqueue(
             files: mappedFiles,
             fallbackKind: kind,
-            defaultDescription: defaultDescriptionText,
+            defaultDescription: defaultDescriptionText
+                ?? UploadDefaultAndThumbnailAssetLabels
+                    .localized(in: locale)
+                    .defaultAssetDescription,
             replaceExisting: false
         )
         if let firstId = insertedIds.first, let firstItem = queue.item(for: firstId) {

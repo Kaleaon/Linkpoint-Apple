@@ -5271,6 +5271,7 @@ final class CommerceInventoryStore {
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
         animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
+        labels: UploadDefaultAndThumbnailAssetLabels = .english,
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -5282,7 +5283,8 @@ final class CommerceInventoryStore {
                 bytes: bytes,
                 inspection: inspection,
                 fileName: fileName,
-                animationOptions: animationOptions
+                animationOptions: animationOptions,
+                defaultAssetName: labels.defaultAssetName
             )
             let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
             return try await uploadNewFileAgentInventory(
@@ -6429,12 +6431,17 @@ extension CommerceInventoryStore: WearablesTransport {
     func requestThumbnailUploadQuote(
         targetName: String,
         expectedUploadCost: Int = 10,
+        labels: UploadDefaultAndThumbnailAssetLabels = .english,
         urlSession: URLSession? = nil
     ) async throws -> NewFileAgentInventoryQuote {
         let texturesFolderId = uploadFolderId(forTypeDefault: 0)
         return try await requestNewFileAgentInventoryQuote(
-            name: InventoryThumbnailLogic.uploadTextureName(for: targetName),
-            description: "",
+            name: InventoryThumbnailLogic.uploadTextureName(
+                for: targetName, labels: labels
+            ),
+            description: labels.thumbnailDescription(
+                targetName: targetName
+            ),
             assetType: "texture",
             inventoryType: "texture",
             expectedUploadCost: expectedUploadCost,
