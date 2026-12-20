@@ -558,10 +558,10 @@ struct GestureEditorSheetView: View {
                         statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait \(String(format: "%.1f", seconds))s…"
                     }
                     if waitForTime && clamped > 0 {
-                        try? await Task.sleep(nanoseconds: UInt64(clamped * 1_000_000_000))
+                        try? await Task.sleep(for: .seconds(clamped))
                     }
                 }
-                try? await Task.sleep(nanoseconds: 250_000_000)
+                try? await Task.sleep(for: .milliseconds(250))
             }
             if !Task.isCancelled {
                 statusRole = .status

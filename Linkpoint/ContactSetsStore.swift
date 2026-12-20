@@ -275,6 +275,16 @@ enum ContactSetsPolicy {
         )
     }
 
+    /// Formats the status banner text after dispatching batch teleport offers
+    /// for a Contact Set.
+    static func batchTeleportFeedback(
+        sentCount: Int,
+        plan: ContactSetBatchTeleportPlan
+    ) -> String {
+        let clampedSent = max(0, sentCount)
+        return "Sent \(clampedSent) of \(plan.count) teleport offer\(plan.count == 1 ? "" : "s") for \"\(plan.setName)\"."
+    }
+
     /// Filters and sorts friends by optional Contact Set membership and search
     /// query (matching grid name, UUID, or local alias).
     static func filterFriends(

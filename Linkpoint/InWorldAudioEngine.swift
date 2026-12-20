@@ -980,7 +980,6 @@ import os
             crossfadeTask?.cancel()
             let durationMs = max(1, transition.crossfadeMilliseconds)
             let steps = 10
-            let stepNs = UInt64(durationMs / steps) * 1_000_000
             let toSpatial = (transition.to == .headTrackedHRTF)
 
             crossfadeTask = Task { @MainActor [weak self] in
@@ -996,7 +995,7 @@ import os
                         self.softwareSourceNode?.volume = gains.into
                     }
                     if step < steps {
-                        try? await Task.sleep(nanoseconds: stepNs)
+                        try? await Task.sleep(for: .milliseconds(durationMs / steps))
                     }
                 }
             }
