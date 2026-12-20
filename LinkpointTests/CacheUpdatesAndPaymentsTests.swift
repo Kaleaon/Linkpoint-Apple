@@ -1954,6 +1954,32 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             labels.hitsMissesFragment(hits: 4, misses: 1),
             " · 4 hits / 1 misses"
         )
+        // Singular forms (Android 60d6af71 plurals) and
+        // Int64 hits/misses past Int32 range.
+        XCTAssertEqual(labels.itemsFragment(count: 1), " · 1 item")
+        XCTAssertEqual(
+            labels.hitsMissesFragment(hits: 1, misses: 2),
+            " · 1 hit / 2 misses"
+        )
+        XCTAssertEqual(
+            labels.hitsMissesFragment(hits: 3_000_000_000, misses: 1),
+            " · 3000000000 hits / 1 misses"
+        )
+        // Localized plurals resolve through the catalog.
+        let english = CacheBucketAndSizeLabels.localized(
+            in: Locale(identifier: "en")
+        )
+        XCTAssertEqual(english.itemsFragment(count: 1), " · 1 item")
+        XCTAssertEqual(english.itemsFragment(count: 3), " · 3 items")
+        XCTAssertEqual(
+            english.hitsMissesFragment(hits: 1, misses: 2),
+            " · 1 hit / 2 misses"
+        )
+        let german = CacheBucketAndSizeLabels.localized(
+            in: Locale(identifier: "de")
+        )
+        XCTAssertEqual(german.itemsFragment(count: 1), " · 1 Element")
+        XCTAssertEqual(german.itemsFragment(count: 3), " · 3 Elemente")
         // Localized templates resolve through the same paths.
         var french = labels
         french.sizeGb = "%1$lld Go"

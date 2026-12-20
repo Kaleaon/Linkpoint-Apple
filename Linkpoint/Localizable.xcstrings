@@ -116888,147 +116888,495 @@
         }
       },
       "shell.cache.bucket_hits_misses": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld hits / %2$lld misses"
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld إصابات / %2$lld إخفاق"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld إصابةً / %2$lld إخفاق"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · إصابة واحدة (%lld) / %2$lld إخفاق"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld إصابة / %2$lld إخفاق"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · إصابتان (%lld) / %2$lld إخفاق"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · لا إصابات (%lld) / %2$lld إخفاق"
+                }
+              }
             }
-          },
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld إصابة / %2$lld إخفاق"
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld Treffer / %2$lld Fehlzugriffe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld Treffer / %2$lld Fehlzugriffe"
+                }
+              }
             }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld Treffer / %2$lld Fehlzugriffe"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld hit / %2$lld misses"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld hits / %2$lld misses"
+                }
+              }
             }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld aciertos / %2$lld fallos"
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld aciertos / %2$lld fallos"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld acierto / %2$lld fallos"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld aciertos / %2$lld fallos"
+                }
+              }
             }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld accès réussis / %2$lld manqués"
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld accès réussis / %2$lld manqués"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld accès réussi / %2$lld manqués"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld accès réussis / %2$lld manqués"
+                }
+              }
             }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld hit / %2$lld miss"
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld hit / %2$lld miss"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld hit / %2$lld miss"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld hit / %2$lld miss"
+                }
+              }
             }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · ヒット %1$lld / ミス %2$lld"
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · ヒット %lld / ミス %2$lld"
+                }
+              }
             }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · 적중 %1$lld / 미스 %2$lld"
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · 적중 %lld / 미스 %2$lld"
+                }
+              }
             }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld acertos / %2$lld falhas"
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld acertos / %2$lld falhas"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld acerto / %2$lld falhas"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld acertos / %2$lld falhas"
+                }
+              }
             }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · попаданий: %1$lld / промахов: %2$lld"
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · попаданий: %lld / промахов: %2$lld"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · попаданий: %lld / промахов: %2$lld"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · попаданий: %lld / промахов: %2$lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · попаданий: %lld / промахов: %2$lld"
+                }
+              }
             }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · 命中 %1$lld / 未命中 %2$lld"
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · 命中 %lld / 未命中 %2$lld"
+                }
+              }
             }
           }
         }
-      },
+      }
+    },
       "shell.cache.bucket_items": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld items"
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld عناصر"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld عنصرًا"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · عنصر واحد (%lld)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld عنصر"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · عنصران (%lld)"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · لا عناصر (%lld)"
+                }
+              }
             }
-          },
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld عنصر"
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld Element"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld Elemente"
+                }
+              }
             }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld Elemente"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld items"
+                }
+              }
             }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld elementos"
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld elementos"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld elemento"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld elementos"
+                }
+              }
             }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld éléments"
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld éléments"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld élément"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld éléments"
+                }
+              }
             }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld elementi"
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld elementi"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld elemento"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld elementi"
+                }
+              }
             }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld 件"
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld 件"
+                }
+              }
             }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld개 항목"
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld개 항목"
+                }
+              }
             }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld itens"
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld itens armazenados"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld item armazenado"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld itens armazenados"
+                }
+              }
             }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld элементов"
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld элемента"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld элементов"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld элемент"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld элементов"
+                }
+              }
             }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": " · %1$lld 项"
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld 项"
+                }
+              }
             }
           }
         }
-      },
+      }
+    },
     "shell.cache.cache_5010_the_persistent_cache": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {

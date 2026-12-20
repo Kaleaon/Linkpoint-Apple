@@ -213,6 +213,11 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
     public var sizeGb: String
     /// Template containing one %1$lld.
     public var sizeMb: String
+    /// Locale the bucket fragments resolve plurals in
+    /// (Android 60d6af71: bucket items / hits-misses are
+    /// CLDR plurals). Nil for the English labels, which
+    /// render the English singular/plural forms directly.
+    public var localeIdentifier: String?
 
     public static let english = CacheBucketAndSizeLabels(
         bucketDisabled: "Disabled",
@@ -235,7 +240,8 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
             sizeGb: L10n.Shell.Cache
                 .sizeGb.localized(in: locale),
             sizeMb: L10n.Shell.Cache
-                .sizeMb.localized(in: locale)
+                .sizeMb.localized(in: locale),
+            localeIdentifier: locale.identifier
         )
     }
 
@@ -260,19 +266,90 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
     }
 
     public func itemsFragment(count: Int) -> String {
-        Self.interpolate(
-            Self.template(bucketItems, fallback: Self.english.bucketItems),
-            count
+        if let localeIdentifier {
+            let resolved = AppLocalization.plural(
+                L10n.Shell.Cache.bucketItems.rawValue,
+                count: count,
+                locale: Locale(identifier: localeIdentifier)
+            )
+            if Self.isUsablePlural(
+                resolved, key: L10n.Shell.Cache.bucketItems.rawValue
+            ) {
+                return resolved
+            }
+            return Self.englishItemsFragment(count: count)
+        }
+        let template = Self.template(
+            bucketItems, fallback: Self.english.bucketItems
         )
+        if template == Self.english.bucketItems {
+            return Self.englishItemsFragment(count: count)
+        }
+        return Self.interpolate(template, count)
     }
 
-    public func hitsMissesFragment(hits: Int, misses: Int) -> String {
+    /// Hits/misses are Int64 in the bucket stats — taking
+    /// Int here broke the device/macOS compile
+    /// (CacheSettingsView:576, CI on f908743c) while the
+    /// simulator target stayed green.
+    public func hitsMissesFragment(
+        hits: Int64, misses: Int64
+    ) -> String {
+        if let localeIdentifier {
+            // Plural quantity clamps like Android's
+            // coerceIn(0, Int.MAX_VALUE); misses rides as
+            // the positional second argument.
+            let quantity = Int(min(max(hits, 0), Int64(Int.max)))
+            let resolved = AppLocalization.plural(
+                L10n.Shell.Cache.bucketHitsMisses.rawValue,
+                count: quantity,
+                locale: Locale(identifier: localeIdentifier),
+                additionalArguments: [misses]
+            )
+            if Self.isUsablePlural(
+                resolved,
+                key: L10n.Shell.Cache.bucketHitsMisses.rawValue
+            ) {
+                return resolved
+            }
+            return Self.englishHitsMissesFragment(
+                hits: hits, misses: misses
+            )
+        }
         let template = Self.template(
             bucketHitsMisses,
             fallback: Self.english.bucketHitsMisses,
             secondArg: true
         )
-        return Self.interpolate(template, hits, misses)
+        if template == Self.english.bucketHitsMisses {
+            return Self.englishHitsMissesFragment(
+                hits: hits, misses: misses
+            )
+        }
+        return Self.interpolate64(template, hits, misses)
+    }
+
+    private static func englishItemsFragment(count: Int) -> String {
+        count == 1 ? " \u{00B7} 1 item" : " \u{00B7} \(count) items"
+    }
+
+    private static func englishHitsMissesFragment(
+        hits: Int64, misses: Int64
+    ) -> String {
+        hits == 1
+            ? " \u{00B7} 1 hit / \(misses) misses"
+            : " \u{00B7} \(hits) hits / \(misses) misses"
+    }
+
+    private static func isUsablePlural(
+        _ resolved: String, key: String
+    ) -> Bool {
+        let trimmed = resolved.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        return !trimmed.isEmpty
+            && trimmed != key
+            && !resolved.contains("%")
     }
 
     private static func plain(
@@ -342,6 +419,27 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
                     out.replaceSubrange(range, with: String(second))
                     break
                 }
+            }
+        }
+        return out
+    }
+
+    private static func interpolate64(
+        _ template: String,
+        _ arg: Int64,
+        _ second: Int64
+    ) -> String {
+        var out = template
+        for token in ["%1$lld", "%1$d", "%lld"] {
+            if let range = out.range(of: token) {
+                out.replaceSubrange(range, with: String(arg))
+                break
+            }
+        }
+        for token in ["%2$lld", "%2$d"] {
+            if let range = out.range(of: token) {
+                out.replaceSubrange(range, with: String(second))
+                break
             }
         }
         return out
