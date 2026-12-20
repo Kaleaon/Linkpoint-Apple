@@ -518,10 +518,18 @@ enum LocalRegionStatus: Equatable {
 /// LOCAL_GRID_START_TIMEOUT_MS; iOS previously awaited a
 /// hung engine forever). The Android foreground-service
 /// failure has no iOS equivalent and stays queued.
+/// Android b6db794e turned the timeout copy into CLDR
+/// plurals x11; the catalog entry carries those variations
+/// verbatim and `startTimeoutMessage` resolves the plural
+/// category for the locale captured by `localized(in:)`
+/// (English labels keep the singular/plural pair inline).
 public struct LocalRegionStartFailureLabels: Equatable, Sendable {
     public var backgroundStart: String
     /// Template containing one %1$lld for the timeout seconds.
     public var startTimeout: String
+    /// Locale captured by `localized(in:)` for plural
+    /// resolution; nil for hand-built/English labels.
+    public var localeIdentifier: String? = nil
 
     public static let english = LocalRegionStartFailureLabels(
         backgroundStart:
@@ -540,7 +548,8 @@ public struct LocalRegionStartFailureLabels: Equatable, Sendable {
             backgroundStart: L10n.Shell.Login
                 .localRegionBackgroundStart.localized(in: locale),
             startTimeout: L10n.Shell.Login
-                .localRegionStartTimeout.localized(in: locale)
+                .localRegionStartTimeout.localized(in: locale),
+            localeIdentifier: locale.identifier
         )
     }
 
@@ -554,11 +563,35 @@ public struct LocalRegionStartFailureLabels: Equatable, Sendable {
     /// Negative seconds clamp to zero rather than rendering
     /// a negative wait (Android interpolates raw).
     public func startTimeoutMessage(seconds: Int) -> String {
-        let template = Self.plain(
+        let clamped = max(seconds, 0)
+        if let localeIdentifier {
+            let resolved = AppLocalization.plural(
+                L10n.Shell.Login.localRegionStartTimeout.rawValue,
+                count: clamped,
+                locale: Locale(identifier: localeIdentifier)
+            )
+            let trimmed = resolved.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            if !trimmed.isEmpty,
+               trimmed
+                   != L10n.Shell.Login.localRegionStartTimeout
+                       .rawValue {
+                return resolved
+            }
+        }
+        var template = Self.plain(
             startTimeout,
             fallback: Self.english.startTimeout
         )
-        let value = String(max(seconds, 0))
+        if clamped == 1,
+           template == Self.english.startTimeout {
+            template = template.replacingOccurrences(
+                of: "seconds.",
+                with: "second."
+            )
+        }
+        let value = String(clamped)
         for token in ["%1$lld", "%lld", "{seconds}", "%1$d"] {
             if let range = template.range(of: token) {
                 return template.replacingCharacters(

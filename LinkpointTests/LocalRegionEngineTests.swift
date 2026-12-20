@@ -349,6 +349,28 @@ final class LocalRegionEngineTests: XCTestCase {
             blank.startTimeoutMessage(seconds: 10),
             english.startTimeoutMessage(seconds: 10)
         )
+        XCTAssertEqual(
+            english.startTimeoutMessage(seconds: 1),
+            "Local region simulator did not start within "
+                + "1 second."
+        )
+        let localizedEnglish = LocalRegionStartFailureLabels
+            .localized(in: Locale(identifier: "en"))
+        XCTAssertEqual(
+            localizedEnglish.startTimeoutMessage(seconds: 1),
+            "Local region simulator did not start within "
+                + "1 second."
+        )
+        XCTAssertEqual(
+            localizedEnglish.startTimeoutMessage(seconds: 10),
+            english.startTimeoutMessage(seconds: 10)
+        )
+        let localizedGerman = LocalRegionStartFailureLabels
+            .localized(in: Locale(identifier: "de"))
+        XCTAssertTrue(
+            localizedGerman.startTimeoutMessage(seconds: 10)
+                .contains("10 Sekunden")
+        )
     }
 
     @MainActor

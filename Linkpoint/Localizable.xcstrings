@@ -205667,69 +205667,243 @@
       "extractionState": "manual",
       "localizations": {
         "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثوانٍ."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانيتين."
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                }
+              }
+            }
           }
         },
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Simulator der lokalen Region ist nicht innerhalb von %1$lld Sekunden gestartet."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Der Simulator der lokalen Region ist nicht innerhalb von %1$lld Sekunde gestartet."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Der Simulator der lokalen Region ist nicht innerhalb von %1$lld Sekunden gestartet."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local region simulator did not start within %1$lld seconds."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Local region simulator did not start within %1$lld second."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Local region simulator did not start within %1$lld seconds."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El simulador de la región local no se inició en %1$lld segundos."
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "El simulador de la región local no se inició en %1$lld segundos."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "El simulador de la región local no se inició en %1$lld segundo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "El simulador de la región local no se inició en %1$lld segundos."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld secondes."
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld secondes."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld seconde."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld secondes."
+                }
+              }
+            }
           }
         },
         "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondi."
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondi."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondi."
+                }
+              }
+            }
           }
         },
         "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ローカルリージョンのシミュレーターが %1$lld 秒以内に開始しませんでした。"
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "ローカルリージョンのシミュレーターが %1$lld 秒以内に開始しませんでした。"
+                }
+              }
+            }
           }
         },
         "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "로컬 리전 시뮬레이터가 %1$lld초 이내에 시작되지 않았습니다."
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "로컬 리전 시뮬레이터가 %1$lld초 이내에 시작되지 않았습니다."
+                }
+              }
+            }
           }
         },
         "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O simulador da região local não iniciou em %1$lld segundos."
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "O simulador da região local não iniciou em %1$lld segundos."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "O simulador da região local não iniciou em %1$lld segundo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "O simulador da região local não iniciou em %1$lld segundos."
+                }
+              }
+            }
           }
         },
         "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Симулятор локального региона не запустился за %1$lld секунд."
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Симулятор локального региона не запустился за %1$lld секунды."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Симулятор локального региона не запустился за %1$lld секунд."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Симулятор локального региона не запустился за %1$lld секунду."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Симулятор локального региона не запустился за %1$lld секунды."
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本地区域模拟器未在 %1$lld 秒内启动。"
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "本地区域模拟器未在 %1$lld 秒内启动。"
+                }
+              }
+            }
           }
         }
       }
