@@ -862,6 +862,7 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
     private let timeoutIntervalForRequest: TimeInterval?
     private let timeoutIntervalForResource: TimeInterval?
     private let targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator?
+    private let protocolClasses: [AnyClass]?
     private var policy: EndpointSecurityPolicy
     private var session: URLSession
 
@@ -869,22 +870,46 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         policy: EndpointSecurityPolicy = .publicOnly,
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval? = nil,
-        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil,
+        protocolClasses: [AnyClass]? = nil
     ) {
         self.policy = policy
         self.timeoutIntervalForRequest = timeoutIntervalForRequest
         self.timeoutIntervalForResource = timeoutIntervalForResource
         self.targetUrlValidator = targetUrlValidator
-        self.session = EndpointPolicySessionFactory.makeSession(
+        self.protocolClasses = protocolClasses
+        self.session = Self.makeSession(
             policy: policy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
             timeoutIntervalForResource: timeoutIntervalForResource,
-            targetUrlValidator: targetUrlValidator
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses
         )
     }
 
     deinit {
         session.invalidateAndCancel()
+    }
+
+    private static func makeSession(
+        policy: EndpointSecurityPolicy,
+        timeoutIntervalForRequest: TimeInterval?,
+        timeoutIntervalForResource: TimeInterval?,
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator?,
+        protocolClasses: [AnyClass]?
+    ) -> URLSession {
+        let config = EndpointPolicySessionFactory.makeEphemeralConfiguration(
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource
+        )
+        if let protocolClasses {
+            config.protocolClasses = protocolClasses
+        }
+        return EndpointPolicySessionFactory.makeSession(
+            configuration: config,
+            policy: policy,
+            targetUrlValidator: targetUrlValidator
+        )
     }
 
     public var currentPolicy: EndpointSecurityPolicy {
@@ -913,11 +938,12 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         }
         let previous = session
         policy = newPolicy
-        session = EndpointPolicySessionFactory.makeSession(
+        session = Self.makeSession(
             policy: newPolicy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
             timeoutIntervalForResource: timeoutIntervalForResource,
-            targetUrlValidator: targetUrlValidator
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses
         )
         lock.unlock()
         previous.invalidateAndCancel()
@@ -929,11 +955,12 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         lock.lock()
         let previous = session
         policy = newPolicy
-        session = EndpointPolicySessionFactory.makeSession(
+        session = Self.makeSession(
             policy: newPolicy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
             timeoutIntervalForResource: timeoutIntervalForResource,
-            targetUrlValidator: targetUrlValidator
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses
         )
         lock.unlock()
         previous.invalidateAndCancel()

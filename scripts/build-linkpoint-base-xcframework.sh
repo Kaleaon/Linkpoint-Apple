@@ -539,6 +539,14 @@ synthesize_xros_framework() {
   vtool_platform="$3"
   plist_platform="$4"
 
+  case "$vtool_platform" in
+    visionos|visionossim|11|12) ;;
+    *)
+      echo "FAIL: invalid vtool platform '$vtool_platform' (expected visionos, visionossim, 11, or 12)" >&2
+      exit 1
+      ;;
+  esac
+
   rm -rf "$dst_fw"
   mkdir -p "$(dirname "$dst_fw")"
   cp -R "$src_fw" "$dst_fw"
@@ -599,8 +607,10 @@ PYEOF
   rm -rf "$obj_dir"
 
   if [ -f "$dst_fw/Info.plist" ] && [ -x /usr/libexec/PlistBuddy ]; then
-    /usr/libexec/PlistBuddy -c "Set :CFBundleSupportedPlatforms:0 $plist_platform" "$dst_fw/Info.plist" 2>/dev/null \
-      || /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms array" "$dst_fw/Info.plist"
+    if ! /usr/libexec/PlistBuddy -c "Set :CFBundleSupportedPlatforms:0 $plist_platform" "$dst_fw/Info.plist" 2>/dev/null; then
+      /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms array" "$dst_fw/Info.plist" 2>/dev/null || true
+      /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms:0 string $plist_platform" "$dst_fw/Info.plist"
+    fi
     /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 2.0" "$dst_fw/Info.plist" 2>/dev/null \
       || /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 2.0" "$dst_fw/Info.plist"
   fi

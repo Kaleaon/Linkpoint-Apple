@@ -364,8 +364,109 @@ struct BuildStudioObjectFlags: Equatable, Sendable {
     var castsShadows: Bool = false
 }
 
+/// Standard Second Life building block types with their `pathCurve` and low-nibble `profileCurve`.
+enum BuildStudioPrimType: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case box
+    case cylinder
+    case prism
+    case sphere
+    case torus
+    case tube
+    case ring
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .box: return "Box"
+        case .cylinder: return "Cylinder"
+        case .prism: return "Prism"
+        case .sphere: return "Sphere"
+        case .torus: return "Torus"
+        case .tube: return "Tube"
+        case .ring: return "Ring"
+        }
+    }
+
+    /// Second Life `PathCurve` byte (`0x10` = Line, `0x20` = Circle).
+    var pathCurve: Int {
+        switch self {
+        case .box, .cylinder, .prism: return 0x10
+        case .sphere, .torus, .tube, .ring: return 0x20
+        }
+    }
+
+    /// Low nibble of Second Life `ProfileCurve` (`0` = Circle, `1` = Square, `3` = Equal Triangle, `5` = Half Circle).
+    var profileShape: Int {
+        switch self {
+        case .box, .tube: return 1
+        case .cylinder, .torus: return 0
+        case .prism, .ring: return 3
+        case .sphere: return 5
+        }
+    }
+
+    /// True for circular-path prims whose `pathScaleX`/`pathScaleY` encode Hole Size (Torus, Tube, Ring).
+    var usesCircularPathHoleSize: Bool {
+        switch self {
+        case .torus, .tube, .ring: return true
+        case .box, .cylinder, .prism, .sphere: return false
+        }
+    }
+
+    /// True for linear-path prims where `profileBegin`/`profileEnd` is Path Cut and `pathBegin`/`pathEnd` is Slice.
+    var isLinearPath: Bool {
+        pathCurve == 0x10
+    }
+
+    /// Matches standard `(pathCurve, profileCurve & 0x0F)` combinations; returns `nil` for unknown or custom curves.
+    init?(pathCurve: Int, profileCurve: Int) {
+        switch (pathCurve & 0xFF, profileCurve & 0x0F) {
+        case (0x10, 1): self = .box
+        case (0x10, 0): self = .cylinder
+        case (0x10, 3): self = .prism
+        case (0x20, 5): self = .sphere
+        case (0x20, 0): self = .torus
+        case (0x20, 1): self = .tube
+        case (0x20, 3): self = .ring
+        default: return nil
+        }
+    }
+}
+
+/// High-nibble hollow shape options for Second Life `ProfileCurve` (`0x00`..`0x30`).
+enum BuildStudioHollowShape: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case defaultShape = 0x00
+    case circle = 0x10
+    case square = 0x20
+    case triangle = 0x30
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .defaultShape: return "Default"
+        case .circle: return "Circle"
+        case .square: return "Square"
+        case .triangle: return "Triangle"
+        }
+    }
+
+    init(profileCurve: Int) {
+        switch profileCurve & 0xF0 {
+        case 0x10: self = .circle
+        case 0x20: self = .square
+        case 0x30: self = .triangle
+        default: self = .defaultShape
+        }
+    }
+}
+
 /// Editable prim shape parameters matching Firestorm Object/Shape controls with SL clamping & wire encoding.
 struct BuildStudioPrimShapeDraft: Equatable, Sendable {
+    static let defaultCircularHoleSizeX: Float = 1.0
+    static let defaultCircularHoleSizeY: Float = 0.25
+
     var pathCurve: Int
     var profileCurve: Int
     var pathBegin: Float
@@ -382,6 +483,8 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
     var radiusOffset: Float
     var profileBegin: Float
     var profileEnd: Float
+    var holeSizeX: Float
+    var holeSizeY: Float
 
     init(
         pathCurve: Int = 0x10,
@@ -399,7 +502,9 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
         skew: Float = 0.0,
         radiusOffset: Float = 0.0,
         profileBegin: Float = 0.0,
-        profileEnd: Float = 1.0
+        profileEnd: Float = 1.0,
+        holeSizeX: Float = BuildStudioPrimShapeDraft.defaultCircularHoleSizeX,
+        holeSizeY: Float = BuildStudioPrimShapeDraft.defaultCircularHoleSizeY
     ) {
         self.pathCurve = pathCurve
         self.profileCurve = profileCurve
@@ -421,6 +526,8 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
         let pEnd = Self.clamp(profileEnd, min: pBegin + 0.02, max: 1.0)
         self.profileBegin = pBegin
         self.profileEnd = pEnd
+        self.holeSizeX = Self.clamp(holeSizeX, min: 0.05, max: 1.0)
+        self.holeSizeY = Self.clamp(holeSizeY, min: 0.05, max: 0.50)
     }
 
     init(from primParams: PrimParams) {
@@ -440,8 +547,101 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
             skew: primParams.skew,
             radiusOffset: primParams.radiusOffset,
             profileBegin: primParams.profileBegin,
-            profileEnd: primParams.profileEnd
+            profileEnd: primParams.profileEnd,
+            holeSizeX: primParams.pathScaleX,
+            holeSizeY: primParams.pathScaleY
         )
+    }
+
+    /// Resolved standard prim type, or `nil` for unknown/custom curves (preserved until user picks a new type).
+    var primType: BuildStudioPrimType? {
+        BuildStudioPrimType(pathCurve: pathCurve, profileCurve: profileCurve)
+    }
+
+    /// Resolved hollow shape from the high nibble of `profileCurve`.
+    var hollowShape: BuildStudioHollowShape {
+        BuildStudioHollowShape(profileCurve: profileCurve)
+    }
+
+    /// True when `pathScaleX`/`pathScaleY` encode circular-path Hole Size (Torus, Tube, Ring, or non-sphere Circle2).
+    var usesCircularPathHoleSize: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        let curve = pathCurve & 0xF0
+        let profileShape = profileCurve & 0x0F
+        return (curve == 0x20 || curve == 0x30) && profileShape != 5
+    }
+
+    /// True for linear-path prims (Box, Cylinder, Prism) where Path Cut is profile cut and Slice is path cut.
+    var usesLinearSliceSemantics: Bool {
+        primType?.isLinearPath ?? false
+    }
+
+    var supportsTaper: Bool {
+        primType != .sphere
+    }
+
+    var supportsTopShear: Bool {
+        primType != .sphere
+    }
+
+    var supportsHoleSize: Bool {
+        usesCircularPathHoleSize
+    }
+
+    var supportsRevolutions: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        return true
+    }
+
+    var supportsRadiusOffset: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        return true
+    }
+
+    var supportsSkew: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        return true
+    }
+
+    var secondaryCutBeginTitle: String {
+        switch primType {
+        case .box, .cylinder, .prism: return "Slice Begin"
+        case .sphere: return "Dimple Begin"
+        case .torus, .tube, .ring, .none: return "Profile Cut Begin"
+        }
+    }
+
+    var secondaryCutEndTitle: String {
+        switch primType {
+        case .box, .cylinder, .prism: return "Slice End"
+        case .sphere: return "Dimple End"
+        case .torus, .tube, .ring, .none: return "Profile Cut End"
+        }
+    }
+
+    /// Switches to a standard prim type while preserving the hollow shape high nibble.
+    /// Applies default circular hole sizes (`1.0`, `0.25`) when transitioning from a non-hole-size prim to Torus, Tube, or Ring.
+    mutating func applyPrimType(_ newType: BuildStudioPrimType) {
+        let wasCircularHoleSize = usesCircularPathHoleSize
+        pathCurve = newType.pathCurve
+        profileCurve = (profileCurve & 0xF0) | (newType.profileShape & 0x0F)
+        if !wasCircularHoleSize && newType.usesCircularPathHoleSize {
+            holeSizeX = Self.defaultCircularHoleSizeX
+            holeSizeY = Self.defaultCircularHoleSizeY
+        }
+    }
+
+    /// Updates the hollow shape high nibble of `profileCurve` while preserving the prim profile low nibble.
+    mutating func applyHollowShape(_ newShape: BuildStudioHollowShape) {
+        profileCurve = (profileCurve & 0x0F) | (newShape.rawValue & 0xF0)
     }
 
     func clamped() -> BuildStudioPrimShapeDraft {
@@ -461,15 +661,24 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
             skew: skew,
             radiusOffset: radiusOffset,
             profileBegin: profileBegin,
-            profileEnd: profileEnd
+            profileEnd: profileEnd,
+            holeSizeX: holeSizeX,
+            holeSizeY: holeSizeY
         )
     }
 
     /// Converts the clamped draft into SL `ObjectShape` (Low 98) integer wire fields.
     var wireFields: WireFields {
         let c = clamped()
-        let pathScaleX = Int(round((1.0 - c.taperX) * 100.0))
-        let pathScaleY = Int(round((1.0 - c.taperY) * 100.0))
+        let pathScaleX: Int
+        let pathScaleY: Int
+        if c.usesCircularPathHoleSize {
+            pathScaleX = Int(round(c.holeSizeX * 100.0))
+            pathScaleY = Int(round(c.holeSizeY * 100.0))
+        } else {
+            pathScaleX = Int(round((1.0 - c.taperX) * 100.0))
+            pathScaleY = Int(round((1.0 - c.taperY) * 100.0))
+        }
         return WireFields(
             pathCurve: c.pathCurve & 0xFF,
             profileCurve: c.profileCurve & 0xFF,
