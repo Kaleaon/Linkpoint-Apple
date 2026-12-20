@@ -334,30 +334,30 @@ struct ChangeThumbnailSheetView: View {
             }
 
             #if canImport(UIKit)
-            if canCaptureViewport && (isAisSupported || isOutfitFolder) {
-                Button {
-                    errorMessage = nil
-                    Task { await captureViewportAndPrepare() }
-                } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.Shell.Thumbnail.captureViewport.key)
-                                .linkpointFont(.body)
-                            Text(L10n.Shell.Thumbnail.captureViewportSubtitle.key)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
+                if canCaptureViewport && (isAisSupported || isOutfitFolder) {
+                    Button {
+                        errorMessage = nil
+                        Task { await captureViewportAndPrepare() }
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.Shell.Thumbnail.captureViewport.key)
+                                    .linkpointFont(.body)
+                                Text(L10n.Shell.Thumbnail.captureViewportSubtitle.key)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "camera.fill")
+                                .accessibilityHidden(true)
                         }
-                    } icon: {
-                        Image(systemName: "camera.fill")
-                            .accessibilityHidden(true)
+                        .frame(minHeight: 48)
                     }
-                    .frame(minHeight: 48)
+                    .disabled(busyMessage != nil)
+                    .accessibilityLabel(L10n.Shell.Thumbnail.captureViewport.key)
+                    .accessibilityHint(L10n.Shell.Thumbnail.captureViewportHint.key)
+                    .accessibilityIdentifier("change_thumbnail_capture_viewport")
                 }
-                .disabled(busyMessage != nil)
-                .accessibilityLabel(L10n.Shell.Thumbnail.captureViewport.key)
-                .accessibilityHint(L10n.Shell.Thumbnail.captureViewportHint.key)
-                .accessibilityIdentifier("change_thumbnail_capture_viewport")
-            }
             #endif
 
             #if canImport(UIKit)
