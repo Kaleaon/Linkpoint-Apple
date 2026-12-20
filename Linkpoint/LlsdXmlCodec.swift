@@ -194,7 +194,7 @@ enum LlsdXmlCodec {
         return nil
     }
 
-    private static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
+    static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
         let delegate = LlsdTreeParserDelegate()
         let parser = XMLParser(data: data)
         parser.shouldResolveExternalEntities = false

@@ -148,6 +148,9 @@ private struct BuildStudioEditSnapshot: Equatable {
     let rotationDegrees: Float
     let glow: Float
     let fullbright: Bool
+    let texGenRaw: Int
+    let shiny: BuildStudioLegacyShiny
+    let bumpRaw: Int
     let baseMaterialUuidText: String
 }
 
@@ -174,6 +177,7 @@ struct BuildStudioSheetView: View {
     @State private var selectedFaceIndex: Int
     @State private var status: BuildStudioStatus?
     @State private var activeAssetPicker: BuildStudioAssetPickerRequest?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     // Create tab state
     @State private var selectedCreatePreset: PrimCreationPreset = .box
@@ -203,6 +207,7 @@ struct BuildStudioSheetView: View {
 
     // Content tab state
     @State private var contentItems: [ShoppingTaskItem] = []
+    @State private var contentRefreshToken = 0
 
     // Legacy Texture state
     @State private var legacyTextureUuidText: String
@@ -217,6 +222,9 @@ struct BuildStudioSheetView: View {
     @State private var rotationDegrees: Float
     @State private var glow: Float
     @State private var fullbright: Bool
+    @State private var texGenRaw: Int
+    @State private var shiny: BuildStudioLegacyShiny
+    @State private var bumpRaw: Int
 
     // PBR Material state
     @State private var pbrEditorState: BuildStudioPbrEditorState
@@ -289,6 +297,9 @@ struct BuildStudioSheetView: View {
         _rotationDegrees = State(initialValue: BuildStudioTextureLogic.radiansToDegrees(initialFace.rotation))
         _glow = State(initialValue: initialFace.glow)
         _fullbright = State(initialValue: initialFace.fullbright)
+        _texGenRaw = State(initialValue: BuildStudioTexGenMode.clampWire(initialFace.texGen))
+        _shiny = State(initialValue: BuildStudioLegacyShiny.fromWire(initialFace.shiny))
+        _bumpRaw = State(initialValue: BuildStudioLegacyBump.clampWire(initialFace.bump))
 
         let initialPbrState = initialWorkingState.pbrState(for: clampedInitialFace)
         _pbrEditorState = State(initialValue: initialPbrState)
@@ -330,6 +341,9 @@ struct BuildStudioSheetView: View {
             rotationDegrees: rotationDegrees,
             glow: glow,
             fullbright: fullbright,
+            texGenRaw: texGenRaw,
+            shiny: shiny,
+            bumpRaw: bumpRaw,
             baseMaterialUuidText: baseMaterialUuidText
         )
     }
@@ -350,6 +364,9 @@ struct BuildStudioSheetView: View {
         rotationDegrees = snapshot.rotationDegrees
         glow = snapshot.glow
         fullbright = snapshot.fullbright
+        texGenRaw = snapshot.texGenRaw
+        shiny = snapshot.shiny
+        bumpRaw = snapshot.bumpRaw
         baseMaterialUuidText = snapshot.baseMaterialUuidText
         isRestoringHistory = false
     }
@@ -462,6 +479,7 @@ struct BuildStudioSheetView: View {
             )
             .environment(commerceInventoryStore)
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Target Face Selector
@@ -626,6 +644,54 @@ struct BuildStudioSheetView: View {
                 accessibilityIdentifier: "build_legacy_fullbright"
             )
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.Shell.BuildStudio.mapping.key)
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                Picker(L10n.Shell.BuildStudio.mapping.key, selection: texGenPickerBinding) {
+                    ForEach(BuildStudioTexGenMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("build_legacy_texgen_picker")
+            }
+
+            Picker(L10n.Shell.BuildStudio.shininess.key, selection: $shiny) {
+                ForEach(BuildStudioLegacyShiny.allCases) { level in
+                    Text(level.label).tag(level)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_legacy_shiny_picker")
+
+            Picker(L10n.Shell.BuildStudio.bumpiness.key, selection: bumpPickerBinding) {
+                ForEach(BuildStudioLegacyBump.allCases) { preset in
+                    Text(preset.label).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_legacy_bump_picker")
+
+            HStack(spacing: 8) {
+                Button(L10n.Shell.Common.copy.key) {
+                    copyLegacyTextureParameters()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_legacy_copy_texture")
+
+                Button(L10n.Shell.BuildStudio.paste.key) {
+                    pasteLegacyTextureParameters()
+                }
+                .buttonStyle(.bordered)
+                .disabled(commerceInventoryStore.copiedLegacyTexture == nil)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_legacy_paste_texture")
+            }
+
             Button {
                 applyLegacyTexture()
             } label: {
@@ -635,6 +701,70 @@ struct BuildStudioSheetView: View {
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("build_apply_texture")
         }
+    }
+
+    private var texGenPickerBinding: Binding<BuildStudioTexGenMode> {
+        Binding(
+            get: { BuildStudioTexGenMode.fromWire(texGenRaw) },
+            set: { newMode in
+                texGenRaw = newMode.rawValue
+            }
+        )
+    }
+
+    private var bumpPickerBinding: Binding<BuildStudioLegacyBump> {
+        Binding(
+            get: { BuildStudioLegacyBump.fromWire(bumpRaw) },
+            set: { newBump in
+                bumpRaw = newBump.rawValue
+            }
+        )
+    }
+
+    private func copyLegacyTextureParameters() {
+        switch BuildStudioTextureLogic.validateLegacyTextureUuid(legacyTextureUuidText) {
+        case .failure(let errorStatus):
+            legacyTextureUuidError = BuildStudioTextureLogic.invalidUuidGuidance
+            showLegacyManualUuid = true
+            status = errorStatus
+        case .success(let parsedUuid):
+            legacyTextureUuidError = nil
+            let currentFace = workingState.legacyFace(for: selectedFaceIndex)
+            commerceInventoryStore.copiedLegacyTexture = BuildStudioLegacyTextureClipboard(
+                textureId: parsedUuid,
+                color: legacyFaceColor,
+                repeatU: Float(repeatU) ?? currentFace.repeatU,
+                repeatV: Float(repeatV) ?? currentFace.repeatV,
+                offsetU: offsetU,
+                offsetV: offsetV,
+                rotationDegrees: rotationDegrees,
+                glow: glow,
+                fullbright: fullbright,
+                bump: bumpRaw,
+                shiny: shiny.rawValue,
+                texGen: texGenRaw
+            )
+            status = BuildStudioStatus(message: "Copied texture parameters.", isError: false)
+        }
+    }
+
+    private func pasteLegacyTextureParameters() {
+        guard let copied = commerceInventoryStore.copiedLegacyTexture else { return }
+        legacyTextureUuidText = copied.textureId.uuidString.lowercased()
+        pickedLegacyTextureName = nil
+        legacyTextureUuidError = nil
+        legacyFaceColor = copied.color
+        repeatU = String(format: "%.2f", copied.repeatU)
+        repeatV = String(format: "%.2f", copied.repeatV)
+        offsetU = copied.offsetU
+        offsetV = copied.offsetV
+        rotationDegrees = copied.rotationDegrees
+        glow = copied.glow
+        fullbright = copied.fullbright
+        bumpRaw = copied.bump
+        shiny = BuildStudioLegacyShiny.fromWire(copied.shiny)
+        texGenRaw = copied.texGen
+        status = BuildStudioStatus(message: "Pasted texture parameters. Tap Apply to save.", isError: false)
     }
 
     private var resolvedLegacyTextureDisplayName: String {
@@ -693,10 +823,10 @@ struct BuildStudioSheetView: View {
                 offsetV: offsetV,
                 rotation: BuildStudioTextureLogic.degreesToRadians(rotationDegrees),
                 fullbright: fullbright,
-                bump: currentFace.bump,
-                shiny: currentFace.shiny,
+                bump: BuildStudioLegacyBump.clampWire(bumpRaw),
+                shiny: shiny.rawValue,
                 hasMedia: currentFace.hasMedia,
-                texGen: currentFace.texGen
+                texGen: BuildStudioTexGenMode.clampWire(texGenRaw)
             )
 
             let updatedEntry = workingState.updatedTextureEntry(
@@ -1220,6 +1350,9 @@ struct BuildStudioSheetView: View {
         rotationDegrees = BuildStudioTextureLogic.radiansToDegrees(face.rotation)
         glow = face.glow
         fullbright = face.fullbright
+        texGenRaw = BuildStudioTexGenMode.clampWire(face.texGen)
+        shiny = BuildStudioLegacyShiny.fromWire(face.shiny)
+        bumpRaw = BuildStudioLegacyBump.clampWire(face.bump)
 
         let syncedPbrState = workingState.pbrState(for: faceIndex)
         pbrEditorState = syncedPbrState
@@ -1778,8 +1911,15 @@ struct BuildStudioSheetView: View {
                         .disabled(target.selectedLocalIds.count < 2 || editLinked)
                         .accessibilityIdentifier("build_obj_link")
 
-                        Button {
-                            performUnlink()
+                        Button(role: .destructive) {
+                            let count = target.selectedLocalIds.isEmpty ? 1 : target.selectedLocalIds.count
+                            pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                                .unlinkSelectedPrims,
+                                name: target.label,
+                                count: count
+                            ) {
+                                performUnlink()
+                            }
                         } label: {
                             Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
                                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)
@@ -2011,57 +2151,40 @@ struct BuildStudioSheetView: View {
                     .accessibilityIdentifier("build_content_refresh")
                 }
 
-                if contentItems.isEmpty {
-                    Text(L10n.Shell.BuildStudio.noContentsLoaded.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(contentItems) { item in
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                    .linkpointFont(.body, weight: .semibold)
-                                    .lineLimit(1)
-                                Text(item.typeLabel)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if item.assetType == 10 || item.typeLabel.lowercased().contains("script") {
-                                Button(L10n.Shell.Common.reset.key) {
-                                    guard let objectId = target.objectId else {
-                                        status = BuildStudioStatus(
-                                            message: "Could not reset script \(item.name).",
-                                            isError: true
-                                        )
-                                        return
-                                    }
-                                    let accepted = commerceInventoryStore.resetObjectScript(
-                                        objectId: objectId,
-                                        itemId: item.itemId
-                                    )
-                                    status = accepted
-                                        ? BuildStudioStatus(message: "Reset script \(item.name).", isError: false)
-                                        : BuildStudioStatus(message: "Could not reset script \(item.name).", isError: true)
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(minHeight: minTouchTarget)
-                                .accessibilityIdentifier("build_content_reset_\(item.itemId.uuidString.lowercased())")
-                            }
-                        }
-                        .padding(.vertical, 4)
+                ObjectContentsWorkspaceView(
+                    localId: target.localId,
+                    objectId: target.objectId,
+                    objectTitle: target.label,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    showsCopyAndWear: true,
+                    showsInlineStatusMessage: false,
+                    emptyStateMessage: L10n.Shell.BuildStudio.noContentsLoaded.localized(in: locale),
+                    refreshToken: contentRefreshToken,
+                    onItemsLoaded: { loaded in
+                        contentItems = loaded
+                    },
+                    onStatusChanged: { message, isError in
+                        status = BuildStudioStatus(message: message, isError: isError)
                     }
-                }
+                )
+
+                let contentGate = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+                    hasActiveSession: commerceInventoryStore.hasActiveSession,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    capabilities: commerceInventoryStore.baseCapabilities
+                )
 
                 HStack(spacing: 8) {
                     Button {
-                        _ = commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId)
-                        status = BuildStudioStatus(message: "Requested copy of object contents to inventory.", isError: false)
+                        copyAllContentsToInventory()
                     } label: {
                         Label(L10n.Shell.BuildStudio.copyToInventory.key, systemImage: "tray.and.arrow.down")
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
                     .buttonStyle(.bordered)
+                    .disabled(!contentGate.canCopy)
                     .accessibilityIdentifier("build_content_copy_all")
 
                     Button {
@@ -2078,14 +2201,64 @@ struct BuildStudioSheetView: View {
     }
 
     private func refreshContentItems() {
-        _ = commerceInventoryStore.requestTaskInventory(localId: target.localId)
-        contentItems = commerceInventoryStore.taskInventoryContents(localId: target.localId) ?? []
+        guard target.localId > 0 else {
+            contentItems = []
+            return
+        }
+        contentRefreshToken += 1
+    }
+
+    private func copyAllContentsToInventory() {
+        let caps = commerceInventoryStore.baseCapabilities
+        guard commerceInventoryStore.hasActiveSession else {
+            status = BuildStudioStatus(
+                message: "Connect to a simulator session to copy object contents.",
+                isError: true
+            )
+            return
+        }
+        guard caps.taskInventoryCopy || caps.taskInventory else {
+            status = BuildStudioStatus(
+                message: "Copying object contents to Inventory is not available in this build yet.",
+                isError: true
+            )
+            return
+        }
+        if let rootId = commerceInventoryStore.inventorySnapshot.rootId, !contentItems.isEmpty {
+            let itemIds = contentItems.map(\.itemId)
+            Task { @MainActor in
+                let copied = await commerceInventoryStore.copyTaskInventory(
+                    localId: target.localId,
+                    destinationFolderId: rootId,
+                    itemIds: itemIds
+                )
+                status = copied
+                    ? BuildStudioStatus(
+                        message: "Copied \(itemIds.count) \(itemIds.count == 1 ? "item" : "items") to Inventory.",
+                        isError: false
+                    )
+                    : BuildStudioStatus(
+                        message: "Could not copy contents from \(target.label).",
+                        isError: true
+                    )
+            }
+            return
+        }
+        switch commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId) {
+        case .succeeded(let message):
+            status = BuildStudioStatus(message: message, isError: false)
+        case .pendingBase(let message), .failed(let message):
+            status = BuildStudioStatus(message: message, isError: true)
+        case .noSession:
+            status = BuildStudioStatus(message: "Not connected to grid.", isError: true)
+        }
     }
 
     private var noObjectSelectedCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.Shell.BuildStudio.noObjectSelected.key)
                 .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             Text(L10n.Shell.BuildStudio.noObjectSelectedHint.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)

@@ -1,7 +1,7 @@
 // ContactSetsViews.swift — Reusable SwiftUI views for local Contact Sets:
-// horizontal filter chip bar, active-set action header, inline set colour
-// badges, Contact Set editor sheet, resident set-membership picker sheet,
-// and resident alias editor sheet.
+// self-contained header section, horizontal filter chip bar, active-set action
+// header, inline set colour badges, Contact Set editor sheet, resident
+// set-membership picker sheet, and resident alias editor sheet.
 
 import SwiftUI
 
@@ -9,6 +9,133 @@ import SwiftUI
 struct ContactSetResidentTarget: Identifiable, Equatable {
     let id: UUID
     let name: String
+}
+
+/// Self-contained Contact Set header section combining the horizontal filter
+/// bar, active set action header, dismissible batch teleport feedback banner,
+/// trailing divider, create/edit editor sheets, and batch teleport confirmation
+/// dialog.
+struct ContactSetHeaderSection: View {
+    @Environment(\.locale) private var locale
+    @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ContactSetsStore.self) private var contactSetsStore
+
+    @Binding var selectedSetId: UUID?
+    let confirmBatchTeleportAccessibilityId: String
+
+    @State private var showingCreateSetSheet = false
+    @State private var editingSet: ContactSet?
+    @State private var pendingBatchTeleport: ContactSetBatchTeleportPlan?
+    @State private var batchTeleportFeedback: String?
+
+    private var activeContactSet: ContactSet? {
+        guard let selectedSetId else { return nil }
+        return contactSetsStore.set(id: selectedSetId)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ContactSetFilterBar(
+                sets: contactSetsStore.sets,
+                selectedSetId: $selectedSetId,
+                onCreateSet: { showingCreateSetSheet = true }
+            )
+
+            if let activeSet = activeContactSet {
+                let plan = ContactSetsPolicy.batchTeleportPlan(
+                    forSet: activeSet,
+                    friends: socialChatStore.friendsList,
+                    excluding: lifecycleStore.selfId
+                )
+                ContactSetActiveHeaderBar(
+                    set: activeSet,
+                    onlineFriendCount: plan.count,
+                    isConnected: socialChatStore.isSessionConnected,
+                    onOfferTeleport: {
+                        guard plan.count > 0 else { return }
+                        pendingBatchTeleport = plan
+                    },
+                    onEditSet: { editingSet = activeSet }
+                )
+            }
+
+            if let feedback = batchTeleportFeedback, !feedback.isEmpty {
+                HStack(spacing: 8) {
+                    Text(verbatim: feedback)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button(L10n.Common.dismiss.key) {
+                        batchTeleportFeedback = nil
+                    }
+                    .linkpointFont(.footnote)
+                    .frame(minHeight: 44)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+            }
+
+            Divider()
+        }
+        .sheet(isPresented: $showingCreateSetSheet) {
+            ContactSetEditorSheet(existingSet: nil) { name, hex in
+                if let created = contactSetsStore.createSet(name: name, colorHex: hex) {
+                    selectedSetId = created.id
+                }
+            }
+        }
+        .sheet(item: $editingSet) { set in
+            ContactSetEditorSheet(
+                existingSet: set,
+                onSave: { name, hex in
+                    contactSetsStore.renameSet(id: set.id, name: name)
+                    contactSetsStore.recolorSet(id: set.id, colorHex: hex)
+                },
+                onDelete: {
+                    contactSetsStore.deleteSet(id: set.id)
+                    if selectedSetId == set.id {
+                        selectedSetId = nil
+                    }
+                }
+            )
+        }
+        .confirmationDialog(
+            L10n.Shell.Contacts.offerTeleportOnlineTitle.key,
+            isPresented: Binding(
+                get: { pendingBatchTeleport != nil },
+                set: { isPresented in
+                    if !isPresented { pendingBatchTeleport = nil }
+                }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let plan = pendingBatchTeleport {
+                Button(
+                    L10n.Shell.Contacts.sendTeleportOffersCount.formatted(
+                        in: locale,
+                        values: ["count": "\(plan.count)"]
+                    )
+                ) {
+                    batchTeleportFeedback = socialChatStore.dispatchBatchTeleport(plan)
+                    pendingBatchTeleport = nil
+                }
+                .accessibilityIdentifier(confirmBatchTeleportAccessibilityId)
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingBatchTeleport = nil
+                }
+            }
+        } message: {
+            if let plan = pendingBatchTeleport {
+                if plan.requiresLargeSetWarning {
+                    Text(verbatim: "This set has \(plan.count) online friends (more than \(ContactSetBatchTeleportPlan.spamWarningThreshold)). Sending many teleport offers at once may be perceived as spam. Continue?")
+                } else {
+                    Text(verbatim: "Send a teleport offer to \(plan.count) online friend\(plan.count == 1 ? "" : "s") in \"\(plan.setName)\"?")
+                }
+            }
+        }
+        .linkpointPoliteStatus(batchTeleportFeedback)
+    }
 }
 
 /// Horizontal scrollable filter chip bar for Contact Sets (`All`, each saved
@@ -49,7 +176,7 @@ struct ContactSetFilterBar: View {
                             )
                             .foregroundStyle(theme.scheme.onSurface.color)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCapsule)
                     .accessibilityIdentifier("contact_set_new_button")
                 }
             }
@@ -77,7 +204,7 @@ struct ContactSetFilterBar: View {
                     isSelected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("contact_set_chip_all")
     }
@@ -124,7 +251,7 @@ struct ContactSetFilterBar: View {
             )
             .foregroundStyle(fg)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("contact_set_chip_\(set.id.uuidString)")
     }
@@ -369,7 +496,7 @@ struct ContactSetEditorSheet: View {
                                     .strokeBorder(isSelected ? resolved : Color.clear, lineWidth: 2)
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable(cornerRadius: 10))
                         .accessibilityLabel(preset.name)
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                         .accessibilityIdentifier("contact_set_color_\(preset.id)")
@@ -522,7 +649,7 @@ struct ResidentContactSetPickerSheet: View {
                             .contentShape(Rectangle())
                             .frame(minHeight: 48)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityAddTraits(isMember ? .isSelected : [])
                         .accessibilityIdentifier("resident_set_toggle_\(set.id.uuidString)")
                     }
