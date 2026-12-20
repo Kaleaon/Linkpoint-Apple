@@ -161,6 +161,7 @@ let package = Package(
                 "MuteAndBlacklistView.swift",
                 "NotificationCenterViews.swift",
                 "NotificationPresentationViews.swift",
+                "ObjectContentsWorkspaceView.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
                 "OnboardingViews.swift",
