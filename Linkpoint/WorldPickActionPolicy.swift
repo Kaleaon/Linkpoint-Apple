@@ -39,29 +39,48 @@ struct WorldPickAvatarContext: Equatable, Sendable {
     let isFriend: Bool
     let isMuted: Bool
     let isConnected: Bool
+    let isSeated: Bool
+    let canSitOnGround: Bool
+    let canUnsit: Bool
+    let sitOnGroundDisabledReason: String?
+    let standUpDisabledReason: String?
 
     init(
         signedInAgentId: UUID? = nil,
         isFriend: Bool = false,
         isMuted: Bool = false,
-        isConnected: Bool = true
+        isConnected: Bool = true,
+        isSeated: Bool = false,
+        canSitOnGround: Bool = true,
+        canUnsit: Bool = true,
+        sitOnGroundDisabledReason: String? = nil,
+        standUpDisabledReason: String? = nil
     ) {
         self.signedInAgentId = signedInAgentId
         self.isFriend = isFriend
         self.isMuted = isMuted
         self.isConnected = isConnected
+        self.isSeated = isSeated
+        self.canSitOnGround = canSitOnGround
+        self.canUnsit = canUnsit
+        self.sitOnGroundDisabledReason = sitOnGroundDisabledReason
+        self.standUpDisabledReason = standUpDisabledReason
     }
 }
 
 /// Typed action kinds exposed for a picked avatar in touch cards and macOS menus.
 enum WorldPickAvatarActionKind: String, CaseIterable, Equatable, Sendable {
     case profile
+    case sitOnGround
+    case standUp
     case sendIm
     case addFriend
     case offerTeleport
     case pay
     case zoomIn
     case toggleMute
+    case derender
+    case derenderBlacklist
     case inspect
 }
 
@@ -106,6 +125,7 @@ struct WorldPickResolvedActions: Equatable {
     let showOpen: Bool
     let showTake: Bool
     let showTakeCopy: Bool
+    let showDerender: Bool
     let showDelete: Bool
     let needsObjectPropertiesFetch: Bool
     let avatarId: UUID?
@@ -213,6 +233,7 @@ enum WorldPickActionResolver {
 
         let showOpen = !isAvatar
             && (capabilities.taskInventory || capabilities.taskInventoryCopy || canMutateContents)
+        let showDerender = !isAvatar && hasActiveSession && !pick.isHudPrim && resolvedUuid != nil
         let showDelete = !isAvatar && hasActiveSession && capabilities.deleteObject
         let hasCachedMetadata = metadata != nil || saleMetadata != nil
         let needsObjectPropertiesFetch = !isAvatar && !pick.isHudPrim && !hasCachedMetadata
@@ -246,6 +267,7 @@ enum WorldPickActionResolver {
             showOpen: showOpen,
             showTake: takeEligibility.canTake,
             showTakeCopy: takeEligibility.canTakeCopy,
+            showDerender: showDerender,
             showDelete: showDelete,
             needsObjectPropertiesFetch: needsObjectPropertiesFetch,
             avatarId: isAvatar ? resolvedUuid : nil,
@@ -302,7 +324,47 @@ enum WorldPickActionResolver {
         )
 
         if isSelfAvatar {
-            return [profileAction, zoomInAction, inspectAction]
+            let postureAction: WorldPickAvatarAction
+            if context.isSeated {
+                let standUpDisabledReason: String? = if !isConnected {
+                    "Connect to Second Life to stand up."
+                } else if !context.canUnsit {
+                    context.standUpDisabledReason ?? "Blocked by RLVa: standing up is restricted."
+                } else {
+                    nil
+                }
+                postureAction = WorldPickAvatarAction(
+                    kind: .standUp,
+                    section: .social,
+                    label: "Stand Up",
+                    l10nKey: "shell.text_mode.stand_up",
+                    systemImage: "figure.stand",
+                    isEnabled: isConnected && context.canUnsit,
+                    isDestructive: false,
+                    disabledReason: standUpDisabledReason,
+                    accessibilityIdentifier: "world_pick_stand_up_button"
+                )
+            } else {
+                let sitOnGroundDisabledReason: String? = if !isConnected {
+                    "Connect to Second Life to sit on the ground."
+                } else if !context.canSitOnGround {
+                    context.sitOnGroundDisabledReason ?? "Blocked by RLVa: ground sitting is restricted."
+                } else {
+                    nil
+                }
+                postureAction = WorldPickAvatarAction(
+                    kind: .sitOnGround,
+                    section: .social,
+                    label: "Sit on Ground",
+                    l10nKey: "shell.text_mode.sit_on_ground",
+                    systemImage: "figure.seated.side",
+                    isEnabled: isConnected && context.canSitOnGround,
+                    isDestructive: false,
+                    disabledReason: sitOnGroundDisabledReason,
+                    accessibilityIdentifier: "world_pick_sit_on_ground_button"
+                )
+            }
+            return [profileAction, postureAction, zoomInAction, inspectAction]
         }
 
         let sendImDisabledReason: String? = if !hasUuid {
@@ -402,6 +464,44 @@ enum WorldPickActionResolver {
             accessibilityIdentifier: "world_pick_mute_button"
         )
 
+        let derenderDisabledReason: String? = if !hasUuid {
+            "Derendering is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to derender residents."
+        } else {
+            nil
+        }
+        let derenderAction = WorldPickAvatarAction(
+            kind: .derender,
+            section: .moderationAndInfo,
+            label: "Derender",
+            l10nKey: "shell.ui.derender",
+            systemImage: "eye.slash",
+            isEnabled: hasUuid && isConnected,
+            isDestructive: false,
+            disabledReason: derenderDisabledReason,
+            accessibilityIdentifier: "world_pick_derender_button"
+        )
+
+        let blacklistDisabledReason: String? = if !hasUuid {
+            "Blacklisting is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to blacklist residents."
+        } else {
+            nil
+        }
+        let derenderBlacklistAction = WorldPickAvatarAction(
+            kind: .derenderBlacklist,
+            section: .moderationAndInfo,
+            label: "Blacklist",
+            l10nKey: "shell.ui.blacklist",
+            systemImage: "eye.slash.fill",
+            isEnabled: hasUuid && isConnected,
+            isDestructive: true,
+            disabledReason: blacklistDisabledReason,
+            accessibilityIdentifier: "world_pick_blacklist_button"
+        )
+
         return [
             profileAction,
             sendImAction,
@@ -410,6 +510,8 @@ enum WorldPickActionResolver {
             payAction,
             zoomInAction,
             toggleMuteAction,
+            derenderAction,
+            derenderBlacklistAction,
             inspectAction,
         ]
     }
