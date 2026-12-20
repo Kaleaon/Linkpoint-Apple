@@ -345,13 +345,29 @@ struct RadarScreenView: View {
         }
 
         private func radarResidentActionSheet(for resident: RadarResident) -> some View {
-            RadarResidentActionSheet(
+            let isSelfAvatar = resident.uuid != nil && resident.uuid == lifecycleStore.selfId
+            return RadarResidentActionSheet(
                 resident: resident,
                 availability: teleportStore.radarActionAvailability(
                     for: resident,
                     isConnected: isConnected,
                     movementAutoPilotState: navigation.autoPilotState
                 ),
+                isSelfAvatar: isSelfAvatar,
+                renderSetting: renderingSettingsStore.avatarRenderSetting(for: resident.uuid),
+                onSetRenderSetting: { nextSetting in
+                    guard let uuid = resident.uuid else { return false }
+                    let accepted = renderingSettingsStore.setAvatarRenderSetting(
+                        nextSetting,
+                        for: uuid,
+                        name: resident.displayName,
+                        selfAvatarId: lifecycleStore.selfId
+                    )
+                    if accepted {
+                        statusBanner = "Set \(resident.displayName) to \(nextSetting.label)."
+                    }
+                    return accepted
+                },
                 onSendIM: { text in
                     guard let uuid = resident.uuid else {
                         return .disabled(reason: L10n.Shell.Radar.imUnavailableId.localized(in: locale))
@@ -1625,6 +1641,9 @@ struct RadarScreenView: View {
         @Environment(\.locale) private var locale
         let resident: RadarResident
         let availability: RadarActionAvailability
+        let isSelfAvatar: Bool
+        let renderSetting: AvatarRenderSetting
+        let onSetRenderSetting: (AvatarRenderSetting) -> Bool
         let onSendIM: (String) -> RadarActionDispatchResult
         let onPay: () -> Void
         let onTeleport: () -> RadarActionDispatchResult
@@ -1637,6 +1656,7 @@ struct RadarScreenView: View {
 
         @State private var imText = ""
         @State private var feedbackMessage: String?
+        @State private var selectedRenderSetting: AvatarRenderSetting = .renderNormally
 
         var body: some View {
             ScrollView {
@@ -1661,6 +1681,12 @@ struct RadarScreenView: View {
                 onDismiss: onClose
             )
             .presentationDetents([.medium, .large])
+            .onAppear {
+                selectedRenderSetting = renderSetting
+            }
+            .onChange(of: renderSetting) { _, next in
+                selectedRenderSetting = next
+            }
         }
 
         private var headerDetailText: String {
@@ -1826,6 +1852,39 @@ struct RadarScreenView: View {
                 }
 
                 if let uuid = resident.uuid {
+                    if !isSelfAvatar {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.Shell.QuickPrefs.avatarRender.key)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                            Picker(
+                                L10n.Shell.QuickPrefs.avatarRender.localized(in: locale),
+                                selection: Binding(
+                                    get: { selectedRenderSetting },
+                                    set: { nextSetting in
+                                        let accepted = onSetRenderSetting(nextSetting)
+                                        if accepted {
+                                            selectedRenderSetting = nextSetting
+                                            feedbackMessage = "Set \(resident.displayName) to \(nextSetting.label)."
+                                        } else {
+                                            feedbackMessage = "Could not update render setting for \(resident.displayName)."
+                                        }
+                                    }
+                                )
+                            ) {
+                                ForEach(AvatarRenderSetting.allCases, id: \.self) { setting in
+                                    Text(setting.label).tag(setting)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("radar_action_avatar_render_picker")
+                            Text(L10n.Shell.QuickPrefs.avatarRenderOverridesComplexity.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Divider()
                     ResidentSocialActionsSection(
                         residentId: uuid,

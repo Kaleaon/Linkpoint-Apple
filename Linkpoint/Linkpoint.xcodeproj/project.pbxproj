@@ -508,6 +508,7 @@
 		C527527527527460 /* VoiceControllerMirrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C527527527527461 /* VoiceControllerMirrorPolicy.swift */; };
 		C528527527527460 /* HudMeasuredSlotPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C528527527527461 /* HudMeasuredSlotPolicy.swift */; };
 		C529529529529460 /* AssetBlacklistPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C529529529529461 /* AssetBlacklistPolicy.swift */; };
+		A7A700010000000000000001 /* AvatarRenderExceptionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A700010000000000000002 /* AvatarRenderExceptionStore.swift */; };
 		C530530530530460 /* WearableCodecPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C530530530530461 /* WearableCodecPolicy.swift */; };
 		C531531531531460 /* UnifiedShapeEditorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C531531531531461 /* UnifiedShapeEditorPolicy.swift */; };
 		C532532532532460 /* ChatDirectReplyPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C532532532532461 /* ChatDirectReplyPolicy.swift */; };
@@ -606,6 +607,7 @@
 		C527527527527462 /* VoiceControllerMirrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */; };
 		C528527527527462 /* HudMeasuredSlotPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C528527527527463 /* HudMeasuredSlotPolicyTests.swift */; };
 		C529529529529462 /* AssetBlacklistPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C529529529529463 /* AssetBlacklistPolicyTests.swift */; };
+		A7A700010000000000000003 /* AvatarRenderExceptionStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A700010000000000000004 /* AvatarRenderExceptionStoreTests.swift */; };
 		C530530530530462 /* WearableCodecPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C530530530530463 /* WearableCodecPolicyTests.swift */; };
 		C531531531531462 /* UnifiedShapeEditorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */; };
 		C532532532532462 /* ChatDirectReplyPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C532532532532463 /* ChatDirectReplyPolicyTests.swift */; };
@@ -1550,6 +1552,7 @@
 		C527527527527461 /* VoiceControllerMirrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControllerMirrorPolicy.swift; sourceTree = "<group>"; };
 		C528527527527461 /* HudMeasuredSlotPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMeasuredSlotPolicy.swift; sourceTree = "<group>"; };
 		C529529529529461 /* AssetBlacklistPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetBlacklistPolicy.swift; sourceTree = "<group>"; };
+		A7A700010000000000000002 /* AvatarRenderExceptionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarRenderExceptionStore.swift; sourceTree = "<group>"; };
 		C530530530530461 /* WearableCodecPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableCodecPolicy.swift; sourceTree = "<group>"; };
 		C531531531531461 /* UnifiedShapeEditorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedShapeEditorPolicy.swift; sourceTree = "<group>"; };
 		C532532532532461 /* ChatDirectReplyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDirectReplyPolicy.swift; sourceTree = "<group>"; };
@@ -1648,6 +1651,7 @@
 		C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControllerMirrorPolicyTests.swift; sourceTree = "<group>"; };
 		C528527527527463 /* HudMeasuredSlotPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMeasuredSlotPolicyTests.swift; sourceTree = "<group>"; };
 		C529529529529463 /* AssetBlacklistPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetBlacklistPolicyTests.swift; sourceTree = "<group>"; };
+		A7A700010000000000000004 /* AvatarRenderExceptionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarRenderExceptionStoreTests.swift; sourceTree = "<group>"; };
 		C530530530530463 /* WearableCodecPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableCodecPolicyTests.swift; sourceTree = "<group>"; };
 		C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedShapeEditorPolicyTests.swift; sourceTree = "<group>"; };
 		C532532532532463 /* ChatDirectReplyPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDirectReplyPolicyTests.swift; sourceTree = "<group>"; };
@@ -2319,6 +2323,7 @@
 				C527527527527461 /* VoiceControllerMirrorPolicy.swift */,
 				C528527527527461 /* HudMeasuredSlotPolicy.swift */,
 				C529529529529461 /* AssetBlacklistPolicy.swift */,
+				A7A700010000000000000002 /* AvatarRenderExceptionStore.swift */,
 				C530530530530461 /* WearableCodecPolicy.swift */,
 				C531531531531461 /* UnifiedShapeEditorPolicy.swift */,
 				C532532532532461 /* ChatDirectReplyPolicy.swift */,
@@ -2902,6 +2907,7 @@
 				C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */,
 				C528527527527463 /* HudMeasuredSlotPolicyTests.swift */,
 				C529529529529463 /* AssetBlacklistPolicyTests.swift */,
+				A7A700010000000000000004 /* AvatarRenderExceptionStoreTests.swift */,
 				C530530530530463 /* WearableCodecPolicyTests.swift */,
 				C531531531531463 /* UnifiedShapeEditorPolicyTests.swift */,
 				C532532532532463 /* ChatDirectReplyPolicyTests.swift */,
@@ -3461,6 +3467,7 @@
 				C527527527527460 /* VoiceControllerMirrorPolicy.swift in Sources */,
 				C528527527527460 /* HudMeasuredSlotPolicy.swift in Sources */,
 				C529529529529460 /* AssetBlacklistPolicy.swift in Sources */,
+				A7A700010000000000000001 /* AvatarRenderExceptionStore.swift in Sources */,
 				C530530530530460 /* WearableCodecPolicy.swift in Sources */,
 				C531531531531460 /* UnifiedShapeEditorPolicy.swift in Sources */,
 				C532532532532460 /* ChatDirectReplyPolicy.swift in Sources */,
@@ -4018,6 +4025,7 @@
 				C527527527527462 /* VoiceControllerMirrorPolicyTests.swift in Sources */,
 				C528527527527462 /* HudMeasuredSlotPolicyTests.swift in Sources */,
 				C529529529529462 /* AssetBlacklistPolicyTests.swift in Sources */,
+				A7A700010000000000000003 /* AvatarRenderExceptionStoreTests.swift in Sources */,
 				C530530530530462 /* WearableCodecPolicyTests.swift in Sources */,
 				C531531531531462 /* UnifiedShapeEditorPolicyTests.swift in Sources */,
 				C532532532532462 /* ChatDirectReplyPolicyTests.swift in Sources */,

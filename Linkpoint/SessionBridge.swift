@@ -5139,7 +5139,11 @@ final class SessionBridge {
                         password: credentialPlan.retainedSecret
                     )
                     let agentUuid = UUID(uuidString: result.agentId)
-                    self.renderingSettingsStore.bindSession(gridKey: grid.key, name: name)
+                    self.renderingSettingsStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        selfAvatarId: agentUuid
+                    )
                     session.setAlwaysRun(enabled: self.renderingSettingsStore.quickPrefsAlwaysRun)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)

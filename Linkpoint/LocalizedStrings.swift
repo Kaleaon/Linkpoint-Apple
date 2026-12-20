@@ -3094,7 +3094,19 @@ extension LocalizedStrings.Shell {
         public static let handheldGyroLook = L10nKey(rawValue: "shell.quick_prefs.handheld_gyro_look")
         public static let hudEdgePadding = L10nKey(rawValue: "shell.quick_prefs.hud_edge_padding")
         public static let hudScale = L10nKey(rawValue: "shell.quick_prefs.hud_scale")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
+        public static let avatarRender = L10nKey(rawValue: "shell.quick_prefs.avatar_render")
+        public static let avatarRenderExceptions = L10nKey(rawValue: "shell.quick_prefs.avatar_render_exceptions")
+        public static let avatarRenderOverridesComplexity = L10nKey(rawValue: "shell.quick_prefs.avatar_render_overrides_complexity")
+        public static let avatarRenderJellydollNote = L10nKey(rawValue: "shell.quick_prefs.avatar_render_jellydoll_note")
+        public static let avatarRenderFilterMode = L10nKey(rawValue: "shell.quick_prefs.avatar_render_filter_mode")
+        public static let avatarRenderEmptyHint = L10nKey(rawValue: "shell.quick_prefs.avatar_render_empty_hint")
+        public static let avatarRenderNormally = L10nKey(rawValue: "shell.quick_prefs.avatar_render_normally")
+        public static let avatarRenderSavedOverrides = L10nKey(rawValue: "shell.quick_prefs.avatar_render_saved_overrides")
+        public static let avatarRenderClearAll = L10nKey(rawValue: "shell.quick_prefs.avatar_render_clear_all")
+        public static let avatarRenderClearAllTitle = L10nKey(rawValue: "shell.quick_prefs.avatar_render_clear_all_title")
+        public static let avatarRenderResetAllAction = L10nKey(rawValue: "shell.quick_prefs.avatar_render_reset_all_action")
+        public static let avatarRenderClearAllMessage = L10nKey(rawValue: "shell.quick_prefs.avatar_render_clear_all_message")
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale, avatarRender, avatarRenderExceptions, avatarRenderOverridesComplexity, avatarRenderJellydollNote, avatarRenderFilterMode, avatarRenderEmptyHint, avatarRenderNormally, avatarRenderSavedOverrides, avatarRenderClearAll, avatarRenderClearAllTitle, avatarRenderResetAllAction, avatarRenderClearAllMessage]
     }
 
     public enum Radar {
