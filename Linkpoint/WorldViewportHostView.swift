@@ -79,9 +79,8 @@ final class WorldViewportHostController {
         buildStatusDismissTask?.cancel()
         buildStatusIsError = isError
         buildStatusMessage = message
-        let delayNs = UInt64(max(durationSeconds, 0.5) * 1_000_000_000)
         buildStatusDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: delayNs)
+            try? await Task.sleep(for: .seconds(max(durationSeconds, 0.5)))
             guard !Task.isCancelled else { return }
             if self?.buildStatusMessage == message {
                 self?.buildStatusMessage = nil
