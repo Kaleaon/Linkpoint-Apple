@@ -94,6 +94,7 @@ enum RlvaRunSitLockPolicy {
         return L10n.Shell.Rlva.alwaysRunRestrictedNotice
             .localized(in: locale)
     }
+
     static let emergencyClearAlwaysEnabled = true
     static let disableRlvaAlwaysEnabled = true
     static let localizationKeys = [

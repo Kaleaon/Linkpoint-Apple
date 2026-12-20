@@ -597,6 +597,7 @@ enum LinkpointLogoSpec {
         guard let locale else { return defaultFullContentDescription }
         return L10n.Shell.Logo.fullDescription.localized(in: locale)
     }
+
     static let lockupTitle = "LINKPOINT"
     static let lockupSubtitle = "SECONDLIFE COMMUNICATOR"
 
@@ -769,6 +770,7 @@ enum CrystalLoaderDefaults {
         guard let locale else { return defaultContentDescription }
         return L10n.Shell.Logo.crystalLoading.localized(in: locale)
     }
+
     static let staticConvergenceProgress: Float = 1
 
     /// Pure gate: the loader renders the converged static frame

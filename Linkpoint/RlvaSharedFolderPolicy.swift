@@ -446,6 +446,7 @@ struct RlvaRestrictionStore: Equatable {
         }
         return limit
     }
+
     func canAcceptTeleportLure(senderId: UUID? = nil) -> Bool {
         !isRestricted("tplure")
             || (senderId != nil && hasException("tplure", option: senderId!.uuidString))

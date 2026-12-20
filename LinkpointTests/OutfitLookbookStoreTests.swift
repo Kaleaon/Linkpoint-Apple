@@ -278,7 +278,6 @@ final class OutfitLookbookStoreTests: XCTestCase {
         XCTAssertEqual(resolution.action, .presentOutfitLookbookSheet)
     }
 
-
     // MARK: - Bounded Store (Android 5726655a)
 
     @MainActor

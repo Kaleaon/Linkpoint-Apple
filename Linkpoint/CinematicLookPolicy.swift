@@ -522,7 +522,6 @@ struct StudioLightState: Equatable {
 // toneMapper is carried as the ToneMapperCurve raw value so
 // this file never redefines that type; bind it at the host.
 
-
 enum ColorGradingLutQuality: String, Equatable {
     case medium = "MEDIUM"
     case high = "HIGH"

@@ -469,5 +469,3 @@ struct CalendarEventComposerView: View {
         }
     }
 }
-
-

@@ -259,4 +259,3 @@ enum ParcelSaleDraftPolicy {
         )
     }
 }
-

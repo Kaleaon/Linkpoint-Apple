@@ -172,4 +172,3 @@ enum OutfitsPresentationLogic {
         wornWearables.count + attachments.count
     }
 }
-

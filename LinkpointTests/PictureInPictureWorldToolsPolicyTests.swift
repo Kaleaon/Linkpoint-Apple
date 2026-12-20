@@ -11,16 +11,19 @@ final class PictureInPictureWorldToolsPolicyTests: XCTestCase {
     func testPlacementIsWorldToolsOnly() {
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.placement, .worldTools)
     }
+
     func testSettingKeyAndDefaultUnchanged() {
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.settingKey,
                        PictureInPicturePolicy.settingKey)
         XCTAssertFalse(PictureInPictureWorldToolsPolicy.defaultEnabled)
     }
+
     func testLabels() {
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.label(enabled: false), "PiP")
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.label(enabled: true),
                        "PiP \u{00B7} ON")
     }
+
     func testLabelKeys() {
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.labelKey(enabled: false),
                        "shell.world_tools.pip")
@@ -29,10 +32,12 @@ final class PictureInPictureWorldToolsPolicyTests: XCTestCase {
         XCTAssertNotEqual(PictureInPictureWorldToolsPolicy.labelKey(enabled: false),
                           PictureInPictureWorldToolsPolicy.labelKey(enabled: true))
     }
+
     func testTapRequestsOppositeOnly() {
         XCTAssertTrue(PictureInPictureWorldToolsPolicy.requestedEnabled(current: false))
         XCTAssertFalse(PictureInPictureWorldToolsPolicy.requestedEnabled(current: true))
     }
+
     func testAvailabilityPrecedence() {
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.availability(
             deviceSupported: false, hasSampleBufferSource: false),
@@ -43,6 +48,7 @@ final class PictureInPictureWorldToolsPolicyTests: XCTestCase {
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.availability(
             deviceSupported: true, hasSampleBufferSource: true), .available)
     }
+
     func testEligibilityDelegatesUnchanged() {
         XCTAssertFalse(PictureInPictureWorldToolsPolicy.isEligible(
             connectionState: .connected, activeTab: .world,
@@ -53,6 +59,7 @@ final class PictureInPictureWorldToolsPolicyTests: XCTestCase {
             settingEnabled: true, deviceSupported: true,
             hasSampleBufferSource: true))
     }
+
     func testTouchTarget() {
         XCTAssertGreaterThanOrEqual(
             PictureInPictureWorldToolsPolicy.minTouchTargetPt, 44)

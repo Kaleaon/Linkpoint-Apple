@@ -159,6 +159,7 @@ struct WorldBottomEndState: Equatable {
         !rlvaHudHidden
             && (displayedHudId != nil || (showAllHuds && !wornHuds.isEmpty))
     }
+
     var hudChipVisible: Bool { !rlvaHudHidden && !wornHuds.isEmpty }
     var flyUpDownVisible: Bool { isFlying }
 

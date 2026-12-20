@@ -199,6 +199,7 @@ final class SessionBridge {
         }
         return controller
     }()
+
     private let voiceCoordinator = VoiceParityCoordinator()
     private var voiceSpatialTickTask: Task<Void, Never>?
     private var voiceGridKey: String?

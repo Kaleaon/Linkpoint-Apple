@@ -370,4 +370,3 @@ final class LocalizedStringsTests: XCTestCase {
         #endif
     }
 }
-

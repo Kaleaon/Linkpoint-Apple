@@ -244,6 +244,7 @@ enum OutfitActionPolicy {
                 ? L10n.Shell.Typed.EnumLabel.outfitWearReplace
                 : L10n.Shell.Typed.EnumLabel.outfitWearAdd
         }
+
         var messageKey: String {
             self == .replace
                 ? "outfit_action.folder_wear_replace"
@@ -618,7 +619,6 @@ struct PendingOutfitAction: Equatable {
         return OutfitActionPolicy.format(result, localize: localize)
     }
 }
-
 
 /// Library outfit copy contract (Android 1aa7509a, mirror
 /// cycle 795): wearing a Library outfit first copies it into
