@@ -32,7 +32,6 @@
 import Foundation
 
 enum SlashCommandNoticePolicy {
-
     enum Surface: String, CaseIterable, Equatable {
         case composerNotice
         case voiceOverAnnouncement

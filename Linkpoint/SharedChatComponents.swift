@@ -588,6 +588,8 @@ struct ChatMessageComposerView: View {
     let onSend: (String) -> Bool
 
     @State private var text = ""
+    @State private var history = ChatInputHistoryBuffer()
+    @State private var recalledText: String?
     @State private var errorFeedback = ActionErrorFeedbackState()
     @State private var typingController: OutgoingTypingController?
     @State private var autoReplaceController = ChatAutoReplaceController()
@@ -666,6 +668,39 @@ struct ChatMessageComposerView: View {
                     }
                 }
             #endif
+            if history.canRecallPrevious || history.canRecallNext {
+                HStack(spacing: 8) {
+                    if history.isRecalling {
+                        Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        recallPrevious()
+                    } label: {
+                        Image(systemName: "chevron.up")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .disabled(!history.canRecallPrevious)
+                    .accessibilityIdentifier("chat_history_recall_prev")
+                    .accessibilityLabel(L10n.Shell.Chat.historyPreviousA11y.key)
+                    Button {
+                        recallNext()
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .disabled(!history.canRecallNext)
+                    .accessibilityIdentifier("chat_history_recall_next")
+                    .accessibilityLabel(L10n.Shell.Chat.historyNextA11y.key)
+                }
+                .padding(.horizontal, 12)
+            }
             HStack(spacing: 8) {
                 composerTextField
                 sendButton
@@ -686,6 +721,7 @@ struct ChatMessageComposerView: View {
             } else {
                 effectiveText = newValue
             }
+            cancelHistoryRecallIfEdited(effectiveText)
             guard onTypingStateChanged != nil else { return }
             let controller = ensureTypingController()
             controller.onDraftChanged(effectiveText)
@@ -693,6 +729,53 @@ struct ChatMessageComposerView: View {
         .onDisappear {
             typingController?.stopTyping()
         }
+    }
+
+    // Session 1621: sent-message history recall (c798 buffer,
+    // Android ChatComposerAssistUi strip). Touch chips above
+    // the keyboard inside the safe area; hardware Up/Down in
+    // the single-line field; manual edit cancels recall so a
+    // later Next never overwrites the resident's edit.
+    private func recallPrevious() {
+        var updated = history
+        guard let recalled = updated.recallPrevious(currentDraft: text) else { return }
+        history = updated
+        recalledText = recalled
+        text = recalled
+        autoReplaceController.syncExternalText(recalled)
+    }
+
+    private func recallNext() {
+        var updated = history
+        guard let recalled = updated.recallNext() else { return }
+        history = updated
+        recalledText = history.isRecalling ? recalled : nil
+        text = recalled
+        autoReplaceController.syncExternalText(recalled)
+    }
+
+    private func historyKey(previous: Bool) -> KeyPress.Result {
+        let allowed = ChatInputHistoryBuffer.shouldHandleHistoryKey(
+            text: text,
+            isControlPressed: false
+        )
+        guard allowed else { return .ignored }
+        if previous {
+            guard history.canRecallPrevious else { return .ignored }
+            recallPrevious()
+        } else {
+            guard history.canRecallNext else { return .ignored }
+            recallNext()
+        }
+        return .handled
+    }
+
+    private func cancelHistoryRecallIfEdited(_ effective: String) {
+        guard history.isRecalling, let recalledText, effective != recalledText else { return }
+        var updated = history
+        updated.cancelRecall()
+        history = updated
+        self.recalledText = nil
     }
 
     private func ensureTypingController() -> OutgoingTypingController {
@@ -713,6 +796,8 @@ struct ChatMessageComposerView: View {
             .submitLabel(.send)
             .frame(minHeight: 44)
             .onSubmit { send() }
+            .onKeyPress(.upArrow) { historyKey(previous: true) }
+            .onKeyPress(.downArrow) { historyKey(previous: false) }
 
         if let textFieldAccessibilityIdentifier {
             field.accessibilityIdentifier(textFieldAccessibilityIdentifier)
@@ -745,6 +830,10 @@ struct ChatMessageComposerView: View {
         guard Self.canSend(draft) else { return }
         typingController?.stopTyping()
         if onSend(draft) {
+            var updated = history
+            updated.record(draft)
+            history = updated
+            recalledText = nil
             text = ""
             autoReplaceController.resetTransientState()
             errorFeedback.dismiss()

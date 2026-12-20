@@ -122,6 +122,8 @@ private struct LocalChatPaneView: View {
     @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     @Environment(\.locale) private var locale
     @State private var draft = ""
+    @State private var history = ChatInputHistoryBuffer()
+    @State private var recalledText: String?
     @State private var chatMode: LocalChatMode = .say
     @State private var channel: Int32 = 0
     @State private var customChannelText = "0"
@@ -272,6 +274,39 @@ private struct LocalChatPaneView: View {
                 .padding(.horizontal, 12)
             }
 
+            if history.canRecallPrevious || history.canRecallNext {
+                HStack(spacing: 8) {
+                    if history.isRecalling {
+                        Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        recallPrevious()
+                    } label: {
+                        Image(systemName: "chevron.up")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .disabled(!history.canRecallPrevious)
+                    .accessibilityIdentifier("local_chat_history_recall_prev")
+                    .accessibilityLabel(L10n.Shell.Chat.historyPreviousA11y.key)
+                    Button {
+                        recallNext()
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .disabled(!history.canRecallNext)
+                    .accessibilityIdentifier("local_chat_history_recall_next")
+                    .accessibilityLabel(L10n.Shell.Chat.historyNextA11y.key)
+                }
+                .padding(.horizontal, 12)
+            }
             HStack(spacing: 8) {
                 TextField(placeholderText, text: $draft)
                     .textFieldStyle(.roundedBorder)
@@ -282,6 +317,8 @@ private struct LocalChatPaneView: View {
                     .textInputAutocapitalization(.sentences)
                     .submitLabel(.send)
                     .onSubmit { submit() }
+                    .onKeyPress(.upArrow) { historyKey(previous: true) }
+                    .onKeyPress(.downArrow) { historyKey(previous: false) }
                     .onChange(of: draft) { oldValue, newValue in
                         if let replaced = autoReplaceController.handleTextChange(
                             from: oldValue,
@@ -292,6 +329,9 @@ private struct LocalChatPaneView: View {
                             isViewerCommandInput: { isViewerCommandInput($0) }
                         ) {
                             draft = replaced
+                            cancelHistoryRecallIfEdited(replaced)
+                        } else {
+                            cancelHistoryRecallIfEdited(newValue)
                         }
                     }
                     .accessibilityIdentifier("local_chat_input_field")
@@ -334,6 +374,53 @@ private struct LocalChatPaneView: View {
         return socialChatStore.cmdLinePreferences.commandForWord(first) != nil
     }
 
+    // Session 1621: sent-message history recall (c798 buffer,
+    // Android ChatComposerAssistUi strip). Touch chips above
+    // the keyboard inside the safe area; hardware Up/Down in
+    // the single-line field; manual edit cancels recall so a
+    // later Next never overwrites the resident's edit.
+    private func recallPrevious() {
+        var updated = history
+        guard let recalled = updated.recallPrevious(currentDraft: draft) else { return }
+        history = updated
+        recalledText = recalled
+        draft = recalled
+        autoReplaceController.syncExternalText(recalled)
+    }
+
+    private func recallNext() {
+        var updated = history
+        guard let recalled = updated.recallNext() else { return }
+        history = updated
+        recalledText = history.isRecalling ? recalled : nil
+        draft = recalled
+        autoReplaceController.syncExternalText(recalled)
+    }
+
+    private func historyKey(previous: Bool) -> KeyPress.Result {
+        let allowed = ChatInputHistoryBuffer.shouldHandleHistoryKey(
+            text: draft,
+            isControlPressed: false
+        )
+        guard allowed else { return .ignored }
+        if previous {
+            guard history.canRecallPrevious else { return .ignored }
+            recallPrevious()
+        } else {
+            guard history.canRecallNext else { return .ignored }
+            recallNext()
+        }
+        return .handled
+    }
+
+    private func cancelHistoryRecallIfEdited(_ effective: String) {
+        guard history.isRecalling, let recalledText, effective != recalledText else { return }
+        var updated = history
+        updated.cancelRecall()
+        history = updated
+        self.recalledText = nil
+    }
+
     private func submit() {
         let line = autoReplaceController.expandForSend(
             draft,
@@ -343,6 +430,15 @@ private struct LocalChatPaneView: View {
             isViewerCommandInput: { isViewerCommandInput($0) }
         )
         socialChatStore.sendChatLine(line, mode: chatMode, channel: channel) { outcome in
+            switch outcome {
+            case .sent, .consumed, .macro, .navigationHandled, .navigationNotice:
+                var updated = history
+                updated.record(line)
+                history = updated
+                recalledText = nil
+            case .notConnected, .empty:
+                break
+            }
             switch outcome {
             case .sent:
                 draft = ""
