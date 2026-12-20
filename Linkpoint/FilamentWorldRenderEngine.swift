@@ -2294,14 +2294,14 @@
             // Apply water driver swap + env/refraction binds + underwater uniforms
             applyWaterDriver(step: step, pose: pose)
 
-            // Apply MeshSkinner joint palettes to visible skinned avatars
-            for (localId, palette) in step.avatarJointPalettes {
+            // Apply MeshSkinner pre-flattened joint palettes to visible skinned avatars
+            for (localId, flatPalette) in step.avatarJointPalettes {
                 if let record = primEntities[localId], record.isAvatar {
-                    let flat = palette.flatMap { $0 }
-                    flat.withUnsafeBufferPointer { ptr in
-                        if let base = ptr.baseAddress {
+                    let boneCount = UInt(flatPalette.count / 16)
+                    flatPalette.withUnsafeBufferPointer { ptr in
+                        if let base = ptr.baseAddress, boneCount > 0 {
                             for sub in record.submeshes where sub.isSkinned {
-                                bridge.setBonesWithColumnMajorMatrices(base, count: UInt(palette.count), on: sub.entity)
+                                bridge.setBonesWithColumnMajorMatrices(base, count: boneCount, on: sub.entity)
                             }
                         }
                     }
@@ -4716,18 +4716,18 @@
 
         private func applyWeatherUniforms(step: FilamentFrameStepOutput) {
             guard let weatherMi = sharedInstances["weather_precip"] else { return }
-            for (name, values) in step.weatherUniformValues {
-                switch values.count {
-                case 1:
-                    bridge.setFloat(values[0], forParameter: name, on: weatherMi)
-                case 2:
-                    bridge.setFloat2(SIMD2<Float>(values[0], values[1]), forParameter: name, on: weatherMi)
-                case 3:
-                    bridge.setFloat3(SIMD3<Float>(values[0], values[1], values[2]), forParameter: name, on: weatherMi)
-                default:
-                    break
-                }
-            }
+            let uniforms = step.weatherUniforms
+            bridge.setFloat3(uniforms.cameraPos, forParameter: "uCameraPos", on: weatherMi)
+            bridge.setFloat3(uniforms.volumeSize, forParameter: "uVolumeSize", on: weatherMi)
+            bridge.setFloat(uniforms.time, forParameter: "uTime", on: weatherMi)
+            bridge.setFloat(uniforms.density, forParameter: "uDensity", on: weatherMi)
+            bridge.setFloat(uniforms.kind, forParameter: "uKind", on: weatherMi)
+            bridge.setFloat(uniforms.fallSpeed, forParameter: "uFallSpeed", on: weatherMi)
+            bridge.setFloat2(uniforms.windDrift, forParameter: "uWindDrift", on: weatherMi)
+            bridge.setFloat2(uniforms.dropSize, forParameter: "uDropSize", on: weatherMi)
+            bridge.setFloat(uniforms.swayAmp, forParameter: "uSwayAmp", on: weatherMi)
+            bridge.setFloat3(uniforms.tint, forParameter: "uTint", on: weatherMi)
+            bridge.setFloat(uniforms.lightningBoost, forParameter: "uLightningBoost", on: weatherMi)
         }
 
         private func rebuildIndirectLight(reflections: LPFilamentTexture?) {
@@ -4764,7 +4764,7 @@
             }
 
             measuredCulledCount = step.culledCount
-            measuredDrawnRecords = step.drawnRecords
+            measuredDrawnCount = step.drawnCount
             measuredAvatarCount = step.avatarCount
             measuredVramMb = max(Int(bridge.estimatedGpuBytes / (1024 * 1024)), 1)
             pipelineTelemetry = step.pipelineTelemetry

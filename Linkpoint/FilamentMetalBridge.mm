@@ -223,7 +223,9 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
 @property (nonatomic, assign, readwrite) NSUInteger estimatedGpuBytes;
 @end
 
-@implementation LPFilamentMetalBridge
+@implementation LPFilamentMetalBridge {
+    std::vector<mat4f> _boneScratchBuffer;
+}
 
 - (nullable instancetype)initWithError:(NSError * _Nullable * _Nullable)error {
     self = [super init];
@@ -328,6 +330,8 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     _engine = nullptr;
     Engine::destroy(&engineToDestroy);
     _estimatedGpuBytes = 0;
+    _boneScratchBuffer.clear();
+    _boneScratchBuffer.shrink_to_fit();
 }
 
 // MARK: Renderer Frame Loop
@@ -2015,17 +2019,24 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     if (!inst) {
         return;
     }
-    std::vector<mat4f> mats(static_cast<size_t>(boneCount));
-    for (size_t i = 0; i < static_cast<size_t>(boneCount); ++i) {
+    const size_t count = static_cast<size_t>(boneCount);
+    constexpr size_t kStackBoneCapacity = 64;
+    mat4f stackMats[kStackBoneCapacity];
+    mat4f *dst = stackMats;
+    if (count > kStackBoneCapacity) {
+        _boneScratchBuffer.resize(count);
+        dst = _boneScratchBuffer.data();
+    }
+    for (size_t i = 0; i < count; ++i) {
         const float *m = matrices16 + i * 16;
-        mats[i] = mat4f(
+        dst[i] = mat4f(
             float4{m[0], m[1], m[2], m[3]},
             float4{m[4], m[5], m[6], m[7]},
             float4{m[8], m[9], m[10], m[11]},
             float4{m[12], m[13], m[14], m[15]}
         );
     }
-    rm.setBones(inst, mats.data(), mats.size());
+    rm.setBones(inst, dst, count);
 }
 
 - (void)setTransformMatrix:(simd_float4x4)matrix onEntity:(LPFilamentEntity *)entity {
