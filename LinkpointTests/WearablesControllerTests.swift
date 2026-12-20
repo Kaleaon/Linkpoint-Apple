@@ -122,7 +122,7 @@ final class WearablesControllerTests: XCTestCase {
             defer { activeFetchCount -= 1 }
             onFetchFolderStarted?()
             if fetchFolderDelayNs > 0 {
-                try await Task.sleep(nanoseconds: fetchFolderDelayNs)
+                try await Task.sleep(for: .nanoseconds(fetchFolderDelayNs))
             }
             if let error = fetchFolderError {
                 throw error
@@ -132,7 +132,7 @@ final class WearablesControllerTests: XCTestCase {
 
         func createInventoryFolder(parentId: UUID, name: String) async throws -> UUID {
             if createFolderDelayNs > 0 {
-                try? await Task.sleep(nanoseconds: createFolderDelayNs)
+                try? await Task.sleep(for: .nanoseconds(createFolderDelayNs))
             }
             let newId = UUID()
             createdFolders.append((parentId: parentId, name: name, returnedId: newId))
@@ -169,7 +169,7 @@ final class WearablesControllerTests: XCTestCase {
                 throw error
             }
             if createLinksDelayNs > 0 {
-                try await Task.sleep(nanoseconds: createLinksDelayNs)
+                try await Task.sleep(for: .nanoseconds(createLinksDelayNs))
             }
             operationLog.append("createLinks:\(requests.count)")
             batchCreateLinkCalls.append((folderId: folderId, requests: requests))
@@ -194,7 +194,7 @@ final class WearablesControllerTests: XCTestCase {
             }
             defer { activeDeleteCount -= 1 }
             if deleteDelayNs > 0 {
-                try? await Task.sleep(nanoseconds: deleteDelayNs)
+                try? await Task.sleep(for: .nanoseconds(deleteDelayNs))
             }
             operationLog.append("deleteItem:\(itemId.uuidString.lowercased())")
             deletedItemIds.append(itemId)
@@ -460,19 +460,19 @@ final class WearablesControllerTests: XCTestCase {
 
         async let r1 = coordinator.takeOffStaleCleanup(cofItems: cofItems, removedItemId: id1) { id in
             await tracker.enter(id)
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            try? await Task.sleep(for: .milliseconds(5))
             await tracker.leave()
             return true
         }
         async let r2 = coordinator.takeOffStaleCleanup(cofItems: cofItems, removedItemId: id2) { id in
             await tracker.enter(id)
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            try? await Task.sleep(for: .milliseconds(5))
             await tracker.leave()
             return true
         }
         async let r3 = coordinator.takeOffStaleCleanup(cofItems: cofItems, removedItemId: id3) { id in
             await tracker.enter(id)
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            try? await Task.sleep(for: .milliseconds(5))
             await tracker.leave()
             return true
         }
@@ -1347,7 +1347,7 @@ final class WearablesControllerTests: XCTestCase {
             await controller.refreshOutfitsInventory()
         }
         for _ in 0 ..< 200 where !controller.isBusy {
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            try? await Task.sleep(for: .milliseconds(5))
         }
         XCTAssertTrue(controller.isBusy)
 
@@ -1372,7 +1372,7 @@ final class WearablesControllerTests: XCTestCase {
         for _ in 0 ..< 400
             where controller.queuedPrefetchCount > 0
             || transport.rezzedAttachments.isEmpty {
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            try? await Task.sleep(for: .milliseconds(5))
         }
         XCTAssertEqual(controller.queuedPrefetchCount, 0)
         XCTAssertEqual(
