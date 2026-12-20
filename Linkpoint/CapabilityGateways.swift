@@ -2192,3 +2192,170 @@ struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
         return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
     }
 }
+
+// MARK: - Group Chat & Conference Moderation Gateway (`ChatSessionRequest`)
+
+/// Protocol-typed gateway for Second Life `ChatSessionRequest` group chat and
+/// conference IM text/voice moderation.
+protocol GroupChatModerationGateway {
+    /// Honest availability status for `ChatSessionRequest` moderation.
+    var capabilityStatus: CapabilityAvailability { get }
+
+    /// Send a single-participant or session-wide moderation update.
+    func moderate(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID?,
+        targetDisplayName: String?,
+        hasSession: Bool
+    ) async -> GroupChatModerationOutcome
+}
+
+/// Default gateway when `ChatSessionRequest` is not wired or unavailable.
+struct UnavailableGroupChatModerationGateway: GroupChatModerationGateway {
+    var capabilityStatus: CapabilityAvailability { .unavailable }
+
+    func moderate(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID?,
+        targetDisplayName: String?,
+        hasSession: Bool
+    ) async -> GroupChatModerationOutcome {
+        _ = (sessionId, action, targetAgentId, targetDisplayName)
+        guard hasSession else {
+            return .unavailable("Not connected to Second Life.")
+        }
+        return .unavailable("Chat moderation is unavailable on this region.")
+    }
+}
+
+/// Live HTTP/LLSD `ChatSessionRequest` moderation gateway, validating capability
+/// URLs through `EndpointSecurityPolicy` and sending POST requests over an
+/// ephemeral `URLSession` with no disk cache or cookie storage.
+final class LiveGroupChatModerationGateway: GroupChatModerationGateway {
+    typealias DataLoader = (URLRequest) async throws -> (Data, Int)
+
+    private let capabilityUrlProvider: () -> String?
+    private let endpointPolicyProvider: () -> EndpointSecurityPolicy
+    private let hasSessionProvider: () -> Bool
+    private let dataLoader: DataLoader
+
+    private static func makeEphemeralSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        #if !os(Linux)
+            config.waitsForConnectivity = false
+        #endif
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 60
+        return URLSession(configuration: config)
+    }
+
+    init(
+        capabilityUrlProvider: @escaping () -> String?,
+        endpointPolicyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
+        hasSessionProvider: @escaping () -> Bool,
+        dataLoader: DataLoader? = nil
+    ) {
+        self.capabilityUrlProvider = capabilityUrlProvider
+        self.endpointPolicyProvider = endpointPolicyProvider
+        self.hasSessionProvider = hasSessionProvider
+        if let dataLoader {
+            self.dataLoader = dataLoader
+        } else {
+            let session = Self.makeEphemeralSession()
+            self.dataLoader = { request in
+                let (data, response) = try await session.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                return (data, status)
+            }
+        }
+    }
+
+    private func validatedChatSessionRequestURL() -> URL? {
+        guard let raw = capabilityUrlProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        let policy = endpointPolicyProvider()
+        guard let url = try? policy.validateUrl(raw) else { return nil }
+        if !policy.allowsLocal && url.scheme?.lowercased() != "https" {
+            return nil
+        }
+        return url
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider() else { return .unavailable }
+        return validatedChatSessionRequestURL() != nil ? .available : .unavailable
+    }
+
+    func moderate(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID?,
+        targetDisplayName: String?,
+        hasSession: Bool
+    ) async -> GroupChatModerationOutcome {
+        guard hasSession else {
+            return .unavailable("Not connected to Second Life.")
+        }
+        guard let capUrl = validatedChatSessionRequestURL() else {
+            return .unavailable("Chat moderation is unavailable on this region.")
+        }
+        guard let body = LlsdXmlCodec.encodeChatSessionModeration(
+            sessionId: sessionId,
+            action: action,
+            targetAgentId: targetAgentId
+        ) else {
+            return .failed("Select a participant before applying this moderation action.")
+        }
+
+        var request = URLRequest(url: capUrl)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.httpShouldHandleCookies = false
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+
+        do {
+            let (data, status) = try await dataLoader(request)
+            if (200 ... 299).contains(status) {
+                if let errorDetail = Self.extractErrorMessage(from: data) {
+                    return .failed(errorDetail)
+                }
+                return .succeeded(action.successMessage(targetDisplayName: targetDisplayName))
+            }
+            if let errorDetail = Self.extractErrorMessage(from: data) {
+                return .failed("Moderation failed (\(status)): \(errorDetail)")
+            }
+            return .failed("Moderation request failed (HTTP \(status)).")
+        } catch {
+            return .failed("Moderation request failed: \(error.localizedDescription)")
+        }
+    }
+
+    private static func extractErrorMessage(from data: Data) -> String? {
+        guard !data.isEmpty,
+              let map = LlsdXmlCodec.parseTopLevelMap(data) else {
+            return nil
+        }
+        if let success = map["success"]?.lowercased(),
+           success == "false" || success == "0" {
+            if let error = map["error"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !error.isEmpty {
+                return error
+            }
+            return "The region rejected the moderation request."
+        }
+        if let error = map["error"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !error.isEmpty {
+            return error
+        }
+        return nil
+    }
+}

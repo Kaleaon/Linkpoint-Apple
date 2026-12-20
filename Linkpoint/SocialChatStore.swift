@@ -77,6 +77,10 @@ final class SocialChatStore {
     private(set) var groupTitlesErrorByGroup: [UUID: String] = [:]
     private(set) var groupBansErrorByGroup: [UUID: String] = [:]
     private(set) var groupAdminStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
+    private(set) var sessionParticipantsBySession: [UUID: [GroupSessionParticipantRow]] = [:]
+    private(set) var sessionRosterSourceBySession: [UUID: GroupSessionRosterSource] = [:]
+    private(set) var moderationStatusBySession: [UUID: GroupNoticeStatusFeedback] = [:]
+    private(set) var pendingModerationSessions: Set<UUID> = []
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
@@ -376,6 +380,7 @@ final class SocialChatStore {
 
     // Protocol-typed resident profile & social actions gateway (wired by SessionBridge)
     @ObservationIgnored var residentProfileGateway: any ResidentProfileGateway = PendingBaseResidentProfileGateway()
+    @ObservationIgnored var groupChatModerationGateway: any GroupChatModerationGateway = UnavailableGroupChatModerationGateway()
     private(set) var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
     private(set) var cachedProfileBornOn: [UUID: String] = [:]
     private(set) var profileLoadStates: [UUID: ResidentProfileLoadState] = [:]
@@ -1311,6 +1316,10 @@ final class SocialChatStore {
         groupTitlesErrorByGroup = [:]
         groupBansErrorByGroup = [:]
         groupAdminStatusByGroup = [:]
+        sessionParticipantsBySession = [:]
+        sessionRosterSourceBySession = [:]
+        moderationStatusBySession = [:]
+        pendingModerationSessions = []
         answeredNoticeAttachments = [:]
         groupChatInvites = []
         pendingOffers = []
@@ -1698,6 +1707,200 @@ final class SocialChatStore {
 
     func clearGroupAdminStatus(for groupId: UUID) {
         groupAdminStatusByGroup.removeValue(forKey: groupId)
+    }
+
+    // MARK: - Group & Conference Session Participants + ChatSessionRequest Moderation
+
+    /// Publishes live participant roster rows (e.g. from `ChatterBoxSessionAgentListUpdates`)
+    /// for a group chat or conference IM session.
+    func applySessionParticipants(
+        _ rows: [GroupSessionParticipantRow],
+        for sessionId: UUID,
+        isLive: Bool = true
+    ) {
+        sessionParticipantsBySession[sessionId] = rows
+        sessionRosterSourceBySession[sessionId] = isLive ? .live : .derivedFallback
+    }
+
+    /// Returns the resolved participant roster for `sessionId` together with
+    /// whether it came from live `ChatterBoxSessionAgentListUpdates` or a local
+    /// fallback merge of active chat speakers, online group members, and active
+    /// voice speakers.
+    func resolvedSessionParticipants(
+        for sessionId: UUID,
+        isConference: Bool,
+        voiceParticipants: [VoiceParticipantRow] = [],
+        selfDisplayName: String? = nil
+    ) -> (rows: [GroupSessionParticipantRow], source: GroupSessionRosterSource) {
+        let liveRows = sessionRosterSourceBySession[sessionId] == .live
+            ? sessionParticipantsBySession[sessionId]
+            : nil
+        let onlineMembers = isConference ? [] : (groupMembersByGroup[sessionId] ?? [])
+        let selfIsModerator = !isConference && (membership(for: sessionId)?.canModerateChat == true)
+        return GroupSessionParticipantRoster.merge(
+            sessionId: sessionId,
+            liveParticipants: liveRows,
+            chatEntries: groupChatEntries,
+            onlineGroupMembers: onlineMembers,
+            voiceParticipants: voiceParticipants,
+            selfAgentId: signedInAgentId,
+            selfDisplayName: selfDisplayName,
+            selfIsModerator: selfIsModerator
+        )
+    }
+
+    /// True when the signed-in resident holds moderator authority in `sessionId`
+    /// (`GP_SESSION_MODERATOR` for a group chat, or moderator flag in the live
+    /// roster for a group chat or ad-hoc conference IM).
+    func canModerateSession(sessionId: UUID, isConference: Bool) -> Bool {
+        GroupChatModerationRules.canModerateSession(
+            hasActiveSession: hasActiveSession,
+            isConference: isConference,
+            membership: membership(for: sessionId),
+            participants: sessionParticipantsBySession[sessionId] ?? [],
+            selfAgentId: signedInAgentId
+        )
+    }
+
+    /// Honest capability availability reported by `groupChatModerationGateway`.
+    var groupChatModerationCapabilityStatus: CapabilityAvailability {
+        groupChatModerationGateway.capabilityStatus
+    }
+
+    func clearModerationStatus(for sessionId: UUID) {
+        moderationStatusBySession.removeValue(forKey: sessionId)
+    }
+
+    /// Executes a `ChatSessionRequest` text/voice moderation action for one
+    /// participant or the whole session and records an inline status banner
+    /// result in `moderationStatusBySession[sessionId]`.
+    @discardableResult
+    func moderateSession(
+        sessionId: UUID,
+        isConference: Bool,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID? = nil,
+        targetDisplayName: String? = nil
+    ) async -> GroupChatModerationOutcome {
+        guard canModerateSession(sessionId: sessionId, isConference: isConference) else {
+            let outcome = GroupChatModerationOutcome.failed(
+                "You do not have permission to moderate this session."
+            )
+            moderationStatusBySession[sessionId] = GroupNoticeStatusFeedback(
+                message: outcome.message,
+                isError: true
+            )
+            return outcome
+        }
+
+        pendingModerationSessions.insert(sessionId)
+        defer { pendingModerationSessions.remove(sessionId) }
+
+        let outcome = await groupChatModerationGateway.moderate(
+            sessionId: sessionId,
+            action: action,
+            targetAgentId: targetAgentId,
+            targetDisplayName: targetDisplayName,
+            hasSession: hasActiveSession
+        )
+
+        moderationStatusBySession[sessionId] = GroupNoticeStatusFeedback(
+            message: outcome.message,
+            isError: outcome.isError
+        )
+
+        if !outcome.isError, var rows = sessionParticipantsBySession[sessionId] {
+            rows = rows.map { row in
+                if action.isSessionWide {
+                    if row.isModerator { return row }
+                    switch action {
+                    case .muteAllText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: true,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowAllText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: false,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteAllVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: true,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowAllVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: false,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteText, .allowText, .muteVoice, .allowVoice:
+                        return row
+                    }
+                } else if row.id == targetAgentId {
+                    switch action {
+                    case .muteText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: true,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: false,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: true,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: false,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteAllText, .allowAllText, .muteAllVoice, .allowAllVoice:
+                        return row
+                    }
+                }
+                return row
+            }
+            sessionParticipantsBySession[sessionId] = rows
+        }
+
+        return outcome
     }
 
     private func recordGroupAdminOutcome(

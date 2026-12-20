@@ -801,6 +801,7 @@ final class SessionBridge {
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
         taskInventoryGateway: (any TaskInventoryGateway)? = nil,
+        groupChatModerationGateway: (any GroupChatModerationGateway)? = nil,
         localRegionRuntime: LocalRegionRuntime? = nil
     ) {
         self.localRegionRuntime = localRegionRuntime ?? LocalRegionRuntime()
@@ -999,6 +1000,12 @@ final class SessionBridge {
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
             ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
+        self.socialChatStore.groupChatModerationGateway = groupChatModerationGateway
+            ?? LiveGroupChatModerationGateway(
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ChatSessionRequest"] },
+                endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+                hasSessionProvider: { anchor.bridge?.session != nil }
+            )
 
         wireStoreCallbacks()
         wireMcpBridgeHostActions()
@@ -11323,6 +11330,51 @@ final class SessionBridge {
                         )
                     }
                     socialChatStore?.applyGroupBans(bans, for: groupId)
+                }
+            }
+        }
+        let participantsFlowKey: String? = [
+            "sessionParticipants",
+            "chatParticipants",
+            "participants",
+            "agentListUpdates",
+        ].first {
+            groupStoreObj.responds(to: NSSelectorFromString($0))
+        }
+        if let participantsFlowKey,
+           let flow = groupStoreObj.value(forKey: participantsFlowKey) as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore, weak session] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                for (key, value) in dict {
+                    guard let sessionId = UUID(uuidString: "\(key)"),
+                          let items = value as? [Any] else { continue }
+                    let rows: [GroupSessionParticipantRow] = items.compactMap { element in
+                        guard let obj = element as? NSObject,
+                              let agentId = Self.dynamicUuidProperty(obj, keys: ["agentId", "id"]) else {
+                            return nil
+                        }
+                        var name = Self.dynamicStringProperty(obj, keys: ["displayName", "name"]) ?? ""
+                        if name.isEmpty, let coreAgentId = Uuid.companion.parse(text: agentId.uuidString) {
+                            name = session?.nameOf(id: coreAgentId) ?? ""
+                        }
+                        let isModerator = Self.dynamicBoolProperty(obj, keys: ["isModerator", "moderator"])
+                        let isTextMuted = Self.dynamicBoolProperty(obj, keys: ["isTextMuted", "textMuted", "muteText"])
+                        let isVoiceMuted = Self.dynamicBoolProperty(obj, keys: ["isVoiceMuted", "voiceMuted", "muteVoice"])
+                        let isSpeaking = Self.dynamicBoolProperty(obj, keys: ["isSpeaking", "speaking"])
+                        return GroupSessionParticipantRow(
+                            id: agentId,
+                            displayName: name,
+                            isModerator: isModerator,
+                            isTextMuted: isTextMuted,
+                            isVoiceMuted: isVoiceMuted,
+                            isSpeaking: isSpeaking
+                        )
+                    }
+                    socialChatStore?.applySessionParticipants(rows, for: sessionId, isLive: true)
                 }
             }
         }
