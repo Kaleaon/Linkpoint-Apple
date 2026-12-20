@@ -350,7 +350,7 @@ private struct ImConversationListView: View {
             if !conferenceSessions.isEmpty {
                 Section {
                     ForEach(conferenceSessions) { session in
-                        let lastEntry = socialChatStore.groupChatEntries.last { $0.groupId == session.id }
+                        let lastEntry = socialChatStore.lastGroupChatEntryByGroupId[session.id]
                         Button {
                             onOpenConference(session)
                         } label: {
@@ -396,9 +396,7 @@ private struct ImConversationListView: View {
             } else if !threads.isEmpty {
                 ForEach(threads) { thread in
                     let isDetached = detachedPartners.contains(thread.id)
-                    let hasMention = socialChatStore.imChatEntries.contains {
-                        $0.partnerId == thread.id && !$0.outgoing && $0.isMention
-                    }
+                    let hasMention = thread.hasIncomingMention
                     HStack(spacing: 12) {
                         Button {
                             onOpen(thread)
