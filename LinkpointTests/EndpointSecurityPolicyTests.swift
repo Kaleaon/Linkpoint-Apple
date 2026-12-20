@@ -13,6 +13,112 @@ import XCTest
     @testable import Linkpoint
 #endif
 
+private struct PolicyGatewayMockStub {
+    let statusCode: Int
+    let headers: [String: String]
+    let chunks: [Data]
+    let redirectLocation: URL?
+
+    init(
+        statusCode: Int,
+        headers: [String: String] = [:],
+        chunks: [Data] = [],
+        redirectLocation: URL? = nil
+    ) {
+        self.statusCode = statusCode
+        self.headers = headers
+        self.chunks = chunks
+        self.redirectLocation = redirectLocation
+    }
+}
+
+private final class PolicyGatewayMockURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var stubs: [String: PolicyGatewayMockStub] = [:]
+    private static var recordedURLs: [String] = []
+
+    static func register(url: URL, stub: PolicyGatewayMockStub) {
+        lock.lock()
+        stubs[url.absoluteString] = stub
+        lock.unlock()
+    }
+
+    static func unregister(url: URL) {
+        lock.lock()
+        stubs.removeValue(forKey: url.absoluteString)
+        lock.unlock()
+    }
+
+    static func clearRecordedURLs() {
+        lock.lock()
+        recordedURLs.removeAll()
+        lock.unlock()
+    }
+
+    static func snapshotRecordedURLs() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedURLs
+    }
+
+    private static func stub(for url: URL) -> PolicyGatewayMockStub? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stubs[url.absoluteString]
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool {
+        guard let url = request.url else { return false }
+        return stub(for: url) != nil
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        Self.lock.lock()
+        Self.recordedURLs.append(url.absoluteString)
+        let stub = Self.stubs[url.absoluteString]
+        Self.lock.unlock()
+
+        guard let stub else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: stub.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: stub.headers
+        ) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        if let redirectLocation = stub.redirectLocation {
+            var redirectRequest = URLRequest(url: redirectLocation)
+            redirectRequest.httpMethod = "GET"
+            client?.urlProtocol(
+                self,
+                wasRedirectedTo: redirectRequest,
+                redirectResponse: response
+            )
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in stub.chunks {
+            client?.urlProtocol(self, didLoad: chunk)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 final class EndpointSecurityPolicyTests: XCTestCase {
     typealias P = EndpointSecurityPolicy
 
@@ -620,5 +726,423 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertNoThrow(try P.publicOnly.validateUrl("https://8.8.8.8/"))
         XCTAssertNoThrow(try P.publicOnly.validateUrl("https://login.agni.lindenlab.com/"))
         XCTAssertNoThrow(try P.allowLocal.validateUrl("http://127.1:9000/"))
+    }
+
+    func testLiveAgentProfileGatewayEnforcesRedirectsPolicyUpdatesAndByteCap() async throws {
+        let avatarId = UUID()
+        let avatarQuery = avatarId.uuidString.lowercased()
+        let validXml = """
+        <llsd><map>
+            <key>id</key><uuid>\(avatarQuery)</uuid>
+            <key>sl_about_text</key><string>Policy Protected Bio</string>
+        </map></llsd>
+        """
+        let remoteCap = "https://sim.example.com/cap/agent-profile-\(UUID().uuidString)"
+        let remoteRequestURL = try XCTUnwrap(
+            AgentProfileLlsdCodec.buildProfileURL(capabilityUrl: remoteCap, avatarId: avatarId)
+        )
+        let loopbackTarget = try XCTUnwrap(URL(string: "http://127.0.0.1:8080/internal-profile"))
+        let rfc1918Target = try XCTUnwrap(URL(string: "http://192.168.1.25/internal-profile"))
+        let localCap = "http://127.0.0.1:9000/cap/agent-profile-\(UUID().uuidString)"
+        let localRequestURL = try XCTUnwrap(
+            AgentProfileLlsdCodec.buildProfileURL(capabilityUrl: localCap, avatarId: avatarId)
+        )
+
+        var activePolicy: EndpointSecurityPolicy = .publicOnly
+        var activeCap: String? = remoteCap
+        let holder = EndpointPolicySessionHolder(
+            policy: .publicOnly,
+            timeoutIntervalForRequest: 30,
+            timeoutIntervalForResource: 60,
+            protocolClasses: [PolicyGatewayMockURLProtocol.self]
+        )
+        let gateway = LiveAgentProfileGateway(
+            capabilityUrlProvider: { activeCap },
+            endpointPolicyProvider: { activePolicy },
+            hasSessionProvider: { true },
+            maxResponseBytes: 256,
+            sessionHolder: holder
+        )
+
+        // Default configuration preserves timeouts, ephemeral settings, and redirect delegate.
+        let defaultGateway = LiveAgentProfileGateway(
+            capabilityUrlProvider: { remoteCap },
+            endpointPolicyProvider: { .publicOnly },
+            hasSessionProvider: { true }
+        )
+        XCTAssertEqual(defaultGateway.sessionConfiguration?.timeoutIntervalForRequest, 30)
+        XCTAssertEqual(defaultGateway.sessionConfiguration?.timeoutIntervalForResource, 60)
+        XCTAssertNil(defaultGateway.sessionConfiguration?.urlCache)
+        XCTAssertNil(defaultGateway.sessionConfiguration?.httpCookieStorage)
+        XCTAssertEqual(
+            defaultGateway.sessionConfiguration?.requestCachePolicy,
+            .reloadIgnoringLocalCacheData
+        )
+        XCTAssertEqual(
+            (defaultGateway.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy,
+            .publicOnly
+        )
+
+        // Redirects to loopback and RFC 1918 targets are rejected under .publicOnly.
+        let initialDelegate = try XCTUnwrap(
+            gateway.sessionDelegate as? EndpointPolicyRedirectDelegate
+        )
+        XCTAssertEqual(initialDelegate.policy, .publicOnly)
+        for target in [loopbackTarget, rfc1918Target] {
+            let redirectResp = try XCTUnwrap(HTTPURLResponse(
+                url: remoteRequestURL,
+                statusCode: 302,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": target.absoluteString]
+            ))
+            XCTAssertNil(initialDelegate.resolveRedirect(
+                taskIdentifier: 101,
+                response: redirectResp,
+                originalRequest: URLRequest(url: remoteRequestURL),
+                newRequest: URLRequest(url: target)
+            ))
+
+            PolicyGatewayMockURLProtocol.clearRecordedURLs()
+            PolicyGatewayMockURLProtocol.register(
+                url: remoteRequestURL,
+                stub: PolicyGatewayMockStub(
+                    statusCode: 302,
+                    headers: ["Location": target.absoluteString],
+                    redirectLocation: target
+                )
+            )
+            PolicyGatewayMockURLProtocol.register(
+                url: target,
+                stub: PolicyGatewayMockStub(
+                    statusCode: 200,
+                    chunks: [Data(validXml.utf8)]
+                )
+            )
+            defer {
+                PolicyGatewayMockURLProtocol.unregister(url: remoteRequestURL)
+                PolicyGatewayMockURLProtocol.unregister(url: target)
+            }
+
+            let outcome = await gateway.fetchProfile(avatarId: avatarId, hasSession: true)
+            if case .unavailable = outcome {
+                // expected
+            } else {
+                XCTFail("Expected .unavailable when redirect targets \(target.absoluteString), got \(outcome)")
+            }
+            XCTAssertFalse(
+                PolicyGatewayMockURLProtocol.snapshotRecordedURLs().contains(target.absoluteString),
+                "Disallowed redirect target \(target.absoluteString) must never be contacted"
+            )
+        }
+
+        // Oversized responses exceeding the configured byte cap fail cleanly.
+        let oversizedBio = String(repeating: "A", count: 512)
+        let oversizedXml = """
+        <llsd><map>
+            <key>id</key><uuid>\(avatarQuery)</uuid>
+            <key>sl_about_text</key><string>\(oversizedBio)</string>
+        </map></llsd>
+        """
+        let oversizedData = Data(oversizedXml.utf8)
+        PolicyGatewayMockURLProtocol.register(
+            url: remoteRequestURL,
+            stub: PolicyGatewayMockStub(
+                statusCode: 200,
+                headers: ["Content-Length": "\(oversizedData.count)"],
+                chunks: [oversizedData]
+            )
+        )
+        defer { PolicyGatewayMockURLProtocol.unregister(url: remoteRequestURL) }
+        let oversizedOutcome = await gateway.fetchProfile(avatarId: avatarId, hasSession: true)
+        if case .unavailable = oversizedOutcome {
+            // expected
+        } else {
+            XCTFail("Expected .unavailable for oversized profile response, got \(oversizedOutcome)")
+        }
+
+        // Switching to a local grid updates the holder policy and permits local requests.
+        let sessionBeforeSwitch = holder.currentSession
+        activePolicy = .allowLocal
+        activeCap = localCap
+        PolicyGatewayMockURLProtocol.register(
+            url: localRequestURL,
+            stub: PolicyGatewayMockStub(
+                statusCode: 200,
+                chunks: [Data(validXml.utf8)]
+            )
+        )
+        defer { PolicyGatewayMockURLProtocol.unregister(url: localRequestURL) }
+
+        let localOutcome = await gateway.fetchProfile(avatarId: avatarId, hasSession: true)
+        XCTAssertTrue(holder.currentSession !== sessionBeforeSwitch)
+        XCTAssertEqual(
+            (gateway.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy,
+            .allowLocal
+        )
+        if case .loaded(let payload) = localOutcome {
+            XCTAssertEqual(payload.bio, "Policy Protected Bio")
+        } else {
+            XCTFail("Expected .loaded on local grid under .allowLocal, got \(localOutcome)")
+        }
+    }
+
+    @MainActor
+    func testLiveExtEnvironmentGatewayEnforcesRedirectsPolicyUpdatesAndByteCap() async throws {
+        let ownerId = UUID()
+        let parcel = ParcelAdminParcel(localId: 7, ownerId: ownerId)
+        let authority = ParcelAdminAuthorityContext(parcel: parcel, selfId: ownerId, groups: [])
+        let draft = EepDraftState.fromEnvironment(
+            EepEnvironmentSnapshot(regionName: "Caldera", parcelLocalId: 7, parcelName: "Pier")
+        )
+        let remoteCap = "https://sim.example.com/cap/ext-env-\(UUID().uuidString)"
+        let remoteRequestURL = try XCTUnwrap(
+            ExtEnvironmentLlsdCodec.buildRequestURL(
+                capabilityUrl: remoteCap,
+                scope: .parcel,
+                parcelLocalId: 7
+            )
+        )
+        let loopbackTarget = try XCTUnwrap(URL(string: "http://127.0.0.1:8080/internal-env"))
+        let rfc1918Target = try XCTUnwrap(URL(string: "http://10.0.0.8/internal-env"))
+        let localCap = "http://127.0.0.1:9000/cap/ext-env-\(UUID().uuidString)"
+        let localRequestURL = try XCTUnwrap(
+            ExtEnvironmentLlsdCodec.buildRequestURL(
+                capabilityUrl: localCap,
+                scope: .parcel,
+                parcelLocalId: 7
+            )
+        )
+        let okResponse = Data("<llsd><map><key>success</key><boolean>true</boolean></map></llsd>".utf8)
+
+        var activePolicy: EndpointSecurityPolicy = .publicOnly
+        var activeCaps: [String: String] = ["ExtEnvironment": remoteCap]
+        let holder = EndpointPolicySessionHolder(
+            policy: .publicOnly,
+            timeoutIntervalForRequest: 30,
+            timeoutIntervalForResource: 60,
+            protocolClasses: [PolicyGatewayMockURLProtocol.self]
+        )
+        let gateway = LiveExtEnvironmentGateway(
+            capabilitiesProvider: { activeCaps },
+            endpointPolicyProvider: { activePolicy },
+            maxResponseBytes: 128,
+            sessionHolder: holder
+        )
+
+        // Default configuration preserves timeouts, ephemeral settings, and redirect delegate.
+        let defaultGateway = LiveExtEnvironmentGateway(
+            capabilitiesProvider: { activeCaps },
+            endpointPolicyProvider: { .publicOnly }
+        )
+        XCTAssertEqual(defaultGateway.sessionConfiguration?.timeoutIntervalForRequest, 30)
+        XCTAssertEqual(defaultGateway.sessionConfiguration?.timeoutIntervalForResource, 60)
+        XCTAssertNil(defaultGateway.sessionConfiguration?.urlCache)
+        XCTAssertNil(defaultGateway.sessionConfiguration?.httpCookieStorage)
+        XCTAssertEqual(
+            defaultGateway.sessionConfiguration?.requestCachePolicy,
+            .reloadIgnoringLocalCacheData
+        )
+        XCTAssertEqual(
+            (defaultGateway.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy,
+            .publicOnly
+        )
+
+        // Redirects to loopback and RFC 1918 targets are rejected under .publicOnly.
+        let initialDelegate = try XCTUnwrap(
+            gateway.sessionDelegate as? EndpointPolicyRedirectDelegate
+        )
+        for target in [loopbackTarget, rfc1918Target] {
+            let redirectResp = try XCTUnwrap(HTTPURLResponse(
+                url: remoteRequestURL,
+                statusCode: 302,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": target.absoluteString]
+            ))
+            XCTAssertNil(initialDelegate.resolveRedirect(
+                taskIdentifier: 202,
+                response: redirectResp,
+                originalRequest: URLRequest(url: remoteRequestURL),
+                newRequest: URLRequest(url: target)
+            ))
+
+            PolicyGatewayMockURLProtocol.clearRecordedURLs()
+            PolicyGatewayMockURLProtocol.register(
+                url: remoteRequestURL,
+                stub: PolicyGatewayMockStub(
+                    statusCode: 302,
+                    headers: ["Location": target.absoluteString],
+                    redirectLocation: target
+                )
+            )
+            PolicyGatewayMockURLProtocol.register(
+                url: target,
+                stub: PolicyGatewayMockStub(
+                    statusCode: 200,
+                    chunks: [okResponse]
+                )
+            )
+            defer {
+                PolicyGatewayMockURLProtocol.unregister(url: remoteRequestURL)
+                PolicyGatewayMockURLProtocol.unregister(url: target)
+            }
+
+            let outcome = await gateway.applyEnvironment(
+                draft: draft,
+                scope: .parcel,
+                parcelLocalId: 7,
+                parcelName: "Pier",
+                regionName: "Caldera",
+                authority: authority,
+                isEstateManager: false,
+                hasSession: true
+            )
+            if case .failed = outcome {
+                // expected
+            } else {
+                XCTFail("Expected .failed when redirect targets \(target.absoluteString), got \(outcome)")
+            }
+            XCTAssertFalse(
+                PolicyGatewayMockURLProtocol.snapshotRecordedURLs().contains(target.absoluteString),
+                "Disallowed redirect target \(target.absoluteString) must never be contacted"
+            )
+        }
+
+        // Oversized responses exceeding the configured byte cap fail cleanly.
+        let oversizedBody = Data(repeating: 0x20, count: 256)
+        PolicyGatewayMockURLProtocol.register(
+            url: remoteRequestURL,
+            stub: PolicyGatewayMockStub(
+                statusCode: 200,
+                headers: ["Content-Length": "\(oversizedBody.count)"],
+                chunks: [oversizedBody]
+            )
+        )
+        defer { PolicyGatewayMockURLProtocol.unregister(url: remoteRequestURL) }
+        let oversizedOutcome = await gateway.applyEnvironment(
+            draft: draft,
+            scope: .parcel,
+            parcelLocalId: 7,
+            parcelName: "Pier",
+            regionName: "Caldera",
+            authority: authority,
+            isEstateManager: false,
+            hasSession: true
+        )
+        if case .failed = oversizedOutcome {
+            // expected
+        } else {
+            XCTFail("Expected .failed for oversized ExtEnvironment response, got \(oversizedOutcome)")
+        }
+
+        // Switching to a local grid updates the holder policy and permits local applies.
+        let sessionBeforeSwitch = holder.currentSession
+        activePolicy = .allowLocal
+        activeCaps = ["ExtEnvironment": localCap]
+        PolicyGatewayMockURLProtocol.register(
+            url: localRequestURL,
+            stub: PolicyGatewayMockStub(
+                statusCode: 200,
+                chunks: [okResponse]
+            )
+        )
+        defer { PolicyGatewayMockURLProtocol.unregister(url: localRequestURL) }
+
+        let localOutcome = await gateway.applyEnvironment(
+            draft: draft,
+            scope: .parcel,
+            parcelLocalId: 7,
+            parcelName: "Pier",
+            regionName: "Caldera",
+            authority: authority,
+            isEstateManager: false,
+            hasSession: true
+        )
+        XCTAssertTrue(holder.currentSession !== sessionBeforeSwitch)
+        XCTAssertEqual(
+            (gateway.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy,
+            .allowLocal
+        )
+        if case .applied = localOutcome {
+            // expected
+        } else {
+            XCTFail("Expected .applied on local grid under .allowLocal, got \(localOutcome)")
+        }
+    }
+
+    func testStreamingCacheControllerMakeDirectSessionAttachesRedirectDelegate() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("linkpoint-streaming-policy-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let controller = StreamingCacheController(
+            rootDir: tempDir,
+            streamingLimitBytes: StreamingCacheController.minSimpleCacheBytes,
+            downloadsLimitBytes: StreamingCacheController.minDownloadCacheBytes
+        )
+        let publicSession = controller.makeDirectSession()
+        defer { publicSession.invalidateAndCancel() }
+
+        XCTAssertEqual(
+            publicSession.configuration.timeoutIntervalForRequest,
+            StreamingCacheController.readTimeoutSeconds
+        )
+        XCTAssertEqual(
+            publicSession.configuration.timeoutIntervalForResource,
+            StreamingCacheController.resourceTimeoutSeconds
+        )
+        XCTAssertEqual(
+            publicSession.configuration.requestCachePolicy,
+            .reloadIgnoringLocalCacheData
+        )
+        XCTAssertNil(publicSession.configuration.urlCache)
+        XCTAssertNil(publicSession.configuration.httpCookieStorage)
+        XCTAssertFalse(publicSession.configuration.httpShouldSetCookies)
+
+        let publicDelegate = try XCTUnwrap(
+            publicSession.delegate as? EndpointPolicyRedirectDelegate
+        )
+        XCTAssertEqual(publicDelegate.policy, .publicOnly)
+
+        let mediaOrigin = try XCTUnwrap(URL(string: "https://media.example.com/stream.mp3"))
+        for blockedTarget in [
+            "http://127.0.0.1:8080/admin",
+            "http://192.168.1.1/status",
+            "http://10.0.0.5/internal",
+        ] {
+            let targetURL = try XCTUnwrap(URL(string: blockedTarget))
+            let redirectResp = try XCTUnwrap(HTTPURLResponse(
+                url: mediaOrigin,
+                statusCode: 302,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": blockedTarget]
+            ))
+            XCTAssertNil(publicDelegate.resolveRedirect(
+                taskIdentifier: 303,
+                response: redirectResp,
+                originalRequest: URLRequest(url: mediaOrigin),
+                newRequest: URLRequest(url: targetURL)
+            ))
+        }
+
+        let localSession = controller.makeDirectSession(policy: .allowLocal)
+        defer { localSession.invalidateAndCancel() }
+        let localDelegate = try XCTUnwrap(
+            localSession.delegate as? EndpointPolicyRedirectDelegate
+        )
+        XCTAssertEqual(localDelegate.policy, .allowLocal)
+        let localOrigin = try XCTUnwrap(URL(string: "http://127.0.0.1:9000/stream.mp3"))
+        let localNext = try XCTUnwrap(URL(string: "http://127.0.0.1:9000/chunk-1.mp3"))
+        let localRedirectResp = try XCTUnwrap(HTTPURLResponse(
+            url: localOrigin,
+            statusCode: 302,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Location": localNext.absoluteString]
+        ))
+        XCTAssertNotNil(localDelegate.resolveRedirect(
+            taskIdentifier: 304,
+            response: localRedirectResp,
+            originalRequest: URLRequest(url: localOrigin),
+            newRequest: URLRequest(url: localNext)
+        ))
     }
 }
