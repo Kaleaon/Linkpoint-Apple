@@ -130,3 +130,127 @@ final class PictureInPicturePolicyTests: XCTestCase {
         XCTAssertEqual(P.toggleRow.key, P.settingKey)
     }
 }
+
+// Mirror cycle 816 — PiP announcement vectors (Android
+// e2a1a1ba). Behaviour pins, not source scraping.
+final class PictureInPictureAnnouncementLabelsTests: XCTestCase {
+    func testTypedKeys() {
+        XCTAssertEqual(
+            L10n.Shell.Pip.announcementEntered.rawValue,
+            "shell.pip.announcement_entered"
+        )
+        XCTAssertEqual(
+            L10n.Shell.Pip.announcementExited.rawValue,
+            "shell.pip.announcement_exited"
+        )
+        XCTAssertEqual(L10n.Shell.Pip.allKeys.count, 2)
+    }
+
+    func testInitialObservationIsSilent() {
+        var tracker = PictureInPictureAnnouncementTracker()
+        XCTAssertNil(
+            tracker.observe(
+                isInPictureInPicture: false,
+                labels: .english
+            )
+        )
+        var startedInPiP = PictureInPictureAnnouncementTracker()
+        XCTAssertNil(
+            startedInPiP.observe(
+                isInPictureInPicture: true,
+                labels: .english
+            )
+        )
+    }
+
+    func testEnterAndExitAnnounceExactlyOncePerFlip() {
+        var tracker = PictureInPictureAnnouncementTracker()
+        _ = tracker.observe(
+            isInPictureInPicture: false,
+            labels: .english
+        )
+        XCTAssertEqual(
+            tracker.observe(
+                isInPictureInPicture: true,
+                labels: .english
+            ),
+            "Entered picture-in-picture"
+        )
+        XCTAssertNil(
+            tracker.observe(
+                isInPictureInPicture: true,
+                labels: .english
+            )
+        )
+        XCTAssertEqual(
+            tracker.observe(
+                isInPictureInPicture: false,
+                labels: .english
+            ),
+            "Exited picture-in-picture"
+        )
+        XCTAssertNil(
+            tracker.observe(
+                isInPictureInPicture: false,
+                labels: .english
+            )
+        )
+    }
+
+    func testResetMakesNextObservationSilent() {
+        var tracker = PictureInPictureAnnouncementTracker()
+        _ = tracker.observe(
+            isInPictureInPicture: false,
+            labels: .english
+        )
+        tracker.reset()
+        XCTAssertNil(
+            tracker.observe(
+                isInPictureInPicture: true,
+                labels: .english
+            )
+        )
+    }
+
+    func testBlankAndRawKeyLabelsDegradeToEnglish() {
+        let blank = PictureInPictureAnnouncementLabels(
+            entered: "  ",
+            exited: ""
+        )
+        XCTAssertEqual(
+            blank.announcement(enteredPiP: true),
+            "Entered picture-in-picture"
+        )
+        XCTAssertEqual(
+            blank.announcement(enteredPiP: false),
+            "Exited picture-in-picture"
+        )
+        let rawKey = PictureInPictureAnnouncementLabels(
+            entered: "shell.pip.announcement_entered",
+            exited: "pip_announcement_exited"
+        )
+        XCTAssertEqual(
+            rawKey.announcement(enteredPiP: true),
+            "Entered picture-in-picture"
+        )
+        XCTAssertEqual(
+            rawKey.announcement(enteredPiP: false),
+            "Exited picture-in-picture"
+        )
+    }
+
+    func testLocalizedLabelsPassThrough() {
+        let labels = PictureInPictureAnnouncementLabels(
+            entered: "Bild-in-Bild aktiviert",
+            exited: "Bild-in-Bild deaktiviert"
+        )
+        XCTAssertEqual(
+            labels.announcement(enteredPiP: true),
+            "Bild-in-Bild aktiviert"
+        )
+        XCTAssertEqual(
+            labels.announcement(enteredPiP: false),
+            "Bild-in-Bild deaktiviert"
+        )
+    }
+}

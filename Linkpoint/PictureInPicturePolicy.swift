@@ -263,3 +263,91 @@ enum PictureInPicturePolicy {
         testTag: toggleTestTag
     )
 }
+
+// Mirror cycle 816 (iOS), session 1639 — Android e2a1a1ba:
+// announce PiP enter/exit politely to VoiceOver (WCAG 2.2
+// SC 4.1.3), transition-only, initial observation silent,
+// 2 keys x11. iOS parameters: single-window touch shell;
+// system owns the PiP window, so the announcement posts
+// through LinkpointAccessibilityAnnouncer.announcePolite
+// when Session transitions fire — never a fake live-region
+// view, never focus theft. Labels resolve in the in-app
+// locale at transition time. UNVERIFIED-ON-APPLE.
+
+/// Localized VoiceOver announcements for PiP transitions
+/// (Android `pip_announcement_entered` / `_exited`).
+public struct PictureInPictureAnnouncementLabels: Equatable, Sendable {
+    public var entered: String
+    public var exited: String
+
+    public static let english = PictureInPictureAnnouncementLabels(
+        entered: "Entered picture-in-picture",
+        exited: "Exited picture-in-picture"
+    )
+
+    /// Resolve both announcements in `locale` from the catalog
+    /// via typed L10n.Shell.Pip keys.
+    public static func localized(
+        in locale: Locale
+    ) -> PictureInPictureAnnouncementLabels {
+        PictureInPictureAnnouncementLabels(
+            entered: L10n.Shell.Pip.announcementEntered
+                .localized(in: locale),
+            exited: L10n.Shell.Pip.announcementExited
+                .localized(in: locale)
+        )
+    }
+
+    /// Announcement for a transition; blank/raw-key values
+    /// degrade to the English text rather than speaking a key.
+    public func announcement(enteredPiP: Bool) -> String {
+        let raw = enteredPiP ? entered : exited
+        let fallback = enteredPiP
+            ? Self.english.entered : Self.english.exited
+        let trimmed = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.pip.")
+            || trimmed.hasPrefix("pip_announcement")
+        {
+            return fallback
+        }
+        return raw
+    }
+}
+
+/// Transition-only announcement gate (Android Root.kt contract):
+/// the initial observation is not a transition and stays
+/// silent; each later flip announces exactly once; repeated
+/// observations of the same state stay silent. State is
+/// in-memory only, so relaunch/rotation re-entry is silent,
+/// matching Android's non-saveable remember.
+public struct PictureInPictureAnnouncementTracker: Equatable {
+    private var previous: Bool?
+
+    public init() {
+        previous = nil
+    }
+
+    /// Observe the current PiP state; returns the announcement
+    /// to post politely, or nil when silent.
+    public mutating func observe(
+        isInPictureInPicture: Bool,
+        labels: PictureInPictureAnnouncementLabels
+    ) -> String? {
+        defer { previous = isInPictureInPicture }
+        guard let previous, previous != isInPictureInPicture else {
+            return nil
+        }
+        return labels.announcement(
+            enteredPiP: isInPictureInPicture
+        )
+    }
+
+    /// Forget the observed state (logout / session teardown),
+    /// so the next observation is again a silent initial.
+    public mutating func reset() {
+        previous = nil
+    }
+}

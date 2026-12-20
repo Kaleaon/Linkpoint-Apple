@@ -841,6 +841,7 @@ struct WorldViewportHostView: View {
     @AppStorage(GyroCameraPreferences.sensitivityKey) private var handheldGyroSensitivity: Double = GyroCameraPolicy.defaultSensitivity
     @AppStorage(PictureInPictureWorldToolsPolicy.settingKey) private var pipEnabled: Bool = PictureInPictureWorldToolsPolicy.defaultEnabled
     @State private var pipSession = PictureInPicturePolicy.Session()
+    @State private var pipAnnouncementTracker = PictureInPictureAnnouncementTracker()
     @State private var pipForegroundTracker = PictureInPicturePolicy.ForegroundTracker(initialVisibleCount: 1)
     #if os(iOS)
         @State private var gyroController = GyroCameraController()
@@ -980,10 +981,24 @@ struct WorldViewportHostView: View {
         #endif
     }
 
+    /// Polite VoiceOver announcement for a PiP transition
+    /// (mirror cycle 816): initial observation silent, each
+    /// later flip announced once, labels resolved in the
+    /// in-app locale at transition time.
+    private func announcePictureInPictureTransition() {
+        if let announcement = pipAnnouncementTracker.observe(
+            isInPictureInPicture: pipSession.isInPictureInPicture,
+            labels: .localized(in: locale)
+        ) {
+            LinkpointAccessibilityAnnouncer.announcePolite(announcement)
+        }
+    }
+
     private func syncPictureInPictureEligibility() {
         if pipSession.eligibilityChanged(eligible: isPipEligible) == .stopPictureInPicture {
             _ = pipSession.didStop()
             _ = pipForegroundTracker.setPictureInPicture(false)
+            announcePictureInPictureTransition()
         }
     }
 
@@ -1067,6 +1082,7 @@ struct WorldViewportHostView: View {
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
             syncGyroTracking(sceneActive: scenePhase == .active)
+            announcePictureInPictureTransition()
             syncPictureInPictureEligibility()
             worldControlsOverlayCompleted = lifecycleStore.hasCompletedWorldControlsOverlay()
             if !worldControlsOverlayCompleted {
@@ -1082,6 +1098,7 @@ struct WorldViewportHostView: View {
                 gyroController.stopTracking()
             #endif
             _ = pipForegroundTracker.sceneBecameHidden()
+            pipAnnouncementTracker.reset()
             renderingSettingsStore.clearViewportPhotoToolActions()
             onZenModeChanged?(false)
             onWorldZenModeChanged?(false)
