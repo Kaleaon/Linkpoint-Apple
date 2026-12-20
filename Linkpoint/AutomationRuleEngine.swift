@@ -139,7 +139,7 @@ final class AutomationRuleEngine {
         self.clockMs = clockMs
         self.debounceScheduler = debounceScheduler ?? { delayMs, action in
             let task = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64(max(0, delayMs)) * 1_000_000)
+                try? await Task.sleep(for: .milliseconds(max(0, delayMs)))
                 if !Task.isCancelled {
                     action()
                 }

@@ -498,6 +498,7 @@ private struct ImConversationListView: View {
 
 private struct ImThreadDetailView: View {
     @Environment(\.locale) private var locale
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let partnerId: UUID
     let partnerName: String
@@ -565,6 +566,29 @@ private struct ImThreadDetailView: View {
 
                 Spacer()
 
+                #if canImport(Translation)
+                    if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                        Button {
+                            socialChatStore.toggleTranslateIncomingChat()
+                        } label: {
+                            Label(
+                                L10n.Settings.translateChat.key,
+                                systemImage: socialChatStore.translateIncomingChat
+                                    ? "character.bubble.fill"
+                                    : "character.bubble"
+                            )
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 48, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                        .accessibilityIdentifier("im_thread_translate_toggle")
+                        .accessibilityLabel(L10n.Settings.translateChat.key)
+                        .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                    }
+                #endif
+
                 Button(action: onDetach) {
                     Label {
                         Text(AppLocalization.string(.chatMessagesDetach, locale: locale))
@@ -617,7 +641,8 @@ private struct ImThreadDetailView: View {
                 receiveImBlockedBannerAccessibilityId: "im_recvim_blocked_banner",
                 composerTextFieldAccessibilityId: "im_composer_field",
                 composerSendButtonAccessibilityId: "im_composer_send_button",
-                showsComposerDivider: true
+                showsComposerDivider: true,
+                translationAccessibilityIdentifierPrefix: "im_chat"
             )
         }
         .cockpitWorldDropHost(

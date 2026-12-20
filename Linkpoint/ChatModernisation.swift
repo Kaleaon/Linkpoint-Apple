@@ -449,7 +449,9 @@ extension ChatTranscriptView {
         hideResidentNames: Bool = false,
         keywordMatcher: KeywordAlertMatcher? = nil,
         keywordScope: KeywordAlertScope? = nil,
-        keywordHighlightStyle: KeywordHighlightStyle = .amber
+        keywordHighlightStyle: KeywordHighlightStyle = .amber,
+        translateIncoming: Bool = false,
+        translationAccessibilityIdentifierPrefix: String? = nil
     ) {
         self.init(
             lines: lines,
@@ -467,7 +469,9 @@ extension ChatTranscriptView {
             hideResidentNames: hideResidentNames,
             keywordMatcher: keywordMatcher,
             keywordScope: keywordScope,
-            keywordHighlightStyle: keywordHighlightStyle
+            keywordHighlightStyle: keywordHighlightStyle,
+            translateIncoming: translateIncoming,
+            translationAccessibilityIdentifierPrefix: translationAccessibilityIdentifierPrefix
         )
     }
 }
@@ -541,6 +545,7 @@ extension MentionCompletion {
         var composerTextFieldAccessibilityId: String?
         var composerSendButtonAccessibilityId: String?
         var showsComposerDivider: Bool = false
+        var translationAccessibilityIdentifierPrefix: String?
 
         /// Resolves the RLVa-safe display name for an IM partner under
         /// `@shownames=n`, shared by host headers, thread switchers, and
@@ -628,7 +633,9 @@ extension MentionCompletion {
                         avatarName: lifecycleStore.signedInDisplayName
                     ),
                     keywordScope: .privateIm,
-                    keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle
+                    keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle,
+                    translateIncoming: socialChatStore.translateIncomingChat,
+                    translationAccessibilityIdentifierPrefix: translationAccessibilityIdentifierPrefix
                 )
 
                 if let typingText = socialChatStore.typingIndicatorText(
@@ -735,7 +742,8 @@ extension MentionCompletion {
                 onOpenProfile: onOpenProfile,
                 typingIndicatorAccessibilityId: "detached_im_typing_indicator",
                 receiveImBlockedBannerAccessibilityId: "detached_im_recvim_blocked_banner",
-                showsComposerDivider: false
+                showsComposerDivider: false,
+                translationAccessibilityIdentifierPrefix: "detached_im"
             )
             .linkpointScreenSurface()
             .linkpointFont(.body)
@@ -748,7 +756,25 @@ extension MentionCompletion {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("detached_conversation_reattach_button")
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    #if canImport(Translation)
+                        if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                            Button {
+                                socialChatStore.toggleTranslateIncomingChat()
+                            } label: {
+                                Image(
+                                    systemName: socialChatStore.translateIncomingChat
+                                        ? "character.bubble.fill"
+                                        : "character.bubble"
+                                )
+                                .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                            .accessibilityIdentifier("detached_conversation_translate_toggle")
+                            .accessibilityLabel(L10n.Settings.translateChat.key)
+                            .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                        }
+                    #endif
                     Button {
                         if let onOpenProfile {
                             onOpenProfile(partnerId, partnerName)

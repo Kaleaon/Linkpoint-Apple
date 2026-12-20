@@ -2837,6 +2837,63 @@ struct AccessibleHoldOrToggleAction: Equatable {
         }
     }
 
+    /// Reusable single-pointer, keyboard-focusable Move Up / Move Down
+    /// reorder controls sized to at least 48pt (WCAG 2.2 SC 2.5.7, SC 2.1.1,
+    /// SC 2.5.8). Uses `.buttonStyle(.bordered)` so taps inside SwiftUI `Form`
+    /// rows target individual buttons and native focus rings remain intact.
+    struct AccessibleReorderButtons: View {
+        let canMoveUp: Bool
+        let canMoveDown: Bool
+        let moveUpLabel: String
+        let moveDownLabel: String
+        let moveUpIdentifier: String?
+        let moveDownIdentifier: String?
+        let onMoveUp: () -> Void
+        let onMoveDown: () -> Void
+
+        init(
+            canMoveUp: Bool,
+            canMoveDown: Bool,
+            moveUpLabel: String,
+            moveDownLabel: String,
+            moveUpIdentifier: String? = nil,
+            moveDownIdentifier: String? = nil,
+            onMoveUp: @escaping () -> Void,
+            onMoveDown: @escaping () -> Void
+        ) {
+            self.canMoveUp = canMoveUp
+            self.canMoveDown = canMoveDown
+            self.moveUpLabel = moveUpLabel
+            self.moveDownLabel = moveDownLabel
+            self.moveUpIdentifier = moveUpIdentifier
+            self.moveDownIdentifier = moveDownIdentifier
+            self.onMoveUp = onMoveUp
+            self.onMoveDown = onMoveDown
+        }
+
+        var body: some View {
+            HStack(spacing: 8) {
+                Button(action: onMoveUp) {
+                    Image(systemName: "arrow.up")
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canMoveUp)
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                .accessibilityLabel(moveUpLabel)
+                .optionalAccessibilityIdentifier(moveUpIdentifier)
+
+                Button(action: onMoveDown) {
+                    Image(systemName: "arrow.down")
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canMoveDown)
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                .accessibilityLabel(moveDownLabel)
+                .optionalAccessibilityIdentifier(moveDownIdentifier)
+            }
+        }
+    }
+
 #endif
 
 #if canImport(SwiftUI)
