@@ -1942,7 +1942,7 @@ final class CommerceInventoryStore {
             data = try await handler(assetId, url, notecardSessionHolder.currentSession)
         } else {
             let request = NotecardFetchSession.makeRequest(url: url)
-            let (rawData, response) = try await notecardSessionHolder.currentSession.boundedData(
+            let (rawData, response) = try await notecardSessionHolder.boundedData(
                 for: request,
                 maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
             )

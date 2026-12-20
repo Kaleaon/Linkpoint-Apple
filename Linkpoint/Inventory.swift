@@ -2156,6 +2156,26 @@ enum NotecardFetchSession {
     static func makeRequest(url: URL) -> URLRequest {
         URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
+
+    /// Executes a notecard or capability asset request through
+    /// `PinnedHttpTransport`, enforcing resolved-IP DNS pinning and
+    /// `HttpResponseCapPolicy` streaming bounds.
+    static func boundedData(
+        for request: URLRequest,
+        policy: EndpointSecurityPolicy = .publicOnly,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes,
+        resolver: @escaping (String) throws -> [PinnedAddress] = PinnedDnsResolver.resolve
+    ) async throws -> (Data, URLResponse) {
+        let transport = PinnedHttpTransport(
+            endpointPolicy: policy,
+            resolver: resolver
+        )
+        let (data, response) = try await transport.execute(
+            request: request,
+            maxResponseBytes: maxResponseBytes
+        )
+        return (data, response)
+    }
 }
 
 private extension Int {
