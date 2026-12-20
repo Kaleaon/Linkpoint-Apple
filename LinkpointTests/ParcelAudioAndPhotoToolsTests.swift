@@ -418,4 +418,145 @@ final class ParcelAudioAndPhotoToolsTests: XCTestCase {
         XCTAssertEqual(engineLights.count, 4)
         XCTAssertTrue(engineLights.contains(where: { $0.localId == StudioLightState.studioLightLocalId }))
     }
+
+    @MainActor
+    func testLiveFovOverrideClampingPresetFallbackAndReset() {
+        XCTAssertEqual(CameraDirectorStore.clampLiveFovDegrees(10.0), 25.0, accuracy: 1e-5)
+        XCTAssertEqual(CameraDirectorStore.clampLiveFovDegrees(150.0), 110.0, accuracy: 1e-5)
+        XCTAssertEqual(CameraDirectorStore.clampLiveFovDegrees(.nan), 60.0, accuracy: 1e-5)
+        XCTAssertEqual(CameraDirectorStore.clampLiveFovDegrees(.infinity), 60.0, accuracy: 1e-5)
+        XCTAssertEqual(CameraDirectorStore.clampLiveFovDegrees(-.infinity), 60.0, accuracy: 1e-5)
+
+        let store = CameraDirectorStore()
+        XCTAssertNil(store.liveFovOverrideDegrees)
+        XCTAssertEqual(store.activePresetFovDegrees, 60.0, accuracy: 1e-3)
+        XCTAssertEqual(store.effectiveLiveFovDegrees, 60.0, accuracy: 1e-3)
+
+        // Apply a custom preset with a 45-degree FoV and verify fallback tracks it.
+        let portraitPreset = CameraPresetValue(
+            name: "Portrait",
+            cameraOffset: CameraVec3(x: -2.0, y: 0.0, z: 0.5),
+            focusOffset: .zero,
+            fovRadians: 45.0 * (.pi / 180.0)
+        )
+        store.applyCoreCameraPresetSettings(
+            CameraPresetSettingsValue(activeName: "Portrait", customs: [portraitPreset])
+        )
+        XCTAssertEqual(store.activePresetFovDegrees, 45.0, accuracy: 1e-3)
+        XCTAssertEqual(store.effectiveLiveFovDegrees, 45.0, accuracy: 1e-3)
+
+        // Live scrub overrides FoV without mutating saved preset settings.
+        store.setLiveFovDegrees(32.5)
+        XCTAssertEqual(store.liveFovOverrideDegrees ?? 0, 32.5, accuracy: 1e-5)
+        XCTAssertEqual(store.effectiveLiveFovDegrees, 32.5, accuracy: 1e-5)
+        XCTAssertEqual(store.cameraPresetSettings.activePreset().fovRadians, portraitPreset.fovRadians, accuracy: 1e-5)
+
+        // Bounds are clamped to WorldRenderEngine projection limits [25, 110].
+        store.setLiveFovDegrees(12.0)
+        XCTAssertEqual(store.effectiveLiveFovDegrees, 25.0, accuracy: 1e-5)
+        store.setLiveFovDegrees(140.0)
+        XCTAssertEqual(store.effectiveLiveFovDegrees, 110.0, accuracy: 1e-5)
+
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.fovDegrees = store.effectiveLiveFovDegrees
+        XCTAssertEqual(engine.cameraPose.fovDegrees, 110.0, accuracy: 1e-5)
+
+        // Reset restores active preset FoV.
+        store.resetLiveFovDegrees()
+        XCTAssertNil(store.liveFovOverrideDegrees)
+        XCTAssertEqual(store.effectiveLiveFovDegrees, 45.0, accuracy: 1e-3)
+
+        // Logout clears any live session override.
+        store.setLiveFovDegrees(85.0)
+        store.resetForLogout()
+        XCTAssertNil(store.liveFovOverrideDegrees)
+    }
+
+    @MainActor
+    func testExposureAndToneMapperLiveResolutionAndReset() {
+        let store = CameraDirectorStore()
+        XCTAssertEqual(store.cinematicLookState, CinematicLookState())
+        XCTAssertFalse(store.resolvedCinematicLook.gradeActive)
+        XCTAssertFalse(store.resolvedCinematicLook.isActive)
+
+        var look = store.cinematicLookState
+        look.exposure = 1.25
+        look.toneMapper = .filmic
+        store.updateCinematicLook(look)
+        XCTAssertEqual(store.resolvedCinematicLook.exposure, 1.25, accuracy: 1e-6)
+        XCTAssertEqual(store.resolvedCinematicLook.toneMapper, .filmic)
+        XCTAssertTrue(store.resolvedCinematicLook.gradeActive)
+        XCTAssertTrue(store.resolvedCinematicLook.isActive)
+
+        // Exposure clamps to [-2.5, 2.5] EV and non-finite inputs fall back to 0 EV.
+        look.exposure = 4.0
+        store.updateCinematicLook(look)
+        XCTAssertEqual(store.resolvedCinematicLook.exposure, 2.5, accuracy: 1e-6)
+
+        look.exposure = -5.0
+        store.updateCinematicLook(look)
+        XCTAssertEqual(store.resolvedCinematicLook.exposure, -2.5, accuracy: 1e-6)
+
+        look.exposure = .nan
+        store.updateCinematicLook(look)
+        XCTAssertEqual(store.resolvedCinematicLook.exposure, 0.0, accuracy: 1e-6)
+
+        // Reset restores neutral CinematicLookState.
+        store.resetCinematicLook()
+        XCTAssertEqual(store.cinematicLookState, CinematicLookState())
+        XCTAssertEqual(store.resolvedCinematicLook.exposure, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(store.resolvedCinematicLook.toneMapper, .neutral)
+        XCTAssertFalse(store.resolvedCinematicLook.gradeActive)
+        XCTAssertFalse(store.resolvedCinematicLook.isActive)
+    }
+
+    @MainActor
+    func testLocalSunPreviewSeedingPrecedenceAndRevert() {
+        let store = RenderingSettingsStore()
+        let baseline = store.resolvedEepSkyState
+        XCTAssertNil(store.eepLocalPreview)
+        XCTAssertEqual(store.quickPrefsSkyPreset, .region)
+        XCTAssertEqual(baseline.sunAzimuthDegrees, 20.0, accuracy: 1e-4)
+        XCTAssertEqual(baseline.sunElevationDegrees, 58.0, accuracy: 1e-4)
+
+        // Seed from a non-region QuickSkyPreset and verify sun scrub preserves preset colors
+        // while overriding only the scrubbed sun angle via local preview.
+        store.applyQuickSkyPreset(.sunset)
+        let sunsetResolved = store.resolvedEepSkyState
+        store.updateLocalSunPreview(azimuthDegrees: 245.0)
+        XCTAssertNotNil(store.eepLocalPreview)
+        let afterAzimuth = store.resolvedEepSkyState
+        XCTAssertEqual(afterAzimuth.sunAzimuthDegrees, 245.0, accuracy: 1e-4)
+        XCTAssertEqual(afterAzimuth.sunElevationDegrees, sunsetResolved.sunElevationDegrees, accuracy: 1e-4)
+        XCTAssertEqual(afterAzimuth.sunColor.x, sunsetResolved.sunColor.x, accuracy: 1e-3)
+        XCTAssertEqual(afterAzimuth.horizonColor.x, sunsetResolved.horizonColor.x, accuracy: 1e-3)
+
+        // Subsequent elevation scrub preserves previously scrubbed azimuth and clamps bounds.
+        store.updateLocalSunPreview(elevationDegrees: 120.0)
+        let afterHighEl = store.resolvedEepSkyState
+        XCTAssertEqual(afterHighEl.sunAzimuthDegrees, 245.0, accuracy: 1e-4)
+        XCTAssertEqual(afterHighEl.sunElevationDegrees, EepRanges.sunElevation.upperBound, accuracy: 1e-4)
+
+        store.updateLocalSunPreview(azimuthDegrees: -30.0, elevationDegrees: -90.0)
+        let afterLowBounds = store.resolvedEepSkyState
+        XCTAssertEqual(afterLowBounds.sunAzimuthDegrees, EepRanges.sunAzimuth.lowerBound, accuracy: 1e-4)
+        XCTAssertEqual(afterLowBounds.sunElevationDegrees, EepRanges.sunElevation.lowerBound, accuracy: 1e-4)
+
+        // EepSkyResolver precedence: local preview > quick sky preset > region baseline.
+        let resolvedViaResolver = EepSkyResolver.resolve(
+            skyPreset: .midday,
+            eepPreview: store.eepLocalPreview,
+            waterSettings: store.waterFogSettings
+        )
+        XCTAssertEqual(resolvedViaResolver.sunAzimuthDegrees, EepRanges.sunAzimuth.lowerBound, accuracy: 1e-4)
+        XCTAssertEqual(resolvedViaResolver.sunElevationDegrees, EepRanges.sunElevation.lowerBound, accuracy: 1e-4)
+
+        // Reverting restores region baseline sky.
+        store.applyQuickSkyPreset(.region)
+        XCTAssertNil(store.eepLocalPreview)
+        XCTAssertEqual(store.quickPrefsSkyPreset, .region)
+        let reverted = store.resolvedEepSkyState
+        XCTAssertEqual(reverted.sunAzimuthDegrees, baseline.sunAzimuthDegrees, accuracy: 1e-4)
+        XCTAssertEqual(reverted.sunElevationDegrees, baseline.sunElevationDegrees, accuracy: 1e-4)
+    }
 }

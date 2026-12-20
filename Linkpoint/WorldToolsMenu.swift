@@ -67,6 +67,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case inspect3D
     case buildStudio
     case poser
+    case poseStand
     case outfits
     case avatarHealth
     case mcpAgent
@@ -96,6 +97,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .inspect3D: return "world_inspect_3d_button"
         case .buildStudio: return "world_build_studio_chip"
         case .poser: return "world_poser_chip"
+        case .poseStand: return "world_pose_stand_chip"
         case .outfits: return "world_outfits_chip"
         case .avatarHealth: return "world_avatar_health_chip"
         case .mcpAgent: return "world_mcp_agent_chip"
@@ -119,6 +121,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .inspect3D: return "Inspect 3D"
         case .buildStudio: return "Build Studio"
         case .poser: return "Poser"
+        case .poseStand: return "Pose Stand"
         case .outfits: return "Outfits"
         case .avatarHealth: return "Avatar Health"
         case .mcpAgent: return "MCP Agent"
@@ -148,6 +151,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .inspect3D: return "ant.fill"
         case .buildStudio: return "hammer.fill"
         case .poser: return "figure.stand"
+        case .poseStand: return "figure.arms.open"
         case .outfits: return "tshirt.fill"
         case .avatarHealth: return "heart.text.square.fill"
         case .mcpAgent: return "cpu"
@@ -180,6 +184,7 @@ struct WorldToolsMenu: View {
         .inspect3D,
         .buildStudio,
         .poser,
+        .poseStand,
         .outfits,
         .avatarHealth,
         .mcpAgent,
@@ -233,6 +238,7 @@ struct WorldToolsMenu: View {
         items.append(contentsOf: [.gestures, .search, .camera, .quickTouch, .pictureInPicture])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }
         if cockpit.poserAvailable { items.append(.poser) }
+        if cockpit.poseStandAvailable { items.append(.poseStand) }
         if cockpit.outfitsAvailable { items.append(.outfits) }
         if cockpit.avatarHealthAvailable { items.append(.avatarHealth) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
@@ -337,6 +343,16 @@ struct WorldToolsMenu: View {
                 active: cockpit.rlvaRestrictionCount > 0,
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.rlva) }
+            )
+            .frame(minHeight: 48)
+        case .poseStand:
+            ThemedHudChip(
+                label: item.label,
+                subtitle: cockpit.poseStandActive ? "Active" : nil,
+                systemImage: item.systemImage,
+                active: cockpit.poseStandActive,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.poseStand) }
             )
             .frame(minHeight: 48)
         case .mcpKillSwitch:
