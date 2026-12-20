@@ -1980,6 +1980,20 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         )
         XCTAssertEqual(german.itemsFragment(count: 1), " · 1 Element")
         XCTAssertEqual(german.itemsFragment(count: 3), " · 3 Elemente")
+        // Background-queue fragment (Android 60d6af71
+        // settings_cache_bg_queued): English one/other
+        // identical verbatim; localized plural resolves.
+        XCTAssertEqual(labels.bgQueuedFragment(count: 1), " · 1 queued")
+        XCTAssertEqual(labels.bgQueuedFragment(count: 0), " · 0 queued")
+        XCTAssertEqual(
+            german.bgQueuedFragment(count: 2),
+            " · 2 in Warteschlange"
+        )
+        XCTAssertTrue(
+            L10n.Shell.Cache.allKeys.contains(
+                L10n.Shell.Cache.bgQueued
+            )
+        )
         // Localized templates resolve through the same paths.
         var french = labels
         french.sizeGb = "%1$lld Go"
@@ -1990,9 +2004,11 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         var broken = labels
         broken.bucketDisabled = "shell.cache.bucket_disabled"
         broken.bucketItems = "items"
+        broken.bgQueued = "shell.cache.bg_queued"
         broken.bucketHitsMisses = " · %1$lld hits"
         broken.sizeGb = "%1$@ GB"
         XCTAssertEqual(broken.disabledText, "Disabled")
+        XCTAssertEqual(broken.bgQueuedFragment(count: 5), " · 5 queued")
         XCTAssertEqual(broken.itemsFragment(count: 3), " · 3 items")
         XCTAssertEqual(
             broken.hitsMissesFragment(hits: 4, misses: 1),

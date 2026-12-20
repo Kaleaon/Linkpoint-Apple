@@ -204,6 +204,9 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
 /// Blank/raw-key or malformed-template catalog values
 /// degrade to the English template.
 public struct CacheBucketAndSizeLabels: Equatable, Sendable {
+    /// Fragment template containing one %1$lld
+    /// (Android settings_cache_bg_queued).
+    public var bgQueued: String = " \u{00B7} %1$lld queued"
     public var bucketDisabled: String
     /// Fragment template containing one %1$lld.
     public var bucketItems: String
@@ -231,6 +234,8 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
         in locale: Locale
     ) -> CacheBucketAndSizeLabels {
         CacheBucketAndSizeLabels(
+            bgQueued: L10n.Shell.Cache
+                .bgQueued.localized(in: locale),
             bucketDisabled: L10n.Shell.Cache
                 .bucketDisabled.localized(in: locale),
             bucketItems: L10n.Shell.Cache
@@ -263,6 +268,32 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
 
     public var disabledText: String {
         Self.plain(bucketDisabled, fallback: Self.english.bucketDisabled)
+    }
+
+    /// Background-write queue fragment (Android
+    /// 60d6af71 settings_cache_bg_queued, the last of the
+    /// three cache plurals; no iOS bg-telemetry line yet,
+    /// so no live caller — policy only, no fake surface).
+    /// English one/other are identical on Android
+    /// (" \u{00B7} %1$d queued"), mirrored verbatim.
+    public func bgQueuedFragment(count: Int) -> String {
+        if let localeIdentifier {
+            let resolved = AppLocalization.plural(
+                L10n.Shell.Cache.bgQueued.rawValue,
+                count: count,
+                locale: Locale(identifier: localeIdentifier)
+            )
+            if Self.isUsablePlural(
+                resolved, key: L10n.Shell.Cache.bgQueued.rawValue
+            ) {
+                return resolved
+            }
+            return Self.interpolate(Self.english.bgQueued, count)
+        }
+        let template = Self.template(
+            bgQueued, fallback: Self.english.bgQueued
+        )
+        return Self.interpolate(template, count)
     }
 
     public func itemsFragment(count: Int) -> String {

@@ -1195,6 +1195,7 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Cache {
+        public static let bgQueued = L10nKey(rawValue: "shell.cache.bg_queued")
         public static let bucketDisabled = L10nKey(rawValue: "shell.cache.bucket_disabled")
         public static let bucketHitsMisses = L10nKey(rawValue: "shell.cache.bucket_hits_misses")
         public static let bucketItems = L10nKey(rawValue: "shell.cache.bucket_items")
@@ -1216,7 +1217,7 @@ extension LocalizedStrings.Shell {
         public static let sizeMb = L10nKey(rawValue: "shell.cache.size_mb")
         public static let used = L10nKey(rawValue: "shell.cache.used")
         public static let v256MbTo100Gb = L10nKey(rawValue: "shell.cache.v_256_mb_to_100_gb")
-        public static let allKeys: [L10nKey] = [bucketDisabled, bucketHitsMisses, bucketItems, cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, operationClearAllRunning, operationClearAllSuccess, operationClearRunning, operationClearSuccess, perAccountCacheInThe, sizeGb, sizeMb, used, v256MbTo100Gb]
+        public static let allKeys: [L10nKey] = [bgQueued, bucketDisabled, bucketHitsMisses, bucketItems, cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, operationClearAllRunning, operationClearAllSuccess, operationClearRunning, operationClearSuccess, perAccountCacheInThe, sizeGb, sizeMb, used, v256MbTo100Gb]
     }
 
     public enum Calendar {

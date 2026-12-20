@@ -118307,6 +118307,251 @@
         }
       }
     },
+      "shell.cache.bg_queued": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "variations": {
+              "plural": {
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld queued"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld queued"
+                  }
+                }
+              }
+            }
+          },
+          "ar": {
+            "variations": {
+              "plural": {
+                "few": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld عناصر في الانتظار"
+                  }
+                },
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld عنصرًا في الانتظار"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · عنصر واحد في الانتظار (%lld)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld عنصر في الانتظار"
+                  }
+                },
+                "two": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · عنصران في الانتظار (%lld)"
+                  }
+                },
+                "zero": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · لا شيء في الانتظار (%lld)"
+                  }
+                }
+              }
+            }
+          },
+          "de": {
+            "variations": {
+              "plural": {
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld in Warteschlange"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld in Warteschlange"
+                  }
+                }
+              }
+            }
+          },
+          "es": {
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld en cola"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld en cola"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld en cola"
+                  }
+                }
+              }
+            }
+          },
+          "fr": {
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld en attente"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld en attente"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld en attente"
+                  }
+                }
+              }
+            }
+          },
+          "it": {
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld in coda"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld in coda"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld in coda"
+                  }
+                }
+              }
+            }
+          },
+          "ja": {
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld 件キュー待ち"
+                  }
+                }
+              }
+            }
+          },
+          "ko": {
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld개 대기 중"
+                  }
+                }
+              }
+            }
+          },
+          "pt-BR": {
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld na fila"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld na fila"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld na fila"
+                  }
+                }
+              }
+            }
+          },
+          "ru": {
+            "variations": {
+              "plural": {
+                "few": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld записи в очереди"
+                  }
+                },
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld записей в очереди"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld запись в очереди"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld записей в очереди"
+                  }
+                }
+              }
+            }
+          },
+          "zh-Hans": {
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": " · %lld 个排队中"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "shell.cache.bucket_disabled": {
         "extractionState": "manual",
         "localizations": {
