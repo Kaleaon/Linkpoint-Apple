@@ -1129,6 +1129,7 @@ extension LocalizedStrings.Shell {
         public static let applyGeneral = L10nKey(rawValue: "shell.build_studio.apply_general")
         public static let applyShape = L10nKey(rawValue: "shell.build_studio.apply_shape")
         public static let applyTransform = L10nKey(rawValue: "shell.build_studio.apply_transform")
+        public static let bumpiness = L10nKey(rawValue: "shell.build_studio.bumpiness")
         public static let clearProjection = L10nKey(rawValue: "shell.build_studio.clear_projection")
         public static let clickAction = L10nKey(rawValue: "shell.build_studio.click_action")
         public static let clipDistance = L10nKey(rawValue: "shell.build_studio.clip_distance")
@@ -1162,6 +1163,7 @@ extension LocalizedStrings.Shell {
         public static let lightColor = L10nKey(rawValue: "shell.build_studio.light_color")
         public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
         public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
+        public static let mapping = L10nKey(rawValue: "shell.build_studio.mapping")
         public static let nextOwnerCopy = L10nKey(rawValue: "shell.build_studio.next_owner_copy")
         public static let nextOwnerModify = L10nKey(rawValue: "shell.build_studio.next_owner_modify")
         public static let nextOwnerTransfer = L10nKey(rawValue: "shell.build_studio.next_owner_transfer")
@@ -1197,6 +1199,7 @@ extension LocalizedStrings.Shell {
         public static let salePrice = L10nKey(rawValue: "shell.build_studio.sale_price")
         public static let saleType = L10nKey(rawValue: "shell.build_studio.sale_type")
         public static let shareWithGroup = L10nKey(rawValue: "shell.build_studio.share_with_group")
+        public static let shininess = L10nKey(rawValue: "shell.build_studio.shininess")
         public static let snap = L10nKey(rawValue: "shell.build_studio.snap")
         public static let softness = L10nKey(rawValue: "shell.build_studio.softness")
         public static let tabA11y = L10nKey(rawValue: "shell.build_studio.tab_a11y")
@@ -1213,7 +1216,7 @@ extension LocalizedStrings.Shell {
         public static let transparency = L10nKey(rawValue: "shell.build_studio.transparency")
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
         public static let wind = L10nKey(rawValue: "shell.build_studio.wind")
-        public static let allKeys: [L10nKey] = [ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, clearProjection, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, intensity, lightColor, linkCount, locked, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, reflectionProbe, restitution, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, snap, softness, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, wind]
+        public static let allKeys: [L10nKey] = [ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, bumpiness, clearProjection, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, intensity, lightColor, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, reflectionProbe, restitution, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, softness, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, wind]
     }
 
     public enum BuyLandValidation {

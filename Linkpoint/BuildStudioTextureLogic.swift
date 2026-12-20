@@ -1313,6 +1313,208 @@ struct BuildStudioLegacyFaceColor: Equatable, Sendable {
     }
 }
 
+/// Second Life legacy texture coordinate generation mode (`TextureEntry` media byte bits 1–2, `0x06`).
+enum BuildStudioTexGenMode: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case `default` = 0
+    case planar = 1
+
+    static let maxWireValue = 0x03
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .default: return "Default"
+        case .planar: return "Planar"
+        }
+    }
+
+    static func clampWire(_ raw: Int) -> Int {
+        min(max(raw, 0), maxWireValue)
+    }
+
+    static func fromWire(_ raw: Int) -> BuildStudioTexGenMode {
+        BuildStudioTexGenMode(rawValue: clampWire(raw)) ?? .default
+    }
+}
+
+/// Second Life legacy face shininess level (`TextureEntry` material byte top 2 bits, `0xC0`).
+enum BuildStudioLegacyShiny: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case none = 0
+    case low = 1
+    case medium = 2
+    case high = 3
+
+    static let maxWireValue = 0x03
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .none: return "None"
+        case .low: return "Low"
+        case .medium: return "Medium"
+        case .high: return "High"
+        }
+    }
+
+    static func clampWire(_ raw: Int) -> Int {
+        min(max(raw, 0), maxWireValue)
+    }
+
+    static func fromWire(_ raw: Int) -> BuildStudioLegacyShiny {
+        BuildStudioLegacyShiny(rawValue: clampWire(raw)) ?? .none
+    }
+}
+
+/// Second Life legacy face bumpiness presets (`TextureEntry` material byte low 5 bits, `0x1F`).
+enum BuildStudioLegacyBump: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case none = 0
+    case brightness = 1
+    case darkness = 2
+    case woodgrain = 3
+    case bark = 4
+    case bricks = 5
+    case checker = 6
+    case concrete = 7
+    case crustytile = 8
+    case cutstone = 9
+    case discs = 10
+    case gravel = 11
+    case petridish = 12
+    case siding = 13
+    case stonetile = 14
+    case stucco = 15
+    case suction = 16
+    case weave = 17
+
+    static let maxWireValue = 0x1F
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .none: return "None"
+        case .brightness: return "Brightness"
+        case .darkness: return "Darkness"
+        case .woodgrain: return "Woodgrain"
+        case .bark: return "Bark"
+        case .bricks: return "Bricks"
+        case .checker: return "Checker"
+        case .concrete: return "Concrete"
+        case .crustytile: return "Crustytile"
+        case .cutstone: return "Cutstone"
+        case .discs: return "Discs"
+        case .gravel: return "Gravel"
+        case .petridish: return "Petridish"
+        case .siding: return "Siding"
+        case .stonetile: return "Stonetile"
+        case .stucco: return "Stucco"
+        case .suction: return "Suction"
+        case .weave: return "Weave"
+        }
+    }
+
+    static func clampWire(_ raw: Int) -> Int {
+        min(max(raw, 0), maxWireValue)
+    }
+
+    static func fromWire(_ raw: Int) -> BuildStudioLegacyBump {
+        BuildStudioLegacyBump(rawValue: clampWire(raw)) ?? .none
+    }
+}
+
+/// Clipboard snapshot of editable Legacy Texture face parameters for cross-face and cross-prim paste.
+struct BuildStudioLegacyTextureClipboard: Equatable, Sendable {
+    let textureId: UUID
+    let color: BuildStudioLegacyFaceColor
+    let repeatU: Float
+    let repeatV: Float
+    let offsetU: Float
+    let offsetV: Float
+    let rotationDegrees: Float
+    let glow: Float
+    let fullbright: Bool
+    let bump: Int
+    let shiny: Int
+    let texGen: Int
+
+    init(
+        textureId: UUID,
+        color: BuildStudioLegacyFaceColor = BuildStudioLegacyFaceColor(),
+        repeatU: Float = 1.0,
+        repeatV: Float = 1.0,
+        offsetU: Float = 0.0,
+        offsetV: Float = 0.0,
+        rotationDegrees: Float = 0.0,
+        glow: Float = 0.0,
+        fullbright: Bool = false,
+        bump: Int = 0,
+        shiny: Int = 0,
+        texGen: Int = 0
+    ) {
+        self.textureId = textureId
+        self.color = color
+        self.repeatU = repeatU.isFinite ? repeatU : 1.0
+        self.repeatV = repeatV.isFinite ? repeatV : 1.0
+        self.offsetU = Self.clamp(offsetU, min: -1.0, max: 1.0, fallback: 0.0)
+        self.offsetV = Self.clamp(offsetV, min: -1.0, max: 1.0, fallback: 0.0)
+        self.rotationDegrees = Self.normalizeDegrees(rotationDegrees)
+        self.glow = Self.clamp(glow, min: 0.0, max: 1.0, fallback: 0.0)
+        self.fullbright = fullbright
+        self.bump = BuildStudioLegacyBump.clampWire(bump)
+        self.shiny = BuildStudioLegacyShiny.clampWire(shiny)
+        self.texGen = BuildStudioTexGenMode.clampWire(texGen)
+    }
+
+    init(face: FaceAppearance) {
+        self.init(
+            textureId: face.textureId,
+            color: BuildStudioLegacyFaceColor(rgba: face.color),
+            repeatU: face.repeatU,
+            repeatV: face.repeatV,
+            offsetU: face.offsetU,
+            offsetV: face.offsetV,
+            rotationDegrees: BuildStudioTextureLogic.radiansToDegrees(face.rotation),
+            glow: face.glow,
+            fullbright: face.fullbright,
+            bump: face.bump,
+            shiny: face.shiny,
+            texGen: face.texGen
+        )
+    }
+
+    /// Produces a `FaceAppearance` with clipboard parameters while preserving `currentFace.hasMedia`.
+    func applying(to currentFace: FaceAppearance) -> FaceAppearance {
+        FaceAppearance(
+            textureId: textureId,
+            color: color.rgbaArray,
+            repeatU: repeatU,
+            repeatV: repeatV,
+            glow: glow,
+            offsetU: offsetU,
+            offsetV: offsetV,
+            rotation: BuildStudioTextureLogic.degreesToRadians(rotationDegrees),
+            fullbright: fullbright,
+            bump: bump,
+            shiny: shiny,
+            hasMedia: currentFace.hasMedia,
+            texGen: texGen
+        )
+    }
+
+    private static func clamp(_ value: Float, min lo: Float, max hi: Float, fallback: Float) -> Float {
+        guard value.isFinite else { return fallback }
+        return Swift.min(Swift.max(value, lo), hi)
+    }
+
+    private static func normalizeDegrees(_ degrees: Float) -> Float {
+        guard degrees.isFinite else { return 0.0 }
+        let rem = degrees.truncatingRemainder(dividingBy: 360.0)
+        return rem < 0 ? rem + 360.0 : rem
+    }
+}
+
 /// Throttles continuous 3D gizmo drag packets (default 75 ms) and manages optimistic transform rollback.
 struct BuildStudioGizmoThrottlePolicy: Equatable, Sendable {
     static let defaultIntervalMs: Int64 = 75

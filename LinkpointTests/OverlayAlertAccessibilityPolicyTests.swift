@@ -38,7 +38,19 @@ final class OverlayAlertAccessibilityPolicyTests: XCTestCase {
         XCTAssertEqual(
             OverlayPaneKind.notifications.defaultTitle, "Notifications"
         )
-        XCTAssertEqual(OverlayPaneKind.allCases.count, 3)
+        XCTAssertEqual(
+            OverlayPaneKind.quickPrefs.defaultTitle, "Quick Preferences"
+        )
+        XCTAssertEqual(
+            OverlayPaneKind.ao.defaultTitle, "Animation Override"
+        )
+        XCTAssertEqual(
+            OverlayPaneKind.toolsMenu.defaultTitle, "World Tools"
+        )
+        XCTAssertEqual(
+            OverlayPaneKind.eepEditor.defaultTitle, "Environment Editor"
+        )
+        XCTAssertEqual(OverlayPaneKind.allCases.count, 7)
     }
 
     func testPaneTitleTrimsLocalizedAndFallsBackOnBlank() {
@@ -77,6 +89,14 @@ final class OverlayAlertAccessibilityPolicyTests: XCTestCase {
         XCTAssertEqual(OverlayPaneKind.notifications.widthFraction, 0.88)
         XCTAssertEqual(OverlayPaneKind.snapshotPreview.maxWidthPoints, 520)
         XCTAssertEqual(OverlayPaneKind.snapshotPreview.widthFraction, 1.0)
+        XCTAssertEqual(OverlayPaneKind.quickPrefs.maxWidthPoints, 420)
+        XCTAssertEqual(OverlayPaneKind.quickPrefs.widthFraction, 0.90)
+        XCTAssertEqual(OverlayPaneKind.ao.maxWidthPoints, 420)
+        XCTAssertEqual(OverlayPaneKind.ao.widthFraction, 0.90)
+        XCTAssertEqual(OverlayPaneKind.toolsMenu.maxWidthPoints, 380)
+        XCTAssertEqual(OverlayPaneKind.toolsMenu.widthFraction, 0.90)
+        XCTAssertEqual(OverlayPaneKind.eepEditor.maxWidthPoints, 400)
+        XCTAssertEqual(OverlayPaneKind.eepEditor.widthFraction, 0.88)
     }
 
     func testSortPrioritiesPaneBelowToastsAssertiveHighest() {
