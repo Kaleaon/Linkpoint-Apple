@@ -13420,6 +13420,12 @@ extension SessionBridge {
                 let partnerUuid = props.partnerId.flatMap { UUID(uuidString: "\($0)") }
                 let imageUuid = UUID(uuidString: "\(props.imageId)")
                 let flImageUuid = UUID(uuidString: "\(props.flImageId)")
+                let notes: String?
+                if let cachedNotes = stored?.notes {
+                    notes = cachedNotes
+                } else {
+                    notes = try? await session.requestNotes(avatarId: coreId)
+                }
                 let details = ResidentProfileDetails(
                     bio: props.about.isEmpty ? nil : props.about,
                     firstLifeBio: props.flAbout.isEmpty ? nil : props.flAbout,
@@ -13431,7 +13437,8 @@ extension SessionBridge {
                     picks: picks,
                     classifieds: classifieds,
                     groups: groups,
-                    allowPublish: (props.flags & 0x01) != 0
+                    allowPublish: (props.flags & 0x01) != 0,
+                    notes: notes
                 )
                 completion(.live(details))
             } catch {
@@ -13547,6 +13554,151 @@ extension SessionBridge {
         }
         session.removeMute(id: coreId, name: name)
         return .live(())
+    }
+
+    fileprivate func saveLivePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let pickCoreId = Uuid.companion.parse(text: draft.pickId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        if let error = ResidentProfileWriteValidator.validatePick(draft) {
+            return .failed(error)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedPick(draft) else {
+            return .failed("Pick details are invalid.")
+        }
+        let parcelCoreId = normalized.parcelId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        let snapshotCoreId = normalized.snapshotId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        session.updatePick(
+            pickId: pickCoreId,
+            topPick: normalized.topPick,
+            parcelId: parcelCoreId,
+            name: normalized.name,
+            desc: normalized.description,
+            snapshotId: snapshotCoreId,
+            posGlobalX: normalized.posGlobal.x,
+            posGlobalY: normalized.posGlobal.y,
+            posGlobalZ: normalized.posGlobal.z,
+            sortOrder: Int32(normalized.sortOrder),
+            enabled: normalized.enabled
+        )
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func deleteLivePick(
+        agentId: UUID,
+        pickId: UUID
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let pickCoreId = Uuid.companion.parse(text: pickId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.deletePick(pickId: pickCoreId)
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func saveLiveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let classifiedCoreId = Uuid.companion.parse(text: draft.classifiedId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        if let error = ResidentProfileWriteValidator.validateClassified(draft) {
+            return .failed(error)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedClassified(draft) else {
+            return .failed("Classified details are invalid.")
+        }
+        let parcelCoreId = normalized.parcelId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        let snapshotCoreId = normalized.snapshotId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        session.updateClassified(
+            classifiedId: classifiedCoreId,
+            category: Int64(normalized.category),
+            name: normalized.name,
+            desc: normalized.description,
+            parcelId: parcelCoreId,
+            parentEstate: Int64(normalized.parentEstate),
+            snapshotId: snapshotCoreId,
+            posGlobalX: normalized.posGlobal.x,
+            posGlobalY: normalized.posGlobal.y,
+            posGlobalZ: normalized.posGlobal.z,
+            classifiedFlags: Int32(normalized.classifiedFlags),
+            priceForListing: Int32(normalized.priceForListing)
+        )
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func deleteLiveClassified(
+        agentId: UUID,
+        classifiedId: UUID
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let classifiedCoreId = Uuid.companion.parse(text: classifiedId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.deleteClassified(classifiedId: classifiedCoreId)
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func fetchLiveNotes(avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard let session,
+              let coreId = Uuid.companion.parse(text: avatarId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        do {
+            let notes = try await session.requestNotes(avatarId: coreId)
+            return .live(notes ?? "")
+        } catch {
+            return .failed("Could not load notes: \(error.localizedDescription)")
+        }
+    }
+
+    fileprivate func updateLiveNotes(
+        avatarId: UUID,
+        notes: String
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard let session,
+              let coreId = Uuid.companion.parse(text: avatarId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        if let error = ResidentProfileWriteValidator.validateNotes(notes) {
+            return .failed(error)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedNotes(notes) else {
+            return .failed("Notes are invalid.")
+        }
+        session.updateNotes(avatarId: coreId, notes: normalized)
+        return .live(normalized)
+    }
+
+    private func refreshLiveProfileDetails(id: UUID) async -> ResidentProfileDetails? {
+        await withCheckedContinuation { continuation in
+            fetchLiveResidentProfile(id: id) { outcome in
+                switch outcome {
+                case .live(let details):
+                    continuation.resume(returning: details)
+                case .unsupported, .failed:
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
     }
 }
 
@@ -13705,6 +13857,59 @@ private final class LiveResidentProfileGateway: ResidentProfileGateway {
             guard let bridge else { return .failed("Not connected to Second Life.") }
             return bridge.unmuteLiveResident(id: id, name: name)
         }
+    }
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.saveLivePick(agentId: agentId, draft: draft)
+    }
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.deleteLivePick(agentId: agentId, pickId: pickId)
+    }
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.saveLiveClassified(agentId: agentId, draft: draft)
+    }
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.deleteLiveClassified(agentId: agentId, classifiedId: classifiedId)
+    }
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.fetchLiveNotes(avatarId: avatarId)
+    }
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.updateLiveNotes(avatarId: avatarId, notes: notes)
     }
 }
 
