@@ -63,6 +63,10 @@ struct VoiceModerationView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
 
+    private var isPushToTalkDisabled: Bool {
+        voiceStore.voiceListenOnly || voiceStore.selfModeratorMuted
+    }
+
     var body: some View {
         content
             .linkpointSheetChrome(
@@ -134,8 +138,10 @@ struct VoiceModerationView: View {
                         in: RoundedRectangle(cornerRadius: 10)
                     )
                     .foregroundStyle(voiceStore.isPushToTalkActive ? theme.scheme.onPrimary.color : Color.primary)
+                    .opacity(isPushToTalkDisabled ? 0.5 : 1.0)
                     .accessibleHoldOrToggleAction(
                         isActive: voiceStore.isPushToTalkActive,
+                        isDisabled: isPushToTalkDisabled,
                         label: "Push to talk",
                         activeValue: "Active",
                         inactiveValue: "Inactive",

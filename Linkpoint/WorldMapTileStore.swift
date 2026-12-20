@@ -38,6 +38,7 @@ public final class WorldMapTileStore {
     public private(set) var currentGridKey: String = ""
     public private(set) var mapServerURL: String?
     public private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    public private(set) var cacheGeneration: UInt64 = 0
 
     public init(maxEntries: Int = defaultMaxEntries) {
         self.cache = MapTileLRUCache<Data>(maxEntries: max(1, maxEntries))
@@ -53,6 +54,7 @@ public final class WorldMapTileStore {
         let sanitized = MapSearchTeleportPolicy.loginMapServerURL(rawMapServerURL, policy: policy)
         if gridKey != currentGridKey || sanitized != mapServerURL || policy != endpointSecurityPolicy {
             cache.clear()
+            cacheGeneration &+= 1
         }
         currentGridKey = gridKey
         endpointSecurityPolicy = policy
@@ -62,6 +64,7 @@ public final class WorldMapTileStore {
     /// Clears all cached tile data and resets grid context (called on logout).
     public func clear() {
         cache.clear()
+        cacheGeneration &+= 1
         currentGridKey = ""
         endpointSecurityPolicy = .publicOnly
         mapServerURL = nil
