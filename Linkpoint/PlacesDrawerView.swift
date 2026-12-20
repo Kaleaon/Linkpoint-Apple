@@ -299,7 +299,7 @@ struct PlacesDrawerView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .accessibilityLabel(L10n.Shell.AppShell.teleportHome.key)
         .accessibilityIdentifier("places_teleport_home_button")
     }
@@ -331,7 +331,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .accessibilityLabel(L10n.Shell.Places.clearSlurlInputA11y.key)
                     .accessibilityIdentifier("places_slurl_clear_button")
                 }
@@ -552,7 +552,7 @@ struct PlacesDrawerView: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(
                 L10n.Shell.Places.teleportToNameA11y.formatted(
                     in: locale,
@@ -569,7 +569,7 @@ struct PlacesDrawerView: View {
                         .linkpointFont(.caption)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .disabled(pinnedIndex == 0)
                 .accessibilityLabel(
                     L10n.Shell.Places.moveEarlierInFavoritesA11y.formatted(
@@ -586,7 +586,7 @@ struct PlacesDrawerView: View {
                         .linkpointFont(.caption)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .disabled(pinnedIndex + 1 >= pinnedCount)
                 .accessibilityLabel(
                     L10n.Shell.Places.moveLaterInFavoritesA11y.formatted(
@@ -605,7 +605,7 @@ struct PlacesDrawerView: View {
                     .foregroundStyle(isPinned ? theme.scheme.primary.color : .secondary)
                     .frame(minWidth: 44, minHeight: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(
                 isPinned
                     ? "Unpin \(landmark.name) from favorites"
@@ -683,7 +683,7 @@ struct PlacesDrawerView: View {
                                 in: RoundedRectangle(cornerRadius: 8)
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityLabel(
                             L10n.Shell.Places.moveLandmarkToFolderA11y.formatted(
                                 in: locale,
@@ -776,7 +776,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .accessibilityLabel(TeleportHistoryDropdownPolicy.clearSearchLabel)
                     .accessibilityIdentifier(
                         TeleportHistoryDropdownPolicy.searchClearTag(
@@ -841,7 +841,7 @@ struct PlacesDrawerView: View {
                         .frame(minHeight: 44)
                         .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityLabel(TeleportHistoryDropdownPolicy.itemAccessibilityLabel(entry))
                     .accessibilityIdentifier(
                         TeleportHistoryDropdownPolicy.itemTag(
@@ -987,7 +987,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .accessibilityLabel(L10n.Shell.Places.clearPlacesSearchA11y.key)
                     .accessibilityIdentifier("places_search_clear_button")
                 }
@@ -1055,7 +1055,7 @@ struct PlacesDrawerView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityLabel(
                     isExpanded
                         ? "Collapse details for \(resolved.name)"

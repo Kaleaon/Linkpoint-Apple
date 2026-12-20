@@ -507,6 +507,132 @@ enum ContentsActionsPolicy {
     static func shouldFetchBeforeWear(arrivedCount: Int) -> Bool {
         arrivedCount == 0
     }
+
+    static let filterLabel = "Filter Contents"
+    static let filterPlaceholder = "Filter by name or type"
+    static let resetScriptsLabel = "Reset Scripts"
+    static let noMatchingContentsText = "No contents match this filter."
+    static let loadingContentsText = "Loading object contents…"
+    static let loadingNotecardText = "Loading notecard…"
+    static let searchInventoryPrompt = "Search Inventory"
+
+    /// Evaluated session, permission, and simulator capability gates for
+    /// interactive object contents mutations and script controls.
+    struct CapabilitiesGate: Equatable {
+        let canRead: Bool
+        let canCopy: Bool
+        let canInsert: Bool
+        let canCreateScript: Bool
+        let canRemove: Bool
+        let canControlScripts: Bool
+        let notice: String?
+
+        static func evaluate(
+            hasActiveSession: Bool,
+            canModifyObject: Bool,
+            objectLocked: Bool = false,
+            capabilities: LinkpointBaseCapabilities
+        ) -> CapabilitiesGate {
+            guard hasActiveSession else {
+                return CapabilitiesGate(
+                    canRead: false,
+                    canCopy: false,
+                    canInsert: false,
+                    canCreateScript: false,
+                    canRemove: false,
+                    canControlScripts: false,
+                    notice: "Connect to a simulator session to view or modify object contents."
+                )
+            }
+
+            let canRead = capabilities.taskInventoryRead || capabilities.taskInventory
+            let canCopy = capabilities.taskInventoryCopy || capabilities.taskInventory
+            let writable = canModifyObject && !objectLocked
+            let supportsInsert = capabilities.taskInventoryInsert || capabilities.taskInventory
+            let supportsCreateScript = capabilities.taskInventoryInsert
+                || capabilities.scriptCompile
+                || capabilities.taskInventory
+            let supportsRemove = capabilities.taskInventoryRemove || capabilities.taskInventory
+            let supportsScriptControl = capabilities.scriptControl
+
+            let canInsert = writable && supportsInsert
+            let canCreateScript = writable && supportsCreateScript
+            let canRemove = writable && supportsRemove
+            let canControlScripts = writable && supportsScriptControl
+
+            let notice: String?
+            if objectLocked {
+                notice = "Object is locked. Unlock it before modifying contents or scripts."
+            } else if !canModifyObject {
+                notice = "You do not have modify permission on this object."
+            } else {
+                var missing: [String] = []
+                if !supportsInsert { missing.append("adding items") }
+                if !supportsCreateScript { missing.append("creating scripts") }
+                if !supportsRemove { missing.append("removing items") }
+                if !supportsScriptControl { missing.append("controlling scripts") }
+                if missing.isEmpty {
+                    notice = nil
+                } else {
+                    notice = "This build does not support \(missing.joined(separator: ", ")) in object contents yet."
+                }
+            }
+
+            return CapabilitiesGate(
+                canRead: canRead,
+                canCopy: canCopy,
+                canInsert: canInsert,
+                canCreateScript: canCreateScript,
+                canRemove: canRemove,
+                canControlScripts: canControlScripts,
+                notice: notice
+            )
+        }
+    }
+
+    static func filterItems(_ items: [ShoppingTaskItem], query: String) -> [ShoppingTaskItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return items }
+        return items.filter { item in
+            item.name.localizedCaseInsensitiveContains(trimmed)
+                || item.typeLabel.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    static func scriptItems(in items: [ShoppingTaskItem]) -> [ShoppingTaskItem] {
+        items.filter(\.isScript)
+    }
+
+    static func resetScriptsSummary(resetCount: Int, totalCount: Int) -> (message: String, isError: Bool) {
+        if totalCount == 0 {
+            return ("No scripts found in this object.", false)
+        }
+        if resetCount == totalCount {
+            return ("Reset \(resetCount) \(resetCount == 1 ? "script" : "scripts").", false)
+        }
+        if resetCount > 0 {
+            return ("Reset \(resetCount) of \(totalCount) scripts.", true)
+        }
+        return ("Could not reset scripts in this object.", true)
+    }
+
+    static func scriptRunningStatus(
+        name: String,
+        running: Bool,
+        succeeded: Bool
+    ) -> (message: String, isError: Bool) {
+        if succeeded {
+            return ("\"\(name)\" is now \(running ? "running" : "stopped").", false)
+        }
+        return ("Could not update running state for \"\(name)\".", true)
+    }
+
+    static func resetSingleScriptStatus(name: String, succeeded: Bool) -> (message: String, isError: Bool) {
+        if succeeded {
+            return ("Reset script \"\(name)\".", false)
+        }
+        return ("Could not reset script \"\(name)\".", true)
+    }
 }
 
 // Linkpoint for iOS — BiDi isolation policy

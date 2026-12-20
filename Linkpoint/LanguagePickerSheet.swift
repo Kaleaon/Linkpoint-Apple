@@ -92,7 +92,7 @@ struct LanguagePickerSheet: View {
                         .foregroundStyle(.secondary)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Common.clear.key)
                 .accessibilityIdentifier(plan.clearSearchIdentifier)
             }
@@ -152,7 +152,7 @@ struct LanguagePickerSheet: View {
                     )
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityIdentifier(row.accessibilityIdentifier)
                 .themedButtonStateSemantics(
                     .menuItem(selected: row.isSelected)
