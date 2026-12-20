@@ -379,6 +379,61 @@
         let texture: MTLTexture
     }
 
+    private struct WorldLitDrawItem {
+        let vertexBuffer: MTLBuffer
+        let indexBuffer: MTLBuffer
+        let indexCount: Int
+        let texture: MTLTexture
+        let instanceCount: Int
+        let baseInstance: Int
+    }
+
+    // MARK: - Internal Metal Resource Helpers
+
+    extension MTLDevice {
+        func makeIndexedGeometryBuffers<Vertex>(
+            vertices: [Vertex],
+            indices: [UInt32]
+        ) -> (vertexBuffer: MTLBuffer, indexBuffer: MTLBuffer)? {
+            guard let vertexBuffer = makeBuffer(
+                      bytes: vertices,
+                      length: MemoryLayout<Vertex>.stride * vertices.count,
+                      options: .storageModeShared
+                  ),
+                  let indexBuffer = makeBuffer(
+                      bytes: indices,
+                      length: MemoryLayout<UInt32>.stride * indices.count,
+                      options: .storageModeShared
+                  ) else {
+                return nil
+            }
+            return (vertexBuffer, indexBuffer)
+        }
+
+        func makeRGBA8Texture(width: Int, height: Int, rgba: Data) -> MTLTexture? {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba8Unorm,
+                width: width,
+                height: height,
+                mipmapped: false
+            )
+            desc.usage = [.shaderRead]
+            guard let tex = makeTexture(descriptor: desc) else {
+                return nil
+            }
+            rgba.withUnsafeBytes { rawBuf in
+                guard let base = rawBuf.baseAddress else { return }
+                tex.replace(
+                    region: MTLRegionMake2D(0, 0, width, height),
+                    mipmapLevel: 0,
+                    withBytes: base,
+                    bytesPerRow: width * 4
+                )
+            }
+            return tex
+        }
+    }
+
     /// Native `MetalKit` implementation of `WorldRenderEngine` supporting both
     /// full `.metal` (60 FPS on Metal 3) and `.metalReduced` (30 FPS degraded tier).
     final class MetalWorldRenderEngine: BaseWorldRenderEngine {
@@ -716,44 +771,32 @@
             var standingSubs: [MetalSubmeshBuffers] = []
             standingSubs.reserveCapacity(standingBuilt.count)
             for sub in standingBuilt {
-                guard let vb = device.makeBuffer(
-                          bytes: sub.vertices,
-                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
-                          options: .storageModeShared
-                      ),
-                      let ib = device.makeBuffer(
-                          bytes: sub.indices,
-                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
-                          options: .storageModeShared
-                      ) else {
+                guard let buffers = device.makeIndexedGeometryBuffers(
+                    vertices: sub.vertices,
+                    indices: sub.indices
+                ) else {
                     throw InitError.pipelineCreationFailed("avatarRigBuffers")
                 }
                 standingSubs.append(MetalSubmeshBuffers(
                     faceIndex: sub.faceIndex,
-                    vertexBuffer: vb,
-                    indexBuffer: ib,
+                    vertexBuffer: buffers.vertexBuffer,
+                    indexBuffer: buffers.indexBuffer,
                     indexCount: sub.indices.count
                 ))
             }
             var flyingSubs: [MetalSubmeshBuffers] = []
             flyingSubs.reserveCapacity(flyingBuilt.count)
             for sub in flyingBuilt {
-                guard let vb = device.makeBuffer(
-                          bytes: sub.vertices,
-                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
-                          options: .storageModeShared
-                      ),
-                      let ib = device.makeBuffer(
-                          bytes: sub.indices,
-                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
-                          options: .storageModeShared
-                      ) else {
+                guard let buffers = device.makeIndexedGeometryBuffers(
+                    vertices: sub.vertices,
+                    indices: sub.indices
+                ) else {
                     throw InitError.pipelineCreationFailed("avatarRigBuffers")
                 }
                 flyingSubs.append(MetalSubmeshBuffers(
                     faceIndex: sub.faceIndex,
-                    vertexBuffer: vb,
-                    indexBuffer: ib,
+                    vertexBuffer: buffers.vertexBuffer,
+                    indexBuffer: buffers.indexBuffer,
                     indexCount: sub.indices.count
                 ))
             }
@@ -1060,22 +1103,16 @@
                 for: prim,
                 meshSupply: meshSupply,
                 makeSubmesh: { sub in
-                    guard let vb = device.makeBuffer(
-                              bytes: sub.vertices,
-                              length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
-                              options: .storageModeShared
-                          ),
-                          let ib = device.makeBuffer(
-                              bytes: sub.indices,
-                              length: MemoryLayout<UInt32>.stride * sub.indices.count,
-                              options: .storageModeShared
-                          ) else {
+                    guard let buffers = device.makeIndexedGeometryBuffers(
+                        vertices: sub.vertices,
+                        indices: sub.indices
+                    ) else {
                         return nil
                     }
                     return MetalSubmeshBuffers(
                         faceIndex: sub.faceIndex,
-                        vertexBuffer: vb,
-                        indexBuffer: ib,
+                        vertexBuffer: buffers.vertexBuffer,
+                        indexBuffer: buffers.indexBuffer,
                         indexCount: sub.indices.count
                     )
                 },
@@ -1274,26 +1311,7 @@
                 },
                 createTexture: { [weak self] width, height, rgba in
                     guard let self else { return nil }
-                    let desc = MTLTextureDescriptor.texture2DDescriptor(
-                        pixelFormat: .rgba8Unorm,
-                        width: width,
-                        height: height,
-                        mipmapped: false
-                    )
-                    desc.usage = [.shaderRead]
-                    guard let tex = self.device.makeTexture(descriptor: desc) else {
-                        return nil
-                    }
-                    rgba.withUnsafeBytes { rawBuf in
-                        guard let base = rawBuf.baseAddress else { return }
-                        tex.replace(
-                            region: MTLRegionMake2D(0, 0, width, height),
-                            mipmapLevel: 0,
-                            withBytes: base,
-                            bytesPerRow: width * 4
-                        )
-                    }
-                    return tex
+                    return self.device.makeRGBA8Texture(width: width, height: height, rgba: rgba)
                 }
             )
         }
@@ -1479,78 +1497,10 @@
             let allowNewStaticBatches = StaticInstancingBatchPolicy.mayFormNewBatch(thermal: instancingThermal)
             var staticBatchPositions: [StaticInstancingBatchPolicy.Vec] = []
             var staticBatchRadii: [Float] = []
-            let viewMat = WorldCameraMath.viewMatrix(pose: pose)
-            let projMat = WorldCameraMath.perspectiveMatrix(
-                fovDegrees: pose.fovDegrees,
-                aspect: aspect
-            )
-            let viewProj = simd_mul(projMat, viewMat)
-            let invViewProj = simd_inverse(viewProj)
-            let elapsedSeconds = Float(Double(DispatchTime.now().uptimeNanoseconds &- startUptimeNs) / 1_000_000_000.0)
-
-            let studioLightSpec = studioLightState.resolveLightSpec(
-                avatarPosition: avatarPosition,
-                avatarYaw: avatarYaw,
-                cameraPose: pose
-            )
-            let studioLightPosAndRadius: SIMD4<Float>
-            let studioLightColorAndIntensity: SIMD4<Float>
-            if let studioLightSpec {
-                studioLightPosAndRadius = SIMD4<Float>(
-                    Float(studioLightSpec.position[0]),
-                    Float(studioLightSpec.position[1]),
-                    Float(studioLightSpec.position[2]),
-                    Float(max(studioLightSpec.radius, 0.5))
-                )
-                studioLightColorAndIntensity = SIMD4<Float>(
-                    Float(studioLightSpec.colorR),
-                    Float(studioLightSpec.colorG),
-                    Float(studioLightSpec.colorB),
-                    Float(studioLightState.clampedIntensity)
-                )
-            } else {
-                studioLightPosAndRadius = SIMD4<Float>(0, 0, 0, 1)
-                studioLightColorAndIntensity = SIMD4<Float>(0, 0, 0, 0)
-            }
-
-            let sunIntensityFactor = min(max(sqrt(max(skyConfig.sunIntensityLux, 0.0) / 60_000.0), 0.12), 1.35)
-            var frameUniforms = MetalFrameUniforms(
-                viewProjection: viewProj,
-                invViewProjection: invViewProj,
-                cameraPosition: SIMD4<Float>(viewEye.x, viewEye.y, viewEye.z, 1.0),
-                sunDirection: SIMD4<Float>(
-                    skyConfig.sunDirection.x,
-                    skyConfig.sunDirection.y,
-                    skyConfig.sunDirection.z,
-                    skyConfig.hazeHorizon
-                ),
-                sunColor: SIMD4<Float>(
-                    skyConfig.sunColor.x,
-                    skyConfig.sunColor.y,
-                    skyConfig.sunColor.z,
-                    sunIntensityFactor
-                ),
-                ambientColor: SIMD4<Float>(
-                    skyConfig.ambientColor.x,
-                    skyConfig.ambientColor.y,
-                    skyConfig.ambientColor.z,
-                    skyConfig.starBrightness
-                ),
-                zenithColor: skyConfig.zenithColor,
-                horizonColor: skyConfig.horizonColor,
-                groundColor: skyConfig.groundColor,
-                timeAndWater: SIMD4<Float>(elapsedSeconds, waterState.waterHeight, waterState.fogDensity, 0.5),
-                waterFogColor: SIMD4<Float>(waterState.fogColor.x, waterState.fogColor.y, waterState.fogColor.z, 0.4),
-                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y),
-                studioLightPosAndRadius: studioLightPosAndRadius,
-                studioLightColorAndIntensity: studioLightColorAndIntensity
-            )
+            var frameUniforms = makeFrameUniforms(pose: pose, aspect: aspect, cameraEye: viewEye)
 
             // 1. Sky dome pass (drawn first, depth write off)
-            encoder.setRenderPipelineState(skyPipeline)
-            encoder.setDepthStencilState(skyDepthState)
-            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encodeSkyPass(encoder: encoder, frameUniforms: &frameUniforms)
 
             // 2. Octree + frustum visibility query and instanced batch assembly
             let culling = queryVisibleScene(pose: pose, viewportAspect: aspect)
@@ -1934,91 +1884,28 @@
                     }
                 }
 
-                encoder.setRenderPipelineState(worldLitPipeline)
-                encoder.setDepthStencilState(worldDepthState)
-                encoder.setCullMode(.none)
-                encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
-                encoder.setVertexBuffer(instanceBuffer, offset: 0, index: 2)
-                encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
-                encoder.setFragmentBuffer(instanceBuffer, offset: 0, index: 1)
-                encoder.setFragmentSamplerState(linearSampler, index: 0)
-
-                // Terrain (instance 0)
-                encoder.setVertexBuffer(terrainVertexBuffer, offset: 0, index: 0)
-                encoder.setFragmentTexture(whiteTexture, index: 0)
-                encoder.drawIndexedPrimitives(
-                    type: .triangle,
-                    indexCount: terrainIndexCount,
-                    indexType: .uint32,
-                    indexBuffer: terrainIndexBuffer,
-                    indexBufferOffset: 0,
-                    instanceCount: 1,
-                    baseVertex: 0,
-                    baseInstance: 0
-                )
-
                 // Instanced prim submeshes & avatar rigs (offset +1 past terrain instance)
-                for batch in batchPlan.batches {
-                    guard let res = batchResources[batch.key] else { continue }
-                    encoder.setVertexBuffer(res.vertexBuffer, offset: 0, index: 0)
-                    encoder.setFragmentTexture(res.texture, index: 0)
-                    encoder.drawIndexedPrimitives(
-                        type: .triangle,
-                        indexCount: res.indexCount,
-                        indexType: .uint32,
+                let drawItems: [WorldLitDrawItem] = batchPlan.batches.compactMap { batch in
+                    guard let res = batchResources[batch.key] else { return nil }
+                    return WorldLitDrawItem(
+                        vertexBuffer: res.vertexBuffer,
                         indexBuffer: res.indexBuffer,
-                        indexBufferOffset: 0,
+                        indexCount: res.indexCount,
+                        texture: res.texture,
                         instanceCount: batch.instanceCount,
-                        baseVertex: 0,
                         baseInstance: 1 + batch.firstInstance
                     )
                 }
+                encodeWorldLitPass(
+                    encoder: encoder,
+                    frameUniforms: &frameUniforms,
+                    instanceBuffer: instanceBuffer,
+                    drawItems: drawItems
+                )
             }
 
             // 4. Water render pass (region water from `waterFogSettings` + cached water-prim GPU buffers)
-            encoder.setRenderPipelineState(waterPipeline)
-            encoder.setDepthStencilState(waterDepthState)
-            encoder.setCullMode(.none)
-            encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
-            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
-
-            var regionWaterModel = MetalModelUniforms(
-                modelMatrix: WorldCameraMath.modelMatrix(
-                    position: SIMD3<Float>(0, 0, waterState.waterHeight),
-                    rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
-                    scale: SIMD3<Float>(1, 1, 1)
-                ),
-                tintColor: SIMD4<Float>(1, 1, 1, 0.88),
-                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
-                uvFlags: SIMD4<Float>(0, 0, 0, 0)
-            )
-            encoder.setVertexBuffer(regionWaterVertexBuffer, offset: 0, index: 0)
-            encoder.setVertexBytes(&regionWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
-            encoder.drawIndexedPrimitives(
-                type: .triangle,
-                indexCount: regionWaterIndexCount,
-                indexType: .uint32,
-                indexBuffer: regionWaterIndexBuffer,
-                indexBufferOffset: 0
-            )
-
-            var primWaterModel = MetalModelUniforms(
-                modelMatrix: matrix_identity_float4x4,
-                tintColor: SIMD4<Float>(1, 1, 1, 1),
-                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
-                uvFlags: SIMD4<Float>(0, 0, 0, 0)
-            )
-            for waterEntry in waterPrimBufferCache.orderedEntries {
-                encoder.setVertexBuffer(waterEntry.buffers.vertexBuffer, offset: 0, index: 0)
-                encoder.setVertexBytes(&primWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
-                encoder.drawIndexedPrimitives(
-                    type: .triangle,
-                    indexCount: waterEntry.indexCount,
-                    indexType: .uint32,
-                    indexBuffer: waterEntry.buffers.indexBuffer,
-                    indexBufferOffset: 0
-                )
-            }
+            encodeWaterPass(encoder: encoder, frameUniforms: &frameUniforms, includeWaterPrims: true)
 
             // 4b. Interactive 3D Build Studio gizmo pass (always-on-top colored move/rotate/scale handles)
             if gizmoState.isVisible {
@@ -2138,78 +2025,10 @@
 
             let pose = cameraPose
             let aspect = Float(width) / Float(max(height, 1))
-            let viewMat = WorldCameraMath.viewMatrix(pose: pose)
-            let projMat = WorldCameraMath.perspectiveMatrix(
-                fovDegrees: pose.fovDegrees,
-                aspect: aspect
-            )
-            let viewProj = simd_mul(projMat, viewMat)
-            let invViewProj = simd_inverse(viewProj)
-            let elapsedSeconds = Float(Double(DispatchTime.now().uptimeNanoseconds &- startUptimeNs) / 1_000_000_000.0)
-
-            let studioLightSpec = studioLightState.resolveLightSpec(
-                avatarPosition: avatarPosition,
-                avatarYaw: avatarYaw,
-                cameraPose: pose
-            )
-            let studioLightPosAndRadius: SIMD4<Float>
-            let studioLightColorAndIntensity: SIMD4<Float>
-            if let studioLightSpec {
-                studioLightPosAndRadius = SIMD4<Float>(
-                    Float(studioLightSpec.position[0]),
-                    Float(studioLightSpec.position[1]),
-                    Float(studioLightSpec.position[2]),
-                    Float(max(studioLightSpec.radius, 0.5))
-                )
-                studioLightColorAndIntensity = SIMD4<Float>(
-                    Float(studioLightSpec.colorR),
-                    Float(studioLightSpec.colorG),
-                    Float(studioLightSpec.colorB),
-                    Float(studioLightState.clampedIntensity)
-                )
-            } else {
-                studioLightPosAndRadius = SIMD4<Float>(0, 0, 0, 1)
-                studioLightColorAndIntensity = SIMD4<Float>(0, 0, 0, 0)
-            }
-
-            let sunIntensityFactor = min(max(sqrt(max(skyConfig.sunIntensityLux, 0.0) / 60_000.0), 0.12), 1.35)
-            var frameUniforms = MetalFrameUniforms(
-                viewProjection: viewProj,
-                invViewProjection: invViewProj,
-                cameraPosition: SIMD4<Float>(pose.eye.x, pose.eye.y, pose.eye.z, 1.0),
-                sunDirection: SIMD4<Float>(
-                    skyConfig.sunDirection.x,
-                    skyConfig.sunDirection.y,
-                    skyConfig.sunDirection.z,
-                    skyConfig.hazeHorizon
-                ),
-                sunColor: SIMD4<Float>(
-                    skyConfig.sunColor.x,
-                    skyConfig.sunColor.y,
-                    skyConfig.sunColor.z,
-                    sunIntensityFactor
-                ),
-                ambientColor: SIMD4<Float>(
-                    skyConfig.ambientColor.x,
-                    skyConfig.ambientColor.y,
-                    skyConfig.ambientColor.z,
-                    skyConfig.starBrightness
-                ),
-                zenithColor: skyConfig.zenithColor,
-                horizonColor: skyConfig.horizonColor,
-                groundColor: skyConfig.groundColor,
-                timeAndWater: SIMD4<Float>(elapsedSeconds, waterState.waterHeight, waterState.fogDensity, 0.5),
-                waterFogColor: SIMD4<Float>(waterState.fogColor.x, waterState.fogColor.y, waterState.fogColor.z, 0.4),
-                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y),
-                studioLightPosAndRadius: studioLightPosAndRadius,
-                studioLightColorAndIntensity: studioLightColorAndIntensity
-            )
+            var frameUniforms = makeFrameUniforms(pose: pose, aspect: aspect, cameraEye: pose.eye)
 
             // 1. Sky dome pass
-            encoder.setRenderPipelineState(skyPipeline)
-            encoder.setDepthStencilState(skyDepthState)
-            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encodeSkyPass(encoder: encoder, frameUniforms: &frameUniforms)
 
             // 2. Terrain + visible scene prims & avatars (with recording-consent enforcement)
             let culling = queryVisibleScene(pose: pose, viewportAspect: aspect)
@@ -2223,7 +2042,7 @@
                     uvFlags: SIMD4<Float>(0, 0, 0, 0)
                 )
             )
-            var primDraws: [(vertexBuffer: MTLBuffer, indexBuffer: MTLBuffer, indexCount: Int, texture: MTLTexture, instanceIndex: Int)] = []
+            var primDraws: [WorldLitDrawItem] = []
 
             for candidate in culling.candidates {
                 guard let prim = primsByLocalId[candidate.object.localId] else { continue }
@@ -2281,7 +2100,14 @@
                         uvFlags: SIMD4<Float>(0, 0, appearance.fullbright ? 1.0 : 0.0, 0)
                     )
                 )
-                primDraws.append((cubeVertexBuffer, cubeIndexBuffer, cubeIndexCount, tex, idx))
+                primDraws.append(WorldLitDrawItem(
+                    vertexBuffer: cubeVertexBuffer,
+                    indexBuffer: cubeIndexBuffer,
+                    indexCount: cubeIndexCount,
+                    texture: tex,
+                    instanceCount: 1,
+                    baseInstance: idx
+                ))
             }
 
             if let instanceBuffer = device.makeBuffer(
@@ -2289,70 +2115,16 @@
                 length: MemoryLayout<MetalModelUniforms>.stride * offscreenInstances.count,
                 options: .storageModeShared
             ) {
-                encoder.setRenderPipelineState(worldLitPipeline)
-                encoder.setDepthStencilState(worldDepthState)
-                encoder.setCullMode(.none)
-                encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
-                encoder.setVertexBuffer(instanceBuffer, offset: 0, index: 2)
-                encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
-                encoder.setFragmentBuffer(instanceBuffer, offset: 0, index: 1)
-                encoder.setFragmentSamplerState(linearSampler, index: 0)
-
-                // Terrain (instance 0)
-                encoder.setVertexBuffer(terrainVertexBuffer, offset: 0, index: 0)
-                encoder.setFragmentTexture(whiteTexture, index: 0)
-                encoder.drawIndexedPrimitives(
-                    type: .triangle,
-                    indexCount: terrainIndexCount,
-                    indexType: .uint32,
-                    indexBuffer: terrainIndexBuffer,
-                    indexBufferOffset: 0,
-                    instanceCount: 1,
-                    baseVertex: 0,
-                    baseInstance: 0
+                encodeWorldLitPass(
+                    encoder: encoder,
+                    frameUniforms: &frameUniforms,
+                    instanceBuffer: instanceBuffer,
+                    drawItems: primDraws
                 )
-
-                for draw in primDraws {
-                    encoder.setVertexBuffer(draw.vertexBuffer, offset: 0, index: 0)
-                    encoder.setFragmentTexture(draw.texture, index: 0)
-                    encoder.drawIndexedPrimitives(
-                        type: .triangle,
-                        indexCount: draw.indexCount,
-                        indexType: .uint32,
-                        indexBuffer: draw.indexBuffer,
-                        indexBufferOffset: 0,
-                        instanceCount: 1,
-                        baseVertex: 0,
-                        baseInstance: draw.instanceIndex
-                    )
-                }
             }
 
             // 3. Water pass
-            encoder.setRenderPipelineState(waterPipeline)
-            encoder.setDepthStencilState(waterDepthState)
-            encoder.setCullMode(.none)
-            encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
-            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
-            var regionWaterModel = MetalModelUniforms(
-                modelMatrix: WorldCameraMath.modelMatrix(
-                    position: SIMD3<Float>(0, 0, waterState.waterHeight),
-                    rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
-                    scale: SIMD3<Float>(1, 1, 1)
-                ),
-                tintColor: SIMD4<Float>(1, 1, 1, 0.88),
-                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
-                uvFlags: SIMD4<Float>(0, 0, 0, 0)
-            )
-            encoder.setVertexBuffer(regionWaterVertexBuffer, offset: 0, index: 0)
-            encoder.setVertexBytes(&regionWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
-            encoder.drawIndexedPrimitives(
-                type: .triangle,
-                indexCount: regionWaterIndexCount,
-                indexType: .uint32,
-                indexBuffer: regionWaterIndexBuffer,
-                indexBufferOffset: 0
-            )
+            encodeWaterPass(encoder: encoder, frameUniforms: &frameUniforms, includeWaterPrims: false)
 
             encoder.endEncoding()
 
@@ -2392,6 +2164,188 @@
                     }
                 }
                 commandBuffer.commit()
+            }
+        }
+
+        // MARK: - Shared Render Pass Helpers
+
+        private func makeFrameUniforms(
+            pose: WorldEngineCameraPose,
+            aspect: Float,
+            cameraEye: SIMD3<Float>
+        ) -> MetalFrameUniforms {
+            let viewMat = WorldCameraMath.viewMatrix(pose: pose)
+            let projMat = WorldCameraMath.perspectiveMatrix(
+                fovDegrees: pose.fovDegrees,
+                aspect: aspect
+            )
+            let viewProj = simd_mul(projMat, viewMat)
+            let invViewProj = simd_inverse(viewProj)
+            let elapsedSeconds = Float(Double(DispatchTime.now().uptimeNanoseconds &- startUptimeNs) / 1_000_000_000.0)
+
+            let studioLightSpec = studioLightState.resolveLightSpec(
+                avatarPosition: avatarPosition,
+                avatarYaw: avatarYaw,
+                cameraPose: pose
+            )
+            let studioLightPosAndRadius: SIMD4<Float>
+            let studioLightColorAndIntensity: SIMD4<Float>
+            if let studioLightSpec {
+                studioLightPosAndRadius = SIMD4<Float>(
+                    Float(studioLightSpec.position[0]),
+                    Float(studioLightSpec.position[1]),
+                    Float(studioLightSpec.position[2]),
+                    Float(max(studioLightSpec.radius, 0.5))
+                )
+                studioLightColorAndIntensity = SIMD4<Float>(
+                    Float(studioLightSpec.colorR),
+                    Float(studioLightSpec.colorG),
+                    Float(studioLightSpec.colorB),
+                    Float(studioLightState.clampedIntensity)
+                )
+            } else {
+                studioLightPosAndRadius = SIMD4<Float>(0, 0, 0, 1)
+                studioLightColorAndIntensity = SIMD4<Float>(0, 0, 0, 0)
+            }
+
+            let sunIntensityFactor = min(max(sqrt(max(skyConfig.sunIntensityLux, 0.0) / 60_000.0), 0.12), 1.35)
+            return MetalFrameUniforms(
+                viewProjection: viewProj,
+                invViewProjection: invViewProj,
+                cameraPosition: SIMD4<Float>(cameraEye.x, cameraEye.y, cameraEye.z, 1.0),
+                sunDirection: SIMD4<Float>(
+                    skyConfig.sunDirection.x,
+                    skyConfig.sunDirection.y,
+                    skyConfig.sunDirection.z,
+                    skyConfig.hazeHorizon
+                ),
+                sunColor: SIMD4<Float>(
+                    skyConfig.sunColor.x,
+                    skyConfig.sunColor.y,
+                    skyConfig.sunColor.z,
+                    sunIntensityFactor
+                ),
+                ambientColor: SIMD4<Float>(
+                    skyConfig.ambientColor.x,
+                    skyConfig.ambientColor.y,
+                    skyConfig.ambientColor.z,
+                    skyConfig.starBrightness
+                ),
+                zenithColor: skyConfig.zenithColor,
+                horizonColor: skyConfig.horizonColor,
+                groundColor: skyConfig.groundColor,
+                timeAndWater: SIMD4<Float>(elapsedSeconds, waterState.waterHeight, waterState.fogDensity, 0.5),
+                waterFogColor: SIMD4<Float>(waterState.fogColor.x, waterState.fogColor.y, waterState.fogColor.z, 0.4),
+                waterWaveDirs: SIMD4<Float>(waterState.waveDir1.x, waterState.waveDir1.y, waterState.waveDir2.x, waterState.waveDir2.y),
+                studioLightPosAndRadius: studioLightPosAndRadius,
+                studioLightColorAndIntensity: studioLightColorAndIntensity
+            )
+        }
+
+        private func encodeSkyPass(
+            encoder: MTLRenderCommandEncoder,
+            frameUniforms: inout MetalFrameUniforms
+        ) {
+            encoder.setRenderPipelineState(skyPipeline)
+            encoder.setDepthStencilState(skyDepthState)
+            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+
+        private func encodeWorldLitPass(
+            encoder: MTLRenderCommandEncoder,
+            frameUniforms: inout MetalFrameUniforms,
+            instanceBuffer: MTLBuffer,
+            drawItems: [WorldLitDrawItem]
+        ) {
+            encoder.setRenderPipelineState(worldLitPipeline)
+            encoder.setDepthStencilState(worldDepthState)
+            encoder.setCullMode(.none)
+            encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
+            encoder.setVertexBuffer(instanceBuffer, offset: 0, index: 2)
+            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+            encoder.setFragmentBuffer(instanceBuffer, offset: 0, index: 1)
+            encoder.setFragmentSamplerState(linearSampler, index: 0)
+
+            // Terrain (instance 0)
+            encoder.setVertexBuffer(terrainVertexBuffer, offset: 0, index: 0)
+            encoder.setFragmentTexture(whiteTexture, index: 0)
+            encoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: terrainIndexCount,
+                indexType: .uint32,
+                indexBuffer: terrainIndexBuffer,
+                indexBufferOffset: 0,
+                instanceCount: 1,
+                baseVertex: 0,
+                baseInstance: 0
+            )
+
+            for item in drawItems {
+                encoder.setVertexBuffer(item.vertexBuffer, offset: 0, index: 0)
+                encoder.setFragmentTexture(item.texture, index: 0)
+                encoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: item.indexCount,
+                    indexType: .uint32,
+                    indexBuffer: item.indexBuffer,
+                    indexBufferOffset: 0,
+                    instanceCount: item.instanceCount,
+                    baseVertex: 0,
+                    baseInstance: item.baseInstance
+                )
+            }
+        }
+
+        private func encodeWaterPass(
+            encoder: MTLRenderCommandEncoder,
+            frameUniforms: inout MetalFrameUniforms,
+            includeWaterPrims: Bool
+        ) {
+            encoder.setRenderPipelineState(waterPipeline)
+            encoder.setDepthStencilState(waterDepthState)
+            encoder.setCullMode(.none)
+            encoder.setVertexBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
+
+            var regionWaterModel = MetalModelUniforms(
+                modelMatrix: WorldCameraMath.modelMatrix(
+                    position: SIMD3<Float>(0, 0, waterState.waterHeight),
+                    rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+                    scale: SIMD3<Float>(1, 1, 1)
+                ),
+                tintColor: SIMD4<Float>(1, 1, 1, 0.88),
+                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                uvFlags: SIMD4<Float>(0, 0, 0, 0)
+            )
+            encoder.setVertexBuffer(regionWaterVertexBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&regionWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+            encoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: regionWaterIndexCount,
+                indexType: .uint32,
+                indexBuffer: regionWaterIndexBuffer,
+                indexBufferOffset: 0
+            )
+
+            guard includeWaterPrims else { return }
+
+            var primWaterModel = MetalModelUniforms(
+                modelMatrix: matrix_identity_float4x4,
+                tintColor: SIMD4<Float>(1, 1, 1, 1),
+                uvRepeatOffset: SIMD4<Float>(1, 1, 0, 0),
+                uvFlags: SIMD4<Float>(0, 0, 0, 0)
+            )
+            for waterEntry in waterPrimBufferCache.orderedEntries {
+                encoder.setVertexBuffer(waterEntry.buffers.vertexBuffer, offset: 0, index: 0)
+                encoder.setVertexBytes(&primWaterModel, length: MemoryLayout<MetalModelUniforms>.stride, index: 2)
+                encoder.drawIndexedPrimitives(
+                    type: .triangle,
+                    indexCount: waterEntry.indexCount,
+                    indexType: .uint32,
+                    indexBuffer: waterEntry.buffers.indexBuffer,
+                    indexBufferOffset: 0
+                )
             }
         }
     }

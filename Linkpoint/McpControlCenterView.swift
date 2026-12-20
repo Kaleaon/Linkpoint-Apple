@@ -48,7 +48,7 @@ struct McpKillSwitchChipView: View {
                 in: Capsule()
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityLabel(
             labels.chipDescription(
                 killSwitchEngaged: killSwitchEngaged
@@ -146,6 +146,7 @@ struct McpControlCenterView: View {
     @State private var relayUrlDraft = ""
     @State private var noticeMessage: String?
     @State private var showFullToken = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var publicFieldState: McpControlCenterPolicy.UrlFieldState {
         McpControlCenterPolicy.publicFieldState(
@@ -175,6 +176,7 @@ struct McpControlCenterView: View {
                 publicUrlDraft = coordinator.publicEndpointUrl
                 relayUrlDraft = coordinator.relayUrl
             }
+            .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private var formContent: some View {
@@ -271,7 +273,7 @@ struct McpControlCenterView: View {
                         .frame(minHeight: CGFloat(McpControlCenterPolicy.scopeChipMinHeight))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityIdentifier(McpControlCenterPolicy.scopeTag(scope))
                 }
             }
@@ -392,9 +394,11 @@ struct McpControlCenterView: View {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("mcp_copy_token_button")
 
-                    Button(L10n.Shell.Mcp.rotateToken.key) {
-                        _ = coordinator.rotateBearerToken()
-                        noticeMessage = L10n.Shell.Mcp.bearerTokenRotatedNotice.localized(in: locale)
+                    Button(L10n.Shell.Mcp.rotateToken.key, role: .destructive) {
+                        pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.rotateMcpToken) {
+                            _ = coordinator.rotateBearerToken()
+                            noticeMessage = L10n.Shell.Mcp.bearerTokenRotatedNotice.localized(in: locale)
+                        }
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
@@ -450,7 +454,7 @@ struct McpControlCenterView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityIdentifier(McpControlCenterPolicy.profileTag(profile))
             }
         } header: {

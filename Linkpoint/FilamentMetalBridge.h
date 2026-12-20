@@ -11,6 +11,7 @@
 
 #if ((defined(TARGET_OS_IOS) && TARGET_OS_IOS) || (defined(TARGET_OS_OSX) && TARGET_OS_OSX)) && (!defined(TARGET_OS_VISION) || !TARGET_OS_VISION)
 #import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <simd/simd.h>
@@ -263,6 +264,11 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 - (void)destroyTexture:(LPFilamentTexture *)texture;
 
 - (nullable LPFilamentRenderTarget *)createOffscreenRenderTargetWithWidth:(uint32_t)width height:(uint32_t)height;
+/// Creates a zero-copy offscreen render target backed by an external IOSurface/CVMetalTextureCache
+/// `MTLTexture` (no CPU `readPixels` copy required for VideoToolbox encoding).
+- (nullable LPFilamentRenderTarget *)createRenderTargetWithExternalMetalTexture:(id<MTLTexture>)metalTexture
+                                                                          width:(uint32_t)width
+                                                                         height:(uint32_t)height;
 - (void)destroyRenderTarget:(LPFilamentRenderTarget *)renderTarget;
 
 // MARK: Skybox & IndirectLight (IBL)

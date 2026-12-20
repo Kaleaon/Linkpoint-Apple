@@ -307,6 +307,7 @@ struct WorldBottomEndActions {
 /// the host places it BottomEnd with the chat-bar clearance.
 struct WorldBottomEndCluster: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
     @Binding var state: WorldBottomEndState
     var actions: WorldBottomEndActions = WorldBottomEndActions()
@@ -397,7 +398,11 @@ struct WorldBottomEndCluster: View {
         let scheme = theme.scheme
         let radii = ThemedToolChromeGeometry.panelCornerRadii(navChrome: pack.navChrome, pack: pack)
         let shape = radii.shape()
-        let fill = ThemedToolChromeGeometry.panelContainerFill(navChrome: pack.navChrome, scheme: scheme)
+        let fill = ThemedToolChromeGeometry.panelContainerFill(
+            navChrome: pack.navChrome,
+            scheme: scheme,
+            reduceTransparency: reduceTransparency || !theme.glassEffectsEnabled
+        )
         let border = ThemedToolChromeGeometry.panelBorder(
             navChrome: pack.navChrome,
             accent: scheme.primary,

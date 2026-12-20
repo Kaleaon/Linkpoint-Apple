@@ -16,6 +16,7 @@
 // without linking Filament.xcframework.
 
 #if os(iOS) || os(macOS)
+    import CoreVideo
     import Foundation
     import Metal
     import QuartzCore
@@ -414,6 +415,23 @@
 
         /// Punctual lights fed by the session (synced through `SpotShadow`).
         var punctualLights: [FilamentLightSpec] = []
+
+        /// Optional callback invoked on every rendered display frame with the monotonic
+        /// frame timestamp (ns) so `ViewportVideoRecorder` can pace 24/30/60 FPS capture.
+        var onVideoFrameTick: ((FilamentWorldRenderEngine, UInt64) -> Void)?
+
+        private struct VideoCaptureTargetSlot {
+            let pixelBuffer: CVPixelBuffer
+            let cvMetalTexture: CVMetalTexture
+            let renderTarget: LPFilamentRenderTarget
+        }
+
+        private var videoTextureCache: CVMetalTextureCache?
+        private var videoCaptureTargets: [VideoCaptureTargetSlot] = []
+        private var videoCaptureWidth: Int = 0
+        private var videoCaptureHeight: Int = 0
+        private var videoCaptureSlotCursor: Int = 0
+        private var videoCaptureView: LPFilamentView?
 
         private lazy var swapChainPolicy: SwapChainLifecyclePolicy<LPFilamentSwapChain> = {
             SwapChainLifecyclePolicy(
@@ -894,6 +912,8 @@
             stopDisplayLink()
             lifecycleHelper.removeObservers()
             lifecycleHelper.cancelDeferredSwapChainDrain()
+            onVideoFrameTick = nil
+            releaseVideoCaptureTargets()
 
             // Unbind water env/refraction maps BEFORE ReflectionsManager destroys cubemap
             // (WaterMaterialDriverPolicy.unbindBeforeUninstall).
@@ -1231,6 +1251,235 @@
                 height: clamped.height
             )
             return frame.isValid ? frame : nil
+        }
+
+        /// Releases reusable IOSurface-backed video capture targets and view.
+        func releaseVideoCaptureTargets() {
+            if let view = videoCaptureView {
+                bridge.setRenderTarget(nil, on: view)
+                bridge.destroy(view)
+                videoCaptureView = nil
+            }
+            for slot in videoCaptureTargets {
+                bridge.destroy(slot.renderTarget)
+            }
+            videoCaptureTargets.removeAll()
+            videoCaptureWidth = 0
+            videoCaptureHeight = 0
+            videoCaptureSlotCursor = 0
+            if let cache = videoTextureCache {
+                CVMetalTextureCacheFlush(cache, 0)
+            }
+        }
+
+        /// Renders a HUD-free (or optionally HUD-inclusive) 3D frame directly into a
+        /// reusable IOSurface-backed `CVPixelBuffer` via `CVMetalTextureCache` with zero
+        /// CPU `readPixels` copies, ready for `VTCompressionSession`.
+        ///
+        /// Enforces `SnapshotRecordingConsentEvaluator` on every pass so muted avatars
+        /// stay hidden and opted-out avatars never leak full meshes or name tags.
+        func renderVideoFrame(
+            width: Int,
+            height: Int,
+            optedOutAvatarLocalIds: Set<Int64> = [],
+            mutedAvatarLocalIds: Set<Int64> = [],
+            includeHuds: Bool = false
+        ) -> CVPixelBuffer? {
+            guard !isDestroyed, isForegroundActive, width >= 2, height >= 2 else { return nil }
+            guard ensureVideoCaptureTargets(width: width, height: height),
+                  !videoCaptureTargets.isEmpty,
+                  let captureView = videoCaptureView else {
+                return nil
+            }
+
+            let slot = videoCaptureTargets[videoCaptureSlotCursor % videoCaptureTargets.count]
+            videoCaptureSlotCursor = (videoCaptureSlotCursor + 1) % videoCaptureTargets.count
+
+            let pose = cameraPose
+            let previousAspect = max(
+                Double(viewportDrawableSize.width) / max(Double(viewportDrawableSize.height), 1.0),
+                0.1
+            )
+            let captureAspect = max(Double(width) / max(Double(height), 1.0), 0.1)
+
+            // Enforce SnapshotRecordingConsentEvaluator during every video and replay render pass.
+            var temporarilyHiddenEntities: [LPFilamentEntity] = []
+            for (localId, record) in primEntities where record.isAvatar {
+                let isSelf = (selfAvatarLocalId != nil && localId == selfAvatarLocalId)
+                let isMuted = mutedAvatarLocalIds.contains(localId)
+                let consent: Bool? = optedOutAvatarLocalIds.contains(localId) ? false : nil
+                let decision = SnapshotRecordingConsentEvaluator.avatarRenderDecision(
+                    recordingConsent: consent,
+                    isSelf: isSelf,
+                    isMuted: isMuted
+                )
+                // Hide muted avatars and suppress opted-out avatars' full meshes so
+                // neither muted nor opted-out avatars leak full geometry into video/replay.
+                if decision == .hidden || decision == .silhouette {
+                    for sub in record.submeshes {
+                        bridge.remove(sub.entity, from: scene)
+                        temporarilyHiddenEntities.append(sub.entity)
+                    }
+                }
+            }
+
+            defer {
+                for entity in temporarilyHiddenEntities {
+                    bridge.add(entity, to: scene)
+                }
+                bridge.setProjectionFovDegrees(
+                    Double(pose.fovDegrees),
+                    aspect: previousAspect,
+                    near: Double(WorldCameraMath.nearPlaneMeters),
+                    far: Double(WorldCameraMath.farPlaneMeters),
+                    on: camera
+                )
+            }
+
+            bridge.setScene(scene, on: captureView)
+            bridge.setCamera(camera, on: captureView)
+            bridge.setRenderTarget(slot.renderTarget, on: captureView)
+            bridge.setViewportX(0, y: 0, width: UInt32(width), height: UInt32(height), on: captureView)
+            bridge.setPostProcessingEnabled(true, on: captureView)
+            let effectiveShadowDetail = GltfPbrShadowPolicy.effectiveSelectedDetail(appliedGraphicsSettings.shadowDetail)
+            bridge.setShadowingEnabled(effectiveShadowDetail > 0 && !currentLowPowerMode(), on: captureView)
+
+            bridge.setProjectionFovDegrees(
+                Double(pose.fovDegrees),
+                aspect: captureAspect,
+                near: Double(WorldCameraMath.nearPlaneMeters),
+                far: Double(WorldCameraMath.farPlaneMeters),
+                on: camera
+            )
+            bridge.look(
+                atEye: simd_double3(Double(pose.eye.x), Double(pose.eye.y), Double(pose.eye.z)),
+                center: simd_double3(Double(pose.center.x), Double(pose.center.y), Double(pose.center.z)),
+                up: simd_double3(Double(pose.up.x), Double(pose.up.y), Double(pose.up.z)),
+                on: camera
+            )
+
+            bridge.renderStandaloneView(captureView)
+
+            if includeHuds && hudLayout.hasVisibleHuds && !hudEntities.isEmpty,
+               let hudCaptureView = bridge.createView() {
+                defer {
+                    bridge.setRenderTarget(nil, on: hudCaptureView)
+                    bridge.destroy(hudCaptureView)
+                }
+                let frustum = WorldHudMath.orthoFrustum(aspect: Float(captureAspect), layout: hudLayout)
+                bridge.setOrthographicProjectionLeft(
+                    Double(frustum.left),
+                    right: Double(frustum.right),
+                    bottom: Double(frustum.bottom),
+                    top: Double(frustum.top),
+                    near: Double(frustum.near),
+                    far: Double(frustum.far),
+                    on: hudCamera
+                )
+                bridge.setScene(hudScene, on: hudCaptureView)
+                bridge.setCamera(hudCamera, on: hudCaptureView)
+                bridge.setBlendMode(.translucent, on: hudCaptureView)
+                bridge.setPostProcessingEnabled(false, on: hudCaptureView)
+                bridge.setRenderTarget(slot.renderTarget, on: hudCaptureView)
+                bridge.setViewportX(0, y: 0, width: UInt32(width), height: UInt32(height), on: hudCaptureView)
+                bridge.renderStandaloneView(hudCaptureView)
+            }
+
+            return slot.pixelBuffer
+        }
+
+        private func ensureVideoCaptureTargets(width: Int, height: Int) -> Bool {
+            if videoCaptureWidth == width,
+               videoCaptureHeight == height,
+               !videoCaptureTargets.isEmpty,
+               videoCaptureView != nil {
+                return true
+            }
+
+            releaseVideoCaptureTargets()
+
+            if videoTextureCache == nil {
+                guard let device = MTLCreateSystemDefaultDevice() else { return false }
+                var cache: CVMetalTextureCache?
+                let status = CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache)
+                guard status == kCVReturnSuccess, let createdCache = cache else { return false }
+                videoTextureCache = createdCache
+            }
+
+            guard let cache = videoTextureCache,
+                  let captureView = bridge.createView() else {
+                return false
+            }
+
+            let pixelBufferAttrs: [CFString: Any] = [
+                kCVPixelBufferCGImageCompatibilityKey: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+                kCVPixelBufferMetalCompatibilityKey: true,
+                kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any],
+            ]
+
+            var slots: [VideoCaptureTargetSlot] = []
+            let ringCount = 3
+            for _ in 0 ..< ringCount {
+                var pixelBufferOut: CVPixelBuffer?
+                let pbStatus = CVPixelBufferCreate(
+                    kCFAllocatorDefault,
+                    width,
+                    height,
+                    kCVPixelFormatType_32BGRA,
+                    pixelBufferAttrs as CFDictionary,
+                    &pixelBufferOut
+                )
+                guard pbStatus == kCVReturnSuccess, let pixelBuffer = pixelBufferOut else {
+                    for slot in slots {
+                        bridge.destroy(slot.renderTarget)
+                    }
+                    bridge.destroy(captureView)
+                    return false
+                }
+
+                var cvTexOut: CVMetalTexture?
+                let texStatus = CVMetalTextureCacheCreateTextureFromImage(
+                    kCFAllocatorDefault,
+                    cache,
+                    pixelBuffer,
+                    nil,
+                    .bgra8Unorm,
+                    width,
+                    height,
+                    0,
+                    &cvTexOut
+                )
+                guard texStatus == kCVReturnSuccess,
+                      let cvMetalTexture = cvTexOut,
+                      let mtlTexture = CVMetalTextureGetTexture(cvMetalTexture),
+                      let renderTarget = bridge.createRenderTarget(
+                          withExternalMetalTexture: mtlTexture,
+                          width: UInt32(width),
+                          height: UInt32(height)
+                      ) else {
+                    for slot in slots {
+                        bridge.destroy(slot.renderTarget)
+                    }
+                    bridge.destroy(captureView)
+                    return false
+                }
+
+                slots.append(
+                    VideoCaptureTargetSlot(
+                        pixelBuffer: pixelBuffer,
+                        cvMetalTexture: cvMetalTexture,
+                        renderTarget: renderTarget
+                    )
+                )
+            }
+
+            videoCaptureTargets = slots
+            videoCaptureWidth = width
+            videoCaptureHeight = height
+            videoCaptureSlotCursor = 0
+            videoCaptureView = captureView
+            return true
         }
 
         override func setHudSuppressedByRlva(_ suppressed: Bool) {
@@ -2037,6 +2286,11 @@
                 bridge.renderView(hudView)
             }
             hasRenderedFirstFrame = true
+
+            // Drive active live video recording or armed Instant Replay capture on paced frames.
+            if let tick = onVideoFrameTick {
+                tick(self, UInt64(max(lastFrameTimestampNs, 0)))
+            }
 
             // Update live SceneDiagnosticsSnapshot fields & FPS telemetry
             updateFpsAndDiagnostics(now: link.timestamp, step: step)
