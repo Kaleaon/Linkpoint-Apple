@@ -1020,7 +1020,7 @@ final class ClientAoController {
 ///     v=1
 ///     enabled=<true|false>
 ///     active=<set id>
-///     set|<id>|<name>|<standCycleSeconds>|<randomizeStands>|<overrideSits>|<yieldToHudAo>|<mouselookStandDisable>|<sitOverrideMode>
+///     set|<id>|<name>|<standCycleSeconds>|<randomizeStands>|<overrideSits>|<yieldToHudAo>|<sitOverrideMode>|<mouselookStandDisable>
 ///     slotcfg|<set id>|<SLOT>|<cycleEnabled>|<randomize>|<cycleSeconds>
 ///     anim|<set id>|<SLOT>|<itemId>|<assetId>|<name>
 ///
@@ -1101,7 +1101,7 @@ enum ClientAoCodec {
             let standConfig = set.slotConfigFor(.stand)
             let sitMode = set.resolvedSitOverrideMode()
             let legacyOverrideSits = sitMode == .always
-            lines.append("set|\(esc(set.id))|\(esc(set.name))|\(standConfig.cycleSeconds)|\(standConfig.randomize)|\(legacyOverrideSits)|\(set.yieldToHudAo)|\(set.mouselookStandDisable)|\(sitMode.rawValue)")
+            lines.append("set|\(esc(set.id))|\(esc(set.name))|\(standConfig.cycleSeconds)|\(standConfig.randomize)|\(legacyOverrideSits)|\(set.yieldToHudAo)|\(sitMode.rawValue)|\(set.mouselookStandDisable)")
             for slot in ClientAoSlot.allCases {
                 if let cfg = set.slotConfigs[slot] {
                     lines.append("slotcfg|\(esc(set.id))|\(slot.rawValue)|\(cfg.cycleEnabled)|\(cfg.randomize)|\(cfg.clamped.cycleSeconds)")
@@ -1153,11 +1153,29 @@ enum ClientAoCodec {
                 let rand = (parts[4] == "true")
                 let sits = (parts[5] == "true")
                 let yieldHud = parts.count > 6 && parts[6] == "true"
-                let mouselookDisable = parts.count > 7
-                    && parts[7] == "true"
-                let parsedSitMode = ClientAoSitOverrideMode.fromKey(
-                    parts.count > 8 ? parts[8] : nil
-                ) ?? (sits ? .always : .off)
+                // Trunk field order (s1657): yield | sitMode |
+                // mouselookStandDisable. Files written by older
+                // iOS builds swapped the last two; like the
+                // trunk decoder, accept both: a sit-mode key in
+                // field 7 means trunk order, a boolean there
+                // means the legacy iOS order.
+                let field7 = parts.count > 7 ? parts[7] : nil
+                let field8 = parts.count > 8 ? parts[8] : nil
+                let mouselookDisable: Bool
+                let parsedSitMode: ClientAoSitOverrideMode
+                if let trunkSitMode =
+                    ClientAoSitOverrideMode.fromKey(field7) {
+                    parsedSitMode = trunkSitMode
+                    mouselookDisable = field8 == "true"
+                } else if field7 == "true" || field7 == "false" {
+                    mouselookDisable = field7 == "true"
+                    parsedSitMode =
+                        ClientAoSitOverrideMode.fromKey(field8)
+                        ?? (sits ? .always : .off)
+                } else {
+                    mouselookDisable = false
+                    parsedSitMode = sits ? .always : .off
+                }
                 // Canonical form: `.off` / `.always` are exactly
                 // what the legacy `overrideSits` boolean derives,
                 // so they decode back to a nil explicit mode.

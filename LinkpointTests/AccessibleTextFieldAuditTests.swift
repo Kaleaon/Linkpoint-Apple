@@ -100,6 +100,10 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         "GraphicsSettingsView.swift": [
             "TextField(L10n.Shell.Graphics.presetNameEGClubbing.key, text: $newPresetName)",
         ],
+        // Single-field rename-set system .alert prompt (s1655).
+        "ClientAoSettings.swift": [
+            "TextField(L10n.Shell.Ao.newSetName.key, text: $renameSetName)",
+        ],
         "InventoryView.swift": [
             "TextField(L10n.Shell.Inventory.folderName.key, text: $newFolderName)",
             "TextField(L10n.Shell.Inventory.newName.key, text: $renameText)",

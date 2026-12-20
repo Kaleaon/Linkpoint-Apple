@@ -723,7 +723,7 @@ final class ClientAoTests: XCTestCase {
         )
         let encoded = ClientAoCodec.encode(profile)
         XCTAssertTrue(encoded.contains("slotcfg|s1|WALK|true|true|12"))
-        XCTAssertTrue(encoded.contains("|true|true|SMART"))
+        XCTAssertTrue(encoded.contains("|true|SMART|true"))
         XCTAssertEqual(ClientAoCodec.decode(encoded), profile)
         // Legacy file (pre-88a4220f): no trailing fields.
         let legacy = "v=1\nenabled=true\nactive=s1\n"
@@ -779,6 +779,31 @@ final class ClientAoTests: XCTestCase {
             ClientAoCodec.decode(ClientAoCodec.encode(smart)),
             smart
         )
+    }
+
+    func testCodecTrunkAndLegacyIosFieldOrderDecode() {
+        // Trunk order: yield | sitMode | mouselook (Android
+        // PresenceAndAo.kt). Legacy iOS order swapped the
+        // last two. Both must decode to the same set, and
+        // encode must emit trunk order (s1657).
+        let trunk = "v=1\nenabled=true\nactive=s1\n"
+            + "set|s1|Main|45|false|false|true|smart|true\n"
+        let legacyIos = "v=1\nenabled=true\nactive=s1\n"
+            + "set|s1|Main|45|false|false|true|true|SMART\n"
+        for raw in [trunk, legacyIos] {
+            let decoded = ClientAoCodec.decode(raw)
+            XCTAssertTrue(decoded.sets[0].yieldToHudAo)
+            XCTAssertTrue(decoded.sets[0].mouselookStandDisable)
+            XCTAssertEqual(decoded.sets[0].sitOverrideMode, .smart)
+            XCTAssertEqual(
+                decoded.sets[0].resolvedSitOverrideMode(), .smart
+            )
+        }
+        let encoded = ClientAoCodec.encode(
+            ClientAoCodec.decode(trunk)
+        )
+        XCTAssertTrue(encoded.contains("|true|SMART|true"))
+        XCTAssertFalse(encoded.contains("|true|true|SMART"))
     }
 
     // MARK: - Controller per-slot facet (s1653)
