@@ -382,6 +382,7 @@ struct ObjectInteractionSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -846,6 +847,41 @@ struct ObjectInteractionSheetView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity, minHeight: 48)
+                    if object.isAvatar, uuid != lifecycleStore.selfId {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.Shell.QuickPrefs.avatarRender.key)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                            Picker(
+                                L10n.Shell.QuickPrefs.avatarRender.localized(in: locale),
+                                selection: Binding(
+                                    get: { renderingSettingsStore.avatarRenderSetting(for: uuid) },
+                                    set: { nextSetting in
+                                        let accepted = renderingSettingsStore.setAvatarRenderSetting(
+                                            nextSetting,
+                                            for: uuid,
+                                            name: objectTitle,
+                                            selfAvatarId: lifecycleStore.selfId
+                                        )
+                                        actionFeedback = accepted
+                                            ? "Set \(objectTitle) to \(nextSetting.label)."
+                                            : "Could not update render setting for \(objectTitle)."
+                                    }
+                                )
+                            ) {
+                                ForEach(AvatarRenderSetting.allCases, id: \.self) { setting in
+                                    Text(setting.label).tag(setting)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("object_interaction_avatar_render_picker")
+                            Text(L10n.Shell.QuickPrefs.avatarRenderJellydollNote.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     HStack(spacing: 10) {
                         Button(L10n.Shell.Docked.derenderSession.key) {
                             let entry = AssetBlacklistEntry(
