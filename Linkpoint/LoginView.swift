@@ -2040,7 +2040,12 @@ struct LoginView: View {
             .buttonStyle(.plain)
             .disabled(working)
             .accessibilityLabel(L10n.Shell.Language.pickerTitle.key)
-            .accessibilityValue(Text(verbatim: loginLanguagePillPlan.accessibilityValue))
+            .accessibilityValue(
+                LinkpointSpokenText.text(
+                    loginLanguagePillPlan.accessibilityValue,
+                    speechLanguageTag: loginLanguagePillPlan.speechLanguageTag
+                )
+            )
             .accessibilityIdentifier(loginLanguagePillPlan.accessibilityIdentifier)
 
             Menu {

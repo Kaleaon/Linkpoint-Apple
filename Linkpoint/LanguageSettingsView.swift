@@ -175,9 +175,12 @@ struct LanguageSettingsView: View {
                             Text(L10n.Shell.Language.title.key)
                                 .linkpointFont(.body)
                                 .foregroundStyle(.primary)
-                            Text(verbatim: pickerRowLabel(stagedCode))
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
+                            LinkpointSpokenText.text(
+                                pickerRowLabel(stagedCode),
+                                speechLanguageTag: settingsPanelPlan.speechLanguageTag
+                            )
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
                         Text(L10n.Shell.Language.pickerChangeAction.key)
@@ -193,7 +196,12 @@ struct LanguageSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.Shell.Language.title.key)
-                .accessibilityValue(Text(verbatim: settingsPanelPlan.summaryNativeName))
+                .accessibilityValue(
+                    LinkpointSpokenText.text(
+                        settingsPanelPlan.summaryNativeName,
+                        speechLanguageTag: settingsPanelPlan.speechLanguageTag
+                    )
+                )
                 .accessibilityIdentifier(settingsPanelPlan.buttonIdentifier)
 
                 Text(L10n.Shell.Language.savedChoiceHint.key)

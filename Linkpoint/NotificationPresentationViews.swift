@@ -30,6 +30,7 @@ struct AlertToastHostView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var appReduceMotion
 
@@ -127,19 +128,20 @@ struct AlertToastHostView: View {
     }
 
     private func announceToastForVoiceOver(_ item: FloatingToastItem) {
-        #if canImport(UIKit)
-            var parts = [item.title]
-            if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                parts.append(item.subtitle)
-            }
-            if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                parts.append(item.body)
-            }
-            if item.messageCount > 1 {
-                parts.append("\u{00D7}\u{2009}\(item.messageCount)")
-            }
-            UIAccessibility.post(notification: .announcement, argument: parts.joined(separator: ". "))
-        #endif
+        var parts = [item.title]
+        if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            parts.append(item.subtitle)
+        }
+        if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            parts.append(item.body)
+        }
+        if item.messageCount > 1 {
+            parts.append("\u{00D7}\u{2009}\(item.messageCount)")
+        }
+        LinkpointAccessibilityAnnouncer.announcePolite(
+            parts.joined(separator: ". "),
+            speechLanguageTag: LocalePackCatalogPolicy.speechLanguageTag(for: locale)
+        )
     }
 }
 

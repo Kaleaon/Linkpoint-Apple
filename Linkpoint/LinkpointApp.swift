@@ -161,6 +161,9 @@ struct LinkpointApp: App {
                 // `.environment(\.locale)`.
                 .environment(\.locale, bridge.renderingSettingsStore.appLocale)
                 .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
+                .onChange(of: bridge.renderingSettingsStore.appSpeechLanguageTag) { _, newTag in
+                    LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag = newTag
+                }
                 // CRT host pref (mirror cycle 353, Root.kt:76,81):
                 // the shared pref feeds the environment value.
                 .environment(\.crtEffectsEnabled, crtEffects.isEnabled)

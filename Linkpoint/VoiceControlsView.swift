@@ -93,6 +93,7 @@ struct VoicePushToTalkControl: View {
 /// microphone mute toggle, 48 pt Reconnect Voice button, and hold-to-talk.
 struct VoiceCallControlsView: View {
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(\.locale) private var locale
     @State private var announcedReconnectEpisode = false
     var showStatusLine: Bool = true
 
@@ -197,9 +198,10 @@ struct VoiceCallControlsView: View {
         .onChange(of: surface.announceOncePerEpisode) { _, shouldAnnounce in
             if shouldAnnounce, !announcedReconnectEpisode {
                 announcedReconnectEpisode = true
-                #if canImport(UIKit)
-                    UIAccessibility.post(notification: .announcement, argument: surface.statusText)
-                #endif
+                LinkpointAccessibilityAnnouncer.announcePolite(
+                    surface.statusText,
+                    speechLanguageTag: LocalePackCatalogPolicy.speechLanguageTag(for: locale)
+                )
             } else if !voiceStore.isIceRestartInFlight {
                 announcedReconnectEpisode = false
             }

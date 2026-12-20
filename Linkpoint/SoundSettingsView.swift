@@ -381,9 +381,10 @@ struct SoundSettingsView: View {
         .navigationTitle(MoreScreen.sound.label)
         .onChange(of: voiceStore.latestSpatialAudioAnnouncement) { _, announcement in
             guard let announcement else { return }
-            #if canImport(UIKit)
-                UIAccessibility.post(notification: .announcement, argument: announcement.text)
-            #endif
+            LinkpointAccessibilityAnnouncer.announcePolite(
+                announcement.text,
+                speechLanguageTag: LocalePackCatalogPolicy.speechLanguageTag(for: locale)
+            )
         }
         .sheet(isPresented: $showingVoiceMixer) {
             VoiceMixerView()

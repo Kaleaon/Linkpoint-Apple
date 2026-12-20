@@ -293,4 +293,57 @@ final class AppLanguagePillPolicyTests: XCTestCase {
         XCTAssertNil(generic?.formatArg)
         XCTAssertNil(Policy.loginSubmitBlocker(Inputs(tosAccepted: true)))
     }
+
+    func testSpeechLanguageTagsOnPillPickerAndSettingsPlans() {
+        for entry in Policy.catalog {
+            let pill = Policy.pillPlan(selectedTag: entry.tag, systemTag: "en")
+            XCTAssertEqual(pill.speechLanguageTag, entry.tag)
+
+            let panel = Policy.settingsPanelPlan(
+                selectedTag: entry.tag,
+                systemTag: "en",
+                systemDisplayName: "English"
+            )
+            XCTAssertEqual(panel.speechLanguageTag, entry.tag)
+        }
+
+        // Picker plan populates speechLanguageTag for system-default row and all 11 catalog rows.
+        let plan = Policy.pickerPlan(
+            selectedTag: "",
+            query: "",
+            systemDefaultLabel: "System default",
+            systemTag: "zh-Hans",
+            systemDisplayName: "简体中文"
+        )
+        XCTAssertEqual(plan.rows.first?.accessibilityIdentifier, "language_option_system")
+        XCTAssertEqual(plan.rows.first?.speechLanguageTag, "zh-CN")
+        for entry in Policy.catalog {
+            let row = plan.rows.first(where: { $0.tag == entry.tag })
+            XCTAssertEqual(row?.speechLanguageTag, entry.tag)
+        }
+
+        // Unsupported system locale preserves its own BCP-47 speech tag when display name is present.
+        let dutchPlan = Policy.pickerPlan(
+            selectedTag: "",
+            query: "",
+            systemDefaultLabel: "System default",
+            systemTag: "nl_NL",
+            systemDisplayName: "Nederlands"
+        )
+        XCTAssertEqual(dutchPlan.rows.first?.speechLanguageTag, "nl-NL")
+        let dutchPanel = Policy.settingsPanelPlan(
+            selectedTag: "",
+            systemTag: "nl_NL",
+            systemDisplayName: "Nederlands"
+        )
+        XCTAssertEqual(dutchPanel.speechLanguageTag, "nl-NL")
+
+        // Blank unsupported system display falls back to English.
+        let fallbackPanel = Policy.settingsPanelPlan(
+            selectedTag: "",
+            systemTag: "nl_NL",
+            systemDisplayName: "   "
+        )
+        XCTAssertEqual(fallbackPanel.speechLanguageTag, "en")
+    }
 }
