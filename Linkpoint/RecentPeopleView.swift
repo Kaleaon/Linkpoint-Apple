@@ -347,7 +347,7 @@ struct RecentPeopleView: View {
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(
                 L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": displayName, "v2": subtitle])
             )
