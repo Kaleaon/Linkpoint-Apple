@@ -282,6 +282,7 @@ struct WorldControlsOverlayView: View {
     let onDismiss: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
 
     var body: some View {
         GeometryReader { proxy in
@@ -372,7 +373,10 @@ struct WorldControlsOverlayView: View {
             .accessibilityIdentifier("world_controls_overlay_done_button")
         }
         .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge))
+        .background(
+            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: theme.layout.cornerLarge)
                 .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: 1)

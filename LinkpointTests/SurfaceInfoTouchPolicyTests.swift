@@ -244,3 +244,80 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
         )
     }
 }
+
+final class QuickTouchRlvaFeedbackPolicyTests: XCTestCase {
+    func testUnknownMaxNeverFabricatesZero() {
+        for bad in [nil, Double.nan, Double.infinity, -1.0] as [Double?] {
+            let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+                label: "Chair", faceIndex: 0, rlvaEnabled: true,
+                blockedByRlva: true, maxDistanceMeters: bad, touched: false)
+            XCTAssertEqual(out.feedback, .touchBlockedRlvaSimple)
+            XCTAssertFalse(out.performHaptic)
+        }
+    }
+    func testKnownMaxShown() {
+        let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+            label: "Chair", faceIndex: 0, rlvaEnabled: true,
+            blockedByRlva: true, maxDistanceMeters: 1.5, touched: false)
+        XCTAssertEqual(out.feedback, .touchBlockedRlvaMax(meters: 1.5))
+    }
+    func testRlvaOffFailureNotBlamedOnRlva() {
+        let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+            label: "Chair", faceIndex: 2, rlvaEnabled: false,
+            blockedByRlva: false, maxDistanceMeters: nil, touched: false)
+        XCTAssertEqual(out.feedback, .unableToTouch(label: "Chair"))
+        XCTAssertFalse(out.performHaptic)
+    }
+    func testTouchSuccessHaptic() {
+        let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+            label: "Chair", faceIndex: 2, rlvaEnabled: false,
+            blockedByRlva: false, maxDistanceMeters: nil, touched: true)
+        XCTAssertEqual(out.feedback, .touchedFace(label: "Chair", faceIndex: 2))
+        XCTAssertTrue(out.performHaptic)
+    }
+    func testSitDistanceBlockedValidAndInvalidMax() {
+        let valid = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: false, maxDistanceMeters: 2.0, sat: false)
+        XCTAssertEqual(valid.feedback, .sitBlockedRlvaMax(meters: 2.0))
+        let invalid = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: false, maxDistanceMeters: nil, sat: false)
+        XCTAssertEqual(invalid.feedback, .sitBlockedRlva)
+    }
+    func testSitGatesPrecedeReach() {
+        let noSit = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: false, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: false, maxDistanceMeters: 2.0, sat: false)
+        XCTAssertEqual(noSit.feedback, .sitBlockedRlva)
+        let noStand = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: true,
+            canUnsit: false, blockedByDistance: false,
+            blockedBySitRestriction: false, maxDistanceMeters: nil, sat: false)
+        XCTAssertEqual(noStand.feedback, .standBlockedRlva)
+    }
+    func testSitRlvaOffAndSuccess() {
+        let off = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: false, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: true, maxDistanceMeters: 2.0, sat: false)
+        XCTAssertEqual(off.feedback, .unableToSitOn(label: "Chair"))
+        let sat = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: false,
+            blockedBySitRestriction: false, maxDistanceMeters: nil, sat: true)
+        XCTAssertEqual(sat.feedback, .sittingOn(label: "Chair"))
+        XCTAssertTrue(sat.performHaptic)
+    }
+    func testCatalogKeys() {
+        XCTAssertEqual(
+            QuickTouchRlvaFeedbackPolicy.catalogKey(for: .unableToTouch(label: "x")),
+            "world_screen_banner_unable_to_touch")
+        XCTAssertEqual(
+            QuickTouchRlvaFeedbackPolicy.catalogKey(for: .touchBlockedRlvaSimple),
+            "world_screen_banner_touch_blocked_rlva_simple")
+    }
+}

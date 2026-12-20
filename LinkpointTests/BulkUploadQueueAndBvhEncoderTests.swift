@@ -404,4 +404,73 @@ final class BulkUploadQueueAndBvhEncoderTests: XCTestCase {
         XCTAssertTrue(unexpectedFree.requiresConfirmation)
         XCTAssertTrue(unexpectedFree.canProceedWithBalance)
     }
+
+    // MARK: - Mesh Quoted Fee Policy & Quote Invalidation
+
+    func testMeshUploadFeePolicyRequiresServerQuoteAndInvalidatesOnConfigChange() throws {
+        XCTAssertEqual(UploadAssetKind.mesh.uploadFeePolicy, .quotedByServer)
+        XCTAssertTrue(UploadAssetKind.mesh.requiresServerFeeQuote)
+        XCTAssertEqual(UploadAssetKind.mesh.expectedUploadCostLinden, 0)
+        XCTAssertEqual(AssetUploadLogic.wireDescriptor(for: .mesh).expectedUploadCost, 0)
+
+        let simpleDae = Data("""
+        <COLLADA version="1.4.1">
+          <library_geometries>
+            <geometry id="g1" name="Crate">
+              <mesh>
+                <source id="p">
+                  <float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                  <technique_common><accessor source="#pa" count="3" stride="3"/></technique_common>
+                </source>
+                <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                <triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+              </mesh>
+            </geometry>
+          </library_geometries>
+        </COLLADA>
+        """.utf8)
+        let inspection = try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes: simpleDae,
+            fileName: "crate.dae"
+        )
+
+        var queue = AssetUploadQueueState()
+        let ids = queue.enqueue(files: [(simpleDae, "crate.dae")], fallbackKind: .mesh)
+        let id = try XCTUnwrap(ids.first)
+        queue.updateInspection(id: id, inspection: .mesh(inspection), meshStage: .gltfReady, validationError: nil)
+
+        // Before server quote: mesh item is ready for quoting, but primary upload button is gated.
+        XCTAssertTrue(queue.hasReadyItems)
+        XCTAssertEqual(queue.meshItemsNeedingQuote.count, 1)
+        XCTAssertFalse(queue.canSubmitPrimaryUpload)
+
+        // After server returns a live quote with Land Impact weights: primary upload unlocks.
+        let quote = NewFileAgentInventoryQuote(
+            uploaderURL: URL(string: "https://sim.secondlife.com/cap/mesh-uploader")!,
+            uploadPrice: 17,
+            targetFolderId: UUID(),
+            assetType: "mesh",
+            inventoryType: "mesh",
+            expectedUploadCost: 0,
+            landImpactWeights: MeshLandImpactWeights(downloadWeight: 3.2, physicsWeight: 1.4, serverWeight: 0.5)
+        )
+        queue.markQuoted(id: id, uploadPrice: quote.uploadPrice, quote: quote)
+        XCTAssertTrue(queue.meshItemsNeedingQuote.isEmpty)
+        XCTAssertTrue(queue.canSubmitPrimaryUpload)
+        XCTAssertEqual(queue.estimatedTotalCostLinden, 17)
+
+        // Changing physics mode to Bounding Box Hull re-encodes LLMesh and invalidates the cached quote!
+        var updatedConfig = inspection.configuration
+        updatedConfig.physicsMode = .boundingBoxHull
+        try queue.updateMeshConfiguration(id: id, configuration: updatedConfig)
+        XCTAssertFalse(queue.canSubmitPrimaryUpload)
+        XCTAssertEqual(queue.meshItemsNeedingQuote.count, 1)
+        XCTAssertNil(queue.item(for: id)?.meshQuote)
+        if case let .mesh(rebuilt) = queue.item(for: id)?.inspection {
+            XCTAssertNotNil(rebuilt.blockSizes.physicsConvex)
+            XCTAssertGreaterThan(rebuilt.blockSizes.physicsConvex ?? 0, 0)
+        } else {
+            XCTFail("Expected rebuilt mesh inspection")
+        }
+    }
 }

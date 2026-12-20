@@ -237,6 +237,7 @@ enum MarketplacePolicy {
                 VStack(spacing: 16) {
                     Text(MarketplacePolicy.label)
                         .linkpointFont(.headline)
+                        .linkpointHeading(.h1)
                     Text(url.absoluteString)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
