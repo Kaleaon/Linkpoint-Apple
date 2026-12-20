@@ -279,11 +279,11 @@ public final class ChatIntelligenceController {
         minMessages: Int? = nil
     ) -> Bool {
         guard preferences.digestsEnabled, !isThreadOptedOut(threadKey) else { return false }
-        let effectiveMin = UnreadSliceCapture.clampedThreshold(minMessages ?? preferences.unreadThreshold)
+        let minimumMessages = UnreadSliceCapture.clampedThreshold(minMessages ?? preferences.unreadThreshold)
         let clean = messages.filter {
             !$0.isSystem && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
-        guard clean.count >= effectiveMin else { return false }
+        guard clean.count >= minimumMessages else { return false }
 
         if case .ready(let existing, _, _) = digestStates[threadKey],
            existing.messageCount == min(clean.count, UnreadSliceCapture.maxCapturedMessages) {
@@ -464,7 +464,7 @@ public final class ChatIntelligenceController {
 
         digestTasks[threadKey] = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) {
-                await engineRef.summarize(request)
+                await engineRef.buildDigest(request)
             }.value
 
             guard !Task.isCancelled, let self, self.sessionEpoch == capturedEpoch else { return }

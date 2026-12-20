@@ -163,7 +163,7 @@ public protocol ChatIntelligenceEngine: Sendable {
     func checkSummarizerCapability() async -> ChatAiCapabilityStatus
 
     /// Generates an on-device catch-up digest for `request`, falling back cleanly to Tier 2.
-    func summarize(_ request: ChatDigestRequest) async -> ChatDigestResult
+    func buildDigest(_ request: ChatDigestRequest) async -> ChatDigestResult
 
     /// Generates up to `maxSuggestions` contextual smart-reply chips strictly on-device.
     func suggestReplies(
@@ -194,8 +194,8 @@ public struct DeterministicChatIntelligenceEngine: ChatIntelligenceEngine {
         .unavailable
     }
 
-    public func summarize(_ request: ChatDigestRequest) async -> ChatDigestResult {
-        ExtractiveChatDigestEngine.summarize(request)
+    public func buildDigest(_ request: ChatDigestRequest) async -> ChatDigestResult {
+        ExtractiveChatDigestEngine.buildDigest(request)
     }
 
     public func suggestReplies(
@@ -407,7 +407,7 @@ public enum ExtractiveChatDigestEngine {
         #endif
     }
 
-    public static func summarize(_ request: ChatDigestRequest) -> ChatDigestResult {
+    public static func buildDigest(_ request: ChatDigestRequest) -> ChatDigestResult {
         let cleanMessages = request.messages.filter {
             !$0.isSystem && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }

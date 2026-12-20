@@ -28,11 +28,11 @@ private final class DelayedStubChatIntelligenceEngine: ChatIntelligenceEngine, @
         digestTier == .appleIntelligence ? .available : .unavailable
     }
 
-    func summarize(_ request: ChatDigestRequest) async -> ChatDigestResult {
+    func buildDigest(_ request: ChatDigestRequest) async -> ChatDigestResult {
         if delayNanoseconds > 0 {
             try? await Task.sleep(nanoseconds: delayNanoseconds)
         }
-        let base = ExtractiveChatDigestEngine.summarize(request)
+        let base = ExtractiveChatDigestEngine.buildDigest(request)
         if let customBullets {
             return ChatDigestResult(
                 threadKey: base.threadKey,
@@ -164,7 +164,7 @@ final class ChatIntelligenceTests: XCTestCase, @unchecked Sendable {
             makeMessage(id: 5, sender: "Frank", text: "Music starts in 5 minutes."),
         ]
 
-        let result = ExtractiveChatDigestEngine.summarize(
+        let result = ExtractiveChatDigestEngine.buildDigest(
             ChatDigestRequest(
                 threadKey: "group_event",
                 threadTitle: "Builders",

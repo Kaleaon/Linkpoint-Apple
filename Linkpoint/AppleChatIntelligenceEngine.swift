@@ -52,8 +52,8 @@ public final class AppleChatIntelligenceEngine: ChatIntelligenceEngine {
         return .unavailable
     }
 
-    public func summarize(_ request: ChatDigestRequest) async -> ChatDigestResult {
-        let tier2 = await fallback.summarize(request)
+    public func buildDigest(_ request: ChatDigestRequest) async -> ChatDigestResult {
+        let tier2 = await fallback.buildDigest(request)
         guard tier1EnabledProvider(), !tier2.bullets.isEmpty else {
             return tier2
         }
