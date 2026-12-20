@@ -168,6 +168,8 @@ final class CommerceInventoryStore {
 
     private(set) var objectPropertiesById: [UUID: ObjectSaleMetadata] = [:]
     private(set) var taskInventoryByObjectId: [UUID: [ShoppingTaskItem]] = [:]
+    /// Session-scoped clipboard for Build Studio Legacy Texture parameters across prims/faces.
+    var copiedLegacyTexture: BuildStudioLegacyTextureClipboard?
 
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
@@ -2985,7 +2987,7 @@ final class CommerceInventoryStore {
                 applyObjectProperties(metadata)
             }
             if index + 1 < chunks.count && objectPropertiesPrefetchDelayNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: objectPropertiesPrefetchDelayNanoseconds)
+                try? await Task.sleep(for: .nanoseconds(objectPropertiesPrefetchDelayNanoseconds))
             }
         }
     }
@@ -5877,6 +5879,7 @@ final class CommerceInventoryStore {
         pendingInventoryReveal = nil
         inventoryClipboard = nil
         inventoryClipboardItems = []
+        copiedLegacyTexture = nil
         unpackProgress = .idle
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()
