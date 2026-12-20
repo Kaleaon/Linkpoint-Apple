@@ -1292,6 +1292,7 @@ extension LocalizedStrings.Shell {
         public static let reminderSelectLeadTimeHint = L10nKey(rawValue: "shell.calendar.reminder_select_lead_time_hint")
         public static let reminderSet = L10nKey(rawValue: "shell.calendar.reminder_set")
         public static let reminderSetA11y = L10nKey(rawValue: "shell.calendar.reminder_set_a11y")
+        public static let saveEventChooserTitle = L10nKey(rawValue: "shell.calendar.save_event_chooser_title")
         public static let saveToCalendar = L10nKey(rawValue: "shell.calendar.save_to_calendar")
         public static let saveToCalendarA11y = L10nKey(rawValue: "shell.calendar.save_to_calendar_a11y")
         public static let savedUpcomingEvents = L10nKey(rawValue: "shell.calendar.saved_upcoming_events")
@@ -1305,7 +1306,7 @@ extension LocalizedStrings.Shell {
         public static let undoCancelReminder = L10nKey(rawValue: "shell.calendar.undo_cancel_reminder")
         public static let useCurrentRegionSlurl = L10nKey(rawValue: "shell.calendar.use_current_region_slurl")
         public static let useSltTimeZone = L10nKey(rawValue: "shell.calendar.use_slt_time_zone")
-        public static let allKeys: [L10nKey] = [calendarSaveFallbackHint, calendarSaved, cancelReminder, cancelShort, chooseLeadTime, countdownEnded, countdownInProgress, countdownStartingNow, descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, leadTime15Min, leadTime1Hour, leadTime30Min, localTimeLabel, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, noUpcomingEvents, notificationsDeniedNotice, oneHour, remindMe, remindMeA11y, reminder, reminderCancelledUndoNotice, reminderMinutesBefore, reminderNone, reminderNotificationFailed, reminderSavedNotificationsOff, reminderScheduled, reminderSelectLeadTimeHint, reminderSet, reminderSetA11y, saveToCalendar, saveToCalendarA11y, savedUpcomingEvents, sltTimeLabel, sltTimeZoneName, snooze10Min, starts, teleportFailed, teleportNow, teleportNowA11y, undoCancelReminder, useCurrentRegionSlurl, useSltTimeZone]
+        public static let allKeys: [L10nKey] = [calendarSaveFallbackHint, calendarSaved, cancelReminder, cancelShort, chooseLeadTime, countdownEnded, countdownInProgress, countdownStartingNow, descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, leadTime15Min, leadTime1Hour, leadTime30Min, localTimeLabel, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, noUpcomingEvents, notificationsDeniedNotice, oneHour, remindMe, remindMeA11y, reminder, reminderCancelledUndoNotice, reminderMinutesBefore, reminderNone, reminderNotificationFailed, reminderSavedNotificationsOff, reminderScheduled, reminderSelectLeadTimeHint, reminderSet, reminderSetA11y, saveEventChooserTitle, saveToCalendar, saveToCalendarA11y, savedUpcomingEvents, sltTimeLabel, sltTimeZoneName, snooze10Min, starts, teleportFailed, teleportNow, teleportNowA11y, undoCancelReminder, useCurrentRegionSlurl, useSltTimeZone]
     }
 
     public enum Camera {
@@ -2785,6 +2786,9 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Notifications {
+        public static let bellDoNotDisturbCd = L10nKey(rawValue: "shell.notifications.bell_do_not_disturb_cd")
+        public static let bellSecurityWarningCd = L10nKey(rawValue: "shell.notifications.bell_security_warning_cd")
+        public static let bellUnreadCd = L10nKey(rawValue: "shell.notifications.bell_unread_cd")
         public static let blockedUnsafeLink = L10nKey(rawValue: "shell.notifications.blocked_unsafe_link")
         public static let clearRead = L10nKey(rawValue: "shell.notifications.clear_read")
         public static let deny = L10nKey(rawValue: "shell.notifications.deny")
@@ -2817,7 +2821,7 @@ extension LocalizedStrings.Shell {
         public static let macOsNotificationSettingsSubtitle = L10nKey(rawValue: "shell.notifications.macos_notification_settings_subtitle")
         public static let macOsSystemNotificationsBody = L10nKey(rawValue: "shell.notifications.macos_system_notifications_body")
         public static let scriptPermissionRequest = L10nKey(rawValue: "shell.notifications.script_permission_request")
-        public static let allKeys: [L10nKey] = [blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
+        public static let allKeys: [L10nKey] = [bellDoNotDisturbCd, bellSecurityWarningCd, bellUnreadCd, blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
     }
 
     public enum Omnifilter {
