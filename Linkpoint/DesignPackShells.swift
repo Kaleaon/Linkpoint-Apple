@@ -680,7 +680,11 @@ struct DesignPackPresenceChip: View {
         .buttonStyle(LinkpointFocusableButtonStyle(
             cornerRadius: DesignPackPresenceChipStyle.cornerRadius(for: chrome)
         ))
-        .accessibilityIdentifier("account_hub_presence_\(status.rawValue)")
+        .linkpointSelectableControl(
+            label: status.shortLabel,
+            isSelected: isActive,
+            identifier: "account_hub_presence_\(status.rawValue)"
+        )
     }
 }
 
@@ -991,6 +995,7 @@ struct AccountHubSheet: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(accountLabel)
+                                .linkpointHeading(.h1)
                                 .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
                                 .foregroundStyle(scheme.onSurface.color)
                                 .accessibleLineLimit(1)
@@ -1276,6 +1281,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
         return Group {
             VStack(alignment: .leading, spacing: PipBoyShellStyle.tabSpacing) {
                 Text(PipBoyShellStyle.railHeaderText)
+                    .linkpointHeading(.h2)
                     .linkpointFont(12, weight: .bold, design: layout.displayDesign)
                     .foregroundStyle(scheme.primary.color)
                     .padding(.horizontal, PipBoyShellStyle.headerHorizontalPadding)
@@ -1312,7 +1318,11 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         }
                     }
                     .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
-                    .accessibilityIdentifier(tab.identifier)
+                    .linkpointSelectableControl(
+                        label: tab.localizedLabel(in: locale),
+                        isSelected: active,
+                        identifier: tab.identifier
+                    )
                 }
                 Spacer()
             }
@@ -1343,6 +1353,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(PipBoyShellStyle.bracketedTitle(context.title))
+                            .linkpointHeading(.h1)
                             .linkpointFont(16, weight: .bold, design: layout.displayDesign)
                             .foregroundStyle(scheme.primary.color)
                             .accessibleLineLimit(1)
@@ -1386,7 +1397,11 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                         }
                                 }
                                 .buttonStyle(LinkpointFocusableButtonStyle(shape: Rectangle()))
-                                .accessibilityIdentifier(tab.identifier)
+                                .linkpointSelectableControl(
+                                    label: tab.localizedLabel(in: locale),
+                                    isSelected: active,
+                                    identifier: tab.identifier
+                                )
                             }
                         }
                     }
@@ -1505,6 +1520,7 @@ struct StargateCommandShellView<Content: View>: View {
             if context.isWide {
                 VStack(spacing: StargateShellStyle.tabSpacing) {
                     Text(StargateShellStyle.railHeaderText)
+                        .linkpointHeading(.h2)
                         .linkpointFont(15, weight: .bold, design: layout.displayDesign)
                         .tracking(StargateShellStyle.headerLetterSpacing)
                         .foregroundStyle(scheme.primary.color)
@@ -1540,7 +1556,11 @@ struct StargateCommandShellView<Content: View>: View {
                             }
                         }
                         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.tabCornerRadius))
-                        .accessibilityIdentifier(tab.identifier)
+                        .linkpointSelectableControl(
+                            label: tab.localizedLabel(in: locale),
+                            isSelected: active,
+                            identifier: tab.identifier
+                        )
                     }
                     Spacer()
                 }
@@ -1568,6 +1588,7 @@ struct StargateCommandShellView<Content: View>: View {
                     ) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(context.title)
+                                .linkpointHeading(.h1)
                                 .linkpointFont(16, weight: .bold, design: layout.displayDesign)
                                 .tracking(StargateShellStyle.titleLetterSpacing)
                                 .foregroundStyle(scheme.primary.color)
@@ -1640,7 +1661,11 @@ struct StargateCommandShellView<Content: View>: View {
                                     }
                                 }
                                 .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
-                                .accessibilityIdentifier(tab.identifier)
+                                .linkpointSelectableControl(
+                                    label: tab.localizedLabel(in: locale),
+                                    isSelected: active,
+                                    identifier: tab.identifier
+                                )
                             }
                         }
                         .padding(.horizontal, StargateShellStyle.dockHorizontalPadding)
@@ -1766,7 +1791,11 @@ struct LiquidGlassShellView<Content: View>: View {
                                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
                             }
                             .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
-                            .accessibilityIdentifier(tab.identifier)
+                            .linkpointSelectableControl(
+                                label: tab.localizedLabel(in: locale),
+                                isSelected: active,
+                                identifier: tab.identifier
+                            )
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1796,6 +1825,7 @@ struct LiquidGlassShellView<Content: View>: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.title)
+                            .linkpointHeading(.h1)
                             .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
                             .foregroundStyle(scheme.onSurface.color)
                             .accessibleLineLimit(1)
@@ -1850,7 +1880,11 @@ struct LiquidGlassShellView<Content: View>: View {
                                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
                             }
                             .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
-                            .accessibilityIdentifier(tab.identifier)
+                            .linkpointSelectableControl(
+                                label: tab.localizedLabel(in: locale),
+                                isSelected: active,
+                                identifier: tab.identifier
+                            )
                         }
                     }
                     .padding(.horizontal, LiquidGlassShellStyle.dockRowHorizontalPadding)
@@ -1914,7 +1948,11 @@ struct M3ExpressiveShellView<Content: View>: View {
             .padding(.horizontal, 8)
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 12))
-        .accessibilityIdentifier(tab.identifier)
+        .linkpointSelectableControl(
+            label: tab.localizedLabel(in: locale),
+            isSelected: active,
+            identifier: tab.identifier
+        )
     }
 
     private func dockItem(_ tab: DesignPackTab) -> some View {
@@ -1941,7 +1979,11 @@ struct M3ExpressiveShellView<Content: View>: View {
             .padding(.horizontal, 2)
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 12))
-        .accessibilityIdentifier(tab.identifier)
+        .linkpointSelectableControl(
+            label: tab.localizedLabel(in: locale),
+            isSelected: active,
+            identifier: tab.identifier
+        )
     }
 
     var body: some View {
@@ -1969,6 +2011,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.title)
+                            .linkpointHeading(.h1)
                             .linkpointFont(22, weight: .bold, design: layout.displayDesign)
                             .foregroundStyle(scheme.onSurface.color)
                             .accessibleLineLimit(1)
@@ -2076,9 +2119,11 @@ struct DefaultTabShellView<Content: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
-        .accessibilityIdentifier(tab.identifier)
-        .accessibilityLabel(tab.localizedLabel(in: locale))
-        .accessibilityAddTraits(active ? .isSelected : [])
+        .linkpointSelectableControl(
+            label: tab.localizedLabel(in: locale),
+            isSelected: active,
+            identifier: tab.identifier
+        )
     }
 
     private func dockItem(_ tab: DesignPackTab) -> some View {
@@ -2111,9 +2156,11 @@ struct DefaultTabShellView<Content: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
-        .accessibilityIdentifier(tab.identifier)
-        .accessibilityLabel(tab.localizedLabel(in: locale))
-        .accessibilityAddTraits(active ? .isSelected : [])
+        .linkpointSelectableControl(
+            label: tab.localizedLabel(in: locale),
+            isSelected: active,
+            identifier: tab.identifier
+        )
     }
 
     var body: some View {
@@ -2147,8 +2194,7 @@ struct DefaultTabShellView<Content: View>: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(theme.header(context.title))
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityHeading(.h1)
+                            .linkpointHeading(.h1)
                             .linkpointFont(.title3, weight: layout.headlineWeight)
                             .foregroundStyle(scheme.onSurface.color)
                             .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
@@ -2294,9 +2340,11 @@ struct AdaptiveFallbackShellView<Content: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: cornerRadius))
-        .accessibilityIdentifier(tab.identifier)
-        .accessibilityLabel(tab.localizedLabel(in: locale))
-        .accessibilityAddTraits(active ? .isSelected : [])
+        .linkpointSelectableControl(
+            label: tab.localizedLabel(in: locale),
+            isSelected: active,
+            identifier: tab.identifier
+        )
     }
 
     var body: some View {
@@ -2333,32 +2381,17 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                     spacing: 8
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
-                        #if canImport(UIKit)
-                            Text(theme.header(context.title))
-                                .linkpointHeading(.h1)
-                                .linkpointFont(
-                                    AdaptiveFallbackShellStyle.headerTitleFontSize,
-                                    weight: layout.headlineWeight,
-                                    design: layout.displayDesign
-                                )
-                                .tracking(layout.headerLetterSpacing)
-                                .foregroundStyle(scheme.onSurface.color)
-                                .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
-                                .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
-                        #else
-                            Text(theme.header(context.title))
-                                .accessibilityAddTraits(.isHeader)
-                                .accessibilityHeading(.h1)
-                                .linkpointFont(
-                                    AdaptiveFallbackShellStyle.headerTitleFontSize,
-                                    weight: layout.headlineWeight,
-                                    design: layout.displayDesign
-                                )
-                                .tracking(layout.headerLetterSpacing)
-                                .foregroundStyle(scheme.onSurface.color)
-                                .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
-                                .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
-                        #endif
+                        Text(theme.header(context.title))
+                            .linkpointHeading(.h1)
+                            .linkpointFont(
+                                AdaptiveFallbackShellStyle.headerTitleFontSize,
+                                weight: layout.headlineWeight,
+                                design: layout.displayDesign
+                            )
+                            .tracking(layout.headerLetterSpacing)
+                            .foregroundStyle(scheme.onSurface.color)
+                            .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                            .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
                         if !context.subtitle.isEmpty {
                             Text(context.subtitle)
                                 .linkpointFont(

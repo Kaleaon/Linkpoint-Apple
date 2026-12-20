@@ -652,6 +652,49 @@ final class AssetUploadCacheAndAllocationTests: XCTestCase {
             XCTAssertTrue(remaining.isEmpty)
         }
 
+        func testScheduledGlbExportCleanupRunsOffMainActorWithoutCollision() async throws {
+            let baseDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-glb-async-cleanup-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: baseDir) }
+
+            let converted = try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+                daeBytes: makeMinimalCrateDae(),
+                fileName: "crate.dae"
+            )
+            let glb = try XCTUnwrap(converted.glbBytes)
+
+            let firstURL = try await Task.detached(priority: .userInitiated) {
+                try AssetGlbExporter.writeTemporaryExport(
+                    data: glb,
+                    fileName: "crate.glb",
+                    baseDirectory: baseDir
+                )
+            }.value
+            let secondURL = try await Task.detached(priority: .userInitiated) {
+                try AssetGlbExporter.writeTemporaryExport(
+                    data: glb,
+                    fileName: "crate.glb",
+                    baseDirectory: baseDir
+                )
+            }.value
+
+            // Schedule detached cleanup for the first export and verify the second export stays intact.
+            await AssetGlbExporter.scheduleCleanupTemporaryExport(at: firstURL).value
+            XCTAssertFalse(FileManager.default.fileExists(atPath: firstURL.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: firstURL.deletingLastPathComponent().path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: secondURL.path))
+            XCTAssertEqual(try Data(contentsOf: secondURL), glb)
+
+            // Re-running cleanup on an already-deleted URL is a safe no-op.
+            await AssetGlbExporter.scheduleCleanupTemporaryExport(at: firstURL).value
+
+            await AssetGlbExporter.scheduleCleanupTemporaryExport(at: secondURL).value
+            XCTAssertFalse(FileManager.default.fileExists(atPath: secondURL.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: secondURL.deletingLastPathComponent().path))
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: baseDir.path).isEmpty)
+        }
+
         func testTemporaryGlbExportFailureLeavesNoEmptyFiles() throws {
             let baseDir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("linkpoint-glb-export-fail-\(UUID().uuidString)", isDirectory: true)
