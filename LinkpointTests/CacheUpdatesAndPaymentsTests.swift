@@ -1899,7 +1899,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         let labels = CacheOperationStatusLabels.english
         XCTAssertEqual(
             labels.text(for: .clearingAll),
-            "Clearing all grid caches..."
+            "Clearing all grid caches…"
         )
         XCTAssertEqual(
             labels.text(for: .clearedAll),
@@ -1907,7 +1907,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         )
         XCTAssertEqual(
             labels.text(for: .clearingBucket("Textures")),
-            "Clearing Textures cache..."
+            "Clearing Textures cache…"
         )
         XCTAssertEqual(
             labels.text(for: .clearedBucket("Textures")),
@@ -1924,7 +1924,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         )
         XCTAssertEqual(
             broken.text(for: .clearingBucket("Sounds")),
-            "Clearing Sounds cache..."
+            "Clearing Sounds cache…"
         )
         XCTAssertTrue(
             L10n.Shell.Cache.allKeys.contains(

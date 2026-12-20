@@ -117319,67 +117319,67 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clearing all grid caches..."
+            "value": "Clearing all grid caches…"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "جارٍ مسح جميع ذاكرات الشبكات المؤقتة..."
+            "value": "جارٍ مسح جميع ذاكرات الشبكات المؤقتة…"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Grid-Caches werden geleert..."
+            "value": "Alle Grid-Caches werden geleert…"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Borrando todas las cachés de cuadrículas..."
+            "value": "Borrando todas las cachés de cuadrículas…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vidage de tous les caches de grilles..."
+            "value": "Vidage de tous les caches de grilles…"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Svuotamento di tutte le cache delle griglie..."
+            "value": "Svuotamento di tutte le cache delle griglie…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべてのグリッドキャッシュを消去しています..."
+            "value": "すべてのグリッドキャッシュを消去しています…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모든 그리드 캐시를 지우는 중..."
+            "value": "모든 그리드 캐시를 지우는 중…"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limpando todos os caches de grades..."
+            "value": "Limpando todos os caches de grades…"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Очистка кэшей всех сеток..."
+            "value": "Очистка кэшей всех сеток…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在清除所有网格缓存..."
+            "value": "正在清除所有网格缓存…"
           }
         }
       }
@@ -117461,67 +117461,67 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clearing %1$@ cache..."
+            "value": "Clearing %1$@ cache…"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "جارٍ مسح ذاكرة %1$@ المؤقتة..."
+            "value": "جارٍ مسح ذاكرة %1$@ المؤقتة…"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cache %1$@ wird geleert..."
+            "value": "Cache %1$@ wird geleert…"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Borrando la caché de %1$@..."
+            "value": "Borrando la caché de %1$@…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vidage du cache %1$@..."
+            "value": "Vidage du cache %1$@…"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Svuotamento della cache di %1$@..."
+            "value": "Svuotamento della cache di %1$@…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ キャッシュを消去しています..."
+            "value": "%1$@ キャッシュを消去しています…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 캐시를 지우는 중..."
+            "value": "%1$@ 캐시를 지우는 중…"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limpando o cache de %1$@..."
+            "value": "Limpando o cache de %1$@…"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Очистка кэша %1$@..."
+            "value": "Очистка кэша %1$@…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在清除 %1$@ 缓存..."
+            "value": "正在清除 %1$@ 缓存…"
           }
         }
       }

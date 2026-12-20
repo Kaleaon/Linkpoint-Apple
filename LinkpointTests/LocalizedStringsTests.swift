@@ -42,13 +42,36 @@ final class LocalizedStringsTests: XCTestCase {
         guard
             let entry = strings[key] as? [String: Any],
             let localizations = entry["localizations"] as? [String: Any],
-            let locEntry = localizations[locale] as? [String: Any],
-            let unit = locEntry["stringUnit"] as? [String: Any],
-            let value = unit["value"] as? String
+            let locEntry = localizations[locale] as? [String: Any]
         else {
             return nil
         }
-        return value
+        if let unit = locEntry["stringUnit"] as? [String: Any],
+            let value = unit["value"] as? String
+        {
+            return value
+        }
+        // Plural entries carry variations instead of a plain
+        // stringUnit (session 1640: upload_* plurals read as
+        // missing in every locale). The `other` variant is
+        // the parity representative; fall back to any variant
+        // in sorted order so a locale without `other` still
+        // proves presence.
+        guard
+            let variations = locEntry["variations"] as? [String: Any],
+            let plural = variations["plural"] as? [String: Any]
+        else {
+            return nil
+        }
+        for quantity in ["other"] + plural.keys.sorted() {
+            if let variant = plural[quantity] as? [String: Any],
+                let unit = variant["stringUnit"] as? [String: Any],
+                let value = unit["value"] as? String
+            {
+                return value
+            }
+        }
+        return nil
     }
 
     private func extractPlaceholders(from text: String) -> Set<String> {

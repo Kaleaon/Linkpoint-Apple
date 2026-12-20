@@ -107,9 +107,9 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
     public var clearSuccess: String
 
     public static let english = CacheOperationStatusLabels(
-        clearAllRunning: "Clearing all grid caches...",
+        clearAllRunning: "Clearing all grid caches…",
         clearAllSuccess: "Cleared all grid caches.",
-        clearRunning: "Clearing %1$@ cache...",
+        clearRunning: "Clearing %1$@ cache…",
         clearSuccess: "Cleared %1$@ cache."
     )
 
