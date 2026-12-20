@@ -1812,3 +1812,159 @@ func diagnosticsTelemetrySnapshotExportText(
     )
     return ReportRedactor.redact(formatted)
 }
+
+// MARK: - Mirror cycle 832: upload decode + task-item copy errors
+
+/// Android 7f9ab7a9 + 20c62856 localized the image-upload
+/// decode errors (empty / open / decode, shown in the
+/// upload parse-error notice) and the BoxUnpack
+/// task-item copy result reasons (permission denied,
+/// delivery unverified, not arrived) that the build
+/// studio surfaces verbatim. iOS has no single
+/// coordinator emitting these reasons yet (unpack
+/// progress lives in CommerceInventoryStore; the
+/// decode failure in AssetUploadViews is a bare
+/// string), so this is the labels seam in the c831
+/// ReceiptLabels shape: English defaults, `localized`
+/// resolution in the in-app locale, per-field
+/// degradation (blank / raw-key / stray-% /
+/// placeholder-missing-or-duplicated / control fall
+/// back to English, so a placeholder-less locale
+/// never drops the file or item name), and
+/// single-pass literal rendering (an inserted name is
+/// never rescanned). Live call sites adopt
+/// `localized(in:)` when they take labels; no fake
+/// caller is wired here. Touch / single-window
+/// parameters: these are sheet/banner status strings,
+/// resolved at event time in the current locale, so a
+/// backgrounded-then-foregrounded app never shows a
+/// stale-locale reason.
+struct UploadDecodeAndTaskCopyLabels: Equatable {
+    var decodeImageFile = "Could not decode image file \"%1$@\"."
+    var openImageFile = "Could not open image file \"%1$@\"."
+    var selectedFileEmpty = "Selected file is empty or unreadable."
+    var copyDeliveryUnverified =
+        "Could not verify delivery of \"%1$@\" in Inventory."
+    var copyNoCopyPermission =
+        "\"%1$@\" does not have copy permission."
+    var copyNoPermission =
+        "You do not have permission to copy \"%1$@\" from this object."
+    var copyNotArrivedTimeout =
+        "\"%1$@\" did not arrive in Inventory before timeout."
+
+    static let english = UploadDecodeAndTaskCopyLabels()
+
+    static func localized(in locale: Locale) -> UploadDecodeAndTaskCopyLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> UploadDecodeAndTaskCopyLabels {
+        UploadDecodeAndTaskCopyLabels(
+            decodeImageFile: template(
+                localized(L10n.Shell.Upload.errorDecodeImageFile),
+                key: L10n.Shell.Upload.errorDecodeImageFile,
+                androidKey: "commerce_upload_error_decode_image_file"
+            ) ?? english.decodeImageFile,
+            openImageFile: template(
+                localized(L10n.Shell.Upload.errorOpenImageFile),
+                key: L10n.Shell.Upload.errorOpenImageFile,
+                androidKey: "commerce_upload_error_open_image_file"
+            ) ?? english.openImageFile,
+            selectedFileEmpty: plain(
+                localized(L10n.Shell.Upload.errorSelectedFileEmpty),
+                key: L10n.Shell.Upload.errorSelectedFileEmpty,
+                androidKey: "commerce_upload_error_selected_file_empty"
+            ) ?? english.selectedFileEmpty,
+            copyDeliveryUnverified: template(
+                localized(L10n.Shell.World.unpackCopyDeliveryUnverified),
+                key: L10n.Shell.World.unpackCopyDeliveryUnverified,
+                androidKey: "unpack_copy_delivery_unverified"
+            ) ?? english.copyDeliveryUnverified,
+            copyNoCopyPermission: template(
+                localized(L10n.Shell.World.unpackCopyNoCopyPermission),
+                key: L10n.Shell.World.unpackCopyNoCopyPermission,
+                androidKey: "unpack_copy_no_copy_permission"
+            ) ?? english.copyNoCopyPermission,
+            copyNoPermission: template(
+                localized(L10n.Shell.World.unpackCopyNoPermission),
+                key: L10n.Shell.World.unpackCopyNoPermission,
+                androidKey: "unpack_copy_no_permission"
+            ) ?? english.copyNoPermission,
+            copyNotArrivedTimeout: template(
+                localized(L10n.Shell.World.unpackCopyNotArrivedTimeout),
+                key: L10n.Shell.World.unpackCopyNotArrivedTimeout,
+                androidKey: "unpack_copy_not_arrived_timeout"
+            ) ?? english.copyNotArrivedTimeout
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let normalized = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "%1$s", with: "%1$@")
+        guard !normalized.isEmpty,
+              normalized != key.rawValue,
+              normalized != androidKey,
+              normalized.components(separatedBy: "%1$@").count == 2,
+              !normalized.replacingOccurrences(
+                  of: "%1$@", with: ""
+              ).contains("%"),
+              !normalized.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return normalized
+    }
+
+    /// Single-pass literal substitution: an inserted
+    /// file/item name is never rescanned, so a
+    /// placeholder-shaped name stays literal.
+    func render(_ template: String, _ value: String) -> String {
+        template.replacingOccurrences(of: "%1$@", with: value)
+    }
+
+    func decodeImageError(fileName: String) -> String {
+        render(decodeImageFile, fileName)
+    }
+
+    func openImageError(fileName: String) -> String {
+        render(openImageFile, fileName)
+    }
+
+    func copyNoPermissionReason(itemName: String) -> String {
+        render(copyNoPermission, itemName)
+    }
+
+    func copyNoCopyPermissionReason(itemName: String) -> String {
+        render(copyNoCopyPermission, itemName)
+    }
+
+    func copyDeliveryUnverifiedReason(itemName: String) -> String {
+        render(copyDeliveryUnverified, itemName)
+    }
+
+    func copyNotArrivedReason(itemName: String) -> String {
+        render(copyNotArrivedTimeout, itemName)
+    }
+}

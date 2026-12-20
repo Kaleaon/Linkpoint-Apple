@@ -3438,6 +3438,9 @@ extension LocalizedStrings.Shell {
         public static let dimensionsAreNotPowerOf = L10nKey(rawValue: "shell.upload.dimensions_are_not_power_of")
         public static let easeIn = L10nKey(rawValue: "shell.upload.ease_in")
         public static let easeOut = L10nKey(rawValue: "shell.upload.ease_out")
+        public static let errorDecodeImageFile = L10nKey(rawValue: "shell.upload.error_decode_image_file")
+        public static let errorOpenImageFile = L10nKey(rawValue: "shell.upload.error_open_image_file")
+        public static let errorSelectedFileEmpty = L10nKey(rawValue: "shell.upload.error_selected_file_empty")
         public static let expressionEmote = L10nKey(rawValue: "shell.upload.expression_emote")
         public static let facialExpression = L10nKey(rawValue: "shell.upload.facial_expression")
         public static let file = L10nKey(rawValue: "shell.upload.file")
@@ -3479,7 +3482,7 @@ extension LocalizedStrings.Shell {
         public static let transfer = L10nKey(rawValue: "shell.upload.transfer")
         public static let uploadReceipts = L10nKey(rawValue: "shell.upload.upload_receipts")
         public static let useCurrentFolder = L10nKey(rawValue: "shell.upload.use_current_folder")
-        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder]
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
     }
 
     public enum Voice {
@@ -3520,7 +3523,11 @@ extension LocalizedStrings.Shell {
         public static let planetViewportContentDescription = L10nKey(rawValue: "shell.world.planet_viewport_content_description")
         public static let planetViewportContentDescriptionNamed = L10nKey(rawValue: "shell.world.planet_viewport_content_description_named")
         public static let travellerFallbackName = L10nKey(rawValue: "shell.world.traveller_fallback_name")
-        public static let allKeys: [L10nKey] = [cam, fly, planetViewportContentDescription, planetViewportContentDescriptionNamed, travellerFallbackName]
+        public static let unpackCopyDeliveryUnverified = L10nKey(rawValue: "shell.world.unpack_copy_delivery_unverified")
+        public static let unpackCopyNoCopyPermission = L10nKey(rawValue: "shell.world.unpack_copy_no_copy_permission")
+        public static let unpackCopyNoPermission = L10nKey(rawValue: "shell.world.unpack_copy_no_permission")
+        public static let unpackCopyNotArrivedTimeout = L10nKey(rawValue: "shell.world.unpack_copy_not_arrived_timeout")
+        public static let allKeys: [L10nKey] = [cam, fly, planetViewportContentDescription, planetViewportContentDescriptionNamed, travellerFallbackName, unpackCopyDeliveryUnverified, unpackCopyNoCopyPermission, unpackCopyNoPermission, unpackCopyNotArrivedTimeout]
     }
 
     public enum WorldControls {

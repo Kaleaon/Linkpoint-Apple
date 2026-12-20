@@ -1220,3 +1220,53 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         XCTAssertTrue(redactedText.contains("REDACTED"))
     }
 }
+
+// MARK: - Mirror cycle 832 labels
+
+extension SharedStateSimStatsPolicyTests {
+    func testUploadDecodeAndTaskCopyLabelsAndDegradation() {
+        let german = UploadDecodeAndTaskCopyLabels.resolve { key in
+            switch key {
+            case L10n.Shell.Upload.errorDecodeImageFile:
+                return "Bilddatei \"%1$s\" konnte nicht dekodiert werden."
+            case L10n.Shell.Upload.errorSelectedFileEmpty:
+                return "Die ausgewählte Datei ist leer oder nicht lesbar."
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(
+            german.decodeImageError(fileName: "a.png"),
+            "Bilddatei \"a.png\" konnte nicht dekodiert werden."
+        )
+        XCTAssertEqual(
+            german.selectedFileEmpty,
+            "Die ausgewählte Datei ist leer oder nicht lesbar."
+        )
+        // Raw-key misses degrade per field to English.
+        XCTAssertEqual(
+            german.copyNoPermissionReason(itemName: "Vendor Item"),
+            "You do not have permission to copy \"Vendor Item\" from this object."
+        )
+        XCTAssertEqual(
+            german.copyNotArrivedReason(itemName: "Props"),
+            "\"Props\" did not arrive in Inventory before timeout."
+        )
+        // Placeholder-less / stray-% templates never drop
+        // the name: they degrade to the English template,
+        // and rendering never rescans an inserted name.
+        let broken = UploadDecodeAndTaskCopyLabels.resolve { key in
+            key == L10n.Shell.World.unpackCopyNoCopyPermission
+                ? "Keine Kopierberechtigung"
+                : "100%% \(key.rawValue)"
+        }
+        XCTAssertEqual(
+            broken.copyNoCopyPermissionReason(itemName: "Tip %1$@"),
+            "\"Tip %%1$@\" does not have copy permission."
+        )
+        XCTAssertEqual(
+            broken.selectedFileEmpty,
+            "Selected file is empty or unreadable."
+        )
+    }
+}
