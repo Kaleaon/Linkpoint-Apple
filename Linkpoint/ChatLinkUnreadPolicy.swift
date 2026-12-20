@@ -76,6 +76,43 @@ struct InlineChatLinkSpan: Equatable {
     }
 }
 
+/// Localized caution-sheet title for a tapped web link in chat
+/// (Android ae0ffcbd `notification_web_link_in_chat`, mirror
+/// cycle 815). Blank or raw-key catalog values degrade to the
+/// English title rather than rendering a key in the sheet or
+/// its VoiceOver announcement.
+public struct ChatWebLinkLabels: Equatable, Sendable {
+    public var webLinkInChat: String
+
+    public static let english = ChatWebLinkLabels(
+        webLinkInChat: "Web link in chat"
+    )
+
+    /// Resolve the title in `locale` from the catalog.
+    public static func localized(
+        in locale: Locale
+    ) -> ChatWebLinkLabels {
+        ChatWebLinkLabels(
+            webLinkInChat: L10n.Shell.Notifications
+                .webLinkInChat.localized(in: locale)
+        )
+    }
+
+    /// Sheet title; blank/raw-key values degrade to English.
+    public func title() -> String {
+        let trimmed = webLinkInChat.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.notifications.")
+            || trimmed.hasPrefix("notification_web_link")
+        {
+            return Self.english.webLinkInChat
+        }
+        return webLinkInChat
+    }
+}
+
 enum InlineChatLinkParser {
     /// iOS minimum touch target for a tappable link run; the
     /// host pads line height / hit area to at least this.
@@ -347,7 +384,8 @@ enum InlineChatLinkParser {
     /// host's record-id sequence stays the single source.
     static func webCautionRecord(
         span: InlineChatLinkSpan, senderName: String?, body: String,
-        nextId: Int64, nowMs: Int64
+        nextId: Int64, nowMs: Int64,
+        labels: ChatWebLinkLabels = .english
     ) -> NotificationRecord? {
         guard span.kind == .web,
               case .valid(let url, _, let host) =
@@ -358,7 +396,7 @@ enum InlineChatLinkParser {
         return NotificationRecord(
             id: "chat_link:\(nextId):\(nowMs)",
             category: .links, kind: .webLink,
-            title: "Web link in chat", subtitle: sender,
+            title: labels.title(), subtitle: sender,
             body: body, timestampMs: nowMs, status: .unread,
             requiresCaution: true, url: url, host: host,
             senderName: sender.isEmpty ? nil : sender

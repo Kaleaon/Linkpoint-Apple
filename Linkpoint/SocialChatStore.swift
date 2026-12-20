@@ -4292,14 +4292,16 @@ final class SocialChatStore {
         span: InlineChatLinkSpan,
         senderName: String?,
         body: String,
-        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        locale: Locale = .current
     ) -> NotificationRecord? {
         guard let record = InlineChatLinkParser.webCautionRecord(
             span: span,
             senderName: senderName,
             body: body,
             nextId: nextNotificationId(),
-            nowMs: nowMs
+            nowMs: nowMs,
+            labels: .localized(in: locale)
         ) else {
             return nil
         }

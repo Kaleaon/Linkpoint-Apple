@@ -129,6 +129,32 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
         XCTAssertEqual(InlineChatLinkParser.minimumTapTargetPoints, 44)
     }
 
+    func testWebLinkCautionTitleLabelsDegradeAndLocalize() {
+        // Mirror cycle 815 (Android ae0ffcbd): English default
+        // pins the pre-existing title; blank/raw-key degrade.
+        XCTAssertEqual(ChatWebLinkLabels.english.title(),
+                       "Web link in chat")
+        XCTAssertEqual(ChatWebLinkLabels(webLinkInChat: "  ")
+            .title(), "Web link in chat")
+        XCTAssertEqual(ChatWebLinkLabels(
+            webLinkInChat: "shell.notifications.web_link_in_chat"
+        ).title(), "Web link in chat")
+        XCTAssertEqual(ChatWebLinkLabels(
+            webLinkInChat: "Weblink im Chat"
+        ).title(), "Weblink im Chat")
+        let spans = InlineChatLinkParser.parse(
+            "Guide: https://community.secondlife.com."
+        )
+        let record = InlineChatLinkParser.webCautionRecord(
+            span: spans[0], senderName: "Alice", body: "Guide",
+            nextId: 11, nowMs: 2000,
+            labels: ChatWebLinkLabels(
+                webLinkInChat: "Weblink im Chat"
+            )
+        )
+        XCTAssertEqual(record?.title, "Weblink im Chat")
+    }
+
     func testReadCursorsTrackChannelsAndExcludeOutgoingSelfMutedSystem() {
         let selfId = UUID()
         let alice = UUID()
