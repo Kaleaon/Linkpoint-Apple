@@ -509,15 +509,15 @@ private struct LocalChatTranscriptView: View {
                             line: line,
                             hideResidentNames: hideResidentNames,
                             keywordMatcher:
-                                KeywordAlertMatcher.compile(
-                                    config: voiceStore
-                                        .keywordAlertConfig,
-                                    avatarName: lifecycleStore
-                                        .signedInDisplayName
-                                ),
+                            KeywordAlertMatcher.compile(
+                                config: voiceStore
+                                    .keywordAlertConfig,
+                                avatarName: lifecycleStore
+                                    .signedInDisplayName
+                            ),
                             keywordHighlightStyle:
-                                voiceStore.keywordAlertConfig
-                                    .highlightStyle,
+                            voiceStore.keywordAlertConfig
+                                .highlightStyle,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             linkLabelProvider: linkWiring.linkLabelProvider,
                             isLinkLoadingProvider: linkWiring.isLinkLoadingProvider,
@@ -813,7 +813,7 @@ private struct LocalChatRowView: View {
                         KeywordAlertBadgeView(
                             style: keywordHighlightStyle,
                             identifier:
-                                "chat_keyword_alert_badge_\(line.id)"
+                            "chat_keyword_alert_badge_\(line.id)"
                         )
                     }
                     timestampView
@@ -830,13 +830,13 @@ private struct LocalChatRowView: View {
                                         .displayLabel(
                                             for: span,
                                             resolvedName:
-                                                linkLabelProvider?(
-                                                    span
-                                                ),
+                                            linkLabelProvider?(
+                                                span
+                                            ),
                                             isLoading:
-                                                isLinkLoadingProvider?(
-                                                    span
-                                                ) ?? false
+                                            isLinkLoadingProvider?(
+                                                span
+                                            ) ?? false
                                         )
                                 }
                             ),
@@ -852,9 +852,9 @@ private struct LocalChatRowView: View {
                     line.isMention
                         ? Color.accentColor.opacity(0.15)
                         : keywordMatched
-                            ? keywordHighlightColor
-                                .opacity(0.12)
-                            : Color.clear
+                        ? keywordHighlightColor
+                            .opacity(0.12)
+                        : Color.clear
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .environment(\.openURL, OpenURLAction { url in

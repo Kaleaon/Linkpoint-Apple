@@ -318,13 +318,13 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                                     .displayLabel(
                                                         for: span,
                                                         resolvedName:
-                                                            linkLabelProvider?(
-                                                                span
-                                                            ),
+                                                        linkLabelProvider?(
+                                                            span
+                                                        ),
                                                         isLoading:
-                                                            isLinkLoadingProvider?(
-                                                                span
-                                                            ) ?? false
+                                                        isLinkLoadingProvider?(
+                                                            span
+                                                        ) ?? false
                                                     )
                                             }
                                         ),
@@ -340,9 +340,9 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                 line.isMention
                                     ? Color.accentColor.opacity(0.15)
                                     : keywordMatched
-                                        ? keywordHighlightColor
-                                            .opacity(0.12)
-                                        : Color.clear
+                                    ? keywordHighlightColor
+                                        .opacity(0.12)
+                                    : Color.clear
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .environment(\.openURL, OpenURLAction { url in
@@ -453,7 +453,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
         KeywordAlertBadgeView(
             style: keywordHighlightStyle,
             identifier:
-                "chat_keyword_alert_badge_\(line.id)"
+            "chat_keyword_alert_badge_\(line.id)"
         )
     }
 

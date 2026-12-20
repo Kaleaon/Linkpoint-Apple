@@ -1043,8 +1043,8 @@ struct MinimapSnapshot: Equatable {
             let key = isVectorGrid
                 ? L10n.Shell.Minimap.statusLiveVector
                 : hasTiles
-                    ? L10n.Shell.Minimap.statusLive
-                    : L10n.Shell.Minimap.statusLiveNoTiles
+                ? L10n.Shell.Minimap.statusLive
+                : L10n.Shell.Minimap.statusLiveNoTiles
             return key.formatted(
                 in: locale,
                 values: ["span": "\(span)", "orientation": orientation]

@@ -378,7 +378,7 @@ enum RadarAccessibility {
         if let locale {
             countLabel = avatars.count == 1
                 ? L10n.Shell.Radar.summaryCountOne
-                    .localized(in: locale)
+                .localized(in: locale)
                 : L10n.Shell.Radar.summaryCountMany.formatted(
                     in: locale, values: ["count": "\(avatars.count)"]
                 )
@@ -405,12 +405,12 @@ enum RadarAccessibility {
                     roleBreakdown.append(
                         friendCount == 1
                             ? L10n.Shell.Radar.summaryFriendOne
-                                .localized(in: locale)
+                            .localized(in: locale)
                             : L10n.Shell.Radar.summaryFriendMany
-                                .formatted(
-                                    in: locale,
-                                    values: ["count": "\(friendCount)"]
-                                )
+                            .formatted(
+                                in: locale,
+                                values: ["count": "\(friendCount)"]
+                            )
                     )
                 } else {
                     roleBreakdown.append(friendCount == 1 ? "1 friend" : "\(friendCount) friends")
