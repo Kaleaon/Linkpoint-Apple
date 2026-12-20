@@ -130,6 +130,10 @@ struct WorldBottomEndState: Equatable {
     /// selection cannot be mutated while hidden. A touch lock
     /// alone does not hide the selector.
     var rlvaHudHidden: Bool = false
+    /// Resident-driven live HUD hide toggle (`Hide HUDs` / `Option+Shift+H`):
+    /// hides the scale row and dims the HUD chip without hiding the chip itself
+    /// so the resident can restore HUDs in one tap.
+    var userHudHidden: Bool = false
 
     /// The Cam chip selected rule, verbatim: expanded, OR a
     /// non-zero hover height (|hover| > 0.004).
@@ -157,6 +161,7 @@ struct WorldBottomEndState: Equatable {
 
     var hudScaleRowVisible: Bool {
         !rlvaHudHidden
+            && !userHudHidden
             && (displayedHudId != nil || (showAllHuds && !wornHuds.isEmpty))
     }
 
@@ -281,6 +286,8 @@ struct WorldBottomEndActions {
     var onSelectHud: (Int64?) -> Void = { _ in }
     /// Toggle Firestorm-style Show All HUD Attachments mode.
     var onSetShowAllHuds: (Bool) -> Void = { _ in }
+    /// Toggle resident-driven live HUD visibility without clearing selection or layout.
+    var onSetUserHudHidden: (Bool) -> Void = { _ in }
 }
 
 // MARK: - The cluster (W7)
@@ -570,6 +577,10 @@ struct WorldBottomEndCluster: View {
 
     private var hudChip: some View {
         Menu {
+            Button(action: { actions.onSetUserHudHidden(!state.userHudHidden) }, label: {
+                Text(state.userHudHidden ? L10n.Shell.World.showHuds.key : L10n.Shell.World.hideHuds.key)
+            })
+            Divider()
             Button(action: { actions.onSetShowAllHuds(!state.showAllHuds) }, label: {
                 Text(state.showAllHuds ? "Show All HUDs · shown" : "Show All HUDs")
             })
@@ -585,7 +596,7 @@ struct WorldBottomEndCluster: View {
         } label: {
             ThemedHudChipLabel(
                 label: "HUD",
-                active: state.displayedHudId != nil || state.showAllHuds,
+                active: !state.userHudHidden && (state.displayedHudId != nil || state.showAllHuds),
                 minHeight: 48
             )
         }

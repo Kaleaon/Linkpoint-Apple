@@ -97,6 +97,7 @@ let package = Package(
                 "AppUpdateViews.swift",
                 "AssetStreamingView.swift",
                 "AssetUploadViews.swift",
+                "AttachmentPointPickerSheet.swift",
                 "AvAudioSessionCoordinator.swift",
                 "AvatarHealthSheetView.swift",
                 "BackgroundSessionSettingsView.swift",

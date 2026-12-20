@@ -92,10 +92,23 @@ final class DesktopShellControlsTests: XCTestCase {
 
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .openSettings))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .toggleHud))
+        XCTAssertNil(ShellCommandRouter.desktopWindow(for: .toggleWornHuds))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .cycleCameraMode))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .resetCamera))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .openPeople))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .openAppearance))
+    }
+
+    @MainActor
+    func testToggleWornHudsCommandDispatchesWithoutOpeningWindow() {
+        let router = ShellCommandRouter()
+        var openedWindows: [LinkpointDesktopWindow] = []
+        router.openWindowHandler = { openedWindows.append($0) }
+
+        router.send(.toggleWornHuds)
+        XCTAssertEqual(router.lastCommand, .toggleWornHuds)
+        XCTAssertEqual(router.sequence, 1)
+        XCTAssertTrue(openedWindows.isEmpty)
     }
 
     // MARK: - CameraRigCouplingState & BaseWorldRenderEngine Desktop Orbit / Pan

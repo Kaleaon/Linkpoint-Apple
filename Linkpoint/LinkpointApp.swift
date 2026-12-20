@@ -3695,6 +3695,7 @@ struct DockedSessionHost: View {
             case .openAnimationOverrider:
                 window.raisePanel("animation_override")
             case .captureSnapshot,
+                 .toggleWornHuds,
                  .standUp,
                  .cycleCameraMode,
                  .setCameraMode,
@@ -4233,6 +4234,7 @@ struct SessionShellHost: View {
             case .openAnimationOverrider:
                 modalCoordinator.present(.tool(.clientAo))
             case .captureSnapshot,
+                 .toggleWornHuds,
                  .standUp,
                  .cycleCameraMode,
                  .setCameraMode,
@@ -4681,6 +4683,12 @@ struct UnavailableFeatureSheetView: View {
                     shellCommandRouter.send(.toggleHud)
                 }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button(L10n.Shell.AppShell.menuHideShowWornHuds.key) {
+                    shellCommandRouter.send(.toggleWornHuds)
+                }
+                .keyboardShortcut("h", modifiers: [.option, .shift])
                 .disabled(!hasSession)
 
                 Button(L10n.Shell.AppShell.diagnostics.key) {

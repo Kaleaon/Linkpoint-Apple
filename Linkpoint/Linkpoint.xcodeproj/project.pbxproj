@@ -183,6 +183,7 @@
 		C475475475475460 /* BuildStudioAssetPickerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475461 /* BuildStudioAssetPickerPolicy.swift */; };
 		B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000002 /* BuildStudioTextureLogic.swift */; };
 		B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */; };
+		B30700000000000000000009 /* AttachmentPointPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3070000000000000000000A /* AttachmentPointPickerSheet.swift */; };
 		B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000006 /* BuildStudioSheetView.swift */; };
 		B30600000000000000000011 /* ModifyMaterialParamsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000012 /* ModifyMaterialParamsClient.swift */; };
 		F10B00000000000000000001 /* OutfitLookbookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000002 /* OutfitLookbookStore.swift */; };
@@ -1225,6 +1226,7 @@
 		C475475475475461 /* BuildStudioAssetPickerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicy.swift; sourceTree = "<group>"; };
 		B30600000000000000000002 /* BuildStudioTextureLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogic.swift; sourceTree = "<group>"; };
 		B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryAssetPickerSheetView.swift; sourceTree = "<group>"; };
+		B3070000000000000000000A /* AttachmentPointPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentPointPickerSheet.swift; sourceTree = "<group>"; };
 		B30600000000000000000006 /* BuildStudioSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioSheetView.swift; sourceTree = "<group>"; };
 		B30600000000000000000012 /* ModifyMaterialParamsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModifyMaterialParamsClient.swift; sourceTree = "<group>"; };
 		F10B00000000000000000002 /* OutfitLookbookStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStore.swift; sourceTree = "<group>"; };
@@ -2272,6 +2274,7 @@
 				C475475475475461 /* BuildStudioAssetPickerPolicy.swift */,
 				B30600000000000000000002 /* BuildStudioTextureLogic.swift */,
 				B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */,
+				B3070000000000000000000A /* AttachmentPointPickerSheet.swift */,
 				B30600000000000000000006 /* BuildStudioSheetView.swift */,
 				B30600000000000000000012 /* ModifyMaterialParamsClient.swift */,
 				F10B00000000000000000002 /* OutfitLookbookStore.swift */,
@@ -3414,6 +3417,7 @@
 				C475475475475460 /* BuildStudioAssetPickerPolicy.swift in Sources */,
 				B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */,
 				B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */,
+				B30700000000000000000009 /* AttachmentPointPickerSheet.swift in Sources */,
 				B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */,
 				B30600000000000000000011 /* ModifyMaterialParamsClient.swift in Sources */,
 				F10B00000000000000000001 /* OutfitLookbookStore.swift in Sources */,
