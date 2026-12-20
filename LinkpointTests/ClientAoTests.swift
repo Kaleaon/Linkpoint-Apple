@@ -780,4 +780,174 @@ final class ClientAoTests: XCTestCase {
             smart
         )
     }
+
+    // MARK: - Controller per-slot facet (s1653)
+
+    private var walk2: ClientAoAnimEntry {
+        ClientAoAnimEntry(
+            itemId: uuid("66666666-6666-6666-6666-666666666666"),
+            assetId: uuid("66666666-6666-6666-6666-666666666667"),
+            name: "Strut"
+        )
+    }
+
+    private func facetProfile(
+        _ mutate: (inout ClientAoSet) -> Void = { _ in }
+    ) -> ClientAoProfile {
+        var set = ClientAoSet(
+            id: "s1", name: "Main",
+            slots: [
+                .stand: [stand1, stand2],
+                .walk: [walk, walk2],
+                .sit: [sit],
+            ],
+            standCycleSeconds: 10
+        )
+        mutate(&set)
+        return ClientAoProfile(
+            enabled: true, activeSetId: "s1", sets: [set]
+        )
+    }
+
+    func testPerSlotWalkCyclingAndCycleDisabledHold() {
+        var profile = facetProfile()
+        profile.sets[0] = profile.sets[0].withSlotConfig(
+            slot: .walk,
+            config: ClientAoSlotConfig(
+                cycleEnabled: true, cycleSeconds: 5
+            )
+        )
+        let controller = ClientAoController()
+        let walking = ClientAoLocomotionState(forward: 1)
+        var result = controller.evaluate(
+            profile: profile, locomotion: walking, nowMs: 1_000
+        )
+        XCTAssertEqual(result.runtime.playingName, "Catwalk")
+        result = controller.evaluate(
+            profile: profile, locomotion: walking, nowMs: 5_999
+        )
+        XCTAssertEqual(result.runtime.playingName, "Catwalk")
+        XCTAssertTrue(result.updates.isEmpty)
+        result = controller.evaluate(
+            profile: profile, locomotion: walking, nowMs: 6_000
+        )
+        XCTAssertEqual(result.runtime.playingName, "Strut")
+        XCTAssertEqual(controller.selectedIndexForSlot(.walk), 1)
+        XCTAssertEqual(
+            controller.remainingSlotCycleMs(
+                set: profile.sets[0], slot: .walk, nowMs: 6_000
+            ),
+            5_000
+        )
+        // Cycle off: holds past any interval.
+        profile.sets[0] = profile.sets[0].withSlotConfig(
+            slot: .walk,
+            config: ClientAoSlotConfig(
+                cycleEnabled: false, cycleSeconds: 5
+            )
+        )
+        result = controller.evaluate(
+            profile: profile, locomotion: walking, nowMs: 999_000
+        )
+        XCTAssertEqual(result.runtime.playingName, "Strut")
+    }
+
+    func testTransportStepSelectAndClear() {
+        let profile = facetProfile()
+        let controller = ClientAoController()
+        let standing = ClientAoLocomotionState()
+        var result = controller.evaluate(
+            profile: profile, locomotion: standing, nowMs: 1_000
+        )
+        XCTAssertEqual(result.runtime.playingName, "Stand 1")
+        result = controller.evaluate(
+            profile: profile, locomotion: standing, nowMs: 2_000,
+            forceStepDirection: .previous
+        )
+        XCTAssertEqual(result.runtime.playingName, "Stand 2")
+        result = controller.evaluate(
+            profile: profile, locomotion: standing, nowMs: 3_000,
+            selectSlot: .stand, selectAssetId: stand1.assetId
+        )
+        XCTAssertEqual(result.runtime.playingName, "Stand 1")
+        XCTAssertFalse(controller.selectSlotIndex(
+            set: profile.sets[0], slot: .stand,
+            assetId: walk.assetId, nowMs: 3_500
+        ))
+        XCTAssertFalse(controller.clearPlayingAsset(walk.assetId))
+        XCTAssertTrue(
+            controller.clearPlayingAsset(stand1.assetId)
+        )
+        result = controller.evaluate(
+            profile: profile, locomotion: standing, nowMs: 4_000
+        )
+        XCTAssertEqual(result.runtime.playingName, "Stand 1")
+        controller.invalidateSimulatorState()
+        XCTAssertNil(controller.currentPlayingAssetId())
+    }
+
+    func testMouselookHudYieldAndSitModes() {
+        let standing = ClientAoLocomotionState(isMouselook: true)
+        var profile = facetProfile { $0.mouselookStandDisable = true }
+        let controller = ClientAoController()
+        var result = controller.evaluate(
+            profile: profile, locomotion: standing, nowMs: 1_000
+        )
+        XCTAssertNil(result.runtime.playingName)
+        XCTAssertTrue(result.runtime.mouselookSuppressed)
+        // Other slots unaffected by mouselook stand disable.
+        result = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(
+                forward: 1, isMouselook: true
+            ),
+            nowMs: 2_000
+        )
+        XCTAssertEqual(result.runtime.playingName, "Catwalk")
+
+        profile = facetProfile { $0.yieldToHudAo = true }
+        result = controller.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(),
+            nowMs: 3_000, hudAoConflictDetected: true,
+            hudAoConflictSourceName: "HUD AO"
+        )
+        XCTAssertNil(result.runtime.playingName)
+        XCTAssertTrue(result.runtime.yieldedToHudAo)
+        XCTAssertEqual(
+            result.runtime.hudAoConflictSourceName, "HUD AO"
+        )
+
+        let seated = ClientAoLocomotionState(isSeated: true)
+        profile = facetProfile {
+            $0 = $0.withSitOverrideMode(.smart)
+        }
+        result = controller.evaluate(
+            profile: profile, locomotion: seated, nowMs: 4_000
+        )
+        XCTAssertEqual(result.runtime.playingName, "Lounge Sit")
+        result = controller.evaluate(
+            profile: profile, locomotion: seated, nowMs: 5_000,
+            worldAnimationSourceActive: true,
+            worldAnimationSourceName: "Chair"
+        )
+        XCTAssertNil(result.runtime.playingName)
+        XCTAssertTrue(result.runtime.smartSitYielded)
+        XCTAssertEqual(
+            result.runtime.furnitureSitSourceName, "Chair"
+        )
+        profile = facetProfile {
+            $0 = $0.withSitOverrideMode(.always)
+        }
+        result = controller.evaluate(
+            profile: profile, locomotion: seated, nowMs: 6_000,
+            foreignSeatAnimationActive: true
+        )
+        XCTAssertEqual(result.runtime.playingName, "Lounge Sit")
+        profile = facetProfile()
+        result = controller.evaluate(
+            profile: profile, locomotion: seated, nowMs: 7_000
+        )
+        XCTAssertNil(result.runtime.playingName)
+        XCTAssertFalse(result.runtime.yieldedToFurnitureSit)
+    }
 }

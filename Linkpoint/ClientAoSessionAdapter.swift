@@ -212,11 +212,30 @@ final class ClientAoSessionAdapter {
         profile: ClientAoProfile,
         locomotion: ClientAoLocomotionState,
         nowMs: Int64,
-        forceNextStand: Bool = false
+        forceNextStand: Bool = false,
+        hudAoConflictDetected: Bool = false,
+        hudAoConflictSourceName: String? = nil,
+        worldAnimationSourceActive: Bool = false,
+        worldAnimationSourceName: String? = nil,
+        foreignSeatAnimationActive: Bool = false,
+        forceStepDirection: ClientAoStepDirection? = nil,
+        selectSlot: ClientAoSlot? = nil,
+        selectAssetId: UUID? = nil
     ) -> [(UUID, Bool)] {
         lastLocomotion = locomotion
         let (updates, newRuntime) = controller.evaluate(
-            profile: profile, locomotion: locomotion, nowMs: nowMs, forceNextStand: forceNextStand
+            profile: profile,
+            locomotion: locomotion,
+            nowMs: nowMs,
+            forceNextStand: forceNextStand,
+            hudAoConflictDetected: hudAoConflictDetected,
+            hudAoConflictSourceName: hudAoConflictSourceName,
+            worldAnimationSourceActive: worldAnimationSourceActive,
+            worldAnimationSourceName: worldAnimationSourceName,
+            foreignSeatAnimationActive: foreignSeatAnimationActive,
+            forceStepDirection: forceStepDirection,
+            selectSlot: selectSlot,
+            selectAssetId: selectAssetId
         )
         runtime = newRuntime
         #if canImport(UIKit)

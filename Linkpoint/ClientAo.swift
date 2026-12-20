@@ -239,10 +239,10 @@ struct ClientAoSet: Equatable {
     var randomizeStands: Bool
     var overrideSits: Bool
     /// Yield to a worn scripted HUD AO (`yieldToHudAo`;
-    /// persisted for codec parity, controller wiring queued).
+    /// controller yields when a HUD conflict is reported).
     var yieldToHudAo: Bool
     /// Pause Stand overrides in Mouselook
-    /// (`mouselookStandDisable`; controller wiring queued).
+    /// (`mouselookStandDisable`; controller pauses Stand).
     var mouselookStandDisable: Bool
     /// Explicit sit policy; nil derives from `overrideSits`
     /// (legacy sets, `resolvedSitOverrideMode`).
@@ -427,6 +427,9 @@ struct ClientAoLocomotionState: Equatable {
     var isRunning: Bool = false
     var isSeated: Bool = false
     var isGroundSitting: Bool = false
+    /// Mouselook camera active (`isMouselook`); no iOS
+    /// source yet, defaults false like the other flags.
+    var isMouselook: Bool = false
 
     /// Slot detection (`detectSlot`), precedence verbatim:
     /// seated → ground-sit → flying (up / move / hover) →
@@ -479,7 +482,8 @@ struct ClientAoLocomotionState: Equatable {
         isFlying: Bool = false,
         isRunning: Bool = false,
         isSeated: Bool = false,
-        isGroundSitting: Bool = false
+        isGroundSitting: Bool = false,
+        isMouselook: Bool = false
     ) -> ClientAoLocomotionState {
         func sign(_ value: Float) -> Int {
             if value > 0.01 { return 1 }
@@ -494,7 +498,8 @@ struct ClientAoLocomotionState: Equatable {
             isFlying: isFlying,
             isRunning: isRunning,
             isSeated: isSeated,
-            isGroundSitting: isGroundSitting
+            isGroundSitting: isGroundSitting,
+            isMouselook: isMouselook
         )
     }
 }
@@ -507,6 +512,22 @@ struct ClientAoRuntimeState: Equatable {
     var detectedSlot: ClientAoSlot = .stand
     var playingAssetId: UUID?
     var playingName: String?
+    var hudAoConflictDetected: Bool = false
+    var hudAoConflictSourceName: String?
+    var yieldedToHudAo: Bool = false
+    var mouselookSuppressed: Bool = false
+    var yieldedToFurnitureSit: Bool = false
+    var furnitureSitSourceName: String?
+
+    /// Android `smartSitYielded` alias.
+    var smartSitYielded: Bool { yieldedToFurnitureSit }
+}
+
+/// Manual stepping direction for AO transport controls
+/// (`AoStepDirection`).
+enum ClientAoStepDirection: Equatable {
+    case next
+    case previous
 }
 
 // MARK: - Controller (trunk verbatim)
@@ -527,11 +548,9 @@ struct ClientAoRuntimeState: Equatable {
 final class ClientAoController {
     private var playingAssetId: UUID?
     private var playingName: String?
-    /// Written on every evaluate, never read — kept for
-    /// fidelity with the trunk, which does the same.
     private var lastSlot: ClientAoSlot = .stand
-    private var standIndex: Int = 0
-    private var lastStandSwitchMs: Int64 = 0
+    private var slotIndices: [ClientAoSlot: Int] = [:]
+    private var lastSlotSwitchMs: [ClientAoSlot: Int64] = [:]
 
     private let randomIndex: (Int) -> Int
 
@@ -541,76 +560,228 @@ final class ClientAoController {
 
     func currentPlayingAssetId() -> UUID? { playingAssetId }
 
+    func selectedIndexForSlot(_ slot: ClientAoSlot) -> Int {
+        slotIndices[slot] ?? 0
+    }
+
+    /// Record the selected index for `slot` without
+    /// emitting packets (`selectSlotIndex`); false when
+    /// `assetId` is not assigned to the slot.
+    @discardableResult
+    func selectSlotIndex(
+        set: ClientAoSet,
+        slot: ClientAoSlot,
+        assetId: UUID,
+        nowMs: Int64
+    ) -> Bool {
+        let candidates = set.animationsFor(slot)
+        guard let idx = candidates.firstIndex(where: {
+            $0.assetId == assetId
+        }) else { return false }
+        slotIndices[slot] = idx
+        lastSlotSwitchMs[slot] = nowMs
+        return true
+    }
+
+    private func runtime(
+        enabled: Bool,
+        set: ClientAoSet,
+        slot: ClientAoSlot,
+        hudConflict: Bool = false,
+        hudSource: String? = nil,
+        yieldedToHud: Bool = false,
+        mouselookSuppressed: Bool = false,
+        yieldedToFurniture: Bool = false,
+        furnitureSource: String? = nil,
+        playing: Bool = false
+    ) -> ClientAoRuntimeState {
+        ClientAoRuntimeState(
+            enabled: enabled,
+            activeSetId: set.id,
+            activeSetName: set.name,
+            detectedSlot: slot,
+            playingAssetId: playing ? playingAssetId : nil,
+            playingName: playing ? playingName : nil,
+            hudAoConflictDetected: hudConflict,
+            hudAoConflictSourceName: hudSource,
+            yieldedToHudAo: yieldedToHud,
+            mouselookSuppressed: mouselookSuppressed,
+            yieldedToFurnitureSit: yieldedToFurniture,
+            furnitureSitSourceName: furnitureSource
+        )
+    }
+
     /// Evaluate `profile` against `locomotion` at `nowMs`
-    /// (milliseconds) and return the `(assetId, start)`
-    /// diffs plus the updated runtime state. At most two
-    /// diffs: stop the previous asset, start the new one.
+    /// and return the `(assetId, start)` diffs plus the
+    /// updated runtime state. Mirrors Android
+    /// `ClientAoController.evaluate`: HUD-AO yield,
+    /// mouselook stand disable, three-mode sit override,
+    /// per-slot cycling and transport stepping. The
+    /// conflict/seat signals default false/nil — no iOS
+    /// source exists yet, so nothing is faked; the
+    /// adapter passes them through when a source lands.
     func evaluate(
         profile: ClientAoProfile,
         locomotion: ClientAoLocomotionState,
         nowMs: Int64,
-        forceNextStand: Bool = false
+        forceNextStand: Bool = false,
+        hudAoConflictDetected: Bool = false,
+        hudAoConflictSourceName: String? = nil,
+        worldAnimationSourceActive: Bool = false,
+        worldAnimationSourceName: String? = nil,
+        foreignSeatAnimationActive: Bool = false,
+        forceStepDirection: ClientAoStepDirection? = nil,
+        selectSlot: ClientAoSlot? = nil,
+        selectAssetId: UUID? = nil
     ) -> (updates: [(UUID, Bool)], runtime: ClientAoRuntimeState) {
         let activeSet = profile.activeSet()
         let slot = locomotion.detectSlot()
         lastSlot = slot
 
+        if let selectSlot, let selectAssetId {
+            selectSlotIndex(
+                set: activeSet, slot: selectSlot,
+                assetId: selectAssetId, nowMs: nowMs
+            )
+        }
+
         if !profile.enabled {
-            let stopList = stopCurrent()
-            return (stopList, ClientAoRuntimeState(
-                enabled: false,
-                activeSetId: activeSet.id,
-                activeSetName: activeSet.name,
-                detectedSlot: slot,
-                playingAssetId: nil,
-                playingName: nil
+            return (stopCurrent(), runtime(
+                enabled: false, set: activeSet, slot: slot,
+                hudConflict: hudAoConflictDetected,
+                hudSource: hudAoConflictSourceName
             ))
         }
 
-        // Smart Sit Override: sitting on furniture with
-        // overrideSits off yields to the furniture pose.
-        if slot == .sit && !activeSet.overrideSits {
-            let stopList = stopCurrent()
-            return (stopList, ClientAoRuntimeState(
-                enabled: true,
-                activeSetId: activeSet.id,
-                activeSetName: activeSet.name,
-                detectedSlot: slot,
-                playingAssetId: nil,
-                playingName: nil
+        if hudAoConflictDetected && activeSet.yieldToHudAo {
+            return (stopCurrent(), runtime(
+                enabled: true, set: activeSet, slot: slot,
+                hudConflict: true,
+                hudSource: hudAoConflictSourceName,
+                yieldedToHud: true
             ))
         }
 
-        let desired = selectAnimationForSlot(activeSet, slot: slot, nowMs: nowMs, forceNextStand: forceNextStand)
+        if slot == .stand && locomotion.isMouselook
+            && activeSet.mouselookStandDisable {
+            return (stopCurrent(), runtime(
+                enabled: true, set: activeSet, slot: slot,
+                hudConflict: hudAoConflictDetected,
+                hudSource: hudAoConflictSourceName,
+                mouselookSuppressed: true
+            ))
+        }
+
+        // Three-mode sit override: off always pauses on
+        // sit; smart yields when an in-world object
+        // animates the avatar, plays on unscripted seats;
+        // always plays. Ground sit is unaffected. Legacy
+        // sets resolve off/always from `overrideSits`, so
+        // pre-s1650 behaviour is unchanged.
+        let seatSourceActive = worldAnimationSourceActive
+            || foreignSeatAnimationActive
+        if slot == .sit {
+            switch activeSet.resolvedSitOverrideMode() {
+            case .off:
+                return (stopCurrent(), runtime(
+                    enabled: true, set: activeSet, slot: slot,
+                    hudConflict: hudAoConflictDetected,
+                    hudSource: hudAoConflictSourceName
+                ))
+            case .smart where seatSourceActive:
+                return (stopCurrent(), runtime(
+                    enabled: true, set: activeSet, slot: slot,
+                    hudConflict: hudAoConflictDetected,
+                    hudSource: hudAoConflictSourceName,
+                    yieldedToFurniture: true,
+                    furnitureSource: worldAnimationSourceName
+                ))
+            case .smart, .always:
+                break
+            }
+        }
+
+        let step = forceStepDirection
+            ?? (forceNextStand ? .next : nil)
+        let (resolvedSlot, candidates) =
+            resolveFallbackSlotAndCandidates(activeSet, slot: slot)
+        let explicitId = selectSlot == resolvedSlot
+            ? selectAssetId : nil
+        let desired = selectAnimationForSlot(
+            set: activeSet,
+            resolvedSlot: resolvedSlot,
+            candidates: candidates,
+            nowMs: nowMs,
+            stepDirection: step,
+            explicitAssetId: explicitId
+        )
         var updates: [(UUID, Bool)] = []
         if let desired {
             if desired.assetId != playingAssetId {
-                if let prev = playingAssetId { updates.append((prev, false)) }
+                if let prev = playingAssetId {
+                    updates.append((prev, false))
+                }
                 updates.append((desired.assetId, true))
                 playingAssetId = desired.assetId
                 playingName = desired.name
-                if slot == .stand {
-                    lastStandSwitchMs = nowMs
-                }
+                lastSlotSwitchMs[resolvedSlot] = nowMs
             }
         } else {
             updates += stopCurrent()
         }
 
-        return (updates, ClientAoRuntimeState(
-            enabled: true,
-            activeSetId: activeSet.id,
-            activeSetName: activeSet.name,
-            detectedSlot: slot,
-            playingAssetId: playingAssetId,
-            playingName: playingName
+        return (updates, runtime(
+            enabled: true, set: activeSet, slot: slot,
+            hudConflict: hudAoConflictDetected,
+            hudSource: hudAoConflictSourceName,
+            playing: true
         ))
     }
 
-    /// Stop any active override cleanly (e.g. on
-    /// disconnect or logout). The adapter sends the diff
-    /// while a session is still attached; on detach the
-    /// core clears its own animations anyway.
+    /// Clear simulator playback tracking after a teleport
+    /// or region crossing without a stop packet
+    /// (`invalidateSimulatorState`); the next evaluate
+    /// re-starts on the destination simulator.
+    func invalidateSimulatorState() {
+        playingAssetId = nil
+        playingName = nil
+    }
+
+    /// Clear tracked playback only when `assetId` matches
+    /// (`clearPlayingAsset`), e.g. a single-animation
+    /// stop elsewhere. No packet, profile untouched.
+    @discardableResult
+    func clearPlayingAsset(_ assetId: UUID) -> Bool {
+        guard playingAssetId == assetId else { return false }
+        playingAssetId = nil
+        playingName = nil
+        return true
+    }
+
+    /// Milliseconds until the next cycle for `slot`,
+    /// bounded `[0, cycleMs]` (`remainingSlotCycleMs`).
+    func remainingSlotCycleMs(
+        set: ClientAoSet, slot: ClientAoSlot, nowMs: Int64
+    ) -> Int64 {
+        let (resolvedSlot, _) =
+            resolveFallbackSlotAndCandidates(set, slot: slot)
+        let config = set.slotConfigFor(resolvedSlot)
+        let cycleMs = Int64(config.clamped.cycleSeconds) * 1_000
+        let lastSwitch = lastSlotSwitchMs[resolvedSlot] ?? 0
+        if lastSwitch <= 0 { return cycleMs }
+        let elapsed = max(0, nowMs - lastSwitch)
+        return max(0, cycleMs - elapsed)
+    }
+
+    func remainingStandCycleMs(
+        set: ClientAoSet, nowMs: Int64
+    ) -> Int64 {
+        remainingSlotCycleMs(set: set, slot: .stand, nowMs: nowMs)
+    }
+
+    /// Stop any active override cleanly (disconnect or
+    /// logout). The adapter sends the diff while a
+    /// session is still attached.
     func reset() -> [(UUID, Bool)] { stopCurrent() }
 
     private func stopCurrent() -> [(UUID, Bool)] {
@@ -621,59 +792,120 @@ final class ClientAoController {
     }
 
     private func selectAnimationForSlot(
-        _ set: ClientAoSet,
-        slot: ClientAoSlot,
+        set: ClientAoSet,
+        resolvedSlot: ClientAoSlot,
+        candidates: [ClientAoAnimEntry],
         nowMs: Int64,
-        forceNextStand: Bool
+        stepDirection: ClientAoStepDirection?,
+        explicitAssetId: UUID?
     ) -> ClientAoAnimEntry? {
-        let candidates = resolveFallbackCandidates(set, slot: slot)
         if candidates.isEmpty { return nil }
-        if slot != .stand || candidates.count == 1 {
+        if candidates.count == 1 {
+            slotIndices[resolvedSlot] = 0
+            if candidates[0].assetId != playingAssetId {
+                lastSlotSwitchMs[resolvedSlot] = nowMs
+            }
             return candidates[0]
         }
 
-        let cycleMs = Int64(max(5, min(600, set.standCycleSeconds))) * 1_000
-        let curIdx = candidates.firstIndex { $0.assetId == playingAssetId } ?? -1
-        if curIdx >= 0 && !forceNextStand && (nowMs - lastStandSwitchMs) < cycleMs {
-            return candidates[curIdx]
+        if let explicitAssetId,
+           let explicitIdx = candidates.firstIndex(where: {
+               $0.assetId == explicitAssetId
+           }) {
+            slotIndices[resolvedSlot] = explicitIdx
+            lastSlotSwitchMs[resolvedSlot] = nowMs
+            return candidates[explicitIdx]
         }
 
-        let nextIdx: Int
-        if set.randomizeStands && candidates.count > 1 {
-            var pick = randomIndex(candidates.count)
-            if pick == curIdx { pick = (pick + 1) % candidates.count }
-            nextIdx = pick
-        } else {
-            if curIdx >= 0 {
-                standIndex = (curIdx + 1) % candidates.count
-            } else {
-                standIndex = standIndex % candidates.count
+        let config = set.slotConfigFor(resolvedSlot)
+        let cycleMs = Int64(config.clamped.cycleSeconds) * 1_000
+        let curIdx = candidates.firstIndex {
+            $0.assetId == playingAssetId
+        } ?? -1
+        let lastSwitch = lastSlotSwitchMs[resolvedSlot] ?? 0
+
+        if let stepDirection {
+            let baseIdx = curIdx >= 0 ? curIdx
+                : min(
+                    max(slotIndices[resolvedSlot] ?? 0, 0),
+                    candidates.count - 1
+                )
+            let nextIdx: Int
+            switch stepDirection {
+            case .previous:
+                nextIdx = (baseIdx - 1 + candidates.count)
+                    % candidates.count
+            case .next where config.randomize:
+                var pick = randomIndex(candidates.count)
+                if pick == baseIdx {
+                    pick = (pick + 1) % candidates.count
+                }
+                nextIdx = pick
+            case .next:
+                nextIdx = (baseIdx + 1) % candidates.count
             }
-            nextIdx = standIndex
+            slotIndices[resolvedSlot] = nextIdx
+            lastSlotSwitchMs[resolvedSlot] = nowMs
+            return candidates[nextIdx]
         }
-        lastStandSwitchMs = nowMs
-        return candidates[nextIdx]
+
+        if curIdx >= 0 {
+            if !config.cycleEnabled
+                || (nowMs - lastSwitch) < cycleMs {
+                return candidates[curIdx]
+            }
+            let nextIdx: Int
+            if config.randomize {
+                var pick = randomIndex(candidates.count)
+                if pick == curIdx {
+                    pick = (pick + 1) % candidates.count
+                }
+                nextIdx = pick
+            } else {
+                nextIdx = (curIdx + 1) % candidates.count
+            }
+            slotIndices[resolvedSlot] = nextIdx
+            lastSlotSwitchMs[resolvedSlot] = nowMs
+            return candidates[nextIdx]
+        }
+
+        let savedIdx = min(
+            max(slotIndices[resolvedSlot] ?? 0, 0),
+            candidates.count - 1
+        )
+        slotIndices[resolvedSlot] = savedIdx
+        lastSlotSwitchMs[resolvedSlot] = nowMs
+        return candidates[savedIdx]
     }
 
-    /// Fallback chain (`resolveFallbackCandidates`):
-    /// RUN → WALK; FLY_UP / FLY_DOWN → FLY else HOVER;
-    /// HOVER → FLY; TURN_LEFT / TURN_RIGHT → STAND.
-    private func resolveFallbackCandidates(_ set: ClientAoSet, slot: ClientAoSlot) -> [ClientAoAnimEntry] {
+    /// Fallback chain (`resolveFallbackSlotAndCandidates`
+    /// for the 13 iOS slots): RUN -> WALK; FLY_UP /
+    /// FLY_DOWN -> FLY else HOVER; HOVER -> FLY;
+    /// TURN_LEFT / TURN_RIGHT -> STAND. The resolved
+    /// slot owns the cycle config and index.
+    func resolveFallbackSlotAndCandidates(
+        _ set: ClientAoSet, slot: ClientAoSlot
+    ) -> (ClientAoSlot, [ClientAoAnimEntry]) {
         let direct = set.animationsFor(slot)
-        if !direct.isEmpty { return direct }
+        if !direct.isEmpty { return (slot, direct) }
+        let fallbackSlot: ClientAoSlot?
         switch slot {
         case .run:
-            return set.animationsFor(.walk)
+            fallbackSlot = .walk
         case .flyUp, .flyDown:
-            let fly = set.animationsFor(.fly)
-            return fly.isEmpty ? set.animationsFor(.hover) : fly
+            fallbackSlot = set.animationsFor(.fly).isEmpty
+                ? .hover : .fly
         case .hover:
-            return set.animationsFor(.fly)
+            fallbackSlot = .fly
         case .turnLeft, .turnRight:
-            return set.animationsFor(.stand)
+            fallbackSlot = .stand
         default:
-            return []
+            fallbackSlot = nil
         }
+        guard let fallbackSlot else { return (slot, []) }
+        let fallback = set.animationsFor(fallbackSlot)
+        return fallback.isEmpty
+            ? (slot, []) : (fallbackSlot, fallback)
     }
 }
 
