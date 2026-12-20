@@ -55,6 +55,10 @@ final class LoginLocalizationTests: XCTestCase {
         "shell.login.custom_start_error",
         "shell.login.custom_start_hint",
         "shell.login.custom_start_placeholder",
+        "shell.login.failed_check_details",
+        "shell.login.failed_could_not_connect",
+        "shell.login.failed_tos_required",
+        "shell.login.failed_unknown_error",
         "shell.login.forgot_password",
         "shell.login.grid",
         "shell.login.log_in",
@@ -80,6 +84,8 @@ final class LoginLocalizationTests: XCTestCase {
 
     private static let parameterizedKeys: [String: [String]] = [
         "shell.login.custom_start_destination": ["%1$@"],
+        "shell.login.failed_could_not_connect": ["%1$@"],
+        "shell.login.failed_tos_required": ["%1$@"],
         "shell.login.send_bug_report_count": ["%1$lld"],
         "shell.login.start_region": ["%1$@"],
         "shell.login.tos_read": ["%1$@"],

@@ -440,3 +440,140 @@ func effectiveLoginMfaToken(phase: LoginAttemptPhase, mfaToken: String) -> Strin
         return ""
     }
 }
+
+// MARK: - Login failure labels (mirror cycle 814, session 1637)
+
+/// Localized login-failure copy mirroring Android 5c6bde22
+/// (login_failed_* x11), adapted to the dotted catalog
+/// convention as shell.login.failed_*. Live iOS surfaces:
+/// the ToS-only disabled reason in LoginView, the blank
+/// custom-grid save (invalid input), and a blank core login
+/// failure (could-not-connect / unknown error). A non-blank
+/// server failure message still shows verbatim — wrapping it
+/// in could-not-connect would mislabel auth failures.
+/// Android 11bfb72d login_local_region_* stays queued: no
+/// iOS on-device local-region surface. Android defects not
+/// copied: blank grid label dangling possessive (degrades to
+/// check-details), blank detail trailing colon (unknown
+/// error fills the slot), whitespace detail kept raw.
+public struct LoginFailureLabels: Equatable, Sendable {
+    public var checkDetails: String
+    /// Template containing one %1$@ for the failure detail.
+    public var couldNotConnect: String
+    /// Template containing one %1$@ for the grid label.
+    public var tosRequired: String
+    public var unknownError: String
+
+    public static let english = LoginFailureLabels(
+        checkDetails: "Check the details you entered",
+        couldNotConnect: "Could not connect: %1$@",
+        tosRequired:
+            "Please read and accept %1$@\u{2019}s Terms of "
+            + "Service on the login screen before logging in.",
+        unknownError: "Unknown error"
+    )
+
+    /// Resolve every label in `locale` from the catalog.
+    public static func localized(
+        in locale: Locale
+    ) -> LoginFailureLabels {
+        LoginFailureLabels(
+            checkDetails: L10n.Shell.Login
+                .failedCheckDetails.localized(in: locale),
+            couldNotConnect: L10n.Shell.Login
+                .failedCouldNotConnect.localized(in: locale),
+            tosRequired: L10n.Shell.Login
+                .failedTosRequired.localized(in: locale),
+            unknownError: L10n.Shell.Login
+                .failedUnknownError.localized(in: locale)
+        )
+    }
+
+    /// ToS gate: blank grid label degrades to check-details
+    /// rather than rendering a dangling possessive.
+    public func tosRequiredMessage(gridLabel: String) -> String {
+        let label = gridLabel.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !label.isEmpty else {
+            return Self.plain(
+                checkDetails,
+                fallback: Self.english.checkDetails
+            )
+        }
+        return Self.interpolate(
+            Self.plain(
+                tosRequired,
+                fallback: Self.english.tosRequired
+            ),
+            label
+        )
+    }
+
+    /// Invalid-input fallback; a real message wins verbatim.
+    public func invalidInputMessage(detail: String?) -> String {
+        if let detail,
+            !detail.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty
+        {
+            return detail
+        }
+        return Self.plain(
+            checkDetails,
+            fallback: Self.english.checkDetails
+        )
+    }
+
+    /// Connection failure: blank detail fills unknown error.
+    public func connectionErrorMessage(detail: String?) -> String {
+        let trimmed = detail?.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let filled = (trimmed?.isEmpty == false)
+            ? trimmed!
+            : Self.plain(
+                unknownError,
+                fallback: Self.english.unknownError
+            )
+        return Self.interpolate(
+            Self.plain(
+                couldNotConnect,
+                fallback: Self.english.couldNotConnect
+            ),
+            filled
+        )
+    }
+
+    /// Blank or raw-key catalog values degrade to English.
+    private static func plain(
+        _ value: String,
+        fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.login.failed_")
+            || trimmed.hasPrefix("login_failed_")
+        {
+            return fallback
+        }
+        return value
+    }
+
+    private static func interpolate(
+        _ template: String,
+        _ value: String
+    ) -> String {
+        for token in ["%1$@", "%@"] {
+            if let range = template.range(of: token) {
+                return template.replacingCharacters(
+                    in: range,
+                    with: value
+                )
+            }
+        }
+        return template
+    }
+}

@@ -277,7 +277,18 @@ struct LoginView: View {
     }
 
     private var failureMessage: String? {
-        if case .failed(let message) = lifecycleStore.state { return message }
+        if case .failed(let message) = lifecycleStore.state {
+            // Mirror cycle 814: a blank core failure renders
+            // the localized could-not-connect / unknown-error
+            // copy; a real server message shows verbatim.
+            if message.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty {
+                return LoginFailureLabels.localized(in: locale)
+                    .connectionErrorMessage(detail: nil)
+            }
+            return message
+        }
         return nil
     }
 
@@ -291,7 +302,19 @@ struct LoginView: View {
     }
 
     private var loginDisabledReason: String? {
-        LoginGatingPolicy.disabledReason(for: loginValidationInput)
+        // Mirror cycle 814: when ToS acceptance is the only
+        // blocker (validator precedence puts name/password
+        // first), show the localized Android tos-required
+        // copy naming this grid.
+        if LoginFormValidator.blockingReason(
+            for: loginValidationInput
+        ) == .tosNotAccepted {
+            return LoginFailureLabels.localized(in: locale)
+                .tosRequiredMessage(gridLabel: grid.label)
+        }
+        return LoginGatingPolicy.disabledReason(
+            for: loginValidationInput
+        )
     }
 
     private var startLabel: String {
@@ -500,7 +523,14 @@ struct LoginView: View {
     private func saveCustomGridFromForm() {
         let trimmedName = customGridName.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedUri = customGridUri.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty, !trimmedUri.isEmpty else { return }
+        guard !trimmedName.isEmpty, !trimmedUri.isEmpty else {
+            // Mirror cycle 814: blank name/URI is invalid
+            // input, not a silent no-op.
+            customGridError = LoginFailureLabels
+                .localized(in: locale)
+                .invalidInputMessage(detail: nil)
+            return
+        }
         if let failureMessage = LoginTransportSecurity.validateLoginURL(
             trimmedUri,
             gridKey: CustomGridStore.legacyCustomKey,

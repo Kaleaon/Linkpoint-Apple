@@ -450,3 +450,90 @@ final class LaunchModalAndLoginValidationTests: XCTestCase {
         XCTAssertTrue(DiagnosticsSettings.isCollectorConfigured(endpoint: "http://127.0.0.1:8080/ingest", authKey: "bearer-token"))
     }
 }
+
+final class LoginFailureLabelsTests: XCTestCase {
+    func testTosRequiredInterpolatesGridLabel() {
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .tosRequiredMessage(gridLabel: "Second Life"),
+            "Please read and accept Second Life\u{2019}s "
+                + "Terms of Service on the login screen "
+                + "before logging in."
+        )
+    }
+
+    func testTosRequiredBlankGridDegrades() {
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .tosRequiredMessage(gridLabel: "  "),
+            "Check the details you entered"
+        )
+    }
+
+    func testInvalidInputKeepsRealDetail() {
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .invalidInputMessage(detail: "Bad start location"),
+            "Bad start location"
+        )
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .invalidInputMessage(detail: nil),
+            "Check the details you entered"
+        )
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .invalidInputMessage(detail: " \n"),
+            "Check the details you entered"
+        )
+    }
+
+    func testConnectionErrorFillsUnknown() {
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .connectionErrorMessage(detail: "timed out"),
+            "Could not connect: timed out"
+        )
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .connectionErrorMessage(detail: nil),
+            "Could not connect: Unknown error"
+        )
+        XCTAssertEqual(
+            LoginFailureLabels.english
+                .connectionErrorMessage(detail: ""),
+            "Could not connect: Unknown error"
+        )
+    }
+
+    func testBlankLabelsFallBackToEnglish() {
+        let blank = LoginFailureLabels(
+            checkDetails: "",
+            couldNotConnect: " ",
+            tosRequired: "",
+            unknownError: ""
+        )
+        XCTAssertEqual(
+            blank.connectionErrorMessage(detail: nil),
+            "Could not connect: Unknown error"
+        )
+        XCTAssertEqual(
+            blank.invalidInputMessage(detail: nil),
+            "Check the details you entered"
+        )
+    }
+
+    func testFailedKeysInAllKeys() {
+        for key in [
+            L10n.Shell.Login.failedCheckDetails,
+            L10n.Shell.Login.failedCouldNotConnect,
+            L10n.Shell.Login.failedTosRequired,
+            L10n.Shell.Login.failedUnknownError,
+        ] {
+            XCTAssertTrue(
+                L10n.Shell.Login.allKeys.contains(key),
+                key.rawValue
+            )
+        }
+    }
+}
