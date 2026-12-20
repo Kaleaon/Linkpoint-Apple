@@ -44,6 +44,7 @@ struct LoginView: View {
     /// never in a floater, never in the WKWebView sheet).
     @Environment(\.openURL) private var openURL
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
 
     @State private var grid: linkpoint_base.Grid
@@ -1395,7 +1396,7 @@ struct LoginView: View {
                     minHeight: AccessibleControlsDefaults.minControlRowHeight
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .disabled(working)
         .accessibilityLabel(
             passwordVisible
@@ -2035,9 +2036,12 @@ struct LoginView: View {
                     minWidth: CGFloat(loginLanguagePillPlan.minTouchTargetPt),
                     minHeight: CGFloat(loginLanguagePillPlan.minTouchTargetPt)
                 )
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(
+                    theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+                    in: Capsule()
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusableCapsule)
             .disabled(working)
             .accessibilityLabel(L10n.Shell.Language.pickerTitle.key)
             .accessibilityValue(Text(verbatim: loginLanguagePillPlan.accessibilityValue))

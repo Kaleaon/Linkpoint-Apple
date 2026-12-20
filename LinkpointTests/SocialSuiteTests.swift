@@ -702,6 +702,152 @@ final class SocialSuiteTests: XCTestCase {
     }
 
     @MainActor
+    func testRadarPrefetchUsesSummaryAndOpenProfileStillLoadsFullDetails() async {
+        let selfId = UUID()
+        let ids = (0 ..< 4).map { _ in UUID() }
+        let gateway = DeferredResidentProfileGateway()
+        let store = SocialChatStore()
+        store.residentProfileGateway = gateway
+        store.bindSession(
+            gridKey: "agni",
+            name: "Self Resident",
+            agentId: selfId.uuidString,
+            displayName: "Self Resident"
+        )
+
+        var notifiedBornOn: [(UUID, String)] = []
+        store.onProfileBornOnCached = { id, bornOn in
+            notifiedBornOn.append((id, bornOn))
+        }
+
+        store.prefetchProfilesForRadar(ids: ids)
+        XCTAssertEqual(gateway.summaryFetchedIds.count, SocialChatStore.maxConcurrentRadarProfileLookups)
+        XCTAssertTrue(gateway.fullFetchedIds.isEmpty)
+        XCTAssertEqual(store.inFlightProfileSummaryFetchIds.count, SocialChatStore.maxConcurrentRadarProfileLookups)
+
+        // Completing the first summary hydrates bornOn without populating cachedProfileDetails
+        // and drains the 4th queued resident into the freed radar slot.
+        let firstId = ids[0]
+        gateway.completeNextSummary(for: firstId, outcome: .live(ResidentProfileDetails(bornOn: "2026-12-10")))
+        await Task.yield()
+
+        XCTAssertEqual(store.cachedProfileBornOn[firstId], "2026-12-10")
+        XCTAssertEqual(store.cachedBornOn(for: firstId), "2026-12-10")
+        XCTAssertNil(store.cachedProfileDetails[firstId])
+        XCTAssertEqual(notifiedBornOn.count, 1)
+        XCTAssertEqual(notifiedBornOn.first?.0, firstId)
+        XCTAssertEqual(notifiedBornOn.first?.1, "2026-12-10")
+        XCTAssertEqual(gateway.summaryFetchedIds.count, 4)
+
+        // Opening the resident afterward still triggers a full fetch for picks and classifieds.
+        store.openProfile(id: firstId, name: "Newbie Resident")
+        XCTAssertEqual(store.profileTarget?.loadState, .loading)
+        XCTAssertEqual(gateway.fullFetchedIds, [firstId])
+
+        let fullPick = ResidentProfilePick(id: UUID(), name: "Home Parcel")
+        gateway.completeNextFull(for: firstId, outcome: .live(ResidentProfileDetails(
+            bio: "Full profile bio",
+            bornOn: "2026-12-10",
+            picks: [fullPick]
+        )))
+        await Task.yield()
+
+        XCTAssertEqual(store.profileTarget?.loadState, .loaded)
+        XCTAssertEqual(store.profileTarget?.bio, "Full profile bio")
+        XCTAssertEqual(store.cachedProfileDetails[firstId]?.picks, [fullPick])
+    }
+
+    @MainActor
+    func testProfileFetchCoalescesAcrossOpenProfileSheetAppearViewerUriAndRadar() async {
+        let selfId = UUID()
+        let targetId = UUID()
+        let gateway = DeferredResidentProfileGateway()
+        let store = SocialChatStore()
+        store.residentProfileGateway = gateway
+        store.bindSession(
+            gridKey: "agni",
+            name: "Self Resident",
+            agentId: selfId.uuidString,
+            displayName: "Self Resident"
+        )
+
+        store.openProfile(id: targetId, name: "Target Resident")
+        // Simulate ResidentProfileSheet.onAppear firing while loadState is .loading.
+        store.refreshProfile(id: targetId, fallbackName: "Target Resident")
+        // Viewer URI and radar lookups for the same UUID must share in-flight tracking.
+        store.requestViewerUriAgentNameIfNeeded(for: targetId)
+        store.prefetchProfilesForRadar(ids: [targetId])
+
+        XCTAssertEqual(gateway.fullFetchedIds, [targetId])
+        XCTAssertTrue(gateway.summaryFetchedIds.isEmpty)
+        XCTAssertTrue(store.inFlightProfileFetchIds.contains(targetId))
+
+        gateway.completeNextFull(for: targetId, outcome: .live(ResidentProfileDetails(
+            bio: "Coalesced bio",
+            bornOn: "2021-05-01"
+        )))
+        await Task.yield()
+
+        XCTAssertFalse(store.inFlightProfileFetchIds.contains(targetId))
+        XCTAssertTrue(store.inFlightViewerUriAgentLookups.isEmpty)
+        XCTAssertEqual(store.profileTarget?.loadState, .loaded)
+        XCTAssertEqual(store.profileTarget?.bio, "Coalesced bio")
+        XCTAssertEqual(store.cachedBornOn(for: targetId), "2021-05-01")
+    }
+
+    @MainActor
+    func testUpdateOwnProfileForcesRefreshWhenNilReturnedAndLogoutClearsProfileState() async {
+        let selfId = UUID()
+        let radarId = UUID()
+        let gateway = DeferredResidentProfileGateway()
+        gateway.nextUpdateOutcome = .live(nil)
+        let store = SocialChatStore()
+        store.residentProfileGateway = gateway
+        store.bindSession(
+            gridKey: "agni",
+            name: "Self Resident",
+            agentId: selfId.uuidString,
+            displayName: "Self Resident"
+        )
+
+        // Start an initial full fetch so selfId is already in flight.
+        store.openProfile(id: selfId, name: "Self Resident")
+        XCTAssertEqual(gateway.fullFetchedIds, [selfId])
+
+        let editExp = expectation(description: "updateOwnProfile nil details")
+        let draft = ResidentProfileEditDraft(about: "Fresh bio", firstLifeAbout: "", allowPublish: true)
+        store.updateOwnProfile(draft) { outcome in
+            if case .live = outcome {
+                editExp.fulfill()
+            }
+        }
+        await fulfillment(of: [editExp], timeout: 2.0)
+
+        // force: true must launch a fresh full fetch even while the first is in flight.
+        XCTAssertEqual(gateway.fullFetchedIds, [selfId, selfId])
+        XCTAssertTrue(store.inFlightProfileFetchIds.contains(selfId))
+
+        // Completing only the first fetch keeps selfId in-flight until the forced fetch finishes.
+        gateway.completeNextFull(for: selfId, outcome: .live(ResidentProfileDetails(bio: "Stale bio")))
+        await Task.yield()
+        XCTAssertTrue(store.inFlightProfileFetchIds.contains(selfId))
+
+        gateway.completeNextFull(for: selfId, outcome: .live(ResidentProfileDetails(bio: "Fresh bio")))
+        await Task.yield()
+        XCTAssertFalse(store.inFlightProfileFetchIds.contains(selfId))
+        XCTAssertEqual(store.profileTarget?.bio, "Fresh bio")
+
+        // Verify clearGroupChat() via resetForLogout() resets in-flight sets and cachedProfileBornOn.
+        store.prefetchProfilesForRadar(ids: [radarId])
+        XCTAssertTrue(store.inFlightProfileSummaryFetchIds.contains(radarId))
+        store.resetForLogout()
+        XCTAssertTrue(store.inFlightProfileFetchIds.isEmpty)
+        XCTAssertTrue(store.inFlightProfileSummaryFetchIds.isEmpty)
+        XCTAssertTrue(store.cachedProfileBornOn.isEmpty)
+        XCTAssertNil(store.cachedBornOn(for: selfId))
+    }
+
+    @MainActor
     func testResolvedProfileTargetTracksCacheAndLoadStatesWithoutMutatingProfileTarget() async {
         let selfId = UUID()
         let peerId = UUID()
@@ -1160,5 +1306,68 @@ private final class MockResidentProfileGateway: ResidentProfileGateway {
         guard hasSession else { return .failed("Not connected") }
         unmutedIds.append(id)
         return .live(())
+    }
+}
+
+private final class DeferredResidentProfileGateway: ResidentProfileGateway {
+    var capabilityStatus: CapabilityAvailability = .available
+    var fullFetchedIds: [UUID] = []
+    var summaryFetchedIds: [UUID] = []
+    var nextUpdateOutcome: SocialProfileGatewayOutcome<ResidentProfileDetails?> = .live(nil)
+
+    private var pendingFullCompletions: [UUID: [(SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void]] = [:]
+    private var pendingSummaryCompletions: [UUID: [(SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void]] = [:]
+
+    func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected"))
+            return
+        }
+        fullFetchedIds.append(id)
+        pendingFullCompletions[id, default: []].append(completion)
+    }
+
+    func fetchProfileSummary(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected"))
+            return
+        }
+        summaryFetchedIds.append(id)
+        pendingSummaryCompletions[id, default: []].append(completion)
+    }
+
+    func updateOwnProfile(
+        agentId _: UUID,
+        draft _: ResidentProfileEditDraft,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails?>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected"))
+            return
+        }
+        completion(nextUpdateOutcome)
+    }
+
+    func completeNextFull(for id: UUID, outcome: SocialProfileGatewayOutcome<ResidentProfileDetails>) {
+        guard var completions = pendingFullCompletions[id], !completions.isEmpty else { return }
+        let completion = completions.removeFirst()
+        pendingFullCompletions[id] = completions
+        completion(outcome)
+    }
+
+    func completeNextSummary(for id: UUID, outcome: SocialProfileGatewayOutcome<ResidentProfileDetails>) {
+        guard var completions = pendingSummaryCompletions[id], !completions.isEmpty else { return }
+        let completion = completions.removeFirst()
+        pendingSummaryCompletions[id] = completions
+        completion(outcome)
     }
 }

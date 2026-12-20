@@ -1093,7 +1093,17 @@ struct ParcelInfoView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    parcelAudioPlayer.togglePlayPause()
+                    let nextEnabled = !isPlayingOrLoading
+                    if voiceStore.soundAudioSettings.parcelStreamEnabled != nextEnabled {
+                        voiceStore.setParcelStreamEnabled(nextEnabled)
+                    }
+                    if nextEnabled {
+                        if !parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                            parcelAudioPlayer.play()
+                        }
+                    } else if parcelAudioPlayer.isStreamEnabled || parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                        parcelAudioPlayer.pause()
+                    }
                 } label: {
                     Label(
                         isPlayingOrLoading ? "Pause" : "Play",
@@ -1120,6 +1130,9 @@ struct ParcelInfoView: View {
 
             if parcelAudioPlayer.suspensionReason != .none, parcelAudioPlayer.validatedStreamUrl != nil {
                 Button {
+                    if !voiceStore.soundAudioSettings.parcelStreamEnabled {
+                        voiceStore.setParcelStreamEnabled(true)
+                    }
                     parcelAudioPlayer.play()
                 } label: {
                     Label(L10n.Shell.Ui.resumeAudio.key, systemImage: "arrow.clockwise.circle.fill")
@@ -2036,6 +2049,7 @@ private struct BuyLandSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
@@ -2489,7 +2503,9 @@ private struct BuyLandSheetView: View {
             .padding(.vertical, 12)
             .accessibilityIdentifier("buy_land_confirm_button")
         }
-        .background(.regularMaterial)
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency)
+        )
     }
 
     private func startCovenantRequest(isRetry: Bool) {

@@ -157,6 +157,7 @@ struct InventoryView: View {
 private struct InventoryPaneView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     #if os(macOS)
@@ -1557,7 +1558,7 @@ private struct InventoryPaneView: View {
                         .background(theme.scheme.error.color.opacity(0.12), in: Capsule())
                         .foregroundStyle(theme.scheme.error.color)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCapsule)
                 .accessibilityIdentifier("inventory_filter_reset")
             }
             .padding(.horizontal, 16)
@@ -1584,7 +1585,7 @@ private struct InventoryPaneView: View {
             .background(Color.accentColor.opacity(0.16), in: Capsule())
             .foregroundStyle(Color.accentColor)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityLabel(
             L10n.Shell.InventoryExt.filterRemoveChipA11y.formatted(
                 in: locale,
@@ -1841,7 +1842,7 @@ private struct InventoryPaneView: View {
                                     in: Capsule()
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.linkpointFocusableCapsule)
                             .foregroundStyle(Color.accentColor)
                             .disabled(plan.isRunning)
                             .accessibilityLabel(L10n.Shell.InventoryExt.moveToOtherPane.key)
@@ -1874,7 +1875,7 @@ private struct InventoryPaneView: View {
                 }
             }
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 
     private func bulkActionIcon(_ action: InventoryBulkAction) -> String {
