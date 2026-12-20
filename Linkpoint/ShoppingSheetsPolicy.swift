@@ -163,7 +163,8 @@ enum ObjectBuySheetLogic {
         price: Int, locale: Locale = .current
     ) -> String {
         BidiIsolationPolicy.isolateLtr(
-            "L$\(formatLinden(price))", locale: locale)
+            "L$\(formatLinden(price))", locale: locale
+        )
     }
 
     static func balanceFormatted(
@@ -171,7 +172,8 @@ enum ObjectBuySheetLogic {
     ) -> String {
         balance.map {
             BidiIsolationPolicy.isolateLtr(
-                "L$\(formatLinden($0))", locale: locale)
+                "L$\(formatLinden($0))", locale: locale
+            )
         } ?? "—"
     }
 
@@ -179,7 +181,8 @@ enum ObjectBuySheetLogic {
         balance: Int?, price: Int, locale: Locale = .current
     ) -> String {
         guard let remaining = remainingBalance(
-            balance: balance, price: price) else {
+            balance: balance, price: price
+        ) else {
             return "—"
         }
         // Negating Int.min traps; strip formatLinden's sign.

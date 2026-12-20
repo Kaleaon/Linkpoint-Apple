@@ -3397,10 +3397,11 @@ final class DiagnosticsAndShellTests: XCTestCase {
                 "shell.bug_report.upload_failed_many",
                 "shell.bug_report.upload_ingest_key_missing_many",
                 "shell.bug_report.upload_sent_many",
-                "shell.bug_report.upload_sent_some_queued"
+                "shell.bug_report.upload_sent_some_queued",
             ]
         )
     }
+
     // MARK: - BugReportTitleLabels (mirror cycle 812/813)
 
     func testBugReportTitleLabels() {

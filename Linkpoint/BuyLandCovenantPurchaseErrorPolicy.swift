@@ -321,19 +321,13 @@ public struct BuyLandValidationLabels: Equatable, Sendable {
     public static let english = BuyLandValidationLabels(
         notForSale: "This parcel is not marked for sale.",
         invalidPrice: "Parcel sale price is invalid.",
-        restrictedBuyer:
-            "This parcel is reserved for another buyer.",
-        balanceUnavailable:
-            "Live L$ balance is currently unavailable.",
-        insufficientBalance:
-            "Insufficient L$ balance (short by {shortfall}).",
-        covenantNotLoaded:
-            "Estate covenant has not finished loading.",
-        covenantNotAccepted:
-            "You must accept the estate covenant "
+        restrictedBuyer: "This parcel is reserved for another buyer.",
+        balanceUnavailable: "Live L$ balance is currently unavailable.",
+        insufficientBalance: "Insufficient L$ balance (short by {shortfall}).",
+        covenantNotLoaded: "Estate covenant has not finished loading.",
+        covenantNotAccepted: "You must accept the estate covenant "
             + "before purchasing.",
-        noEligibleGroup:
-            "Select an eligible group with land-deed powers.",
+        noEligibleGroup: "Select an eligible group with land-deed powers.",
         missingGroupPower: "You lack land-deed powers in {group}."
     )
 
@@ -434,8 +428,7 @@ public struct BuyLandValidationLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.buy_land.")
-            || trimmed.hasPrefix("commerce_buy_land_")
-        {
+            || trimmed.hasPrefix("commerce_buy_land_") {
             return fallback
         }
         return value

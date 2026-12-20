@@ -105,8 +105,7 @@ public struct ChatWebLinkLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.notifications.")
-            || trimmed.hasPrefix("notification_web_link")
-        {
+            || trimmed.hasPrefix("notification_web_link") {
             return Self.english.webLinkInChat
         }
         return webLinkInChat

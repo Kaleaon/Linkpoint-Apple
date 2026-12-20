@@ -266,10 +266,7 @@ struct LinkpointApp: App {
                         // noting lives in ContentView /
                         // SessionShellHost (touch tab shell).
                         AutoBugReporter.shared
-                            .attachContextProviderIfNeeded {
-                                [weak lifecycle = bridge.lifecycleStore,
-                                 weak teleport = bridge.teleportStore,
-                                 weak rendering = bridge.renderingSettingsStore] in
+                            .attachContextProviderIfNeeded { [weak lifecycle = bridge.lifecycleStore, weak teleport = bridge.teleportStore, weak rendering = bridge.renderingSettingsStore] in
                                 let connected: Bool = {
                                     guard let lifecycle else { return false }
                                     if case .connected = lifecycle.state {
@@ -303,9 +300,7 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
-                        bridge.socialChatStore.onHandleNavigationChatLine = {
-                            [weak navigationCoordinator,
-                             weak rendering = bridge.renderingSettingsStore] line, range in
+                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator, weak rendering = bridge.renderingSettingsStore] line, range in
                             guard let navigationCoordinator else { return nil }
                             if let rendering {
                                 navigationCoordinator.noticeLocale = rendering.appLocale

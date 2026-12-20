@@ -293,7 +293,8 @@ struct FriendsScreenView: View {
         let gridName = PeopleResidentFallbackPolicy.displayName(
             friend.name, hideNames: hideResidentNames,
             residentFallback: L10n.Shell.Chat.residentFallback.localized(in: locale),
-            aResidentFallback: L10n.Shell.People.aResidentFallback.localized(in: locale))
+            aResidentFallback: L10n.Shell.People.aResidentFallback.localized(in: locale)
+        )
         let displayName = contactSetsStore.displayName(for: friend.id, gridName: gridName)
         let subtitleGridName = contactSetsStore.secondaryGridName(for: friend.id, gridName: gridName)
         let memberSets = contactSetsStore.sets(for: friend.id)
@@ -390,7 +391,8 @@ struct FriendsScreenView: View {
         let gridName = PeopleResidentFallbackPolicy.displayName(
             resident.name, hideNames: hideResidentNames,
             residentFallback: L10n.Shell.Chat.residentFallback.localized(in: locale),
-            aResidentFallback: L10n.Shell.People.aResidentFallback.localized(in: locale))
+            aResidentFallback: L10n.Shell.People.aResidentFallback.localized(in: locale)
+        )
         let displayName = contactSetsStore.displayName(for: resident.id, gridName: gridName)
         let subtitleGridName = contactSetsStore.secondaryGridName(for: resident.id, gridName: gridName)
         let memberSets = contactSetsStore.sets(for: resident.id)

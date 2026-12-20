@@ -603,8 +603,7 @@ extension MentionCompletion {
                         avatarName: lifecycleStore.signedInDisplayName
                     ),
                     keywordScope: .privateIm,
-                    keywordHighlightStyle:
-                    voiceStore.keywordAlertConfig.highlightStyle
+                    keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle
                 )
                 if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
                     ChatTypingIndicatorRow(

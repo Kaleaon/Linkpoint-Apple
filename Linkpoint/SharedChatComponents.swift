@@ -50,7 +50,7 @@ enum KeywordChatHighlightRendering {
         color: Color
     ) -> AttributedString {
         guard !spans.isEmpty,
-            String(attributed.characters) == rawText
+              String(attributed.characters) == rawText
         else { return attributed }
         var result = attributed
         for span in spans {
@@ -317,12 +317,10 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                                 SharedLinkListView
                                                     .displayLabel(
                                                         for: span,
-                                                        resolvedName:
-                                                        linkLabelProvider?(
+                                                        resolvedName: linkLabelProvider?(
                                                             span
                                                         ),
-                                                        isLoading:
-                                                        isLinkLoadingProvider?(
+                                                        isLoading: isLinkLoadingProvider?(
                                                             span
                                                         ) ?? false
                                                     )
@@ -341,7 +339,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                     ? Color.accentColor.opacity(0.15)
                                     : keywordMatched
                                     ? keywordHighlightColor
-                                        .opacity(0.12)
+                                    .opacity(0.12)
                                     : Color.clear
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -452,8 +450,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     private func keywordBadge(for line: Entry) -> some View {
         KeywordAlertBadgeView(
             style: keywordHighlightStyle,
-            identifier:
-            "chat_keyword_alert_badge_\(line.id)"
+            identifier: "chat_keyword_alert_badge_\(line.id)"
         )
     }
 

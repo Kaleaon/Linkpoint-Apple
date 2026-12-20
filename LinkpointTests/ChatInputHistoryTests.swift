@@ -31,10 +31,12 @@ final class ChatInputHistoryTests: XCTestCase {
         XCTAssertFalse(buffer.canRecallNext)
         XCTAssertEqual(
             buffer.recallPrevious(currentDraft: "draft in progress"),
-            "second")
+            "second"
+        )
         XCTAssertTrue(buffer.isRecalling)
         XCTAssertEqual(
-            buffer.recallPrevious(currentDraft: "ignored"), "first")
+            buffer.recallPrevious(currentDraft: "ignored"), "first"
+        )
         XCTAssertFalse(buffer.canRecallPrevious)
         XCTAssertNil(buffer.recallPrevious(currentDraft: "ignored"))
         XCTAssertEqual(buffer.recallNext(), "second")
@@ -67,24 +69,32 @@ final class ChatInputHistoryTests: XCTestCase {
 
     func testAppendLinePureHelperEnforcesCapAndDeduplicates() {
         XCTAssertEqual(
-            ChatInputHistoryBuffer.appendLine([], "  "), [])
+            ChatInputHistoryBuffer.appendLine([], "  "), []
+        )
         XCTAssertEqual(
-            ChatInputHistoryBuffer.appendLine(["a"], "a"), ["a"])
+            ChatInputHistoryBuffer.appendLine(["a"], "a"), ["a"]
+        )
         XCTAssertEqual(
             ChatInputHistoryBuffer.appendLine(
-                ["a", "b"], "c", maxEntries: 2),
-            ["b", "c"])
+                ["a", "b"], "c", maxEntries: 2
+            ),
+            ["b", "c"]
+        )
         XCTAssertEqual(
             ChatInputHistoryBuffer.appendLine(["a"], "b"),
-            ["a", "b"])
+            ["a", "b"]
+        )
     }
 
     func testShouldHandleHistoryKeySingleLineAndControlMultiline() {
         XCTAssertTrue(ChatInputHistoryBuffer.shouldHandleHistoryKey(
-            text: "one line", isControlPressed: false))
+            text: "one line", isControlPressed: false
+        ))
         XCTAssertFalse(ChatInputHistoryBuffer.shouldHandleHistoryKey(
-            text: "two\nlines", isControlPressed: false))
+            text: "two\nlines", isControlPressed: false
+        ))
         XCTAssertTrue(ChatInputHistoryBuffer.shouldHandleHistoryKey(
-            text: "two\nlines", isControlPressed: true))
+            text: "two\nlines", isControlPressed: true
+        ))
     }
 }

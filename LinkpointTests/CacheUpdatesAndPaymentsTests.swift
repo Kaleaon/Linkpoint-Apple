@@ -1893,6 +1893,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             }
         }
     }
+
     // MARK: - CacheOperationStatusLabels (session 1635)
 
     func testCacheOperationStatusLabels() {
@@ -1995,6 +1996,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             XCTAssertTrue(L10n.Shell.Cache.allKeys.contains(key))
         }
     }
+
     // MARK: - CacheBucketAndSizeLabels (session 1649)
 
     func testCacheBucketAndSizeLabels() {

@@ -604,15 +604,13 @@ private struct LocalChatTranscriptView: View {
                         LocalChatRowView(
                             line: line,
                             hideResidentNames: hideResidentNames,
-                            keywordMatcher:
-                            KeywordAlertMatcher.compile(
+                            keywordMatcher: KeywordAlertMatcher.compile(
                                 config: voiceStore
                                     .keywordAlertConfig,
                                 avatarName: lifecycleStore
                                     .signedInDisplayName
                             ),
-                            keywordHighlightStyle:
-                            voiceStore.keywordAlertConfig
+                            keywordHighlightStyle: voiceStore.keywordAlertConfig
                                 .highlightStyle,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             linkLabelProvider: linkWiring.linkLabelProvider,
@@ -908,8 +906,7 @@ private struct LocalChatRowView: View {
                     if keywordMatched {
                         KeywordAlertBadgeView(
                             style: keywordHighlightStyle,
-                            identifier:
-                            "chat_keyword_alert_badge_\(line.id)"
+                            identifier: "chat_keyword_alert_badge_\(line.id)"
                         )
                     }
                     timestampView
@@ -925,12 +922,10 @@ private struct LocalChatRowView: View {
                                     SharedLinkListView
                                         .displayLabel(
                                             for: span,
-                                            resolvedName:
-                                            linkLabelProvider?(
+                                            resolvedName: linkLabelProvider?(
                                                 span
                                             ),
-                                            isLoading:
-                                            isLinkLoadingProvider?(
+                                            isLoading: isLinkLoadingProvider?(
                                                 span
                                             ) ?? false
                                         )
@@ -949,7 +944,7 @@ private struct LocalChatRowView: View {
                         ? Color.accentColor.opacity(0.15)
                         : keywordMatched
                         ? keywordHighlightColor
-                            .opacity(0.12)
+                        .opacity(0.12)
                         : Color.clear
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 6))

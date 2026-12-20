@@ -570,6 +570,14 @@ if index == 0:
     raise SystemExit(f"FAIL: no object members extracted from {src_archive}")
 PYEOF
 
+  if [ "$vtool_platform" = "12" ]; then
+    expected_vtool_pattern='platform (XROSSIMULATOR|VISIONOSSIMULATOR|12)([[:space:]]|$)'
+  elif [ "$vtool_platform" = "11" ]; then
+    expected_vtool_pattern='platform (XROS|VISIONOS|11)([[:space:]]|$)'
+  else
+    expected_vtool_pattern="platform ${vtool_platform}([[:space:]]|$)"
+  fi
+
   for obj in "$obj_dir"/*.o; do
     # vtool platform is the numeric LC_BUILD_VERSION platform ID
     # (11 = PLATFORM_VISIONOS, 12 = PLATFORM_VISIONOSSIMULATOR):
@@ -579,6 +587,13 @@ PYEOF
     # vtool parses the numeric ID generically.
     xcrun vtool -set-build-version "$vtool_platform" 2.0 2.0 -replace -output "$obj.xros" "$obj"
     mv "$obj.xros" "$obj"
+    vtool_show="$(xcrun vtool -show-build "$obj" 2>&1)"
+    if ! printf '%s\n' "$vtool_show" | grep -Eq "$expected_vtool_pattern"; then
+      echo "FAIL: unexpected vtool build platform for $obj (expected $vtool_platform):" >&2
+      printf '%s\n' "$vtool_show" >&2
+      rm -rf "$obj_dir"
+      exit 1
+    fi
   done
 
   libtool -static -o "$src_bin" "$obj_dir"/*.o

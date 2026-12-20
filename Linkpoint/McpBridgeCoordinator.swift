@@ -293,7 +293,8 @@ final class McpBridgeCoordinator {
             extraProblem: relayConfigured && accessScope != .internetRelay
                 ? "select the Internet WSS Relay scope in Linkpoint so "
                 + "the phone connects out to this relay address"
-                : nil)
+                : nil
+        )
     }
 
     var serverName: String {

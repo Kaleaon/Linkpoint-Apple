@@ -741,8 +741,7 @@ struct ParcelInfoView: View {
                             L10n.Shell.Ao.addByUuid
                                 .localized(in: locale),
                             text: $experiencesDraft,
-                            accessibilityIdentifier:
-                                "parcel_experiences_add_field"
+                            accessibilityIdentifier: "parcel_experiences_add_field"
                         )
                         Button(
                             L10n.Shell.Common.add

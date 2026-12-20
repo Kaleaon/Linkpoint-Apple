@@ -874,13 +874,11 @@ final class NavigationCoordinator {
             viewportCenter: (x: worldMapViewport.centerGridX, y: worldMapViewport.centerGridY),
             cache: mapItemOverlayCache
         )
-        for req in planned {
-            if driver.dispatchRequestMapItems(itemType: req.wireItemType, regionHandle: req.regionHandle) {
-                mapItemOverlayCache.markRequested(
-                    regionHandle: req.regionHandle,
-                    wireItemType: req.wireItemType
-                )
-            }
+        for req in planned where driver.dispatchRequestMapItems(itemType: req.wireItemType, regionHandle: req.regionHandle) {
+            mapItemOverlayCache.markRequested(
+                regionHandle: req.regionHandle,
+                wireItemType: req.wireItemType
+            )
         }
     }
 
@@ -1045,7 +1043,8 @@ final class NavigationCoordinator {
             setAutoPilotStateIfChanged(autoPilotEngine.state)
             lastNavigationNotice = slashNotice(
                 .following,
-                [avatar.name ?? L10n.Shell.Chat.residentFallback.localized(in: noticeLocale)])
+                [avatar.name ?? L10n.Shell.Chat.residentFallback.localized(in: noticeLocale)]
+            )
             startAutoPilotLoopIfNeeded()
         } else {
             lastNavigationNotice = RadarResidentMatcher.notNearbyNotice
@@ -1061,7 +1060,8 @@ final class NavigationCoordinator {
         driver?.dispatchLookAt(yaw: yaw)
         lastNavigationNotice = slashNotice(
             .lookingAt,
-            [avatar.name ?? L10n.Shell.Chat.residentFallback.localized(in: noticeLocale)])
+            [avatar.name ?? L10n.Shell.Chat.residentFallback.localized(in: noticeLocale)]
+        )
     }
 
     func stopAutoPilot() {
@@ -1187,7 +1187,8 @@ final class NavigationCoordinator {
     ) -> String {
         SlashCommandNoticePolicy.formatted(
             kind, arguments: arguments,
-            resolve: { L10nKey(rawValue: $0).localized(in: noticeLocale) })
+            resolve: { L10nKey(rawValue: $0).localized(in: noticeLocale) }
+        )
     }
 
     func handleChatLine(_ raw: String, range: RadarChatRange = .say) -> NavigationSlashOutcome {

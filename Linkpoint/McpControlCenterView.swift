@@ -37,8 +37,8 @@ struct McpKillSwitchChipView: View {
                         pendingCount: pendingCount
                     )
                 )
-                    .linkpointFont(.caption)
-                    .fontWeight(.semibold)
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
             }
             .foregroundStyle(theme.scheme.onError.color)
             .padding(.horizontal, 12)
@@ -209,9 +209,9 @@ struct McpControlCenterView: View {
                 labels: .localized(in: locale),
                 relayLabels: .localized(in: locale)
             ))
-                .linkpointFont(.subheadline)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("mcp_status_summary")
+            .linkpointFont(.subheadline)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("mcp_status_summary")
 
             Text(
                 L10n.Shell.Mcp.serverIdProtocol.formatted(

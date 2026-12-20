@@ -738,7 +738,8 @@ final class SocialChatStore {
                     fromGroup: false
                 )
                 typingPeerExpiry.noteStop(
-                    peer: senderId.uuidString.lowercased())
+                    peer: senderId.uuidString.lowercased()
+                )
                 let resolvedSenderName = entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     ? (resolveViewerUriAgentName(for: entry.partnerId) ?? "Resident")
                     : entry.fromName
@@ -3495,7 +3496,8 @@ final class SocialChatStore {
         case NotificationCenterPolicy.imTypingStart:
             if typingPeers.contains(peer) {
                 typingPeerExpiry.noteStart(
-                    peer: peer, nowMs: Self.typingNowMs())
+                    peer: peer, nowMs: Self.typingNowMs()
+                )
                 armTypingPeerExpiry()
             }
         case NotificationCenterPolicy.imTypingStop:
@@ -3529,7 +3531,8 @@ final class SocialChatStore {
         let delayMs = max(Int64(0), deadline - Self.typingNowMs())
         typingPeerExpiryTask = Task { [weak self] in
             try? await Task.sleep(
-                nanoseconds: UInt64(delayMs) * 1_000_000)
+                nanoseconds: UInt64(delayMs) * 1_000_000
+            )
             guard !Task.isCancelled, let self else { return }
             self.expireTypingPeers()
         }

@@ -224,6 +224,11 @@ public struct BvhQuaternion: Equatable, Sendable {
         )
     }
 
+    static func *= (lhs: inout BvhQuaternion, rhs: BvhQuaternion) {
+        let product = lhs * rhs
+        lhs = product
+    }
+
     static func dot(_ a: BvhQuaternion, _ b: BvhQuaternion) -> Float {
         a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w
     }
@@ -588,7 +593,7 @@ public enum BvhAnimationEncoder {
             case .xPosition, .yPosition, .zPosition:
                 continue
             }
-            result = result * axisQuat
+            result *= axisQuat
         }
         return result.normalized()
     }

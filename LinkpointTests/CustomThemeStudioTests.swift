@@ -253,23 +253,29 @@ final class CustomThemeStudioTests: XCTestCase {
         // alone is below the old fixed 0.45 threshold.
         XCTAssertTrue(CustomThemeCodec.inferLightPolarity(
             bg: rgb("#B0B0B0"), surf: rgb("#C0C0C0"), ink: rgb("#111111"),
-            fallbackLight: false))
+            fallbackLight: false
+        ))
         // Dark surfaces with pale text: dark.
         XCTAssertFalse(CustomThemeCodec.inferLightPolarity(
             bg: rgb("#101418"), surf: rgb("#1B2229"), ink: rgb("#EEEEEE"),
-            fallbackLight: true))
+            fallbackLight: true
+        ))
         // Ink between bg and surf luminance is ambiguous: fallback wins.
         XCTAssertTrue(CustomThemeCodec.inferLightPolarity(
             bg: rgb("#FFFFFF"), surf: rgb("#000000"), ink: rgb("#777777"),
-            fallbackLight: true))
+            fallbackLight: true
+        ))
         XCTAssertFalse(CustomThemeCodec.inferLightPolarity(
             bg: rgb("#FFFFFF"), surf: rgb("#000000"), ink: rgb("#777777"),
-            fallbackLight: false))
+            fallbackLight: false
+        ))
         // No ink and no fallback: surface luminance decides.
         XCTAssertTrue(CustomThemeCodec.inferLightPolarity(
-            bg: rgb("#FFFFFF"), surf: rgb("#FFFFFF"), ink: nil))
+            bg: rgb("#FFFFFF"), surf: rgb("#FFFFFF"), ink: nil
+        ))
         XCTAssertFalse(CustomThemeCodec.inferLightPolarity(
-            bg: rgb("#000000"), surf: rgb("#000000"), ink: nil))
+            bg: rgb("#000000"), surf: rgb("#000000"), ink: nil
+        ))
     }
 
     // MARK: - Unpadded Base64url Share-Link Codec

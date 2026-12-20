@@ -641,6 +641,9 @@ def lint(repo_root: Path, previous_ceilings: dict[str, int] | None = None) -> li
 
         # Check every L10n.<Path> / LocalizedStrings.<Path> reference is defined.
         for match in L10N_REF_RE.finditer(code_only):
+            prefix = code_only[max(0, match.start() - 12) : match.start()]
+            if re.search(r"\bextension\s+$", prefix):
+                continue
             parts = [p.strip().strip("`") for p in match.group(1).split(".")]
             if len(parts) > 2 and parts[-1] in HELPER_MEMBERS:
                 parts.pop()

@@ -1232,33 +1232,43 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         )
         XCTAssertEqual(captured.map { $0.itemId }, [f.link.id, f.notecard.id, f.noCopy.id])
         XCTAssertTrue(InventoryActionLogic.captureSelection(
-            state: f.snap, items: [f.trashed, f.worn]).isEmpty)
+            state: f.snap, items: [f.trashed, f.worn]
+        ).isEmpty)
         XCTAssertTrue(InventoryActionLogic.captureSelection(
-            state: f.snap, items: []).isEmpty)
+            state: f.snap, items: []
+        ).isEmpty)
     }
 
     func testPasteCopyEntriesKeepOnlyOwnerCopyableNonLinks() {
         let f = multiClipboardFixture()
         let clipboard = InventoryActionLogic.captureSelection(
-            state: f.snap, items: [f.notecard, f.noCopy, f.link])
+            state: f.snap, items: [f.notecard, f.noCopy, f.link]
+        )
         XCTAssertTrue(InventoryActionLogic.canPasteAny(
-            state: f.snap, folderId: userFolderId, clipboard: clipboard))
+            state: f.snap, folderId: userFolderId, clipboard: clipboard
+        ))
         XCTAssertEqual(
             InventoryActionLogic.pasteCopyEntries(
                 state: f.snap, folderId: userFolderId, clipboard: clipboard
             ).map { $0.itemId },
-            [f.notecard.id])
+            [f.notecard.id]
+        )
         XCTAssertFalse(InventoryActionLogic.canPasteAny(
-            state: f.snap, folderId: trashId, clipboard: clipboard))
+            state: f.snap, folderId: trashId, clipboard: clipboard
+        ))
         XCTAssertTrue(InventoryActionLogic.pasteCopyEntries(
-            state: f.snap, folderId: f.cofId, clipboard: clipboard).isEmpty)
+            state: f.snap, folderId: f.cofId, clipboard: clipboard
+        ).isEmpty)
         XCTAssertFalse(InventoryActionLogic.canPasteAny(
             state: f.snap, folderId: userFolderId,
-            clipboard: [InventoryClipboardItem(item: f.noCopy)]))
+            clipboard: [InventoryClipboardItem(item: f.noCopy)]
+        ))
         XCTAssertFalse(InventoryActionLogic.canPasteAny(
-            state: f.snap, folderId: userFolderId, clipboard: []))
+            state: f.snap, folderId: userFolderId, clipboard: []
+        ))
         XCTAssertFalse(InventoryActionLogic.canReceivePaste(
-            state: f.snap, folderId: UUID()))
+            state: f.snap, folderId: UUID()
+        ))
     }
 
     func testPasteLinkPayloadsDedupeItemAndItsLinkAndSkipUnresolvable() {
@@ -1270,42 +1280,53 @@ final class InventoryActionsAndBulkTests: XCTestCase {
             InventoryClipboardItem(item: f.noCopy),
         ]
         XCTAssertTrue(InventoryActionLogic.canPasteAsLinkAny(
-            state: f.snap, folderId: userFolderId, clipboard: clipboard))
+            state: f.snap, folderId: userFolderId, clipboard: clipboard
+        ))
         XCTAssertEqual(
             InventoryActionLogic.pasteLinkPayloads(
                 state: f.snap, folderId: userFolderId, clipboard: clipboard
             ).map { $0.targetId },
-            [f.notecard.id, f.noCopy.id])
+            [f.notecard.id, f.noCopy.id]
+        )
         XCTAssertTrue(InventoryActionLogic.pasteLinkPayloads(
-            state: f.snap, folderId: trashId, clipboard: clipboard).isEmpty)
+            state: f.snap, folderId: trashId, clipboard: clipboard
+        ).isEmpty)
         XCTAssertFalse(InventoryActionLogic.canPasteAsLinkAny(
             state: f.snap, folderId: userFolderId,
-            clipboard: [InventoryClipboardItem(item: f.folderLink)]))
+            clipboard: [InventoryClipboardItem(item: f.folderLink)]
+        ))
     }
 
     func testPruneDropsOnlyDeletedEntriesAndKeepsSurvivors() {
         let f = multiClipboardFixture()
         let clipboard = InventoryActionLogic.captureSelection(
-            state: f.snap, items: [f.notecard, f.noCopy, f.link])
+            state: f.snap, items: [f.notecard, f.noCopy, f.link]
+        )
         XCTAssertEqual(
             InventoryActionLogic.pruneOnItemsDeleted(
                 clipboard: clipboard, deletedItemIds: [f.notecard.id]
             ).map { $0.itemId },
-            [f.noCopy.id, f.link.id])
+            [f.noCopy.id, f.link.id]
+        )
         XCTAssertEqual(
             InventoryActionLogic.pruneOnItemsDeleted(
-                clipboard: clipboard, deletedItemIds: []),
-            clipboard)
+                clipboard: clipboard, deletedItemIds: []
+            ),
+            clipboard
+        )
         // notecard + noCopy live under childFolderId; the link in userFolderId.
         XCTAssertEqual(
             InventoryActionLogic.pruneOnFolderDeleted(
                 state: f.snap, clipboard: clipboard, deletedFolderId: childFolderId
             ).map { $0.itemId },
-            [f.link.id])
+            [f.link.id]
+        )
         XCTAssertEqual(
             InventoryActionLogic.pruneOnFolderDeleted(
-                state: f.snap, clipboard: clipboard, deletedFolderId: trashId),
-            clipboard)
+                state: f.snap, clipboard: clipboard, deletedFolderId: trashId
+            ),
+            clipboard
+        )
     }
 
     func testMultiClipboardToolbarGatesUseAnyEntry() {
@@ -1313,27 +1334,33 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         // No-copy first: single gate would block, multi gate opens
         // on the copyable second entry.
         let clipboard = InventoryActionLogic.captureSelection(
-            state: f.snap, items: [f.noCopy, f.notecard])
+            state: f.snap, items: [f.noCopy, f.notecard]
+        )
         XCTAssertTrue(InventoryActionLogic.canPasteInCurrentFolder(
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: false, isRecentView: false,
-            clipboard: clipboard))
+            clipboard: clipboard
+        ))
         XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: true, isRecentView: false,
-            clipboard: clipboard))
+            clipboard: clipboard
+        ))
         XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: false, isRecentView: true,
-            clipboard: clipboard))
+            clipboard: clipboard
+        ))
         XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
             state: f.snap, currentFolderId: trashId,
             isGlobalSearch: false, isRecentView: false,
-            clipboard: clipboard))
+            clipboard: clipboard
+        ))
         XCTAssertFalse(InventoryActionLogic.canPasteInCurrentFolder(
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: false, isRecentView: false,
-            clipboard: [InventoryClipboardItem(item: f.noCopy)]))
+            clipboard: [InventoryClipboardItem(item: f.noCopy)]
+        ))
         // Folder-link first: link gate opens on the resolvable
         // second entry, still blocked in Trash.
         let linkClipboard = [
@@ -1343,14 +1370,17 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertTrue(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: false, isRecentView: false,
-            clipboard: linkClipboard))
+            clipboard: linkClipboard
+        ))
         XCTAssertFalse(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
             state: f.snap, currentFolderId: trashId,
             isGlobalSearch: false, isRecentView: false,
-            clipboard: linkClipboard))
+            clipboard: linkClipboard
+        ))
         XCTAssertFalse(InventoryActionLogic.canPasteAsLinkInCurrentFolder(
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: false, isRecentView: false,
-            clipboard: [InventoryClipboardItem]()))
+            clipboard: [InventoryClipboardItem]()
+        ))
     }
 }

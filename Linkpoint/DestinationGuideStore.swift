@@ -326,11 +326,14 @@ public enum DestinationGuideFeedParser {
             return ""
         }
         let x = extractCoordinate(
-            in: dict, keys: ["x", "local_x", "pos_x"], defaultValue: 128, upper: 255)
+            in: dict, keys: ["x", "local_x", "pos_x"], defaultValue: 128, upper: 255
+        )
         let y = extractCoordinate(
-            in: dict, keys: ["y", "local_y", "pos_y"], defaultValue: 128, upper: 255)
+            in: dict, keys: ["y", "local_y", "pos_y"], defaultValue: 128, upper: 255
+        )
         let z = extractCoordinate(
-            in: dict, keys: ["z", "local_z", "pos_z"], defaultValue: 25, upper: 4095)
+            in: dict, keys: ["z", "local_z", "pos_z"], defaultValue: 25, upper: 4095
+        )
         if DestinationGuideCatalog.isSecondLifeGrid(gridKey) {
             let encoded = regionName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? regionName
             return "secondlife://\(encoded)/\(x)/\(y)/\(z)"
@@ -384,11 +387,13 @@ public enum DestinationGuideFeedParser {
             }
             if let value = dict[key] as? Double {
                 return clampedRoundedCoordinate(
-                    value, upper: upper, fallback: defaultValue)
+                    value, upper: upper, fallback: defaultValue
+                )
             }
             if let value = dict[key] as? String, let parsed = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 return clampedRoundedCoordinate(
-                    parsed, upper: upper, fallback: defaultValue)
+                    parsed, upper: upper, fallback: defaultValue
+                )
             }
         }
         return defaultValue

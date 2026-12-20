@@ -40,28 +40,34 @@ final class PictureInPictureWorldToolsPolicyTests: XCTestCase {
 
     func testAvailabilityPrecedence() {
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.availability(
-            deviceSupported: false, hasSampleBufferSource: false),
-            .deviceUnsupported)
+            deviceSupported: false, hasSampleBufferSource: false
+        ),
+        .deviceUnsupported)
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.availability(
-            deviceSupported: true, hasSampleBufferSource: false),
-            .sampleBufferSourceMissing)
+            deviceSupported: true, hasSampleBufferSource: false
+        ),
+        .sampleBufferSourceMissing)
         XCTAssertEqual(PictureInPictureWorldToolsPolicy.availability(
-            deviceSupported: true, hasSampleBufferSource: true), .available)
+            deviceSupported: true, hasSampleBufferSource: true
+        ), .available)
     }
 
     func testEligibilityDelegatesUnchanged() {
         XCTAssertFalse(PictureInPictureWorldToolsPolicy.isEligible(
             connectionState: .connected, activeTab: .world,
             settingEnabled: true, deviceSupported: true,
-            hasSampleBufferSource: false))
+            hasSampleBufferSource: false
+        ))
         XCTAssertTrue(PictureInPictureWorldToolsPolicy.isEligible(
             connectionState: .connected, activeTab: .world,
             settingEnabled: true, deviceSupported: true,
-            hasSampleBufferSource: true))
+            hasSampleBufferSource: true
+        ))
     }
 
     func testTouchTarget() {
         XCTAssertGreaterThanOrEqual(
-            PictureInPictureWorldToolsPolicy.minTouchTargetPt, 44)
+            PictureInPictureWorldToolsPolicy.minTouchTargetPt, 44
+        )
     }
 }

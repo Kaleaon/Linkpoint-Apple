@@ -469,8 +469,7 @@ public struct LoginFailureLabels: Equatable, Sendable {
     public static let english = LoginFailureLabels(
         checkDetails: "Check the details you entered",
         couldNotConnect: "Could not connect: %1$@",
-        tosRequired:
-            "Please read and accept %1$@\u{2019}s Terms of "
+        tosRequired: "Please read and accept %1$@\u{2019}s Terms of "
             + "Service on the login screen before logging in.",
         unknownError: "Unknown error"
     )
@@ -515,10 +514,9 @@ public struct LoginFailureLabels: Equatable, Sendable {
     /// Invalid-input fallback; a real message wins verbatim.
     public func invalidInputMessage(detail: String?) -> String {
         if let detail,
-            !detail.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            ).isEmpty
-        {
+           !detail.trimmingCharacters(
+               in: .whitespacesAndNewlines
+           ).isEmpty {
             return detail
         }
         return Self.plain(
@@ -557,8 +555,7 @@ public struct LoginFailureLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.login.failed_")
-            || trimmed.hasPrefix("login_failed_")
-        {
+            || trimmed.hasPrefix("login_failed_") {
             return fallback
         }
         return value

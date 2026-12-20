@@ -3451,8 +3451,7 @@ public enum PrivacyShieldRedactedSpokenLabels {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if value.isEmpty
             || value == channel.key.rawValue
-            || value.hasPrefix("privacy_shield_redacted_spoken_")
-        {
+            || value.hasPrefix("privacy_shield_redacted_spoken_") {
             return channel.english
         }
         return value
@@ -3497,14 +3496,12 @@ public enum TravellerFallbackNameLabels {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if value.isEmpty
             || value == key.rawValue
-            || value == "world_traveller_fallback_name"
-        {
+            || value == "world_traveller_fallback_name" {
             return english
         }
         return value
     }
 }
-
 
 /// Mirror cycle 822 (iOS): planet viewport VoiceOver label,
 /// mirroring Android `c2bf41dc` planet viewport TalkBack
@@ -3600,7 +3597,6 @@ public enum PlanetViewportDescriptionLabels {
         return parts[0] + name + parts[1]
     }
 }
-
 
 /// Session 1648 (iOS): expanded/collapsed VoiceOver state
 /// value, mirroring Android `19487cf3` (expanded/collapsed
@@ -3779,7 +3775,7 @@ struct ChatSenderHeaderLabels: Equatable {
         var normalized = value.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
-        for index in 1...placeholders {
+        for index in 1 ... placeholders {
             normalized = normalized.replacingOccurrences(
                 of: "%\(index)$s", with: "%\(index)$@"
             )
@@ -3792,7 +3788,7 @@ struct ChatSenderHeaderLabels: Equatable {
               })
         else { return nil }
         var remainder = normalized
-        for index in 1...placeholders {
+        for index in 1 ... placeholders {
             let placeholder = "%\(index)$@"
             guard normalized.components(separatedBy: placeholder)
                 .count == 2
@@ -4014,7 +4010,7 @@ public struct McpControlCenterLabels: Equatable {
     public var statusStarting = "Starting MCP server..."
     public var statusStopped =
         "Stopped · Toggle on to control & test "
-        + "Linkpoint via MCP"
+            + "Linkpoint via MCP"
 
     public init() {}
 
@@ -4033,22 +4029,19 @@ public struct McpControlCenterLabels: Equatable {
         labels.appliedPreset = template(
             localized(L10n.Shell.Mcp.controlCenterAppliedPreset),
             key: L10n.Shell.Mcp.controlCenterAppliedPreset,
-            androidKey:
-                "settings_mcp_control_center_applied_preset",
+            androidKey: "settings_mcp_control_center_applied_preset",
             placeholders: ["%1$@"]
         ) ?? english.appliedPreset
         labels.statusFailed = template(
             localized(L10n.Shell.Mcp.controlCenterStatusFailed),
             key: L10n.Shell.Mcp.controlCenterStatusFailed,
-            androidKey:
-                "settings_mcp_control_center_status_failed",
+            androidKey: "settings_mcp_control_center_status_failed",
             placeholders: ["%1$@"]
         ) ?? english.statusFailed
         labels.statusRunning = template(
             localized(L10n.Shell.Mcp.controlCenterStatusRunning),
             key: L10n.Shell.Mcp.controlCenterStatusRunning,
-            androidKey:
-                "settings_mcp_control_center_status_running",
+            androidKey: "settings_mcp_control_center_status_running",
             placeholders: ["%1$@"]
         ) ?? english.statusRunning
         labels.statusRunningRelay = template(
@@ -4056,21 +4049,18 @@ public struct McpControlCenterLabels: Equatable {
                 L10n.Shell.Mcp.controlCenterStatusRunningRelay
             ),
             key: L10n.Shell.Mcp.controlCenterStatusRunningRelay,
-            androidKey:
-                "settings_mcp_control_center_status_running_relay",
+            androidKey: "settings_mcp_control_center_status_running_relay",
             placeholders: ["%1$@", "%2$@"]
         ) ?? english.statusRunningRelay
         labels.statusStarting = plain(
             localized(L10n.Shell.Mcp.controlCenterStatusStarting),
             key: L10n.Shell.Mcp.controlCenterStatusStarting,
-            androidKey:
-                "settings_mcp_control_center_status_starting"
+            androidKey: "settings_mcp_control_center_status_starting"
         ) ?? english.statusStarting
         labels.statusStopped = plain(
             localized(L10n.Shell.Mcp.controlCenterStatusStopped),
             key: L10n.Shell.Mcp.controlCenterStatusStopped,
-            androidKey:
-                "settings_mcp_control_center_status_stopped"
+            androidKey: "settings_mcp_control_center_status_stopped"
         ) ?? english.statusStopped
         return labels
     }
@@ -4184,12 +4174,12 @@ public struct McpHudLabels: Equatable {
         "Extended timer for %1$@. %2$lld seconds remaining."
     public var announceApprovalRequest =
         "Agent action request: %1$@ wants to run "
-        + "%2$@ (%3$@). Expires in %4$lld seconds."
+            + "%2$@ (%3$@). Expires in %4$lld seconds."
     public var announceExpiryWarning =
         "%1$lld seconds remaining to approve or deny %2$@."
     public var announceKillSwitch =
         "MCP emergency kill switch engaged. "
-        + "All agent actions halted."
+            + "All agent actions halted."
     public var announcePendingMany =
         "%1$lld pending MCP approvals."
     public var announcePendingNone =
@@ -4219,22 +4209,19 @@ public struct McpHudLabels: Equatable {
         labels.announceApprovalExtended = template(
             localized(L10n.Shell.Mcp.hudAnnounceApprovalExtended),
             key: L10n.Shell.Mcp.hudAnnounceApprovalExtended,
-            androidKey:
-                "settings_mcp_hud_announce_approval_extended",
+            androidKey: "settings_mcp_hud_announce_approval_extended",
             placeholders: ["%1$@", "%2$lld"]
         ) ?? english.announceApprovalExtended
         labels.announceApprovalRequest = template(
             localized(L10n.Shell.Mcp.hudAnnounceApprovalRequest),
             key: L10n.Shell.Mcp.hudAnnounceApprovalRequest,
-            androidKey:
-                "settings_mcp_hud_announce_approval_request",
+            androidKey: "settings_mcp_hud_announce_approval_request",
             placeholders: ["%1$@", "%2$@", "%3$@", "%4$lld"]
         ) ?? english.announceApprovalRequest
         labels.announceExpiryWarning = template(
             localized(L10n.Shell.Mcp.hudAnnounceExpiryWarning),
             key: L10n.Shell.Mcp.hudAnnounceExpiryWarning,
-            androidKey:
-                "settings_mcp_hud_announce_expiry_warning",
+            androidKey: "settings_mcp_hud_announce_expiry_warning",
             placeholders: ["%1$lld", "%2$@"]
         ) ?? english.announceExpiryWarning
         labels.announceKillSwitch = plain(
@@ -4491,8 +4478,7 @@ public struct McpRelayStatusLabels: Equatable {
         labels.reconnectingRetry = template(
             localized(L10n.Shell.Mcp.relayStatusReconnectingRetry),
             key: L10n.Shell.Mcp.relayStatusReconnectingRetry,
-            androidKey:
-                "mcp_bridge_relay_status_reconnecting_retry",
+            androidKey: "mcp_bridge_relay_status_reconnecting_retry",
             placeholders: ["%1$@", "%2$lld"]
         ) ?? english.reconnectingRetry
         labels.validation = McpUrlValidationLabels.resolve(

@@ -1816,8 +1816,7 @@ struct LoginView: View {
                         biometricUnlockMessageKeyRawValue = ""
                     }
                 }
-                .onChange(of: biometricUnlockFeedback) {
-                    _, newValue in
+                .onChange(of: biometricUnlockFeedback) { _, newValue in
                     biometricUnlockMessageKeyRawValue =
                         newValue?.messageKey.rawValue ?? ""
                 }

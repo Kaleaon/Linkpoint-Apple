@@ -253,8 +253,7 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
             )
             if !trimmed.isEmpty,
                trimmed != L10n.Shell.Cache.operationPurged.rawValue,
-               !resolved.contains("%")
-            {
+               !resolved.contains("%") {
                 return resolved
             }
         }
@@ -276,8 +275,7 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.cache.")
-            || trimmed.hasPrefix("settings_cache_operation_")
-        {
+            || trimmed.hasPrefix("settings_cache_operation_") {
             return fallback
         }
         return value
@@ -503,8 +501,7 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.cache.")
             || trimmed.hasPrefix("settings_cache_")
-            || trimmed.contains("%")
-        {
+            || trimmed.contains("%") {
             return fallback
         }
         return value
@@ -688,8 +685,7 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                     if let status = renderingSettingsStore
-                        .cacheOperationStatus
-                    {
+                        .cacheOperationStatus {
                         Text(
                             CacheOperationStatusLabels
                                 .localized(in: locale)

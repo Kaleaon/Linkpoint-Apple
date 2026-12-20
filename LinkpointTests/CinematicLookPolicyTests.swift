@@ -81,7 +81,8 @@ final class ColorGradingDirtyKeyPolicyTests: XCTestCase {
             contrast: 1, saturation: 1, temperature: 0, tint: 0,
             shadowsBalance: 0, midtonesBalance: 0,
             highlightsBalance: 0, lutQuality: quality,
-            wideColorGamutEnabled: gamut)
+            wideColorGamutEnabled: gamut
+        )
     }
 
     func testExactKeyDrivesRebuild() {

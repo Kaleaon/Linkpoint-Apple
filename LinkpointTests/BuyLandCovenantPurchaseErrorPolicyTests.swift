@@ -216,7 +216,7 @@ final class BuyLandCovenantPurchaseErrorPolicyTests: XCTestCase {
                 "shell.buy_land.validation_missing_group_power",
                 "shell.buy_land.validation_no_eligible_group",
                 "shell.buy_land.validation_not_for_sale",
-                "shell.buy_land.validation_restricted_buyer"
+                "shell.buy_land.validation_restricted_buyer",
             ]
         )
     }
@@ -244,8 +244,7 @@ final class BuyLandCovenantPurchaseErrorPolicyTests: XCTestCase {
                 shortfallAmount: shortfallAmount,
                 buyForGroup: buyForGroup,
                 selectedGroupName: selectedGroupName,
-                selectedGroupHasDeedPower:
-                    selectedGroupHasDeedPower,
+                selectedGroupHasDeedPower: selectedGroupHasDeedPower,
                 covenantState: covenantState,
                 covenantAccepted: covenantAccepted
             )

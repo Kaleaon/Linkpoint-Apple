@@ -502,7 +502,6 @@ struct ParcelStreamStatusLabels: Equatable, Sendable {
     var playing: String
     var paused: String
     var idle: String
-
 }
 
 extension ParcelAudioPlaybackState {

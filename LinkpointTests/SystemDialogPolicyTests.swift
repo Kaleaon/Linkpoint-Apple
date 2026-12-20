@@ -139,8 +139,11 @@ final class SystemDialogPolicyTests: XCTestCase {
                     params: ["region_name": "Beta",
                              "restart_seconds": "300",
                              "time": "9"],
-                    currentRegionName: "Alpha")),
-            .restarting(regionName: "Beta", durationSeconds: 300))
+                    currentRegionName: "Alpha"
+                )
+            ),
+            .restarting(regionName: "Beta", durationSeconds: 300)
+        )
         // Generic key is last resort only.
         XCTAssertEqual(
             RegionRestartCountdownPolicy.classify(
@@ -148,77 +151,105 @@ final class SystemDialogPolicyTests: XCTestCase {
                     title: "Simulator will restart",
                     body: "",
                     params: ["countdown": "90"],
-                    currentRegionName: "Alpha")),
-            .restarting(regionName: "Alpha", durationSeconds: 90))
+                    currentRegionName: "Alpha"
+                )
+            ),
+            .restarting(regionName: "Alpha", durationSeconds: 90)
+        )
         // Negative / unbounded durations are unknown, not now.
         for raw in ["-5", "999999", "inf", "nan"] {
             XCTAssertEqual(
                 RegionRestartCountdownPolicy.classify(
                     RegionRestartAlertInput(
                         title: "Region restart", body: "",
-                        params: ["restart_seconds": raw])),
+                        params: ["restart_seconds": raw]
+                    )
+                ),
                 .restarting(regionName: nil, durationSeconds: nil),
-                raw)
+                raw
+            )
         }
         // Text composites and clock forms.
         XCTAssertEqual(
             RegionRestartCountdownPolicy.classify(
                 RegionRestartAlertInput(
                     title: "Region: Beta will restart in 4:30",
-                    body: "")),
-            .restarting(regionName: "beta", durationSeconds: 270))
+                    body: ""
+                )
+            ),
+            .restarting(regionName: "beta", durationSeconds: 270)
+        )
         XCTAssertEqual(
             RegionRestartCountdownPolicy.classify(
                 RegionRestartAlertInput(
-                    title: "Region restart in 1h 5m", body: "")),
-            .restarting(regionName: nil, durationSeconds: 3900))
+                    title: "Region restart in 1h 5m", body: ""
+                )
+            ),
+            .restarting(regionName: nil, durationSeconds: 3900)
+        )
         // Broad shutdown phrasing and object senders: none.
         XCTAssertEqual(
             RegionRestartCountdownPolicy.classify(
                 RegionRestartAlertInput(
-                    title: "Shutting down", body: "going down for tea")),
-            .none)
+                    title: "Shutting down", body: "going down for tea"
+                )
+            ),
+            .none
+        )
         XCTAssertEqual(
             RegionRestartCountdownPolicy.classify(
                 RegionRestartAlertInput(
                     title: "Region restart in 5 minutes", body: "",
-                    senderIsObject: true)),
-            .none)
+                    senderIsObject: true
+                )
+            ),
+            .none
+        )
         // Cancellation checked before restart, named region kept.
         XCTAssertEqual(
             RegionRestartCountdownPolicy.classify(
                 RegionRestartAlertInput(
                     title: "Region restart cancelled", body: "",
                     params: ["region_name": "Beta"],
-                    currentRegionName: "Alpha")),
-            .cancelled(regionName: "Beta"))
+                    currentRegionName: "Alpha"
+                )
+            ),
+            .cancelled(regionName: "Beta")
+        )
     }
 
     func testRegionRestartStateMachineRegionBinding() {
         let active = RegionRestartState(
             regionName: "Alpha", restartAtMs: 301_000,
-            rawMessage: "restart", notificationId: "n1")
+            rawMessage: "restart", notificationId: "n1"
+        )
         // Same-region follow-up updates the same notification.
         XCTAssertEqual(
             RegionRestartStateMachine.apply(
                 current: active,
                 classification: .restarting(
-                    regionName: "alpha", durationSeconds: 120),
+                    regionName: "alpha", durationSeconds: 120
+                ),
                 notificationId: "n2", rawMessage: "again",
-                nowMs: 1_000, modal: true),
+                nowMs: 1_000, modal: true
+            ),
             .updated(RegionRestartState(
                 regionName: "alpha", restartAtMs: 121_000,
                 rawMessage: "again", notificationId: "n1",
-                modal: true)))
+                modal: true
+            ))
+        )
         // Another region supersedes; its cancellation cannot
         // clear Alpha, Alpha's own cancellation can.
         if case .superseded(let previous, let state) =
             RegionRestartStateMachine.apply(
                 current: active,
                 classification: .restarting(
-                    regionName: "Beta", durationSeconds: 60),
+                    regionName: "Beta", durationSeconds: 60
+                ),
                 notificationId: "n3", rawMessage: "beta",
-                nowMs: 1_000) {
+                nowMs: 1_000
+            ) {
             XCTAssertEqual(previous, "n1")
             XCTAssertEqual(state.notificationId, "n3")
         } else { XCTFail("expected superseded") }
@@ -227,25 +258,34 @@ final class SystemDialogPolicyTests: XCTestCase {
                 current: active,
                 classification: .cancelled(regionName: "Beta"),
                 notificationId: "n4", rawMessage: "",
-                nowMs: 1_000),
-            .none)
+                nowMs: 1_000
+            ),
+            .none
+        )
         XCTAssertEqual(
             RegionRestartStateMachine.apply(
                 current: active,
                 classification: .cancelled(regionName: nil),
                 notificationId: "n5", rawMessage: "",
-                nowMs: 1_000),
-            .cleared(notificationId: "n1", reason: .cancelled))
+                nowMs: 1_000
+            ),
+            .cleared(notificationId: "n1", reason: .cancelled)
+        )
         XCTAssertEqual(
             RegionRestartStateMachine.handshake(
-                current: active, regionName: "Alpha"), .none)
+                current: active, regionName: "Alpha"
+            ), .none
+        )
         XCTAssertEqual(
             RegionRestartStateMachine.handshake(
-                current: active, regionName: "Beta"),
-            .cleared(notificationId: "n1", reason: .leftRegion))
+                current: active, regionName: "Beta"
+            ),
+            .cleared(notificationId: "n1", reason: .leftRegion)
+        )
         XCTAssertEqual(
             RegionRestartStateMachine.disconnect(current: active),
-            .cleared(notificationId: "n1", reason: .disconnected))
+            .cleared(notificationId: "n1", reason: .disconnected)
+        )
         // Mirror c743 (Android 17b7da91): handshake into
         // the restarting region keeps the warning even
         // when the previous region differs, any case.
@@ -254,41 +294,52 @@ final class SystemDialogPolicyTests: XCTestCase {
                 current: active, regionName: " ALPHA ",
                 previousRegionName: "Testville",
                 newRegionId: "id-a",
-                previousRegionId: "id-a"), .none)
+                previousRegionId: "id-a"
+            ), .none
+        )
         // Blank restart name: vs-previous still clears
         // on a genuine move, keeps on a re-handshake.
         let unnamed = RegionRestartState(
             regionName: " ", restartAtMs: nil,
-            rawMessage: "restart", notificationId: "n9")
+            rawMessage: "restart", notificationId: "n9"
+        )
         XCTAssertEqual(
             RegionRestartStateMachine.handshake(
                 current: unnamed, regionName: "Beta",
                 previousRegionName: "Alpha",
-                newRegionId: nil, previousRegionId: nil),
+                newRegionId: nil, previousRegionId: nil
+            ),
             .cleared(notificationId: "n9",
-                     reason: .leftRegion))
+                     reason: .leftRegion)
+        )
         XCTAssertEqual(
             RegionRestartStateMachine.handshake(
                 current: unnamed, regionName: "alpha",
                 previousRegionName: "Alpha",
-                newRegionId: nil, previousRegionId: nil),
-            .none)
+                newRegionId: nil, previousRegionId: nil
+            ),
+            .none
+        )
         // Blank handshake name is no evidence of a move;
         // a changed region id clears even same-named.
         XCTAssertEqual(
             RegionRestartStateMachine.handshake(
                 current: active, regionName: "  ",
                 previousRegionName: "Testville",
-                newRegionId: nil, previousRegionId: nil),
-            .none)
+                newRegionId: nil, previousRegionId: nil
+            ),
+            .none
+        )
         XCTAssertEqual(
             RegionRestartStateMachine.handshake(
                 current: active, regionName: "Alpha",
                 previousRegionName: "Alpha",
                 newRegionId: "ID-B",
-                previousRegionId: "id-a"),
+                previousRegionId: "id-a"
+            ),
             .cleared(notificationId: "n1",
-                     reason: .leftRegion))
+                     reason: .leftRegion)
+        )
         // Countdown ceil / unknown / format.
         XCTAssertEqual(RegionRestartCountdownPolicy
             .remainingSeconds(restartAtMs: 301_000, nowMs: 1_500), 300)
@@ -306,52 +357,64 @@ final class SystemDialogPolicyTests: XCTestCase {
             .evacuationLandmarks([
                 RegionRestartLandmark(
                     itemId: "link", assetId: "A1",
-                    label: "Link label", isLink: true),
+                    label: "Link label", isLink: true
+                ),
                 RegionRestartLandmark(
                     itemId: "fav", assetId: "a1",
-                    label: "Favourite label", isFavourite: true),
+                    label: "Favourite label", isFavourite: true
+                ),
                 RegionRestartLandmark(
-                    itemId: "null", assetId:
-                    RegionRestartEvacuationPolicy.nullAssetId,
-                    label: "Null"),
+                    itemId: "null", assetId: RegionRestartEvacuationPolicy.nullAssetId,
+                    label: "Null"
+                ),
                 RegionRestartLandmark(
-                    itemId: "plain", assetId: "A2", label: "Plain"),
+                    itemId: "plain", assetId: "A2", label: "Plain"
+                ),
                 RegionRestartLandmark(
-                    itemId: "plain", assetId: "A3", label: "Dupe"),
+                    itemId: "plain", assetId: "A3", label: "Dupe"
+                ),
             ])
         XCTAssertEqual(landmarks.map(\.itemId), ["fav", "plain"])
         XCTAssertEqual(landmarks.first?.label, "Favourite label")
         // Mirror cycle 789: unnamed landmark label falls
         // back to the localized name, never blank.
         XCTAssertEqual(RegionRestartEvacuationPolicy.displayLabel(
-            name: "", fallbackName: "Landmark"), "Landmark")
+            name: "", fallbackName: "Landmark"
+        ), "Landmark")
         XCTAssertEqual(RegionRestartEvacuationPolicy.displayLabel(
-            name: "  \n ", fallbackName: "Repère"), "Repère")
+            name: "  \n ", fallbackName: "Repère"
+        ), "Repère")
         XCTAssertEqual(RegionRestartEvacuationPolicy.displayLabel(
-            name: "  Home  ", fallbackName: "Landmark"), "Home")
+            name: "  Home  ", fallbackName: "Landmark"
+        ), "Home")
         let state = RegionRestartState(
             regionName: "Alpha", restartAtMs: nil,
-            rawMessage: "", notificationId: "n1")
+            rawMessage: "", notificationId: "n1"
+        )
         // Strict id binding: stale card is a no-op.
         XCTAssertFalse(RegionRestartEvacuationPolicy.actionPlan(
             action: .teleportHome, state: state,
             notificationId: "stale", connected: true,
-            surface: .sheet).enabled)
+            surface: .sheet
+        ).enabled)
         // Teleports are connected-gated; sheet stay marks
         // read and keeps the card, card actions dismiss.
         XCTAssertFalse(RegionRestartEvacuationPolicy.actionPlan(
             action: .teleportLandmark(itemId: "fav"), state: state,
             notificationId: "n1", connected: false,
-            surface: .sheet).enabled)
+            surface: .sheet
+        ).enabled)
         XCTAssertEqual(RegionRestartEvacuationPolicy.actionPlan(
             action: .stay, state: state, notificationId: "n1",
-            connected: true, surface: .sheet),
-            .init(enabled: true, markRead: true, dismissCard: false))
+            connected: true, surface: .sheet
+        ),
+        .init(enabled: true, markRead: true, dismissCard: false))
         XCTAssertEqual(RegionRestartEvacuationPolicy.actionPlan(
             action: .teleportHome, state: state,
             notificationId: "n1", connected: true,
-            surface: .notificationCard),
-            .init(enabled: true, markRead: true, dismissCard: true))
+            surface: .notificationCard
+        ),
+        .init(enabled: true, markRead: true, dismissCard: true))
     }
 
     @MainActor

@@ -106,23 +106,27 @@ public enum McpConnectionBlockPolicy {
         if isPlaceholderEndpoint(endpoint) {
             problems.append(
                 "the endpoint below is still a placeholder - in Linkpoint, "
-                    + "pick an access scope and set a real URL first")
+                    + "pick an access scope and set a real URL first"
+            )
         }
         if token.isEmpty {
             problems.append(
-                "no Bearer token is loaded yet - reopen the MCP Control Center")
+                "no Bearer token is loaded yet - reopen the MCP Control Center"
+            )
         }
         if !serverRunning {
             problems.append(
                 "the MCP server is not started yet - start it in the "
-                    + "MCP Control Center")
+                    + "MCP Control Center"
+            )
         }
         if isLocalOnlyEndpoint(endpoint) {
             problems.append(
                 "this endpoint is only reachable on this phone or home "
                     + "Wi-Fi, not over the internet - select the Internet "
                     + "WSS Relay scope (phone dials out to the relay, no PC "
-                    + "needed) or a public https tunnel")
+                    + "needed) or a public https tunnel"
+            )
         }
         if let extraProblem,
            !extraProblem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -148,13 +152,15 @@ public enum McpConnectionBlockPolicy {
                     + "?role=client and Authorization: Bearer <Token>. Valid "
                     + "only while MCP controls are switched on in Linkpoint "
                     + "on Joe's phone; switching off stops access, and "
-                    + "Rotate Token revokes this token.")
+                    + "Rotate Token revokes this token."
+            )
             lines.append(status)
             lines.append(
                 "Send initialize first, then tools/list. Per-tool "
                     + "permissions and approval prompts on the phone still "
                     + "apply; the Emergency Kill Switch stops everything. "
-                    + "Treat the token like a password: do not share or log it.")
+                    + "Treat the token like a password: do not share or log it."
+            )
             return lines.joined(separator: "\n")
         }
 
@@ -170,16 +176,19 @@ public enum McpConnectionBlockPolicy {
         lines.append(
             "How to connect: POST JSON-RPC 2.0 to the endpoint with the "
                 + "Authorization header above. Send an MCP initialize "
-                + "request first (protocol 2025-03-26), then tools/list.")
+                + "request first (protocol 2025-03-26), then tools/list."
+        )
         lines.append(
             "The Bearer token stays the same until you rotate it in "
                 + "Linkpoint; switching MCP off stops access but does "
-                + "not change the token.")
+                + "not change the token."
+        )
         lines.append(
             "Rules: this only works while MCP is enabled in Linkpoint. "
                 + "Tool permissions and approval prompts on the phone may "
                 + "apply; the Emergency Kill Switch stops everything. "
-                + "Treat the token like a password: do not share or log it.")
+                + "Treat the token like a password: do not share or log it."
+        )
         return lines.joined(separator: "\n")
     }
 }

@@ -34,7 +34,7 @@ public enum ParcelMediaContentKind: Equatable, Hashable, Sendable {
         if let rawMime = mimeType?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased(),
-            !rawMime.isEmpty {
+           !rawMime.isEmpty {
             let baseMime = rawMime.split(separator: ";").first.map(String.init) ?? rawMime
             if directVideoMimeTypes.contains(baseMime)
                 || directVideoMimePrefixes.contains(where: { baseMime.hasPrefix($0) }) {
