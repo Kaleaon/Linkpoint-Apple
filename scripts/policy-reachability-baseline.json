@@ -2320,7 +2320,6 @@
       "WorldToolChrome.closeLabel",
       "WorldToolHostPolicy.collapseLabel",
       "WorldToolHostPolicy.collapseToggleMinTarget",
-      "WorldToolHostPolicy.dockMaxHeight",
       "WorldToolHostPolicy.dockMaxHeightFraction",
       "WorldToolHostPolicy.dockMaxWidth",
       "WorldToolHostPolicy.dockMinHeight",

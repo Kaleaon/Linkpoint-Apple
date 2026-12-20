@@ -13,7 +13,7 @@ final class WorldToolHostPolicyTests: XCTestCase {
 
     func testClassificationAccountsForEveryTool() {
         let docked: Set<WorldTool> = [
-            .bodyShape, .phototools, .eepEditor, .poser, .buildStudio,
+            .bodyShape, .phototools, .eepEditor, .poser, .buildStudio, .animationExplorer,
         ]
         let modal: Set<WorldTool> = [
             .toolsMenu, .quickPrefs, .ao, .voiceMixer,

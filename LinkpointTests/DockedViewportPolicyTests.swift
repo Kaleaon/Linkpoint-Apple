@@ -18,6 +18,9 @@ final class DockedViewportPolicyTests: XCTestCase {
         // AO docks (cycle 572 alignment with Android head).
         XCTAssertEqual(DockedWorldTool.ao.hostKind, .dockedViewport)
         XCTAssertFalse(DockedWorldTool.ao.presentsScrim)
+        // Animation Explorer docks non-modally without a scrim.
+        XCTAssertEqual(DockedWorldTool.animationExplorer.hostKind, .dockedViewport)
+        XCTAssertFalse(DockedWorldTool.animationExplorer.presentsScrim)
         for tool in [DockedWorldTool.toolsMenu, .voiceMixer,
                      .rlvaAudit, .lovenseControl] {
             XCTAssertEqual(tool.hostKind, .modalSheet, "\(tool)")

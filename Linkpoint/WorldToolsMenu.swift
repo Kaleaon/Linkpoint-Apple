@@ -68,6 +68,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case poser
     case outfits
     case avatarHealth
+    case animationExplorer
     case mcpAgent
     case mcpKillSwitch
 
@@ -96,6 +97,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .poser: return "world_poser_chip"
         case .outfits: return "world_outfits_chip"
         case .avatarHealth: return "world_avatar_health_chip"
+        case .animationExplorer: return "world_animation_explorer_chip"
         case .mcpAgent: return "world_mcp_agent_chip"
         case .mcpKillSwitch: return "world_mcp_kill_switch_chip"
         }
@@ -118,6 +120,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .poser: return "Poser"
         case .outfits: return "Outfits"
         case .avatarHealth: return "Avatar Health"
+        case .animationExplorer: return "Animation Explorer"
         case .mcpAgent: return "MCP Agent"
         case .mcpKillSwitch: return "Kill Switch"
         }
@@ -146,6 +149,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .poser: return "figure.stand"
         case .outfits: return "tshirt.fill"
         case .avatarHealth: return "heart.text.square.fill"
+        case .animationExplorer: return "figure.walk.motion"
         case .mcpAgent: return "cpu"
         case .mcpKillSwitch: return "hand.raised.fill"
         }
@@ -177,6 +181,7 @@ struct WorldToolsMenu: View {
         .poser,
         .outfits,
         .avatarHealth,
+        .animationExplorer,
         .mcpAgent,
         .mcpKillSwitch,
     ]
@@ -229,6 +234,7 @@ struct WorldToolsMenu: View {
         if cockpit.poserAvailable { items.append(.poser) }
         if cockpit.outfitsAvailable { items.append(.outfits) }
         if cockpit.avatarHealthAvailable { items.append(.avatarHealth) }
+        if cockpit.animationExplorerAvailable { items.append(.animationExplorer) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
         let policyItems = WorldToolsSheetModel.visibleItems(cockpit.worldToolsVisibility)

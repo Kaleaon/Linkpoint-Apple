@@ -192,7 +192,7 @@ enum WorldDrawerGeometry {
                             }
                         )
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
-                    case .eepEditor, .none:
+                    case .eepEditor, .animationExplorer, .none:
                         EmptyView()
                     }
                 }

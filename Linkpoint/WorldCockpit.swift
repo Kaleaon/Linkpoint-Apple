@@ -92,6 +92,7 @@ enum WorldCockpitTool: Equatable {
     case ao
     case eepEditor
     case places
+    case animationExplorer
 }
 
 // MARK: - State (pure, testable)
@@ -172,6 +173,10 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var avatarHealthAvailable: Bool = false
+    /// Docked Animation Explorer availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var animationExplorerAvailable: Bool = false
     /// MCP Agent control center availability for WorldToolsMenu.
     /// Defaults to false so at-rest cockpit tests stay unchanged.
     var mcpAgentAvailable: Bool = false
@@ -226,6 +231,7 @@ struct WorldCockpitState: Equatable {
     var toolsChipActive: Bool {
         activeTool == .toolsMenu
             || activeTool == .eepEditor
+            || activeTool == .animationExplorer
             || quickTouchEnabled
             || (rlvaEnabled && rlvaRestrictionCount > 0)
             || hasActiveRenderFilterOverrides

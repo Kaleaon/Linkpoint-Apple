@@ -245,6 +245,17 @@ final class ClientAoSessionAdapter {
         return updates
     }
 
+    /// Clears the AO controller's playing asset slot only if `assetId` matches the
+    /// currently playing AO animation, without disabling or pausing the client-side AO.
+    @discardableResult
+    func clearPlayingAssetIfMatched(_ assetId: UUID) -> Bool {
+        let cleared = controller.clearPlayingAsset(assetId)
+        if cleared {
+            runtime.playingAssetId = controller.currentPlayingAssetId()
+        }
+        return cleared
+    }
+
     /// Re-evaluate after a profile change (master toggle,
     /// set switch, option change): the trunk's
     /// `ViewerHost` calls `evaluateAoNow()` on every

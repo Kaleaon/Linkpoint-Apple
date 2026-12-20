@@ -365,6 +365,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     /// Shared backend-agnostic avatar pose coordinator (`G-454-2`) and live local poser state.
     @ObservationIgnored let avatarPoseCoordinator = AvatarPoseCoordinator()
+    /// Active local-only animation preview UUID on the self avatar, observed by Animation Explorer.
+    private(set) var activeLocalPreviewAnimationId: UUID?
     private(set) var avatarPoserState = AvatarPoserState()
     private(set) var selfSkeletonResetToken: Int = 0
     @ObservationIgnored var onSelfPoserOverridesChanged: (([String: PoserQuat]) -> Void)?
@@ -2067,12 +2069,28 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         return true
     }
 
+    /// Toggles a local-only animation preview on the self avatar via `avatarPoseCoordinator`
+    /// without sending any `AgentAnimation` packet to the simulator.
+    @discardableResult
+    func toggleLocalPreviewAnimation(_ animationId: UUID) -> Bool {
+        let started = avatarPoseCoordinator.toggleLocalPreviewAnimation(animationId)
+        activeLocalPreviewAnimationId = avatarPoseCoordinator.selfLocalPreviewAnimationId
+        return started
+    }
+
+    /// Clears any active local-only animation preview on the self avatar.
+    func clearLocalPreviewAnimation() {
+        avatarPoseCoordinator.clearLocalPreviewAnimation()
+        activeLocalPreviewAnimationId = nil
+    }
+
     /// Resets local self-avatar poser overrides and `AvatarPoseCoordinator` joint
     /// overrides, marking the skeleton dirty and bumping `selfSkeletonResetToken`
     /// so active 3D viewports force a local skeleton re-skin.
     @discardableResult
     func resetSelfSkeleton(localId: Int64? = nil) -> [Int64] {
         avatarPoserState = AvatarPoserState()
+        clearLocalPreviewAnimation()
         let dirtied = avatarPoseCoordinator.resetSkeleton(for: localId)
         onSelfPoserOverridesChanged?([:])
         selfSkeletonResetToken &+= 1
@@ -2688,6 +2706,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         hasActiveSession = false
         baseCapabilities = .none
         avatarPoserState = AvatarPoserState()
+        clearLocalPreviewAnimation()
         avatarPoseCoordinator.selfPoserOverrides = [:]
         onSelfPoserOverridesChanged?([:])
         movementWireState = .pendingBaseGapB346_1

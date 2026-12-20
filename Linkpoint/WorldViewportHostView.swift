@@ -177,7 +177,10 @@ final class WorldViewportHostController {
             cameraControlsExpanded: false,
             surfaces: modalOverlaySurfaces
         )
-        return (cockpit.activeTool != .none && cockpit.activeTool != .eepEditor && cockpit.activeTool != .places)
+        return (cockpit.activeTool != .none
+            && cockpit.activeTool != .eepEditor
+            && cockpit.activeTool != .places
+            && cockpit.activeTool != .animationExplorer)
             || modalOverlayOpen
     }
 
@@ -513,6 +516,7 @@ final class WorldViewportHostController {
         cockpit.poserAvailable = true
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
+        cockpit.animationExplorerAvailable = true
         cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
@@ -1571,7 +1575,10 @@ struct WorldViewportHostView: View {
                 controller.setAvatarHealthPresented(isPresented)
             }
             .sheet(isPresented: $showingAvatarHealthSheet) {
-                AvatarHealthSheetView()
+                AvatarHealthSheetView(onOpenAnimationExplorer: {
+                    controller.selectedPick = nil
+                    controller.cockpit.activeTool = .animationExplorer
+                })
             }
         #if canImport(UIKit)
             .onAppear {
@@ -2201,6 +2208,41 @@ struct WorldViewportHostView: View {
                         )
                     }
                     Spacer(minLength: 0)
+                }
+
+                // Bottom-docked Animation Explorer panel — non-modal (no scrim) so the
+                // self avatar remains visible and orbitable above while inspecting or
+                // previewing active and recent animations.
+                if controller.selectedPick == nil, controller.cockpit.activeTool == .animationExplorer {
+                    GeometryReader { proxy in
+                        let maxDockHeight = WorldToolHostPolicy.dockMaxHeight(
+                            viewportHeight: proxy.size.height,
+                            safeAreaBottom: proxy.safeAreaInsets.bottom
+                        )
+                        let dockWidth = WorldToolHostPolicy.dockWidth(
+                            viewportWidth: proxy.size.width
+                        )
+                        VStack {
+                            Spacer(minLength: 0)
+                            HStack {
+                                Spacer(minLength: 0)
+                                AnimationExplorerDrawerView(
+                                    onClose: {
+                                        renderingSettingsStore.clearLocalPreviewAnimation()
+                                        controller.cockpit.activeTool = .none
+                                    }
+                                )
+                                .frame(
+                                    maxWidth: dockWidth > 0 ? dockWidth : 560,
+                                    maxHeight: maxDockHeight > 0 ? maxDockHeight : 448
+                                )
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
+                            .padding(.bottom, effectiveBottomClearance)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
 
@@ -3087,6 +3129,8 @@ struct WorldViewportHostView: View {
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
             showingAvatarHealthSheet = true
+        case .openDockedAnimationExplorer:
+            controller.cockpit.activeTool = .animationExplorer
         case .presentMcpControlCenter:
             showingMcpControlCenterSheet = true
         case .triggerMcpKillSwitch:

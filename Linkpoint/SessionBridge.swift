@@ -2548,6 +2548,134 @@ final class SessionBridge {
                 return false
             }
         }
+        commerceInventoryStore.onRevokeObjectPermissions = { [weak self] objectId, permissionsMask in
+            guard let self, let session = self.session,
+                  self.commerceInventoryStore.isConnected,
+                  self.isCoreSessionConnected,
+                  let targetUuid = Uuid.companion.parse(text: objectId.uuidString.lowercased()) else {
+                return false
+            }
+            return session.revokePermissions(
+                objectId: targetUuid,
+                objectPermissions: Int64(permissionsMask)
+            )
+        }
+        commerceInventoryStore.onRequestAnimationSourceMetadata = { [weak self] sourceIds in
+            guard let self, let session = self.session,
+                  self.commerceInventoryStore.isConnected,
+                  self.isCoreSessionConnected else {
+                return
+            }
+            let baseIds = sourceIds.compactMap { Uuid.companion.parse(text: $0.uuidString.lowercased()) }
+            if !baseIds.isEmpty {
+                session.requestAnimationSourceMetadata(sourceIds: baseIds)
+            }
+        }
+        commerceInventoryStore.onResolveAnimationPriorities = { [weak self] animIds in
+            guard let self, let session = self.session else { return [:] }
+            var resolved: [UUID: Int] = [:]
+            var prefetched = 0
+            for animId in animIds {
+                guard let baseId = Uuid.companion.parse(text: animId.uuidString.lowercased()) else { continue }
+                if let priority = session.animationBasePriority(animId: baseId) {
+                    resolved[animId] = Int(priority.intValue)
+                } else if prefetched < 16 {
+                    _ = session.prefetchAnimationAsset(animId: baseId)
+                    prefetched += 1
+                }
+            }
+            return resolved
+        }
+        commerceInventoryStore.onSceneObjectsForAnimationExplorer = { [weak self] in
+            guard let self, let session = self.session else { return [:] }
+            var map: [UUID: AnimationExplorerSceneObjectInfo] = [:]
+            for obj in session.scene.snapshot() {
+                guard let rawFullId = obj.fullId,
+                      let fullId = UUID(uuidString: "\(rawFullId)") else { continue }
+                let cachedProps = session.propertiesStore.get(fullId: rawFullId)
+                let ownerId = cachedProps.flatMap { UUID(uuidString: "\($0.ownerId)") }
+                map[fullId] = AnimationExplorerSceneObjectInfo(
+                    fullId: fullId,
+                    localId: Int64(obj.localId),
+                    parentId: Int64(obj.parentId),
+                    ownerId: ownerId,
+                    isAvatar: obj.isAvatar
+                )
+            }
+            return map
+        }
+        commerceInventoryStore.onObjectPropertiesForAnimationExplorer = { [weak self] in
+            guard let self, let session = self.session else { return [:] }
+            var map: [UUID: AnimationExplorerObjectPropsInfo] = [:]
+            for entry in self.commerceInventoryStore.recentSelfAnimations {
+                guard let sourceId = AnimationExplorerPolicy.nonZeroUUID(entry.sourceObjectId),
+                      let baseId = Uuid.companion.parse(text: sourceId.uuidString.lowercased()),
+                      let props = session.propertiesStore.get(fullId: baseId) else {
+                    continue
+                }
+                let ownerId = UUID(uuidString: "\(props.ownerId)")
+                map[sourceId] = AnimationExplorerObjectPropsInfo(
+                    name: props.name,
+                    ownerId: ownerId
+                )
+            }
+            for cached in self.commerceInventoryStore.objectPropertiesByLocalId.values {
+                guard let fullId = cached.fullId, map[fullId] == nil else { continue }
+                map[fullId] = AnimationExplorerObjectPropsInfo(
+                    name: cached.name,
+                    ownerId: cached.ownerId
+                )
+            }
+            return map
+        }
+        commerceInventoryStore.onAvatarNamesForAnimationExplorer = { [weak self] in
+            guard let self else { return [:] }
+            var map: [UUID: AnimationExplorerAvatarNameInfo] = [:]
+            for (rawKey, name) in self.commerceInventoryStore.knownAgentNames {
+                guard let uuid = UUID(uuidString: rawKey) else { continue }
+                map[uuid] = AnimationExplorerAvatarNameInfo(
+                    displayName: name,
+                    legacyFullName: name,
+                    canonicalUsername: name
+                )
+            }
+            if let session = self.session {
+                for entry in self.commerceInventoryStore.recentSelfAnimations {
+                    guard let sourceId = AnimationExplorerPolicy.nonZeroUUID(entry.sourceObjectId),
+                          let baseId = Uuid.companion.parse(text: sourceId.uuidString.lowercased()) else {
+                        continue
+                    }
+                    if let agentName = session.nameStore.agentName(id: baseId) {
+                        map[sourceId] = AnimationExplorerAvatarNameInfo(
+                            displayName: agentName.displayName ?? "",
+                            legacyFullName: agentName.fullName,
+                            canonicalUsername: agentName.username ?? ""
+                        )
+                    }
+                    if let props = session.propertiesStore.get(fullId: baseId),
+                       let ownerUuid = UUID(uuidString: "\(props.ownerId)"),
+                       let ownerName = session.nameStore.agentName(id: props.ownerId) {
+                        map[ownerUuid] = AnimationExplorerAvatarNameInfo(
+                            displayName: ownerName.displayName ?? "",
+                            legacyFullName: ownerName.fullName,
+                            canonicalUsername: ownerName.username ?? ""
+                        )
+                    }
+                }
+            }
+            return map
+        }
+        commerceInventoryStore.onBlacklistAnimationSource = { [weak self] sourceId, sourceName, isAvatar in
+            guard let self else { return false }
+            let entry = AssetBlacklistEntry(
+                id: sourceId,
+                name: sourceName.isEmpty ? sourceId.uuidString.lowercased() : sourceName,
+                type: isAvatar ? .avatar : .object,
+                regionName: self.teleportStore.minimapSnapshot?.regionName ?? "",
+                timestampMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            )
+            return self.socialChatStore.addAssetBlacklistEntry(entry, permanent: true)
+        }
         commerceInventoryStore.onCreateLandmark = { [weak self] name, description in
             guard let self, let session = self.session else { return false }
             let created = session.createLandmark(name: name, description: description)
@@ -9247,6 +9375,25 @@ final class SessionBridge {
                 )
             }
             socialChatStore?.applyGestureTriggers(mapped)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.recentSelfAnimations,
+            as: [linkpoint_base.SelfAnimationHistoryEntry].self,
+            in: flowSubscriptions
+        ) { [weak commerceInventoryStore] rawEntries in
+            let mapped = (rawEntries ?? []).compactMap { entry -> AnimationExplorerHistoryEntry? in
+                guard let animId = UUID(uuidString: "\(entry.animationId)") else { return nil }
+                let sourceId = entry.sourceObjectId.flatMap { UUID(uuidString: "\($0)") }
+                return AnimationExplorerHistoryEntry(
+                    animationId: animId,
+                    sequenceId: Int(entry.sequenceId),
+                    sourceObjectId: AnimationExplorerPolicy.nonZeroUUID(sourceId),
+                    startedAtMs: entry.startedAtMs,
+                    active: entry.active
+                )
+            }
+            commerceInventoryStore?.applyRecentSelfAnimations(mapped)
         }
 
         FlowBridge.collectStateFlow(

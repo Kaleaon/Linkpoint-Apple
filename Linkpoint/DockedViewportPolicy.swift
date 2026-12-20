@@ -62,11 +62,12 @@ enum DockedWorldTool: Equatable, CaseIterable {
     case rlvaAudit
     case lovenseControl
     case avatarHealth
+    case animationExplorer
 
     var hostKind: DockedHostKind {
         switch self {
         case .quickPrefs, .cameraControls, .phototools, .eepEditor,
-             .poser, .bodyShape, .buildStudio, .ao:
+             .poser, .bodyShape, .buildStudio, .ao, .animationExplorer:
             return .dockedViewport
         case .toolsMenu, .voiceMixer, .rlvaAudit, .lovenseControl,
              .avatarHealth:
