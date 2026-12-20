@@ -626,15 +626,11 @@ struct ParcelInfoView: View {
                     "parcel_experiences_unsupported"
                 )
             case .loading:
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text(
-                        experiencesText(
-                            LandExperiencesPolicy.loadingKey
-                        )
+                AccessibleLoadingRow(
+                    experiencesText(
+                        LandExperiencesPolicy.loadingKey
                     )
-                    .linkpointFont(.body)
-                }
+                )
                 .padding(.vertical, 8)
                 .accessibilityIdentifier(
                     "parcel_experiences_loading"
@@ -740,15 +736,17 @@ struct ParcelInfoView: View {
                     .foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 8) {
-                        TextField(
-                            "Experience UUID",
-                            text: $experiencesDraft
+                        AccessibleLabeledTextField(
+                            L10n.Shell.Ao.addByUuid
+                                .localized(in: locale),
+                            text: $experiencesDraft,
+                            accessibilityIdentifier:
+                                "parcel_experiences_add_field"
                         )
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityIdentifier(
-                            "parcel_experiences_add_field"
-                        )
-                        Button("Add") {
+                        Button(
+                            L10n.Shell.Common.add
+                                .localized(in: locale)
+                        ) {
                             addExperience()
                         }
                         .disabled(
