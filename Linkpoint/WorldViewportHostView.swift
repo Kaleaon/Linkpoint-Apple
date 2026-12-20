@@ -1094,205 +1094,205 @@ struct WorldViewportHostView: View {
         // nested ModifiedContent type the solver must infer
         // (s1594's opaque stages still timed out at stage3).
         AnyView(hostLifecycleStage1)
-        .onChange(of: controller.cockpit.zenMode) { _, isZen in
-            onZenModeChanged?(isZen)
-            onWorldZenModeChanged?(isZen)
-        }
-        .onChange(of: lifecycleStore.state) { _, _ in
-            syncEepConnectionState()
-        }
-        .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
-            syncEepConnectionState()
-        }
-        .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
-            syncEepConnectionState()
-        }
-        .onChange(of: teleportStore.currentParcel) { _, _ in
-            syncEepConnectionState()
-        }
-        .onChange(of: socialChatStore.groupMemberships) { _, _ in
-            syncEepConnectionState()
-        }
-        .onChange(of: shellCommandRouter.sequence) { _, _ in
-            guard let command = shellCommandRouter.lastCommand else { return }
-            switch command {
-            case .cycleCameraMode:
-                controller.engine?.cycleCameraMode()
-                controller.syncCameraDistanceFromEngine()
-            case .setCameraMode(let mode):
-                controller.engine?.setCameraMode(mode)
-                controller.syncCameraDistanceFromEngine()
-            case .snapCamera(let preset):
-                controller.engine?.snapCamera(preset: preset)
-                controller.syncCameraDistanceFromEngine()
-            case .resetCamera:
-                controller.engine?.resetCamera()
-                controller.syncCameraDistanceFromEngine()
-            case .captureSnapshot:
-                handleToolsMenuItem(.photo)
-            case .standUp:
-                standUp()
-            case .openSettings,
-                 .openLocalChat,
-                 .openInventory,
-                 .openWorldMap,
-                 .openBuildStudio,
-                 .toggleHud,
-                 .openDiagnostics,
-                 .openParcelInfo,
-                 .openNearbyObjects,
-                 .openPeople,
-                 .openGroups,
-                 .openRadar,
-                 .openOutfits,
-                 .openAppearance,
-                 .openAnimationOverrider:
-                break
+            .onChange(of: controller.cockpit.zenMode) { _, isZen in
+                onZenModeChanged?(isZen)
+                onWorldZenModeChanged?(isZen)
             }
-        }
-        .onChange(of: teleportStore.isCurrentRegionEstateManager) { _, _ in
-            syncEepConnectionState()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            controller.handleScenePhase(phase)
-            syncGyroTracking(sceneActive: phase == .active)
-            if phase == .active {
-                _ = pipForegroundTracker.sceneBecameVisible()
-            } else {
-                _ = pipForegroundTracker.sceneBecameHidden()
-                restoreSnapshotVisibilitySuppression()
+            .onChange(of: lifecycleStore.state) { _, _ in
+                syncEepConnectionState()
             }
-            syncPictureInPictureEligibility()
-        }
-        .onChange(of: handheldGyroEnabled) { _, _ in
-            syncGyroTracking(sceneActive: scenePhase == .active)
-        }
-        .onChange(of: handheldGyroSensitivity) { _, _ in
-            syncGyroTracking(sceneActive: scenePhase == .active)
-        }
-        .onChange(of: pipEnabled) { _, _ in
-            syncPictureInPictureEligibility()
-        }
+            .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
+                syncEepConnectionState()
+            }
+            .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
+                syncEepConnectionState()
+            }
+            .onChange(of: teleportStore.currentParcel) { _, _ in
+                syncEepConnectionState()
+            }
+            .onChange(of: socialChatStore.groupMemberships) { _, _ in
+                syncEepConnectionState()
+            }
+            .onChange(of: shellCommandRouter.sequence) { _, _ in
+                guard let command = shellCommandRouter.lastCommand else { return }
+                switch command {
+                case .cycleCameraMode:
+                    controller.engine?.cycleCameraMode()
+                    controller.syncCameraDistanceFromEngine()
+                case .setCameraMode(let mode):
+                    controller.engine?.setCameraMode(mode)
+                    controller.syncCameraDistanceFromEngine()
+                case .snapCamera(let preset):
+                    controller.engine?.snapCamera(preset: preset)
+                    controller.syncCameraDistanceFromEngine()
+                case .resetCamera:
+                    controller.engine?.resetCamera()
+                    controller.syncCameraDistanceFromEngine()
+                case .captureSnapshot:
+                    handleToolsMenuItem(.photo)
+                case .standUp:
+                    standUp()
+                case .openSettings,
+                     .openLocalChat,
+                     .openInventory,
+                     .openWorldMap,
+                     .openBuildStudio,
+                     .toggleHud,
+                     .openDiagnostics,
+                     .openParcelInfo,
+                     .openNearbyObjects,
+                     .openPeople,
+                     .openGroups,
+                     .openRadar,
+                     .openOutfits,
+                     .openAppearance,
+                     .openAnimationOverrider:
+                    break
+                }
+            }
+            .onChange(of: teleportStore.isCurrentRegionEstateManager) { _, _ in
+                syncEepConnectionState()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                controller.handleScenePhase(phase)
+                syncGyroTracking(sceneActive: phase == .active)
+                if phase == .active {
+                    _ = pipForegroundTracker.sceneBecameVisible()
+                } else {
+                    _ = pipForegroundTracker.sceneBecameHidden()
+                    restoreSnapshotVisibilitySuppression()
+                }
+                syncPictureInPictureEligibility()
+            }
+            .onChange(of: handheldGyroEnabled) { _, _ in
+                syncGyroTracking(sceneActive: scenePhase == .active)
+            }
+            .onChange(of: handheldGyroSensitivity) { _, _ in
+                syncGyroTracking(sceneActive: scenePhase == .active)
+            }
+            .onChange(of: pipEnabled) { _, _ in
+                syncPictureInPictureEligibility()
+            }
     }
 
     private var hostLifecycleStage3: some View {
         AnyView(hostLifecycleStage2)
-        .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: activeRegionName) { oldRegion, newRegion in
-            guard oldRegion != newRegion else { return }
-            controller.engine?.clearFocusTargetForRegionChange()
-            if let mode = controller.engine?.cameraState.mode {
-                controller.cockpit.cameraModeLabel = mode.label
+            .onChange(of: renderingSettingsStore.quickPrefsIsFlying) { _, _ in
+                syncHostFromStores()
             }
-        }
-        .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: renderingSettingsStore.graphicsRenderPreferences) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: renderingSettingsStore.quickPrefsSkyPreset) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: renderingSettingsStore.eepLocalPreview) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: renderingSettingsStore.showLodDebug) { _, isEnabled in
-            if isEnabled {
-                renderingSettingsStore.refreshLodDebugSnapshot()
+            .onChange(of: renderingSettingsStore.quickPrefsHoverHeight) { _, _ in
+                syncHostFromStores()
             }
-        }
-        .onChange(of: renderingSettingsStore.waterPrimDrawCount) { _, _ in
-            controller.syncLiveScene(
-                renderingStore: renderingSettingsStore,
-                teleportStore: teleportStore,
-                lifecycleStore: lifecycleStore
-            )
-        }
-        .onChange(of: teleportStore.currentRegionTerrainHeights) { _, _ in
-            controller.syncLiveScene(
-                renderingStore: renderingSettingsStore,
-                teleportStore: teleportStore,
-                lifecycleStore: lifecycleStore
-            )
-        }
-        .onChange(of: lifecycleStore.state) { _, _ in
-            controller.syncLiveScene(
-                renderingStore: renderingSettingsStore,
-                teleportStore: teleportStore,
-                lifecycleStore: lifecycleStore
-            )
-        }
+            .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: activeRegionName) { oldRegion, newRegion in
+                guard oldRegion != newRegion else { return }
+                controller.engine?.clearFocusTargetForRegionChange()
+                if let mode = controller.engine?.cameraState.mode {
+                    controller.cockpit.cameraModeLabel = mode.label
+                }
+            }
+            .onChange(of: renderingSettingsStore.movementLocomotion) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.graphicsRenderPreferences) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.quickPrefsSkyPreset) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.eepLocalPreview) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.showLodDebug) { _, isEnabled in
+                if isEnabled {
+                    renderingSettingsStore.refreshLodDebugSnapshot()
+                }
+            }
+            .onChange(of: renderingSettingsStore.waterPrimDrawCount) { _, _ in
+                controller.syncLiveScene(
+                    renderingStore: renderingSettingsStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore
+                )
+            }
+            .onChange(of: teleportStore.currentRegionTerrainHeights) { _, _ in
+                controller.syncLiveScene(
+                    renderingStore: renderingSettingsStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore
+                )
+            }
+            .onChange(of: lifecycleStore.state) { _, _ in
+                controller.syncLiveScene(
+                    renderingStore: renderingSettingsStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore
+                )
+            }
     }
 
     private var hostLifecycleStage4: some View {
         AnyView(hostLifecycleStage3)
-        .onChange(of: clientAoStore.profile.enabled) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: clientAoAdapter.runtime.detectedSlot) { _, _ in
-            syncHostFromStores()
-        }
-        .onChange(of: commerceInventoryStore.rlvaRestrictions) { _, _ in
-            syncHostFromStores()
-            syncEepConnectionState()
-        }
-        .onChange(of: renderingSettingsStore.rlvaCameraMinDistanceMeters) { _, _ in
-            controller.engine?.setRlvaCameraDistanceLimits(
-                minMeters: renderingSettingsStore.rlvaCameraMinDistanceMeters,
-                maxMeters: renderingSettingsStore.rlvaCameraMaxDistanceMeters
-            )
-            controller.syncCameraDistanceFromEngine()
-        }
-        .onChange(of: renderingSettingsStore.rlvaCameraMaxDistanceMeters) { _, _ in
-            controller.engine?.setRlvaCameraDistanceLimits(
-                minMeters: renderingSettingsStore.rlvaCameraMinDistanceMeters,
-                maxMeters: renderingSettingsStore.rlvaCameraMaxDistanceMeters
-            )
-            controller.syncCameraDistanceFromEngine()
-        }
-        .onChange(of: cameraDirectorStore.cameraState?.mode) { _, nextMode in
-            guard let nextMode else { return }
-            let rigMode = WorldViewportActionCoordinator.cameraRigMode(from: nextMode)
-            controller.engine?.setCameraMode(rigMode)
-            controller.syncCameraDistanceFromEngine()
-        }
-        .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
-            controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
-        }
-        .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
-            controller.engine?.updateCinematicLook(nextLook)
-        }
-        .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
-            controller.engine?.updateStudioLight(nextLight)
-        }
-        .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
-            controller.engine?.forceSelfSkeletonReskin()
-        }
-        .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
-            controller.engine?.updateSelfShapePreview(visualParams: nextParams)
-        }
-        .onChange(of: controller.cockpit.activeTool) { _, nextTool in
-            if nextTool != .none {
-                controller.selectedPick = nil
+            .onChange(of: clientAoStore.profile.enabled) { _, _ in
+                syncHostFromStores()
             }
-            let blocking = controller.isBlockingOverlayOpen
-            controller.focusController?.overlayOpen = blocking
-            if !blocking {
-                controller.focusController?.noteOverlayClosed()
+            .onChange(of: clientAoAdapter.runtime.detectedSlot) { _, _ in
+                syncHostFromStores()
             }
-        }
-        .onKeyPress(.escape) {
-            controller.dismissTopHudOverlay() ? .handled : .ignored
-        }
+            .onChange(of: commerceInventoryStore.rlvaRestrictions) { _, _ in
+                syncHostFromStores()
+                syncEepConnectionState()
+            }
+            .onChange(of: renderingSettingsStore.rlvaCameraMinDistanceMeters) { _, _ in
+                controller.engine?.setRlvaCameraDistanceLimits(
+                    minMeters: renderingSettingsStore.rlvaCameraMinDistanceMeters,
+                    maxMeters: renderingSettingsStore.rlvaCameraMaxDistanceMeters
+                )
+                controller.syncCameraDistanceFromEngine()
+            }
+            .onChange(of: renderingSettingsStore.rlvaCameraMaxDistanceMeters) { _, _ in
+                controller.engine?.setRlvaCameraDistanceLimits(
+                    minMeters: renderingSettingsStore.rlvaCameraMinDistanceMeters,
+                    maxMeters: renderingSettingsStore.rlvaCameraMaxDistanceMeters
+                )
+                controller.syncCameraDistanceFromEngine()
+            }
+            .onChange(of: cameraDirectorStore.cameraState?.mode) { _, nextMode in
+                guard let nextMode else { return }
+                let rigMode = WorldViewportActionCoordinator.cameraRigMode(from: nextMode)
+                controller.engine?.setCameraMode(rigMode)
+                controller.syncCameraDistanceFromEngine()
+            }
+            .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
+                controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
+            }
+            .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
+                controller.engine?.updateCinematicLook(nextLook)
+            }
+            .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
+                controller.engine?.updateStudioLight(nextLight)
+            }
+            .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
+                controller.engine?.forceSelfSkeletonReskin()
+            }
+            .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
+                controller.engine?.updateSelfShapePreview(visualParams: nextParams)
+            }
+            .onChange(of: controller.cockpit.activeTool) { _, nextTool in
+                if nextTool != .none {
+                    controller.selectedPick = nil
+                }
+                let blocking = controller.isBlockingOverlayOpen
+                controller.focusController?.overlayOpen = blocking
+                if !blocking {
+                    controller.focusController?.noteOverlayClosed()
+                }
+            }
+            .onKeyPress(.escape) {
+                controller.dismissTopHudOverlay() ? .handled : .ignored
+            }
     }
 
     private var hostSheets: some View {

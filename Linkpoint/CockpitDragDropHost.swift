@@ -41,7 +41,7 @@
             /// caller gate (split width, single-select,
             /// idle) and the payload both allow the drag.
             @ViewBuilder
-            func cockpitInventoryDragSource(
+            func cockpitInventoryDragSourceHost(
                 payload: CockpitDragDropPolicy.Payload,
                 enabled: Bool
             ) -> some View {
@@ -405,6 +405,27 @@
                 )
                 .cockpitPencilDoubleTapHost(
                     onPrimaryAction: onPrimaryAction
+                )
+            #else
+                self
+            #endif
+        }
+
+        /// Inventory drag source (session 1609): the iOS
+        /// row drag behind one unconditional modifier,
+        /// inert off iOS, same rule as the hover and
+        /// world drop hosts — InventoryView calls it
+        /// unconditionally, and macOS failed to compile
+        /// while only the iOS implementation existed.
+        @ViewBuilder
+        func cockpitInventoryDragSource(
+            payload: CockpitDragDropPolicy.Payload,
+            enabled: Bool
+        ) -> some View {
+            #if os(iOS)
+                cockpitInventoryDragSourceHost(
+                    payload: payload,
+                    enabled: enabled
                 )
             #else
                 self
