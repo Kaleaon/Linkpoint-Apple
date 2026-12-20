@@ -16,16 +16,27 @@ import SwiftUI
 
 struct McpKillSwitchChipView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
 
     let killSwitchEngaged: Bool
+    var pendingCount: Int = 0
     let onTap: () -> Void
+
+    private var labels: McpHudLabels {
+        .localized(in: locale)
+    }
 
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 6) {
                 Image(systemName: killSwitchEngaged ? "hand.raised.slash.fill" : "hand.raised.fill")
                     .linkpointFont(.caption)
-                Text(killSwitchEngaged ? "MCP Halted" : "Kill Switch")
+                Text(
+                    labels.chipLabel(
+                        killSwitchEngaged: killSwitchEngaged,
+                        pendingCount: pendingCount
+                    )
+                )
                     .linkpointFont(.caption)
                     .fontWeight(.semibold)
             }
@@ -39,9 +50,9 @@ struct McpKillSwitchChipView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            killSwitchEngaged
-                ? "MCP agent halted. Tap to open MCP Control Center."
-                : "MCP Emergency Kill Switch. Tap to halt all agent actions immediately."
+            labels.chipDescription(
+                killSwitchEngaged: killSwitchEngaged
+            )
         )
         .accessibilityIdentifier("world_mcp_kill_switch_chip")
     }

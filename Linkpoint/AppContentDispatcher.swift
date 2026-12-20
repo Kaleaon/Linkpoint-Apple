@@ -2377,6 +2377,7 @@ extension EnvironmentValues {
                                 if let mcp = mcpCoordinator, mcp.killSwitchChipVisible {
                                     McpKillSwitchChipView(
                                         killSwitchEngaged: mcp.killSwitchEngaged,
+                                        pendingCount: mcp.pendingApproval == nil ? 0 : 1,
                                         onTap: {
                                             if mcp.killSwitchEngaged {
                                                 modalCoordinator?.present(.tool(.mcpAgent))

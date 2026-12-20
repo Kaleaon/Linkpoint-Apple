@@ -301,4 +301,85 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
                 .hasPrefix("Applied preset: ")
         )
     }
+
+    func testMcpHudLocalizedLabelsAndDegradation() {
+        let german: [String: String] = [
+            L10n.Shell.Mcp.hudAnnounceApprovalRequest.rawValue:
+                "Agentenanfrage: %1$@ will %2$@ (%3$@) ausführen. "
+                + "Läuft in %4$lld Sekunden ab.",
+            L10n.Shell.Mcp.hudAnnounceExpiryWarning.rawValue:
+                "%1$lld Sekunden übrig für %2$@.",
+            L10n.Shell.Mcp.hudAnnouncePendingMany.rawValue:
+                "%1$lld ausstehende MCP-Freigaben.",
+            L10n.Shell.Mcp.hudChipHalted.rawValue:
+                "MCP angehalten",
+            L10n.Shell.Mcp.hudChipKill.rawValue: "MCP stoppen",
+            L10n.Shell.Mcp.hudChipKillCount.rawValue:
+                "MCP stoppen (%1$lld)",
+            L10n.Shell.Mcp.hudChipKillDescription.rawValue:
+                "MCP-Notaus-Schalter",
+        ]
+        let labels = McpHudLabels.resolve {
+            german[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(
+            labels.approvalRequest(
+                clientName: "%2$@",
+                toolTitle: "teleport",
+                categoryLabel: "World",
+                remainingSeconds: -5
+            ),
+            "Agentenanfrage: %2$@ will teleport (World) "
+                + "ausführen. Läuft in 0 Sekunden ab."
+        )
+        XCTAssertEqual(
+            labels.expiryWarning(
+                toolTitle: "teleport", remainingSeconds: 0
+            ),
+            "1 Sekunden übrig für teleport."
+        )
+        XCTAssertEqual(
+            labels.pendingCountStatus(0),
+            "No pending MCP approvals."
+        )
+        XCTAssertEqual(
+            labels.pendingCountStatus(1),
+            "1 pending MCP approval."
+        )
+        XCTAssertEqual(
+            labels.pendingCountStatus(3),
+            "3 ausstehende MCP-Freigaben."
+        )
+        XCTAssertEqual(
+            labels.chipLabel(
+                killSwitchEngaged: false, pendingCount: 2
+            ),
+            "MCP stoppen (2)"
+        )
+        XCTAssertEqual(
+            labels.chipLabel(
+                killSwitchEngaged: true, pendingCount: 2
+            ),
+            "MCP angehalten"
+        )
+        XCTAssertEqual(
+            labels.chipDescription(killSwitchEngaged: false),
+            "MCP-Notaus-Schalter"
+        )
+        // Blank, raw-key, placeholder-less, and stray-%
+        // templates degrade per field to English.
+        let degraded = McpHudLabels.resolve { key in
+            switch key {
+            case L10n.Shell.Mcp.hudAnnouncePendingMany:
+                return "Many pending"
+            case L10n.Shell.Mcp.hudChipKill:
+                return "  "
+            case L10n.Shell.Mcp.hudChipHalted:
+                return "Halted 100%"
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(degraded, .english)
+    }
 }

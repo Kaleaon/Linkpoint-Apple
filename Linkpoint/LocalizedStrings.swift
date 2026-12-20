@@ -4348,13 +4348,24 @@ extension LocalizedStrings.Shell {
         public static let emergencyKillSwitchHeader = L10nKey(rawValue: "shell.mcp.emergency_kill_switch_header")
         public static let engageEmergencyKillSwitch = L10nKey(rawValue: "shell.mcp.engage_emergency_kill_switch")
         public static let hubSubtitle = L10nKey(rawValue: "shell.mcp.hub_subtitle")
+        public static let hudAnnounceApprovalExtended = L10nKey(rawValue: "shell.mcp.hud_announce_approval_extended")
+        public static let hudAnnounceApprovalRequest = L10nKey(rawValue: "shell.mcp.hud_announce_approval_request")
+        public static let hudAnnounceExpiryWarning = L10nKey(rawValue: "shell.mcp.hud_announce_expiry_warning")
+        public static let hudAnnounceKillSwitch = L10nKey(rawValue: "shell.mcp.hud_announce_kill_switch")
+        public static let hudAnnouncePendingMany = L10nKey(rawValue: "shell.mcp.hud_announce_pending_many")
+        public static let hudAnnouncePendingNone = L10nKey(rawValue: "shell.mcp.hud_announce_pending_none")
+        public static let hudAnnouncePendingOne = L10nKey(rawValue: "shell.mcp.hud_announce_pending_one")
+        public static let hudChipHalted = L10nKey(rawValue: "shell.mcp.hud_chip_halted")
+        public static let hudChipKill = L10nKey(rawValue: "shell.mcp.hud_chip_kill")
+        public static let hudChipKillCount = L10nKey(rawValue: "shell.mcp.hud_chip_kill_count")
+        public static let hudChipKillDescription = L10nKey(rawValue: "shell.mcp.hud_chip_kill_description")
         public static let pendingApprovalHeader = L10nKey(rawValue: "shell.mcp.pending_approval_header")
         public static let resumeAgentActions = L10nKey(rawValue: "shell.mcp.resume_agent_actions")
         public static let rotateToken = L10nKey(rawValue: "shell.mcp.rotate_token")
         public static let serverIdProtocol = L10nKey(rawValue: "shell.mcp.server_id_protocol")
         public static let toolApprovalRequired = L10nKey(rawValue: "shell.mcp.tool_approval_required")
         public static let toolLabel = L10nKey(rawValue: "shell.mcp.tool_label")
-        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, controlCenterAppliedPreset, controlCenterStatusFailed, controlCenterStatusRunning, controlCenterStatusRunningRelay, controlCenterStatusStarting, controlCenterStatusStopped, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
+        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, controlCenterAppliedPreset, controlCenterStatusFailed, controlCenterStatusRunning, controlCenterStatusRunningRelay, controlCenterStatusStarting, controlCenterStatusStopped, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, hudAnnounceApprovalExtended, hudAnnounceApprovalRequest, hudAnnounceExpiryWarning, hudAnnounceKillSwitch, hudAnnouncePendingMany, hudAnnouncePendingNone, hudAnnouncePendingOne, hudChipHalted, hudChipKill, hudChipKillCount, hudChipKillDescription, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
     }
 
     public enum People {

@@ -4165,3 +4165,264 @@ public struct McpControlCenterLabels: Equatable {
         render(statusRunningRelay, [scopeLabel, relayStatusText])
     }
 }
+
+/// MCP HUD announcement + kill-switch chip copy
+/// (session 1666, Android 980f368a). English defaults
+/// preserve the pure formatting seam; the live chip
+/// passes `localized(in:)` in the in-app locale.
+/// iOS has no approval/expiry announcement poster yet,
+/// so the announce formatters are policy only — no
+/// fake caller. Degradation follows cycles 822/830:
+/// blank, raw-key, stray-`%`, placeholder-missing-or-
+/// duplicated, or control templates fall back to
+/// English per field. Rendering is single-pass literal
+/// substitution: inserted client/tool/category values
+/// are never rescanned. Seconds and counts clamp the
+/// way Android's formatters clamp them.
+public struct McpHudLabels: Equatable {
+    public var announceApprovalExtended =
+        "Extended timer for %1$@. %2$lld seconds remaining."
+    public var announceApprovalRequest =
+        "Agent action request: %1$@ wants to run "
+        + "%2$@ (%3$@). Expires in %4$lld seconds."
+    public var announceExpiryWarning =
+        "%1$lld seconds remaining to approve or deny %2$@."
+    public var announceKillSwitch =
+        "MCP emergency kill switch engaged. "
+        + "All agent actions halted."
+    public var announcePendingMany =
+        "%1$lld pending MCP approvals."
+    public var announcePendingNone =
+        "No pending MCP approvals."
+    public var announcePendingOne =
+        "1 pending MCP approval."
+    public var chipHalted = "MCP Halted"
+    public var chipKill = "Kill MCP"
+    public var chipKillCount = "Kill MCP (%1$lld)"
+    public var chipKillDescription =
+        "MCP Emergency Kill Switch"
+
+    public init() {}
+
+    public static let english = McpHudLabels()
+
+    public static func localized(
+        in locale: Locale
+    ) -> McpHudLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> McpHudLabels {
+        var labels = english
+        labels.announceApprovalExtended = template(
+            localized(L10n.Shell.Mcp.hudAnnounceApprovalExtended),
+            key: L10n.Shell.Mcp.hudAnnounceApprovalExtended,
+            androidKey:
+                "settings_mcp_hud_announce_approval_extended",
+            placeholders: ["%1$@", "%2$lld"]
+        ) ?? english.announceApprovalExtended
+        labels.announceApprovalRequest = template(
+            localized(L10n.Shell.Mcp.hudAnnounceApprovalRequest),
+            key: L10n.Shell.Mcp.hudAnnounceApprovalRequest,
+            androidKey:
+                "settings_mcp_hud_announce_approval_request",
+            placeholders: ["%1$@", "%2$@", "%3$@", "%4$lld"]
+        ) ?? english.announceApprovalRequest
+        labels.announceExpiryWarning = template(
+            localized(L10n.Shell.Mcp.hudAnnounceExpiryWarning),
+            key: L10n.Shell.Mcp.hudAnnounceExpiryWarning,
+            androidKey:
+                "settings_mcp_hud_announce_expiry_warning",
+            placeholders: ["%1$lld", "%2$@"]
+        ) ?? english.announceExpiryWarning
+        labels.announceKillSwitch = plain(
+            localized(L10n.Shell.Mcp.hudAnnounceKillSwitch),
+            key: L10n.Shell.Mcp.hudAnnounceKillSwitch,
+            androidKey: "settings_mcp_hud_announce_kill_switch"
+        ) ?? english.announceKillSwitch
+        labels.announcePendingMany = template(
+            localized(L10n.Shell.Mcp.hudAnnouncePendingMany),
+            key: L10n.Shell.Mcp.hudAnnouncePendingMany,
+            androidKey: "settings_mcp_hud_announce_pending_many",
+            placeholders: ["%1$lld"]
+        ) ?? english.announcePendingMany
+        labels.announcePendingNone = plain(
+            localized(L10n.Shell.Mcp.hudAnnouncePendingNone),
+            key: L10n.Shell.Mcp.hudAnnouncePendingNone,
+            androidKey: "settings_mcp_hud_announce_pending_none"
+        ) ?? english.announcePendingNone
+        labels.announcePendingOne = plain(
+            localized(L10n.Shell.Mcp.hudAnnouncePendingOne),
+            key: L10n.Shell.Mcp.hudAnnouncePendingOne,
+            androidKey: "settings_mcp_hud_announce_pending_one"
+        ) ?? english.announcePendingOne
+        labels.chipHalted = plain(
+            localized(L10n.Shell.Mcp.hudChipHalted),
+            key: L10n.Shell.Mcp.hudChipHalted,
+            androidKey: "settings_mcp_hud_chip_halted"
+        ) ?? english.chipHalted
+        labels.chipKill = plain(
+            localized(L10n.Shell.Mcp.hudChipKill),
+            key: L10n.Shell.Mcp.hudChipKill,
+            androidKey: "settings_mcp_hud_chip_kill"
+        ) ?? english.chipKill
+        labels.chipKillCount = template(
+            localized(L10n.Shell.Mcp.hudChipKillCount),
+            key: L10n.Shell.Mcp.hudChipKillCount,
+            androidKey: "settings_mcp_hud_chip_kill_count",
+            placeholders: ["%1$lld"]
+        ) ?? english.chipKillCount
+        labels.chipKillDescription = plain(
+            localized(L10n.Shell.Mcp.hudChipKillDescription),
+            key: L10n.Shell.Mcp.hudChipKillDescription,
+            androidKey: "settings_mcp_hud_chip_kill_description"
+        ) ?? english.chipKillDescription
+        return labels
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String,
+        key: L10nKey,
+        androidKey: String,
+        placeholders: [String]
+    ) -> String? {
+        var normalized = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        for index in 1 ... 4 {
+            normalized = normalized.replacingOccurrences(
+                of: "%\(index)$s", with: "%\(index)$@"
+            )
+            normalized = normalized.replacingOccurrences(
+                of: "%\(index)$d", with: "%\(index)$lld"
+            )
+        }
+        var remainder = normalized
+        for placeholder in placeholders {
+            guard normalized.components(
+                separatedBy: placeholder
+            ).count == 2 else { return nil }
+            remainder = remainder.replacingOccurrences(
+                of: placeholder, with: ""
+            )
+        }
+        guard !normalized.isEmpty,
+              normalized != key.rawValue,
+              normalized != androidKey,
+              !remainder.contains("%"),
+              !normalized.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return normalized
+    }
+
+    /// Single-pass literal substitution over the
+    /// template's placeholders in order.
+    func render(
+        _ template: String,
+        _ placeholders: [String],
+        _ values: [String]
+    ) -> String {
+        var result = ""
+        var rest = Substring(template)
+        for (placeholder, value) in zip(placeholders, values) {
+            guard let range = rest.range(of: placeholder) else {
+                return template
+            }
+            result += rest[..<range.lowerBound]
+            result += value
+            rest = rest[range.upperBound...]
+        }
+        result += rest
+        return result
+    }
+
+    public func approvalRequest(
+        clientName: String,
+        toolTitle: String,
+        categoryLabel: String,
+        remainingSeconds: Int64
+    ) -> String {
+        render(
+            announceApprovalRequest,
+            ["%1$@", "%2$@", "%3$@", "%4$lld"],
+            [
+                clientName, toolTitle, categoryLabel,
+                String(max(remainingSeconds, 0)),
+            ]
+        )
+    }
+
+    public func expiryWarning(
+        toolTitle: String, remainingSeconds: Int64
+    ) -> String {
+        render(
+            announceExpiryWarning,
+            ["%1$lld", "%2$@"],
+            [String(max(remainingSeconds, 1)), toolTitle]
+        )
+    }
+
+    public func approvalExtended(
+        toolTitle: String, remainingSeconds: Int64
+    ) -> String {
+        render(
+            announceApprovalExtended,
+            ["%1$@", "%2$lld"],
+            [toolTitle, String(max(remainingSeconds, 1))]
+        )
+    }
+
+    public func pendingCountStatus(_ pendingCount: Int) -> String {
+        switch pendingCount {
+        case 0:
+            return announcePendingNone
+        case 1:
+            return announcePendingOne
+        default:
+            return render(
+                announcePendingMany, ["%1$lld"],
+                [String(pendingCount)]
+            )
+        }
+    }
+
+    public func chipLabel(
+        killSwitchEngaged: Bool, pendingCount: Int
+    ) -> String {
+        if killSwitchEngaged { return chipHalted }
+        if pendingCount > 0 {
+            return render(
+                chipKillCount, ["%1$lld"],
+                [String(pendingCount)]
+            )
+        }
+        return chipKill
+    }
+
+    public func chipDescription(
+        killSwitchEngaged: Bool
+    ) -> String {
+        killSwitchEngaged ? chipHalted : chipKillDescription
+    }
+}
