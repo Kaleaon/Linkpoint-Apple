@@ -157,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1874,
+  "max_unwired_policy_symbols": 1871,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -578,10 +578,8 @@
       "EndpointSecurityPolicy.isDisallowedIpv6",
       "EndpointSecurityPolicy.isIpLiteral",
       "EndpointSecurityPolicy.isIpv4MappedIpv6Literal",
-      "EndpointSecurityPolicy.isLocalHostTarget",
       "EndpointSecurityPolicy.isUrlAllowed",
       "EndpointSecurityPolicy.maxRedirects",
-      "EndpointSecurityPolicy.multiLabelPublicSuffixes",
       "EndpointSecurityPolicy.parseIpv4",
       "EndpointSecurityPolicy.parseIpv6",
       "EndpointSecurityPolicy.redirectStatuses",
@@ -1522,7 +1520,6 @@
       "PlanetHoldPadState.tapPulseMs",
       "PlanetHoldPadState.totalRelease",
       "PlanetHoldPadState.visibleHeldSublabel",
-      "PlanetMoveInput.derive",
       "PlanetPadLabelTable.allEntriesNonBlank",
       "PlanetPadLabelTable.heldStatusFormat",
       "PlanetPadLabelTable.heldSublabel",

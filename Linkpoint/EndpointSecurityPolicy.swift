@@ -542,7 +542,7 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 
     // MARK: - Login redirects (Android Login.kt)
 
-    static let multiLabelPublicSuffixes: Set<String> = [
+    private static let multiLabelPublicSuffixes: Set<String> = [
         "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk",
         "com.au", "net.au", "org.au", "edu.au", "gov.au",
         "co.nz", "org.nz", "net.nz",
