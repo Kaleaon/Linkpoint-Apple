@@ -5074,6 +5074,7 @@ final class SessionBridge {
         lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
         teleportStore.updateEndpointSecurityPolicy(gridPolicy)
         commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
+        inWorldAudioEngine.updateEndpointSecurityPolicy(gridPolicy)
 
         // CRITICAL (Requirement 4): subscribe ALL Kotlin StateFlow & SharedFlow
         // collectors — especially `session.voice.events` (replay = 0) — BEFORE
@@ -7150,10 +7151,9 @@ final class SessionBridge {
             guard let self else { return }
             self.pauseDebounceTask?.cancel()
             let remainingMs = max(0, deadlineMs - self.sitPauseHandoverExecutor.nowMs())
-            let delayNs = UInt64(remainingMs) * 1_000_000
             self.pauseDebounceTask = Task { @MainActor [weak self] in
-                if delayNs > 0 {
-                    try? await Task.sleep(nanoseconds: delayNs)
+                if remainingMs > 0 {
+                    try? await Task.sleep(for: .milliseconds(remainingMs))
                 }
                 guard let self, !Task.isCancelled else { return }
                 self.pauseDebounceTask = nil
