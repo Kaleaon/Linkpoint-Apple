@@ -553,6 +553,56 @@ final class CapabilityGatewaysAndUploadsTests: XCTestCase {
         XCTAssertEqual(store.profileTarget?.fetchedGroups, ["Linkpoint Testers"])
     }
 
+    func testResidentProfileDetailBatcherBoundsConcurrencyAndPreservesOrder() async {
+        actor ConcurrencyTracker {
+            private var current = 0
+            private(set) var peak = 0
+
+            func enter() {
+                current += 1
+                if current > peak {
+                    peak = current
+                }
+            }
+
+            func exit() {
+                current -= 1
+            }
+        }
+
+        let tracker = ConcurrencyTracker()
+        let items = Array(0 ..< 12)
+        let results = await ResidentProfileDetailBatcher.mapOrdered(
+            items,
+            maxConcurrency: ResidentProfileDetailBatcher.maxDetailConcurrency
+        ) { value -> String? in
+            await tracker.enter()
+            // Reverse sleep durations so later indices finish before earlier ones.
+            let delayMs = (12 - value) * 5
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            await tracker.exit()
+            return value == 5 ? nil : "item-\(value)"
+        }
+
+        let peak = await tracker.peak
+        XCTAssertLessThanOrEqual(peak, ResidentProfileDetailBatcher.maxDetailConcurrency)
+        XCTAssertGreaterThanOrEqual(peak, 2)
+        let expected = items.filter { $0 != 5 }.map { "item-\($0)" }
+        XCTAssertEqual(results, expected)
+    }
+
+    func testResidentProfileGatewayDefaultSummaryDelegatesToFetchProfile() {
+        let avatarId = UUID()
+        let exp = expectation(description: "default fetchProfileSummary")
+        let gateway = PendingBaseResidentProfileGateway()
+        gateway.fetchProfileSummary(id: avatarId, hasSession: true) { outcome in
+            if case .unsupported = outcome {
+                exp.fulfill()
+            }
+        }
+        wait(for: [exp], timeout: 1.0)
+    }
+
     // MARK: - Live UDP Gateways, Pay Price & Movement Wire State
 
     func testLiveRecordingConsentMotionAndDirectoryGateways() {

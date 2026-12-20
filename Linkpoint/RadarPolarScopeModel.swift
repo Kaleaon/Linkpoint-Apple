@@ -329,17 +329,26 @@ public struct RadarModerationAvailability: Equatable, Sendable {
     public let hasValidUUID: Bool
     public let canModerateLand: Bool
     public let isBlocked: Bool
+    public let supportedLandModerationActions: Set<RadarModerationAction>
 
     public init(
         isConnected: Bool,
         hasValidUUID: Bool,
         canModerateLand: Bool,
-        isBlocked: Bool = false
+        isBlocked: Bool = false,
+        supportedLandModerationActions: Set<RadarModerationAction> = []
     ) {
         self.isConnected = isConnected
         self.hasValidUUID = hasValidUUID
         self.canModerateLand = canModerateLand
         self.isBlocked = isBlocked
+        self.supportedLandModerationActions = supportedLandModerationActions
+    }
+
+    public var hasUnsupportedLandModerationActions: Bool {
+        RadarModerationAction.allCases.contains { action in
+            action.requiresLandModeration && !supportedLandModerationActions.contains(action)
+        }
     }
 
     public func isEnabled(_ action: RadarModerationAction) -> Bool {
@@ -353,11 +362,23 @@ public struct RadarModerationAvailability: Equatable, Sendable {
         guard hasValidUUID else {
             return "Resident ID is unavailable."
         }
-        if action.requiresLandModeration && !canModerateLand {
-            return "Requires parcel or estate moderation permissions."
+        if action.requiresLandModeration {
+            guard supportedLandModerationActions.contains(action) else {
+                return Self.unsupportedLandModerationReason(for: action)
+            }
+            guard canModerateLand else {
+                return "Requires parcel or estate moderation permissions."
+            }
         }
         return nil
     }
+
+    public static func unsupportedLandModerationReason(for action: RadarModerationAction) -> String {
+        "\(action.title()) is not supported by the simulator backend yet."
+    }
+
+    public static let unsupportedLandModerationSummary =
+        "Freeze, eject, ban, and return objects are disabled until simulator moderation commands are supported."
 }
 
 // MARK: - Top-level sqrt polar projection functions

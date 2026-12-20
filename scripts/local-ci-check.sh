@@ -6,11 +6,11 @@
 # Default checks (Linux and macOS):
 #   1. Shebang-aware shell syntax validation (`bash -n` / `sh -n`) for scripts/*.sh and .githooks/*
 #   2. Whitespace and merge-conflict marker verification
-#   3. Static guardrails (`sh scripts/run-static-guardrails.sh`: all 13 checks —
+#   3. Static guardrails (`sh scripts/run-static-guardrails.sh`: all 15 checks —
 #      localization lint + unit tests, accessible controls, material freshness,
 #      Swift/policy reachability + ratchet unit tests, source-scraping ratchet,
-#      Xcode manifest parity, theme/typography, focus rings, typed l10n/RTL
-#      guardrails + unit tests)
+#      Xcode manifest parity, theme/typography, focus rings + ratchet unit tests,
+#      typed l10n/RTL guardrails + unit tests, visionOS vtool platform identifiers)
 #   4. Swift formatting check (`swiftformat --lint .` — mirrors .github/workflows/swift-lint.yml)
 #   5. Strict SwiftLint check (`swiftlint lint --strict` — mirrors .github/workflows/swift-lint.yml)
 #   6. `swift build` (LinkpointCore)

@@ -182,7 +182,7 @@ struct GroupInfoHubSheet: View {
                                             )
                                     )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.linkpointFocusableCapsule)
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                             .accessibilityIdentifier("group_info_tab_\(tab.rawValue)")
                         }
@@ -765,7 +765,7 @@ struct GroupInfoHubSheet: View {
                             }
                             .frame(minHeight: 48)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityIdentifier("group_info_member_row_\(member.id.uuidString)")
                     }
 
@@ -1648,6 +1648,7 @@ private struct GroupMemberDetailSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(resolvedMemberName)
                         .linkpointFont(.title3, weight: .semibold)
+                        .linkpointHeading(.h1)
                     if !member.title.isEmpty {
                         Text(member.title)
                             .linkpointFont(.subheadline)
@@ -2179,6 +2180,7 @@ struct ResidentGroupInvitePickerSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(residentName)
                     .linkpointFont(.headline)
+                    .linkpointHeading(.h1)
 
                 if let statusFeedback {
                     AccessibleStatusBanner(
