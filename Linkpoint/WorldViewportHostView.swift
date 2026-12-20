@@ -1518,6 +1518,14 @@ struct WorldViewportHostView: View {
                         case .removeFriend(let id, let name):
                             let result = socialChatStore.terminateFriendship(friendId: id, name: name)
                             controller.buildStatusMessage = result.statusMessage
+                        case .grantModifyObjects(let id, _):
+                            let updated = RadarFriendRights.toggling(
+                                RadarFriendRights.modify,
+                                enabled: true,
+                                in: socialChatStore.friendRightsGiven(for: id)
+                            )
+                            let result = socialChatStore.grantUserRights(friendId: id, rightsMask: updated)
+                            controller.buildStatusMessage = result.statusMessage
                         }
                     }
                     .accessibilityIdentifier(spec.confirmAccessibilityId)
