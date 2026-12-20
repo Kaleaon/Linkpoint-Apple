@@ -186,6 +186,9 @@ enum GestureAssetCodec {
     static let animFlagStop = 0x01
     static let waitFlagTime = 0x01
     static let waitFlagAllAnim = 0x02
+    /// Upper bound on declared gesture steps to prevent uncontrolled heap
+    /// allocations from malformed remote payloads.
+    static let maxStepCount = 1024
 
     private static let stepAnimation = 0
     private static let stepSound = 1
@@ -229,12 +232,12 @@ enum GestureAssetCodec {
               let replaceWith = nextLine(),
               let countLine = nextLine(),
               let stepCount = Int(countLine.trimmingCharacters(in: .whitespaces)),
-              stepCount >= 0 else {
+              stepCount >= 0 && stepCount <= maxStepCount else {
             return nil
         }
 
         var steps: [GestureStep] = []
-        steps.reserveCapacity(stepCount)
+        steps.reserveCapacity(min(stepCount, lines.count - cursor))
 
         for _ in 0 ..< stepCount {
             guard let typeLine = nextLine(),

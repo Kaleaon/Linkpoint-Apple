@@ -34,6 +34,7 @@ struct RecordingConsentView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     var body: some View {
         content
@@ -42,6 +43,7 @@ struct RecordingConsentView: View {
                 embeddedInNavigationStack: embeddedInNavigationStack,
                 showsDismissButton: false
             )
+            .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private var content: some View {
@@ -75,7 +77,9 @@ struct RecordingConsentView: View {
                 .accessibilityIdentifier("privacy_show_login_destinations_toggle")
 
                 Button(L10n.Shell.Login.clearDestinationHistory.key, role: .destructive) {
-                    voiceStore.clearLoginDestinationHistory()
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.clearLoginDestinationHistory) {
+                        voiceStore.clearLoginDestinationHistory()
+                    }
                 }
                 .disabled(!voiceStore.hasLoginDestinationHistory)
                 .accessibilityIdentifier("privacy_clear_login_destinations")
