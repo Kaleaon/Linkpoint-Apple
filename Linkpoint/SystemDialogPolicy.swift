@@ -47,7 +47,6 @@ public enum RegionRestartAlertDetector {
     }
 }
 
-
 // MARK: - Region-restart countdown + evacuation (mirror c729)
 
 // Android #1762 translated to iOS parameters (touch,

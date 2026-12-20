@@ -1213,6 +1213,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.worldMapViewport.centerGridX, 1000.5, accuracy: 0.02)
         XCTAssertEqual(coordinator.worldMapViewport.centerGridY, 1000.5, accuracy: 0.02)
     }
+
     func testNavigationCoordinateIntPolicySaturatesInsteadOfTrapping() {
         // In-range behaviour is unchanged: truncation toward
         // zero for labels/landmarks, rounding for destinations.

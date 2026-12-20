@@ -23,6 +23,7 @@ struct MessagesView: View {
             store: commerceInventoryStore.rlvaRestrictions
         ).hideNames
     }
+
     @Environment(\.locale) private var locale
 
     /// `@recvim=n` live notice (session 1491): incoming
@@ -256,7 +257,7 @@ private struct ImConversationListView: View {
     var hideResidentNames: Bool = false
     /// `@recvim=n` banner text (session 1491), nil
     /// when receiving is allowed.
-    var receiveImBlockedNotice: String? = nil
+    var receiveImBlockedNotice: String?
     let threads: [ImConversationSummary]
     let detachedPartners: Set<UUID>
     let conferenceSessions: [GroupChatSessionRow]

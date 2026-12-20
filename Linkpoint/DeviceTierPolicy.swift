@@ -270,4 +270,3 @@ enum DeviceTierPolicy {
         return tier
     }
 }
-

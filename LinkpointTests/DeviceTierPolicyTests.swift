@@ -340,4 +340,3 @@ final class DeviceTierPolicyTests: XCTestCase {
         XCTAssertEqual(chat.totalBytesOnDisk(), trimmed)
     }
 }
-

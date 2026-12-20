@@ -1691,4 +1691,3 @@ final class AutoBugReporter {
         return out
     }
 }
-

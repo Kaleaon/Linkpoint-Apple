@@ -306,4 +306,3 @@ struct WorldMovementPad: View {
         renderingSettingsStore.setMovementControlStyle(next)
     }
 }
-

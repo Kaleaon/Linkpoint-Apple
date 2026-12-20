@@ -410,6 +410,7 @@ final class SessionLifecycleStore {
         if case .connected(let current) = state { return current.regionName }
         return nil
     }
+
     /// True while the app scene is `.active` in the foreground.
     /// `WorldViewportHostView` observes this alongside `scenePhase` to stop
     /// `CADisplayLink` and retire the `CAMetalLayer` swapchain on background.
@@ -1391,7 +1392,7 @@ final class SessionLifecycleStore {
         case .unavailable:
             fallbackSwitchToLoginForm(target)
             return .fallbackToLogin(reason: .biometricUnavailable)
-        case .failed(_):
+        case .failed:
             fallbackSwitchToLoginForm(target)
             return .fallbackToLogin(reason: .biometricFailed)
         }

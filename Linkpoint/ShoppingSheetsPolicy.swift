@@ -522,7 +522,6 @@ enum ContentsActionsPolicy {
 // scramble. Host wiring: commerce price/balance labels below;
 // destination-row wiring remains catch-up.
 
-
 enum BidiIsolationPolicy {
     static let lri: Character = "\u{2066}"
     static let rli: Character = "\u{2067}"

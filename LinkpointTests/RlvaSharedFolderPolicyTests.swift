@@ -828,7 +828,6 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(store.rlvaOutfitGateBox.canRemoveOutfit(layer: "shirt"))
     }
 
-
     func testShowInvAndShowWorldMapGateAndNotice() {
         var s = RlvaRestrictionStore()
         _ = s.handle(object: obj, behaviour: "showinv",

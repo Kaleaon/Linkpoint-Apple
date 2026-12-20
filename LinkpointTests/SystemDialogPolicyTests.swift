@@ -129,7 +129,6 @@ final class SystemDialogPolicyTests: XCTestCase {
         XCTAssertEqual(SystemDialogSheetPolicy.minTouchTargetPt, 48)
     }
 
-
     func testRegionRestartCountdownClassificationHardening() {
         // Param region + explicit seconds win over current.
         XCTAssertEqual(

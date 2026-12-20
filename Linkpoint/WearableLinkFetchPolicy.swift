@@ -468,7 +468,7 @@ enum WearableLinkFetchPolicy {
         /// Encoded attach point when queued from attachItem
         /// (point | 0x80 = add); nil = plain wear. Defaulted
         /// so cycle-730 constructions stay valid.
-        var attachPoint: Int? = nil
+        var attachPoint: Int?
     }
 
     /// FIFO of queued prefetch wears. Duplicate taps on the
