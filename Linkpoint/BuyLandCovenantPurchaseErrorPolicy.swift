@@ -310,12 +310,12 @@ public struct BuyLandValidationLabels: Equatable, Sendable {
     public var invalidPrice: String
     public var restrictedBuyer: String
     public var balanceUnavailable: String
-    /// Template containing one %@ for the formatted shortfall.
+    /// Template containing one {shortfall} placeholder.
     public var insufficientBalance: String
     public var covenantNotLoaded: String
     public var covenantNotAccepted: String
     public var noEligibleGroup: String
-    /// Template containing one %@ for the group name.
+    /// Template containing one {group} placeholder.
     public var missingGroupPower: String
 
     public static let english = BuyLandValidationLabels(
@@ -326,7 +326,7 @@ public struct BuyLandValidationLabels: Equatable, Sendable {
         balanceUnavailable:
             "Live L$ balance is currently unavailable.",
         insufficientBalance:
-            "Insufficient L$ balance (short by %@).",
+            "Insufficient L$ balance (short by {shortfall}).",
         covenantNotLoaded:
             "Estate covenant has not finished loading.",
         covenantNotAccepted:
@@ -334,7 +334,7 @@ public struct BuyLandValidationLabels: Equatable, Sendable {
             + "before purchasing.",
         noEligibleGroup:
             "Select an eligible group with land-deed powers.",
-        missingGroupPower: "You lack land-deed powers in %@."
+        missingGroupPower: "You lack land-deed powers in {group}."
     )
 
     /// Resolve every label in `locale` from the catalog.
@@ -447,7 +447,7 @@ public struct BuyLandValidationLabels: Equatable, Sendable {
         _ template: String,
         _ arg: String
     ) -> String {
-        for token in ["%1$@", "%@"] {
+        for token in ["{shortfall}", "{group}", "%1$@", "%@"] {
             if let range = template.range(of: token) {
                 return template.replacingCharacters(
                     in: range,

@@ -114951,67 +114951,67 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "رصيد L$ غير كافٍ (ينقص %@)."
+            "value": "رصيد L$ غير كافٍ (ينقص {shortfall})."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unzureichendes L$-Guthaben (es fehlen %@)."
+            "value": "Unzureichendes L$-Guthaben (es fehlen {shortfall})."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Insufficient L$ balance (short by %@)."
+            "value": "Insufficient L$ balance (short by {shortfall})."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saldo L$ insuficiente (faltan %@)."
+            "value": "Saldo L$ insuficiente (faltan {shortfall})."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solde L$ insuffisant (il manque %@)."
+            "value": "Solde L$ insuffisant (il manque {shortfall})."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saldo L$ insufficiente (mancano %@)."
+            "value": "Saldo L$ insufficiente (mancano {shortfall})."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "L$ 残高が不足しています（%@ 不足）。"
+            "value": "L$ 残高が不足しています（{shortfall} 不足）。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "L$ 잔액이 부족합니다(%@ 부족)."
+            "value": "L$ 잔액이 부족합니다({shortfall} 부족)."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saldo L$ insuficiente (faltam %@)."
+            "value": "Saldo L$ insuficiente (faltam {shortfall})."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Недостаточно средств L$ (не хватает %@)."
+            "value": "Недостаточно средств L$ (не хватает {shortfall})."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "L$ 余额不足（还差 %@）。"
+            "value": "L$ 余额不足（还差 {shortfall}）。"
           }
         }
       }
@@ -115093,67 +115093,67 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ليس لديك صلاحيات نقل ملكية الأرض في %@."
+            "value": "ليس لديك صلاحيات نقل ملكية الأرض في {group}."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dir fehlen Land-Deed-Rechte in %@."
+            "value": "Dir fehlen Land-Deed-Rechte in {group}."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You lack land-deed powers in %@."
+            "value": "You lack land-deed powers in {group}."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No tienes poderes de escritura de tierra en %@."
+            "value": "No tienes poderes de escritura de tierra en {group}."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous n’avez pas les pouvoirs d’acte foncier dans %@."
+            "value": "Vous n’avez pas les pouvoirs d’acte foncier dans {group}."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non hai i poteri di atto fondiario in %@."
+            "value": "Non hai i poteri di atto fondiario in {group}."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ で土地譲渡権限がありません。"
+            "value": "{group} で土地譲渡権限がありません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에서 토지 양도 권한이 없습니다."
+            "value": "{group}에서 토지 양도 권한이 없습니다."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você não tem poderes de escritura de terra em %@."
+            "value": "Você não tem poderes de escritura de terra em {group}."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "У вас нет прав на передачу земли в %@."
+            "value": "У вас нет прав на передачу земли в {group}."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您在 %@ 中没有土地契约权限。"
+            "value": "您在 {group} 中没有土地契约权限。"
           }
         }
       }

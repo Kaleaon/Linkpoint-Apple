@@ -191,7 +191,7 @@ final class BuyLandCovenantPurchaseErrorPolicyTests: XCTestCase {
             "You lack land-deed powers in Builders."
         )
         // Blank / raw-key catalog values degrade to English;
-        // a template without %@ degrades, never traps.
+        // a template without {shortfall} degrades, never traps.
         var broken = labels
         broken.notForSale = "shell.buy_land.validation_not_for_sale"
         broken.insufficientBalance = "Insufficient."
