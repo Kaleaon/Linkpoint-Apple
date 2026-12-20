@@ -171,6 +171,10 @@ final class NavigationCoordinator {
     private(set) var teleportHistory = TeleportHistoryState()
     var lastNavigationNotice: String?
 
+    /// Locale for slash-command dispatch notices, refreshed by
+    /// LinkpointApp from the bridge app locale at dispatch.
+    var noticeLocale: Locale = Locale(identifier: "en")
+
     var canGoBack: Bool { teleportHistory.canGoBack }
     var canGoForward: Bool { teleportHistory.canGoForward }
 
@@ -1039,7 +1043,9 @@ final class NavigationCoordinator {
         )
         if ok {
             setAutoPilotStateIfChanged(autoPilotEngine.state)
-            lastNavigationNotice = "Following \(avatar.name ?? "Resident")"
+            lastNavigationNotice = slashNotice(
+                .following,
+                [avatar.name ?? L10n.Shell.Chat.residentFallback.localized(in: noticeLocale)])
             startAutoPilotLoopIfNeeded()
         } else {
             lastNavigationNotice = RadarResidentMatcher.notNearbyNotice
@@ -1053,7 +1059,9 @@ final class NavigationCoordinator {
         let dy = Float(avatar.y) - myPos.y
         let yaw = Float(atan2(Double(dy), Double(dx)))
         driver?.dispatchLookAt(yaw: yaw)
-        lastNavigationNotice = "Looking at \(avatar.name ?? "Resident")"
+        lastNavigationNotice = slashNotice(
+            .lookingAt,
+            [avatar.name ?? L10n.Shell.Chat.residentFallback.localized(in: noticeLocale)])
     }
 
     func stopAutoPilot() {
@@ -1171,6 +1179,17 @@ final class NavigationCoordinator {
 
     /// Parse and dispatch a composer line through `SlashCommandParser`.
     /// `/lua` macro prefix always wins first before any slash command.
+    /// c803: localized slash-command dispatch notice (Android
+    /// ea836b9a values); composer and VoiceOver share the text.
+    func slashNotice(
+        _ kind: SlashCommandNoticePolicy.Kind,
+        _ arguments: [String] = []
+    ) -> String {
+        SlashCommandNoticePolicy.formatted(
+            kind, arguments: arguments,
+            resolve: { L10nKey(rawValue: $0).localized(in: noticeLocale) })
+    }
+
     func handleChatLine(_ raw: String, range: RadarChatRange = .say) -> NavigationSlashOutcome {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return .empty }
@@ -1186,20 +1205,24 @@ final class NavigationCoordinator {
             return .sendChat(message: message, chatType: chatType, channel: channel)
         case .teleportHome:
             teleportHome()
-            return .handled(notice: "Teleporting home.")
+            return .handled(notice: slashNotice(.teleportHome))
         case .teleportLocalCoords(let x, let y, let z):
             let resolvedZ = z ?? driver?.currentPosition?.z ?? 25
             let regionName = driver?.currentRegionName ?? ""
             if !regionName.isEmpty {
                 teleport(to: .namedRegion(regionName: regionName, x: x, y: y, z: resolvedZ, gridHost: nil))
-                return .handled(notice: "Teleporting to \(regionName) (\(NavigationCoordinateIntPolicy.truncated(x)), \(NavigationCoordinateIntPolicy.truncated(y)), \(NavigationCoordinateIntPolicy.truncated(resolvedZ))).")
+                return .handled(notice: slashNotice(.teleportCoords, [
+                    "\(NavigationCoordinateIntPolicy.truncated(x))",
+                    "\(NavigationCoordinateIntPolicy.truncated(y))",
+                    "\(NavigationCoordinateIntPolicy.truncated(resolvedZ))",
+                ]))
             }
-            let notice = MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: "current region")
+            let notice = slashNotice(.teleportRegionNotStarted, ["current region"])
             lastNavigationNotice = notice
             return .notice(notice)
         case .teleportDestination(let regionName, let x, let y, let z):
             teleport(to: .namedRegion(regionName: regionName, x: x, y: y, z: z, gridHost: nil))
-            return .handled(notice: "Teleporting to \(regionName) (\(NavigationCoordinateIntPolicy.truncated(x)), \(NavigationCoordinateIntPolicy.truncated(y)), \(NavigationCoordinateIntPolicy.truncated(z))).")
+            return .handled(notice: slashNotice(.teleportTarget, [regionName]))
         case .setHomeHere:
             guard let params = RadarHomeLandmark.setHomeParameters(
                 regionName: driver?.currentRegionName,
@@ -1211,7 +1234,7 @@ final class NavigationCoordinator {
                 return .notice(msg)
             }
             let ok = driver?.dispatchSetHome(simName: params.simName, position: params.position, lookAt: params.lookAt) ?? false
-            let msg = ok ? "Home location updated." : "Set Home is not yet available on this session."
+            let msg = ok ? slashNotice(.homeSet) : "Set Home is not yet available on this session."
             lastNavigationNotice = msg
             return ok ? .handled(notice: msg) : .notice(msg)
         case .createLandmarkHere(let customName):
@@ -1225,7 +1248,7 @@ final class NavigationCoordinator {
                 regionName: region, x: NavigationCoordinateIntPolicy.truncated(pos.x), y: NavigationCoordinateIntPolicy.truncated(pos.y), z: NavigationCoordinateIntPolicy.truncated(pos.z)
             )
             let ok = driver?.dispatchCreateLandmark(name: name, description: desc) ?? false
-            let msg = ok ? "Created landmark “\(name)”." : "Could not create landmark."
+            let msg = ok ? slashNotice(.landmarkCreatedNamed, [name]) : "Could not create landmark."
             lastNavigationNotice = msg
             return ok ? .handled(notice: msg) : .notice(msg)
         case .followResident(let query):
@@ -1234,17 +1257,17 @@ final class NavigationCoordinator {
                 return .notice(RadarResidentMatcher.notNearbyNotice)
             }
             _ = followAvatar(match)
-            return .handled(notice: "Following \(match.name ?? query).")
+            return .handled(notice: slashNotice(.following, [match.name ?? query]))
         case .lookAtResident(let query):
             guard let match = RadarResidentMatcher.findNearby(query: query, in: driver?.nearbyAvatars ?? []) else {
                 lastNavigationNotice = RadarResidentMatcher.notNearbyNotice
                 return .notice(RadarResidentMatcher.notNearbyNotice)
             }
             lookAtAvatar(match)
-            return .handled(notice: "Looking at \(match.name ?? query).")
+            return .handled(notice: slashNotice(.lookingAt, [match.name ?? query]))
         case .stopAutoPilot:
             stopAutoPilot()
-            return .handled(notice: "Auto-pilot stopped.")
+            return .handled(notice: slashNotice(.autopilotStopped))
         }
     }
 }

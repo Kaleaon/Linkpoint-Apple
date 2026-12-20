@@ -303,8 +303,14 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
-                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator] line, range in
-                            navigationCoordinator?.handleChatLine(line, range: range)
+                        bridge.socialChatStore.onHandleNavigationChatLine = {
+                            [weak navigationCoordinator,
+                             weak rendering = bridge.renderingSettingsStore] line, range in
+                            guard let navigationCoordinator else { return nil }
+                            if let rendering {
+                                navigationCoordinator.noticeLocale = rendering.appLocale
+                            }
+                            return navigationCoordinator.handleChatLine(line, range: range)
                         }
                         configureAutomationWiring()
                         automationCoordinator.updateAppForeground(scenePhase != .background)

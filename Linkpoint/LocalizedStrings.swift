@@ -1267,7 +1267,16 @@ extension LocalizedStrings.Shell {
         public static let segmentMessages = L10nKey(rawValue: "shell.chat.segment_messages")
         public static let sendLocalChatA11y = L10nKey(rawValue: "shell.chat.send_local_chat_a11y")
         public static let sendLocalMessageA11y = L10nKey(rawValue: "shell.chat.send_local_message_a11y")
-        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y]
+        public static let slashTeleportRegionNotStarted = L10nKey(rawValue: "shell.chat.slash_world_chat_error_teleport_region_not_started")
+        public static let slashAutopilotStopped = L10nKey(rawValue: "shell.chat.slash_world_chat_status_autopilot_stopped")
+        public static let slashFollowing = L10nKey(rawValue: "shell.chat.slash_world_chat_status_following")
+        public static let slashHomeSet = L10nKey(rawValue: "shell.chat.slash_world_chat_status_home_set")
+        public static let slashLandmarkCreatedNamed = L10nKey(rawValue: "shell.chat.slash_world_chat_status_landmark_created_named")
+        public static let slashLookingAt = L10nKey(rawValue: "shell.chat.slash_world_chat_status_looking_at")
+        public static let slashTeleportCoords = L10nKey(rawValue: "shell.chat.slash_world_chat_status_teleport_coords")
+        public static let slashTeleportHome = L10nKey(rawValue: "shell.chat.slash_world_chat_status_teleport_home")
+        public static let slashTeleportTarget = L10nKey(rawValue: "shell.chat.slash_world_chat_status_teleport_target")
+        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y, slashTeleportRegionNotStarted, slashAutopilotStopped, slashFollowing, slashHomeSet, slashLandmarkCreatedNamed, slashLookingAt, slashTeleportCoords, slashTeleportHome, slashTeleportTarget]
     }
 
     public enum Common {
