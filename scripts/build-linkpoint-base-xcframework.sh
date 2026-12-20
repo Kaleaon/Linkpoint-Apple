@@ -510,6 +510,19 @@ if [ -f "$SCRIPT_REVOCATION_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged group Land & L$ patch (PlacesQuery DFQ_GROUP_OWNED / PlacesReply,
+# SetGroupContribution, GroupAccountSummary / Details / Transactions requests
+# and replies, plus GroupStore StateFlows) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+GROUP_LAND_MONEY_PATCH="$REPO_ROOT/docs/linkpoint-base-group-land-money.patch"
+if [ -f "$GROUP_LAND_MONEY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun setGroupContribution(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged group Land & L\$ patch to $BASE"
+    git -C "$BASE" apply --check "$GROUP_LAND_MONEY_PATCH"
+    git -C "$BASE" apply "$GROUP_LAND_MONEY_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can
