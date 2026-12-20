@@ -283,30 +283,56 @@ def check_xcstrings_parity(
             continue
 
         en_placeholders: set[str] | None = None
-        locale_values: dict[str, str] = {}
+        locale_placeholders: dict[str, set[str]] = {}
         for locale in REQUIRED_LOCALES:
             loc_entry = localizations.get(locale)
             unit = loc_entry.get("stringUnit") if isinstance(loc_entry, dict) else None
             value = unit.get("value") if isinstance(unit, dict) else None
-            if not isinstance(value, str) or not value.strip():
-                violations.append(
-                    Violation(
-                        rule="xcstrings-parity",
-                        path=rel_xcstrings,
-                        line=0,
-                        message=f'Key "{key}" is missing or empty for locale "{locale}".',
-                    )
-                )
+            if isinstance(value, str) and value.strip():
+                placeholders = set(PLACEHOLDER_RE.findall(value))
+                locale_placeholders[locale] = placeholders
+                if locale == "en":
+                    en_placeholders = placeholders
                 continue
-            locale_values[locale] = value
-            if locale == "en":
-                en_placeholders = set(PLACEHOLDER_RE.findall(value))
+
+            variations = loc_entry.get("variations") if isinstance(loc_entry, dict) else None
+            plural = variations.get("plural") if isinstance(variations, dict) else None
+            if isinstance(plural, dict) and plural:
+                other_variant = plural.get("other")
+                other_unit = other_variant.get("stringUnit") if isinstance(other_variant, dict) else None
+                other_value = other_unit.get("value") if isinstance(other_unit, dict) else None
+                variant_values: list[str] = []
+                all_variants_valid = isinstance(other_value, str) and bool(other_value.strip())
+                if all_variants_valid:
+                    for variant in plural.values():
+                        v_unit = variant.get("stringUnit") if isinstance(variant, dict) else None
+                        v_value = v_unit.get("value") if isinstance(v_unit, dict) else None
+                        if not isinstance(v_value, str) or not v_value.strip():
+                            all_variants_valid = False
+                            break
+                        variant_values.append(v_value)
+                if all_variants_valid:
+                    placeholders = set()
+                    for v_value in variant_values:
+                        placeholders.update(PLACEHOLDER_RE.findall(v_value))
+                    locale_placeholders[locale] = placeholders
+                    if locale == "en":
+                        en_placeholders = placeholders
+                    continue
+
+            violations.append(
+                Violation(
+                    rule="xcstrings-parity",
+                    path=rel_xcstrings,
+                    line=0,
+                    message=f'Key "{key}" is missing or empty for locale "{locale}".',
+                )
+            )
 
         if en_placeholders is not None:
-            for locale, value in locale_values.items():
+            for locale, loc_placeholders in locale_placeholders.items():
                 if locale == "en":
                     continue
-                loc_placeholders = set(PLACEHOLDER_RE.findall(value))
                 if loc_placeholders != en_placeholders:
                     violations.append(
                         Violation(

@@ -146,6 +146,54 @@ class GuardrailTests(unittest.TestCase):
             violations = guardrails.check_repo(root)
             self.assertTrue(any("missing from" in v.message for v in violations))
 
+    def test_accepts_valid_plural_variations_and_flags_empty_variant(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_clean_repo(root)
+            (root / "Linkpoint" / "LocalizedStrings.swift").write_text(
+                'let k1 = L10nKey(rawValue: "sample.items")\n',
+                encoding="utf-8",
+            )
+            localizations = {
+                locale: {
+                    "variations": {
+                        "plural": {
+                            "one": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld item",
+                                }
+                            },
+                            "other": {
+                                "stringUnit": {
+                                    "state": "translated",
+                                    "value": "%lld items",
+                                }
+                            },
+                        }
+                    }
+                }
+                for locale in guardrails.REQUIRED_LOCALES
+            }
+            xc = {
+                "sourceLanguage": "en",
+                "strings": {"sample.items": {"localizations": localizations}},
+                "version": "1.0",
+            }
+            (root / "Linkpoint" / "Localizable.xcstrings").write_text(
+                json.dumps(xc),
+                encoding="utf-8",
+            )
+            self.assertEqual(guardrails.check_repo(root), [])
+
+            xc["strings"]["sample.items"]["localizations"]["de"]["variations"]["plural"]["other"]["stringUnit"]["value"] = "   "
+            (root / "Linkpoint" / "Localizable.xcstrings").write_text(
+                json.dumps(xc),
+                encoding="utf-8",
+            )
+            violations = guardrails.check_repo(root)
+            self.assertTrue(any('locale "de"' in v.message for v in violations))
+
 
 if __name__ == "__main__":
     unittest.main()

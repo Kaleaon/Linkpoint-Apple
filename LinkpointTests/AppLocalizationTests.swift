@@ -467,13 +467,19 @@ final class AppLocalizationTests: XCTestCase {
                     let value = try XCTUnwrap(unit["value"] as? String)
                     _ = extractBalancedPlaceholders(from: value, context: "\(key) [\(lang).\(category)]")
                     XCTAssertTrue(
-                        value.contains("%lld")
-                            || value.contains("%1$lld"),
+                        hasPluralNumericSpecifier(value),
                         "Plural variant \(key) [\(lang).\(category)] must contain %lld or %1$lld"
                     )
                 }
             }
         }
+    }
+
+    private func hasPluralNumericSpecifier(_ value: String) -> Bool {
+        for specifier in ["%lld", "%1$lld"] where value.contains(specifier) {
+            return true
+        }
+        return false
     }
 
     func testEveryPluralVariantCarriesNumericalSpecifier() throws {
@@ -511,8 +517,7 @@ final class AppLocalizationTests: XCTestCase {
                     }
                     checked += 1
                     XCTAssertTrue(
-                        value.contains("%lld")
-                            || value.contains("%1$lld"),
+                        hasPluralNumericSpecifier(value),
                         "Plural variant \(key) [\(lang).\(category)] must contain %lld or %1$lld"
                     )
                 }

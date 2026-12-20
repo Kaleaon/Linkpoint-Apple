@@ -4398,14 +4398,15 @@ private struct WorldPickBuyTarget: Identifiable {
 /// pass through; VoiceOver gets a count + loudest-direction
 /// summary instead of per-blip elements.
 struct SoundRadarRingView: View {
+    @Environment(\.linkpointTheme) private var theme
     let blips: [SoundRadarBlip]
 
     var body: some View {
         ZStack {
             Circle()
-                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+                .strokeBorder(theme.scheme.onSurface.color.opacity(0.35), lineWidth: 1)
             Circle()
-                .fill(Color.white.opacity(0.8))
+                .fill(theme.scheme.onSurface.color.opacity(0.8))
                 .frame(width: 4, height: 4)
             ForEach(blips, id: \.id) { blip in
                 Circle()
@@ -4420,7 +4421,7 @@ struct SoundRadarRingView: View {
             }
         }
         .frame(width: 72, height: 72)
-        .background(Color.black.opacity(0.35), in: Circle())
+        .background(theme.scheme.scrim.color.opacity(0.35), in: Circle())
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
