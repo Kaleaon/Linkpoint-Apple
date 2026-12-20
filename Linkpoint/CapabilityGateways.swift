@@ -1672,12 +1672,14 @@ enum ParcelReturnObjectsMode: String, CaseIterable, Equatable, Sendable {
     case nonGroup
     case groupSet
     case groupOwned
+    case selectedOwners
 
     var requiredAction: ParcelAdminAction {
         switch self {
         case .nonGroup: return .returnNonGroup
         case .groupSet: return .returnGroupSet
         case .groupOwned: return .returnGroupOwned
+        case .selectedOwners: return .returnNonGroup
         }
     }
 
@@ -1686,6 +1688,7 @@ enum ParcelReturnObjectsMode: String, CaseIterable, Equatable, Sendable {
         case .nonGroup: return "Non-Group Objects"
         case .groupSet: return "Group-Set Objects"
         case .groupOwned: return "Group-Owned Objects"
+        case .selectedOwners: return "Selected Owners' Objects"
         }
     }
 }
@@ -1695,15 +1698,116 @@ struct ParcelReturnObjectsRequest: Equatable, Sendable {
     let parcelLocalId: Int
     let mode: ParcelReturnObjectsMode
     let ownerIds: [UUID]
+    let requiredActions: [ParcelAdminAction]
 
     init(
         parcelLocalId: Int,
         mode: ParcelReturnObjectsMode,
-        ownerIds: [UUID] = []
+        ownerIds: [UUID] = [],
+        requiredActions: [ParcelAdminAction] = []
     ) {
         self.parcelLocalId = parcelLocalId
         self.mode = mode
         self.ownerIds = ownerIds
+        self.requiredActions = requiredActions
+    }
+
+    /// Actions that must all be authorized by `ParcelAdminGatingPolicy.canPerform`
+    /// before dispatching this return request.
+    var effectiveRequiredActions: [ParcelAdminAction] {
+        requiredActions.isEmpty ? [mode.requiredAction] : requiredActions
+    }
+}
+
+/// Outcome returned by `ParcelAdminGateway.requestParcelObjectOwners`.
+enum ParcelObjectOwnersGatewayOutcome: Equatable, Sendable {
+    case loaded([ParcelObjectOwnerEntry])
+    case unsupported(String)
+    case failed(String)
+}
+
+/// Pure-Swift selector routing decision for `ParcelReturnObjects` (Low 199) and
+/// `ParcelObjectOwnersRequest` (Low 56), ensuring targeted `RT_LIST` (`1 << 4`)
+/// requests never fall back to blanket return masks when unsupported.
+enum ParcelReturnObjectsSelectorRouter {
+    /// Second Life `llparcel.h` `RT_OWNER` (`1 << 1`).
+    static let returnTypeOwner: Int32 = 1 << 1
+    /// Second Life `llparcel.h` `RT_GROUP` (`1 << 2`).
+    static let returnTypeGroup: Int32 = 1 << 2
+    /// Second Life `llparcel.h` `RT_OTHER` (`1 << 3`).
+    static let returnTypeOther: Int32 = 1 << 3
+    /// Second Life `llparcel.h` `RT_LIST` (`1 << 4`).
+    static let returnTypeList: Int32 = 1 << 4
+
+    enum ReturnDispatchPlan: Equatable, Sendable {
+        case targetedWithReturnType(selector: String, returnType: Int32)
+        case targetedOwnerListOnly(selector: String)
+        case blanket(selector: String, returnType: Int32)
+        case invalidEmptyOwnerList
+        case unsupported(String)
+    }
+
+    enum ObjectOwnersQueryPlan: Equatable, Sendable {
+        case withTimeout(selector: String)
+        case withoutTimeout(selector: String)
+        case unsupported(String)
+    }
+
+    static func returnPlan(
+        for request: ParcelReturnObjectsRequest,
+        respondsTo: (String) -> Bool
+    ) -> ReturnDispatchPlan {
+        if request.mode == .selectedOwners || !request.ownerIds.isEmpty {
+            guard !request.ownerIds.isEmpty else {
+                return .invalidEmptyOwnerList
+            }
+            for selector in LinkpointBaseCapabilities.returnParcelObjectsByOwnerWithTypeSelectors
+                where respondsTo(selector) {
+                return .targetedWithReturnType(selector: selector, returnType: returnTypeList)
+            }
+            for selector in LinkpointBaseCapabilities.returnParcelObjectsOwnerListOnlySelectors
+                where respondsTo(selector) {
+                return .targetedOwnerListOnly(selector: selector)
+            }
+            return .unsupported(
+                "Per-owner parcel object returns (RT_LIST) are not yet exported by this linkpoint-base build."
+            )
+        }
+
+        let blanketSelector = "returnParcelObjectsLocalId:returnType:"
+        guard respondsTo(blanketSelector) else {
+            return .unsupported(
+                "Parcel object return verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let returnType: Int32
+        switch request.mode {
+        case .nonGroup:
+            returnType = returnTypeOther
+        case .groupOwned:
+            returnType = returnTypeGroup
+        case .groupSet:
+            returnType = returnTypeOwner
+        case .selectedOwners:
+            return .invalidEmptyOwnerList
+        }
+        return .blanket(selector: blanketSelector, returnType: returnType)
+    }
+
+    static func objectOwnersQueryPlan(
+        respondsTo: (String) -> Bool
+    ) -> ObjectOwnersQueryPlan {
+        for selector in LinkpointBaseCapabilities.parcelObjectOwnersTimeoutSelectors
+            where respondsTo(selector) {
+            return .withTimeout(selector: selector)
+        }
+        for selector in LinkpointBaseCapabilities.parcelObjectOwnersSimpleSelectors
+            where respondsTo(selector) {
+            return .withoutTimeout(selector: selector)
+        }
+        return .unsupported(
+            "Parcel object owner queries (ParcelObjectOwnersRequest) are not yet exported by this linkpoint-base build."
+        )
     }
 }
 
@@ -1829,6 +1933,11 @@ protocol ParcelAdminGateway {
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
 
+    func requestParcelObjectOwners(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelObjectOwnersGatewayOutcome
+
     func requestEstateCovenant(
         parcelLocalId: Int,
         hasSession: Bool
@@ -1864,6 +1973,17 @@ extension ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel access-list requests are pending linkpoint-base support.")
+    }
+
+    func requestParcelObjectOwners(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelObjectOwnersGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel object owner queries are pending linkpoint-base support.")
     }
 
     func requestEstateCovenant(
@@ -1962,13 +2082,30 @@ struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
         authority: ParcelAdminAuthorityContext,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome {
-        guard authority.canPerform(request.mode.requiredAction) else {
+        guard request.effectiveRequiredActions.allSatisfy({ authority.canPerform($0) }) else {
             return .notAuthorized
         }
         guard hasSession else {
             return .failed("Not connected to grid")
         }
+        if request.mode == .selectedOwners {
+            guard !request.ownerIds.isEmpty else {
+                return .failed("Select at least one owner before returning objects.")
+            }
+            return .unsupported("Per-owner parcel object returns (RT_LIST) are pending linkpoint-base support.")
+        }
         return .unsupported("Parcel object returns are pending linkpoint-base support.")
+    }
+
+    func requestParcelObjectOwners(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelObjectOwnersGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel object owner queries are pending linkpoint-base support.")
     }
 
     func requestEstateCovenant(

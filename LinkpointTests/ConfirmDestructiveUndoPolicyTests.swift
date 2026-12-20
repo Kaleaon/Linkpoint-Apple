@@ -13,7 +13,7 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
     typealias P = ConfirmDestructiveUndoPolicy
 
     func testCatalogCoversAllAndroidConfirmActions() {
-        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 21)
+        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 22)
         XCTAssertEqual(UndoableResetAction.allCases.count, 6)
         for action in ConfirmDestructiveAction.allCases {
             let spec = P.spec(for: action, name: "X", secondary: "grid", count: 2)
@@ -103,6 +103,31 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         XCTAssertEqual(resetTheme.title, "Reset Custom Theme?")
         XCTAssertEqual(resetTheme.confirmLabel, "Reset Theme")
         XCTAssertEqual(resetTheme.confirmAccessibilityId, "custom_theme_reset_confirm")
+
+        let returnOneOwner = P.spec(
+            for: .returnParcelSelectedOwners,
+            name: "Sunset Meadow",
+            count: 1,
+            primCount: 1
+        )
+        XCTAssertEqual(returnOneOwner.title, "Return Selected Owners' Objects?")
+        XCTAssertEqual(
+            returnOneOwner.message,
+            "Returns 1 prim owned by 1 selected owner on \"Sunset Meadow\" back to their owners' inventories. This cannot be undone."
+        )
+        XCTAssertEqual(returnOneOwner.confirmLabel, "Return Objects")
+        XCTAssertEqual(returnOneOwner.confirmAccessibilityId, "parcel_confirm_return_selected_owners")
+
+        let returnManyOwners = P.spec(
+            for: .returnParcelSelectedOwners,
+            name: "Sunset Meadow",
+            count: 3,
+            primCount: 42
+        )
+        XCTAssertEqual(
+            returnManyOwners.message,
+            "Returns 42 prims owned by 3 selected owners on \"Sunset Meadow\" back to their owners' inventories. This cannot be undone."
+        )
     }
 
     func testUndoMessagesAndConstants() {

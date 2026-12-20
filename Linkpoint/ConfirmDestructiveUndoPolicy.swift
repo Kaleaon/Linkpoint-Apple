@@ -94,6 +94,7 @@ enum ConfirmDestructiveAction: String, CaseIterable, Equatable {
     case deleteWorldObject
     case returnParcelOthers
     case returnParcelGroup
+    case returnParcelSelectedOwners
     case deedParcelToGroup
     case abandonParcel
     case switchCacheRootWipe
@@ -153,7 +154,8 @@ enum ConfirmDestructiveUndoPolicy {
         for action: ConfirmDestructiveAction,
         name: String = "",
         secondary: String = "",
-        count: Int = 0
+        count: Int = 0,
+        primCount: Int = 0
     ) -> ConfirmDestructiveSpec {
         switch action {
         case .logout:
@@ -183,6 +185,32 @@ enum ConfirmDestructiveUndoPolicy {
                 message: "Returns all group-owned or group-set objects on this parcel back to their owners' inventories. This cannot be undone.",
                 confirmLabel: "Return",
                 confirmAccessibilityId: "parcel_confirm_return_group"
+            )
+        case .returnParcelSelectedOwners:
+            let ownerPhrase: String
+            if count == 1 {
+                ownerPhrase = "1 selected owner"
+            } else if count > 1 {
+                ownerPhrase = "\(count) selected owners"
+            } else {
+                ownerPhrase = "the selected owners"
+            }
+            let primPhrase: String
+            if primCount == 1 {
+                primPhrase = "1 prim"
+            } else if primCount > 1 {
+                primPhrase = "\(primCount) prims"
+            } else {
+                primPhrase = "all objects"
+            }
+            let parcelSuffix = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "this parcel"
+                : "\"\(name)\""
+            return ConfirmDestructiveSpec(
+                title: "Return Selected Owners' Objects?",
+                message: "Returns \(primPhrase) owned by \(ownerPhrase) on \(parcelSuffix) back to their owners' inventories. This cannot be undone.",
+                confirmLabel: "Return Objects",
+                confirmAccessibilityId: "parcel_confirm_return_selected_owners"
             )
         case .deedParcelToGroup:
             let groupSuffix = secondary.isEmpty ? "the selected group" : "\"\(secondary)\""
