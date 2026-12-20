@@ -3585,3 +3585,84 @@ public enum PlanetViewportDescriptionLabels {
         return parts[0] + name + parts[1]
     }
 }
+
+
+/// Session 1648 (iOS): expanded/collapsed VoiceOver state
+/// value, mirroring Android `19487cf3` (expanded/collapsed
+/// TalkBack state defaults localized from the existing
+/// `a11y_state_expanded` / `a11y_state_collapsed` resources,
+/// 2 keys x11 locales; no English default on the
+/// non-composable modifier, so a trigger cannot silently
+/// announce English state in another locale).
+///
+/// iOS parameters: single-window touch shell; custom
+/// expandable triggers (not native `DisclosureGroup`, whose
+/// state VoiceOver already announces in the system locale)
+/// carry this as `.accessibilityValue`, resolved at
+/// view-build time in the in-app locale so a locale change
+/// re-resolves instead of freezing a String. There is
+/// deliberately no English-default overload: callers pass
+/// the locale, mirroring Android's required-labels rule.
+public enum ExpandableStateLabels {
+    static let englishExpanded = "Expanded"
+    static let englishCollapsed = "Collapsed"
+
+    public static let expandedKey =
+        L10n.Shell.Accessibility.stateExpanded
+    public static let collapsedKey =
+        L10n.Shell.Accessibility.stateCollapsed
+
+    // Android source keys, rejected if a catalog lookup ever
+    // returns them unresolved.
+    static let androidExpandedKey = "a11y_state_expanded"
+    static let androidCollapsedKey = "a11y_state_collapsed"
+
+    /// VoiceOver state value for an expandable trigger.
+    public static func resolve(expanded: Bool, in locale: Locale) -> String {
+        resolve(expanded: expanded) { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        expanded: Bool,
+        localized: (L10nKey) -> String
+    ) -> String {
+        let expandedValue = usable(
+            localized(expandedKey),
+            key: expandedKey,
+            androidKey: androidExpandedKey
+        )
+        let collapsedValue = usable(
+            localized(collapsedKey),
+            key: collapsedKey,
+            androidKey: androidCollapsedKey
+        )
+        // A pair that cannot distinguish the two states
+        // (either side blank/raw-key, or both sides identical)
+        // degrades to the distinct English pair rather than
+        // announcing the same word for both states.
+        guard let expandedValue, let collapsedValue,
+              expandedValue != collapsedValue
+        else {
+            return expanded ? englishExpanded : englishCollapsed
+        }
+        return expanded ? expandedValue : collapsedValue
+    }
+
+    static func usable(
+        _ value: String,
+        key: L10nKey,
+        androidKey: String
+    ) -> String? {
+        let trimmed = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

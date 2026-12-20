@@ -1061,6 +1061,9 @@ struct PlacesDrawerView: View {
                         ? "Collapse details for \(resolved.name)"
                         : "Inspect details for \(resolved.name)"
                 )
+                .accessibilityValue(
+                    ExpandableStateLabels.resolve(expanded: isExpanded, in: locale)
+                )
                 .accessibilityIdentifier("places_search_inspect_\(place.id)")
 
                 Button {
@@ -1357,6 +1360,9 @@ struct LandmarkFavoritesBarView: View {
                 isExpanded
                     ? "Collapse favorite landmarks bar"
                     : "Expand favorite landmarks bar (\(pinnedLandmarks.count) pinned)"
+            )
+            .accessibilityValue(
+                ExpandableStateLabels.resolve(expanded: isExpanded, in: locale)
             )
 
             if isExpanded {

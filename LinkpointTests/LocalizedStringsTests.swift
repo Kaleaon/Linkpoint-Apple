@@ -530,3 +530,79 @@ final class PlanetViewportDescriptionLabelsTests: XCTestCase {
         )
     }
 }
+
+
+/// Session 1648 (iOS): expanded/collapsed VoiceOver state
+/// vectors, mirroring Android `19487cf3` semantics.
+final class ExpandableStateLabelsTests: XCTestCase {
+    private typealias Labels = ExpandableStateLabels
+
+    private func resolve(
+        _ expanded: Bool,
+        expandedValue: String,
+        collapsedValue: String
+    ) -> String {
+        Labels.resolve(expanded: expanded) { key in
+            key.rawValue == Labels.expandedKey.rawValue
+                ? expandedValue : collapsedValue
+        }
+    }
+
+    func testLocalizedPairSelectsByState() {
+        XCTAssertEqual(
+            resolve(true, expandedValue: "Déplié", collapsedValue: "Replié"),
+            "Déplié"
+        )
+        XCTAssertEqual(
+            resolve(false, expandedValue: "Déplié", collapsedValue: "Replié"),
+            "Replié"
+        )
+    }
+
+    func testValuesAreTrimmed() {
+        XCTAssertEqual(
+            resolve(true, expandedValue: "  Déplié  ", collapsedValue: "Replié"),
+            "Déplié"
+        )
+    }
+
+    func testBlankSideDegradesPairToEnglish() {
+        XCTAssertEqual(
+            resolve(true, expandedValue: "  ", collapsedValue: "Replié"),
+            "Expanded"
+        )
+        XCTAssertEqual(
+            resolve(false, expandedValue: "  ", collapsedValue: "Replié"),
+            "Collapsed"
+        )
+    }
+
+    func testRawKeysDegradePairToEnglish() {
+        XCTAssertEqual(
+            resolve(
+                false,
+                expandedValue: "a11y_state_expanded",
+                collapsedValue: "shell.accessibility.state_collapsed"
+            ),
+            "Collapsed"
+        )
+    }
+
+    func testIdenticalPairDegradesToDistinctEnglish() {
+        XCTAssertEqual(
+            resolve(true, expandedValue: "Open", collapsedValue: "Open"),
+            "Expanded"
+        )
+        XCTAssertEqual(
+            resolve(false, expandedValue: "Open", collapsedValue: "Open"),
+            "Collapsed"
+        )
+    }
+
+    func testSpecifierValueDegrades() {
+        XCTAssertEqual(
+            resolve(true, expandedValue: "%1$@", collapsedValue: "Replié"),
+            "Expanded"
+        )
+    }
+}

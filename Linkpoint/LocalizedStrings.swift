@@ -741,6 +741,8 @@ extension LocalizedStrings.Shell {
         public static let screenReader = L10nKey(rawValue: "shell.accessibility.screen_reader")
         public static let screenReaderVoiceoverReadsNative = L10nKey(rawValue: "shell.accessibility.screen_reader_voiceover_reads_native")
         public static let standardIsTheOfficial60 = L10nKey(rawValue: "shell.accessibility.standard_is_the_official_60")
+        public static let stateCollapsed = L10nKey(rawValue: "shell.accessibility.state_collapsed")
+        public static let stateExpanded = L10nKey(rawValue: "shell.accessibility.state_expanded")
         public static let statusSaveFailed = L10nKey(rawValue: "shell.accessibility.status_save_failed")
         public static let statusSaved = L10nKey(rawValue: "shell.accessibility.status_saved")
         public static let swapExchangeTheTwoBindings = L10nKey(rawValue: "shell.accessibility.swap_exchange_the_two_bindings")
@@ -749,7 +751,7 @@ extension LocalizedStrings.Shell {
         public static let textScaleSystem = L10nKey(rawValue: "shell.accessibility.text_scale_system")
         public static let textSize = L10nKey(rawValue: "shell.accessibility.text_size")
         public static let toggle = L10nKey(rawValue: "shell.accessibility.toggle")
-        public static let allKeys: [L10nKey] = [colourblindDeutan, colourblindOff, colourblindPreset, colourblindProtan, colourblindTritan, comfortFieldOfView, conflict, fovStatusAlreadyStandard, fovStatusApplied, fovStatusNoAccount, fovStatusSaveFailed, fovStatusSavedOffline, highContrast, highContrastThemeArrivesWith, hold, holdOnly, holdOrToggle, inputRemapping, inputRemappingControlsNote, keyboardAvatarMode, keyboardTableWithAHold, liveCaptions, liveCaptionsAppleNote, liveCaptionsUnavailableTheVoice, onUiTransitionsBecomeCrossfades, oneOkabeItoCueMapping, openLiveCaptionsSettings, openLiveCaptionsSettingsHint, rebindingAKeyNeedsThe, reduceMotion, remapKeysAndButtons, remapKeysAndButtonsA11y, resetFovToStandard, resetFovToStandardA11y, resetToStandard60On, savedForThisAccountIn, savedForThisAccountThe, screenReader, screenReaderVoiceoverReadsNative, standardIsTheOfficial60, statusSaveFailed, statusSaved, swapExchangeTheTwoBindings, textScaleExtraLarge, textScaleLarge, textScaleSystem, textSize, toggle]
+        public static let allKeys: [L10nKey] = [colourblindDeutan, colourblindOff, colourblindPreset, colourblindProtan, colourblindTritan, comfortFieldOfView, conflict, fovStatusAlreadyStandard, fovStatusApplied, fovStatusNoAccount, fovStatusSaveFailed, fovStatusSavedOffline, highContrast, highContrastThemeArrivesWith, hold, holdOnly, holdOrToggle, inputRemapping, inputRemappingControlsNote, keyboardAvatarMode, keyboardTableWithAHold, liveCaptions, liveCaptionsAppleNote, liveCaptionsUnavailableTheVoice, onUiTransitionsBecomeCrossfades, oneOkabeItoCueMapping, openLiveCaptionsSettings, openLiveCaptionsSettingsHint, rebindingAKeyNeedsThe, reduceMotion, remapKeysAndButtons, remapKeysAndButtonsA11y, resetFovToStandard, resetFovToStandardA11y, resetToStandard60On, savedForThisAccountIn, savedForThisAccountThe, screenReader, screenReaderVoiceoverReadsNative, standardIsTheOfficial60, stateCollapsed, stateExpanded, statusSaveFailed, statusSaved, swapExchangeTheTwoBindings, textScaleExtraLarge, textScaleLarge, textScaleSystem, textSize, toggle]
     }
 
     public enum Account {
