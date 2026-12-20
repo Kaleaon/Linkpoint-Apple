@@ -533,6 +533,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // Account bindings & session flags
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var sessionCapabilities: [String: String] = [:]
+    private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
     @ObservationIgnored private var graphicsRenderAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var animeshAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lodAccount: (gridKey: String, name: String)?
@@ -609,10 +610,31 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         // settings by loadWorldInputSettings(); nothing to load here.
     }
 
+    /// Exposes the active hover-sync URLSession delegate for unit tests.
+    var hoverSyncSessionDelegate: URLSessionDelegate? {
+        hoverSyncCoordinator.sessionDelegate
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy`, invalidates prior
+    /// hover-sync sessions if the policy changed, and re-filters cached capabilities.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+        hoverSyncCoordinator.updateEndpointSecurityPolicy(policy)
+        if !sessionCapabilities.isEmpty {
+            sessionCapabilities = policy.filterCapabilityUrls(sessionCapabilities)
+        }
+    }
+
     // MARK: - Session Binding
 
-    func bindSession(gridKey: String, name: String) {
+    func bindSession(
+        gridKey: String,
+        name: String,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    ) {
         hasActiveSession = true
+        self.endpointSecurityPolicy = endpointSecurityPolicy
+        hoverSyncCoordinator.resetEndpointSecurityPolicy(to: endpointSecurityPolicy)
         movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
@@ -686,7 +708,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     func applyCapabilities(_ capabilities: [String: String]) {
-        sessionCapabilities = capabilities
+        sessionCapabilities = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
     }
 
     // MARK: - Graphics, Render Backend & Adaptive Quality
@@ -2692,6 +2714,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         onSelfPoserOverridesChanged?([:])
         movementWireState = .pendingBaseGapB346_1
         sessionCapabilities = [:]
+        endpointSecurityPolicy = .publicOnly
         adaptiveFrameGovernor.reset()
         adaptiveBudgetSnapshot = nil
         lastRenderStatsEffects = []

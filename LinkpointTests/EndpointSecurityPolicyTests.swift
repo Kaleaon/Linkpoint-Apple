@@ -621,4 +621,175 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertNoThrow(try P.publicOnly.validateUrl("https://login.agni.lindenlab.com/"))
         XCTAssertNoThrow(try P.allowLocal.validateUrl("http://127.1:9000/"))
     }
+
+    func testEphemeralCapabilityHTTPTransportEnforcesEndpointPolicyAndRedirects() async throws {
+        let transport = EphemeralCapabilityHTTPTransport()
+        XCTAssertEqual(transport.currentPolicy, .publicOnly)
+        XCTAssertNil(transport.configuration.urlCache)
+        XCTAssertNil(transport.configuration.httpCookieStorage)
+        XCTAssertFalse(transport.configuration.httpShouldSetCookies)
+        XCTAssertEqual(transport.configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
+
+        let publicDelegate = try XCTUnwrap(transport.sessionDelegate as? EndpointPolicyRedirectDelegate)
+        XCTAssertEqual(publicDelegate.policy, .publicOnly)
+
+        // Direct requests to loopback, private, link-local, or non-HTTP(S) URLs fail closed before network dispatch.
+        let blockedDirectURLs = [
+            "http://127.0.0.1:8080/cap/AgentPreferences",
+            "https://127.0.0.1:8443/cap/UpdateAgentInventory",
+            "https://192.168.1.10/cap/NewFileAgentInventory",
+            "http://169.254.169.254/latest/meta-data",
+            "file:///etc/passwd",
+        ]
+        for rawURL in blockedDirectURLs {
+            let request = URLRequest(url: URL(string: rawURL)!)
+            do {
+                _ = try await transport.send(request)
+                XCTFail("Expected EndpointBlockedError for \(rawURL)")
+            } catch is EndpointBlockedError {
+                // Expected fail-closed behavior.
+            } catch {
+                XCTFail("Expected EndpointBlockedError for \(rawURL), got \(error)")
+            }
+        }
+
+        // Attached redirect delegate blocks 30x SSRF and HTTPS-to-HTTP downgrades under .publicOnly.
+        let initialReq = URLRequest(url: URL(string: "https://sim.secondlife.com/cap/upload")!)
+        let blockedRedirects = [
+            "http://127.0.0.1:8080/internal-probe",
+            "https://127.0.0.1:8443/internal-probe",
+            "https://10.0.0.5/internal-lan",
+            "https://192.168.1.1/internal-lan",
+            "http://169.254.169.254/latest/meta-data",
+            "http://sim.secondlife.com/cap/downgraded",
+        ]
+        for (index, target) in blockedRedirects.enumerated() {
+            let resp = makeHttpResponse(
+                url: "https://sim.secondlife.com/cap/upload",
+                statusCode: 302,
+                location: target
+            )
+            let nextReq = URLRequest(url: URL(string: target)!)
+            XCTAssertNil(
+                publicDelegate.resolveRedirect(
+                    taskIdentifier: 1000 + index,
+                    response: resp,
+                    originalRequest: initialReq,
+                    newRequest: nextReq
+                ),
+                "Expected redirect to \(target) to be blocked under .publicOnly"
+            )
+        }
+
+        // Compliant public HTTPS redirect remains allowed.
+        let allowedResp = makeHttpResponse(
+            url: "https://sim.secondlife.com/cap/upload",
+            statusCode: 307,
+            location: "https://sim2.secondlife.com/cap/upload"
+        )
+        let allowedNext = URLRequest(url: URL(string: "https://sim2.secondlife.com/cap/upload")!)
+        XCTAssertEqual(
+            publicDelegate.resolveRedirect(
+                taskIdentifier: 1100,
+                response: allowedResp,
+                originalRequest: initialReq,
+                newRequest: allowedNext
+            )?.url?.absoluteString,
+            "https://sim2.secondlife.com/cap/upload"
+        )
+
+        // Policy update replaces the URLSession and attaches an .allowLocal redirect delegate.
+        let initialSession = transport.session
+        transport.updatePolicy(.allowLocal)
+        XCTAssertTrue(transport.session !== initialSession)
+        XCTAssertEqual(transport.currentPolicy, .allowLocal)
+        let localDelegate = try XCTUnwrap(transport.sessionDelegate as? EndpointPolicyRedirectDelegate)
+        XCTAssertEqual(localDelegate.policy, .allowLocal)
+
+        let localInit = URLRequest(url: URL(string: "http://127.0.0.1:9000/cap/start")!)
+        let localNext = URLRequest(url: URL(string: "http://127.0.0.1:9000/cap/next")!)
+        let localResp = makeHttpResponse(
+            url: "http://127.0.0.1:9000/cap/start",
+            statusCode: 307,
+            location: "http://127.0.0.1:9000/cap/next"
+        )
+        XCTAssertEqual(
+            localDelegate.resolveRedirect(
+                taskIdentifier: 1200,
+                response: localResp,
+                originalRequest: localInit,
+                newRequest: localNext
+            )?.url?.absoluteString,
+            "http://127.0.0.1:9000/cap/next"
+        )
+
+        // resetAndInvalidate replaces the session and restores .publicOnly.
+        let localSession = transport.session
+        transport.resetAndInvalidate(policy: .publicOnly)
+        XCTAssertTrue(transport.session !== localSession)
+        XCTAssertEqual(transport.currentPolicy, .publicOnly)
+        XCTAssertEqual((transport.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+    }
+
+    @MainActor
+    func testCapabilityClientsWireAndResetEndpointSecurityPolicyAcrossStores() {
+        let inventoryStore = CommerceInventoryStore()
+        XCTAssertEqual((inventoryStore.shapeSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+        XCTAssertEqual((inventoryStore.uploadSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        inventoryStore.updateEndpointSecurityPolicy(.allowLocal)
+        XCTAssertEqual(inventoryStore.shapeSyncCoordinator.endpointSecurityPolicy, .allowLocal)
+        XCTAssertEqual((inventoryStore.shapeSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+        XCTAssertEqual((inventoryStore.uploadSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+
+        // Switching to a public grid resets both capability transports to .publicOnly.
+        inventoryStore.bindSession(
+            gridKey: "agni",
+            name: "Public Resident",
+            agentId: UUID(),
+            endpointSecurityPolicy: .publicOnly
+        )
+        XCTAssertEqual(inventoryStore.shapeSyncCoordinator.endpointSecurityPolicy, .publicOnly)
+        XCTAssertEqual((inventoryStore.shapeSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+        XCTAssertEqual((inventoryStore.uploadSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        // Switching to local OpenSim enables .allowLocal, and logout resets back to .publicOnly.
+        inventoryStore.bindSession(
+            gridKey: "local",
+            name: "Local Dev",
+            agentId: UUID(),
+            endpointSecurityPolicy: .allowLocal
+        )
+        XCTAssertEqual((inventoryStore.shapeSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+        XCTAssertEqual((inventoryStore.uploadSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+
+        inventoryStore.resetForLogout()
+        XCTAssertEqual(inventoryStore.shapeSyncCoordinator.endpointSecurityPolicy, .publicOnly)
+        XCTAssertEqual((inventoryStore.shapeSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+        XCTAssertEqual((inventoryStore.uploadSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        let renderingStore = RenderingSettingsStore()
+        XCTAssertEqual(renderingStore.endpointSecurityPolicy, .publicOnly)
+        XCTAssertEqual((renderingStore.hoverSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        // Under .publicOnly, loopback AgentPreferences capability is filtered out.
+        renderingStore.bindSession(gridKey: "agni", name: "Public Resident", endpointSecurityPolicy: .publicOnly)
+        renderingStore.applyCapabilities([
+            HoverHeightSyncPolicy.agentPreferencesCapName: "http://127.0.0.1:8080/cap/AgentPreferences",
+        ])
+        renderingStore.setQuickPrefsHoverHeight(0.25, syncImmediately: true)
+        XCTAssertEqual(renderingStore.hoverSyncCoordinator.lastOutcome, .localOnly(.capUnavailable))
+
+        // Under .allowLocal, HoverSyncCoordinator updates its delegate policy.
+        renderingStore.updateEndpointSecurityPolicy(.allowLocal)
+        XCTAssertEqual(renderingStore.endpointSecurityPolicy, .allowLocal)
+        XCTAssertEqual(renderingStore.hoverSyncCoordinator.endpointSecurityPolicy, .allowLocal)
+        XCTAssertEqual((renderingStore.hoverSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+
+        // Logout resets RenderingSettingsStore and HoverSyncCoordinator back to .publicOnly.
+        renderingStore.resetForLogout()
+        XCTAssertEqual(renderingStore.endpointSecurityPolicy, .publicOnly)
+        XCTAssertEqual(renderingStore.hoverSyncCoordinator.endpointSecurityPolicy, .publicOnly)
+        XCTAssertEqual((renderingStore.hoverSyncSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+    }
 }

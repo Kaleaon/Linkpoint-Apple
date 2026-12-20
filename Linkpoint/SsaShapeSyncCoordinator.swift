@@ -150,6 +150,7 @@ final class SsaShapeSyncCoordinator {
     private let ephemeralTransport: EphemeralCapabilityHTTPTransport?
     private let onStateChanged: ((SsaAppearanceSyncState) -> Void)?
 
+    private(set) var endpointSecurityPolicy: EndpointSecurityPolicy
     private(set) var syncState: SsaAppearanceSyncState = .idle {
         didSet {
             onStateChanged?(syncState)
@@ -161,13 +162,15 @@ final class SsaShapeSyncCoordinator {
 
     init(
         transport: (any CapabilityHTTPTransport)? = nil,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
         onStateChanged: ((SsaAppearanceSyncState) -> Void)? = nil
     ) {
+        self.endpointSecurityPolicy = endpointSecurityPolicy
         if let transport {
             self.transport = transport
             self.ephemeralTransport = transport as? EphemeralCapabilityHTTPTransport
         } else {
-            let ephemeral = EphemeralCapabilityHTTPTransport()
+            let ephemeral = EphemeralCapabilityHTTPTransport(policy: endpointSecurityPolicy)
             self.transport = ephemeral
             self.ephemeralTransport = ephemeral
         }
@@ -177,6 +180,25 @@ final class SsaShapeSyncCoordinator {
     /// Exposes the ephemeral `URLSessionConfiguration` for unit tests.
     var sessionConfiguration: URLSessionConfiguration? {
         ephemeralTransport?.configuration
+    }
+
+    /// Exposes the ephemeral `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        ephemeralTransport?.sessionDelegate
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy` and invalidates prior
+    /// sessions if the policy changed.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+        ephemeralTransport?.updatePolicy(policy)
+    }
+
+    /// Invalidates the current session and resets the transport policy on grid
+    /// switch or logout so stale `.allowLocal` policies never persist.
+    func resetEndpointSecurityPolicy(to policy: EndpointSecurityPolicy = .publicOnly) {
+        endpointSecurityPolicy = policy
+        ephemeralTransport?.resetAndInvalidate(policy: policy)
     }
 
     func clearStatus() {
@@ -212,7 +234,8 @@ final class SsaShapeSyncCoordinator {
         assetId: UUID
     ) async -> SsaParsedWearableAsset? {
         guard let viewerAssetCapUrl,
-              let url = Self.buildViewerAssetUrl(capUrl: viewerAssetCapUrl, assetId: assetId) else {
+              let url = Self.buildViewerAssetUrl(capUrl: viewerAssetCapUrl, assetId: assetId),
+              (try? endpointSecurityPolicy.validateUrl(url.absoluteString)) != nil else {
             return nil
         }
 
@@ -655,16 +678,48 @@ final class SsaShapeSyncCoordinator {
         let retryable: Bool
     }
 
+    private func validateCapabilityURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              InventoryUploadLlsdCodec.isAllowedUploadURL(
+                  url,
+                  endpointPolicy: endpointSecurityPolicy,
+                  allowInsecureLocalHttp: endpointSecurityPolicy.allowsLocal
+              ) else {
+            return nil
+        }
+        return url
+    }
+
+    private func validateUploaderURL(_ raw: String, capabilityURL: URL) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: trimmed) else {
+            return nil
+        }
+        let allowLocalHttp = endpointSecurityPolicy.allowsLocal
+            && InventoryUploadLlsdCodec.allowsLocalHttpFallback(forCapabilityURL: capabilityURL)
+        guard InventoryUploadLlsdCodec.isAllowedUploadURL(
+            url,
+            endpointPolicy: endpointSecurityPolicy,
+            allowInsecureLocalHttp: allowLocalHttp
+        ) else {
+            return nil
+        }
+        return url
+    }
+
     private func performUpdateAgentInventory(
         capUrl: String,
         itemId: UUID,
         wearableText: String
     ) async -> Result<UUID, UploadFailure> {
-        guard let step1Url = URL(string: capUrl),
+        guard let step1Url = validateCapabilityURL(capUrl),
               let step1Body = SsaLlsdXmlCodec.updateAgentInventoryStep1(itemId: itemId).data(using: .utf8),
               let wearableData = wearableText.data(using: .utf8) else {
             return .failure(UploadFailure(
-                message: "Invalid UpdateAgentInventory capability URL.",
+                message: "UpdateAgentInventory capability URL is invalid or blocked by security policy.",
                 retryable: false
             ))
         }
@@ -691,6 +746,11 @@ final class SsaShapeSyncCoordinator {
                 return .failure(UploadFailure(message: err, retryable: false))
             }
             uploaderUrlString = uploader
+        } catch let error as EndpointBlockedError {
+            return .failure(UploadFailure(
+                message: error.message,
+                retryable: false
+            ))
         } catch {
             return .failure(UploadFailure(
                 message: "Shape upload request failed: \(error.localizedDescription)",
@@ -698,9 +758,9 @@ final class SsaShapeSyncCoordinator {
             ))
         }
 
-        guard let step2Url = URL(string: uploaderUrlString) else {
+        guard let step2Url = validateUploaderURL(uploaderUrlString, capabilityURL: step1Url) else {
             return .failure(UploadFailure(
-                message: "Invalid uploader URL returned by UpdateAgentInventory.",
+                message: "Uploader URL returned by UpdateAgentInventory is invalid or blocked by security policy.",
                 retryable: false
             ))
         }
@@ -727,6 +787,11 @@ final class SsaShapeSyncCoordinator {
                 return .failure(UploadFailure(message: err, retryable: false))
             }
             return .success(newAsset)
+        } catch let error as EndpointBlockedError {
+            return .failure(UploadFailure(
+                message: error.message,
+                retryable: false
+            ))
         } catch {
             return .failure(UploadFailure(
                 message: "Shape asset upload failed: \(error.localizedDescription)",
@@ -742,7 +807,7 @@ final class SsaShapeSyncCoordinator {
         description: String,
         wearableText: String
     ) async -> Result<(itemId: UUID, assetId: UUID), UploadFailure> {
-        guard let step1Url = URL(string: capUrl),
+        guard let step1Url = validateCapabilityURL(capUrl),
               let step1Body = SsaLlsdXmlCodec.newFileAgentInventoryStep1(
                   folderId: folderId,
                   name: name,
@@ -750,7 +815,7 @@ final class SsaShapeSyncCoordinator {
               ).data(using: .utf8),
               let wearableData = wearableText.data(using: .utf8) else {
             return .failure(UploadFailure(
-                message: "Invalid NewFileAgentInventory capability URL.",
+                message: "NewFileAgentInventory capability URL is invalid or blocked by security policy.",
                 retryable: false
             ))
         }
@@ -777,6 +842,11 @@ final class SsaShapeSyncCoordinator {
                 return .failure(UploadFailure(message: err, retryable: false))
             }
             uploaderUrlString = uploader
+        } catch let error as EndpointBlockedError {
+            return .failure(UploadFailure(
+                message: error.message,
+                retryable: false
+            ))
         } catch {
             return .failure(UploadFailure(
                 message: "New shape upload request failed: \(error.localizedDescription)",
@@ -784,9 +854,9 @@ final class SsaShapeSyncCoordinator {
             ))
         }
 
-        guard let step2Url = URL(string: uploaderUrlString) else {
+        guard let step2Url = validateUploaderURL(uploaderUrlString, capabilityURL: step1Url) else {
             return .failure(UploadFailure(
-                message: "Invalid uploader URL returned by NewFileAgentInventory.",
+                message: "Uploader URL returned by NewFileAgentInventory is invalid or blocked by security policy.",
                 retryable: false
             ))
         }
@@ -813,6 +883,11 @@ final class SsaShapeSyncCoordinator {
                 return .failure(UploadFailure(message: err, retryable: false))
             }
             return .success((itemId: newItem, assetId: newAsset))
+        } catch let error as EndpointBlockedError {
+            return .failure(UploadFailure(
+                message: error.message,
+                retryable: false
+            ))
         } catch {
             return .failure(UploadFailure(
                 message: "New shape asset upload failed: \(error.localizedDescription)",
@@ -825,10 +900,10 @@ final class SsaShapeSyncCoordinator {
         capUrl: String,
         cofVersion: Int
     ) async -> SsaAppearanceSyncState {
-        guard let url = URL(string: capUrl),
+        guard let url = validateCapabilityURL(capUrl),
               let body = SsaLlsdXmlCodec.updateAvatarAppearance(cofVersion: cofVersion).data(using: .utf8) else {
             return .failed(
-                message: "Invalid UpdateAvatarAppearance capability URL.",
+                message: "UpdateAvatarAppearance capability URL is invalid or blocked by security policy.",
                 requiresSaveAsNew: false,
                 retryable: false
             )
@@ -853,6 +928,12 @@ final class SsaShapeSyncCoordinator {
                 versionMismatch: versionMismatch,
                 successFlag: successFlag,
                 errorText: errorText
+            )
+        } catch let error as EndpointBlockedError {
+            return .failed(
+                message: error.message,
+                requiresSaveAsNew: false,
+                retryable: false
             )
         } catch {
             return .failed(
