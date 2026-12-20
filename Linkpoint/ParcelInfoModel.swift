@@ -4,6 +4,55 @@
 
 import Foundation
 
+/// Official Second Life `ParcelFlags` unsigned 32-bit constants
+/// (`indra/llinventory/llparcelflags.h`), matching `Linkpoint-Android`
+/// `Models.kt` bit for bit.
+public enum ParcelFlags {
+    public static let allowFly: UInt32 = 0x00000001
+    public static let allowOtherScripts: UInt32 = 0x00000002
+    public static let forSale: UInt32 = 0x00000008
+    public static let allowLandmark: UInt32 = 0x00000010
+    public static let allowTerraform: UInt32 = 0x00000020
+    public static let allowDamage: UInt32 = 0x00000040
+    public static let createObjects: UInt32 = 0x00000080
+    public static let useAccessGroup: UInt32 = 0x00000100
+    public static let useAccessList: UInt32 = 0x00000200
+    public static let useBanList: UInt32 = 0x00000400
+    public static let usePassList: UInt32 = 0x00000800
+    public static let showDirectory: UInt32 = 0x00001000
+    public static let allowDeedToGroup: UInt32 = 0x00002000
+    public static let contributeWithDeed: UInt32 = 0x00004000
+    public static let soundLocal: UInt32 = 0x00008000
+    public static let forSaleObjects: UInt32 = 0x00010000
+    public static let restrictPushObject: UInt32 = 0x00200000
+    public static let denyAnonymous: UInt32 = 0x00400000
+    public static let allowGroupScripts: UInt32 = 0x02000000
+    public static let createGroupObjects: UInt32 = 0x04000000
+    public static let allowAllObjectEntry: UInt32 = 0x08000000
+    public static let allowGroupObjectEntry: UInt32 = 0x10000000
+    public static let allowVoiceChat: UInt32 = 0x20000000
+    public static let useEstateVoiceChan: UInt32 = 0x40000000
+    public static let denyAgeUnverified: UInt32 = 0x80000000
+
+    /// Reinterprets unsigned 32-bit flags as signed `Int32` for Objective-C /
+    /// Kotlin-Native interop without trapping when bit 31 (`denyAgeUnverified`) is set.
+    public static func toSignedInt32(_ flags: UInt32) -> Int32 {
+        Int32(bitPattern: flags)
+    }
+
+    /// Reinterprets a signed `Int32` bit pattern from Objective-C / Kotlin-Native
+    /// back into canonical unsigned `UInt32` flags without losing bit 31.
+    public static func fromSignedInt32(_ raw: Int32) -> UInt32 {
+        UInt32(bitPattern: raw)
+    }
+
+    /// Extracts the low 32 bits from an `Int64` value (such as `NSNumber.int64Value`)
+    /// into canonical unsigned `UInt32` flags without trapping on bit 31.
+    public static func fromRawInt64(_ raw: Int64) -> UInt32 {
+        UInt32(truncatingIfNeeded: raw)
+    }
+}
+
 /// Pure-Swift projection of live `session.parcel` (`linkpoint_base.ParcelInfo`)
 /// metadata surfaced to `ParcelInfoView`.
 struct ParcelSnapshot: Equatable, Sendable {
@@ -14,9 +63,11 @@ struct ParcelSnapshot: Equatable, Sendable {
     let groupId: UUID?
     let isGroupOwned: Bool
     let area: Int?
-    let flags: Int?
+    let flags: UInt32?
     let musicUrl: String?
     let mediaUrl: String?
+    let obscureMusic: Bool
+    let obscureMedia: Bool
     let maxPrims: Int?
     let totalPrims: Int?
     let salePrice: Int?
@@ -36,9 +87,11 @@ struct ParcelSnapshot: Equatable, Sendable {
         groupId: UUID? = nil,
         isGroupOwned: Bool = false,
         area: Int? = nil,
-        flags: Int? = nil,
+        flags: UInt32? = nil,
         musicUrl: String? = nil,
         mediaUrl: String? = nil,
+        obscureMusic: Bool = false,
+        obscureMedia: Bool = false,
         maxPrims: Int? = nil,
         totalPrims: Int? = nil,
         salePrice: Int? = nil,
@@ -60,6 +113,8 @@ struct ParcelSnapshot: Equatable, Sendable {
         self.flags = flags
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
+        self.obscureMusic = obscureMusic
+        self.obscureMedia = obscureMedia
         self.maxPrims = maxPrims
         self.totalPrims = totalPrims
         self.salePrice = salePrice
@@ -74,26 +129,56 @@ struct ParcelSnapshot: Equatable, Sendable {
 
     private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
 
-    /// Second Life `PF_FOR_SALE` bit (`1 << 7`) or a positive sale price.
+    /// Second Life `PF_FOR_SALE` bit (`0x00000008`) or a positive sale price.
     var isForSale: Bool {
-        let flagForSale = ((flags ?? 0) & (1 << 7)) != 0
+        let flagForSale = ((flags ?? 0) & ParcelFlags.forSale) != 0
         let hasPrice = (salePrice ?? 0) > 0
         return flagForSale || hasPrice
     }
 
-    /// Second Life `PF_FOR_SALE_OBJECTS` bit (`1 << 16`) or explicit flag.
+    /// Second Life `PF_FOR_SALE_OBJECTS` bit (`0x00010000`) or explicit flag.
     var includesObjectsInSale: Bool {
-        saleIncludesObjects || (((flags ?? 0) & (1 << 16)) != 0)
+        saleIncludesObjects || (((flags ?? 0) & ParcelFlags.forSaleObjects) != 0)
     }
 
-    /// Second Life `PF_ALLOW_DEED_TO_GROUP` bit (`1 << 24`).
+    /// Second Life `PF_ALLOW_DEED_TO_GROUP` bit (`0x00002000`).
     var allowsDeedToGroup: Bool {
-        ((flags ?? 0) & (1 << 24)) != 0
+        ((flags ?? 0) & ParcelFlags.allowDeedToGroup) != 0
     }
 
-    /// Second Life `PF_CONTRIBUTE_WITH_DEED` bit (`1 << 29`).
+    /// Second Life `PF_CONTRIBUTE_WITH_DEED` bit (`0x00004000`).
     var defaultContributeWithDeed: Bool {
-        ((flags ?? 0) & (1 << 29)) != 0
+        ((flags ?? 0) & ParcelFlags.contributeWithDeed) != 0
+    }
+
+    /// Second Life `PF_SOUND_LOCAL` bit (`0x00008000`).
+    var isSoundLocal: Bool {
+        ((flags ?? 0) & ParcelFlags.soundLocal) != 0
+    }
+
+    /// Second Life `PF_ALLOW_VOICE_CHAT` bit (`0x20000000`).
+    var allowsVoiceChat: Bool {
+        ((flags ?? 0) & ParcelFlags.allowVoiceChat) != 0
+    }
+
+    /// Second Life `PF_USE_ESTATE_VOICE_CHAN` bit (`0x40000000`).
+    var usesEstateVoiceChannel: Bool {
+        ((flags ?? 0) & ParcelFlags.useEstateVoiceChan) != 0
+    }
+
+    /// True when parcel voice is enabled and restricted to the parcel (`!PF_USE_ESTATE_VOICE_CHAN`).
+    var isVoiceRestrictedToParcel: Bool {
+        allowsVoiceChat && !usesEstateVoiceChannel
+    }
+
+    /// Second Life `PF_DENY_ANONYMOUS` bit (`0x00400000`).
+    var deniesAnonymous: Bool {
+        ((flags ?? 0) & ParcelFlags.denyAnonymous) != 0
+    }
+
+    /// Second Life `PF_DENY_AGEUNVERIFIED` bit (`0x80000000`).
+    var deniesAgeUnverified: Bool {
+        ((flags ?? 0) & ParcelFlags.denyAgeUnverified) != 0
     }
 
     /// Whether a non-zero covenant ID or non-empty covenant text is present.
@@ -138,23 +223,27 @@ struct ParcelSnapshot: Equatable, Sendable {
     /// (`llparcelflags.h`) when `flags` is reported by the region.
     var flagLabels: [String] {
         guard let flags else { return [] }
-        let known: [(bit: Int, label: String)] = [
-            (1 << 0, "Allow Fly"),
-            (1 << 1, "Allow Scripts"),
-            (1 << 3, "Allow Landmark"),
-            (1 << 5, "Safe (No Damage)"),
-            (1 << 6, "Allow Create Objects"),
-            (1 << 7, "For Sale"),
-            (1 << 9, "Use Access Group"),
-            (1 << 10, "Use Access List"),
-            (1 << 11, "Use Ban List"),
-            (1 << 12, "Use Pass List"),
-            (1 << 13, "Show in Search"),
-            (1 << 15, "Allow Voice"),
-            (1 << 20, "Mature / Moderate"),
-            (1 << 21, "Restrict Push"),
-            (1 << 25, "Allow Group Scripts"),
-            (1 << 26, "Allow Group Objects"),
+        let known: [(bit: UInt32, label: String)] = [
+            (ParcelFlags.allowFly, "Allow Fly"),
+            (ParcelFlags.allowOtherScripts, "Allow Scripts"),
+            (ParcelFlags.forSale, "For Sale"),
+            (ParcelFlags.allowLandmark, "Allow Landmark"),
+            (ParcelFlags.allowTerraform, "Allow Terraform"),
+            (ParcelFlags.allowDamage, "Allow Damage"),
+            (ParcelFlags.createObjects, "Allow Create Objects"),
+            (ParcelFlags.useAccessGroup, "Use Access Group"),
+            (ParcelFlags.useAccessList, "Use Access List"),
+            (ParcelFlags.useBanList, "Use Ban List"),
+            (ParcelFlags.usePassList, "Use Pass List"),
+            (ParcelFlags.showDirectory, "Show in Search"),
+            (ParcelFlags.allowDeedToGroup, "Allow Deed to Group"),
+            (ParcelFlags.soundLocal, "Restrict Sound to Parcel"),
+            (ParcelFlags.restrictPushObject, "Restrict Push"),
+            (ParcelFlags.denyAnonymous, "Require Payment Info on File"),
+            (ParcelFlags.allowGroupScripts, "Allow Group Scripts"),
+            (ParcelFlags.createGroupObjects, "Allow Group Objects"),
+            (ParcelFlags.allowVoiceChat, "Allow Voice"),
+            (ParcelFlags.denyAgeUnverified, "Require Age Verification"),
         ]
         return known.compactMap { entry in
             (flags & entry.bit) != 0 ? entry.label : nil
@@ -164,10 +253,10 @@ struct ParcelSnapshot: Equatable, Sendable {
 
 /// Second Life parcel sale flag bits (`llparcelflags.h`).
 public enum ParcelSaleFlags {
-    /// `PF_FOR_SALE` (`1 << 7`).
-    public static let forSale: Int = 1 << 7
-    /// `PF_FOR_SALE_OBJECTS` (`1 << 16`).
-    public static let forSaleObjects: Int = 1 << 16
+    /// `PF_FOR_SALE` (`0x00000008`).
+    public static let forSale: UInt32 = ParcelFlags.forSale
+    /// `PF_FOR_SALE_OBJECTS` (`0x00010000`).
+    public static let forSaleObjects: UInt32 = ParcelFlags.forSaleObjects
 }
 
 /// Validation errors for listing or updating a parcel sale.
@@ -251,6 +340,8 @@ enum ParcelSaleDraftPolicy {
                 descriptionText: parcel.descriptionText,
                 musicUrl: parcel.musicUrl ?? "",
                 mediaUrl: parcel.mediaUrl ?? "",
+                obscureMusic: parcel.obscureMusic,
+                obscureMedia: parcel.obscureMedia,
                 flags: updatedFlags,
                 salePrice: normalizedPrice,
                 authorizedBuyerId: normalizedBuyer,

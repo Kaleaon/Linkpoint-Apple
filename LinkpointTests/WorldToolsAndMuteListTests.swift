@@ -1474,7 +1474,10 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         let snapshot = ParcelSnapshot(
             localId: 12,
             name: "Emerald Cove",
-            flags: (1 << 7) | (1 << 16) | (1 << 24) | (1 << 29),
+            flags: ParcelFlags.forSale
+                | ParcelFlags.forSaleObjects
+                | ParcelFlags.allowDeedToGroup
+                | ParcelFlags.contributeWithDeed,
             salePrice: 4096,
             covenantId: covenantId,
             covenantText: "Residential use only.",

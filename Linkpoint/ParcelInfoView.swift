@@ -25,7 +25,9 @@ struct ParcelInfoView: View {
     @State private var draftDescription = ""
     @State private var draftMusicUrl = ""
     @State private var draftMediaUrl = ""
-    @State private var draftFlags = 0
+    @State private var draftFlags: UInt32 = 0
+    @State private var draftObscureMusic = false
+    @State private var draftObscureMedia = false
     @State private var editDraft: ParcelEditDraftPolicy?
     @State private var loadedParcelLocalId: Int?
     @State private var saving = false
@@ -105,6 +107,13 @@ struct ParcelInfoView: View {
 
     private var canEditFlags: Bool {
         capabilities.updateParcelProperties && canPerform(.changeOptions)
+    }
+
+    private var hasParcelPropertiesUpdateCap: Bool {
+        guard let raw = lifecycleStore.sessionCapabilities["ParcelPropertiesUpdate"] else {
+            return false
+        }
+        return !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var canSaveProperties: Bool {
@@ -214,7 +223,13 @@ struct ParcelInfoView: View {
             editDraft?.setMediaUrl(value)
         }
         .onChange(of: draftFlags) { _, value in
-            editDraft?.setFlags(Int64(value))
+            editDraft?.setFlags(value)
+        }
+        .onChange(of: draftObscureMusic) { _, value in
+            editDraft?.setObscureMusic(value)
+        }
+        .onChange(of: draftObscureMedia) { _, value in
+            editDraft?.setObscureMedia(value)
         }
         .interactiveDismissDisabled(
             editDraft?.interactiveDismissDisabled ?? false
@@ -509,6 +524,8 @@ struct ParcelInfoView: View {
             parcelExperiencesSection(parcel)
             parcelCovenantSection(parcel)
             parcelMediaSection(parcel)
+            parcelAudioPrivacySection(parcel)
+            parcelAccessVerificationGatesSection(parcel)
             parcelFlagsSection(parcel)
         } else {
             Section {
@@ -1028,15 +1045,127 @@ struct ParcelInfoView: View {
     }
 
     @ViewBuilder
+    private func parcelAudioPrivacySection(_ parcel: ParcelSnapshot) -> some View {
+        Section {
+            if canEditMedia || canEditFlags {
+                AccessibleSwitchRow(
+                    title: L10n.Parcel.privacyObscureMusicTitle.localized(in: locale),
+                    isOn: $draftObscureMusic,
+                    summary: L10n.Parcel.privacyObscureMusicSummary.localized(in: locale),
+                    enabled: canEditMedia && hasParcelPropertiesUpdateCap,
+                    accessibilityIdentifier: "parcel_obscure_music_switch"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Parcel.privacyObscureMediaTitle.localized(in: locale),
+                    isOn: $draftObscureMedia,
+                    summary: L10n.Parcel.privacyObscureMediaSummary.localized(in: locale),
+                    enabled: canEditMedia && hasParcelPropertiesUpdateCap,
+                    accessibilityIdentifier: "parcel_obscure_media_switch"
+                )
+                if !hasParcelPropertiesUpdateCap {
+                    Text(L10n.Parcel.privacyObscureCapUnsupported.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("parcel_obscure_cap_unsupported_notice")
+                }
+                AccessibleSwitchRow(
+                    title: L10n.Parcel.privacySoundLocalTitle.localized(in: locale),
+                    isOn: flagBinding(for: ParcelFlags.soundLocal),
+                    summary: L10n.Parcel.privacySoundLocalSummary.localized(in: locale),
+                    enabled: canEditFlags,
+                    accessibilityIdentifier: "parcel_sound_local_switch"
+                )
+                let voiceEnabled = (draftFlags & ParcelFlags.allowVoiceChat) != 0
+                AccessibleSwitchRow(
+                    title: L10n.Parcel.privacyVoiceRestrictTitle.localized(in: locale),
+                    isOn: Binding(
+                        get: {
+                            voiceEnabled && (draftFlags & ParcelFlags.useEstateVoiceChan) == 0
+                        },
+                        set: { restrictToParcel in
+                            if restrictToParcel {
+                                draftFlags &= ~ParcelFlags.useEstateVoiceChan
+                            } else {
+                                draftFlags |= ParcelFlags.useEstateVoiceChan
+                            }
+                        }
+                    ),
+                    summary: L10n.Parcel.privacyVoiceRestrictSummary.localized(in: locale),
+                    enabled: canEditFlags && voiceEnabled,
+                    accessibilityIdentifier: "parcel_voice_restrict_switch"
+                )
+                if !voiceEnabled {
+                    Text(L10n.Parcel.privacyVoiceRequiresAllow.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("parcel_voice_requires_allow_notice")
+                }
+            } else {
+                infoRow(
+                    L10n.Parcel.privacyObscureMusicTitle.localized(in: locale),
+                    value: enabledDisabledText(parcel.obscureMusic)
+                )
+                infoRow(
+                    L10n.Parcel.privacyObscureMediaTitle.localized(in: locale),
+                    value: enabledDisabledText(parcel.obscureMedia)
+                )
+                infoRow(
+                    L10n.Parcel.privacySoundLocalTitle.localized(in: locale),
+                    value: enabledDisabledText(parcel.isSoundLocal)
+                )
+                infoRow(
+                    L10n.Parcel.privacyVoiceRestrictTitle.localized(in: locale),
+                    value: enabledDisabledText(parcel.isVoiceRestrictedToParcel)
+                )
+            }
+        } header: {
+            Text(L10n.Parcel.privacySectionTitle.key)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder
+    private func parcelAccessVerificationGatesSection(_ parcel: ParcelSnapshot) -> some View {
+        Section {
+            if canEditFlags {
+                AccessibleSwitchRow(
+                    title: L10n.Parcel.accessGatesDenyAnonymousTitle.localized(in: locale),
+                    isOn: flagBinding(for: ParcelFlags.denyAnonymous),
+                    summary: L10n.Parcel.accessGatesDenyAnonymousSummary.localized(in: locale),
+                    accessibilityIdentifier: "parcel_access_deny_anonymous_switch"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Parcel.accessGatesDenyAgeTitle.localized(in: locale),
+                    isOn: flagBinding(for: ParcelFlags.denyAgeUnverified),
+                    summary: L10n.Parcel.accessGatesDenyAgeSummary.localized(in: locale),
+                    accessibilityIdentifier: "parcel_access_deny_age_switch"
+                )
+            } else {
+                infoRow(
+                    L10n.Parcel.accessGatesDenyAnonymousTitle.localized(in: locale),
+                    value: enabledDisabledText(parcel.deniesAnonymous)
+                )
+                infoRow(
+                    L10n.Parcel.accessGatesDenyAgeTitle.localized(in: locale),
+                    value: enabledDisabledText(parcel.deniesAgeUnverified)
+                )
+            }
+        } header: {
+            Text(L10n.Parcel.accessGatesSectionTitle.key)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder
     private func parcelFlagsSection(_ parcel: ParcelSnapshot) -> some View {
         if canEditFlags {
             Section {
-                flagToggleRow(title: "Allow Fly", bit: 1 << 0, id: "parcel_flag_fly")
-                flagToggleRow(title: "Allow Scripts", bit: 1 << 1, id: "parcel_flag_scripts")
-                flagToggleRow(title: "Allow Landmark", bit: 1 << 3, id: "parcel_flag_landmark")
-                flagToggleRow(title: "Allow Create Objects", bit: 1 << 6, id: "parcel_flag_create")
-                flagToggleRow(title: "Allow Voice", bit: 1 << 15, id: "parcel_flag_voice")
-                flagToggleRow(title: "Restrict Push", bit: 1 << 21, id: "parcel_flag_push")
+                flagToggleRow(title: "Allow Fly", bit: ParcelFlags.allowFly, id: "parcel_flag_fly")
+                flagToggleRow(title: "Allow Scripts", bit: ParcelFlags.allowOtherScripts, id: "parcel_flag_scripts")
+                flagToggleRow(title: "Allow Landmark", bit: ParcelFlags.allowLandmark, id: "parcel_flag_landmark")
+                flagToggleRow(title: "Allow Create Objects", bit: ParcelFlags.createObjects, id: "parcel_flag_create")
+                flagToggleRow(title: "Allow Voice", bit: ParcelFlags.allowVoiceChat, id: "parcel_flag_voice")
+                flagToggleRow(title: "Restrict Push", bit: ParcelFlags.restrictPushObject, id: "parcel_flag_push")
             } header: {
                 Text(L10n.Parcel.sectionFlags.key)
                     .accessibilityAddTraits(.isHeader)
@@ -1340,19 +1469,27 @@ struct ParcelInfoView: View {
         }
     }
 
-    private func flagToggleRow(title: String, bit: Int, id: String) -> some View {
+    private func flagBinding(for bit: UInt32) -> Binding<Bool> {
+        Binding(
+            get: { (draftFlags & bit) != 0 },
+            set: { enabled in
+                if enabled {
+                    draftFlags |= bit
+                } else {
+                    draftFlags &= ~bit
+                }
+            }
+        )
+    }
+
+    private func enabledDisabledText(_ enabled: Bool) -> String {
+        (enabled ? L10n.Shell.Common.enabled : L10n.Shell.Common.disabled).localized(in: locale)
+    }
+
+    private func flagToggleRow(title: String, bit: UInt32, id: String) -> some View {
         AccessibleSwitchRow(
             title: title,
-            isOn: Binding(
-                get: { (draftFlags & bit) != 0 },
-                set: { enabled in
-                    if enabled {
-                        draftFlags |= bit
-                    } else {
-                        draftFlags &= ~bit
-                    }
-                }
-            ),
+            isOn: flagBinding(for: bit),
             accessibilityIdentifier: id
         )
     }
@@ -1366,7 +1503,9 @@ struct ParcelInfoView: View {
             description: parcel.descriptionText,
             musicUrl: parcel.musicUrl ?? "",
             mediaUrl: parcel.mediaUrl ?? "",
-            parcelFlags: Int64(parcel.flags ?? 0),
+            parcelFlags: parcel.flags ?? 0,
+            obscureMusic: parcel.obscureMusic,
+            obscureMedia: parcel.obscureMedia,
             landingTypeCode: 0,
             userLocation: ParcelDraftVec(x: 0, y: 0, z: 0),
             userLookAt: ParcelDraftVec(x: 0, y: 0, z: 0),
@@ -1382,7 +1521,9 @@ struct ParcelInfoView: View {
         draftDescription = editDraft.description
         draftMusicUrl = editDraft.musicUrl
         draftMediaUrl = editDraft.mediaUrl
-        draftFlags = Int(editDraft.flags)
+        draftFlags = editDraft.flags
+        draftObscureMusic = editDraft.obscureMusic
+        draftObscureMedia = editDraft.obscureMedia
     }
 
     private func syncDraftFromParcel(force: Bool) {
@@ -1413,7 +1554,9 @@ struct ParcelInfoView: View {
             descriptionText: canEditIdentity ? draftDescription : (parcel?.descriptionText ?? ""),
             musicUrl: canEditMedia ? draftMusicUrl : (parcel?.musicUrl ?? ""),
             mediaUrl: canEditMedia ? draftMediaUrl : (parcel?.mediaUrl ?? ""),
-            flags: canEditFlags ? draftFlags : (parcel?.flags ?? 0)
+            flags: canEditFlags ? draftFlags : (parcel?.flags ?? 0),
+            obscureMusic: canEditMedia ? draftObscureMusic : (parcel?.obscureMusic ?? false),
+            obscureMedia: canEditMedia ? draftObscureMedia : (parcel?.obscureMedia ?? false)
         )
         Task {
             let outcome = await teleportStore.updateParcelProperties(
