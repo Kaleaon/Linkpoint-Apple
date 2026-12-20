@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -278,6 +281,61 @@ final class InWorldSoundEngineTests: XCTestCase {
             "https://sim.example.com/cap/viewer-asset?region=1&sound_id=11111111-2222-3333-4444-555555555555"
         )
         XCTAssertNil(ViewerAssetSoundURL.build(capabilityUrl: "", soundId: id))
+    }
+
+    func testSoundFetchSessionBlocksLoopbackAndPrivateRedirects() {
+        let id = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        XCTAssertNil(ViewerAssetSoundURL.build(
+            capabilityUrl: "http://127.0.0.1:8080/healthz",
+            soundId: id,
+            policy: .publicOnly
+        ))
+        XCTAssertNil(ViewerAssetSoundURL.build(
+            capabilityUrl: "http://192.168.1.10/cap/viewer-asset",
+            soundId: id,
+            policy: .publicOnly
+        ))
+
+        let holder = EndpointPolicySessionHolder(
+            policy: .publicOnly,
+            timeoutIntervalForRequest: 15
+        )
+        XCTAssertNil(holder.currentConfiguration.urlCache)
+        XCTAssertNil(holder.currentConfiguration.httpCookieStorage)
+        XCTAssertEqual(holder.currentConfiguration.httpShouldSetCookies, false)
+        let delegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(delegate?.policy, .publicOnly)
+
+        let initialUrl = ViewerAssetSoundURL.build(
+            capabilityUrl: "https://sim.example.com/cap/viewer-asset",
+            soundId: id,
+            policy: .publicOnly
+        )!
+        let initialRequest = URLRequest(url: initialUrl)
+        for (idx, location) in [
+            "http://127.0.0.1:8080/healthz",
+            "http://10.0.0.5/sound.ogg",
+            "http://192.168.1.1/sound.ogg",
+        ].enumerated() {
+            let response = HTTPURLResponse(
+                url: initialUrl,
+                statusCode: 302,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Location": location]
+            )!
+            let redirectRequest = URLRequest(url: URL(string: location)!)
+            XCTAssertNil(delegate?.resolveRedirect(
+                taskIdentifier: 700 + idx,
+                response: response,
+                originalRequest: initialRequest,
+                newRequest: redirectRequest
+            ))
+        }
+
+        holder.updatePolicy(.allowLocal)
+        XCTAssertEqual((holder.currentSession.delegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+        holder.resetAndInvalidate(policy: .publicOnly)
+        XCTAssertEqual((holder.currentSession.delegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
     }
 
     // MARK: - Manifest & Architecture Guardrails

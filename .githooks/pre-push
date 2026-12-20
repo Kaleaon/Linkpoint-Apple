@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pre-push hook: run full local CI parity checks (shebang-aware `bash -n` / `sh -n`,
-# whitespace and conflict-marker checks, all 14 static guardrails via
+# whitespace and conflict-marker checks, all 15 static guardrails via
 # `sh scripts/run-static-guardrails.sh`, `swiftformat --lint .`,
 # `swiftlint lint --strict`, `swift build`, and `swift test`) via
 # `scripts/local-ci-check.sh`, matching .github/workflows/lint.yml,
