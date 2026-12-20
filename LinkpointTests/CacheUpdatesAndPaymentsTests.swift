@@ -1937,4 +1937,51 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             )
         )
     }
+    // MARK: - CacheBucketAndSizeLabels (session 1649)
+
+    func testCacheBucketAndSizeLabels() {
+        let labels = CacheBucketAndSizeLabels.english
+        // Preset labels reproduce the exact English chips.
+        XCTAssertEqual(labels.presetLabel(mb: 512), "512 MB")
+        XCTAssertEqual(labels.presetLabel(mb: 2048), "2 GB")
+        XCTAssertEqual(labels.presetLabel(mb: 10240), "10 GB")
+        XCTAssertEqual(labels.presetLabel(mb: 102400), "100 GB")
+        XCTAssertEqual(cacheBudgetPresetsMb, [512, 2048, 10240, 25600, 51200, 102400])
+        // Bucket fragments keep their separator.
+        XCTAssertEqual(labels.disabledText, "Disabled")
+        XCTAssertEqual(labels.itemsFragment(count: 3), " · 3 items")
+        XCTAssertEqual(
+            labels.hitsMissesFragment(hits: 4, misses: 1),
+            " · 4 hits / 1 misses"
+        )
+        // Localized templates resolve through the same paths.
+        var french = labels
+        french.sizeGb = "%1$lld Go"
+        french.sizeMb = "%1$lld Mo"
+        XCTAssertEqual(french.presetLabel(mb: 2048), "2 Go")
+        XCTAssertEqual(french.presetLabel(mb: 512), "512 Mo")
+        // Blank / raw-key / malformed templates degrade.
+        var broken = labels
+        broken.bucketDisabled = "shell.cache.bucket_disabled"
+        broken.bucketItems = "items"
+        broken.bucketHitsMisses = " · %1$lld hits"
+        broken.sizeGb = "%1$@ GB"
+        XCTAssertEqual(broken.disabledText, "Disabled")
+        XCTAssertEqual(broken.itemsFragment(count: 3), " · 3 items")
+        XCTAssertEqual(
+            broken.hitsMissesFragment(hits: 4, misses: 1),
+            " · 4 hits / 1 misses"
+        )
+        XCTAssertEqual(broken.presetLabel(mb: 2048), "2 GB")
+        XCTAssertTrue(
+            L10n.Shell.Cache.allKeys.contains(
+                L10n.Shell.Cache.bucketItems
+            )
+        )
+        XCTAssertTrue(
+            L10n.Shell.Cache.allKeys.contains(
+                L10n.Shell.Cache.sizeGb
+            )
+        )
+    }
 }

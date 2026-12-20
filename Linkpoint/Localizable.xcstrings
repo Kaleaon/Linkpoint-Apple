@@ -116816,6 +116816,219 @@
         }
       }
     },
+      "shell.cache.bucket_disabled": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Disabled"
+            }
+          },
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "معطّل"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Deaktiviert"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Desactivado"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Désactivé"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Disattivato"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "無効"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "비활성화됨"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Desativado"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Отключено"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已禁用"
+            }
+          }
+        }
+      },
+      "shell.cache.bucket_hits_misses": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld hits / %2$lld misses"
+            }
+          },
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld إصابة / %2$lld إخفاق"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld Treffer / %2$lld Fehlzugriffe"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld aciertos / %2$lld fallos"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld accès réussis / %2$lld manqués"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld hit / %2$lld miss"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · ヒット %1$lld / ミス %2$lld"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · 적중 %1$lld / 미스 %2$lld"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld acertos / %2$lld falhas"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · попаданий: %1$lld / промахов: %2$lld"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · 命中 %1$lld / 未命中 %2$lld"
+            }
+          }
+        }
+      },
+      "shell.cache.bucket_items": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld items"
+            }
+          },
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld عنصر"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld Elemente"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld elementos"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld éléments"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld elementi"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld 件"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld개 항목"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld itens"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld элементов"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": " · %1$lld 项"
+            }
+          }
+        }
+      },
     "shell.cache.cache_5010_the_persistent_cache": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -117810,6 +118023,148 @@
         }
       }
     },
+      "shell.cache.size_gb": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          },
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld جيجابايت"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld Go"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld ГБ"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld GB"
+            }
+          }
+        }
+      },
+      "shell.cache.size_mb": {
+        "extractionState": "manual",
+        "localizations": {
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          },
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld ميجابايت"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld Mo"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld МБ"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld MB"
+            }
+          }
+        }
+      },
     "shell.cache.used": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {

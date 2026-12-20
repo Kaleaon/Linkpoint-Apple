@@ -72,15 +72,11 @@ func cacheSliderMb(forPosition pos: Double) -> Int {
                      AssetCacheManager.maxTotalCacheMb)
 }
 
-/// The cache budget presets (trunk `CACHE_PRESETS_MB`).
-let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
-    (512, "512 MB"),
-    (2048, "2 GB"),
-    (10240, "10 GB"),
-    (25600, "25 GB"),
-    (51200, "50 GB"),
-    (102400, "100 GB"),
-]
+/// The cache budget presets in MiB (trunk
+/// `CACHE_PRESETS_MB`); chip labels derive through
+/// `CacheBucketAndSizeLabels.presetLabel(mb:)` so the unit
+/// localizes (session 1649, Android cac708a5).
+let cacheBudgetPresetsMb: [Int] = [512, 2048, 10240, 25600, 51200, 102400]
 
 /// Cache clear operation status shown in the cache sheet
 /// (session 1635, Android 18e78ee0 cache-operation status
@@ -193,6 +189,165 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
     }
 }
 
+/// Cache bucket stats + size-preset labels (session 1649,
+/// Android `cac708a5` cache telemetry/bucket/size i18n,
+/// wireable subset): bucket disabled/items/hits-misses
+/// fragments and GB/MB size templates, 5 keys x11 locales
+/// verbatim Android `settings_cache_bucket_*` /
+/// `settings_cache_size_*`. The background-telemetry
+/// fragments and GB/MB unit toggle from the same Android
+/// commit have no iOS surface (no bg telemetry line, no
+/// unit toggle) and stay queued — no fake callers.
+///
+/// Fragments keep their leading " · " separator verbatim;
+/// assembly preserves the existing conditional fragments.
+/// Blank/raw-key or malformed-template catalog values
+/// degrade to the English template.
+public struct CacheBucketAndSizeLabels: Equatable, Sendable {
+    public var bucketDisabled: String
+    /// Fragment template containing one %1$lld.
+    public var bucketItems: String
+    /// Fragment template containing %1$lld and %2$lld.
+    public var bucketHitsMisses: String
+    /// Template containing one %1$lld.
+    public var sizeGb: String
+    /// Template containing one %1$lld.
+    public var sizeMb: String
+
+    public static let english = CacheBucketAndSizeLabels(
+        bucketDisabled: "Disabled",
+        bucketItems: " · %1$lld items",
+        bucketHitsMisses: " · %1$lld hits / %2$lld misses",
+        sizeGb: "%1$lld GB",
+        sizeMb: "%1$lld MB"
+    )
+
+    public static func localized(
+        in locale: Locale
+    ) -> CacheBucketAndSizeLabels {
+        CacheBucketAndSizeLabels(
+            bucketDisabled: L10n.Shell.Cache
+                .bucketDisabled.localized(in: locale),
+            bucketItems: L10n.Shell.Cache
+                .bucketItems.localized(in: locale),
+            bucketHitsMisses: L10n.Shell.Cache
+                .bucketHitsMisses.localized(in: locale),
+            sizeGb: L10n.Shell.Cache
+                .sizeGb.localized(in: locale),
+            sizeMb: L10n.Shell.Cache
+                .sizeMb.localized(in: locale)
+        )
+    }
+
+    /// Preset chip label: whole-GiB presets use the GB
+    /// template, the rest MB — reproducing the exact English
+    /// labels (512 MB, 2 GB, 10 GB, 25 GB, 50 GB, 100 GB).
+    public func presetLabel(mb: Int) -> String {
+        if mb >= 1024, mb % 1024 == 0 {
+            return Self.interpolate(
+                Self.template(sizeGb, fallback: Self.english.sizeGb),
+                mb / 1024
+            )
+        }
+        return Self.interpolate(
+            Self.template(sizeMb, fallback: Self.english.sizeMb),
+            mb
+        )
+    }
+
+    public var disabledText: String {
+        Self.plain(bucketDisabled, fallback: Self.english.bucketDisabled)
+    }
+
+    public func itemsFragment(count: Int) -> String {
+        Self.interpolate(
+            Self.template(bucketItems, fallback: Self.english.bucketItems),
+            count
+        )
+    }
+
+    public func hitsMissesFragment(hits: Int, misses: Int) -> String {
+        let template = Self.template(
+            bucketHitsMisses,
+            fallback: Self.english.bucketHitsMisses,
+            secondArg: true
+        )
+        return Self.interpolate(template, hits, misses)
+    }
+
+    private static func plain(
+        _ value: String,
+        fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.cache.")
+            || trimmed.hasPrefix("settings_cache_")
+            || trimmed.contains("%")
+        {
+            return fallback
+        }
+        return value
+    }
+
+    /// A usable template carries exactly the expected
+    /// numeric tokens and no stray specifier.
+    private static func template(
+        _ value: String,
+        fallback: String,
+        secondArg: Bool = false
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              !trimmed.hasPrefix("shell.cache."),
+              !trimmed.hasPrefix("settings_cache_")
+        else { return fallback }
+        let first = ["%1$lld", "%1$d", "%lld"]
+            .filter { value.contains($0) }
+        guard first.count == 1 else { return fallback }
+        var rest = value.replacingOccurrences(
+            of: first[0], with: ""
+        )
+        if secondArg {
+            let second = ["%2$lld", "%2$d"]
+                .filter { rest.contains($0) }
+            guard second.count == 1 else { return fallback }
+            rest = rest.replacingOccurrences(
+                of: second[0], with: ""
+            )
+        }
+        guard !rest.contains("%") else { return fallback }
+        return value
+    }
+
+    private static func interpolate(
+        _ template: String,
+        _ arg: Int,
+        _ second: Int? = nil
+    ) -> String {
+        var out = template
+        for token in ["%1$lld", "%1$d", "%lld"] {
+            if let range = out.range(of: token) {
+                out.replaceSubrange(range, with: String(arg))
+                break
+            }
+        }
+        if let second {
+            for token in ["%2$lld", "%2$d"] {
+                if let range = out.range(of: token) {
+                    out.replaceSubrange(range, with: String(second))
+                    break
+                }
+            }
+        }
+        return out
+    }
+}
+
 #if canImport(SwiftUI) && canImport(linkpoint_base)
     /// Settings → Cache section. Edits the bridge's cache
     /// preferences live: every change is clamped, persisted under
@@ -254,20 +409,24 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
                     )
                     // Presets — the trunk's FlowRow of chips, as
                     // full-width rows of buttons (touch targets).
-                    ForEach(cacheBudgetPresetsMb, id: \.mb) { preset in
+                    ForEach(cacheBudgetPresetsMb, id: \.self) { presetMb in
                         Button {
-                            sliderMb = preset.mb
-                            renderingSettingsStore.setCacheTotalLimitMb(preset.mb)
+                            sliderMb = presetMb
+                            renderingSettingsStore.setCacheTotalLimitMb(presetMb)
                         } label: {
                             HStack {
-                                Text(preset.label)
+                                Text(
+                                    CacheBucketAndSizeLabels
+                                        .localized(in: locale)
+                                        .presetLabel(mb: presetMb)
+                                )
                                 Spacer()
-                                if sliderMb == preset.mb {
+                                if sliderMb == presetMb {
                                     Text(L10n.Shell.Common.active.key).foregroundStyle(.secondary)
                                 }
                             }
                         }
-                        .accessibilityIdentifier("settings_cache_preset_\(preset.mb)")
+                        .accessibilityIdentifier("settings_cache_preset_\(presetMb)")
                         .disabled(!renderingSettingsStore.cacheReady)
                     }
                     // Global enable / disable (iOS addition — the
@@ -404,13 +563,18 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
 
         private func bucketStatsLine(_ bucket: CacheBucket) -> String {
             guard let stats = bucketStats(for: bucket) else { return "—" }
+            let labels = CacheBucketAndSizeLabels.localized(in: locale)
             var line = "\(AssetCacheManager.formatBytes(stats.bytesUsed)) / "
-            line += stats.enabled ? AssetCacheManager.formatBytes(stats.limitBytes) : "Disabled"
+            line += stats.enabled
+                ? AssetCacheManager.formatBytes(stats.limitBytes)
+                : labels.disabledText
             if stats.entryCount > 0 {
-                line += " · \(stats.entryCount) items"
+                line += labels.itemsFragment(count: stats.entryCount)
             }
             if stats.hits + stats.misses > 0 {
-                line += " · \(stats.hits) hits / \(stats.misses) misses"
+                line += labels.hitsMissesFragment(
+                    hits: stats.hits, misses: stats.misses
+                )
             }
             return line
         }

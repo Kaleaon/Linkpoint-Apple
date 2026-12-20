@@ -66,6 +66,8 @@
       "shell.app_shell.eep_preset_label",
       "shell.appearance.color_swatch_a11y_label",
       "shell.bug_report.manual_general",
+      "shell.cache.size_gb",
+      "shell.cache.size_mb",
       "shell.docked.no",
       "shell.docked.poser_joint_pelvis",
       "shell.graphics.general",
@@ -205,6 +207,8 @@
       "shell.app_shell.teleport_action",
       "shell.appearance.color_swatch_a11y_label",
       "shell.build_studio.phantom",
+      "shell.cache.size_gb",
+      "shell.cache.size_mb",
       "shell.common.details",
       "shell.common.name",
       "shell.common.status",
@@ -257,6 +261,8 @@
       "shell.app_shell.password_placeholder",
       "shell.app_shell.privacy",
       "shell.appearance.color_swatch_a11y_label",
+      "shell.cache.size_gb",
+      "shell.cache.size_mb",
       "shell.connected.privacy",
       "shell.contacts.offline_status",
       "shell.contacts.online_status",
@@ -288,6 +294,8 @@
       "shell.app_shell.cache",
       "shell.appearance.color_swatch_a11y_label",
       "shell.appearance.tab_layouts",
+      "shell.cache.size_gb",
+      "shell.cache.size_mb",
       "shell.common.status",
       "shell.contacts.offline_status",
       "shell.contacts.online_status",
@@ -313,6 +321,8 @@
     "ja": [
       "chat.channel_short",
       "diagnostics.ping_rtt",
+      "shell.cache.size_gb",
+      "shell.cache.size_mb",
       "shell.chat.channel_short",
       "shell.docked.coord_x",
       "shell.docked.coord_y",
@@ -326,9 +336,13 @@
     ],
     "ko": [
       "shell.appearance.color_swatch_a11y_label",
+      "shell.cache.size_gb",
+      "shell.cache.size_mb",
       "typed.radar_band.out_of_range_ring"
     ],
     "zh-CN": [
+      "shell.cache.size_gb",
+      "shell.cache.size_mb",
       "typed.radar_band.out_of_range_ring"
     ]
   }

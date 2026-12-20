@@ -1166,6 +1166,9 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Cache {
+        public static let bucketDisabled = L10nKey(rawValue: "shell.cache.bucket_disabled")
+        public static let bucketHitsMisses = L10nKey(rawValue: "shell.cache.bucket_hits_misses")
+        public static let bucketItems = L10nKey(rawValue: "shell.cache.bucket_items")
         public static let cache5010ThePersistentCache = L10nKey(rawValue: "shell.cache.cache_5010_the_persistent_cache")
         public static let cacheBuckets = L10nKey(rawValue: "shell.cache.cache_buckets")
         public static let cacheBudget = L10nKey(rawValue: "shell.cache.cache_budget")
@@ -1180,9 +1183,11 @@ extension LocalizedStrings.Shell {
         public static let operationClearRunning = L10nKey(rawValue: "shell.cache.operation_clear_running")
         public static let operationClearSuccess = L10nKey(rawValue: "shell.cache.operation_clear_success")
         public static let perAccountCacheInThe = L10nKey(rawValue: "shell.cache.per_account_cache_in_the")
+        public static let sizeGb = L10nKey(rawValue: "shell.cache.size_gb")
+        public static let sizeMb = L10nKey(rawValue: "shell.cache.size_mb")
         public static let used = L10nKey(rawValue: "shell.cache.used")
         public static let v256MbTo100Gb = L10nKey(rawValue: "shell.cache.v_256_mb_to_100_gb")
-        public static let allKeys: [L10nKey] = [cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, operationClearAllRunning, operationClearAllSuccess, operationClearRunning, operationClearSuccess, perAccountCacheInThe, used, v256MbTo100Gb]
+        public static let allKeys: [L10nKey] = [bucketDisabled, bucketHitsMisses, bucketItems, cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, operationClearAllRunning, operationClearAllSuccess, operationClearRunning, operationClearSuccess, perAccountCacheInThe, sizeGb, sizeMb, used, v256MbTo100Gb]
     }
 
     public enum Calendar {
