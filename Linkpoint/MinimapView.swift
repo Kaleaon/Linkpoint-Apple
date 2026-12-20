@@ -149,9 +149,10 @@ struct MinimapView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let snapshot = teleportStore.minimapSnapshot {
                     let rotated = isRotationActive(for: snapshot)
-                    let hasTile = currentTileImage(for: snapshot) != nil
+                    let tileImage = currentTileImage(for: snapshot)
+                    let hasTile = tileImage != nil
                     zoomRow(snapshot: snapshot)
-                    minimapCanvas(snapshot: snapshot)
+                    minimapCanvas(snapshot: snapshot, tileImage: tileImage)
                     waypointRow(snapshot: snapshot)
                     slurlDestinationRow
                     let status = snapshot.statusLine(
@@ -291,7 +292,7 @@ struct MinimapView: View {
         theme.mapCartographicPalette.waterChromeAccent(theme.extra.warn).color
     }
 
-    private func minimapCanvas(snapshot: MinimapSnapshot) -> some View {
+    private func minimapCanvas(snapshot: MinimapSnapshot, tileImage: PlatformImage?) -> some View {
         let heading = activeHeadingDegrees(for: snapshot)
         let mapPalette = theme.mapCartographicPalette
         return GeometryReader { proxy in
@@ -301,7 +302,7 @@ struct MinimapView: View {
                 // on OpenSim/local grids or while loading.
                 RoundedRectangle(cornerRadius: 8)
                     .fill(mapPalette.waterRGB.color)
-                if let tileImage = currentTileImage(for: snapshot) {
+                if let tileImage {
                     let tileScale = 256.0 / zoom.spanMetres
                     let tileSizePx = size * tileScale
                     let selfOffsetX = snapshot.selfPosition.map { (128.0 - $0.x) * (size / zoom.spanMetres) } ?? 0
