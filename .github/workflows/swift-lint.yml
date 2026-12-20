@@ -138,6 +138,19 @@ jobs:
           set -euo pipefail
           TOOLS_DIR="${HOME}/.cache/swift-tools"
           echo "${TOOLS_DIR}" >> "${GITHUB_PATH}"
+          SOURCEKIT_DIR=""
+          if [ -f "/usr/share/swift/usr/lib/libsourcekitdInProc.so" ]; then
+            SOURCEKIT_DIR="/usr/share/swift/usr/lib"
+          elif SWIFT_BIN="$(command -v swift || true)" && [ -n "${SWIFT_BIN}" ]; then
+            SWIFT_REAL="$(readlink -f "${SWIFT_BIN}")"
+            CANDIDATE_DIR="$(dirname "$(dirname "${SWIFT_REAL}")")/lib"
+            if [ -f "${CANDIDATE_DIR}/libsourcekitdInProc.so" ]; then
+              SOURCEKIT_DIR="${CANDIDATE_DIR}"
+            fi
+          fi
+          if [ -n "${SOURCEKIT_DIR}" ]; then
+            echo "LINUX_SOURCEKIT_LIB_PATH=${SOURCEKIT_DIR}" >> "${GITHUB_ENV}"
+          fi
           "${TOOLS_DIR}/swiftlint" version
           "${TOOLS_DIR}/swiftformat" --version
 
