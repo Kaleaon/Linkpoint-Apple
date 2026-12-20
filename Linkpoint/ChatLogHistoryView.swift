@@ -73,7 +73,16 @@ struct ChatLogHistoryView: View {
 
     /// Recompute distinct channels ("All" first) from `allRecords`.
     private func recomputeChannels() {
-        cachedChannels = ChatLogStore.channels(records: allRecords)
+        cachedChannels = ChatLogStore.channels(
+            records: allRecords,
+            allLabel: chatLogLabel(ChatLogChannelLabelPolicy.allKey)
+        )
+    }
+
+    private func chatLogLabel(_ key: String) -> String {
+        ChatLogChannelLabelPolicy.resolve(key: key) {
+            AppLocalization.string($0, locale: locale)
+        }
     }
 
     /// Recompute both chronological (export) and newest-first (display)
@@ -91,9 +100,15 @@ struct ChatLogHistoryView: View {
     /// ("All Channels" when the All chip is selected — Android's
     /// `formatPlainTextExport` default).
     private var selectedChannelLabel: String {
-        if selectedChannel == ChatLogStore.channelAll { return "All Channels" }
-        return cachedChannels.first(where: { $0.key == selectedChannel })?.label
-            ?? selectedChannel
+        let storedLabel = cachedChannels.first {
+            $0.key == selectedChannel
+        }?.label
+        return ChatLogChannelLabelPolicy.selectedLabel(
+            channelKey: selectedChannel,
+            storedLabel: storedLabel
+        ) {
+            AppLocalization.string($0, locale: locale)
+        }
     }
 
     /// Lazy transferable item for `ShareLink` — defers plain-text
@@ -102,7 +117,10 @@ struct ChatLogHistoryView: View {
         ChatLogExportTransferable(
             records: cachedFilteredChronological,
             accountLabel: socialChatStore.chatLogAccountLabel,
-            channelLabel: selectedChannelLabel
+            channelLabel: selectedChannelLabel,
+            authorYou: chatLogLabel(
+                ChatLogChannelLabelPolicy.authorYouKey
+            )
         )
     }
 
@@ -111,7 +129,10 @@ struct ChatLogHistoryView: View {
         ChatLogStore.formatPlainTextExport(
             records: cachedFilteredChronological,
             accountLabel: socialChatStore.chatLogAccountLabel,
-            channelLabel: selectedChannelLabel
+            channelLabel: selectedChannelLabel,
+            authorYou: chatLogLabel(
+                ChatLogChannelLabelPolicy.authorYouKey
+            )
         )
     }
 
@@ -315,9 +336,16 @@ struct ChatLogHistoryView: View {
         .linkpointCardSurface(cornerRadius: 10)
     }
 
-    private func channelChipTitle(_ channel: (key: String, label: String)) -> String {
-        channel.key == ChatLogStore.channelAll
-            ? "All (\(allRecords.count))" : channel.label
+    private func channelChipTitle(
+        _ channel: (key: String, label: String)
+    ) -> String {
+        ChatLogChannelLabelPolicy.chipTitle(
+            channelKey: channel.key,
+            storedLabel: channel.label,
+            totalCount: allRecords.count
+        ) {
+            AppLocalization.string($0, locale: locale)
+        }
     }
 
     /// Bounded channel strip (G-698-1): "All" pinned and the

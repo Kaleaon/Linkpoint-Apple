@@ -659,8 +659,11 @@ struct ChatLogStore: Sendable {
     /// first-appearance order; a blank label falls back to the key;
     /// a repeat key REPLACES the label (a renamed group shows its
     /// latest name) but keeps its first-appearance position.
-    static func channels(records: [ChatLogRecord]) -> [(key: String, label: String)] {
-        var result: [(key: String, label: String)] = [(key: channelAll, label: "All")]
+    static func channels(
+        records: [ChatLogRecord],
+        allLabel: String = "All"
+    ) -> [(key: String, label: String)] {
+        var result: [(key: String, label: String)] = [(key: channelAll, label: allLabel)]
         var indexByKey: [String: Int] = [channelAll: 0]
         for record in records where !record.channelKey.isEmpty {
             let label = record.channelLabel.isEmpty ? record.channelKey : record.channelLabel
@@ -718,7 +721,8 @@ struct ChatLogStore: Sendable {
     static func formatPlainTextExport(
         records: [ChatLogRecord],
         accountLabel: String,
-        channelLabel: String = "All Channels"
+        channelLabel: String = "All Channels",
+        authorYou: String = "You"
     ) -> String {
         let header = "# Linkpoint Chat Log — \(accountLabel) (\(channelLabel))\n# Entries: \(records.count)\n\n"
         var text = ""
@@ -731,7 +735,12 @@ struct ChatLogStore: Sendable {
         exportDateFormatter.timeZone = .current
         for record in records {
             let ts = exportDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(record.timestampMs) / 1000))
-            let dir = record.outgoing ? "You" : (record.senderName.isEmpty ? "Unknown" : record.senderName)
+            let sender = record.senderName.isEmpty
+                ? "Unknown" : record.senderName
+            let dir = ChatLogChannelLabelPolicy.exportAuthor(
+                outgoing: record.outgoing,
+                senderName: sender
+            ) { _ in authorYou }
             text += "[\(ts)] [\(record.channelLabel)] \(dir): \(record.message)\n"
         }
         return text
@@ -764,13 +773,15 @@ enum ChatLogPreferences {
         let records: [ChatLogRecord]
         let accountLabel: String
         let channelLabel: String
+        var authorYou: String = "You"
 
         /// Format the transcript on demand using `ChatLogStore.formatPlainTextExport`.
         func exportPlainText() -> String {
             ChatLogStore.formatPlainTextExport(
                 records: records,
                 accountLabel: accountLabel,
-                channelLabel: channelLabel
+                channelLabel: channelLabel,
+                authorYou: authorYou
             )
         }
 
