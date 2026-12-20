@@ -616,12 +616,137 @@ enum SharedStateSimStatsPolicy {
         return overflow ? Int64.max : sum
     }
 
+    /// User-visible receipt field copy (mirror cycle 831,
+    /// Android fa17743b). English defaults keep the pure
+    /// formatter testable and existing callers unchanged;
+    /// live receipt call sites pass `localized(in:)` in the
+    /// in-app locale when they adopt labels (no fake caller).
+    /// Degradation follows cycles 822/830: blank, raw-key,
+    /// stray-`%`, placeholder-missing-or-duplicated, or
+    /// control templates fall back to English per field, so
+    /// a placeholder-less locale never drops a value (the
+    /// Android `String.format` drop is not copied).
+    /// Rendering is single-pass literal substitution.
+    struct ReceiptLabels: Equatable {
+        var transactionId = "Transaction ID: %1$@"
+        var counterparty = "Counterparty: %1$@"
+        var amount = "Amount: %1$@"
+        var status = "Status: %1$@"
+        var timestamp = "Timestamp: %1$@"
+        var balanceAfter = "Balance After: %1$@"
+        var details = "Details: %1$@"
+        var clipLabel = "L$ Transaction Receipt"
+
+        static let english = ReceiptLabels()
+
+        static func localized(in locale: Locale) -> ReceiptLabels {
+            resolve { $0.localized(in: locale) }
+        }
+
+        static func resolve(
+            localized: (L10nKey) -> String
+        ) -> ReceiptLabels {
+            ReceiptLabels(
+                transactionId: template(
+                    localized(L10n.Transactions.receiptTransactionId),
+                    key: L10n.Transactions.receiptTransactionId,
+                    androidKey: "transactions_receipt_transaction_id"
+                ) ?? english.transactionId,
+                counterparty: template(
+                    localized(L10n.Transactions.receiptCounterparty),
+                    key: L10n.Transactions.receiptCounterparty,
+                    androidKey: "transactions_receipt_counterparty"
+                ) ?? english.counterparty,
+                amount: template(
+                    localized(L10n.Transactions.receiptAmount),
+                    key: L10n.Transactions.receiptAmount,
+                    androidKey: "transactions_receipt_amount"
+                ) ?? english.amount,
+                status: template(
+                    localized(L10n.Transactions.receiptStatus),
+                    key: L10n.Transactions.receiptStatus,
+                    androidKey: "transactions_receipt_status"
+                ) ?? english.status,
+                timestamp: template(
+                    localized(L10n.Transactions.receiptTimestamp),
+                    key: L10n.Transactions.receiptTimestamp,
+                    androidKey: "transactions_receipt_timestamp"
+                ) ?? english.timestamp,
+                balanceAfter: template(
+                    localized(L10n.Transactions.receiptBalanceAfter),
+                    key: L10n.Transactions.receiptBalanceAfter,
+                    androidKey: "transactions_receipt_balance_after"
+                ) ?? english.balanceAfter,
+                details: template(
+                    localized(L10n.Transactions.receiptDetails),
+                    key: L10n.Transactions.receiptDetails,
+                    androidKey: "transactions_receipt_details"
+                ) ?? english.details,
+                clipLabel: plain(
+                    localized(L10n.Transactions.receiptClipLabel),
+                    key: L10n.Transactions.receiptClipLabel,
+                    androidKey: "transactions_receipt_clip_label"
+                ) ?? english.clipLabel
+            )
+        }
+
+        private static func plain(
+            _ value: String, key: L10nKey, androidKey: String
+        ) -> String? {
+            let trimmed = value.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            guard !trimmed.isEmpty,
+                  trimmed != key.rawValue,
+                  trimmed != androidKey,
+                  !trimmed.contains("%"),
+                  !trimmed.unicodeScalars.contains(where: {
+                      CharacterSet.controlCharacters.contains($0)
+                  })
+            else { return nil }
+            return trimmed
+        }
+
+        private static func template(
+            _ value: String, key: L10nKey, androidKey: String
+        ) -> String? {
+            let normalized = value
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "%1$s", with: "%1$@")
+            guard !normalized.isEmpty,
+                  normalized != key.rawValue,
+                  normalized != androidKey,
+                  normalized.components(separatedBy: "%1$@").count == 2,
+                  !normalized.replacingOccurrences(
+                      of: "%1$@", with: ""
+                  ).contains("%"),
+                  !normalized.unicodeScalars.contains(where: {
+                      CharacterSet.controlCharacters.contains($0)
+                  })
+            else { return nil }
+            return normalized
+        }
+
+        /// Single-pass literal substitution: an inserted
+        /// value is never rescanned, so a placeholder-shaped
+        /// counterparty or detail stays literal.
+        func render(_ template: String, _ value: String) -> String {
+            guard let range = template.range(of: "%1$@") else {
+                return template
+            }
+            return template.replacingCharacters(
+                in: range, with: value
+            )
+        }
+    }
+
     /// Itemized receipt text (origin field order); timestamp
     /// rendered by the caller in the user's locale/time zone
     /// and passed in, keeping this policy locale-free.
     static func formatReceiptText(
         _ notice: TransactionNotice,
-        timestampText: String
+        timestampText: String,
+        labels: ReceiptLabels = .english
     ) -> String {
         let signed: String
         switch notice.direction {
@@ -632,19 +757,29 @@ enum SharedStateSimStatsPolicy {
                 ? "L$ \(notice.amount)" : "L$ —"
         }
         var lines = [
-            "Transaction ID: \(notice.id.uuidString)",
-            "Counterparty: \(nonBlank(notice.targetName) ?? "—")",
-            "Amount: \(signed)",
-            "Status: \(notice.status.rawValue.uppercased())",
-            "Timestamp: \(timestampText)",
+            labels.render(
+                labels.transactionId, notice.id.uuidString
+            ),
+            labels.render(
+                labels.counterparty,
+                nonBlank(notice.targetName) ?? "—"
+            ),
+            labels.render(labels.amount, signed),
+            labels.render(
+                labels.status,
+                notice.status.rawValue.uppercased()
+            ),
+            labels.render(labels.timestamp, timestampText),
         ]
         if let balance = notice.balanceAfter {
-            lines.append("Balance After: L$ \(balance)")
+            lines.append(labels.render(
+                labels.balanceAfter, "L$ \(balance)"
+            ))
         }
         let detail = nonBlank(notice.description)
             ?? nonBlank(notice.simulatorMessage)
         if let detail {
-            lines.append("Details: \(detail)")
+            lines.append(labels.render(labels.details, detail))
         }
         return lines.joined(separator: "\n")
     }

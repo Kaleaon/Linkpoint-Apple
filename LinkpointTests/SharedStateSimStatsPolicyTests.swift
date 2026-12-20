@@ -337,6 +337,44 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
         XCTAssertTrue(system.contains("Amount: L$ —"))
     }
 
+    func testReceiptLocalizedLabelsAndDegradation() {
+        let german = Policy.ReceiptLabels.resolve { key in
+            switch key {
+            case L10n.Transactions.receiptAmount:
+                return "Betrag: %1$s"
+            case L10n.Transactions.receiptClipLabel:
+                return "L$-Transaktionsbeleg"
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(german.amount, "Betrag: %1$@")
+        XCTAssertEqual(german.clipLabel, "L$-Transaktionsbeleg")
+        // Raw-key misses degrade per field to English.
+        XCTAssertEqual(
+            german.transactionId, "Transaction ID: %1$@"
+        )
+        let text = Policy.formatReceiptText(
+            notice(direction: .outgoing, amount: 200),
+            timestampText: "2026-12-14 04:00:00",
+            labels: german
+        )
+        XCTAssertTrue(text.contains("Betrag: -L$ 200"))
+        XCTAssertTrue(text.contains("Balance After: L$ 1250"))
+        // Placeholder-less / stray-% templates never drop a
+        // value: they degrade to the English template.
+        let broken = Policy.ReceiptLabels.resolve { key in
+            key == L10n.Transactions.receiptDetails
+                ? "Details ohne Platzhalter"
+                : "100% \(key.rawValue)"
+        }
+        XCTAssertEqual(broken.details, "Details: %1$@")
+        XCTAssertEqual(
+            broken.render(broken.details, "Tip %1$@"),
+            "Details: Tip %1$@"
+        )
+    }
+
     // MARK: Local grid accounts
 
     func testLocalAccountParseNeverExposesHash() {

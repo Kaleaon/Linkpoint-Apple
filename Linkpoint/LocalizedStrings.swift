@@ -647,7 +647,15 @@ public enum LocalizedStrings {
         public static let searchTransactions = L10nKey(rawValue: "transactions.search_transactions")
         public static let sendLinden = L10nKey(rawValue: "transactions.send_linden")
         public static let viewReceipt = L10nKey(rawValue: "transactions.view_receipt")
-        public static let allKeys: [L10nKey] = [buyLinden, exportLedger, paymentReceived, searchPlaceholder, searchTransactions, sendLinden, viewReceipt]
+        public static let receiptAmount = L10nKey(rawValue: "transactions.receipt_amount")
+        public static let receiptBalanceAfter = L10nKey(rawValue: "transactions.receipt_balance_after")
+        public static let receiptClipLabel = L10nKey(rawValue: "transactions.receipt_clip_label")
+        public static let receiptCounterparty = L10nKey(rawValue: "transactions.receipt_counterparty")
+        public static let receiptDetails = L10nKey(rawValue: "transactions.receipt_details")
+        public static let receiptStatus = L10nKey(rawValue: "transactions.receipt_status")
+        public static let receiptTimestamp = L10nKey(rawValue: "transactions.receipt_timestamp")
+        public static let receiptTransactionId = L10nKey(rawValue: "transactions.receipt_transaction_id")
+        public static let allKeys: [L10nKey] = [buyLinden, exportLedger, paymentReceived, searchPlaceholder, searchTransactions, sendLinden, viewReceipt, receiptAmount, receiptBalanceAfter, receiptClipLabel, receiptCounterparty, receiptDetails, receiptStatus, receiptTimestamp, receiptTransactionId]
     }
 
     public enum World {
