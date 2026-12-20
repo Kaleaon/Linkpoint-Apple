@@ -880,72 +880,72 @@ struct GridSearchInspectorSheet: View {
 
     @ViewBuilder
     private var inspectorContent: some View {
-            switch selection {
-            case .group(let group):
-                groupModalView(hydratedGroup ?? group)
-            case .place, .person, .event, .classified, .landSale:
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        switch selection {
-                        case .place(let place):
-                            placeInspector(hydratedPlace ?? place)
-                        case .person(let person):
-                            personInspector(person)
-                        case .event(let event):
-                            eventInspector(hydratedEvent ?? event)
-                        case .classified(let classified):
-                            classifiedInspector(hydratedClassified ?? classified)
-                        case .landSale(let land):
-                            landSaleInspector(hydratedLandSale ?? land)
-                        case .group:
-                            EmptyView()
-                        }
+        switch selection {
+        case .group(let group):
+            groupModalView(hydratedGroup ?? group)
+        case .place, .person, .event, .classified, .landSale:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch selection {
+                    case .place(let place):
+                        placeInspector(hydratedPlace ?? place)
+                    case .person(let person):
+                        personInspector(person)
+                    case .event(let event):
+                        eventInspector(hydratedEvent ?? event)
+                    case .classified(let classified):
+                        classifiedInspector(hydratedClassified ?? classified)
+                    case .landSale(let land):
+                        landSaleInspector(hydratedLandSale ?? land)
+                    case .group:
+                        EmptyView()
+                    }
 
-                        if let feedbackMessage {
-                            AccessibleStatusBanner(
-                                feedbackMessage,
-                                role: feedbackTone.bannerRole,
-                                font: .footnote
+                    if let feedbackMessage {
+                        AccessibleStatusBanner(
+                            feedbackMessage,
+                            role: feedbackTone.bannerRole,
+                            font: .footnote
+                        )
+                        .accessibilityLabel(
+                            AppLocalization.string(
+                                .commonStatusLabel,
+                                locale: locale,
+                                placeholders: ["status": feedbackMessage]
                             )
+                        )
+                    } else if let detailStatus = teleportStore.inspectorDetailStatusMessage, !detailStatus.isEmpty {
+                        Text(detailStatus)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                             .accessibilityLabel(
                                 AppLocalization.string(
                                     .commonStatusLabel,
                                     locale: locale,
-                                    placeholders: ["status": feedbackMessage]
+                                    placeholders: ["status": detailStatus]
                                 )
                             )
-                        } else if let detailStatus = teleportStore.inspectorDetailStatusMessage, !detailStatus.isEmpty {
-                            Text(detailStatus)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(
-                                    AppLocalization.string(
-                                        .commonStatusLabel,
-                                        locale: locale,
-                                        placeholders: ["status": detailStatus]
-                                    )
-                                )
-                        }
-                    }
-                    .padding()
-                }
-                .linkpointSheetChrome(
-                    verbatimTitle: inspectorTitle,
-                    dismissLabel: L10n.Common.close
-                )
-                .accessibilityIdentifier(inspectorDialogTag)
-                .sheet(item: $calendarSavePayload) { payload in
-                    NativeCalendarSaveSheet(payload: payload) { result in
-                        if result == .saved {
-                            feedbackMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
-                            feedbackTone = .status
-                        }
                     }
                 }
-                .onDisappear {
-                    teleportStore.cancelInspectorDetailLookup()
+                .padding()
+            }
+            .linkpointSheetChrome(
+                verbatimTitle: inspectorTitle,
+                dismissLabel: L10n.Common.close
+            )
+            .accessibilityIdentifier(inspectorDialogTag)
+            .sheet(item: $calendarSavePayload) { payload in
+                NativeCalendarSaveSheet(payload: payload) { result in
+                    if result == .saved {
+                        feedbackMessage = L10n.Shell.Calendar.calendarSaved.localized(in: locale)
+                        feedbackTone = .status
+                    }
                 }
             }
+            .onDisappear {
+                teleportStore.cancelInspectorDetailLookup()
+            }
+        }
     }
 
     private var inspectorTitle: String {
