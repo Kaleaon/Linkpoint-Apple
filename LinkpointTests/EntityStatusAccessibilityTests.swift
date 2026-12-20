@@ -29,6 +29,21 @@ import XCTest
 #endif
 
 final class EntityStatusAccessibilityTests: XCTestCase {
+    func testResolvedControlMinHeightEnforces44ptFloor() {
+        let floor = AccessibleControlsDefaults.minControlRowHeight
+        XCTAssertEqual(floor, 44)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(nil), floor)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(0), floor)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(-8), floor)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(32), floor)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(44), floor)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(48), 48)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(56), 56)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(.nan), floor)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(.infinity), floor)
+        XCTAssertEqual(AccessibleControlsDefaults.resolvedControlMinHeight(-.infinity), floor)
+    }
+
     func testFormatEntityActionLabelPreservesVisibleLabelPrefixAndHandlesFallbacks() {
         // Exact visible label prefix (WCAG 2.5.3 Label in Name).
         XCTAssertEqual(
