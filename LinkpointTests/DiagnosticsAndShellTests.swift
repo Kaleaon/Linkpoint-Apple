@@ -3390,7 +3390,14 @@ final class DiagnosticsAndShellTests: XCTestCase {
                 "shell.bug_report.manual_general",
                 "shell.bug_report.manual_notes_title",
                 "shell.bug_report.saved_notes_title",
-                "shell.bug_report.saved_title_fallback"
+                "shell.bug_report.saved_title_fallback",
+                "shell.bug_report.upload_all_sent",
+                "shell.bug_report.upload_auth_rejected_many",
+                "shell.bug_report.upload_configure_endpoint",
+                "shell.bug_report.upload_failed_many",
+                "shell.bug_report.upload_ingest_key_missing_many",
+                "shell.bug_report.upload_sent_many",
+                "shell.bug_report.upload_sent_some_queued"
             ]
         )
     }
@@ -3429,6 +3436,58 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(
             broken.savedTitle(notes: ""),
             "Bug Report (Saved)"
+        )
+    }
+
+    // MARK: - BugReportUploadLabels (session 1636)
+
+    func testBugReportUploadLabels() {
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            BugReportUploadLabels.summary(
+                for: .allSent, in: en
+            ),
+            "All captured reports have already been sent."
+        )
+        // Singular exact form needs the compiled stringsdict;
+        // the raw-catalog fallback prefers "other".
+        XCTAssertTrue(
+            BugReportUploadLabels.summary(
+                for: .sent(1), in: en
+            ).contains("Sent 1")
+        )
+        XCTAssertEqual(
+            BugReportUploadLabels.summary(
+                for: .sent(3), in: en
+            ),
+            "Sent 3 bug reports to reporting endpoint."
+        )
+        XCTAssertEqual(
+            BugReportUploadLabels.summary(
+                for: .sentSomeQueued(sent: 2, queued: 1),
+                in: en
+            ),
+            "Sent 2 reports; 1 remain queued."
+        )
+        XCTAssertTrue(
+            BugReportUploadLabels.summary(
+                for: .failed(queued: 1), in: en
+            ).contains("Failed to send 1")
+        )
+        XCTAssertTrue(
+            BugReportUploadLabels.summary(
+                for: .authRejected, in: en
+            ).contains("HTTP 401")
+        )
+        XCTAssertTrue(
+            BugReportUploadLabels.summary(
+                for: .configureEndpoint, in: en
+            ).contains("HTTPS")
+        )
+        XCTAssertTrue(
+            BugReportUploadLabels.summary(
+                for: .ingestKeyMissing, in: en
+            ).contains("Ingest key")
         )
     }
 }

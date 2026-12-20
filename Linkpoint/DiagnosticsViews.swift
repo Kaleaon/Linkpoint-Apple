@@ -41,6 +41,20 @@ struct BugReportsView: View {
         BugReportTitleLabels.localized(in: locale)
     }
 
+    /// Last flush summary, localized from the structured
+    /// outcome when one exists (session 1636); the English
+    /// description remains the pre-first-flush fallback.
+    private var lastFlushText: String {
+        if let outcome = lifecycleStore
+            .diagnosticsLastFlushOutcome
+        {
+            return BugReportUploadLabels.summary(
+                for: outcome, in: locale
+            )
+        }
+        return lifecycleStore.diagnosticsLastFlush
+    }
+
     /// User title wins; a blank title with notes generates
     /// the localized manual title (mirror cycle 812/813,
     /// Android 9de9221b). Both blank stays empty so the
@@ -80,8 +94,11 @@ struct BugReportsView: View {
         List {
             Section(L10n.Shell.Common.status.key) {
                 Text(AppLocalization.string("diagnostics.queued_reports_count", locale: locale, placeholders: ["count": "\(lifecycleStore.diagnosticsPendingCount)"]))
-                Text(lifecycleStore.diagnosticsLastFlush)
+                Text(lastFlushText)
                     .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(
+                        "bug_reports_last_flush"
+                    )
                 Text(collectorStatusText)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)

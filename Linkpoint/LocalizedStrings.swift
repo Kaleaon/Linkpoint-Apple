@@ -1080,7 +1080,14 @@ extension LocalizedStrings.Shell {
         public static let manualNotesTitle = L10nKey(rawValue: "shell.bug_report.manual_notes_title")
         public static let savedNotesTitle = L10nKey(rawValue: "shell.bug_report.saved_notes_title")
         public static let savedTitleFallback = L10nKey(rawValue: "shell.bug_report.saved_title_fallback")
-        public static let allKeys: [L10nKey] = [crashAnnouncement, detailStackTrace, diagnosticTestMessage, diagnosticTestTitle, manualGeneral, manualNotesTitle, savedNotesTitle, savedTitleFallback]
+        public static let uploadAllSent = L10nKey(rawValue: "shell.bug_report.upload_all_sent")
+        public static let uploadAuthRejectedMany = L10nKey(rawValue: "shell.bug_report.upload_auth_rejected_many")
+        public static let uploadConfigureEndpoint = L10nKey(rawValue: "shell.bug_report.upload_configure_endpoint")
+        public static let uploadFailedMany = L10nKey(rawValue: "shell.bug_report.upload_failed_many")
+        public static let uploadIngestKeyMissingMany = L10nKey(rawValue: "shell.bug_report.upload_ingest_key_missing_many")
+        public static let uploadSentMany = L10nKey(rawValue: "shell.bug_report.upload_sent_many")
+        public static let uploadSentSomeQueued = L10nKey(rawValue: "shell.bug_report.upload_sent_some_queued")
+        public static let allKeys: [L10nKey] = [crashAnnouncement, detailStackTrace, diagnosticTestMessage, diagnosticTestTitle, manualGeneral, manualNotesTitle, savedNotesTitle, savedTitleFallback, uploadAllSent, uploadAuthRejectedMany, uploadConfigureEndpoint, uploadFailedMany, uploadIngestKeyMissingMany, uploadSentMany, uploadSentSomeQueued]
     }
 
     public enum BuildStudio {

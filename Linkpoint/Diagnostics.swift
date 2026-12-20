@@ -844,6 +844,27 @@ final class DiagnosticsRedirectBlockingDelegate: NSObject, URLSessionTaskDelegat
 /// `restorePending()` only creates the folder and counts — there
 /// is no in-memory restore to do, and a crashed run's queue is
 /// never lost to a missed restore call.
+/// Structured outcome of the last bug-report upload flush
+/// (session 1636, Android 8c29a9f7 upload summaries +
+/// ec7335b0 plurals). The English `lastFlushDescription`
+/// stays for tests/diagnostics; BugReportsView renders this
+/// outcome localized via `BugReportUploadLabels`. Only
+/// outcomes the iOS flush can actually signal land here:
+/// offline, dropped-oversized (413), secret-rejected (422),
+/// single-report, and capture-failed Android summaries stay
+/// queued — the iOS flush stops at the first failure and
+/// keeps every unsent report queued, so it never claims a
+/// drop or a per-report result it did not observe.
+public enum BugReportUploadOutcome: Equatable, Sendable {
+    case configureEndpoint
+    case ingestKeyMissing
+    case allSent
+    case authRejected
+    case sent(Int)
+    case sentSomeQueued(sent: Int, queued: Int)
+    case failed(queued: Int)
+}
+
 final class DiagnosticsReporter {
     static let shared = DiagnosticsReporter()
 
@@ -860,6 +881,7 @@ final class DiagnosticsReporter {
     private var fallbackPending: [String] = []
     private var flushing = false
     private var _lastFlushDescription = "Never flushed"
+    private var _lastFlushOutcome: BugReportUploadOutcome?
     private let redirectDelegate: DiagnosticsRedirectBlockingDelegate
     private let urlSession: URLSession
 
@@ -936,6 +958,12 @@ final class DiagnosticsReporter {
         lock.lock()
         defer { lock.unlock() }
         return _lastFlushDescription
+    }
+
+    var lastFlushOutcome: BugReportUploadOutcome? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _lastFlushOutcome
     }
 
     /// Shell/session-supplied context (grid, avatar name). Redacted
@@ -1103,9 +1131,14 @@ final class DiagnosticsReporter {
         if trimmedEndpoint.isEmpty {
             let remaining = pendingCount
             if remaining == 0 {
-                setLastFlushDescription("Nothing to send")
+                setLastFlushDescription(
+                    "Nothing to send", outcome: .allSent
+                )
             } else {
-                setLastFlushDescription("Collector not configured — \(remaining) report(s) queued locally")
+                setLastFlushDescription(
+                    "Collector not configured — \(remaining) report(s) queued locally",
+                    outcome: .configureEndpoint
+                )
             }
             return 0
         }
@@ -1114,7 +1147,11 @@ final class DiagnosticsReporter {
             let description = remaining == 0
                 ? "Invalid endpoint — must use HTTPS or loopback HTTP"
                 : "Invalid endpoint — \(remaining) report(s) still queued"
-            setLastFlushDescription(description)
+            setLastFlushDescription(
+                description,
+                outcome: remaining == 0
+                    ? .allSent : .configureEndpoint
+            )
             return 0
         }
         let authKey = DiagnosticsSettings.authKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1122,12 +1159,18 @@ final class DiagnosticsReporter {
         if matchesDefaultOrigin && authKey.isEmpty {
             let remaining = pendingCount
             if remaining == 0 {
-                setLastFlushDescription("Nothing to send")
+                setLastFlushDescription(
+                    "Nothing to send", outcome: .allSent
+                )
             } else {
-                setLastFlushDescription("Collector not configured — \(remaining) report(s) queued locally")
+                setLastFlushDescription(
+                    "Collector not configured — \(remaining) report(s) queued locally",
+                    outcome: .ingestKeyMissing
+                )
             }
             return 0
         }
+        var authRejected = false
         for (id, json) in DiagnosticsStore.loadAll() {
             guard let body = json.data(using: .utf8) else {
                 break
@@ -1138,8 +1181,15 @@ final class DiagnosticsReporter {
                     for: request,
                     maxResponseBytes: HttpResponseCapPolicy.maxErrorResponseBytes
                 )
-                guard let http = response as? HTTPURLResponse,
-                      (200 ..< 300).contains(http.statusCode) else {
+                guard let http = response as? HTTPURLResponse
+                else {
+                    break
+                }
+                guard (200 ..< 300).contains(http.statusCode)
+                else {
+                    if http.statusCode == 401 {
+                        authRejected = true
+                    }
                     break
                 }
                 DiagnosticsStore.delete(id: id)
@@ -1159,7 +1209,21 @@ final class DiagnosticsReporter {
         } else {
             description = "Send failed — \(remaining) report(s) still queued"
         }
-        setLastFlushDescription(description)
+        let outcome: BugReportUploadOutcome
+        if sent > 0 && remaining == 0 {
+            outcome = .sent(sent)
+        } else if sent > 0 {
+            outcome = .sentSomeQueued(
+                sent: sent, queued: remaining
+            )
+        } else if remaining == 0 {
+            outcome = .allSent
+        } else if authRejected {
+            outcome = .authRejected
+        } else {
+            outcome = .failed(queued: remaining)
+        }
+        setLastFlushDescription(description, outcome: outcome)
         return sent
     }
 
@@ -1175,9 +1239,13 @@ final class DiagnosticsReporter {
         lock.unlock()
     }
 
-    private func setLastFlushDescription(_ description: String) {
+    private func setLastFlushDescription(
+        _ description: String,
+        outcome: BugReportUploadOutcome
+    ) {
         lock.lock()
         _lastFlushDescription = description
+        _lastFlushOutcome = outcome
         lock.unlock()
     }
 }

@@ -1926,3 +1926,139 @@ public struct BugReportTitleLabels: Equatable, Sendable {
         return template
     }
 }
+
+// MARK: - Bug-report upload summary labels (session 1636)
+
+/// Localized upload-flush summaries mirroring Android
+/// 8c29a9f7 (shell_bug_report_upload_* x11) with the
+/// ec7335b0 CLDR plural forms, adapted to the dotted catalog
+/// convention as shell.bug_report.upload_*. Only the seven
+/// summaries with a live iOS flush outcome land here (see
+/// `BugReportUploadOutcome`); the rest stay queued, no fake
+/// callers. Plural keys resolve through
+/// `AppLocalization.plural` (count = sent, or queued for the
+/// failed summary); the sent-some-queued template carries
+/// the queued count as a `{queued}` placeholder. Blank or
+/// raw-key catalog values degrade to the English templates.
+public enum BugReportUploadLabels {
+    public static func summary(
+        for outcome: BugReportUploadOutcome,
+        in locale: Locale
+    ) -> String {
+        switch outcome {
+        case .configureEndpoint:
+            return plain(
+                L10n.Shell.BugReport.uploadConfigureEndpoint,
+                fallback: "Configure a valid HTTPS reporting "
+                    + "endpoint first.",
+                locale: locale
+            )
+        case .ingestKeyMissing:
+            return plain(
+                L10n.Shell.BugReport.uploadIngestKeyMissingMany,
+                fallback: "Ingest key not configured; reports "
+                    + "remain safely queued on device.",
+                locale: locale
+            )
+        case .allSent:
+            return plain(
+                L10n.Shell.BugReport.uploadAllSent,
+                fallback: "All captured reports have already "
+                    + "been sent.",
+                locale: locale
+            )
+        case .authRejected:
+            return plain(
+                L10n.Shell.BugReport.uploadAuthRejectedMany,
+                fallback: "Bug reporting key rejected "
+                    + "(HTTP 401); reports remain queued.",
+                locale: locale
+            )
+        case let .sent(count):
+            return plural(
+                L10n.Shell.BugReport.uploadSentMany,
+                count: count,
+                fallbackOne: "Sent %1$lld bug report to "
+                    + "reporting endpoint.",
+                fallbackOther: "Sent %1$lld bug reports to "
+                    + "reporting endpoint.",
+                locale: locale
+            )
+        case let .sentSomeQueued(sent, queued):
+            return plural(
+                L10n.Shell.BugReport.uploadSentSomeQueued,
+                count: sent,
+                fallbackOne: "Sent %1$lld report; {queued} "
+                    + "remain queued.",
+                fallbackOther: "Sent %1$lld reports; {queued} "
+                    + "remain queued.",
+                locale: locale,
+                placeholders: ["queued": "\(queued)"]
+            )
+        case let .failed(queued):
+            return plural(
+                L10n.Shell.BugReport.uploadFailedMany,
+                count: queued,
+                fallbackOne: "Failed to send %1$lld bug "
+                    + "report; queued to retry.",
+                fallbackOther: "Failed to send %1$lld bug "
+                    + "reports; queued to retry.",
+                locale: locale
+            )
+        }
+    }
+
+    private static func plain(
+        _ key: L10nKey,
+        fallback: String,
+        locale: Locale
+    ) -> String {
+        let resolved = key.localized(in: locale)
+        return isUsable(resolved, key: key) ? resolved : fallback
+    }
+
+    private static func plural(
+        _ key: L10nKey,
+        count: Int,
+        fallbackOne: String,
+        fallbackOther: String,
+        locale: Locale,
+        placeholders: [String: String] = [:]
+    ) -> String {
+        let resolved = AppLocalization.plural(
+            key.rawValue,
+            count: count,
+            locale: locale,
+            placeholders: placeholders
+        )
+        if isUsable(resolved, key: key),
+           !resolved.contains("%1$lld"),
+           !resolved.contains("{queued}")
+        {
+            return resolved
+        }
+        var text = count == 1 ? fallbackOne : fallbackOther
+        text = text.replacingOccurrences(
+            of: "%1$lld", with: "\(count)"
+        )
+        for (name, value) in placeholders {
+            text = text.replacingOccurrences(
+                of: "{\(name)}", with: value
+            )
+        }
+        return text
+    }
+
+    private static func isUsable(
+        _ value: String,
+        key: L10nKey
+    ) -> Bool {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        return !trimmed.isEmpty
+            && trimmed != key.rawValue
+            && !trimmed.hasPrefix("shell.bug_report.")
+            && !trimmed.hasPrefix("shell_bug_report_")
+    }
+}

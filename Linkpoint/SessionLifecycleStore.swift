@@ -560,12 +560,15 @@ final class SessionLifecycleStore {
         let pendingReports: [BugReport]
         let fallbackPendingCount: Int
         let lastFlushDescription: String
+        let lastFlushOutcome: BugReportUploadOutcome?
         let unacknowledgedCrashId: String?
     }
 
     private(set) var diagnosticsPendingReports: [BugReport] = []
     private(set) var diagnosticsPendingCount: Int = 0
     private(set) var diagnosticsLastFlush: String = "Never flushed"
+    private(set) var diagnosticsLastFlushOutcome:
+        BugReportUploadOutcome?
     private(set) var diagnosticsPendingCrashPrompt: BugReport?
     private(set) var diagnosticsCrashCount: Int = 0
     private(set) var diagnosticsSentReportIds: [String] = []
@@ -1715,11 +1718,13 @@ final class SessionLifecycleStore {
                 let reports = DiagnosticsReporter.shared.pendingReports()
                 let fallbackCount = DiagnosticsReporter.shared.fallbackPendingCount
                 let lastFlush = DiagnosticsReporter.shared.lastFlushDescription
+                let lastOutcome = DiagnosticsReporter.shared.lastFlushOutcome
                 let unacknowledgedId = DiagnosticsStore.loadUnacknowledgedCrashId()
                 return DiagnosticsSnapshot(
                     pendingReports: reports,
                     fallbackPendingCount: fallbackCount,
                     lastFlushDescription: lastFlush,
+                    lastFlushOutcome: lastOutcome,
                     unacknowledgedCrashId: unacknowledgedId
                 )
             }
@@ -1749,6 +1754,7 @@ final class SessionLifecycleStore {
         diagnosticsPendingReports = snapshot.pendingReports
         diagnosticsPendingCount = snapshot.pendingReports.count + snapshot.fallbackPendingCount
         diagnosticsLastFlush = snapshot.lastFlushDescription
+        diagnosticsLastFlushOutcome = snapshot.lastFlushOutcome
         diagnosticsPendingCrashPrompt = prompt
         diagnosticsCrashCount = snapshot.pendingReports.filter { $0.kind == .crash }.count
         diagnosticsSentReportIds = AutoBugReporter.shared.sentReportIds

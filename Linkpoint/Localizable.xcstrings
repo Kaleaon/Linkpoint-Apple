@@ -111059,6 +111059,1025 @@
         }
       }
     },
+    "shell.bug_report.upload_all_sent": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم إرسال جميع التقارير الملتقطة بالفعل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle erfassten Berichte wurden bereits gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All captured reports have already been sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los informes capturados ya se enviaron."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les rapports capturés ont déjà été envoyés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i rapporti acquisiti sono già stati inviati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取得済みのレポートはすべて送信済みです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캡처된 보고서가 모두 이미 전송되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os relatórios capturados já foram enviados."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все захваченные отчёты уже отправлены."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有已捕获的报告都已发送。"
+          }
+        }
+      }
+    },
+    "shell.bug_report.upload_auth_rejected_many": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم رفض مفتاح الإبلاغ عن الأخطاء (HTTP 401)؛ تظل التقارير في قائمة الانتظار."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlerbericht-Schlüssel abgelehnt (HTTP 401); Berichte bleiben in der Warteschlange."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bug reporting key rejected (HTTP 401); reports remain queued."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave de informe de errores rechazada (HTTP 401); los informes siguen en cola."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clé de rapport rejetée (HTTP 401) ; les rapports restent en file."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiave di segnalazione rifiutata (HTTP 401); i rapporti restano in coda."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バグ報告キーが拒否されました (HTTP 401)。レポートはキューに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "버그 보고 키가 거부되었습니다(HTTP 401). 보고서는 대기열에 남아 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chave de relatório rejeitada (HTTP 401); os relatórios continuam na fila."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ отчётов отклонён (HTTP 401); отчёты остаются в очереди."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误报告密钥被拒绝 (HTTP 401)；报告仍在队列中。"
+          }
+        }
+      }
+    },
+    "shell.bug_report.upload_configure_endpoint": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قم أولاً بتكوين نقطة نهاية إبلاغ HTTPS صالحة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfigurieren Sie zuerst einen gültigen HTTPS-Berichts-Endpunkt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure a valid HTTPS reporting endpoint first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura primero un endpoint de informes HTTPS válido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurez d'abord un point de terminaison de rapport HTTPS valide."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura prima un endpoint di segnalazione HTTPS valido."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まず有効な HTTPS 報告エンドポイントを設定してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 유효한 HTTPS 보고 엔드포인트를 구성하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure primeiro um endpoint de relatórios HTTPS válido."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала настройте допустимую конечную точку отчётов HTTPS."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先配置有效的 HTTPS 报告端点。"
+          }
+        }
+      }
+    },
+    "shell.bug_report.upload_failed_many": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "فشل إرسال %1$lld تقارير أخطاء؛ في قائمة الانتظار لإعادة المحاولة."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "فشل إرسال %1$lld تقريرًا عن الأخطاء؛ في قائمة الانتظار لإعادة المحاولة."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "فشل إرسال تقرير خطأ واحد (%1$lld)؛ في قائمة الانتظار لإعادة المحاولة."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "فشل إرسال %1$lld تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "فشل إرسال تقريري خطأ (%1$lld)؛ في قائمة الانتظار لإعادة المحاولة."
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "فشل إرسال %1$lld تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Senden von %1$lld Fehlerbericht fehlgeschlagen; für erneuten Versuch vorgemerkt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Senden von %1$lld Fehlerberichten fehlgeschlagen; für erneuten Versuch vorgemerkt."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Failed to send %1$lld bug report; queued to retry."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Failed to send %1$lld bug reports; queued to retry."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se pudieron enviar %1$lld informes de errores; en cola para reintentar."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se pudo enviar %1$lld informe de errores; en cola para reintentar."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se pudieron enviar %1$lld informes de errores; en cola para reintentar."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Échec de l'envoi de %1$lld rapports ; en file pour nouvel essai."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Échec de l'envoi de %1$lld rapport ; en file pour nouvel essai."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Échec de l'envoi de %1$lld rapports ; en file pour nouvel essai."
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Invio di %1$lld rapporti non riuscito; in coda per riprovare."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Invio di %1$lld rapporto non riuscito; in coda per riprovare."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Invio di %1$lld rapporti non riuscito; in coda per riprovare."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 件のバグレポート送信に失敗しました。再試行のためキューに入っています。"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "버그 보고서 %1$lld개 전송에 실패했습니다. 재시도를 위해 대기열에 있습니다."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Falha ao enviar %1$lld relatórios; na fila para tentar novamente."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Falha ao enviar %1$lld relatório; na fila para tentar novamente."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Falha ao enviar %1$lld relatórios; na fila para tentar novamente."
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось отправить %1$lld отчёта об ошибках; в очереди на повтор."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось отправить %1$lld отчётов об ошибках; в очереди на повтор."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось отправить %1$lld отчёт об ошибке; в очереди на повтор."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Не удалось отправить %1$lld отчёта об ошибках; в очереди на повтор."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "发送 %1$lld 份错误报告失败；已排队重试。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shell.bug_report.upload_ingest_key_missing_many": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مفتاح الاستيعاب غير مكوّن؛ تظل التقارير بأمان في قائمة الانتظار على الجهاز."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingest-Schlüssel nicht konfiguriert; Berichte bleiben sicher auf dem Gerät vorgemerkt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingest key not configured; reports remain safely queued on device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave de ingesta no configurada; los informes siguen seguros en cola en el dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clé d'ingestion non configurée ; les rapports restent en file en sécurité sur l'appareil."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiave di acquisizione non configurata; i rapporti restano al sicuro in coda sul dispositivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取り込みキーが未設定です。レポートはデバイス上のキューに安全に残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수집 키가 구성되지 않았습니다. 보고서는 기기 대기열에 안전하게 남아 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chave de ingestão não configurada; os relatórios continuam seguros na fila do dispositivo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ приёма не настроен; отчёты безопасно остаются в очереди на устройстве."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未配置接收密钥；报告仍安全地排队在设备上。"
+          }
+        }
+      }
+    },
+    "shell.bug_report.upload_sent_many": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقارير أخطاء إلى نقطة نهاية الإبلاغ."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقريرًا عن الأخطاء إلى نقطة نهاية الإبلاغ."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال تقرير خطأ واحد (%1$lld) إلى نقطة نهاية الإبلاغ."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقرير خطأ إلى نقطة نهاية الإبلاغ."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال تقريري خطأ (%1$lld) إلى نقطة نهاية الإبلاغ."
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقرير خطأ إلى نقطة نهاية الإبلاغ."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Fehlerbericht an Berichts-Endpunkt gesendet."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Fehlerberichte an Berichts-Endpunkt gesendet."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %1$lld bug report to reporting endpoint."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %1$lld bug reports to reporting endpoint."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se enviaron %1$lld informes de errores al endpoint de informes."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se envió %1$lld informe de errores al endpoint de informes."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se enviaron %1$lld informes de errores al endpoint de informes."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld rapports envoyés au point de terminaison de rapport."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld rapport envoyé au point de terminaison de rapport."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld rapports envoyés au point de terminaison de rapport."
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inviati %1$lld rapporti all'endpoint di segnalazione."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inviato %1$lld rapporto all'endpoint di segnalazione."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inviati %1$lld rapporti all'endpoint di segnalazione."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 件のバグレポートを報告エンドポイントへ送信しました。"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "버그 보고서 %1$lld개를 보고 엔드포인트로 전송했습니다."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld relatórios enviados ao endpoint de relatórios."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld relatório enviado ao endpoint de relatórios."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld relatórios enviados ao endpoint de relatórios."
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлено %1$lld отчёта об ошибках в конечную точку отчётов."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлено %1$lld отчётов об ошибках в конечную точку отчётов."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлен %1$lld отчёт об ошибке в конечную точку отчётов."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлено %1$lld отчёта об ошибках в конечную точку отчётов."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已将 %1$lld 份错误报告发送到报告端点。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shell.bug_report.upload_sent_some_queued": {
+      "comment": "Shell-owned iOS chrome",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقارير؛ يتبقى {queued} في قائمة الانتظار."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقريرًا؛ يتبقى {queued} في قائمة الانتظار."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال تقرير واحد (%1$lld)؛ يتبقى {queued} في قائمة الانتظار."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقرير؛ يتبقى {queued} في قائمة الانتظار."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال تقريرين (%1$lld)؛ يتبقى {queued} في قائمة الانتظار."
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تم إرسال %1$lld تقرير؛ يتبقى {queued} في قائمة الانتظار."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Bericht gesendet; {queued} bleiben vorgemerkt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Berichte gesendet; {queued} bleiben vorgemerkt."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %1$lld report; {queued} remain queued."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent %1$lld reports; {queued} remain queued."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se enviaron %1$lld informes; {queued} siguen en cola."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se envió %1$lld informe; {queued} siguen en cola."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se enviaron %1$lld informes; {queued} siguen en cola."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld rapports envoyés ; {queued} restent en file."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld rapport envoyé ; {queued} restent en file."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld rapports envoyés ; {queued} restent en file."
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inviati %1$lld rapporti; {queued} restano in coda."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inviato %1$lld rapporto; {queued} restano in coda."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Inviati %1$lld rapporti; {queued} restano in coda."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 件のレポートを送信しました。{queued} 件がキューに残っています。"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "보고서 %1$lld개를 전송했습니다. {queued}개가 대기열에 남아 있습니다."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld relatórios enviados; {queued} continuam na fila."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld relatório enviado; {queued} continuam na fila."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld relatórios enviados; {queued} continuam na fila."
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлено %1$lld отчёта; в очереди осталось: {queued}."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлено %1$lld отчётов; в очереди осталось: {queued}."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлен %1$lld отчёт; в очереди осталось: {queued}."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Отправлено %1$lld отчёта; в очереди осталось: {queued}."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已发送 %1$lld 份报告；{queued} 份仍在队列中。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "shell.build_studio.apply_flags": {
       "comment": "Build Studio 3D gizmos & prim verbs",
       "localizations": {
