@@ -2964,7 +2964,7 @@ final class CommerceInventoryStore {
                 applyObjectProperties(metadata)
             }
             if index + 1 < chunks.count && objectPropertiesPrefetchDelayNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: objectPropertiesPrefetchDelayNanoseconds)
+                try? await Task.sleep(for: .nanoseconds(objectPropertiesPrefetchDelayNanoseconds))
             }
         }
     }
