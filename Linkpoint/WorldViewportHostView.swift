@@ -79,9 +79,8 @@ final class WorldViewportHostController {
         buildStatusDismissTask?.cancel()
         buildStatusIsError = isError
         buildStatusMessage = message
-        let delayNs = UInt64(max(durationSeconds, 0.5) * 1_000_000_000)
         buildStatusDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: delayNs)
+            try? await Task.sleep(for: .seconds(max(durationSeconds, 0.5)))
             guard !Task.isCancelled else { return }
             if self?.buildStatusMessage == message {
                 self?.buildStatusMessage = nil
@@ -1147,6 +1146,8 @@ struct WorldViewportHostView: View {
                     controller.syncCameraDistanceFromEngine()
                 case .captureSnapshot:
                     handleToolsMenuItem(.photo)
+                case .sitOnGround:
+                    sitOnGround()
                 case .standUp:
                     standUp()
                 case .openSettings,
@@ -1415,38 +1416,9 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
-            .sheet(
-                item: $activeParcelVideo,
-                onDismiss: {
-                    parcelAudioPlayer.setParcelVideoActive(false)
-                },
-                content: { target in
-                    let settings = voiceStore.soundAudioSettings
-                    let mediaState = parcelAudioPlayer.mediaAudioState
-                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    ParcelVideoPlayerSheetView(
-                        target: target,
-                        effectiveVolume: effectiveVolume,
-                        isMuted: isEffectivelyMuted,
-                        isMainMuted: settings.mainMuted,
-                        onToggleMute: {
-                            isParcelVideoMuted.toggle()
-                        },
-                        onClose: {
-                            activeParcelVideo = nil
-                            parcelAudioPlayer.setParcelVideoActive(false)
-                        }
-                    )
-                }
+            .parcelVideoPlayerSheet(
+                activeParcelVideo: $activeParcelVideo,
+                isParcelVideoMuted: $isParcelVideoMuted
             )
     }
 
@@ -2445,6 +2417,17 @@ struct WorldViewportHostView: View {
         }
     }
 
+    /// Sit on the ground via `CommerceInventoryStore`, surfacing any RLVa
+    /// restriction notice without forcing `isSeated` when blocked.
+    private func sitOnGround() {
+        commerceInventoryStore.sitOnGround()
+        if let notice = commerceInventoryStore.rlvaSitBlockedNotice {
+            controller.buildStatusMessage = notice
+        } else {
+            controller.dismissPick()
+        }
+    }
+
     /// Stand up from a seated pose: the one action behind
     /// both the cockpit Stand pill and the bottom-center
     /// Stand band (mirror cycle 664).
@@ -2828,54 +2811,43 @@ struct WorldViewportHostView: View {
         }
     }
 
+    private func performDerender(pick: WorldPickResult, isAvatar: Bool, permanent: Bool) {
+        let derendered = renderingSettingsStore.onDerenderObject?(
+            pick.localId,
+            pick.label,
+            isAvatar,
+            permanent
+        ) ?? false
+        if derendered {
+            controller.dismissPick()
+            controller.buildStatusMessage = permanent
+                ? "Added \(pick.label) to permanent Asset Blacklist."
+                : "Temporarily derendered \(pick.label) for this session."
+        } else {
+            controller.buildStatusMessage = permanent
+                ? "Could not blacklist \(pick.label)."
+                : "Could not derender \(pick.label)."
+        }
+    }
+
     private func openValidatedParcelMediaFromClickAction() {
         let parcel = teleportStore.currentParcel
-        let rawUrl = parcel?.mediaUrl ?? ""
-        let validation = ParcelMediaUrlValidation.validate(
-            rawUrl,
-            policy: lifecycleStore.endpointSecurityPolicy
+        let decision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: parcel?.mediaUrl,
+            parcelDisplayName: parcel?.displayName,
+            endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+            preferences: sharedMediaStore.preferences
         )
-        switch validation {
-        case .allowed(let url, let host):
-            switch ParcelMediaContentKind.classify(url: url) {
-            case .directVideo:
-                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
-                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
-                }
-                if isBlockedHost {
-                    controller.buildStatusMessage = "Blocked media domain '\(host)' in Sound & Media settings."
-                    return
-                }
-                controller.buildStatusMessage = nil
-                parcelAudioPlayer.setParcelVideoActive(true)
-                activeParcelVideo = ParcelVideoTarget(
-                    title: parcel?.displayName ?? "Parcel Video",
-                    url: url,
-                    verifiedHost: host
-                )
-            case .webPage:
-                let webDecision = SharedMediaUrlValidator.validate(
-                    url.absoluteString,
-                    face: nil,
-                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                    preferences: sharedMediaStore.preferences
-                )
-                switch webDecision {
-                case .allowed(let validatedUrl, _):
-                    controller.buildStatusMessage = nil
-                    let snapshot = ParcelMediaSnapshotBuilder.snapshot(
-                        title: parcel?.displayName ?? "Parcel Media",
-                        url: validatedUrl
-                    )
-                    controller.openSharedMedia(snapshot, faceIndex: 0)
-                case .blocked(let reason):
-                    controller.buildStatusMessage = reason
-                }
-            }
+        switch decision {
+        case .directVideo(let target):
+            controller.buildStatusMessage = nil
+            parcelAudioPlayer.setParcelVideoActive(true)
+            activeParcelVideo = target
+        case .webPage(let snapshot):
+            controller.buildStatusMessage = nil
+            controller.openSharedMedia(snapshot, faceIndex: 0)
         case .blocked(let reason):
             controller.buildStatusMessage = reason
-        case .empty:
-            controller.buildStatusMessage = "No parcel media URL is set for this parcel."
         }
     }
 
@@ -3418,11 +3390,34 @@ struct WorldViewportHostView: View {
     ) -> WorldPickAvatarContext {
         let matched = nearbyObjects.first { $0.localId == pick.localId }
         let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:))
+        let isSeated = controller.cockpit.isSeated || renderingSettingsStore.movementLocomotion.isSeated
+        let runSitRestrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(
+            from: commerceInventoryStore.rlvaRestrictions
+        )
+        let canSitOnGround = RlvaRunSitLockPolicy.groundSitChipEnabled(
+            restrictions: runSitRestrictions
+        )
+        let sitOnGroundDisabledReason: String? = if !runSitRestrictions.canSit {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .sitLocked)
+        } else if !runSitRestrictions.canSitGround {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .groundSitLocked)
+        } else {
+            nil
+        }
+        let canUnsit = runSitRestrictions.canUnsit
+        let standUpDisabledReason: String? = canUnsit
+            ? nil
+            : RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .unsitLocked)
         return WorldPickAvatarContext(
             signedInAgentId: socialChatStore.signedInAgentId,
             isFriend: resolvedUuid.map { socialChatStore.isFriend($0) } ?? false,
             isMuted: resolvedUuid.map { socialChatStore.isResidentMuted($0, name: pick.label) } ?? false,
-            isConnected: socialChatStore.isSessionConnected
+            isConnected: socialChatStore.isSessionConnected,
+            isSeated: isSeated,
+            canSitOnGround: canSitOnGround,
+            canUnsit: canUnsit,
+            sitOnGroundDisabledReason: sitOnGroundDisabledReason,
+            standUpDisabledReason: standUpDisabledReason
         )
     }
 
@@ -3430,6 +3425,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return L10n.Screen.profile
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround
+        case .standUp:
+            return L10n.Shell.TextMode.standUp
         case .sendIm:
             return L10n.Profile.sendIm
         case .addFriend:
@@ -3442,6 +3441,10 @@ struct WorldViewportHostView: View {
             return L10n.Shell.Typed.WorldAction.zoomIn
         case .toggleMute:
             return action.isDestructive ? L10n.Shell.Radar.mute : L10n.Shell.Ui.unmute
+        case .derender:
+            return L10n.Shell.Ui.derender
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.blacklist
         case .inspect:
             return L10n.Shell.Docked.inspect
         }
@@ -3454,6 +3457,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return "\(L10n.Shell.Radar.viewProfile.localized(in: locale)) \(residentName)"
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround.localized(in: locale)
+        case .standUp:
+            return L10n.Shell.TextMode.standUp.localized(in: locale)
         case .sendIm:
             return "\(L10n.Profile.sendIm.localized(in: locale)) \(residentName)"
         case .addFriend:
@@ -3470,6 +3477,10 @@ struct WorldViewportHostView: View {
             return action.isDestructive
                 ? L10n.Shell.Ui.mute.formatted(in: locale, ["v1": residentName])
                 : L10n.Shell.Ui.unmute2.formatted(in: locale, ["v1": residentName])
+        case .derender:
+            return L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": residentName])
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": residentName])
         case .inspect:
             return L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": residentName])
         }
@@ -3484,6 +3495,11 @@ struct WorldViewportHostView: View {
         case .profile:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openProfile(id: avatarId, name: pick.label)
+        case .sitOnGround:
+            sitOnGround()
+        case .standUp:
+            standUp()
+            controller.dismissPick()
         case .sendIm:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openIm(partnerId: avatarId, partnerName: pick.label)
@@ -3513,6 +3529,10 @@ struct WorldViewportHostView: View {
             } else {
                 pendingAvatarMuteAction = .muteResident(id: avatarId, name: pick.label)
             }
+        case .derender:
+            performDerender(pick: pick, isAvatar: true, permanent: false)
+        case .derenderBlacklist:
+            performDerender(pick: pick, isAvatar: true, permanent: true)
         case .inspect:
             inspectedObjectFocus = .overview
             inspectedObject = pick.fullId != nil
@@ -3741,6 +3761,32 @@ struct WorldViewportHostView: View {
                         .buttonStyle(.bordered)
                         .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
                         .accessibilityIdentifier("world_pick_build_button")
+                    }
+
+                    if resolved.showDerender {
+                        Button {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        } label: {
+                            Label(L10n.Shell.Ui.derender.key, systemImage: "eye.slash")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_derender_button")
+
+                        Button(role: .destructive) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
+                        } label: {
+                            Label(L10n.Shell.Ui.blacklist.key, systemImage: "eye.slash.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_blacklist_button")
                     }
 
                     if resolved.showDelete {
@@ -4051,6 +4097,18 @@ struct WorldViewportHostView: View {
                                     initialFaceIndex: pick.face
                                 )
                             )
+                        }
+                    )
+                }
+                if resolved.showDerender {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.derender.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        }
+                    )
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.blacklist.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
                         }
                     )
                 }

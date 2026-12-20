@@ -340,10 +340,12 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             appSource.contains("FilamentWorldViewportView("),
             "LinkpointApp.swift must not reference retired FilamentWorldViewportView"
         )
-        XCTAssertFalse(
-            dispatcherSource.contains("WorldViewportView("),
-            "AppContentDispatcher.swift must not reference retired WorldViewportView"
-        )
+        for retiredSymbol in ["WorldViewportView(", "WorldControlHostView"] {
+            XCTAssertFalse(
+                dispatcherSource.contains(retiredSymbol),
+                "AppContentDispatcher.swift must not reference retired \(retiredSymbol)"
+            )
+        }
         XCTAssertTrue(
             bridgeHeader.contains("@interface LPFilamentMetalBridge"),
             "FilamentMetalBridge.h must keep LPFilamentMetalBridge"
