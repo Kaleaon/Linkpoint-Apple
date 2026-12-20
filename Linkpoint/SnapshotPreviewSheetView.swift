@@ -401,6 +401,8 @@
         @State private var shareFileURL: URL?
         @State private var showingShareSheet = false
         @State private var quickLookExpanded = false
+        @State private var freezeFrameBeforeSnapshot: Bool?
+        @State private var userModifiedFreezeFrame = false
         @FocusState private var focusedField: FocusField?
 
         private enum FocusField: Hashable {
@@ -537,9 +539,17 @@
                 }
             })
             .onAppear {
+                freezeFrameBeforeSnapshot = cameraDirectorStore.freezeFrameEnabled
+                cameraDirectorStore.setFreezeFrameEnabled(state.freezeFrame)
                 scheduleFilteredPreviewUpdate()
                 scheduleFileSizeEstimation()
                 syncAutoRefreshTask()
+            }
+            .onChange(of: cameraDirectorStore.freezeFrameEnabled) { _, nextFrozen in
+                if state.freezeFrame != nextFrozen {
+                    state.setFreezeFrame(nextFrozen)
+                    syncAutoRefreshTask()
+                }
             }
             .onChange(of: focusedField) { _, next in
                 onTextInputFocusChanged(next != nil)
@@ -568,6 +578,9 @@
                 }
             }
             .onDisappear {
+                if !userModifiedFreezeFrame, let prior = freezeFrameBeforeSnapshot {
+                    cameraDirectorStore.setFreezeFrameEnabled(prior)
+                }
                 cancelAllBackgroundTasks()
                 pendingJ2kBytes = nil
                 onTextInputFocusChanged(false)
@@ -939,6 +952,9 @@
                         identifiers: DepthOfFieldControlIdentifiers(
                             toggle: "snapshot_dof_toggle",
                             thermalNotice: "snapshot_dof_thermal_notice",
+                            focusModePrefix: "snapshot_dof_mode_",
+                            focusLockButton: "snapshot_dof_focus_lock_button",
+                            liveFocusReadout: "snapshot_dof_live_focus_readout",
                             focusSlider: "snapshot_dof_focus_slider",
                             fStopSlider: "snapshot_dof_fstop_slider"
                         ),
@@ -1025,7 +1041,9 @@
                         isOn: Binding(
                             get: { state.freezeFrame },
                             set: { next in
+                                userModifiedFreezeFrame = true
                                 state.setFreezeFrame(next)
+                                cameraDirectorStore.setFreezeFrameEnabled(next)
                                 syncAutoRefreshTask()
                             }
                         ),
@@ -2077,6 +2095,8 @@
         @State private var fileSizeEstimateTask: Task<Void, Never>?
         @State private var autoRefreshTask: Task<Void, Never>?
         @State private var quickLookExpanded = false
+        @State private var freezeFrameBeforeSnapshot: Bool?
+        @State private var userModifiedFreezeFrame = false
         @FocusState private var focusedField: FocusField?
 
         private enum FocusField: Hashable {
@@ -2242,9 +2262,17 @@
             .interactiveDismissDisabled(!state.canDismiss)
             .accessibilityIdentifier("snapshot_preview_sheet")
             .onAppear {
+                freezeFrameBeforeSnapshot = cameraDirectorStore.freezeFrameEnabled
+                cameraDirectorStore.setFreezeFrameEnabled(state.freezeFrame)
                 scheduleFilteredPreviewUpdate()
                 scheduleFileSizeEstimation()
                 syncAutoRefreshTask()
+            }
+            .onChange(of: cameraDirectorStore.freezeFrameEnabled) { _, nextFrozen in
+                if state.freezeFrame != nextFrozen {
+                    state.setFreezeFrame(nextFrozen)
+                    syncAutoRefreshTask()
+                }
             }
             .onChange(of: focusedField) { _, next in
                 onTextInputFocusChanged(next != nil)
@@ -2266,6 +2294,9 @@
                 }
             }
             .onDisappear {
+                if !userModifiedFreezeFrame, let prior = freezeFrameBeforeSnapshot {
+                    cameraDirectorStore.setFreezeFrameEnabled(prior)
+                }
                 cancelAllBackgroundTasks()
                 pendingJ2kBytes = nil
                 onTextInputFocusChanged(false)
@@ -2350,6 +2381,9 @@
                     DepthOfFieldControlsContent(
                         identifiers: DepthOfFieldControlIdentifiers(
                             toggle: "snapshot_dof_toggle",
+                            focusModePrefix: "snapshot_dof_mode_",
+                            focusLockButton: "snapshot_dof_focus_lock_button",
+                            liveFocusReadout: "snapshot_dof_live_focus_readout",
                             focusSlider: "snapshot_dof_focus_slider",
                             fStopSlider: "snapshot_dof_fstop_slider"
                         ),
@@ -2624,7 +2658,9 @@
                         isOn: Binding(
                             get: { state.freezeFrame },
                             set: { next in
+                                userModifiedFreezeFrame = true
                                 state.setFreezeFrame(next)
+                                cameraDirectorStore.setFreezeFrameEnabled(next)
                                 syncAutoRefreshTask()
                             }
                         ),

@@ -175,6 +175,8 @@ final class CameraDirectorStore {
     private(set) var cameraBookmarks: [CameraBookmark] = []
     private(set) var cinematicLookState = CinematicLookState()
     private(set) var resolvedCinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
+    private(set) var liveDofFocusDistanceMeters: Double = CinematicLookState.defaultFocusDistanceMeters
+    private(set) var freezeFrameEnabled: Bool = false
     private(set) var studioLightState = StudioLightState()
 
     // MARK: - Director Track & Playback State (U-66)
@@ -548,6 +550,9 @@ final class CameraDirectorStore {
     func directorSetRecording(_ recording: Bool) {
         guard recording == false || directorPlayer.isActive else { return }
         directorIsRecording = recording
+        if recording {
+            evaluateFreezeFrameAutoUnfreeze(videoRecordingStarting: true)
+        }
     }
 
     func directorSetRecordFps(_ fps: Int) {
@@ -772,6 +777,79 @@ final class CameraDirectorStore {
         resolvedCinematicLook = state.resolve()
     }
 
+    func updateLiveDofFocusDistance(_ meters: Double) {
+        let clamped = CinematicLookState.clamp(
+            meters,
+            CinematicLookState.minFocusDistanceMeters,
+            CinematicLookState.maxFocusDistanceMeters,
+            fallback: CinematicLookState.defaultFocusDistanceMeters
+        )
+        guard abs(clamped - liveDofFocusDistanceMeters) >= CinematicLookState.dofFocusUpdateThresholdMeters else {
+            return
+        }
+        liveDofFocusDistanceMeters = clamped
+    }
+
+    func setDofFocusMode(_ mode: DofFocusMode) {
+        var updated = cinematicLookState
+        if mode == .locked {
+            updated.focusDistanceMeters = CinematicLookState.clamp(
+                liveDofFocusDistanceMeters,
+                CinematicLookState.minFocusDistanceMeters,
+                CinematicLookState.maxFocusDistanceMeters,
+                fallback: updated.focusDistanceMeters
+            )
+        }
+        updated.dofFocusMode = mode
+        updateCinematicLook(updated)
+    }
+
+    func toggleDofFocusLock() {
+        if cinematicLookState.dofFocusMode == .locked {
+            setDofFocusMode(.auto)
+        } else {
+            setDofFocusMode(.locked)
+        }
+    }
+
+    func setManualDofFocusDistance(_ meters: Double) {
+        var updated = cinematicLookState
+        updated.focusDistanceMeters = CinematicLookState.clamp(
+            meters,
+            CinematicLookState.minFocusDistanceMeters,
+            CinematicLookState.maxFocusDistanceMeters,
+            fallback: CinematicLookState.defaultFocusDistanceMeters
+        )
+        updated.dofFocusMode = .manual
+        updateCinematicLook(updated)
+    }
+
+    func setFreezeFrameEnabled(_ enabled: Bool) {
+        if enabled, directorIsRecording {
+            freezeFrameEnabled = false
+            return
+        }
+        guard freezeFrameEnabled != enabled else { return }
+        freezeFrameEnabled = enabled
+    }
+
+    func evaluateFreezeFrameAutoUnfreeze(
+        regionChanged: Bool = false,
+        videoRecordingStarting: Bool = false,
+        teleportActive: Bool = false,
+        sessionDisconnected: Bool = false
+    ) {
+        guard freezeFrameEnabled else { return }
+        if FreezeFrameClock.shouldAutoUnfreeze(
+            regionChanged: regionChanged,
+            videoRecordingStarting: videoRecordingStarting,
+            teleportActive: teleportActive,
+            sessionDisconnected: sessionDisconnected
+        ) {
+            freezeFrameEnabled = false
+        }
+    }
+
     func updateStudioLight(_ state: StudioLightState) {
         studioLightState = state
     }
@@ -953,6 +1031,9 @@ final class CameraDirectorStore {
         leapCameraReply = nil
         cinematicLookState = CinematicLookState()
         resolvedCinematicLook = cinematicLookState.resolve()
+        liveDofFocusDistanceMeters = CinematicLookState.defaultFocusDistanceMeters
+        evaluateFreezeFrameAutoUnfreeze(sessionDisconnected: true)
+        freezeFrameEnabled = false
         resetAllSelfPoserOverrides()
         activePublishedPoseAssetId = nil
         activePublishedPoseName = nil

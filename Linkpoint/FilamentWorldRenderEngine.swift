@@ -386,6 +386,12 @@
         private lazy var reflectionsEngine = makeReflectionsEngine()
         private lazy var refractionPassEngine = makeRefractionPassEngine()
         private var flexibleElapsedSeconds: Float = 0
+        private var freezeFrameClock = FreezeFrameClock()
+        private var sceneResyncPendingWhileFrozen: Bool = false
+        private var pendingFrozenParticleEmitters: [WorldParticleEmitter]?
+        private var appliedLiveDofFocusDistanceMeters: Double?
+        private var lastPublishedDofFocusDistanceMeters: Double?
+        private var lastPublishedDofFocusNanos: Int64 = 0
         private var frameIndex: Int64 = 0
         private let flexiScratchBuffers = FlexiScratchBuffers()
         private var warmedMaterialMasks: [String: UInt32] = [:]
@@ -1043,6 +1049,11 @@
         override func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
             super.syncScene(prims: prims, wornHuds: wornHuds)
             guard !isDestroyed else { return }
+            if isFreezeFrameActive {
+                sceneResyncPendingWhileFrozen = true
+                hudEntitiesDirty = true
+                return
+            }
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
             hudEntitiesDirty = true
@@ -1067,8 +1078,14 @@
             }
             updateTerrainCompositionIfNeeded()
             pumpTerrainPbrTextures()
-            particleSimulator.syncEmitters(snapshot.particleEmitters)
             updateWaterHeight(snapshot.waterState.waterHeight)
+            if isFreezeFrameActive {
+                pendingFrozenParticleEmitters = snapshot.particleEmitters
+                sceneResyncPendingWhileFrozen = true
+                hudEntitiesDirty = true
+                return
+            }
+            particleSimulator.syncEmitters(snapshot.particleEmitters)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
             hudEntitiesDirty = true
@@ -1300,13 +1317,65 @@
         private func applyDepthOfFieldToView() {
             guard !isDestroyed else { return }
             recomputeEffectiveDepthOfField()
+            let pose = cameraPose
+            let autoDistance = CinematicLookState.computeAutoFocusDistanceMeters(
+                eyeX: Double(pose.eye.x),
+                eyeY: Double(pose.eye.y),
+                eyeZ: Double(pose.eye.z),
+                centerX: Double(pose.center.x),
+                centerY: Double(pose.center.y),
+                centerZ: Double(pose.center.z),
+                fallbackMeters: cinematicLook.focusDistanceMeters
+            )
+            let resolvedFocus = CinematicLookState.resolveLiveFocusDistanceMeters(
+                look: cinematicLook,
+                cameraTargetDistanceMeters: autoDistance
+            )
             bridge.setDepthOfFieldEnabled(
                 effectiveDepthOfFieldEnabled,
                 cocScale: Float(cinematicLook.circleOfConfusion),
-                focusDistance: Float(cinematicLook.focusDistanceMeters),
+                focusDistance: Float(resolvedFocus),
                 on: mainView,
                 camera: camera
             )
+            appliedLiveDofFocusDistanceMeters = resolvedFocus
+        }
+
+        private func updateLiveDepthOfFieldFocus(pose: WorldEngineCameraPose, nowNanos: Int64) {
+            let autoDistance = CinematicLookState.computeAutoFocusDistanceMeters(
+                eyeX: Double(pose.eye.x),
+                eyeY: Double(pose.eye.y),
+                eyeZ: Double(pose.eye.z),
+                centerX: Double(pose.center.x),
+                centerY: Double(pose.center.y),
+                centerZ: Double(pose.center.z),
+                fallbackMeters: cinematicLook.focusDistanceMeters
+            )
+            let targetFocus = CinematicLookState.resolveLiveFocusDistanceMeters(
+                look: cinematicLook,
+                cameraTargetDistanceMeters: autoDistance
+            )
+            if effectiveDepthOfFieldEnabled,
+               CinematicLookState.shouldUpdateLiveFocusDistance(
+                   appliedMeters: appliedLiveDofFocusDistanceMeters,
+                   targetMeters: targetFocus,
+                   thresholdMeters: CinematicLookState.dofFocusUpdateThresholdMeters
+               ) {
+                bridge.setFocusDistance(Float(targetFocus), on: camera)
+                appliedLiveDofFocusDistanceMeters = targetFocus
+            }
+            if CinematicLookState.shouldPublishLiveFocusReadout(
+                publishedMeters: lastPublishedDofFocusDistanceMeters,
+                targetMeters: targetFocus,
+                lastPublishNanos: lastPublishedDofFocusNanos,
+                nowNanos: nowNanos,
+                minDeltaMeters: CinematicLookState.dofReadoutPublishThresholdMeters,
+                minIntervalNanos: CinematicLookState.dofReadoutPublishMinIntervalNanos
+            ) {
+                lastPublishedDofFocusDistanceMeters = targetFocus
+                lastPublishedDofFocusNanos = nowNanos
+                onLiveDofFocusDistanceChanged?(targetFocus)
+            }
         }
 
         // MARK: - Frame Loop
@@ -1850,7 +1919,19 @@
             let nowNs = Int64(link.timestamp * 1_000_000_000.0)
             let dt = SwapChainFrameGate.windowFrameDt(lastFrameNs: lastFrameTimestampNs, frameNs: nowNs)
             lastFrameTimestampNs = nowNs
-            flexibleElapsedSeconds += max(dt, 0)
+            let frozen = isFreezeFrameActive
+            let simDt = freezeFrameClock.advance(dtSeconds: Float(dt), frozen: frozen)
+            if freezeFrameClock.consumeResumeEdge(frozen: frozen), sceneResyncPendingWhileFrozen {
+                sceneResyncPendingWhileFrozen = false
+                if let pendingEmitters = pendingFrozenParticleEmitters {
+                    pendingFrozenParticleEmitters = nil
+                    particleSimulator.syncEmitters(pendingEmitters)
+                }
+                pipeline.syncScenePrims(scenePrims)
+                rebuildPrimEntities(from: scenePrims)
+                hudEntitiesDirty = true
+            }
+            flexibleElapsedSeconds = freezeFrameClock.elapsedSeconds
             frameIndex &+= 1
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
@@ -1888,9 +1969,9 @@
                 bridge.endFrame()
             }
 
-            // Advance avatar locomotion
-            if let locomotion = locomotionProvider?() {
-                updateMovementStep(locomotion: locomotion, dt: dt)
+            // Advance avatar locomotion (paused while Freeze Frame is active)
+            if !frozen, let locomotion = locomotionProvider?() {
+                updateMovementStep(locomotion: locomotion, dt: simDt)
             }
 
             // Update Filament camera projection & lookAt
@@ -1942,21 +2023,24 @@
                 on: camera
             )
 
-            // Step per-avatar poses and CPU-reskin rigged meshes within 48m when poseRevision changes
-            stepAvatarPoses(dt: Float(dt), cameraPosition: pose.eye)
-            reskinActiveRiggedEntitiesIfNeeded(cameraPosition: pose.eye)
+            // Live camera-target DoF focus distance update without rebuilding color-grading LUTs
+            updateLiveDepthOfFieldFocus(pose: pose, nowNanos: nowNs)
 
-            // Update culled/staggered flexible prims using FlexiScratchBuffers
-            updateFlexiblePrims(pose: pose)
+            // Step per-avatar poses, CPU-reskinning, and flexible prims (paused while frozen)
+            if !frozen {
+                stepAvatarPoses(dt: simDt, cameraPosition: pose.eye)
+                reskinActiveRiggedEntitiesIfNeeded(cameraPosition: pose.eye)
+                updateFlexiblePrims(pose: pose)
+            }
 
             // Apply Z-up-safe atmospheric view fog
             applyViewFog(pose: pose)
 
             let mergedLights = effectivePunctualLights(worldLights: punctualLights)
 
-            // Execute the 9-module frame pipeline coordinator
+            // Execute the 9-module frame pipeline coordinator (simDt == 0 freezes water/weather time)
             let step = pipeline.stepFrame(
-                dt: dt,
+                dt: simDt,
                 sceneIsActive: isForegroundActive,
                 cameraPose: pose,
                 skyConfig: skyConfig,
@@ -2007,9 +2091,9 @@
             // Apply WeatherPrecipMaterial uniforms
             applyWeatherUniforms(step: step)
 
-            // Update PBR terrain layers & CPU billboard particle pass
+            // Update PBR terrain layers & CPU billboard particle pass (simDt == 0 freezes particle integration)
             pumpTerrainPbrTextures()
-            updateParticles(dt: Float(dt), pose: pose)
+            updateParticles(dt: simDt, pose: pose)
 
             // Render half-res RefractionPass BEFORE the main View
             pipeline.refractionPass?.render()

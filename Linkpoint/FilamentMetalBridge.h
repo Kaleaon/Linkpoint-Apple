@@ -232,6 +232,7 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
                              onCamera:(LPFilamentCamera *)camera;
 - (void)lookAtEye:(simd_double3)eye center:(simd_double3)center up:(simd_double3)up onCamera:(LPFilamentCamera *)camera;
 - (void)setExposure:(float)exposure onCamera:(LPFilamentCamera *)camera;
+- (void)setFocusDistance:(float)focusDistance onCamera:(LPFilamentCamera *)camera;
 
 // MARK: Materials & MaterialInstances (pre-compiled v81 .filamat bundles only)
 
