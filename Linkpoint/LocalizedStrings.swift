@@ -2476,6 +2476,8 @@ extension LocalizedStrings.Shell {
         public static let home = L10nKey(rawValue: "shell.login.home")
         public static let iAgreeToTheTerms = L10nKey(rawValue: "shell.login.i_agree_to_the_terms")
         public static let lastLocation = L10nKey(rawValue: "shell.login.last_location")
+        public static let localRegionBackgroundStart = L10nKey(rawValue: "shell.login.local_region_background_start")
+        public static let localRegionStartTimeout = L10nKey(rawValue: "shell.login.local_region_start_timeout")
         public static let logIn = L10nKey(rawValue: "shell.login.log_in")
         public static let loggingIn = L10nKey(rawValue: "shell.login.logging_in")
         public static let mismatchedGridHostWarning = L10nKey(rawValue: "shell.login.mismatched_grid_host_warning")
@@ -2502,7 +2504,7 @@ extension LocalizedStrings.Shell {
         public static let recentRegionsSection = L10nKey(rawValue: "shell.login.recent_regions_section")
         public static let showLoginDestinationsToggle = L10nKey(rawValue: "shell.login.show_login_destinations_toggle")
         public static let starterDestinationsSection = L10nKey(rawValue: "shell.login.starter_destinations_section")
-        public static let allKeys: [L10nKey] = [addCustomGridAction, ambiguousGridHostMessage, authenticatorCode, biometricUnlockCancelled, biometricUnlockFailed, biometricUnlockLockout, biometricUnlockMismatch, biometricUnlockNotFound, biometricUnlockReason, biometricUnlockUnavailable, clearSavedPassword, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, failedCheckDetails, failedCouldNotConnect, failedTosRequired, failedUnknownError, forgotPassword, grid, hidePassword, home, iAgreeToTheTerms, lastLocation, logIn, loggingIn, mismatchedGridHostWarning, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savePasswordEncrypted, savedAccounts, savedPasswordBadge, sendBugReportSaved, showPassword, startAt, switchToMatchedGrid, unlockSavedPassword, unrecognizedGridHostMessage, unrecognizedGridHostWarning, verifyAndLogIn, viewerVersion, clearDestinationHistory, favoritesSection, loginDestinationsSection, recentRegionsSection, showLoginDestinationsToggle, starterDestinationsSection]
+        public static let allKeys: [L10nKey] = [addCustomGridAction, ambiguousGridHostMessage, authenticatorCode, biometricUnlockCancelled, biometricUnlockFailed, biometricUnlockLockout, biometricUnlockMismatch, biometricUnlockNotFound, biometricUnlockReason, biometricUnlockUnavailable, clearSavedPassword, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, failedCheckDetails, failedCouldNotConnect, failedTosRequired, failedUnknownError, forgotPassword, grid, hidePassword, home, iAgreeToTheTerms, lastLocation, localRegionBackgroundStart, localRegionStartTimeout, logIn, loggingIn, mismatchedGridHostWarning, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savePasswordEncrypted, savedAccounts, savedPasswordBadge, sendBugReportSaved, showPassword, startAt, switchToMatchedGrid, unlockSavedPassword, unrecognizedGridHostMessage, unrecognizedGridHostWarning, verifyAndLogIn, viewerVersion, clearDestinationHistory, favoritesSection, loginDestinationsSection, recentRegionsSection, showLoginDestinationsToggle, starterDestinationsSection]
     }
 
     public enum Macro {

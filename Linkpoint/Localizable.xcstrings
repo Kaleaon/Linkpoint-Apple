@@ -205592,6 +205592,148 @@
         }
       }
     },
+    "shell.login.local_region_background_start": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يمكن بدء المنطقة المحلية أثناء وجود Linkpoint في الخلفية. عد إلى التطبيق للمتابعة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die lokale Region kann nicht starten, während Linkpoint im Hintergrund ist. Kehre zur App zurück, um fortzufahren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Region cannot start while Linkpoint is in the background. Return to the app to resume."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La región local no puede iniciarse mientras Linkpoint está en segundo plano. Vuelve a la aplicación para continuar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La région locale ne peut pas démarrer pendant que Linkpoint est en arrière-plan. Revenez à l’application pour continuer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La regione locale non può avviarsi mentre Linkpoint è in background. Torna all’app per continuare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint がバックグラウンドにある間はローカルリージョンを開始できません。アプリに戻って再開してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint가 백그라운드에 있는 동안에는 로컬 리전을 시작할 수 없습니다. 앱으로 돌아가 계속하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A região local não pode iniciar enquanto o Linkpoint está em segundo plano. Volte ao aplicativo para continuar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальный регион не может запуститься, пока Linkpoint находится в фоне. Вернитесь в приложение, чтобы продолжить."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linkpoint 位于后台时无法启动本地区域。返回应用以继续。"
+          }
+        }
+      }
+    },
+    "shell.login.local_region_start_timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Simulator der lokalen Region ist nicht innerhalb von %1$lld Sekunden gestartet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local region simulator did not start within %1$lld seconds."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El simulador de la región local no se inició en %1$lld segundos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld secondes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルリージョンのシミュレーターが %1$lld 秒以内に開始しませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 리전 시뮬레이터가 %1$lld초 이내에 시작되지 않았습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O simulador da região local não iniciou em %1$lld segundos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Симулятор локального региона не запустился за %1$lld секунд."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地区域模拟器未在 %1$lld 秒内启动。"
+          }
+        }
+      }
+    },
     "shell.login.log_in": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {

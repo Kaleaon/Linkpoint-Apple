@@ -4308,7 +4308,9 @@ final class SessionBridge {
                 outcome: .failed(code: "local_region_backgrounded")
             )
             lifecycleStore.updateState(.failed(
-                message: "Bring Linkpoint to the foreground to start On-device Local Region."
+                message: LocalRegionStartFailureLabels
+                    .localized(in: renderingSettingsStore.appLocale)
+                    .backgroundStartMessage()
             ))
 
         case .resolveImmediately:
@@ -4336,7 +4338,11 @@ final class SessionBridge {
             }
             startTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin()
+                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin(
+                    labels: LocalRegionStartFailureLabels.localized(
+                        in: self.renderingSettingsStore.appLocale
+                    )
+                )
                 guard !Task.isCancelled,
                       self.loginAttemptCoordinator.completeAttempt(startAttemptToken) else {
                     return
@@ -4687,7 +4693,9 @@ final class SessionBridge {
                 isReconnecting: false,
                 needsPassword: context.needsPasswordToReconnect,
                 needsMfa: false,
-                errorMessage: "Bring Linkpoint to the foreground to start On-device Local Region."
+                errorMessage: LocalRegionStartFailureLabels
+                    .localized(in: renderingSettingsStore.appLocale)
+                    .backgroundStartMessage()
             )))
 
         case .resolveImmediately:
@@ -4707,7 +4715,11 @@ final class SessionBridge {
         case .startThenResolve, .awaitExistingStart:
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin()
+                let readyStatus = await self.localRegionRuntime.ensureReadyForLocalLogin(
+                    labels: LocalRegionStartFailureLabels.localized(
+                        in: self.renderingSettingsStore.appLocale
+                    )
+                )
                 guard case .disconnected = self.lifecycleStore.state else { return }
                 self.resolveLocalTargetAndDispatchReconnect(
                     grid: grid,

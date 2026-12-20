@@ -451,8 +451,10 @@ func effectiveLoginMfaToken(phase: LoginAttemptPhase, mfaToken: String) -> Strin
 /// failure (could-not-connect / unknown error). A non-blank
 /// server failure message still shows verbatim — wrapping it
 /// in could-not-connect would mislabel auth failures.
-/// Android 11bfb72d login_local_region_* stays queued: no
-/// iOS on-device local-region surface. Android defects not
+/// Android 11bfb72d login_local_region_* landed session
+/// 1641 (background-start + start-timeout; foreground-
+/// service failure has no iOS equivalent). Android
+/// defects not
 /// copied: blank grid label dangling possessive (degrades to
 /// check-details), blank detail trailing colon (unknown
 /// error fills the slot), whitespace detail kept raw.

@@ -508,6 +508,86 @@ enum LocalRegionStatus: Equatable {
     }
 }
 
+/// Localized local-region start-failure copy mirroring
+/// Android 11bfb72d (login_local_region_* x11), adapted to
+/// the dotted catalog convention as
+/// shell.login.local_region_*. Live iOS surfaces: the
+/// defer-until-foreground login/reconnect failures in
+/// SessionBridge (previously hardcoded English) and the
+/// ensure-ready start timeout below (Android's 10 s
+/// LOCAL_GRID_START_TIMEOUT_MS; iOS previously awaited a
+/// hung engine forever). The Android foreground-service
+/// failure has no iOS equivalent and stays queued.
+public struct LocalRegionStartFailureLabels: Equatable, Sendable {
+    public var backgroundStart: String
+    /// Template containing one %1$lld for the timeout seconds.
+    public var startTimeout: String
+
+    public static let english = LocalRegionStartFailureLabels(
+        backgroundStart:
+            "Local Region cannot start while Linkpoint is in "
+            + "the background. Return to the app to resume.",
+        startTimeout:
+            "Local region simulator did not start within "
+            + "%1$lld seconds."
+    )
+
+    /// Resolve every label in `locale` from the catalog.
+    public static func localized(
+        in locale: Locale
+    ) -> LocalRegionStartFailureLabels {
+        LocalRegionStartFailureLabels(
+            backgroundStart: L10n.Shell.Login
+                .localRegionBackgroundStart.localized(in: locale),
+            startTimeout: L10n.Shell.Login
+                .localRegionStartTimeout.localized(in: locale)
+        )
+    }
+
+    public func backgroundStartMessage() -> String {
+        Self.plain(
+            backgroundStart,
+            fallback: Self.english.backgroundStart
+        )
+    }
+
+    /// Negative seconds clamp to zero rather than rendering
+    /// a negative wait (Android interpolates raw).
+    public func startTimeoutMessage(seconds: Int) -> String {
+        let template = Self.plain(
+            startTimeout,
+            fallback: Self.english.startTimeout
+        )
+        let value = String(max(seconds, 0))
+        for token in ["%1$lld", "%lld", "{seconds}", "%1$d"] {
+            if let range = template.range(of: token) {
+                return template.replacingCharacters(
+                    in: range,
+                    with: value
+                )
+            }
+        }
+        return template
+    }
+
+    /// Blank or raw-key catalog values degrade to English.
+    private static func plain(
+        _ value: String,
+        fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.login.local_region_")
+            || trimmed.hasPrefix("login_local_region_")
+        {
+            return fallback
+        }
+        return value
+    }
+}
+
 /// Process-wide ephemeral invite-code fallback used when Keychain access
 /// fails (for example `errSecMissingEntitlement` / `-34018` on unsigned
 /// simulator builds) so the UI, local server, and visitors observe one
@@ -661,14 +741,25 @@ final class LocalRegionRuntime {
     /// an in-flight start for the same `shareable` mode).
     @discardableResult
     func start(shareable: Bool? = nil) async -> LocalRegionStatus {
+        await beginStart(shareable: shareable).value
+    }
+
+    /// Synchronous start/coalesce: status is `.starting`
+    /// (or the in-flight task is returned) before any
+    /// suspension, so ensure-ready can poll status without
+    /// mistaking a stale `.failed` for this attempt.
+    private func beginStart(
+        shareable: Bool?
+    ) -> Task<LocalRegionStatus, Never> {
         let targetShareable = shareable ?? settings.shareable
 
         if case .hosting = status, activeShareable == targetShareable {
-            return status
+            let current = status
+            return Task { @MainActor in current }
         }
 
         if let existingTask = inFlightStartTask, inFlightShareable == targetShareable {
-            return await existingTask.value
+            return existingTask
         }
 
         stop()
@@ -746,21 +837,52 @@ final class LocalRegionRuntime {
         }
 
         inFlightStartTask = task
-        return await task.value
+        return task
     }
 
     /// Ensures the local region server is hosting for an auto-started local
     /// login. Coalesces with an in-flight start if already `.starting`, or
     /// starts in the persisted `settings.shareable` mode if `.stopped`/`.failed`.
+    /// A start that neither hosts nor fails within
+    /// `timeoutSeconds` (Android's 10 s) returns the localized
+    /// timeout failure instead of hanging the login; the
+    /// underlying start is left running and may still flip
+    /// status to `.hosting` for the next attempt, matching
+    /// Android's status-flow timeout.
     @discardableResult
-    func ensureReadyForLocalLogin(shareable: Bool? = nil) async -> LocalRegionStatus {
+    func ensureReadyForLocalLogin(
+        shareable: Bool? = nil,
+        labels: LocalRegionStartFailureLabels = .english,
+        timeoutSeconds: Double = 10
+    ) async -> LocalRegionStatus {
         if case .hosting = status {
             return status
         }
-        if let existingTask = inFlightStartTask {
-            return await existingTask.value
+        if inFlightStartTask == nil {
+            _ = beginStart(shareable: shareable)
         }
-        return await start(shareable: shareable ?? settings.shareable)
+        let waitSeconds = max(timeoutSeconds, 0)
+        let deadline = ContinuousClock.now + .seconds(waitSeconds)
+        while ContinuousClock.now < deadline {
+            if status.isHosting {
+                return status
+            }
+            if case .failed = status {
+                return status
+            }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        if status.isHosting {
+            return status
+        }
+        if case .failed = status {
+            return status
+        }
+        return .failed(
+            message: labels.startTimeoutMessage(
+                seconds: Int(waitSeconds.rounded())
+            )
+        )
     }
 
     /// Stops any active or in-flight local region listeners and clears the

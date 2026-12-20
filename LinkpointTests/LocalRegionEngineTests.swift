@@ -320,6 +320,61 @@ final class LocalRegionEngineTests: XCTestCase {
         XCTAssertNil(runtime.currentActiveSecret())
     }
 
+    func testLocalRegionStartFailureLabels() {
+        let english = LocalRegionStartFailureLabels.english
+        XCTAssertEqual(
+            english.backgroundStartMessage(),
+            "Local Region cannot start while Linkpoint is in "
+                + "the background. Return to the app to resume."
+        )
+        XCTAssertEqual(
+            english.startTimeoutMessage(seconds: 10),
+            "Local region simulator did not start within "
+                + "10 seconds."
+        )
+        XCTAssertEqual(
+            english.startTimeoutMessage(seconds: -3),
+            "Local region simulator did not start within "
+                + "0 seconds."
+        )
+        let blank = LocalRegionStartFailureLabels(
+            backgroundStart: "  ",
+            startTimeout: "shell.login.local_region_start_timeout"
+        )
+        XCTAssertEqual(
+            blank.backgroundStartMessage(),
+            english.backgroundStartMessage()
+        )
+        XCTAssertEqual(
+            blank.startTimeoutMessage(seconds: 10),
+            english.startTimeoutMessage(seconds: 10)
+        )
+    }
+
+    @MainActor
+    func testEnsureReadyTimesOutOnHungEngine() async {
+        let hungEngine = FakeLocalRegionHostEngine()
+        hungEngine.startDelayNanoseconds = 2_000_000_000
+        let runtime = LocalRegionRuntime(
+            engineFactory: { hungEngine }
+        )
+        let status = await runtime.ensureReadyForLocalLogin(
+            shareable: false,
+            timeoutSeconds: 0.05
+        )
+        guard case .failed(let message) = status else {
+            XCTFail("Expected .failed timeout, got \(status)")
+            return
+        }
+        XCTAssertEqual(
+            message,
+            "Local region simulator did not start within "
+                + "0 seconds."
+        )
+        runtime.stop()
+        XCTAssertEqual(runtime.status, .stopped)
+    }
+
     #if canImport(Security)
         func testInviteCodeFallsBackToStableEphemeralCodeOnKeychainEntitlementError() {
             LocalRegionSettings.resetEphemeralInviteCodeCacheForTesting()
@@ -602,6 +657,7 @@ private final class FakeLocalRegionHostEngine: LocalRegionHostEngine, @unchecked
     var startCount = 0
     var stopCount = 0
     var errorToThrow: Error?
+    var startDelayNanoseconds: UInt64 = 10_000_000
 
     func start(
         shareable: Bool,
@@ -613,7 +669,7 @@ private final class FakeLocalRegionHostEngine: LocalRegionHostEngine, @unchecked
         onUnexpectedStop _: @escaping @Sendable (String) -> Void
     ) async throws -> LocalRegionRunningHandle {
         startCount += 1
-        try? await Task.sleep(nanoseconds: 10_000_000)
+        try? await Task.sleep(nanoseconds: startDelayNanoseconds)
         if let errorToThrow {
             throw errorToThrow
         }
