@@ -449,7 +449,11 @@ extension ChatTranscriptView {
         hideResidentNames: Bool = false,
         keywordMatcher: KeywordAlertMatcher? = nil,
         keywordScope: KeywordAlertScope? = nil,
-        keywordHighlightStyle: KeywordHighlightStyle = .amber
+        keywordHighlightStyle: KeywordHighlightStyle = .amber,
+        searchQuery: String = "",
+        isSearchOpen: Bool = false,
+        activeSearchMatch: TranscriptSearchMatch? = nil,
+        searchNavigationRevision: Int = 0
     ) {
         self.init(
             lines: lines,
@@ -467,7 +471,11 @@ extension ChatTranscriptView {
             hideResidentNames: hideResidentNames,
             keywordMatcher: keywordMatcher,
             keywordScope: keywordScope,
-            keywordHighlightStyle: keywordHighlightStyle
+            keywordHighlightStyle: keywordHighlightStyle,
+            searchQuery: searchQuery,
+            isSearchOpen: isSearchOpen,
+            activeSearchMatch: activeSearchMatch,
+            searchNavigationRevision: searchNavigationRevision
         )
     }
 }
@@ -541,8 +549,31 @@ extension MentionCompletion {
         let partnerName: String
         var onOpenProfile: ((UUID, String) -> Void)?
 
+        @State private var searchState = TranscriptSearchState()
+        @State private var searchMatches: [TranscriptSearchMatch] = []
+        @State private var showingOlderLogs = false
+
         private var lines: [ImChatEntry] {
             socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
+        }
+
+        private func recomputeSearchMatches() {
+            guard searchState.hasActiveQuery else {
+                searchMatches = []
+                searchState.syncMatches([])
+                return
+            }
+            let items = TranscriptSearchEngine.searchableItems(
+                from: lines,
+                fallbackSenderName: displayPartnerName,
+                hideResidentNames: hideResidentNames
+            )
+            let computed = TranscriptSearchEngine.computeTranscriptSearchMatches(
+                items: items,
+                query: searchState.query
+            )
+            searchMatches = computed
+            searchState.syncMatches(computed)
         }
 
         /// `@shownames=n` (session 1483), as in the thread.
@@ -582,6 +613,30 @@ extension MentionCompletion {
 
         var body: some View {
             VStack(spacing: 0) {
+                InlineTranscriptSearchBar(
+                    isOpen: searchState.isOpen,
+                    query: searchState.query,
+                    activeMatchIndex: searchState.activeMatchIndex,
+                    totalMatches: searchMatches.count,
+                    accessibilityIdentifierPrefix: "detached_im",
+                    onQueryChange: { newQuery in
+                        searchState.updateQuery(newQuery)
+                        recomputeSearchMatches()
+                    },
+                    onPrevious: {
+                        searchState.previousMatch(totalMatches: searchMatches.count)
+                    },
+                    onNext: {
+                        searchState.nextMatch(totalMatches: searchMatches.count)
+                    },
+                    onClose: {
+                        searchState.close()
+                        searchMatches = []
+                    },
+                    onSearchOlderLogs: {
+                        showingOlderLogs = true
+                    }
+                )
                 ChatTranscriptView(
                     lines: lines,
                     emptyMessage: "No messages with \(displayPartnerName) in this session yet.",
@@ -604,7 +659,11 @@ extension MentionCompletion {
                     ),
                     keywordScope: .privateIm,
                     keywordHighlightStyle:
-                    voiceStore.keywordAlertConfig.highlightStyle
+                    voiceStore.keywordAlertConfig.highlightStyle,
+                    searchQuery: searchState.query,
+                    isSearchOpen: searchState.isOpen,
+                    activeSearchMatch: searchState.activeMatch(in: searchMatches),
+                    searchNavigationRevision: searchState.navigationRevision
                 )
                 if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
                     ChatTypingIndicatorRow(
@@ -651,6 +710,29 @@ extension MentionCompletion {
                 socialChatStore.noteImConversationVisible(partnerId, visible: false)
                 socialChatStore.sendImTyping(partnerId: partnerId, typing: false)
             }
+            .onChange(of: lines.count) { _, _ in
+                if searchState.isOpen {
+                    recomputeSearchMatches()
+                }
+            }
+            .onChange(of: hideResidentNames) { _, _ in
+                if searchState.isOpen {
+                    recomputeSearchMatches()
+                }
+            }
+            .onKeyPress(.escape) {
+                guard searchState.isOpen else { return .ignored }
+                searchState.close()
+                searchMatches = []
+                return .handled
+            }
+            .sheet(isPresented: $showingOlderLogs) {
+                ChatLogHistoryView(
+                    initialChannelKey: TranscriptSearchEngine.imChannelKey(partnerId: partnerId),
+                    initialQuery: searchState.trimmedQuery
+                )
+                .environment(socialChatStore)
+            }
             .linkpointScreenSurface()
             .linkpointFont(.body)
             .toolbar {
@@ -663,18 +745,27 @@ extension MentionCompletion {
                     .accessibilityIdentifier("detached_conversation_reattach_button")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        if let onOpenProfile {
-                            onOpenProfile(partnerId, partnerName)
-                        } else {
-                            socialChatStore.openProfile(id: partnerId, name: partnerName)
+                    HStack(spacing: 4) {
+                        TranscriptSearchHeaderButton(
+                            isOpen: searchState.isOpen,
+                            accessibilityIdentifierPrefix: "detached_im"
+                        ) {
+                            searchState.toggle()
+                            recomputeSearchMatches()
                         }
-                    } label: {
-                        Image(systemName: "person.crop.circle")
-                            .frame(minWidth: 44, minHeight: 44)
+                        Button {
+                            if let onOpenProfile {
+                                onOpenProfile(partnerId, partnerName)
+                            } else {
+                                socialChatStore.openProfile(id: partnerId, name: partnerName)
+                            }
+                        } label: {
+                            Image(systemName: "person.crop.circle")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityIdentifier("detached_conversation_profile_button")
+                        .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(displayPartnerName)"]))
                     }
-                    .accessibilityIdentifier("detached_conversation_profile_button")
-                    .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(displayPartnerName)"]))
                 }
             }
             .linkpointSheetChrome(

@@ -521,6 +521,34 @@ struct GroupSessionView: View {
     @State private var text = ""
     @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var actionFeedback: (message: String, isError: Bool)?
+    @State private var searchState = TranscriptSearchState()
+    @State private var searchMatches: [TranscriptSearchMatch] = []
+    @State private var showingOlderLogs = false
+
+    private var olderLogChannelKey: String {
+        isConference
+            ? TranscriptSearchEngine.imChannelKey(partnerId: groupId)
+            : TranscriptSearchEngine.groupChannelKey(groupId: groupId)
+    }
+
+    private func recomputeSearchMatches() {
+        guard searchState.hasActiveQuery else {
+            searchMatches = []
+            searchState.syncMatches([])
+            return
+        }
+        let items = TranscriptSearchEngine.searchableItems(
+            from: lines,
+            fallbackSenderName: nil,
+            hideResidentNames: hideResidentNames
+        )
+        let computed = TranscriptSearchEngine.computeTranscriptSearchMatches(
+            items: items,
+            query: searchState.query
+        )
+        searchMatches = computed
+        searchState.syncMatches(computed)
+    }
 
     private var membership: GroupMembership? {
         socialChatStore.groupMemberships.first { $0.id == groupId }
@@ -623,6 +651,13 @@ struct GroupSessionView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
+                    TranscriptSearchHeaderButton(
+                        isOpen: searchState.isOpen,
+                        accessibilityIdentifierPrefix: isConference ? "conference_session" : "group_session"
+                    ) {
+                        searchState.toggle()
+                        recomputeSearchMatches()
+                    }
                 }
                 WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                     if !isConference {
@@ -862,6 +897,31 @@ struct GroupSessionView: View {
                 Divider()
             }
 
+            InlineTranscriptSearchBar(
+                isOpen: searchState.isOpen,
+                query: searchState.query,
+                activeMatchIndex: searchState.activeMatchIndex,
+                totalMatches: searchMatches.count,
+                accessibilityIdentifierPrefix: isConference ? "conference_session" : "group_session",
+                onQueryChange: { newQuery in
+                    searchState.updateQuery(newQuery)
+                    recomputeSearchMatches()
+                },
+                onPrevious: {
+                    searchState.previousMatch(totalMatches: searchMatches.count)
+                },
+                onNext: {
+                    searchState.nextMatch(totalMatches: searchMatches.count)
+                },
+                onClose: {
+                    searchState.close()
+                    searchMatches = []
+                },
+                onSearchOlderLogs: {
+                    showingOlderLogs = true
+                }
+            )
+
             ChatTranscriptView(
                 lines: lines,
                 emptyMessage: "Group session joined. Messages sent while you are connected appear here.",
@@ -896,7 +956,11 @@ struct GroupSessionView: View {
                     avatarName: lifecycleStore.signedInDisplayName
                 ),
                 keywordScope: .groupChat,
-                keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle
+                keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle,
+                searchQuery: searchState.query,
+                isSearchOpen: searchState.isOpen,
+                activeSearchMatch: searchState.activeMatch(in: searchMatches),
+                searchNavigationRevision: searchState.navigationRevision
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",
@@ -917,6 +981,33 @@ struct GroupSessionView: View {
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
+        }
+        .onChange(of: groupId) { _, _ in
+            searchState.close()
+            searchMatches = []
+        }
+        .onChange(of: lines.count) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onChange(of: hideResidentNames) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onKeyPress(.escape) {
+            guard searchState.isOpen else { return .ignored }
+            searchState.close()
+            searchMatches = []
+            return .handled
+        }
+        .sheet(isPresented: $showingOlderLogs) {
+            ChatLogHistoryView(
+                initialChannelKey: olderLogChannelKey,
+                initialQuery: searchState.trimmedQuery
+            )
+            .environment(socialChatStore)
         }
         .sheet(isPresented: $showGroupInfo) {
             GroupInfoHubSheet(
