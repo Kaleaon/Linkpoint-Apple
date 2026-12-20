@@ -3386,8 +3386,49 @@ final class DiagnosticsAndShellTests: XCTestCase {
                 "shell.bug_report.crash_announcement",
                 "shell.bug_report.detail_stack_trace",
                 "shell.bug_report.diagnostic_test_message",
-                "shell.bug_report.diagnostic_test_title"
+                "shell.bug_report.diagnostic_test_title",
+                "shell.bug_report.manual_general",
+                "shell.bug_report.manual_notes_title",
+                "shell.bug_report.saved_notes_title",
+                "shell.bug_report.saved_title_fallback"
             ]
+        )
+    }
+    // MARK: - BugReportTitleLabels (mirror cycle 812/813)
+
+    func testBugReportTitleLabels() {
+        let labels = BugReportTitleLabels.english
+        XCTAssertEqual(
+            labels.manualTitle(notes: "  "),
+            "Manual Bug Report (General)"
+        )
+        XCTAssertEqual(
+            labels.manualTitle(notes: "Crash on login"),
+            "Manual Bug Report (Crash on login)"
+        )
+        XCTAssertEqual(
+            labels.savedTitle(notes: ""),
+            "Bug Report (Saved)"
+        )
+        // Excerpt is grapheme-safe and trimmed.
+        let long = String(repeating: "a", count: 60)
+        XCTAssertEqual(
+            labels.manualTitle(notes: long),
+            "Manual Bug Report ("
+                + String(repeating: "a", count: 48) + ")"
+        )
+        // Blank / raw-key catalog values degrade to English.
+        var broken = labels
+        broken.manualNotesTitle = ""
+        broken.savedTitleFallback =
+            "shell.bug_report.saved_title_fallback"
+        XCTAssertEqual(
+            broken.manualTitle(notes: "x"),
+            "Manual Bug Report (x)"
+        )
+        XCTAssertEqual(
+            broken.savedTitle(notes: ""),
+            "Bug Report (Saved)"
         )
     }
 }

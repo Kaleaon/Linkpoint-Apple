@@ -1076,7 +1076,11 @@ extension LocalizedStrings.Shell {
         public static let detailStackTrace = L10nKey(rawValue: "shell.bug_report.detail_stack_trace")
         public static let diagnosticTestMessage = L10nKey(rawValue: "shell.bug_report.diagnostic_test_message")
         public static let diagnosticTestTitle = L10nKey(rawValue: "shell.bug_report.diagnostic_test_title")
-        public static let allKeys: [L10nKey] = [crashAnnouncement, detailStackTrace, diagnosticTestMessage, diagnosticTestTitle]
+        public static let manualGeneral = L10nKey(rawValue: "shell.bug_report.manual_general")
+        public static let manualNotesTitle = L10nKey(rawValue: "shell.bug_report.manual_notes_title")
+        public static let savedNotesTitle = L10nKey(rawValue: "shell.bug_report.saved_notes_title")
+        public static let savedTitleFallback = L10nKey(rawValue: "shell.bug_report.saved_title_fallback")
+        public static let allKeys: [L10nKey] = [crashAnnouncement, detailStackTrace, diagnosticTestMessage, diagnosticTestTitle, manualGeneral, manualNotesTitle, savedNotesTitle, savedTitleFallback]
     }
 
     public enum BuildStudio {

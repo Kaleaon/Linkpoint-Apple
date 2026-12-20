@@ -37,6 +37,36 @@ struct BugReportsView: View {
         BugReportNoticeLabels.localized(in: locale)
     }
 
+    private var titleLabels: BugReportTitleLabels {
+        BugReportTitleLabels.localized(in: locale)
+    }
+
+    /// User title wins; a blank title with notes generates
+    /// the localized manual title (mirror cycle 812/813,
+    /// Android 9de9221b). Both blank stays empty so the
+    /// caller can prompt.
+    private var resolvedManualTitle: String {
+        let typed = manualTitle.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if !typed.isEmpty { return manualTitle }
+        guard !manualDetail.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty else { return "" }
+        return titleLabels.manualTitle(notes: manualDetail)
+    }
+
+    private var resolvedSavedTitle: String {
+        let typed = manualTitle.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if !typed.isEmpty { return manualTitle }
+        guard !manualDetail.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty else { return "" }
+        return titleLabels.savedTitle(notes: manualDetail)
+    }
+
     private var isCollectorConfigured: Bool {
         let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
@@ -212,12 +242,13 @@ struct BugReportsView: View {
                 // clipboard; "Save Local Snapshot" keeps the
                 // old queue-only path.
                 Button {
-                    guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    let reportTitle = resolvedManualTitle
+                    guard !reportTitle.isEmpty else {
                         manualSentMessage = "Give the report a title first."
                         return
                     }
                     guard let (payload, launched) = lifecycleStore.createAndSendManualBugReportToGitHub(
-                        summary: manualTitle, notes: manualDetail,
+                        summary: reportTitle, notes: manualDetail,
                         urlOpener: { url in openURL(url) }
                     ) else {
                         manualSentMessage = "Could not create the report."
@@ -241,11 +272,12 @@ struct BugReportsView: View {
                 .accessibilityLabel(L10n.Shell.Ui.sendBugReportToGithub.key)
                 .accessibilityIdentifier("manual_bug_send_github")
                 Button(L10n.Shell.Diagnostics.saveLocalSnapshot.key) {
-                    guard !manualTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    let reportTitle = resolvedSavedTitle
+                    guard !reportTitle.isEmpty else {
                         manualSentMessage = "Give the report a title first."
                         return
                     }
-                    lifecycleStore.captureManualBugReport(title: manualTitle, detail: manualDetail)
+                    lifecycleStore.captureManualBugReport(title: reportTitle, detail: manualDetail)
                     manualSentMessage = "Report queued — it sends with the next flush."
                     manualTitle = ""
                     manualDetail = ""

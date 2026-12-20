@@ -1804,3 +1804,125 @@ public struct BugReportNoticeLabels: Equatable, Sendable {
         return template
     }
 }
+
+// MARK: - Bug-report title labels (mirror cycle 812/813)
+
+/// Localized manual/saved report titles mirroring Android
+/// 9de9221b (shell_bug_report_* x11), adapted to the dotted
+/// catalog convention as shell.bug_report.*. Only the four
+/// titles with a live iOS surface land here: BugReportsView
+/// generates a title from the notes when the user leaves the
+/// title field blank (manual for GitHub send, saved for the
+/// local snapshot). Grid Aditi/Agni, manual-scene, scene-
+/// snapshot, mesh-scanner, and telemetry/system-info
+/// clipboard labels stay queued until their iOS surfaces
+/// exist; no fake callers. Android defects not copied: notes
+/// truncation could split a grapheme or leave a trailing
+/// space (here grapheme-safe prefix + trim).
+public struct BugReportTitleLabels: Equatable, Sendable {
+    public var manualGeneral: String
+    /// Template containing one %1$@ for the notes excerpt.
+    public var manualNotesTitle: String
+    /// Template containing one %1$@ for the notes excerpt.
+    public var savedNotesTitle: String
+    public var savedTitleFallback: String
+
+    public static let english = BugReportTitleLabels(
+        manualGeneral: "General",
+        manualNotesTitle: "Manual Bug Report (%1$@)",
+        savedNotesTitle: "Bug Report (%1$@)",
+        savedTitleFallback: "Saved"
+    )
+
+    /// Resolve every label in `locale` from the catalog.
+    public static func localized(
+        in locale: Locale
+    ) -> BugReportTitleLabels {
+        BugReportTitleLabels(
+            manualGeneral: L10n.Shell.BugReport
+                .manualGeneral.localized(in: locale),
+            manualNotesTitle: L10n.Shell.BugReport
+                .manualNotesTitle.localized(in: locale),
+            savedNotesTitle: L10n.Shell.BugReport
+                .savedNotesTitle.localized(in: locale),
+            savedTitleFallback: L10n.Shell.BugReport
+                .savedTitleFallback.localized(in: locale)
+        )
+    }
+
+    public func manualTitle(notes: String) -> String {
+        Self.interpolate(
+            Self.plain(
+                manualNotesTitle,
+                fallback: Self.english.manualNotesTitle
+            ),
+            Self.excerpt(
+                notes,
+                limit: 48,
+                fallback: Self.plain(
+                    manualGeneral,
+                    fallback: Self.english.manualGeneral
+                )
+            )
+        )
+    }
+
+    public func savedTitle(notes: String) -> String {
+        Self.interpolate(
+            Self.plain(
+                savedNotesTitle,
+                fallback: Self.english.savedNotesTitle
+            ),
+            Self.excerpt(
+                notes,
+                limit: 40,
+                fallback: Self.plain(
+                    savedTitleFallback,
+                    fallback: Self.english.savedTitleFallback
+                )
+            )
+        )
+    }
+
+    private static func excerpt(
+        _ notes: String,
+        limit: Int,
+        fallback: String
+    ) -> String {
+        let trimmed = String(notes.prefix(limit))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fallback : trimmed
+    }
+
+    /// Blank or raw-key catalog values degrade to English.
+    private static func plain(
+        _ value: String,
+        fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.bug_report.")
+            || trimmed.hasPrefix("shell_bug_report_")
+        {
+            return fallback
+        }
+        return value
+    }
+
+    private static func interpolate(
+        _ template: String,
+        _ arg: String
+    ) -> String {
+        for token in ["%1$@", "%@"] {
+            if let range = template.range(of: token) {
+                return template.replacingCharacters(
+                    in: range,
+                    with: arg
+                )
+            }
+        }
+        return template
+    }
+}
