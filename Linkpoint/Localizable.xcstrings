@@ -50211,6 +50211,1284 @@
         }
       }
     },
+      "parcel.experiences.already_in_list": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "هذه التجربة موجودة بالفعل في القائمة المحددة."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Dieses Erlebnis befindet sich bereits in der ausgewählten Liste."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "This Experience is already in the selected list."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esta experiencia ya está en la lista seleccionada."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cette expérience figure déjà dans la liste sélectionnée."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Questa esperienza è già presente nell\\'elenco selezionato."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "このエクスペリエンスはすでに選択中のリストに含まれています。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이 익스피리언스는 선택한 목록에 이미 있습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esta experiência já está na lista selecionada."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Это впечатление уже есть в выбранном списке."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "此体验已在所选列表中。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.chip_allowed": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "مسموح بها ({count})"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlaubt ({count})"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Allowed ({count})"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Permitidas ({count})"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Autorisées ({count})"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Consentite ({count})"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "許可 ({count})"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "허용됨 ({count})"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Permitidas ({count})"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Разрешённые ({count})"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已允许 ({count})"
+            }
+          }
+        }
+      },
+      "parcel.experiences.chip_blocked": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "محظورة ({count})"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Blockiert ({count})"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Blocked ({count})"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Bloqueadas ({count})"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Bloquées ({count})"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Bloccate ({count})"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ブロック ({count})"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "차단됨 ({count})"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Bloqueadas ({count})"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Заблокированные ({count})"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已屏蔽 ({count})"
+            }
+          }
+        }
+      },
+      "parcel.experiences.chip_key": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "رئيسية ({count})"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Schlüssel ({count})"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Key ({count})"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clave ({count})"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clés ({count})"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Chiave ({count})"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "キー ({count})"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "핵심 ({count})"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Principais ({count})"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Ключевые ({count})"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "核心 ({count})"
+            }
+          }
+        }
+      },
+      "parcel.experiences.empty_allowed": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لم يتم تكوين أي تجارب مسموح بها."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Keine erlaubten Erlebnisse konfiguriert."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No allowed Experiences configured."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No hay experiencias permitidas configuradas."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Aucune expérience autorisée configurée."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Nessuna esperienza consentita configurata."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "許可されたエクスペリエンスは設定されていません。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "설정된 허용 익스피리언스가 없습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Nenhuma experiência permitida configurada."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Разрешённые впечатления не настроены."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "尚未配置允许的体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.empty_blocked": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لم يتم تكوين أي تجارب محظورة."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Keine blockierten Erlebnisse konfiguriert."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No blocked Experiences configured."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No hay experiencias bloqueadas configuradas."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Aucune expérience bloquée configurée."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Nessuna esperienza bloccata configurata."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ブロックされたエクスペリエンスは設定されていません。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "설정된 차단 익스피리언스가 없습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Nenhuma experiência bloqueada configurada."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Заблокированные впечатления не настроены."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "尚未配置屏蔽的体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.empty_key": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لم يتم تكوين أي تجارب رئيسية."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Keine Schlüssel-Erlebnisse konfiguriert."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No key Experiences configured."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No hay experiencias clave configuradas."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Aucune expérience clé configurée."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Nessuna esperienza chiave configurata."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "キーエクスペリエンスは設定されていません。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "설정된 핵심 익스피리언스가 없습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Nenhuma experiência principal configurada."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Ключевые впечатления не настроены."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "尚未配置核心体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.estate_helper_allowed": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlebnisse, die auf diesem Estate Skripte ausführen dürfen."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiences allowed to run scripts across this estate."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiencias permitidas para ejecutar scripts en este estado."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Expériences autorisées à exécuter des scripts sur ce domaine."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esperienze autorizzate a eseguire script in questa tenuta."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "このエステート全体でスクリプトの実行が許可されているエクスペリエンスです。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이 에스테이트 전체에서 스크립트 실행이 허용된 익스피리언스입니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiências com permissão para executar scripts nesta propriedade."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Впечатления, которым разрешено запускать скрипты в этом владении."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "允许在此领地内运行脚本的体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.estate_helper_blocked": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "التجارب المحظورة من تشغيل البرامج النصية في هذا العقار."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlebnisse, die auf diesem Estate keine Skripte ausführen dürfen."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiences blocked from running scripts across this estate."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiencias bloqueadas para ejecutar scripts en este estado."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Expériences empêchées d\\'exécuter des scripts sur ce domaine."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esperienze bloccate dall\\'esecuzione di script in questa tenuta."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "このエステート全体でスクリプトの実行がブロックされているエクスペリエンスです。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이 에스테이트 전체에서 스크립트 실행이 차단된 익스피리언스입니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiências bloqueadas de executar scripts nesta propriedade."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Впечатления, которым запрещено запускать скрипты в этом владении."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "禁止在此领地内运行脚本的体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.estate_helper_key": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "التجارب الرئيسية المفعلة في هذا العقار."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Schlüssel-Erlebnisse, die auf diesem Estate aktiviert sind."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Key Experiences enabled across this estate."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiencias clave activadas en este estado."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Expériences clés activées sur ce domaine."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esperienze chiave abilitate in questa tenuta."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "このエステート全体で有効になっているキーエクスペリエンスです。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이 에스테이트 전체에서 활성화된 핵심 익스피리언스입니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiências principais ativadas nesta propriedade."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Ключевые впечатления, включённые в этом владении."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "在此领地内启用的核心体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.invalid_uuid": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Enter a valid Experience UUID (e.g. 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Introduce un UUID de experiencia válido (p. ej., 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Saisissez un UUID d\\'expérience valide (ex. 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Inserisci un UUID esperienza valido (es. 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "有効なエクスペリエンスUUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Digite um UUID de experiência válido (ex.: 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Введите корректный UUID впечатления (например, 00000000-0000-0000-0000-000000000000)."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "请输入有效的体验 UUID（例如 00000000-0000-0000-0000-000000000000）。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.loading": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "جارٍ تحميل التجارب…"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlebnisse werden geladen…"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Loading Experiences…"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cargando experiencias…"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Chargement des expériences…"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Caricamento esperienze…"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "エクスペリエンスを読み込み中…"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "익스피리언스 불러오는 중…"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Carregando experiências…"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Загрузка впечатлений…"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "正在加载体验…"
+            }
+          }
+        }
+      },
+      "parcel.experiences.parcel_helper_allowed": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "التجارب المسموح لها بتشغيل البرامج النصية في هذه القطعة."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlebnisse, die auf dieser Parzelle Skripte ausführen dürfen."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiences allowed to run scripts on this parcel."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiencias permitidas para ejecutar scripts en esta parcela."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Expériences autorisées à exécuter des scripts sur cette parcelle."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esperienze autorizzate a eseguire script in questa parcella."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "この区画でスクリプトの実行が許可されているエクスペリエンスです。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이 구획에서 스크립트 실행이 허용된 익스피리언스입니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiências com permissão para executar scripts nesta parcela."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Впечатления, которым разрешено запускать скрипты на этом участке."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "允许在此地块上运行脚本的体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.parcel_helper_blocked": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "التجارب المحظورة من تشغيل البرامج النصية في هذه القطعة."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlebnisse, die auf dieser Parzelle keine Skripte ausführen dürfen."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiences blocked from running scripts on this parcel."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiencias bloqueadas para ejecutar scripts en esta parcela."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Expériences empêchées d\\'exécuter des scripts sur cette parcelle."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esperienze bloccate dall\\'esecuzione di script in questa parcella."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "この区画でスクリプトの実行がブロックされているエクスペリエンスです。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이 구획에서 스크립트 실행이 차단된 익스피리언스입니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiências bloqueadas de executar scripts nesta parcela."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Впечатления, которым запрещено запускать скрипты на этом участке."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "禁止在此地块上运行脚本的体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.read_only_notice": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "عرض للقراءة فقط. يمكن لمالك الأرض أو المدير المخوّل فقط تعديل التجارب."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Schreibgeschützte Ansicht. Nur der Landeigentümer oder ein berechtigter Verwalter kann Erlebnisse ändern."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Read-only view. Only the land owner or an authorized manager can modify Experiences."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vista de solo lectura. Solo el propietario del terreno o un administrador autorizado puede modificar las experiencias."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Affichage en lecture seule. Seul le propriétaire du terrain ou un gestionnaire autorisé peut modifier les expériences."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Visualizzazione in sola lettura. Solo il proprietario del terreno o un gestore autorizzato può modificare le esperienze."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "読み取り専用表示です。エクスペリエンスを変更できるのは土地所有者または権限のある管理者のみです。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "읽기 전용 보기입니다. 토지 소유자 또는 권한이 있는 관리자만 익스피리언스를 수정할 수 있습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Visualização somente leitura. Apenas o proprietário do terreno ou um gerente autorizado pode modificar experiências."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Режим только для чтения. Изменять впечатления может только владелец земли или уполномоченный управляющий."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "只读视图。只有土地所有者或经授权的管理员才能修改体验。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.tab": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "التجارب"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlebnisse"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiences"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiencias"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Expériences"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esperienze"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "エクスペリエンス"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "익스피리언스"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiências"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Впечатления"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "体验"
+            }
+          }
+        }
+      },
+      "parcel.experiences.unsupported_body": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لا تعلن هذه الشبكة أو المنطقة عن قدرات إدارة التجارب. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Dieses Grid oder diese Region unterstützt keine Erlebnisverwaltung. Second-Life-Erlebnisse sind in OpenSim- und lokalen Grids nicht verfügbar."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "This grid or region does not advertise Experience management capabilities. Second Life Experiences are unavailable on OpenSim and Local grids."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esta red o región no anuncia capacidades de gestión de experiencias. Las experiencias de Second Life no están disponibles en OpenSim ni en redes locales."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cette grille ou région n\\'annonce pas de capacités de gestion des expériences. Les expériences Second Life ne sont pas disponibles sur OpenSim ni sur les grilles locales."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Questa grid o regione non annuncia funzionalità di gestione delle esperienze. Le esperienze di Second Life non sono disponibili su OpenSim e sulle grid locali."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "このグリッドまたはリージョンではエクスペリエンス管理機能が提供されていません。Second LifeのエクスペリエンスはOpenSimおよびローカルグリッドでは利用できません。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이 그리드 또는 리전에서는 익스피리언스 관리 기능을 지원하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esta grade ou região não anuncia recursos de gerenciamento de experiências. As experiências do Second Life não estão disponíveis em OpenSim nem em grades locais."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Эта сеть или регион не поддерживает управление впечатлениями. Впечатления Second Life недоступны в OpenSim и локальных сетях."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "此网格或区域未提供体验管理功能。Second Life 体验在 OpenSim 和本地网格上不可用。"
+            }
+          }
+        }
+      },
+      "parcel.experiences.unsupported_title": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "التجارب غير مدعومة هنا"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Erlebnisse werden hier nicht unterstützt"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiences not supported here"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiencias no compatibles aquí"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Expériences non prises en charge ici"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Esperienze non supportate qui"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ここではエクスペリエンス非対応です"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "여기서는 익스피리언스가 지원되지 않습니다"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Experiências não suportadas aqui"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Впечатления здесь не поддерживаются"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "此处不支持体验"
+            }
+          }
+        }
+      },
     "parcel.media": {
       "localizations": {
         "ar": {

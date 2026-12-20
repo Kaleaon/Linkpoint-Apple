@@ -499,6 +499,7 @@ struct ParcelInfoView: View {
         if let parcel {
             parcelIdentitySection(parcel)
             parcelAccessSection(parcel)
+            parcelExperiencesSection(parcel)
             parcelCovenantSection(parcel)
             parcelMediaSection(parcel)
             parcelFlagsSection(parcel)
@@ -520,6 +521,60 @@ struct ParcelInfoView: View {
                 Text(LocalizedStringKey("docked.parcel_details"))
                     .accessibilityAddTraits(.isHeader)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func parcelExperiencesSection(
+        _ parcel: ParcelSnapshot
+    ) -> some View {
+        let presentation = LandExperiencesPolicy.presentation(
+            state: LandExperiencesPolicy.State(),
+            canModify: false
+        )
+        Section {
+            if presentation == .unsupported {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(
+                        LandExperiencesPolicy.resolve(
+                            key: LandExperiencesPolicy
+                                .unsupportedTitleKey
+                        ) {
+                            AppLocalization.string(
+                                $0,
+                                locale: locale
+                            )
+                        }
+                    )
+                    .linkpointFont(.body)
+                    Text(
+                        LandExperiencesPolicy.resolve(
+                            key: LandExperiencesPolicy
+                                .unsupportedBodyKey
+                        ) {
+                            AppLocalization.string(
+                                $0,
+                                locale: locale
+                            )
+                        }
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 8)
+                .accessibilityIdentifier(
+                    "parcel_experiences_unsupported"
+                )
+            }
+        } header: {
+            Text(
+                LandExperiencesPolicy.resolve(
+                    key: LandExperiencesPolicy.tabKey
+                ) {
+                    AppLocalization.string($0, locale: locale)
+                }
+            )
+            .accessibilityAddTraits(.isHeader)
         }
     }
 

@@ -410,7 +410,25 @@ public enum LocalizedStrings {
         public static let sellLandTitle = L10nKey(rawValue: "parcel.sell_land.title")
         public static let sellLandUnavailable = L10nKey(rawValue: "parcel.sell_land_unavailable")
         public static let teleportHere = L10nKey(rawValue: "parcel.teleport_here")
-        public static let allKeys: [L10nKey] = [addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere]
+        public static let experiencesAlreadyInList = L10nKey(rawValue: "parcel.experiences.already_in_list")
+        public static let experiencesChipAllowed = L10nKey(rawValue: "parcel.experiences.chip_allowed")
+        public static let experiencesChipBlocked = L10nKey(rawValue: "parcel.experiences.chip_blocked")
+        public static let experiencesChipKey = L10nKey(rawValue: "parcel.experiences.chip_key")
+        public static let experiencesEmptyAllowed = L10nKey(rawValue: "parcel.experiences.empty_allowed")
+        public static let experiencesEmptyBlocked = L10nKey(rawValue: "parcel.experiences.empty_blocked")
+        public static let experiencesEmptyKey = L10nKey(rawValue: "parcel.experiences.empty_key")
+        public static let experiencesEstateHelperAllowed = L10nKey(rawValue: "parcel.experiences.estate_helper_allowed")
+        public static let experiencesEstateHelperBlocked = L10nKey(rawValue: "parcel.experiences.estate_helper_blocked")
+        public static let experiencesEstateHelperKey = L10nKey(rawValue: "parcel.experiences.estate_helper_key")
+        public static let experiencesInvalidUuid = L10nKey(rawValue: "parcel.experiences.invalid_uuid")
+        public static let experiencesLoading = L10nKey(rawValue: "parcel.experiences.loading")
+        public static let experiencesParcelHelperAllowed = L10nKey(rawValue: "parcel.experiences.parcel_helper_allowed")
+        public static let experiencesParcelHelperBlocked = L10nKey(rawValue: "parcel.experiences.parcel_helper_blocked")
+        public static let experiencesReadOnlyNotice = L10nKey(rawValue: "parcel.experiences.read_only_notice")
+        public static let experiencesTab = L10nKey(rawValue: "parcel.experiences.tab")
+        public static let experiencesUnsupportedBody = L10nKey(rawValue: "parcel.experiences.unsupported_body")
+        public static let experiencesUnsupportedTitle = L10nKey(rawValue: "parcel.experiences.unsupported_title")
+        public static let allKeys: [L10nKey] = [addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle]
     }
 
     public enum Profile {
