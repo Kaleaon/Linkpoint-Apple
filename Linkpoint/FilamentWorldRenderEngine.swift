@@ -1069,9 +1069,13 @@
             pumpTerrainPbrTextures()
             particleSimulator.syncEmitters(snapshot.particleEmitters)
             updateWaterHeight(snapshot.waterState.waterHeight)
-            pipeline.syncScenePrims(scenePrims)
-            rebuildPrimEntities(from: scenePrims)
-            hudEntitiesDirty = true
+            if lastSyncChangedPrims {
+                pipeline.syncScenePrims(scenePrims)
+                rebuildPrimEntities(from: scenePrims)
+            }
+            if lastSyncChangedHuds || lastSyncChangedPrims {
+                hudEntitiesDirty = true
+            }
         }
 
         override func selectHud(localId: Int64?) {

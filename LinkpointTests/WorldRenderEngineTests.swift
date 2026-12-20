@@ -4,6 +4,7 @@
 // and `WorldRenderBackendResolver`.
 
 import Foundation
+import Observation
 import simd
 import XCTest
 #if canImport(LinkpointCore)
@@ -2407,4 +2408,421 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertFalse(store.disableCameraConstraints)
         XCTAssertFalse(UserDefaults.standard.bool(forKey: key))
     }
+
+    // MARK: - 4 Hz Scene Sync Version Gating, Incremental Cache Diffing & A11y Throttling
+
+    func testSyncLiveSceneWithSameVersionSkipsCacheRebuildsAndVirtualNodeInvalidation() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        var invalidationCount = 0
+        var invalidationReasons: [VirtualNodeInvalidationReason] = []
+        var primsUpdatedCount = 0
+        engine.onVirtualNodesInvalidated = { invalidationCount += 1 }
+        engine.onVirtualNodesInvalidatedWithReason = { invalidationReasons.append($0) }
+        engine.onScenePrimsUpdated = { _ in primsUpdatedCount += 1 }
+
+        let primA = WorldRenderPrim(
+            localId: 101,
+            name: "Prim A",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        let hud = WorldHudRef(localId: 500, label: "Test HUD", attachmentPoint: 35)
+        let snapshot = WorldLiveSceneSnapshot(
+            sceneVersion: 42,
+            isConnected: true,
+            prims: [primA],
+            wornHuds: [hud]
+        )
+
+        let rebuildsBeforeFirst = engine.sceneCacheRebuildCount
+        engine.syncLiveScene(snapshot)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeFirst + 1)
+        XCTAssertEqual(invalidationCount, 1)
+        XCTAssertEqual(invalidationReasons, [.sceneSync])
+        XCTAssertEqual(primsUpdatedCount, 1)
+
+        // Calling syncLiveScene again with the same sceneVersion and connection state
+        // must perform zero cache rebuilds, zero octree mutations, and zero a11y invalidations.
+        let octreeVersionBeforeIdle = engine.sceneCullIndex.version
+        engine.syncLiveScene(snapshot)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeFirst + 1)
+        XCTAssertEqual(engine.incrementalSceneSyncCount, 0)
+        XCTAssertEqual(engine.sceneCullIndex.version, octreeVersionBeforeIdle)
+        XCTAssertEqual(invalidationCount, 1)
+        XCTAssertEqual(invalidationReasons.count, 1)
+        XCTAssertEqual(primsUpdatedCount, 1)
+        XCTAssertFalse(engine.lastSyncChangedPrims)
+        XCTAssertFalse(engine.lastSyncChangedHuds)
+    }
+
+    func testSyncLiveSceneIncrementalDiffUpdatesOnlyChangedPrimWithoutClearingOctree() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let prim1 = WorldRenderPrim(
+            localId: 1001,
+            name: "Static Bench",
+            position: SIMD3<Float>(120, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        let prim2 = WorldRenderPrim(
+            localId: 1002,
+            name: "Moving Crate",
+            position: SIMD3<Float>(130, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        let prim3 = WorldRenderPrim(
+            localId: 1003,
+            name: "Static Lamp",
+            position: SIMD3<Float>(140, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1),
+            isWaterPrim: true
+        )
+
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 10,
+            isConnected: true,
+            prims: [prim1, prim2, prim3]
+        ))
+        let rebuildsAfterInitial = engine.sceneCacheRebuildCount
+        let matrix1Before = engine.cachedPrimModelMatrices[1001]
+        let matrix3Before = engine.cachedPrimModelMatrices[1003]
+        let octreeVersionBefore = engine.sceneCullIndex.version
+
+        // Modify only prim2's position and advance sceneVersion.
+        var movedPrim2 = prim2
+        movedPrim2.position = SIMD3<Float>(135, 132, 24)
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 11,
+            isConnected: true,
+            prims: [prim1, movedPrim2, prim3]
+        ))
+
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsAfterInitial, "Incremental sync must not call rebuildSceneCaches")
+        XCTAssertEqual(engine.incrementalSceneSyncCount, 1)
+        XCTAssertEqual(engine.lastIncrementalUpsertCount, 1)
+        XCTAssertEqual(engine.lastIncrementalRemoveCount, 0)
+        // Exactly one octree upsert should have bumped SceneStore.version by 1 (no clear + N upserts).
+        XCTAssertEqual(engine.sceneCullIndex.version, octreeVersionBefore + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 3)
+        XCTAssertEqual(engine.cachedPrimModelMatrices[1001], matrix1Before)
+        XCTAssertEqual(engine.cachedPrimModelMatrices[1003], matrix3Before)
+        XCTAssertEqual(engine.sceneCullIndex.object(localId: 1002)?.position, movedPrim2.position)
+        XCTAssertTrue(engine.waterHiddenLocalIds.contains(1003))
+
+        // Remove prim3 incrementally without clearing unaffected entries.
+        let octreeVersionBeforeRemove = engine.sceneCullIndex.version
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 12,
+            isConnected: true,
+            prims: [prim1, movedPrim2]
+        ))
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsAfterInitial)
+        XCTAssertEqual(engine.lastIncrementalUpsertCount, 0)
+        XCTAssertEqual(engine.lastIncrementalRemoveCount, 1)
+        XCTAssertEqual(engine.sceneCullIndex.version, octreeVersionBeforeRemove + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 2)
+        XCTAssertNil(engine.cachedPrimModelMatrices[1003])
+        XCTAssertNil(engine.primsByLocalId[1003])
+        XCTAssertFalse(engine.waterHiddenLocalIds.contains(1003))
+        XCTAssertNotNil(engine.sceneCullIndex.object(localId: 1001))
+        XCTAssertNotNil(engine.sceneCullIndex.object(localId: 1002))
+    }
+
+    func testSyncLiveSceneResetsCachesOnDisconnectAndRegionCrossing() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let primA = WorldRenderPrim(
+            localId: 201,
+            name: "Region A Prim",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(sceneVersion: 50, isConnected: true, prims: [primA]))
+        let rebuildsAfterConnect = engine.sceneCacheRebuildCount
+
+        // Region crossing resets sceneVersion downwards -> triggers full rebuild & octree clear.
+        let primB = WorldRenderPrim(
+            localId: 301,
+            name: "Region B Prim",
+            position: SIMD3<Float>(64, 64, 25),
+            scale: SIMD3<Float>(2, 2, 2)
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(sceneVersion: 1, isConnected: true, prims: [primB]))
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsAfterConnect + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 1)
+        XCTAssertNil(engine.primsByLocalId[201])
+        XCTAssertNotNil(engine.primsByLocalId[301])
+
+        // Transitioning connected -> disconnected triggers full cache reset & octree clear.
+        let rebuildsBeforeDisconnect = engine.sceneCacheRebuildCount
+        engine.syncLiveScene(WorldLiveSceneSnapshot(sceneVersion: 0, isConnected: false, prims: []))
+        XCTAssertFalse(engine.hasLiveSceneSnapshot)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeDisconnect + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 0)
+        XCTAssertTrue(engine.cachedPrimModelMatrices.isEmpty)
+    }
+
+    func testVirtualNodeInvalidationThrottleLimitsSceneSyncToOneHzAndKeepsHudGesturesImmediate() {
+        var throttle = VirtualNodeInvalidationThrottle(sceneMinIntervalSeconds: 1.0)
+
+        // First scene-driven invalidation fires immediately at t = 10.0.
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .sceneSync, now: 10.0))
+        // Subsequent 4 Hz scene-driven ticks within 1.0 s are suppressed.
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 10.25))
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 10.50))
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 10.75))
+        // At t = 11.0 (1.0 s elapsed), scene-driven invalidation fires again.
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .sceneSync, now: 11.0))
+
+        // Direct HUD gesture invalidations must fire immediately even 50 ms after a scene sync.
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .hudGesture, now: 11.05))
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .hudGesture, now: 11.10))
+        // Scene-driven update right after HUD gesture stays throttled until 1.0 s elapses.
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 11.35))
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .sceneSync, now: 12.10))
+
+        // Verify BaseWorldRenderEngine tags HUD gestures as .hudGesture and scene updates as .sceneSync.
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        var reasons: [VirtualNodeInvalidationReason] = []
+        engine.onVirtualNodesInvalidatedWithReason = { reasons.append($0) }
+
+        let hudRef = WorldHudRef(localId: 700, label: "Control HUD", attachmentPoint: 35)
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 1,
+            isConnected: true,
+            prims: [],
+            wornHuds: [hudRef]
+        ))
+        XCTAssertEqual(reasons, [.sceneSync])
+
+        reasons.removeAll()
+        engine.selectHud(localId: 700)
+        engine.handleWorldDrag(deltaX: 12, deltaY: -8)
+        engine.handlePinchScale(1.15)
+        engine.adjustHudScale(delta: 0.1)
+        engine.resetHudLayout()
+        XCTAssertEqual(reasons, [.hudGesture, .hudGesture, .hudGesture, .hudGesture, .hudGesture])
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreFetchLiveSceneSnapshotResultSkipsUnchangedPublish() {
+        let store = RenderingSettingsStore()
+        let initialSnapshot = WorldLiveSceneSnapshot(
+            sceneVersion: 5,
+            isConnected: true,
+            prims: [WorldRenderPrim(localId: 1, name: "Cube", position: .zero, scale: SIMD3<Float>(1, 1, 1))]
+        )
+        var providerCalls = 0
+        var shouldReturnUnchanged = false
+        store.liveSceneSnapshotResultProvider = { _, forceRefresh in
+            providerCalls += 1
+            if !forceRefresh && shouldReturnUnchanged {
+                return .unchanged
+            }
+            return .updated(initialSnapshot)
+        }
+
+        let first = store.fetchLiveSceneSnapshotResult(terrainHeights: [])
+        XCTAssertEqual(first, .updated(initialSnapshot))
+        XCTAssertEqual(store.liveSceneRevision, 1)
+        XCTAssertEqual(providerCalls, 1)
+
+        shouldReturnUnchanged = true
+        let second = store.fetchLiveSceneSnapshotResult(terrainHeights: [])
+        XCTAssertEqual(second, .unchanged)
+        XCTAssertEqual(store.liveSceneRevision, 1)
+        XCTAssertEqual(providerCalls, 2)
+    }
+
+    func testTwoThousandPrimSyncBenchmarkIdleAndIncrementalFasterThanFullRebuild() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        var prims: [WorldRenderPrim] = []
+        prims.reserveCapacity(2_000)
+        for i in 0 ..< 2_000 {
+            let gx = Float((i % 50) * 4 + 28)
+            let gy = Float((i / 50) * 4 + 28)
+            let gz = Float(22 + (i % 5))
+            prims.append(WorldRenderPrim(
+                localId: Int64(20_000 + i),
+                name: "SyncBenchPrim_\(i)",
+                position: SIMD3<Float>(gx, gy, gz),
+                scale: SIMD3<Float>(1.2, 1.2, 1.2)
+            ))
+        }
+
+        let baseSnapshot = WorldLiveSceneSnapshot(sceneVersion: 1, isConnected: true, prims: prims)
+        engine.syncLiveScene(baseSnapshot)
+
+        let iterations = 20
+
+        // Baseline: full rebuildSceneCaches() across 2,000 prims.
+        let fullStart = CFAbsoluteTimeGetCurrent()
+        for _ in 0 ..< iterations {
+            engine.rebuildSceneCaches()
+        }
+        let fullElapsedMs = (CFAbsoluteTimeGetCurrent() - fullStart) * 1000.0 / Double(iterations)
+
+        // Idle ticks: same sceneVersion -> zero cache work.
+        let rebuildsBeforeIdle = engine.sceneCacheRebuildCount
+        let idleStart = CFAbsoluteTimeGetCurrent()
+        for _ in 0 ..< iterations {
+            engine.syncLiveScene(baseSnapshot)
+        }
+        let idleElapsedMs = (CFAbsoluteTimeGetCurrent() - idleStart) * 1000.0 / Double(iterations)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeIdle)
+
+        // Single-prim update ticks: incremental diff updates only 1 of 2,000 prims.
+        let rebuildsBeforeIncremental = engine.sceneCacheRebuildCount
+        var mutablePrims = prims
+        let incStart = CFAbsoluteTimeGetCurrent()
+        for step in 0 ..< iterations {
+            mutablePrims[0].position.x = 28.0 + Float(step + 1) * 0.5
+            let nextSnapshot = WorldLiveSceneSnapshot(
+                sceneVersion: Int64(2 + step),
+                isConnected: true,
+                prims: mutablePrims
+            )
+            engine.syncLiveScene(nextSnapshot)
+        }
+        let incElapsedMs = (CFAbsoluteTimeGetCurrent() - incStart) * 1000.0 / Double(iterations)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeIncremental)
+        XCTAssertEqual(engine.lastIncrementalUpsertCount, 1)
+        XCTAssertEqual(engine.lastIncrementalRemoveCount, 0)
+
+        XCTAssertLessThan(
+            idleElapsedMs,
+            fullElapsedMs,
+            String(
+                format: "Idle sync (%.3f ms) should be faster than full 2,000-prim rebuild (%.3f ms)",
+                idleElapsedMs,
+                fullElapsedMs
+            )
+        )
+        XCTAssertLessThan(
+            incElapsedMs,
+            fullElapsedMs,
+            String(
+                format: "Single-prim incremental sync (%.3f ms) should be faster than full 2,000-prim rebuild (%.3f ms)",
+                incElapsedMs,
+                fullElapsedMs
+            )
+        )
+    }
+
+    func testWorldLiveSceneSyncTokenDetectsEveryInputChange() {
+        let base = WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        )
+        XCTAssertEqual(base, base)
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 2,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 11,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 2,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 3,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 22.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .working
+        ))
+    }
+
+    #if !canImport(LinkpointCore)
+        @MainActor
+        func testWorldViewportHostControllerSyncLiveSceneEmitsZeroBottomEndChangesWhenHudUnchanged() {
+            let engine = BaseWorldRenderEngine(backend: .metal)
+            let controller = WorldViewportHostController(engine: engine)
+            let renderingStore = RenderingSettingsStore()
+            let teleportStore = TeleportStore()
+            let lifecycleStore = SessionLifecycleStore()
+
+            let hudRef = WorldHudRef(localId: 900, label: "HUD A", attachmentPoint: 35)
+            engine.syncScene(prims: [], wornHuds: [hudRef])
+            controller.syncLiveScene(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+            XCTAssertEqual(controller.bottomEnd.wornHuds, [hudRef])
+
+            var bottomEndChanged = false
+            withObservationTracking {
+                _ = controller.bottomEnd
+            } onChange: {
+                bottomEndChanged = true
+            }
+
+            // Second idle sync with unchanged HUD state must not trigger bottomEnd observation invalidation.
+            controller.syncLiveScene(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+            XCTAssertFalse(bottomEndChanged)
+
+            // Changing displayedHudId must trigger bottomEnd observation invalidation once.
+            engine.selectHud(localId: 900)
+            controller.syncLiveScene(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+            XCTAssertTrue(bottomEndChanged)
+            XCTAssertEqual(controller.bottomEnd.displayedHudId, 900)
+        }
+    #endif
 }

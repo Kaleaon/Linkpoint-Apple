@@ -94,6 +94,11 @@ final class WorldViewportHostController {
     private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
+
+    init(engine: (any WorldRenderEngine)? = nil) {
+        self.engine = engine
+    }
+
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
@@ -498,11 +503,13 @@ final class WorldViewportHostController {
                 teleportStore: teleportStore,
                 lifecycleStore: lifecycleStore
             )
-            bottomEnd.wornHuds = engine.hudLayout.wornHuds
-            bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-            bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
-            bottomEnd.rlvaHudHidden = RlvaUiGateDecision
-                .decide(store: commerceStore.rlvaRestrictions).hudHidden
+            syncBottomEndHudState(
+                wornHuds: engine.hudLayout.wornHuds,
+                displayedHudId: engine.hudLayout.displayedHudId,
+                showAllHuds: engine.hudLayout.showAllHuds,
+                rlvaHudHidden: RlvaUiGateDecision
+                    .decide(store: commerceStore.rlvaRestrictions).hudHidden
+            )
             cockpit.cameraModeLabel = engine.cameraState.mode.label
             syncCameraDistanceFromEngine()
         }
@@ -547,6 +554,28 @@ final class WorldViewportHostController {
         }
     }
 
+    private func syncBottomEndHudState(
+        wornHuds: [WorldHudRef],
+        displayedHudId: Int64?,
+        showAllHuds: Bool,
+        rlvaHudHidden: Bool?
+    ) {
+        let rlvaChanged = rlvaHudHidden.map { bottomEnd.rlvaHudHidden != $0 } ?? false
+        guard bottomEnd.wornHuds != wornHuds
+            || bottomEnd.displayedHudId != displayedHudId
+            || bottomEnd.showAllHuds != showAllHuds
+            || rlvaChanged
+        else { return }
+        var updated = bottomEnd
+        updated.wornHuds = wornHuds
+        updated.displayedHudId = displayedHudId
+        updated.showAllHuds = showAllHuds
+        if let rlvaHudHidden {
+            updated.rlvaHudHidden = rlvaHudHidden
+        }
+        bottomEnd = updated
+    }
+
     func syncLiveScene(
         renderingStore: RenderingSettingsStore,
         teleportStore: TeleportStore,
@@ -555,16 +584,25 @@ final class WorldViewportHostController {
         guard let engine else { return }
         let heights = teleportStore.currentRegionTerrainHeights
         if lifecycleStore.hasLiveSession {
-            let snapshot = renderingStore.fetchLiveSceneSnapshot(terrainHeights: heights)
-                ?? WorldLiveSceneSnapshot(
+            switch renderingStore.fetchLiveSceneSnapshotResult(
+                terrainHeights: heights,
+                forceRefresh: !engine.hasLiveSceneSnapshot
+            ) {
+            case .updated(let snapshot):
+                engine.syncLiveScene(snapshot)
+            case .unchanged:
+                break
+            case .unavailable:
+                let fallbackSnapshot = WorldLiveSceneSnapshot(
                     isConnected: true,
                     prims: [],
                     wornHuds: [],
                     terrainHeights: heights,
                     waterState: WorldWaterSurfaceState(settings: renderingStore.currentWaterFogSettings)
                 )
-            renderingStore.publishLiveSceneSnapshot(snapshot)
-            engine.syncLiveScene(snapshot)
+                renderingStore.publishLiveSceneSnapshot(fallbackSnapshot)
+                engine.syncLiveScene(fallbackSnapshot)
+            }
         } else if engine.hasLiveSceneSnapshot {
             let disconnectedSnapshot = WorldLiveSceneSnapshot(
                 isConnected: false,
@@ -576,13 +614,15 @@ final class WorldViewportHostController {
             renderingStore.publishLiveSceneSnapshot(disconnectedSnapshot)
             engine.syncLiveScene(disconnectedSnapshot)
         }
-        bottomEnd.wornHuds = engine.hudLayout.wornHuds
-        bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-        bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
-        if let boundCommerceStore {
-            bottomEnd.rlvaHudHidden = RlvaUiGateDecision
-                .decide(store: boundCommerceStore.rlvaRestrictions).hudHidden
+        let nextRlvaHudHidden = boundCommerceStore.map {
+            RlvaUiGateDecision.decide(store: $0.rlvaRestrictions).hudHidden
         }
+        syncBottomEndHudState(
+            wornHuds: engine.hudLayout.wornHuds,
+            displayedHudId: engine.hudLayout.displayedHudId,
+            showAllHuds: engine.hudLayout.showAllHuds,
+            rlvaHudHidden: nextRlvaHudHidden
+        )
         syncCameraDistanceFromEngine()
         refreshHudHoverLabels()
         renderingStore.noteViewportTelemetry(
@@ -726,7 +766,7 @@ final class WorldViewportHostController {
             return
         }
         let transform = currentTransform(for: targetId)
-        engine.gizmoState = WorldGizmoState(
+        let nextGizmoState = WorldGizmoState(
             mode: gizmoMode,
             targetLocalId: targetId,
             selectedLocalIds: buildSelection.selectedLocalIds.isEmpty ? [targetId] : buildSelection.selectedLocalIds,
@@ -737,6 +777,9 @@ final class WorldViewportHostController {
             activeAxis: nil,
             snap: gizmoSnap
         )
+        if engine.gizmoState != nextGizmoState {
+            engine.gizmoState = nextGizmoState
+        }
     }
 
     func handleGizmoTransformChanged(
