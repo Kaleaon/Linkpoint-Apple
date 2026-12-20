@@ -461,6 +461,8 @@ struct ObjectBuySheetView: View {
 /// Copy to Inventory, Copy & Wear, per-item Copy, and delete
 /// with confirm. Callback-driven contract — see header.
 struct ContentsActionsView: View {
+    @Environment(\.locale) private var locale
+
     let items: [ShoppingTaskItem]
     let copyBusy: Bool
     let statusMessage: String?
@@ -468,16 +470,35 @@ struct ContentsActionsView: View {
     let onCopyAndWear: () -> Void
     let onCopyItem: (ShoppingTaskItem) -> Void
     let onRemoveItem: (ShoppingTaskItem) -> Void
+    var isLoading: Bool = false
     var canCopyItems: Bool = true
     var canAddItems: Bool = false
     var canCreateScript: Bool = false
     var canRemoveItems: Bool = true
+    var canControlScripts: Bool = false
+    var scriptRunningStates: [UUID: Bool] = [:]
+    var scriptControlBusyIds: Set<UUID> = []
+    var resetAllScriptsBusy: Bool = false
+    var showsCopyAndWear: Bool = true
+    var emptyStateMessage: String?
     var capabilityNotice: String?
     var onAddFromInventory: (() -> Void)?
     var onNewScript: (() -> Void)?
+    var onResetAllScripts: (() -> Void)?
     var onOpenItem: ((ShoppingTaskItem) -> Void)?
+    var onToggleScriptRunning: ((ShoppingTaskItem, Bool) -> Void)?
+    var onResetScript: ((ShoppingTaskItem) -> Void)?
 
     @State private var confirmRemoveItem: ShoppingTaskItem?
+    @State private var filterQuery = ""
+
+    private var filteredItems: [ShoppingTaskItem] {
+        ContentsActionsPolicy.filterItems(items, query: filterQuery)
+    }
+
+    private var hasScripts: Bool {
+        !ContentsActionsPolicy.scriptItems(in: items).isEmpty
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -520,6 +541,18 @@ struct ContentsActionsView: View {
                 }
             }
 
+            if let onResetAllScripts, hasScripts {
+                Button {
+                    onResetAllScripts()
+                } label: {
+                    Label(ContentsActionsPolicy.resetScriptsLabel, systemImage: "arrow.counterclockwise")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(copyBusy || resetAllScriptsBusy || !canControlScripts)
+                .accessibilityIdentifier("contents_reset_all_scripts")
+            }
+
             if !items.isEmpty {
                 HStack(spacing: 8) {
                     Button(L10n.Shell.Ui.copyToInventory.key) { onCopyToInventory() }
@@ -527,53 +560,133 @@ struct ContentsActionsView: View {
                         .disabled(copyBusy || !canCopyItems)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("contents_copy_to_inventory")
-                    Button(L10n.Shell.Ui.copyWear.key) { onCopyAndWear() }
-                        .buttonStyle(.bordered)
-                        .disabled(copyBusy || !canCopyItems)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("contents_copy_and_wear")
-                }
-            }
-            ForEach(items) { item in
-                HStack(spacing: 12) {
-                    if item.canOpenInEditor, let onOpenItem {
-                        Button {
-                            onOpenItem(item)
-                        } label: {
-                            itemRowLabel(item: item, showsDisclosure: true)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .linkpointEntityActionLabel(
-                            action: item.isScript ? "Open script" : "Open notecard",
-                            entity: item.name,
-                            fallbackEntity: item.typeLabel
-                        )
-                        .accessibilityIdentifier(item.isScript ? "contents_open_script" : "contents_open_notecard")
-                    } else {
-                        itemRowLabel(item: item, showsDisclosure: false)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    Button(L10n.Shell.Common.copy.key) { onCopyItem(item) }
-                        .buttonStyle(.bordered)
-                        .disabled(copyBusy || !canCopyItems)
-                        .frame(minHeight: 44)
-                        .linkpointEntityActionLabel(action: "Copy", entity: item.name, fallbackEntity: "item")
-                        .accessibilityIdentifier("contents_copy_item")
-                    if item.canModify {
-                        Button(role: .destructive) {
-                            confirmRemoveItem = item
-                        } label: {
-                            Image(systemName: "trash")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .disabled(copyBusy || !canRemoveItems)
-                        .linkpointEntityActionLabel(action: "Remove", entity: item.name, fallbackEntity: "item")
-                        .accessibilityIdentifier("contents_delete_item")
+                    if showsCopyAndWear {
+                        Button(L10n.Shell.Ui.copyWear.key) { onCopyAndWear() }
+                            .buttonStyle(.bordered)
+                            .disabled(copyBusy || !canCopyItems)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("contents_copy_and_wear")
                     }
                 }
-                .frame(minHeight: 44)
             }
+
+            if !items.isEmpty || !filterQuery.isEmpty {
+                HStack(alignment: .bottom, spacing: 8) {
+                    AccessibleLabeledTextField(
+                        ContentsActionsPolicy.filterLabel,
+                        text: $filterQuery,
+                        prompt: ContentsActionsPolicy.filterPlaceholder,
+                        accessibilityIdentifier: "contents_filter_field"
+                    )
+                    if !filterQuery.isEmpty {
+                        Button(L10n.Common.clear.key) {
+                            filterQuery = ""
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("contents_filter_clear")
+                    }
+                }
+            }
+
+            if isLoading && items.isEmpty {
+                AccessibleLoadingRow(ContentsActionsPolicy.loadingContentsText)
+                    .accessibilityIdentifier("contents_loading_indicator")
+            } else if items.isEmpty {
+                if let emptyStateMessage, !emptyStateMessage.isEmpty {
+                    Text(emptyStateMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("contents_empty_state")
+                }
+            } else if filteredItems.isEmpty {
+                Text(ContentsActionsPolicy.noMatchingContentsText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("contents_filter_empty")
+            } else {
+                ForEach(filteredItems) { item in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 12) {
+                            if item.canOpenInEditor, let onOpenItem {
+                                Button {
+                                    onOpenItem(item)
+                                } label: {
+                                    itemRowLabel(item: item, showsDisclosure: true)
+                                }
+                                .buttonStyle(.plain)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .linkpointEntityActionLabel(
+                                    action: item.isScript ? "Open script" : "Open notecard",
+                                    entity: item.name,
+                                    fallbackEntity: item.typeLabel
+                                )
+                                .accessibilityIdentifier(item.isScript ? "contents_open_script" : "contents_open_notecard")
+                            } else {
+                                itemRowLabel(item: item, showsDisclosure: false)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            Button(L10n.Shell.Common.copy.key) { onCopyItem(item) }
+                                .buttonStyle(.bordered)
+                                .disabled(copyBusy || !canCopyItems)
+                                .frame(minHeight: 44)
+                                .linkpointEntityActionLabel(action: "Copy", entity: item.name, fallbackEntity: "item")
+                                .accessibilityIdentifier("contents_copy_item")
+                            if item.canModify {
+                                Button(role: .destructive) {
+                                    confirmRemoveItem = item
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                }
+                                .disabled(copyBusy || !canRemoveItems)
+                                .linkpointEntityActionLabel(action: "Remove", entity: item.name, fallbackEntity: "item")
+                                .accessibilityIdentifier("contents_delete_item")
+                            }
+                        }
+                        .frame(minHeight: 44)
+
+                        if item.isScript && (onToggleScriptRunning != nil || onResetScript != nil) {
+                            let scriptBusy = copyBusy || resetAllScriptsBusy || scriptControlBusyIds.contains(item.itemId)
+                            let scriptControlsEnabled = !scriptBusy && canControlScripts && item.canModify
+                            let runningLabel = L10n.Shell.Ui.lslRunning.localized(in: locale)
+                            let scriptIdSlug = item.itemId.uuidString.lowercased()
+                            HStack(spacing: 12) {
+                                if let onToggleScriptRunning {
+                                    AccessibleInlineToggle(
+                                        title: runningLabel,
+                                        isOn: Binding(
+                                            get: { scriptRunningStates[item.itemId] ?? true },
+                                            set: { newValue in
+                                                onToggleScriptRunning(item, newValue)
+                                            }
+                                        ),
+                                        accessibilityLabel: "\(runningLabel) \(item.name)",
+                                        enabled: scriptControlsEnabled,
+                                        accessibilityIdentifier: "contents_script_running_\(scriptIdSlug)"
+                                    )
+                                    .linkpointFont(.subheadline)
+                                }
+                                Spacer(minLength: 4)
+                                if let onResetScript {
+                                    Button {
+                                        onResetScript(item)
+                                    } label: {
+                                        Label(L10n.Shell.Common.reset.key, systemImage: "arrow.counterclockwise")
+                                            .frame(minHeight: 44)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(!scriptControlsEnabled)
+                                    .linkpointEntityActionLabel(action: "Reset", entity: item.name, fallbackEntity: "script")
+                                    .accessibilityIdentifier("contents_script_reset_\(scriptIdSlug)")
+                                }
+                            }
+                            .padding(.leading, 26)
+                        }
+                    }
+                }
+            }
+
             if let statusMessage {
                 Text(statusMessage)
                     .linkpointFont(.subheadline)

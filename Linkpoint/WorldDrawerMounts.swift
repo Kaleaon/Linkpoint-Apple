@@ -128,6 +128,9 @@ enum WorldDrawerGeometry {
         /// Optional dedicated Build Studio callback; when nil, `.buildStudio`
         /// taps fall through to `onSelectToolItem`.
         var onOpenBuildStudio: (() -> Void)?
+        /// Optional callback invoked when `NonModalPanelFocusPolicy` transfers
+        /// or restores accessibility focus for a HUD drawer.
+        var onFocusAction: ((NonModalPanelFocusPolicy.Action) -> Void)?
 
         var body: some View {
             Group {
@@ -137,10 +140,26 @@ enum WorldDrawerGeometry {
                         QuickPrefsView()
                             .linkpointScreenSurface()
                             .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                            .linkpointOverlayPane(.quickPrefs)
+                            .linkpointNonModalPanelFocus(
+                                panelId: "world_drawer_quick_prefs",
+                                focusKey: "quickPrefs",
+                                restoreElementId: "world_quick_prefs_chip",
+                                restoreTargetPresent: !cockpit.zenMode,
+                                onFocusAction: onFocusAction
+                            )
                     case .ao:
                         ClientAoSettingsView(store: aoStore, adapter: aoAdapter)
                             .linkpointScreenSurface()
                             .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                            .linkpointOverlayPane(.ao)
+                            .linkpointNonModalPanelFocus(
+                                panelId: "world_drawer_ao",
+                                focusKey: "ao",
+                                restoreElementId: "world_ao_chip",
+                                restoreTargetPresent: !cockpit.zenMode,
+                                onFocusAction: onFocusAction
+                            )
                     case .toolsMenu:
                         WorldToolsMenu(
                             cockpit: cockpit,
@@ -174,6 +193,14 @@ enum WorldDrawerGeometry {
                             }
                         )
                         .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
+                        .linkpointOverlayPane(.toolsMenu)
+                        .linkpointNonModalPanelFocus(
+                            panelId: "world_drawer_tools_menu",
+                            focusKey: "toolsMenu",
+                            restoreElementId: "world_tools_menu_chip",
+                            restoreTargetPresent: !cockpit.zenMode,
+                            onFocusAction: onFocusAction
+                        )
                     case .places:
                         PlacesDrawerView(
                             worldInput: worldInput,
@@ -192,6 +219,14 @@ enum WorldDrawerGeometry {
                             }
                         )
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                        .linkpointOverlayPane(.places)
+                        .linkpointNonModalPanelFocus(
+                            panelId: "world_drawer_places",
+                            focusKey: "places",
+                            restoreElementId: "world_places_chip",
+                            restoreTargetPresent: !cockpit.zenMode,
+                            onFocusAction: onFocusAction
+                        )
                     case .eepEditor, .none:
                         EmptyView()
                     }
@@ -221,6 +256,7 @@ enum WorldDrawerGeometry {
         var savedPresets: [EepPresetRecord] = []
         var onApplyPreset: (EepPresetRecord) -> Void = { _ in }
         var onDeletePreset: (EepPresetRecord) -> Void = { _ in }
+        var onFocusAction: ((NonModalPanelFocusPolicy.Action) -> Void)?
 
         var body: some View {
             Group {
@@ -251,6 +287,14 @@ enum WorldDrawerGeometry {
                         }
                     )
                     .frame(maxWidth: WorldDrawerGeometry.eepDrawerMaxWidth)
+                    .linkpointOverlayPane(.eepEditor)
+                    .linkpointNonModalPanelFocus(
+                        panelId: "world_drawer_eep_editor",
+                        focusKey: "eepEditor",
+                        restoreElementId: "world_tools_menu_chip",
+                        restoreTargetPresent: !cockpit.zenMode,
+                        onFocusAction: onFocusAction
+                    )
                 }
             }
             .padding(.top, WorldDrawerGeometry.eepDrawerTopOffset)
