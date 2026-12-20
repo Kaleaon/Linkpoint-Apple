@@ -733,5 +733,51 @@ final class ClientAoTests: XCTestCase {
         XCTAssertFalse(decoded.sets[0].yieldToHudAo)
         XCTAssertTrue(decoded.sets[0].slotConfigs.isEmpty)
         XCTAssertTrue(decoded.sets[0].slotConfigFor(.stand).randomize)
+        XCTAssertNil(decoded.sets[0].sitOverrideMode)
+    }
+
+    func testCodecSitModeCanonicalRoundTrip() {
+        // Legacy sets (nil explicit mode) round-trip identically
+        // for both boolean values; explicit .off / .always
+        // canonicalize to the legacy form on decode; only
+        // .smart stays explicit.
+        for sits in [false, true] {
+            let legacy = ClientAoProfile(
+                enabled: true, activeSetId: "s1",
+                sets: [ClientAoSet(
+                    id: "s1", name: "Main", overrideSits: sits
+                )]
+            )
+            XCTAssertEqual(
+                ClientAoCodec.decode(ClientAoCodec.encode(legacy)),
+                legacy
+            )
+        }
+        for mode in [ClientAoSitOverrideMode.off, .always] {
+            let explicit = ClientAoProfile(
+                enabled: true, activeSetId: "s1",
+                sets: [ClientAoSet(id: "s1", name: "Main")
+                    .withSitOverrideMode(mode)]
+            )
+            let decoded = ClientAoCodec.decode(
+                ClientAoCodec.encode(explicit)
+            )
+            XCTAssertNil(decoded.sets[0].sitOverrideMode)
+            XCTAssertEqual(
+                decoded.sets[0].resolvedSitOverrideMode(), mode
+            )
+            XCTAssertEqual(
+                decoded.sets[0].overrideSits, mode == .always
+            )
+        }
+        let smart = ClientAoProfile(
+            enabled: true, activeSetId: "s1",
+            sets: [ClientAoSet(id: "s1", name: "Main")
+                .withSitOverrideMode(.smart)]
+        )
+        XCTAssertEqual(
+            ClientAoCodec.decode(ClientAoCodec.encode(smart)),
+            smart
+        )
     }
 }

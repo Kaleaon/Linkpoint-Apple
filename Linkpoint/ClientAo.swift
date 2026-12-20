@@ -824,6 +824,17 @@ enum ClientAoCodec {
                 let parsedSitMode = ClientAoSitOverrideMode.fromKey(
                     parts.count > 8 ? parts[8] : nil
                 ) ?? (sits ? .always : .off)
+                // Canonical form: `.off` / `.always` are exactly
+                // what the legacy `overrideSits` boolean derives,
+                // so they decode back to a nil explicit mode.
+                // Only `.smart` (not derivable from the boolean)
+                // stays explicit. Without this, encoding a
+                // legacy set (nil mode) and decoding it back
+                // produced an explicit mode and broke profile
+                // round-trip equality (simulator CI on
+                // eddad618: testStoreFileRoundTrip +
+                // testStoreLegacyUppercaseFallbackAndMigrationOnSave).
+                // The wire format is unchanged.
                 setsById[id] = ClientAoSet(
                     id: id,
                     name: name,
@@ -832,7 +843,8 @@ enum ClientAoCodec {
                     overrideSits: parsedSitMode == .always,
                     yieldToHudAo: yieldHud,
                     mouselookStandDisable: mouselookDisable,
-                    sitOverrideMode: parsedSitMode
+                    sitOverrideMode: parsedSitMode == .smart
+                        ? .smart : nil
                 )
                 setOrder.append(id)
             } else if line.hasPrefix("slotcfg|") {
