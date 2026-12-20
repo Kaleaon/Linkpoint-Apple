@@ -2947,17 +2947,23 @@ final class SessionBridge {
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
-        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
+        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st, position in
             guard let session = self?.session else { return }
             let safeUv0 = uv.0.isFinite ? uv.0 : 0.5
             let safeUv1 = uv.1.isFinite ? uv.1 : 0.5
             let safeSt0 = st.0.isFinite ? st.0 : 0.5
             let safeSt1 = st.1.isFinite ? st.1 : 0.5
+            let safePosition: [Float]
+            if let position, position.0.isFinite, position.1.isFinite, position.2.isFinite {
+                safePosition = [position.0, position.1, position.2]
+            } else {
+                safePosition = [0, 0, 0]
+            }
             let surface = linkpoint_base.Messages.GrabSurfaceInfo(
                 uvCoord: Self.kotlinFloatArray(from: [safeUv0, safeUv1, 0]),
                 stCoord: Self.kotlinFloatArray(from: [safeSt0, safeSt1, 0]),
                 faceIndex: Int32(face),
-                position: Self.kotlinFloatArray(from: [0, 0, 0]),
+                position: Self.kotlinFloatArray(from: safePosition),
                 normal: Self.kotlinFloatArray(from: [0, 0, 0]),
                 binormal: Self.kotlinFloatArray(from: [0, 0, 0])
             )

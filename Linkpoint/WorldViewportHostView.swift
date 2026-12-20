@@ -498,9 +498,7 @@ final class WorldViewportHostController {
                 teleportStore: teleportStore,
                 lifecycleStore: lifecycleStore
             )
-            bottomEnd.wornHuds = engine.hudLayout.wornHuds
-            bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-            bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+            syncBottomEndHudState(from: engine)
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: commerceStore.rlvaRestrictions).hudHidden
             cockpit.cameraModeLabel = engine.cameraState.mode.label
@@ -576,9 +574,7 @@ final class WorldViewportHostController {
             renderingStore.publishLiveSceneSnapshot(disconnectedSnapshot)
             engine.syncLiveScene(disconnectedSnapshot)
         }
-        bottomEnd.wornHuds = engine.hudLayout.wornHuds
-        bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-        bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+        syncBottomEndHudState(from: engine)
         if let boundCommerceStore {
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: boundCommerceStore.rlvaRestrictions).hudHidden
@@ -594,6 +590,20 @@ final class WorldViewportHostController {
             renderingStore.refreshLodDebugSnapshot()
         }
         syncGizmoState()
+    }
+
+    func syncBottomEndHudState(from engine: WorldRenderEngine? = nil) {
+        let resolvedEngine = engine ?? self.engine
+        guard let resolvedEngine else { return }
+        bottomEnd.wornHuds = resolvedEngine.hudLayout.wornHuds
+        bottomEnd.displayedHudId = resolvedEngine.hudLayout.displayedHudId
+        bottomEnd.showAllHuds = resolvedEngine.hudLayout.showAllHuds
+        bottomEnd.visibleHudIds = resolvedEngine.hudVisibilityState.visibleIds.map {
+            Int64(bitPattern: $0)
+        }
+        bottomEnd.frontHudId = resolvedEngine.hudVisibilityState.frontHudId.map {
+            Int64(bitPattern: $0)
+        }
     }
 
     private func startSceneSyncTimer() {
@@ -2607,13 +2617,15 @@ struct WorldViewportHostView: View {
             },
             onSelectHud: { localId in
                 controller.engine?.selectHud(localId: localId)
-                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
-                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+                controller.syncBottomEndHudState()
+            },
+            onBringHudToFront: { localId in
+                controller.engine?.bringHudToFront(localId: localId)
+                controller.syncBottomEndHudState()
             },
             onSetShowAllHuds: { show in
                 controller.engine?.setShowAllHuds(show)
-                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
-                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+                controller.syncBottomEndHudState()
             }
         )
     }
@@ -2654,11 +2666,17 @@ struct WorldViewportHostView: View {
             controller.buildStatusMessage = notice
             return
         }
+        if let hudRootLocalId = pick.hudRootLocalId {
+            controller.engine?.bringHudToFront(localId: hudRootLocalId)
+            controller.syncBottomEndHudState()
+        }
+        let touchPosition = pick.hudTouchPosition.map { ($0.x, $0.y, $0.z) }
         commerceInventoryStore.touchObject(
             localId: pick.localId,
             face: pick.face,
             uv: (pick.uv.x, pick.uv.y),
-            st: (pick.st.x, pick.st.y)
+            st: (pick.st.x, pick.st.y),
+            position: touchPosition
         )
     }
 

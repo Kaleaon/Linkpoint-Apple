@@ -124,6 +124,10 @@ struct WorldBottomEndState: Equatable {
     var displayedHudId: Int64?
     /// Firestorm-style Show HUD Attachments toggle displaying all worn HUDs at their slot anchors.
     var showAllHuds: Bool = false
+    /// Currently visible HUD root local ids in back-to-front z-order.
+    var visibleHudIds: [Int64] = []
+    /// Front-most visible HUD root local id (end of `visibleHudIds`), if any.
+    var frontHudId: Int64?
     /// RLVa `@showhud=n` held (session 1473): the HUD chip menu
     /// (selector) and scale row hide with the HUDs themselves, so
     /// worn-HUD names do not leak and the durable displayed/showAll
@@ -162,6 +166,15 @@ struct WorldBottomEndState: Equatable {
 
     var hudChipVisible: Bool { !rlvaHudHidden && !wornHuds.isEmpty }
     var flyUpDownVisible: Bool { isFlying }
+    var hasMultipleVisibleHuds: Bool { !rlvaHudHidden && visibleHudIds.count > 1 }
+
+    func isHudFront(_ localId: Int64) -> Bool {
+        hasMultipleVisibleHuds && visibleHudIds.contains(localId) && frontHudId == localId
+    }
+
+    func canBringHudToFront(_ localId: Int64) -> Bool {
+        hasMultipleVisibleHuds && visibleHudIds.contains(localId) && frontHudId != localId
+    }
 
     /// Toggle Cam: closing it hides the hover popover
     /// (Android: `if (!next) showHoverPopover = false`).
@@ -279,6 +292,8 @@ struct WorldBottomEndActions {
     /// Select a HUD by local id, or nil for none (Android
     /// `renderer.selectHud(…)`).
     var onSelectHud: (Int64?) -> Void = { _ in }
+    /// Promote an already-visible background HUD to the front layer.
+    var onBringHudToFront: (Int64) -> Void = { _ in }
     /// Toggle Firestorm-style Show All HUD Attachments mode.
     var onSetShowAllHuds: (Bool) -> Void = { _ in }
 }
@@ -568,6 +583,17 @@ struct WorldBottomEndCluster: View {
         }
     }
 
+    private func hudMenuItemLabel(for hud: WorldHudRef) -> String {
+        var parts = [hud.label]
+        if state.displayedHudId == hud.localId {
+            parts.append("shown")
+        }
+        if state.isHudFront(hud.localId) {
+            parts.append(L10n.World.hudFrontBadge.localized(in: locale))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var hudChip: some View {
         Menu {
             Button(action: { actions.onSetShowAllHuds(!state.showAllHuds) }, label: {
@@ -576,9 +602,26 @@ struct WorldBottomEndCluster: View {
             Divider()
             ForEach(state.wornHuds) { hud in
                 Button(action: { actions.onSelectHud(hud.localId) }, label: {
-                    Text(state.displayedHudId == hud.localId ? "\(hud.label) · shown" : hud.label)
+                    Text(hudMenuItemLabel(for: hud))
                 })
             }
+            if state.hasMultipleVisibleHuds {
+                let backgroundHuds = state.wornHuds.filter { state.canBringHudToFront($0.localId) }
+                if !backgroundHuds.isEmpty {
+                    Divider()
+                    Section(L10n.World.hudBringToFront.key) {
+                        ForEach(backgroundHuds) { hud in
+                            Button(action: { actions.onBringHudToFront(hud.localId) }, label: {
+                                Text(L10n.World.hudBringToFrontNamed.formatted(
+                                    in: locale,
+                                    ["name": hud.label]
+                                ))
+                            })
+                        }
+                    }
+                }
+            }
+            Divider()
             Button(action: { actions.onSelectHud(nil) }, label: {
                 Text(L10n.Shell.Common.none.key)
             })
