@@ -325,38 +325,9 @@ struct ParcelInfoView: View {
                     .padding()
                 #endif
             }
-            .sheet(
-                item: $activeParcelVideo,
-                onDismiss: {
-                    parcelAudioPlayer.setParcelVideoActive(false)
-                },
-                content: { target in
-                    let settings = voiceStore.soundAudioSettings
-                    let mediaState = parcelAudioPlayer.mediaAudioState
-                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    ParcelVideoPlayerSheetView(
-                        target: target,
-                        effectiveVolume: effectiveVolume,
-                        isMuted: isEffectivelyMuted,
-                        isMainMuted: settings.mainMuted,
-                        onToggleMute: {
-                            isParcelVideoMuted.toggle()
-                        },
-                        onClose: {
-                            activeParcelVideo = nil
-                            parcelAudioPlayer.setParcelVideoActive(false)
-                        }
-                    )
-                }
+            .parcelVideoPlayerSheet(
+                activeParcelVideo: $activeParcelVideo,
+                isParcelVideoMuted: $isParcelVideoMuted
             )
             .sheet(item: $activeParcelWebSnapshot) { snapshot in
                 SharedMediaSheetView(
@@ -1122,7 +1093,17 @@ struct ParcelInfoView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    parcelAudioPlayer.togglePlayPause()
+                    let nextEnabled = !isPlayingOrLoading
+                    if voiceStore.soundAudioSettings.parcelStreamEnabled != nextEnabled {
+                        voiceStore.setParcelStreamEnabled(nextEnabled)
+                    }
+                    if nextEnabled {
+                        if !parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                            parcelAudioPlayer.play()
+                        }
+                    } else if parcelAudioPlayer.isStreamEnabled || parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                        parcelAudioPlayer.pause()
+                    }
                 } label: {
                     Label(
                         isPlayingOrLoading ? "Pause" : "Play",
@@ -1149,6 +1130,9 @@ struct ParcelInfoView: View {
 
             if parcelAudioPlayer.suspensionReason != .none, parcelAudioPlayer.validatedStreamUrl != nil {
                 Button {
+                    if !voiceStore.soundAudioSettings.parcelStreamEnabled {
+                        voiceStore.setParcelStreamEnabled(true)
+                    }
                     parcelAudioPlayer.play()
                 } label: {
                     Label(L10n.Shell.Ui.resumeAudio.key, systemImage: "arrow.clockwise.circle.fill")
@@ -1242,50 +1226,22 @@ struct ParcelInfoView: View {
     }
 
     private func openValidatedParcelMedia(_ rawUrl: String) {
-        let validation = ParcelMediaUrlValidation.validate(
-            rawUrl,
-            policy: lifecycleStore.endpointSecurityPolicy
+        let decision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: rawUrl,
+            parcelDisplayName: parcel?.displayName,
+            endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+            preferences: sharedMediaStore.preferences
         )
-        switch validation {
-        case .allowed(let url, let host):
-            switch ParcelMediaContentKind.classify(url: url) {
-            case .directVideo:
-                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
-                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
-                }
-                if isBlockedHost {
-                    mediaErrorMessage = "Blocked media domain '\(host)' in Sound & Media settings."
-                    return
-                }
-                mediaErrorMessage = nil
-                parcelAudioPlayer.setParcelVideoActive(true)
-                activeParcelVideo = ParcelVideoTarget(
-                    title: parcel?.displayName ?? "Parcel Video",
-                    url: url,
-                    verifiedHost: host
-                )
-            case .webPage:
-                let webDecision = SharedMediaUrlValidator.validate(
-                    url.absoluteString,
-                    face: nil,
-                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                    preferences: sharedMediaStore.preferences
-                )
-                switch webDecision {
-                case .allowed(let validatedUrl, _):
-                    mediaErrorMessage = nil
-                    activeParcelWebSnapshot = ParcelMediaSnapshotBuilder.snapshot(
-                        title: parcel?.displayName ?? "Parcel Media",
-                        url: validatedUrl
-                    )
-                case .blocked(let reason):
-                    mediaErrorMessage = reason
-                }
-            }
+        switch decision {
+        case .directVideo(let target):
+            mediaErrorMessage = nil
+            parcelAudioPlayer.setParcelVideoActive(true)
+            activeParcelVideo = target
+        case .webPage(let snapshot):
+            mediaErrorMessage = nil
+            activeParcelWebSnapshot = snapshot
         case .blocked(let reason):
             mediaErrorMessage = reason
-        case .empty:
-            mediaErrorMessage = "No parcel media URL is set for this parcel."
         }
     }
 
@@ -2093,6 +2049,7 @@ private struct BuyLandSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
@@ -2546,7 +2503,9 @@ private struct BuyLandSheetView: View {
             .padding(.vertical, 12)
             .accessibilityIdentifier("buy_land_confirm_button")
         }
-        .background(.regularMaterial)
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency)
+        )
     }
 
     private func startCovenantRequest(isRetry: Bool) {
@@ -2558,9 +2517,8 @@ private struct BuyLandSheetView: View {
         let generation = covenantGeneration
         covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.beginRequest(generation: generation)
 
-        let timeoutNs = UInt64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs) * 1_000_000
         covenantTimeoutTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: timeoutNs)
+            try? await Task.sleep(for: .milliseconds(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs))
             guard !Task.isCancelled else { return }
             covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.timeoutElapsed(
                 current: covenantLoadState,

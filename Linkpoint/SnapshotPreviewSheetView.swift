@@ -4,10 +4,67 @@
 // + Freeze Frame / Auto-Refresh controls, two-step Photo Album J2K upload,
 // Profile Feed, Postcard Email, Local Save, and OS Share Sheet handoff.
 
+import Foundation
+
+// MARK: - Background Snapshot Disk I/O
+
+enum SnapshotTemporaryFileIO {
+    /// Writes `data` atomically to `url` on a user-initiated detached task so
+    /// full-resolution snapshot writes never block `@MainActor`.
+    nonisolated static func writeAtomically(data: Data, to url: URL) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try data.write(to: url, options: .atomic)
+        }.value
+    }
+
+    /// Writes `data` atomically into a unique subdirectory under `baseDirectory`
+    /// (defaulting to `FileManager.default.temporaryDirectory`) so consecutive
+    /// shares with the same sanitized filename never collide with a pending
+    /// background cleanup.
+    nonisolated static func writeTemporaryShareFile(
+        data: Data,
+        fileNamePrefix: String,
+        fileExtension: String,
+        baseDirectory: URL = FileManager.default.temporaryDirectory
+    ) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) {
+            let exportDir = baseDirectory.appendingPathComponent(
+                "linkpoint-snapshot-share-\(UUID().uuidString)",
+                isDirectory: true
+            )
+            try FileManager.default.createDirectory(at: exportDir, withIntermediateDirectories: true)
+            let fileURL = exportDir.appendingPathComponent(
+                "\(fileNamePrefix).\(fileExtension)",
+                isDirectory: false
+            )
+            do {
+                try data.write(to: fileURL, options: .atomic)
+                return fileURL
+            } catch {
+                try? FileManager.default.removeItem(at: exportDir)
+                throw error
+            }
+        }.value
+    }
+
+    /// Removes a temporary share file (and its unique parent directory if created
+    /// by `writeTemporaryShareFile`) on a utility detached task.
+    @discardableResult
+    nonisolated static func removeTemporaryShareFile(at fileURL: URL) -> Task<Void, Never> {
+        Task.detached(priority: .utility) {
+            let parentDir = fileURL.deletingLastPathComponent()
+            if parentDir.lastPathComponent.hasPrefix("linkpoint-snapshot-share-") {
+                try? FileManager.default.removeItem(at: parentDir)
+            } else {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+        }
+    }
+}
+
 #if canImport(CoreImage)
     import CoreImage
     import CoreImage.CIFilterBuiltins
-    import Foundation
 
     enum SnapshotCoreImageFilterEngine {
         private static let context = CIContext(options: [.useSoftwareRenderer: false])
@@ -336,9 +393,11 @@
 
             case .denied, .restricted, .notDetermined:
                 do {
-                    let url = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("\(fileNamePrefix).\(format.fileExtension)")
-                    try data.write(to: url, options: .atomic)
+                    let url = try await SnapshotTemporaryFileIO.writeTemporaryShareFile(
+                        data: data,
+                        fileNamePrefix: fileNamePrefix,
+                        fileExtension: format.fileExtension
+                    )
                     return .needsShareFallback(url)
                 } catch {
                     return .failed("Photos access is disabled and temporary export failed: \(error.localizedDescription)")
@@ -528,8 +587,8 @@
             .accessibilityIdentifier("snapshot_preview_sheet")
             .sheet(isPresented: $showingShareSheet, onDismiss: {
                 if let url = shareFileURL {
-                    try? FileManager.default.removeItem(at: url)
                     shareFileURL = nil
+                    SnapshotTemporaryFileIO.removeTemporaryShareFile(at: url)
                 }
             }, content: {
                 if let url = shareFileURL {
@@ -580,7 +639,13 @@
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(theme.scheme.scrim.color.opacity(0.85))
+                        .fill(
+                            theme.scrimSurfaceColor(
+                                theme.scheme.scrim,
+                                opacity: 0.85,
+                                reduceTransparency: reduceTransparency
+                            )
+                        )
                         .overlay {
                             if let image = filteredPreviewImage ?? capturedImage {
                                 Image(uiImage: image)
@@ -619,7 +684,11 @@
                                     .background(
                                         state.framingMode == mode
                                             ? Color.accentColor
-                                            : theme.scheme.scrim.color.opacity(0.65),
+                                            : theme.scrimSurfaceColor(
+                                                theme.scheme.scrim,
+                                                opacity: 0.65,
+                                                reduceTransparency: reduceTransparency
+                                            ),
                                         in: Capsule()
                                     )
                                     .foregroundStyle(theme.scheme.onPrimary.color)
@@ -1323,7 +1392,7 @@
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(.bar)
+            .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
         }
 
         // MARK: - Actions
@@ -1505,9 +1574,11 @@
             }
 
             do {
-                let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("\(prefix).\(format.fileExtension)")
-                try encoded.data.write(to: url, options: .atomic)
+                let url = try await SnapshotTemporaryFileIO.writeTemporaryShareFile(
+                    data: encoded.data,
+                    fileNamePrefix: prefix,
+                    fileExtension: format.fileExtension
+                )
                 shareFileURL = url
                 showingShareSheet = true
                 state.setLocalSaveStatus(.idle)
@@ -2053,6 +2124,7 @@
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
         @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointReduceTransparency) private var reduceTransparency
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(CameraDirectorStore.self) private var cameraDirectorStore
@@ -2276,7 +2348,13 @@
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(theme.scheme.scrim.color.opacity(0.85))
+                        .fill(
+                            theme.scrimSurfaceColor(
+                                theme.scheme.scrim,
+                                opacity: 0.85,
+                                reduceTransparency: reduceTransparency
+                            )
+                        )
                         .overlay {
                             if let image = filteredPreviewImage ?? capturedImage {
                                 Image(nsImage: image)
@@ -2308,7 +2386,11 @@
                                     .background(
                                         state.framingMode == mode
                                             ? Color.accentColor
-                                            : theme.scheme.scrim.color.opacity(0.65),
+                                            : theme.scrimSurfaceColor(
+                                                theme.scheme.scrim,
+                                                opacity: 0.65,
+                                                reduceTransparency: reduceTransparency
+                                            ),
                                         in: Capsule()
                                     )
                                     .foregroundStyle(theme.scheme.onPrimary.color)
@@ -2996,7 +3078,7 @@
                 return
             }
             do {
-                try encoded.data.write(to: url, options: .atomic)
+                try await SnapshotTemporaryFileIO.writeAtomically(data: encoded.data, to: url)
                 state.setLocalSaveStatus(
                     .saved(
                         L10n.Shell.Typed.Status.snapshotSavedDimensions.formatted(
@@ -3051,9 +3133,11 @@
             }
 
             do {
-                let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("\(prefix).\(format.fileExtension)")
-                try encoded.data.write(to: url, options: .atomic)
+                let url = try await SnapshotTemporaryFileIO.writeTemporaryShareFile(
+                    data: encoded.data,
+                    fileNamePrefix: prefix,
+                    fileExtension: format.fileExtension
+                )
                 if let contentView = NSApp.keyWindow?.contentView {
                     let picker = NSSharingServicePicker(items: [url])
                     let anchorRect = NSRect(

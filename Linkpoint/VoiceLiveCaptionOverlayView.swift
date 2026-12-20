@@ -19,6 +19,7 @@ import SwiftUI
 struct VoiceLiveCaptionOverlayView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.linkpointHighContrast) private var highContrast
     @Environment(\.linkpointReduceMotion) private var inAppReduceMotion
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -42,9 +43,11 @@ struct VoiceLiveCaptionOverlayView: View {
     }
 
     private var surfaceBackground: Color {
-        effectiveHighContrast
-            ? theme.scheme.surface.color
-            : theme.scheme.surface.color.opacity(0.94)
+        theme.scrimSurfaceColor(
+            theme.scheme.surface,
+            opacity: effectiveHighContrast ? 1.0 : 0.94,
+            reduceTransparency: reduceTransparency
+        )
     }
 
     private var borderColor: Color {

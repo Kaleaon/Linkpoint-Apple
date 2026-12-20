@@ -691,7 +691,7 @@ struct GroupInfoHubSheet: View {
                             }
                             .frame(minHeight: 48)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityIdentifier("group_info_member_row_\(member.id.uuidString)")
                     }
 

@@ -61,6 +61,7 @@ import SwiftUI
 /// The live minimap strip + WAYPOINT row (U-79, M2).
 struct MinimapView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NavigationCoordinator.self) private var navigation
@@ -331,7 +332,7 @@ struct MinimapView: View {
                     Text(region)
                         .linkpointFont(.caption)
                         .foregroundStyle(mapPalette.overlayInk.color)
-                        .minimapOverlayLabelScrim(mapPalette)
+                        .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
                 }
@@ -381,7 +382,7 @@ struct MinimapView: View {
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(mapPalette.overlayInk.color)
-                        .minimapOverlayLabelScrim(mapPalette)
+                        .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                         .position(x: size / 2, y: size / 2 + 18)
                 }
             }
@@ -429,7 +430,7 @@ struct MinimapView: View {
                 Text(ring.localizedLabel(in: locale))
                     .linkpointFont(.caption2)
                     .foregroundStyle(mapPalette.overlayInk.color)
-                    .minimapOverlayLabelScrim(mapPalette)
+                    .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                     .position(x: centre + 3, y: centre - radius + 11)
             }
         }
@@ -546,7 +547,7 @@ struct MinimapView: View {
                         Text(MinimapDistanceLabel.text(metres: distance, locale: locale))
                             .linkpointFont(.caption2)
                             .foregroundStyle(mapPalette.overlayInk.color)
-                            .minimapOverlayLabelScrim(mapPalette)
+                            .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                             .offset(y: 14)
                     }
                 }
@@ -613,7 +614,7 @@ struct MinimapView: View {
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(mapPalette.overlayInk.color)
-                            .minimapOverlayLabelScrim(mapPalette)
+                            .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                     }
                 }
             )
@@ -645,7 +646,7 @@ struct MinimapView: View {
                     Text(MinimapDistanceLabel.text(metres: distance, locale: locale))
                         .linkpointFont(.caption2)
                         .foregroundStyle(mapPalette.overlayInk.color)
-                        .minimapOverlayLabelScrim(mapPalette)
+                        .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                         .offset(y: 14)
                 }
             }
@@ -1103,13 +1104,17 @@ struct MinimapView: View {
 /// edge distance, ping type) rides this scrim.
 private extension View {
     func minimapOverlayLabelScrim(
-        _ palette: MapCartographicPalette
+        _ palette: MapCartographicPalette,
+        theme: LinkpointTheme,
+        reduceTransparency: Bool
     ) -> some View {
         padding(.horizontal, 4)
             .padding(.vertical, 1)
             .background(
-                palette.overlayScrimRGB.color.opacity(
-                    MapCartographicPalette.labelScrimAlpha
+                theme.scrimSurfaceColor(
+                    palette.overlayScrimRGB,
+                    opacity: MapCartographicPalette.labelScrimAlpha,
+                    reduceTransparency: reduceTransparency
                 )
             )
             .clipShape(RoundedRectangle(cornerRadius: 4))

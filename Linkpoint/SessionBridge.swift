@@ -392,6 +392,11 @@ final class SessionBridge {
     /// friend absent from this map has no known state
     /// yet, so first sight stays silent.
     private var lastKnownFriendOnline: [UUID: Bool] = [:]
+    /// Cached resolved agent display names and usernames from `session.nameStore.names`
+    /// for 3D avatar name tag projection.
+    private var cachedAgentNameDetails: [UUID: (displayName: String, username: String?)] = [:]
+    /// Cached friend UUIDs from `session.friends` for 3D avatar name tag friend color coding.
+    private var cachedFriendIds: Set<UUID> = []
     /// Whether the previous teleport-session emission
     /// was already completed (session 1504); nil before
     /// the first emission and after a nil emission, so
@@ -998,6 +1003,10 @@ final class SessionBridge {
         self.parcelAudioPlayer.onParcelAudioStateChanged = { [weak self] state in
             self?.voiceStore.applyParcelAudioState(state)
         }
+        self.parcelAudioPlayer.onStreamEnabledChanged = { [weak self] enabled in
+            guard let self, self.voiceStore.soundAudioSettings.parcelStreamEnabled != enabled else { return }
+            self.voiceStore.setParcelStreamEnabled(enabled)
+        }
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in
@@ -1365,17 +1374,17 @@ final class SessionBridge {
             guard let snapshot = self.teleportStore.minimapSnapshot else { return }
             for marker in snapshot.markers {
                 guard let uuid = UUID(uuidString: marker.id),
-                      let details = self.socialChatStore.cachedProfileDetails[uuid] else {
+                      let bornOn = self.socialChatStore.cachedBornOn(for: uuid) else {
                     continue
                 }
                 self.teleportStore.evaluateYoungAvatarAlert(
                     residentId: uuid,
                     residentName: marker.name ?? "Unknown resident",
-                    bornOn: details.bornOn
+                    bornOn: bornOn
                 )
             }
         }
-        socialChatStore.onProfileDetailsCached = { [weak self] residentId, details in
+        socialChatStore.onProfileBornOnCached = { [weak self] residentId, bornOn in
             guard let self,
                   let snapshot = self.teleportStore.minimapSnapshot,
                   let marker = snapshot.markers.first(where: { UUID(uuidString: $0.id) == residentId }) else {
@@ -1384,7 +1393,7 @@ final class SessionBridge {
             self.teleportStore.evaluateYoungAvatarAlert(
                 residentId: residentId,
                 residentName: marker.name ?? "Unknown resident",
-                bornOn: details.bornOn
+                bornOn: bornOn
             )
         }
         teleportStore.groupMembershipsProvider = { [weak self] in
@@ -5080,6 +5089,7 @@ final class SessionBridge {
         lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
         teleportStore.updateEndpointSecurityPolicy(gridPolicy)
         commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
+        inWorldAudioEngine.updateEndpointSecurityPolicy(gridPolicy)
 
         // CRITICAL (Requirement 4): subscribe ALL Kotlin StateFlow & SharedFlow
         // collectors — especially `session.voice.events` (replay = 0) — BEFORE
@@ -5382,6 +5392,8 @@ final class SessionBridge {
         cachedKeywordMatcher = nil
         cachedKeywordAvatarName = nil
         lastKnownFriendOnline.removeAll()
+        cachedAgentNameDetails.removeAll()
+        cachedFriendIds.removeAll()
         previousTeleportWasCompleted = nil
         seenPaymentCueKeys.removeAll()
         hasSeededPaymentCueKeys = false
@@ -7157,10 +7169,9 @@ final class SessionBridge {
             guard let self else { return }
             self.pauseDebounceTask?.cancel()
             let remainingMs = max(0, deadlineMs - self.sitPauseHandoverExecutor.nowMs())
-            let delayNs = UInt64(remainingMs) * 1_000_000
             self.pauseDebounceTask = Task { @MainActor [weak self] in
-                if delayNs > 0 {
-                    try? await Task.sleep(nanoseconds: delayNs)
+                if remainingMs > 0 {
+                    try? await Task.sleep(for: .milliseconds(remainingMs))
                 }
                 guard let self, !Task.isCancelled else { return }
                 self.pauseDebounceTask = nil
@@ -8348,10 +8359,12 @@ final class SessionBridge {
             // overwrites the last known state.
             if let self {
                 var cued = false
+                var friendUuidSet: Set<UUID> = []
+                friendUuidSet.reserveCapacity(list.count)
                 for friend in list {
-                    guard let id = UUID(uuidString: "\(friend.id)"),
-                          let online = friend.online?.boolValue
-                    else { continue }
+                    guard let id = UUID(uuidString: "\(friend.id)") else { continue }
+                    friendUuidSet.insert(id)
+                    guard let online = friend.online?.boolValue else { continue }
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForFriendOnline(
@@ -8366,6 +8379,7 @@ final class SessionBridge {
                     }
                     self.lastKnownFriendOnline[id] = online
                 }
+                self.cachedFriendIds = friendUuidSet
             }
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
             let friendRows: [FriendRow] = list.compactMap { friend -> FriendRow? in
@@ -9176,19 +9190,35 @@ final class SessionBridge {
             session.nameStore.names,
             as: [linkpoint_base.Uuid: linkpoint_base.AgentName].self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore] names in
+        ) { [weak self, weak commerceInventoryStore] names in
             let rawMap: [linkpoint_base.Uuid: linkpoint_base.AgentName] = names ?? [:]
             var resolved: [UUID: String] = [:]
+            var detailed: [UUID: (displayName: String, username: String?)] = [:]
             resolved.reserveCapacity(rawMap.count)
+            detailed.reserveCapacity(rawMap.count)
             for (key, agentName) in rawMap {
                 guard let uuid = UUID(uuidString: "\(key)") else { continue }
                 let display = agentName.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let full = agentName.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let dynamicUsername = Self.dynamicStringProperty(
+                    agentName as NSObject,
+                    keys: ["username", "userName"]
+                )?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let preferred = (display?.isEmpty == false ? display : nil) ?? full
+                let resolvedUsername: String?
+                if let dynamicUsername, !dynamicUsername.isEmpty {
+                    resolvedUsername = dynamicUsername
+                } else if !full.isEmpty {
+                    resolvedUsername = full
+                } else {
+                    resolvedUsername = nil
+                }
                 if !preferred.isEmpty {
                     resolved[uuid] = preferred
+                    detailed[uuid] = (displayName: preferred, username: resolvedUsername)
                 }
             }
+            self?.cachedAgentNameDetails = detailed
             commerceInventoryStore?.applyKnownAgentNames(resolved)
         }
 
@@ -11964,11 +11994,34 @@ final class SessionBridge {
                 }
             }
 
+            let resolvedAvatarDetails: (displayName: String, username: String?)? = obj.isAvatar
+                ? fullId.flatMap { cachedAgentNameDetails[$0] }
+                : nil
+            let resolvedAvatarDisplayName: String?
+            let resolvedAvatarUsername: String?
+            let avatarIsFriend: Bool
+            if obj.isAvatar {
+                if isSelfAvatar {
+                    resolvedAvatarDisplayName = connected.displayName
+                    resolvedAvatarUsername = resolvedAvatarDetails?.username
+                } else {
+                    resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName
+                        ?? fullId.flatMap { commerceInventoryStore.knownAgentNames[$0] }
+                    resolvedAvatarUsername = resolvedAvatarDetails?.username
+                }
+                avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
+            } else {
+                resolvedAvatarDisplayName = nil
+                resolvedAvatarUsername = nil
+                avatarIsFriend = false
+            }
+
             let displayName: String
             if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isWaterMarker {
                 displayName = text
             } else if obj.isAvatar {
-                displayName = isSelfAvatar ? connected.displayName : "Avatar \(localId)"
+                displayName = resolvedAvatarDisplayName
+                    ?? (isSelfAvatar ? connected.displayName : "Avatar \(localId)")
             } else if obj.isAnimeshRoot || animeshRootIds.contains(localId) {
                 displayName = "Animesh \(localId)"
             } else {
@@ -12023,7 +12076,9 @@ final class SessionBridge {
                 baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
             }
 
-            let hoverTextAlpha = resolveHoverTextAlpha(obj)
+            let hoverTextRgba = resolveHoverTextColor(obj)
+            let hoverTextColor = SIMD3<Float>(hoverTextRgba.x, hoverTextRgba.y, hoverTextRgba.z)
+            let hoverTextAlpha = hoverTextRgba.w
             let primTextureAnim = resolveTextureAnim(obj)
             let primClickAction = resolveClickAction(obj)
             let rawLocalPos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
@@ -12075,12 +12130,16 @@ final class SessionBridge {
                 localId: localId,
                 name: displayName,
                 hoverText: isWaterMarker ? nil : hoverText,
+                hoverTextColor: hoverTextColor,
                 hoverTextAlpha: hoverTextAlpha,
                 position: resolvedPos,
                 rotation: resolvedRot,
                 scale: scale,
                 color: baseColor,
                 isAvatar: obj.isAvatar,
+                avatarDisplayName: resolvedAvatarDisplayName,
+                avatarUsername: resolvedAvatarUsername,
+                isFriend: avatarIsFriend,
                 isScripted: false,
                 fullId: fullId,
                 parentId: parentId,
@@ -12308,16 +12367,25 @@ final class SessionBridge {
         ) ?? 0
     }
 
-    private func resolveHoverTextAlpha(_ obj: linkpoint_base.SimObject) -> Float {
+    private func resolveHoverTextColor(_ obj: linkpoint_base.SimObject) -> SIMD4<Float> {
         guard obj.responds(to: NSSelectorFromString("textColor")),
               let raw = obj.value(forKey: "textColor") as? NSObject else {
-            return 1.0
+            return SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
         }
-        if raw.responds(to: NSSelectorFromString("a")),
-           let alpha = (raw.value(forKey: "a") as? NSNumber)?.floatValue {
-            return alpha > 1.0 ? min(max(alpha / 255.0, 0), 1) : min(max(alpha, 0), 1)
+        func normalizedChannel(_ key: String, fallback: Float) -> Float {
+            guard raw.responds(to: NSSelectorFromString(key)),
+                  let value = (raw.value(forKey: key) as? NSNumber)?.floatValue,
+                  value.isFinite else {
+                return fallback
+            }
+            return value > 1.0 ? min(max(value / 255.0, 0), 1) : min(max(value, 0), 1)
         }
-        return 1.0
+        return SIMD4<Float>(
+            normalizedChannel("r", fallback: 1.0),
+            normalizedChannel("g", fallback: 1.0),
+            normalizedChannel("b", fallback: 1.0),
+            normalizedChannel("a", fallback: 1.0)
+        )
     }
 
     private func resolveTextureAnim(_ obj: linkpoint_base.SimObject) -> WorldPrimTextureAnim? {
@@ -13214,8 +13282,18 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
 
 // MARK: - Live Resident Profile & Social Actions Bridge Helpers
 
+private enum LiveProfileDetailWorkItem {
+    case pick(linkpoint_base.ProfilePick)
+    case classified(linkpoint_base.ClassifiedSummary)
+}
+
+private enum LiveProfileDetailResult: Sendable {
+    case pick(ResidentProfilePick)
+    case classified(ResidentProfileClassified)
+}
+
 extension SessionBridge {
-    fileprivate func fetchLiveResidentProfile(
+    fileprivate func fetchLiveResidentProfileSummary(
         id: UUID,
         completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
     ) {
@@ -13228,70 +13306,142 @@ extension SessionBridge {
             do {
                 let properties = try await session.requestProfile(avatarId: coreId)
                 let stored = session.profileStore.profileOf(id: coreId)
-                let resolvedProperties = properties ?? stored?.properties
+                guard let props = properties ?? stored?.properties else {
+                    completion(.failed("No profile data was returned by this region."))
+                    return
+                }
 
-                var corePicks: [linkpoint_base.ProfilePick] = stored?.picks ?? []
-                if corePicks.isEmpty {
-                    corePicks = await (try? session.requestPicks(avatarId: coreId)) ?? []
+                let partnerUuid = props.partnerId.flatMap { UUID(uuidString: "\($0)") }
+                let imageUuid = UUID(uuidString: "\(props.imageId)")
+                let flImageUuid = UUID(uuidString: "\(props.flImageId)")
+                let details = ResidentProfileDetails(
+                    bio: props.about.isEmpty ? nil : props.about,
+                    firstLifeBio: props.flAbout.isEmpty ? nil : props.flAbout,
+                    bornOn: props.bornOn.isEmpty ? nil : props.bornOn,
+                    partnerId: partnerUuid == ResidentProfile.nilUUID ? nil : partnerUuid,
+                    profileUrl: props.profileUrl.isEmpty ? nil : props.profileUrl,
+                    imageId: imageUuid == ResidentProfile.nilUUID ? nil : imageUuid,
+                    firstLifeImageId: flImageUuid == ResidentProfile.nilUUID ? nil : flImageUuid,
+                    picks: [],
+                    classifieds: [],
+                    groups: [],
+                    allowPublish: (props.flags & 0x01) != 0
+                )
+                completion(.live(details))
+            } catch {
+                completion(.failed("Could not load profile: \(error.localizedDescription)"))
+            }
+        }
+    }
+
+    fileprivate func fetchLiveResidentProfile(
+        id: UUID,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        guard let session,
+              let coreId = Uuid.companion.parse(text: id.uuidString) else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        Task { @MainActor in
+            do {
+                let storedBefore = session.profileStore.profileOf(id: coreId)
+                let cachedPicks: [linkpoint_base.ProfilePick] = storedBefore?.picks ?? []
+                let cachedClassifieds: [linkpoint_base.ClassifiedSummary] = storedBefore?.classifieds ?? []
+
+                async let propertiesTask = session.requestProfile(avatarId: coreId)
+                async let picksTask: [linkpoint_base.ProfilePick] = {
+                    if !cachedPicks.isEmpty {
+                        return cachedPicks
+                    }
+                    return (try? await session.requestPicks(avatarId: coreId)) ?? []
+                }()
+                async let classifiedsTask: [linkpoint_base.ClassifiedSummary] = {
+                    if !cachedClassifieds.isEmpty {
+                        return cachedClassifieds
+                    }
+                    return (try? await session.requestClassifieds(avatarId: coreId)) ?? []
+                }()
+
+                let properties = try await propertiesTask
+                let corePicks = await picksTask
+                let coreClassifieds = await classifiedsTask
+
+                let stored = session.profileStore.profileOf(id: coreId)
+                guard let props = properties ?? stored?.properties else {
+                    completion(.failed("No profile data was returned by this region."))
+                    return
+                }
+
+                let detailWork: [LiveProfileDetailWorkItem] =
+                    corePicks.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .pick($0) }
+                    + coreClassifieds.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .classified($0) }
+
+                let detailResults = await ResidentProfileDetailBatcher.mapOrdered(
+                    detailWork,
+                    maxConcurrency: ResidentProfileDetailBatcher.maxDetailConcurrency
+                ) { workItem -> LiveProfileDetailResult? in
+                    switch workItem {
+                    case .pick(let pick):
+                        guard let pickUuid = UUID(uuidString: "\(pick.id)") else { return nil }
+                        let detail = try? await session.requestPickDetail(creatorId: coreId, pickId: pick.id)
+                        let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
+                        let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
+                        let posGlobal = detail.map {
+                            ResidentGlobalPosition(
+                                x: $0.posGlobal.x,
+                                y: $0.posGlobal.y,
+                                z: $0.posGlobal.z
+                            )
+                        }
+                        return .pick(ResidentProfilePick(
+                            id: pickUuid,
+                            name: detail?.name.isEmpty == false ? (detail?.name ?? pick.name) : pick.name,
+                            description: detail?.desc ?? "",
+                            simName: detail?.simName ?? "",
+                            snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid,
+                            parcelId: parcelUuid == ResidentProfile.nilUUID ? nil : parcelUuid,
+                            posGlobal: posGlobal
+                        ))
+                    case .classified(let summary):
+                        guard let classifiedUuid = UUID(uuidString: "\(summary.id)") else { return nil }
+                        let detail = try? await session.requestClassifiedDetail(classifiedId: summary.id)
+                        let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
+                        let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
+                        let posGlobal = detail.map {
+                            ResidentGlobalPosition(
+                                x: $0.posGlobal.x,
+                                y: $0.posGlobal.y,
+                                z: $0.posGlobal.z
+                            )
+                        }
+                        return .classified(ResidentProfileClassified(
+                            id: classifiedUuid,
+                            name: detail?.name.isEmpty == false ? (detail?.name ?? summary.name) : summary.name,
+                            description: detail?.desc ?? "",
+                            simName: detail?.simName ?? "",
+                            parcelName: detail?.parcelName ?? "",
+                            parcelId: parcelUuid == ResidentProfile.nilUUID ? nil : parcelUuid,
+                            snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid,
+                            posGlobal: posGlobal,
+                            category: Int(detail?.category ?? 0),
+                            classifiedFlags: Int(detail?.classifiedFlags ?? 0),
+                            priceForListing: Int(detail?.priceForListing ?? 0),
+                            creationDate: detail?.creationDate,
+                            expirationDate: detail?.expirationDate
+                        ))
+                    }
                 }
 
                 var picks: [ResidentProfilePick] = []
-                for pick in corePicks.prefix(12) {
-                    guard let pickUuid = UUID(uuidString: "\(pick.id)") else { continue }
-                    let detail = try? await session.requestPickDetail(creatorId: coreId, pickId: pick.id)
-                    let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
-                    let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
-                    let posGlobal = detail.map {
-                        ResidentGlobalPosition(
-                            x: $0.posGlobal.x,
-                            y: $0.posGlobal.y,
-                            z: $0.posGlobal.z
-                        )
-                    }
-                    picks.append(ResidentProfilePick(
-                        id: pickUuid,
-                        name: detail?.name.isEmpty == false ? (detail?.name ?? pick.name) : pick.name,
-                        description: detail?.desc ?? "",
-                        simName: detail?.simName ?? "",
-                        snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid,
-                        parcelId: parcelUuid == ResidentProfile.nilUUID ? nil : parcelUuid,
-                        posGlobal: posGlobal
-                    ))
-                }
-
-                var coreClassifieds: [linkpoint_base.ClassifiedSummary] = stored?.classifieds ?? []
-                if coreClassifieds.isEmpty {
-                    coreClassifieds = await (try? session.requestClassifieds(avatarId: coreId)) ?? []
-                }
-
                 var classifieds: [ResidentProfileClassified] = []
-                for summary in coreClassifieds.prefix(12) {
-                    guard let classifiedUuid = UUID(uuidString: "\(summary.id)") else { continue }
-                    let detail = try? await session.requestClassifiedDetail(classifiedId: summary.id)
-                    let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
-                    let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
-                    let posGlobal = detail.map {
-                        ResidentGlobalPosition(
-                            x: $0.posGlobal.x,
-                            y: $0.posGlobal.y,
-                            z: $0.posGlobal.z
-                        )
+                for result in detailResults {
+                    switch result {
+                    case .pick(let pick):
+                        picks.append(pick)
+                    case .classified(let classified):
+                        classifieds.append(classified)
                     }
-                    classifieds.append(ResidentProfileClassified(
-                        id: classifiedUuid,
-                        name: detail?.name.isEmpty == false ? (detail?.name ?? summary.name) : summary.name,
-                        description: detail?.desc ?? "",
-                        simName: detail?.simName ?? "",
-                        parcelName: detail?.parcelName ?? "",
-                        parcelId: parcelUuid == ResidentProfile.nilUUID ? nil : parcelUuid,
-                        snapshotId: snapshotUuid == ResidentProfile.nilUUID ? nil : snapshotUuid,
-                        posGlobal: posGlobal,
-                        category: Int(detail?.category ?? 0),
-                        classifiedFlags: Int(detail?.classifiedFlags ?? 0),
-                        priceForListing: Int(detail?.priceForListing ?? 0),
-                        creationDate: detail?.creationDate,
-                        expirationDate: detail?.expirationDate
-                    ))
                 }
 
                 let groups: [ResidentProfileGroup] = (stored?.groups ?? []).compactMap { group in
@@ -13303,11 +13453,6 @@ extension SessionBridge {
                         title: group.groupTitle,
                         insigniaId: insigniaUuid == ResidentProfile.nilUUID ? nil : insigniaUuid
                     )
-                }
-
-                guard let props = resolvedProperties else {
-                    completion(.failed("No profile data was returned by this region."))
-                    return
                 }
 
                 let partnerUuid = props.partnerId.flatMap { UUID(uuidString: "\($0)") }
@@ -13480,6 +13625,35 @@ private final class LiveResidentProfileGateway: ResidentProfileGateway {
                     completion(outcome)
                 case .unsupported, .failed:
                     agentProfileFallback.fetchProfile(id: id, hasSession: hasSession, completion: completion)
+                }
+            }
+        }
+    }
+
+    func fetchProfileSummary(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        guard hasSession else {
+            completion(.failed("Not connected to Second Life."))
+            return
+        }
+        Task { @MainActor [weak bridge, agentProfileFallback] in
+            guard let bridge else {
+                completion(.failed("Not connected to Second Life."))
+                return
+            }
+            bridge.fetchLiveResidentProfileSummary(id: id) { outcome in
+                switch outcome {
+                case .live:
+                    completion(outcome)
+                case .unsupported, .failed:
+                    agentProfileFallback.fetchProfileSummary(
+                        id: id,
+                        hasSession: hasSession,
+                        completion: completion
+                    )
                 }
             }
         }
