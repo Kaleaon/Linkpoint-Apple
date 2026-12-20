@@ -387,7 +387,7 @@ final class ChatAutoReplaceController {
         pendingUndo = edit
         let timeoutMs = timeoutMsProvider()
         dismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: timeoutMs * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(timeoutMs))
             guard !Task.isCancelled else { return }
             if self?.pendingUndo == edit {
                 self?.pendingUndo = nil
