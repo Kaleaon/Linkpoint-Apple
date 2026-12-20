@@ -163,7 +163,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1877,
+  "max_unwired_policy_symbols": 1878,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -852,8 +852,7 @@
       "InventoryBatchFetchPolicy.resolveWearBatchFailure",
       "InventoryBatchFetchPolicy.shouldPropagateCancellation",
       "InventoryBatchFetchPolicy.wearOutfitErrorKey",
-      "InventoryBfsHydrationPlanner.finishWave",
-      "InventoryBfsHydrationPlanner.nextWave"
+      "InventoryBfsHydrationPlanner.finishWave"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
       "InventoryFindOriginalPolicy.isLibraryItem",
@@ -938,9 +937,7 @@
       "LayeredTestStartupPolicy.probeSatisfiesSmoke"
     ],
     "Linkpoint/LindenSpendGuardrailPolicy.swift": [
-      "LindenSpendGuardrailConfig.fromJson",
       "LindenSpendGuardrailConfig.maxDuplicateWindowSeconds",
-      "LindenSpendGuardrailConfig.toJson",
       "LindenSpendGuardrailEvaluator.findRecentDuplicate",
       "SpendGuardrailMode.fromWireName"
     ],
@@ -1130,7 +1127,10 @@
       "McpBridgeServicePolicy.startingLabel",
       "McpRelayClientPolicy.closeCodeNormal",
       "McpRelayClientPolicy.closeEffects",
+      "McpRelayClientPolicy.closingReconnectStatus",
+      "McpRelayClientPolicy.failureReconnectStatus",
       "McpRelayClientPolicy.readTimeoutMillis",
+      "McpRelayClientPolicy.reconnectState",
       "McpRelayClientPolicy.workerThreadCount",
       "McpSessionBridgePolicy.accountMatches",
       "McpSessionBridgePolicy.appStateKeys",
@@ -1990,6 +1990,7 @@
     "Linkpoint/SplitCockpitHeaderPolicy.swift": [
       "SplitCockpitHeaderPolicy.badgeCount",
       "SplitCockpitHeaderPolicy.voiceIcon",
+      "SplitCockpitHeaderPolicy.voiceLabel",
       "SplitCockpitHeaderPolicy.voiceState",
       "SplitCockpitHeaderPolicy.voiceTone"
     ],
