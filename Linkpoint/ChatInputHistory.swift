@@ -40,6 +40,7 @@ struct ChatInputHistoryBuffer: Equatable {
     var canRecallPrevious: Bool {
         !entries.isEmpty && (cursor == nil || (cursor ?? 0) > 0)
     }
+
     var canRecallNext: Bool { cursor != nil }
 
     /// Records a sent line: blank lines are ignored,

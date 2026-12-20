@@ -134,10 +134,10 @@ enum GestureLoadedMetadataPolicy {
         var next = existing
         var changed = false
         for entry in loaded
-        where shouldCacheLoadedMetadata(
-            fetchedAssetId: entry.assetId,
-            currentAssetId: currentAssetIdByItemId[entry.itemId]
-        ) {
+            where shouldCacheLoadedMetadata(
+                fetchedAssetId: entry.assetId,
+                currentAssetId: currentAssetIdByItemId[entry.itemId]
+            ) {
             next[entry.itemId] = entry.metadata
             changed = true
         }

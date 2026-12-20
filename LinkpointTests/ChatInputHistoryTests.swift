@@ -10,7 +10,6 @@ import XCTest
 #endif
 
 final class ChatInputHistoryTests: XCTestCase {
-
     func testRecordsBoundedLinesAndSkipsConsecutiveDuplicates() {
         var buffer = ChatInputHistoryBuffer(maxEntries: 3)
         buffer.record("one")

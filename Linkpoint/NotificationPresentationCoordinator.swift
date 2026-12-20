@@ -729,10 +729,9 @@ public final class NotificationPresentationCoordinator {
     private func scheduleToastAutoDismiss(id: String) {
         cancelToastTimer(id: id)
         guard !pausedToastIds.contains(id) else { return }
-        let delayMs = activeToasts.first(where: { $0.id == id })
-            .map { $0.supportsQuickReply
-                ? quickReplyToastAutoDismissMs : toastAutoDismissMs }
-            ?? toastAutoDismissMs
+        let delayMs = activeToasts.first(where: { $0.id == id })?.supportsQuickReply == true
+            ? quickReplyToastAutoDismissMs
+            : toastAutoDismissMs
         toastCancellers[id] = timerScheduler(delayMs) { [weak self] in
             self?.expireToast(id: id)
         }

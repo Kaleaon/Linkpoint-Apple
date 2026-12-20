@@ -62,7 +62,7 @@ final class SoundRadarPolicyTests: XCTestCase {
                 source(objectId: muted),
                 source(ownerId: muted),
                 source(loudness: 0.002),
-                source(loudness: 2, isAvatar: true)
+                source(loudness: 2, isAvatar: true),
             ],
             voices: [],
             selfId: nil,
@@ -126,7 +126,7 @@ final class SoundRadarPolicyTests: XCTestCase {
                 voice(selfId, speaking: true),
                 voice(muted, speaking: true),
                 voice(UUID(), speaking: false),
-                voice(speaker, speaking: true)
+                voice(speaker, speaking: true),
             ],
             selfId: selfId,
             mutedIds: [muted],
