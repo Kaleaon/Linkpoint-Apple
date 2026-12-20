@@ -1256,6 +1256,8 @@ protocol WorldRenderEngine: AnyObject {
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot)
     /// Update local self-avatar bone rotation overrides (never applied to remote avatars or Animesh).
     func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
+    /// Update per-avatar JellyDoll render overrides (`Always Render` / `Do Not Render`).
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting])
     /// Update draft 249-byte `visualParams` for live self-avatar shape preview (`nil` restores worn shape).
     func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Update live Depth of Field / cinematic look state (gated by `ThermalHeadroomPolicy.depthOfFieldAllowed`).
@@ -1290,6 +1292,10 @@ protocol WorldRenderEngine: AnyObject {
 }
 
 extension WorldRenderEngine {
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
+        _ = overrides
+    }
+
     func captureOffscreenSnapshot(
         request: SnapshotOffscreenCaptureRequest
     ) async -> SnapshotOffscreenFrame? {
@@ -4124,9 +4130,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             let isSelf = prim.isSelfAvatar || (selfAvatarLocalId != nil && prim.localId == selfAvatarLocalId)
             let avatarIsFlying = isSelf ? (isFlying || prim.isFlying) : prim.isFlying
             let estimatedArc = (attachmentTrianglesByOwner[prim.localId] ?? 0) * 10
-            let isJellyDolled = prim.isAvatar
-                && !isSelf
-                && estimatedArc > avatarPoseCoordinator.maxAvatarComplexity
+            let isJellyDolled = AvatarRenderExceptionPolicy.resolveJellyDolled(
+                isAvatar: prim.isAvatar,
+                isSelf: isSelf,
+                avatarId: prim.fullId,
+                estimatedArc: estimatedArc,
+                maxAvatarComplexity: avatarPoseCoordinator.maxAvatarComplexity,
+                overrides: avatarPoseCoordinator.avatarRenderOverrides
+            )
             let dVec = prim.position - cameraPosition
             let withinDist = isSelf || PoseRiggedUnifyPolicy.withinReskinDistance(
                 dx: dVec.x,
@@ -4136,7 +4147,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 maxSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance,
                 maxGpuSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance
             )
-            if withinDist || !avatarPoseCoordinator.hasState(for: prim.localId) {
+            let hasExistingState = avatarPoseCoordinator.hasState(for: prim.localId)
+            let jellyDollChanged = hasExistingState
+                && avatarPoseCoordinator.state(for: prim.localId).jellyDolled != isJellyDolled
+            if withinDist || !hasExistingState || jellyDollChanged {
                 avatarPoseCoordinator.updateAvatarPose(
                     localId: prim.localId,
                     position: prim.position,
@@ -4291,6 +4305,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         _ = selfPoserOverrides.set(overrides, trackedAvatarIds: trackedIds)
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
+    }
+
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
+        guard avatarPoseCoordinator.avatarRenderOverrides != overrides else { return }
+        avatarPoseCoordinator.avatarRenderOverrides = overrides
     }
 
     func forceSelfSkeletonReskin() {

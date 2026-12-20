@@ -372,6 +372,7 @@ final class WorldViewportHostController {
         createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+        createdEngine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
         createdEngine.setHudSuppressedByRlva(
             RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
         )
@@ -485,6 +486,7 @@ final class WorldViewportHostController {
             engine.disableCameraConstraints = renderingStore.disableCameraConstraints
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+            engine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
             )
@@ -1308,6 +1310,9 @@ struct WorldViewportHostView: View {
             }
             .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
                 controller.engine?.forceSelfSkeletonReskin()
+            }
+            .onChange(of: renderingSettingsStore.avatarRenderOverrides) { _, nextOverrides in
+                controller.engine?.updateAvatarRenderOverrides(nextOverrides)
             }
             .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
                 controller.engine?.updateSelfShapePreview(visualParams: nextParams)

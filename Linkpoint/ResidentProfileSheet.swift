@@ -26,6 +26,7 @@ struct ResidentProfileSheet: View {
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(ContactSetsStore.self) private var contactSetsStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -477,6 +478,45 @@ struct ResidentProfileSheet: View {
                         isSelf: isSelf
                     )
                 #endif
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.Shell.QuickPrefs.avatarRender.key)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                    Picker(
+                        L10n.Shell.QuickPrefs.avatarRender.localized(in: locale),
+                        selection: Binding(
+                            get: { renderingSettingsStore.avatarRenderSetting(for: profile.id) },
+                            set: { nextSetting in
+                                let accepted = renderingSettingsStore.setAvatarRenderSetting(
+                                    nextSetting,
+                                    for: profile.id,
+                                    name: resolvedName,
+                                    selfAvatarId: lifecycleStore.selfId
+                                )
+                                if accepted {
+                                    postActionBanner("Set \(resolvedName) to \(nextSetting.label).")
+                                } else {
+                                    postActionBanner(
+                                        "Could not update render setting for \(resolvedName).",
+                                        isError: true
+                                    )
+                                }
+                            }
+                        )
+                    ) {
+                        ForEach(AvatarRenderSetting.allCases, id: \.self) { setting in
+                            Text(setting.label).tag(setting)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("resident_profile_avatar_render_picker")
+                    Text(L10n.Shell.QuickPrefs.avatarRenderOverridesComplexity.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
             }
 
             if profile.hasValidUUID {

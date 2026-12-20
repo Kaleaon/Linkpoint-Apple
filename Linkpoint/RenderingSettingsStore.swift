@@ -396,6 +396,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     /// Shared backend-agnostic avatar pose coordinator (`G-454-2`) and live local poser state.
     @ObservationIgnored let avatarPoseCoordinator = AvatarPoseCoordinator()
+    @ObservationIgnored let avatarRenderExceptionStore = AvatarRenderExceptionStore()
+    @ObservationIgnored var avatarRenderExceptionsDefaults: UserDefaults = .standard
+    @ObservationIgnored private var avatarRenderExceptionsAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var avatarRenderExceptionsSelfId: UUID?
+    private(set) var avatarRenderExceptionSnapshot: AvatarRenderExceptionSnapshot = .empty
+    private(set) var avatarRenderOverrides: [UUID: AvatarRenderSetting] = [:]
     private(set) var avatarPoserState = AvatarPoserState()
     private(set) var selfSkeletonResetToken: Int = 0
     @ObservationIgnored var onSelfPoserOverridesChanged: (([String: PoserQuat]) -> Void)?
@@ -642,7 +648,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     // MARK: - Session Binding
 
-    func bindSession(gridKey: String, name: String) {
+    func bindSession(gridKey: String, name: String, selfAvatarId: UUID? = nil) {
         hasActiveSession = true
         movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
@@ -698,6 +704,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
         eepPresetsAccount = (gridKey: gridKey, name: name)
         eepPresets = eepPresetStore.load(gridKey: gridKey, name: name)
+
+        avatarRenderExceptionsAccount = (gridKey: gridKey, name: name)
+        avatarRenderExceptionsSelfId = selfAvatarId
+        loadAvatarRenderExceptions(gridKey: gridKey, name: name, selfAvatarId: selfAvatarId)
 
         appearanceAccount = (gridKey: gridKey, name: name)
         loadAppearance()
@@ -2278,6 +2288,84 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         UserDefaults.standard.set(clamped, forKey: "max_avatar_complexity")
     }
 
+    // MARK: - Per-Avatar Render Exceptions
+
+    func avatarRenderSetting(for avatarId: UUID?) -> AvatarRenderSetting {
+        avatarRenderExceptionStore.setting(for: avatarId)
+    }
+
+    @discardableResult
+    func setAvatarRenderSetting(
+        _ setting: AvatarRenderSetting,
+        for avatarId: UUID,
+        name: String,
+        selfAvatarId: UUID? = nil,
+        timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) -> Bool {
+        let effectiveSelfId = selfAvatarId ?? avatarRenderExceptionsSelfId
+        let accepted = avatarRenderExceptionStore.setSetting(
+            setting,
+            for: avatarId,
+            name: name,
+            timestampMs: timestampMs,
+            selfAvatarId: effectiveSelfId
+        )
+        guard accepted else { return false }
+        persistAndSyncAvatarRenderExceptions()
+        return true
+    }
+
+    @discardableResult
+    func removeAvatarRenderException(_ avatarId: UUID) -> Bool {
+        let removed = avatarRenderExceptionStore.remove(avatarId)
+        guard removed else { return false }
+        persistAndSyncAvatarRenderExceptions()
+        return true
+    }
+
+    @discardableResult
+    func clearAvatarRenderExceptions() -> Bool {
+        let cleared = avatarRenderExceptionStore.clearAll()
+        guard cleared else { return false }
+        persistAndSyncAvatarRenderExceptions()
+        return true
+    }
+
+    private func loadAvatarRenderExceptions(
+        gridKey: String,
+        name: String,
+        selfAvatarId: UUID?
+    ) {
+        let key = AvatarRenderExceptionPolicy.persistenceKey(gridKey: gridKey, name: name)
+        let raw = avatarRenderExceptionsDefaults.string(forKey: key)
+        let decoded = AvatarRenderExceptionPolicy.decode(raw)
+        avatarRenderExceptionStore.load(decoded, selfAvatarId: selfAvatarId)
+        syncAvatarRenderExceptionsState()
+    }
+
+    private func persistAndSyncAvatarRenderExceptions() {
+        syncAvatarRenderExceptionsState()
+        guard let account = avatarRenderExceptionsAccount else { return }
+        let key = AvatarRenderExceptionPolicy.persistenceKey(
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        let entries = avatarRenderExceptionStore.snapshot.entries
+        if entries.isEmpty {
+            avatarRenderExceptionsDefaults.removeObject(forKey: key)
+        } else {
+            let encoded = AvatarRenderExceptionPolicy.encode(entries)
+            avatarRenderExceptionsDefaults.set(encoded, forKey: key)
+        }
+    }
+
+    private func syncAvatarRenderExceptionsState() {
+        let snapshot = avatarRenderExceptionStore.snapshot
+        avatarRenderExceptionSnapshot = snapshot
+        avatarRenderOverrides = snapshot.overrides
+        avatarPoseCoordinator.avatarRenderOverrides = snapshot.overrides
+    }
+
     func setQuickPrefsBatterySaver(_ enabled: Bool) {
         var prefs = graphicsRenderPreferences
         prefs.batterySaverEnabled = enabled
@@ -2833,6 +2921,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         clearViewportPhotoToolActions()
         eepPresetsAccount = nil
         eepPresets = []
+        avatarRenderExceptionsAccount = nil
+        avatarRenderExceptionsSelfId = nil
+        _ = avatarRenderExceptionStore.clearAll()
+        syncAvatarRenderExceptionsState()
         preEepPreviewWaterFogSettings = nil
         waterFogSettings = .default
         waterPrimMeshSupply.clear()
