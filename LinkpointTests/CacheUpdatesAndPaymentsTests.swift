@@ -882,7 +882,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
 
         // Wait for background refresh to complete on MainActor.
         for _ in 0 ..< 40 where published.isEmpty {
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            try? await Task.sleep(for: .milliseconds(10))
         }
 
         XCTAssertFalse(overviewCalledOnMainThread, "overview() must run off @MainActor")
@@ -1021,7 +1021,7 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
 
         _ = writeFinished.wait(timeout: .now() + 30)
         for _ in 0 ..< 100 where refreshedOverview == nil {
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            try? await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertNotNil(refreshedOverview)
 

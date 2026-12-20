@@ -9,17 +9,9 @@
 // LinkpointLogo.kt, MapRadarLogoAccessibilityTest.kt).
 //
 // iOS parameters honoured (translation, never an Android copy):
-// - Touch input, single-window phone/tablet: the map tile grid is
-//   a SwiftUI LazyVGrid (5 fixed columns); VoiceOver reads ONE
-//   combined image-role stop for the whole grid, never 25 tile
-//   stops — the same "clear descendant semantics" rule Android
-//   expresses with clearAndSetSemantics(Role.Image).
-// - No MapTiles port exists on iOS yet (the tile-host decision
-//   O-U79-4 is still open; on OpenSim grids the vector fallback
-//   is the normal rendering). MapTileGridView therefore renders
-//   tiles from a caller-supplied fill — it is the tile surface
-//   the map screen hosts once a tile source lands, NOT a fake
-//   tile fetch: no tile image is invented here.
+// - Map grid semantics: `MapTile` and `MapGridAccessibility`
+//   provide the 5x5 region tile model, centre badge label, and
+//   combined VoiceOver grid description for map surfaces.
 // - The radar summary is wired into the LIVE surface:
 //   MinimapView's canvas accessibility label appends it
 //   (summarizeMinimap, from the snapshot's markers — nearest
@@ -43,10 +35,9 @@
 //
 // UNVERIFIED-ON-APPLE: no Xcode, macOS SDK or iOS simulator
 // exists on the Linux VM where this was written. TODO(first-
-// Xcode-build) pins: the LazyVGrid reads as one VoiceOver stop,
-// the radar summary announces from the minimap canvas, the
-// login lockup holds at 200% Dynamic Type, and reduced motion
-// freezes the crystal/hero gates.
+// Xcode-build) pins: the radar summary announces from the minimap
+// canvas, the login lockup holds at 200% Dynamic Type, and
+// reduced motion freezes the crystal/hero gates.
 
 import SwiftUI
 
@@ -88,112 +79,6 @@ enum MapGridAccessibility {
                 MapTile(x: x, y: y, center: x == gridX && y == gridY)
             }
         }
-    }
-}
-
-/// The iOS map tile grid: a real SwiftUI grid (LazyVGrid, 5 fixed
-/// columns) whose tiles are individually hidden from VoiceOver and
-/// whose container is ONE image-role stop carrying the grid
-/// description — so VoiceOver never traverses 25 tile stops. The
-/// centre tile carries the reticle (ring + 4 ticks) and the "YOU"
-/// badge, the Android `map_center_reticle` / `map_center_badge`
-/// pair. Tiles are filled by `tileFill` (theme surface by
-/// default); real map-tile images arrive with the MapTiles port
-/// (O-U79-4) and replace the fill, not the grid.
-struct MapTileGridView: View {
-    var tiles: [MapTile]
-    var description: String
-    /// Per-tile fill. Nil → the theme's surfaceContainerLow (the
-    /// vector-fallback tile colour); a tile-image host passes its
-    /// own fill when the MapTiles port lands (O-U79-4).
-    var tileFill: ((MapTile) -> Color)?
-
-    @Environment(\.linkpointTheme) private var theme
-
-    init(
-        tiles: [MapTile],
-        description: String,
-        tileFill: ((MapTile) -> Color)? = nil
-    ) {
-        self.tiles = tiles
-        self.description = description
-        self.tileFill = tileFill
-    }
-
-    private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 0), count: MapGridAccessibility.gridSize)
-    }
-
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: 0) {
-            ForEach(tiles) { tile in
-                ZStack {
-                    Rectangle()
-                        .fill(tileFill?(tile) ?? theme.scheme.surfaceContainerLow.color)
-                    if tile.center {
-                        MapCenterReticleView()
-                        VStack {
-                            Spacer()
-                            Text(MapGridAccessibility.centerBadgeLabel)
-                                .linkpointFont(.caption2)
-                                .fontWeight(.bold)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(theme.scheme.primaryContainer.color, in: RoundedRectangle(cornerRadius: 2))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .stroke(theme.scheme.onPrimaryContainer.color, lineWidth: 1)
-                                }
-                                .foregroundStyle(theme.scheme.onPrimaryContainer.color)
-                                .padding(2)
-                        }
-                    }
-                }
-                .aspectRatio(1, contentMode: .fill)
-                .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(description)
-        .accessibilityAddTraits(.isImage)
-    }
-}
-
-/// The centre-tile reticle: a ring with four ticks (north / south
-/// / east / west), drawn in the surface colour with an on-surface
-/// inner stroke — the Android Canvas reticle, as a SwiftUI Canvas.
-private struct MapCenterReticleView: View {
-    @Environment(\.linkpointTheme) private var theme
-
-    var body: some View {
-        Canvas { context, size in
-            let cx = size.width / 2
-            let cy = size.height / 2
-            let ringRadius = max(min(size.width, size.height) * 0.22, 4)
-            let tickOuter = min(ringRadius * 1.55, min(size.width, size.height) * 0.44)
-            let tickInner = ringRadius * 0.65
-            var ring = Path()
-            ring.addArc(
-                center: CGPoint(x: cx, y: cy), radius: ringRadius,
-                startAngle: .degrees(0), endAngle: .degrees(360), clockwise: false
-            )
-            context.stroke(ring, with: .color(theme.scheme.surface.color), lineWidth: 3.5)
-            context.stroke(ring, with: .color(theme.scheme.onSurface.color), lineWidth: 1.75)
-            let ticks: [(CGPoint, CGPoint)] = [
-                (CGPoint(x: cx - tickOuter, y: cy), CGPoint(x: cx - tickInner, y: cy)),
-                (CGPoint(x: cx + tickInner, y: cy), CGPoint(x: cx + tickOuter, y: cy)),
-                (CGPoint(x: cx, y: cy - tickOuter), CGPoint(x: cx, y: cy - tickInner)),
-                (CGPoint(x: cx, y: cy + tickInner), CGPoint(x: cx, y: cy + tickOuter)),
-            ]
-            for (start, end) in ticks {
-                var tick = Path()
-                tick.move(to: start)
-                tick.addLine(to: end)
-                context.stroke(tick, with: .color(theme.scheme.surface.color), lineWidth: 3.5)
-                context.stroke(tick, with: .color(theme.scheme.onSurface.color), lineWidth: 1.75)
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
 
@@ -682,73 +567,6 @@ enum LinkpointLogoSpec {
 enum LinkpointLogoVariant {
     case mark
     case full
-}
-
-/// The Full-variant lockup text: title + subtitle as SwiftUI Text
-/// nodes in the theme-resolved colours, sized from the container
-/// width so Dynamic Type scales them linearly. The whole lockup
-/// is ONE image-role VoiceOver stop carrying the Full description,
-/// merging its descendants — the Android `linkpointLogoSemantics`
-/// Full branch. `nil` description hides the lockup from
-/// VoiceOver (decorative use beside a "Linkpoint" heading).
-///
-/// Sizing: the base sizes come from
-/// `LinkpointLogoSpec.lockupFontSizes` (container width, default
-/// 256 pt — Android's own unbounded-width fallback) and are
-/// carried by `@ScaledMetric`, so the view grows with the user's
-/// text size instead of clipping at 200%: no fixed height, no
-/// division by any scale factor, anywhere.
-struct LinkpointLogoLockupView: View {
-    var contentDescription: String? = LinkpointLogoSpec.defaultContentDescription
-
-    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 20
-    @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat = 12
-
-    @Environment(\.linkpointTheme) private var theme
-    @Environment(\.locale) private var locale
-
-    init(
-        containerWidth: CGFloat = 256,
-        contentDescription: String? = LinkpointLogoSpec.defaultContentDescription
-    ) {
-        self.contentDescription = contentDescription
-        let sizes = LinkpointLogoSpec.lockupFontSizes(containerWidth: containerWidth)
-        _titleSize = ScaledMetric(wrappedValue: sizes.title, relativeTo: .title)
-        _subtitleSize = ScaledMetric(wrappedValue: sizes.subtitle, relativeTo: .subheadline)
-    }
-
-    var body: some View {
-        let colours = LinkpointLogoSpec.resolveLockupTextColours(
-            ink: theme.scheme.onSurface, ink2: theme.scheme.onSurfaceVariant,
-            bg: theme.scheme.background, surf: theme.scheme.surface
-        )
-        VStack(spacing: 2) {
-            Text(LinkpointLogoSpec.lockupTitle)
-                .linkpointFont(titleSize, weight: .heavy)
-                .tracking(titleSize * 0.14)
-                .lineLimit(nil)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(colours.title.color)
-            Text(LinkpointLogoSpec.lockupSubtitle)
-                .linkpointFont(subtitleSize, weight: .medium)
-                .tracking(subtitleSize * 0.12)
-                .lineLimit(nil)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(colours.subtitle.color)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            LinkpointLogoSpec.resolveContentDescription(
-                variant: .full,
-                contentDescription: contentDescription,
-                locale: locale
-            )
-                ?? LinkpointLogoSpec
-                .defaultFullContentDescription(in: locale)
-        )
-        .accessibilityAddTraits(.isImage)
-    }
 }
 
 // MARK: - Crystal defaults + semantics (Android: crystal/*)

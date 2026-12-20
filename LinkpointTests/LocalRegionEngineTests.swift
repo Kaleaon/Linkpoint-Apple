@@ -691,7 +691,7 @@ private final class FakeLocalRegionHostEngine: LocalRegionHostEngine, @unchecked
         onUnexpectedStop _: @escaping @Sendable (String) -> Void
     ) async throws -> LocalRegionRunningHandle {
         startCount += 1
-        try? await Task.sleep(nanoseconds: startDelayNanoseconds)
+        try? await Task.sleep(for: .nanoseconds(startDelayNanoseconds))
         if let errorToThrow {
             throw errorToThrow
         }
