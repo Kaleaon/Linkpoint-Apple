@@ -1526,6 +1526,21 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 .accessibilityHeading(level)
         }
 
+        /// Selectable navigation or status control (WCAG 2.2 SC 4.1.2 — G135, G10).
+        /// Applies an explicit spoken label, exposes `.isSelected` when active,
+        /// and preserves the control's accessibility identifier across UIKit and
+        /// non-UIKit SwiftUI builds.
+        func linkpointSelectableControl(
+            label: String,
+            isSelected: Bool,
+            identifier: String
+        ) -> some View {
+            self
+                .accessibilityIdentifier(identifier)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+
         /// Entity-qualified accessible name for a repeated row action
         /// (mirror cycle 477, Android PR #182): the spoken label
         /// begins with the exact visible `action` text, then the
