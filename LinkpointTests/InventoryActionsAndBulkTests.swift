@@ -503,7 +503,7 @@ final class InventoryActionsAndBulkTests: XCTestCase {
 
         let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
             await tracker.begin()
-            try? await Task.sleep(nanoseconds: 25_000_000)
+            try? await Task.sleep(for: .milliseconds(25))
             await tracker.end(id: target.id)
             return nil
         }
@@ -526,7 +526,7 @@ final class InventoryActionsAndBulkTests: XCTestCase {
             maxConcurrent: 0
         ) { target in
             await tracker.begin()
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            try? await Task.sleep(for: .milliseconds(10))
             await tracker.end(id: target.id)
             return nil
         }
@@ -553,11 +553,11 @@ final class InventoryActionsAndBulkTests: XCTestCase {
             await tracker.begin()
             let idx = indexById[target.id] ?? -1
             if let delay = failingIndices[idx] {
-                try? await Task.sleep(nanoseconds: delay)
+                try? await Task.sleep(for: .nanoseconds(delay))
                 await tracker.end(id: target.id)
                 return MockMutationError(message: "err-\(idx)")
             }
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            try? await Task.sleep(for: .milliseconds(10))
             await tracker.end(id: target.id)
             return nil
         }
@@ -621,7 +621,7 @@ final class InventoryActionsAndBulkTests: XCTestCase {
 
         let failures = await InventoryBulkMutationLogic.run(targets: targets) { target in
             await tracker.begin()
-            try? await Task.sleep(nanoseconds: perTargetDelayNs)
+            try? await Task.sleep(for: .nanoseconds(perTargetDelayNs))
             await tracker.end(id: target.id)
             return nil
         }

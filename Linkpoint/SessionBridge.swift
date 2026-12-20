@@ -2436,7 +2436,7 @@ final class SessionBridge {
             let timing = WearableUdpPersistencePolicy.Timing.standard
             for attempt in 0 ..< timing.fallbackPollAttempts {
                 guard let delayMs = timing.fallbackDelayMs(attempt: attempt) else { break }
-                try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
+                try? await Task.sleep(for: .milliseconds(delayMs))
                 guard self.session != nil else {
                     throw InventoryBridgeError.noSession
                 }
@@ -7199,10 +7199,9 @@ final class SessionBridge {
             guard let self else { return }
             self.pauseDebounceTask?.cancel()
             let remainingMs = max(0, deadlineMs - self.sitPauseHandoverExecutor.nowMs())
-            let delayNs = UInt64(remainingMs) * 1_000_000
             self.pauseDebounceTask = Task { @MainActor [weak self] in
-                if delayNs > 0 {
-                    try? await Task.sleep(nanoseconds: delayNs)
+                if remainingMs > 0 {
+                    try? await Task.sleep(for: .milliseconds(remainingMs))
                 }
                 guard let self, !Task.isCancelled else { return }
                 self.pauseDebounceTask = nil

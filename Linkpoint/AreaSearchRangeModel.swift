@@ -65,9 +65,12 @@ public struct AreaSearchDistanceBounds: Equatable, Hashable, Sendable {
 
 /// Inline row actions exposed in the Area Search row action menu.
 public enum AreaSearchRowActionKind: String, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case touch
     case buy
     case take
     case takeCopy
+    case derender
+    case derenderBlacklist
     case delete
 
     public var id: String { rawValue }
@@ -78,6 +81,7 @@ public struct AreaSearchRowActionAvailability: Equatable, Sendable {
     public static let none = AreaSearchRowActionAvailability(
         isConnected: false,
         isAvatar: true,
+        isLocalAvatar: true,
         isForSale: false,
         canBuyCapability: false,
         canTakeCapability: false,
@@ -87,6 +91,7 @@ public struct AreaSearchRowActionAvailability: Equatable, Sendable {
 
     public let isConnected: Bool
     public let isAvatar: Bool
+    public let isLocalAvatar: Bool
     public let isForSale: Bool
     public let canBuyCapability: Bool
     public let canTakeCapability: Bool
@@ -96,6 +101,7 @@ public struct AreaSearchRowActionAvailability: Equatable, Sendable {
     public init(
         isConnected: Bool,
         isAvatar: Bool,
+        isLocalAvatar: Bool = false,
         isForSale: Bool,
         canBuyCapability: Bool,
         canTakeCapability: Bool,
@@ -104,6 +110,7 @@ public struct AreaSearchRowActionAvailability: Equatable, Sendable {
     ) {
         self.isConnected = isConnected
         self.isAvatar = isAvatar
+        self.isLocalAvatar = isLocalAvatar
         self.isForSale = isForSale
         self.canBuyCapability = canBuyCapability
         self.canTakeCapability = canTakeCapability
@@ -112,7 +119,7 @@ public struct AreaSearchRowActionAvailability: Equatable, Sendable {
     }
 
     public var hasMenu: Bool {
-        !isAvatar
+        !isLocalAvatar
     }
 
     public func isEnabled(_ action: AreaSearchRowActionKind) -> Bool {
@@ -120,14 +127,35 @@ public struct AreaSearchRowActionAvailability: Equatable, Sendable {
     }
 
     public func disabledReason(for action: AreaSearchRowActionKind) -> String? {
-        guard !isAvatar else {
-            return "Object actions are not available for avatars."
-        }
-        guard isConnected else {
-            return "Action unavailable: not connected to a session."
+        if isLocalAvatar {
+            switch action {
+            case .derender, .derenderBlacklist:
+                return "You cannot derender your own avatar."
+            case .touch, .buy, .take, .takeCopy, .delete:
+                return "Object actions are not available for avatars."
+            }
         }
         switch action {
+        case .derender, .derenderBlacklist:
+            guard isConnected else {
+                return "Action unavailable: not connected to a session."
+            }
+            return nil
+        case .touch:
+            guard !isAvatar else {
+                return "Object actions are not available for avatars."
+            }
+            guard isConnected else {
+                return "Action unavailable: not connected to a session."
+            }
+            return nil
         case .buy:
+            guard !isAvatar else {
+                return "Object actions are not available for avatars."
+            }
+            guard isConnected else {
+                return "Action unavailable: not connected to a session."
+            }
             guard isForSale else {
                 return "This object is not for sale."
             }
@@ -135,14 +163,32 @@ public struct AreaSearchRowActionAvailability: Equatable, Sendable {
                 ? nil
                 : "Buy is unavailable in this build (object purchase capability not available)."
         case .take:
+            guard !isAvatar else {
+                return "Object actions are not available for avatars."
+            }
+            guard isConnected else {
+                return "Action unavailable: not connected to a session."
+            }
             return canTakeCapability
                 ? nil
                 : "Take is unavailable in this build (object take capability not available)."
         case .takeCopy:
+            guard !isAvatar else {
+                return "Object actions are not available for avatars."
+            }
+            guard isConnected else {
+                return "Action unavailable: not connected to a session."
+            }
             return canTakeCopyCapability
                 ? nil
                 : "Take Copy is unavailable in this build (object take-copy capability not available)."
         case .delete:
+            guard !isAvatar else {
+                return "Object actions are not available for avatars."
+            }
+            guard isConnected else {
+                return "Action unavailable: not connected to a session."
+            }
             return canDeleteCapability
                 ? nil
                 : "Delete is unavailable in this build (object delete capability not available)."
