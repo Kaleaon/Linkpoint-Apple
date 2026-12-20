@@ -1950,6 +1950,23 @@ struct BuildStudioSheetView: View {
 
     // MARK: - Shape Tab
 
+    private var primTypeBinding: Binding<BuildStudioPrimType?> {
+        Binding(
+            get: { shapeDraft.primType },
+            set: { newType in
+                guard let newType else { return }
+                shapeDraft.applyPrimType(newType)
+            }
+        )
+    }
+
+    private var hollowShapeBinding: Binding<BuildStudioHollowShape> {
+        Binding(
+            get: { shapeDraft.hollowShape },
+            set: { shapeDraft.applyHollowShape($0) }
+        )
+    }
+
     private var shapeTabSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if target.localId <= 0 {
@@ -1959,17 +1976,75 @@ struct BuildStudioSheetView: View {
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
-                sliderRow(title: "Path Cut Begin", value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
-                sliderRow(title: "Path Cut End", value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                Picker(L10n.Shell.BuildStudio.buildingBlockType.key, selection: primTypeBinding) {
+                    if shapeDraft.primType == nil {
+                        Text(L10n.Shell.BuildStudio.customPrimType.key)
+                            .tag(BuildStudioPrimType?.none)
+                    }
+                    ForEach(BuildStudioPrimType.allCases) { primType in
+                        Text(primType.label).tag(Optional(primType))
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_shape_prim_type")
+
+                if shapeDraft.usesLinearSliceSemantics {
+                    sliderRow(title: "Path Cut Begin", value: $shapeDraft.profileBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: "Path Cut End", value: $shapeDraft.profileEnd, range: 0.02 ... 1.0, format: "%.2f")
+                } else {
+                    sliderRow(title: "Path Cut Begin", value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: "Path Cut End", value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                }
+
                 sliderRow(title: "Hollow", value: $shapeDraft.profileHollow, range: 0 ... 0.95, format: "%.2f")
+
+                Picker(L10n.Shell.BuildStudio.hollowShape.key, selection: hollowShapeBinding) {
+                    ForEach(BuildStudioHollowShape.allCases) { shape in
+                        Text(shape.label).tag(shape)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_shape_hollow_shape")
+
                 sliderRow(title: "Twist Begin (°)", value: $shapeDraft.twistBeginDegrees, range: -180 ... 180, format: "%.0f°")
                 sliderRow(title: "Twist End (°)", value: $shapeDraft.twistEndDegrees, range: -180 ... 180, format: "%.0f°")
-                sliderRow(title: "Taper X", value: $shapeDraft.taperX, range: -1 ... 1, format: "%.2f")
-                sliderRow(title: "Taper Y", value: $shapeDraft.taperY, range: -1 ... 1, format: "%.2f")
-                sliderRow(title: "Top Shear X", value: $shapeDraft.shearX, range: -0.5 ... 0.5, format: "%.2f")
-                sliderRow(title: "Top Shear Y", value: $shapeDraft.shearY, range: -0.5 ... 0.5, format: "%.2f")
-                sliderRow(title: "Revolutions", value: $shapeDraft.revolutions, range: 1 ... 4, format: "%.2f")
-                sliderRow(title: "Skew", value: $shapeDraft.skew, range: -0.95 ... 0.95, format: "%.2f")
+
+                if shapeDraft.supportsHoleSize {
+                    sliderRow(title: "Hole Size X", value: $shapeDraft.holeSizeX, range: 0.05 ... 1.0, format: "%.2f")
+                    sliderRow(title: "Hole Size Y", value: $shapeDraft.holeSizeY, range: 0.05 ... 0.50, format: "%.2f")
+                }
+
+                if shapeDraft.supportsTaper {
+                    sliderRow(title: "Taper X", value: $shapeDraft.taperX, range: -1 ... 1, format: "%.2f")
+                    sliderRow(title: "Taper Y", value: $shapeDraft.taperY, range: -1 ... 1, format: "%.2f")
+                }
+
+                if shapeDraft.supportsTopShear {
+                    sliderRow(title: "Top Shear X", value: $shapeDraft.shearX, range: -0.5 ... 0.5, format: "%.2f")
+                    sliderRow(title: "Top Shear Y", value: $shapeDraft.shearY, range: -0.5 ... 0.5, format: "%.2f")
+                }
+
+                if shapeDraft.usesLinearSliceSemantics {
+                    sliderRow(title: shapeDraft.secondaryCutBeginTitle, value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: shapeDraft.secondaryCutEndTitle, value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                } else {
+                    sliderRow(title: shapeDraft.secondaryCutBeginTitle, value: $shapeDraft.profileBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: shapeDraft.secondaryCutEndTitle, value: $shapeDraft.profileEnd, range: 0.02 ... 1.0, format: "%.2f")
+                }
+
+                if shapeDraft.supportsRevolutions {
+                    sliderRow(title: "Revolutions", value: $shapeDraft.revolutions, range: 1 ... 4, format: "%.2f")
+                }
+
+                if shapeDraft.supportsRadiusOffset {
+                    sliderRow(title: "Radius Offset", value: $shapeDraft.radiusOffset, range: -1 ... 1, format: "%.2f")
+                }
+
+                if shapeDraft.supportsSkew {
+                    sliderRow(title: "Skew", value: $shapeDraft.skew, range: -0.95 ... 0.95, format: "%.2f")
+                }
 
                 Button {
                     let clamped = shapeDraft.clamped()

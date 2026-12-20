@@ -1126,10 +1126,12 @@ extension LocalizedStrings.Shell {
         public static let applyGeneral = L10nKey(rawValue: "shell.build_studio.apply_general")
         public static let applyShape = L10nKey(rawValue: "shell.build_studio.apply_shape")
         public static let applyTransform = L10nKey(rawValue: "shell.build_studio.apply_transform")
+        public static let buildingBlockType = L10nKey(rawValue: "shell.build_studio.building_block_type")
         public static let clickAction = L10nKey(rawValue: "shell.build_studio.click_action")
         public static let copyToInventory = L10nKey(rawValue: "shell.build_studio.copy_to_inventory")
         public static let createNewPrim = L10nKey(rawValue: "shell.build_studio.create_new_prim")
         public static let createPrim = L10nKey(rawValue: "shell.build_studio.create_prim")
+        public static let customPrimType = L10nKey(rawValue: "shell.build_studio.custom_prim_type")
         public static let duplicate = L10nKey(rawValue: "shell.build_studio.duplicate")
         public static let editLinked = L10nKey(rawValue: "shell.build_studio.edit_linked")
         public static let editLinkedParts = L10nKey(rawValue: "shell.build_studio.edit_linked_parts")
@@ -1139,6 +1141,7 @@ extension LocalizedStrings.Shell {
         public static let generalProperties = L10nKey(rawValue: "shell.build_studio.general_properties")
         public static let gizmoModeA11y = L10nKey(rawValue: "shell.build_studio.gizmo_mode_a11y")
         public static let goToCreateTab = L10nKey(rawValue: "shell.build_studio.go_to_create_tab")
+        public static let hollowShape = L10nKey(rawValue: "shell.build_studio.hollow_shape")
         public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
         public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
         public static let nextOwnerCopy = L10nKey(rawValue: "shell.build_studio.next_owner_copy")
@@ -1178,7 +1181,7 @@ extension LocalizedStrings.Shell {
         public static let transform = L10nKey(rawValue: "shell.build_studio.transform")
         public static let transparency = L10nKey(rawValue: "shell.build_studio.transparency")
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
-        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, clickAction, copyToInventory, createNewPrim, createPrim, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, linkCount, locked, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
+        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, clickAction, copyToInventory, createNewPrim, createPrim, customPrimType, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, hollowShape, linkCount, locked, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
     }
 
     public enum BuyLandValidation {
