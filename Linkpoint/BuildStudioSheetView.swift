@@ -148,6 +148,9 @@ private struct BuildStudioEditSnapshot: Equatable {
     let rotationDegrees: Float
     let glow: Float
     let fullbright: Bool
+    let texGenRaw: Int
+    let shiny: BuildStudioLegacyShiny
+    let bumpRaw: Int
     let baseMaterialUuidText: String
 }
 
@@ -174,6 +177,7 @@ struct BuildStudioSheetView: View {
     @State private var selectedFaceIndex: Int
     @State private var status: BuildStudioStatus?
     @State private var activeAssetPicker: BuildStudioAssetPickerRequest?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     // Create tab state
     @State private var selectedCreatePreset: PrimCreationPreset = .box
@@ -218,6 +222,9 @@ struct BuildStudioSheetView: View {
     @State private var rotationDegrees: Float
     @State private var glow: Float
     @State private var fullbright: Bool
+    @State private var texGenRaw: Int
+    @State private var shiny: BuildStudioLegacyShiny
+    @State private var bumpRaw: Int
 
     // PBR Material state
     @State private var pbrEditorState: BuildStudioPbrEditorState
@@ -290,6 +297,9 @@ struct BuildStudioSheetView: View {
         _rotationDegrees = State(initialValue: BuildStudioTextureLogic.radiansToDegrees(initialFace.rotation))
         _glow = State(initialValue: initialFace.glow)
         _fullbright = State(initialValue: initialFace.fullbright)
+        _texGenRaw = State(initialValue: BuildStudioTexGenMode.clampWire(initialFace.texGen))
+        _shiny = State(initialValue: BuildStudioLegacyShiny.fromWire(initialFace.shiny))
+        _bumpRaw = State(initialValue: BuildStudioLegacyBump.clampWire(initialFace.bump))
 
         let initialPbrState = initialWorkingState.pbrState(for: clampedInitialFace)
         _pbrEditorState = State(initialValue: initialPbrState)
@@ -331,6 +341,9 @@ struct BuildStudioSheetView: View {
             rotationDegrees: rotationDegrees,
             glow: glow,
             fullbright: fullbright,
+            texGenRaw: texGenRaw,
+            shiny: shiny,
+            bumpRaw: bumpRaw,
             baseMaterialUuidText: baseMaterialUuidText
         )
     }
@@ -351,6 +364,9 @@ struct BuildStudioSheetView: View {
         rotationDegrees = snapshot.rotationDegrees
         glow = snapshot.glow
         fullbright = snapshot.fullbright
+        texGenRaw = snapshot.texGenRaw
+        shiny = snapshot.shiny
+        bumpRaw = snapshot.bumpRaw
         baseMaterialUuidText = snapshot.baseMaterialUuidText
         isRestoringHistory = false
     }
@@ -463,6 +479,7 @@ struct BuildStudioSheetView: View {
             )
             .environment(commerceInventoryStore)
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Target Face Selector
@@ -627,6 +644,54 @@ struct BuildStudioSheetView: View {
                 accessibilityIdentifier: "build_legacy_fullbright"
             )
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.Shell.BuildStudio.mapping.key)
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                Picker(L10n.Shell.BuildStudio.mapping.key, selection: texGenPickerBinding) {
+                    ForEach(BuildStudioTexGenMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("build_legacy_texgen_picker")
+            }
+
+            Picker(L10n.Shell.BuildStudio.shininess.key, selection: $shiny) {
+                ForEach(BuildStudioLegacyShiny.allCases) { level in
+                    Text(level.label).tag(level)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_legacy_shiny_picker")
+
+            Picker(L10n.Shell.BuildStudio.bumpiness.key, selection: bumpPickerBinding) {
+                ForEach(BuildStudioLegacyBump.allCases) { preset in
+                    Text(preset.label).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_legacy_bump_picker")
+
+            HStack(spacing: 8) {
+                Button(L10n.Shell.Common.copy.key) {
+                    copyLegacyTextureParameters()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_legacy_copy_texture")
+
+                Button(L10n.Shell.BuildStudio.paste.key) {
+                    pasteLegacyTextureParameters()
+                }
+                .buttonStyle(.bordered)
+                .disabled(commerceInventoryStore.copiedLegacyTexture == nil)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_legacy_paste_texture")
+            }
+
             Button {
                 applyLegacyTexture()
             } label: {
@@ -636,6 +701,70 @@ struct BuildStudioSheetView: View {
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("build_apply_texture")
         }
+    }
+
+    private var texGenPickerBinding: Binding<BuildStudioTexGenMode> {
+        Binding(
+            get: { BuildStudioTexGenMode.fromWire(texGenRaw) },
+            set: { newMode in
+                texGenRaw = newMode.rawValue
+            }
+        )
+    }
+
+    private var bumpPickerBinding: Binding<BuildStudioLegacyBump> {
+        Binding(
+            get: { BuildStudioLegacyBump.fromWire(bumpRaw) },
+            set: { newBump in
+                bumpRaw = newBump.rawValue
+            }
+        )
+    }
+
+    private func copyLegacyTextureParameters() {
+        switch BuildStudioTextureLogic.validateLegacyTextureUuid(legacyTextureUuidText) {
+        case .failure(let errorStatus):
+            legacyTextureUuidError = BuildStudioTextureLogic.invalidUuidGuidance
+            showLegacyManualUuid = true
+            status = errorStatus
+        case .success(let parsedUuid):
+            legacyTextureUuidError = nil
+            let currentFace = workingState.legacyFace(for: selectedFaceIndex)
+            commerceInventoryStore.copiedLegacyTexture = BuildStudioLegacyTextureClipboard(
+                textureId: parsedUuid,
+                color: legacyFaceColor,
+                repeatU: Float(repeatU) ?? currentFace.repeatU,
+                repeatV: Float(repeatV) ?? currentFace.repeatV,
+                offsetU: offsetU,
+                offsetV: offsetV,
+                rotationDegrees: rotationDegrees,
+                glow: glow,
+                fullbright: fullbright,
+                bump: bumpRaw,
+                shiny: shiny.rawValue,
+                texGen: texGenRaw
+            )
+            status = BuildStudioStatus(message: "Copied texture parameters.", isError: false)
+        }
+    }
+
+    private func pasteLegacyTextureParameters() {
+        guard let copied = commerceInventoryStore.copiedLegacyTexture else { return }
+        legacyTextureUuidText = copied.textureId.uuidString.lowercased()
+        pickedLegacyTextureName = nil
+        legacyTextureUuidError = nil
+        legacyFaceColor = copied.color
+        repeatU = String(format: "%.2f", copied.repeatU)
+        repeatV = String(format: "%.2f", copied.repeatV)
+        offsetU = copied.offsetU
+        offsetV = copied.offsetV
+        rotationDegrees = copied.rotationDegrees
+        glow = copied.glow
+        fullbright = copied.fullbright
+        bumpRaw = copied.bump
+        shiny = BuildStudioLegacyShiny.fromWire(copied.shiny)
+        texGenRaw = copied.texGen
+        status = BuildStudioStatus(message: "Pasted texture parameters. Tap Apply to save.", isError: false)
     }
 
     private var resolvedLegacyTextureDisplayName: String {
@@ -694,10 +823,10 @@ struct BuildStudioSheetView: View {
                 offsetV: offsetV,
                 rotation: BuildStudioTextureLogic.degreesToRadians(rotationDegrees),
                 fullbright: fullbright,
-                bump: currentFace.bump,
-                shiny: currentFace.shiny,
+                bump: BuildStudioLegacyBump.clampWire(bumpRaw),
+                shiny: shiny.rawValue,
                 hasMedia: currentFace.hasMedia,
-                texGen: currentFace.texGen
+                texGen: BuildStudioTexGenMode.clampWire(texGenRaw)
             )
 
             let updatedEntry = workingState.updatedTextureEntry(
@@ -1221,6 +1350,9 @@ struct BuildStudioSheetView: View {
         rotationDegrees = BuildStudioTextureLogic.radiansToDegrees(face.rotation)
         glow = face.glow
         fullbright = face.fullbright
+        texGenRaw = BuildStudioTexGenMode.clampWire(face.texGen)
+        shiny = BuildStudioLegacyShiny.fromWire(face.shiny)
+        bumpRaw = BuildStudioLegacyBump.clampWire(face.bump)
 
         let syncedPbrState = workingState.pbrState(for: faceIndex)
         pbrEditorState = syncedPbrState
@@ -1779,8 +1911,15 @@ struct BuildStudioSheetView: View {
                         .disabled(target.selectedLocalIds.count < 2 || editLinked)
                         .accessibilityIdentifier("build_obj_link")
 
-                        Button {
-                            performUnlink()
+                        Button(role: .destructive) {
+                            let count = target.selectedLocalIds.isEmpty ? 1 : target.selectedLocalIds.count
+                            pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                                .unlinkSelectedPrims,
+                                name: target.label,
+                                count: count
+                            ) {
+                                performUnlink()
+                            }
                         } label: {
                             Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
                                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)

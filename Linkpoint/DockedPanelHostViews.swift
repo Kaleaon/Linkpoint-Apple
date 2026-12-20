@@ -1795,6 +1795,9 @@ struct DockedAreaSearchPanelHost: View {
         }
         let title = resolvedDisplayName(for: object)
         switch action {
+        case .touch:
+            commerceInventoryStore.touchObject(localId: object.localId)
+            teleportStatusBanner = "Touched \(title)."
         case .buy:
             reloadAreaSearchSpendGuardrails()
             buyTargetObject = object
@@ -1828,6 +1831,32 @@ struct DockedAreaSearchPanelHost: View {
                         values: ["name": title]
                     )
                 }
+            }
+        case .derender:
+            let derendered = renderingSettingsStore.onDerenderObject?(
+                object.localId,
+                title,
+                object.isAvatar,
+                false
+            ) ?? false
+            if derendered {
+                objects = commerceInventoryStore.nearbyObjects()
+                teleportStatusBanner = "Temporarily derendered \(title) for this session."
+            } else {
+                teleportStatusBanner = "Could not derender \(title)."
+            }
+        case .derenderBlacklist:
+            let blacklisted = renderingSettingsStore.onDerenderObject?(
+                object.localId,
+                title,
+                object.isAvatar,
+                true
+            ) ?? false
+            if blacklisted {
+                objects = commerceInventoryStore.nearbyObjects()
+                teleportStatusBanner = "Added \(title) to permanent Asset Blacklist."
+            } else {
+                teleportStatusBanner = "Could not blacklist \(title)."
             }
         case .delete:
             pendingDeleteObject = object
@@ -1953,6 +1982,7 @@ struct DockedAreaSearchPanelHost: View {
         let rowActions = AreaSearchRowActionAvailability(
             isConnected: lifecycleStore.hasLiveSession,
             isAvatar: object.isAvatar,
+            isLocalAvatar: isLocal,
             isForSale: isForSale,
             canBuyCapability: commerceInventoryStore.canPreviewObjectPurchase || caps.buyObject,
             canTakeCapability: caps.takeObject,
@@ -1995,6 +2025,9 @@ struct DockedAreaSearchPanelHost: View {
                     availability: availability
                 )
             },
+            onTouch: object.isAvatar ? nil : {
+                handleAreaSearchRowAction(.touch, for: object, availability: rowActions)
+            },
             onBuy: {
                 handleAreaSearchRowAction(.buy, for: object, availability: rowActions)
             },
@@ -2003,6 +2036,12 @@ struct DockedAreaSearchPanelHost: View {
             },
             onTakeCopy: {
                 handleAreaSearchRowAction(.takeCopy, for: object, availability: rowActions)
+            },
+            onDerender: isLocal ? nil : {
+                handleAreaSearchRowAction(.derender, for: object, availability: rowActions)
+            },
+            onDerenderBlacklist: isLocal ? nil : {
+                handleAreaSearchRowAction(.derenderBlacklist, for: object, availability: rowActions)
             },
             onDelete: {
                 handleAreaSearchRowAction(.delete, for: object, availability: rowActions)
@@ -2094,6 +2133,7 @@ struct DockedPoserPanelHost: View {
     @State private var loopPose: Bool = true
     @State private var showingPublishConfirmSheet: Bool = false
     @State private var statusMessage: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
     var onClose: (() -> Void)?
 
     private var minTouchTarget: CGFloat {
@@ -2151,17 +2191,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserPreset.allCases) { preset in
-                            let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
-                            Button {
+                            AccessibleFilterChip(
+                                label: presetLabel(preset).localized(in: locale),
+                                isSelected: cameraDirectorStore.activeSelfPoserPreset == preset,
+                                minHeight: minTouchTarget
+                            ) {
                                 cameraDirectorStore.applySelfPoserPreset(preset)
-                            } label: {
-                                Text(presetLabel(preset).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
                         }
                     }
@@ -2176,17 +2212,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserJoint.allCases) { joint in
-                            let isSelected = selectedJoint == joint
-                            Button {
+                            AccessibleFilterChip(
+                                label: jointLabel(joint).localized(in: locale),
+                                isSelected: selectedJoint == joint,
+                                minHeight: minTouchTarget
+                            ) {
                                 selectedJoint = joint
-                            } label: {
-                                Text(jointLabel(joint).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
                         }
                     }
@@ -2214,27 +2246,29 @@ struct DockedPoserPanelHost: View {
                     identifier: "poser_slider_roll"
                 )
 
-                HStack(spacing: 12) {
-                    Button(L10n.Shell.Docked.poserResetJoint.key) {
-                        cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
-                    .accessibilityIdentifier("poser_reset_joint_button")
-
-                    Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
-                        cameraDirectorStore.resetAllSelfPoserOverrides()
-                        statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
-                    .accessibilityIdentifier("poser_reset_all_button")
+                Button(L10n.Shell.Docked.poserResetJoint.key) {
+                    cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
                 }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
+                .accessibilityIdentifier("poser_reset_joint_button")
             } header: {
                 Text(L10n.Shell.Docked.poserRotationSection.key)
                     .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.resetAllPoserOverrides) {
+                        cameraDirectorStore.resetAllSelfPoserOverrides()
+                        statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
+                .accessibilityIdentifier("poser_reset_all_button")
             }
 
             Section {
@@ -2369,6 +2403,7 @@ struct DockedPoserPanelHost: View {
                 )
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private func requestPublishLivePoseQuote() {
@@ -3346,80 +3381,5 @@ struct DockedGridConsolePanelHost: View {
                 )
             }
         }
-    }
-}
-
-// MARK: - Split Cockpit Header & Tab Chrome (Mirror Cycle 548, G-548-1)
-
-/// Reusable docked split-cockpit tab strip and body-padding helper powered by
-/// `SplitCockpitHeaderPolicy` (10-pane routing, unread badges, 48 pt targets,
-/// and VOICE/OBJECTS 10 pt body padding).
-struct DockedSplitCockpitTabBarView: View {
-    @Binding var selectedPane: SplitCockpitHeaderPolicy.Pane
-    var chatUnread: Int = 0
-    var peopleUnread: Int = 0
-    var voiceInputs: SplitCockpitHeaderPolicy.VoiceInputs?
-    var onOpenVoiceControls: (() -> Void)?
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(SplitCockpitHeaderPolicy.Pane.allCases, id: \.self) { pane in
-                    let isSelected = pane == selectedPane
-                    let badge = SplitCockpitHeaderPolicy.badgePlan(
-                        for: pane,
-                        chatUnread: chatUnread,
-                        peopleUnread: peopleUnread,
-                        isSelected: isSelected
-                    )
-                    Button {
-                        selectedPane = pane
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(pane.label)
-                                .linkpointFont(.subheadline)
-                                .fontWeight(isSelected ? .semibold : .regular)
-                            if SplitCockpitHeaderPolicy.chipHasTrailingBadge(badge),
-                               let badgeLabel = badge.label {
-                                Text(badgeLabel)
-                                    .linkpointFont(.caption2)
-                                    .padding(.horizontal, CGFloat(badge.horizontalPadding))
-                                    .padding(.vertical, CGFloat(badge.verticalPadding))
-                                    .frame(minWidth: CGFloat(badge.minSize), minHeight: CGFloat(badge.minSize))
-                                    .background(.tint.opacity(badge.usesSelectedColors ? 0.25 : 0.15), in: Capsule())
-                                    .accessibilityIdentifier(badge.identifier)
-                                    .accessibilityHidden(badge.pillHiddenFromAccessibility)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier(pane.tabIdentifier)
-                    .accessibilityValue(badge.accessibilityValue ?? "")
-                }
-
-                if let voiceInputs, let onOpenVoiceControls {
-                    Button(action: onOpenVoiceControls) {
-                        Text(SplitCockpitHeaderPolicy.voiceLabel(voiceInputs))
-                            .linkpointFont(.subheadline)
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 48)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("split_cockpit_header_voice")
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-        }
-    }
-
-    static func contentPadding(for pane: SplitCockpitHeaderPolicy.Pane) -> CGFloat {
-        CGFloat(SplitCockpitHeaderPolicy.bodyPadding(for: pane))
-    }
-
-    static func destination(for pane: SplitCockpitHeaderPolicy.Pane) -> SplitCockpitHeaderPolicy.Destination {
-        SplitCockpitHeaderPolicy.destination(for: pane)
     }
 }

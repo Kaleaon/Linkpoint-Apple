@@ -68,6 +68,7 @@ import SwiftUI
 struct WorldPadButton: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scenePhase
     var label: String
     var systemImage: String
     var accessibilityId: String
@@ -78,12 +79,15 @@ struct WorldPadButton: View {
     /// A tap passed the hold gate: fire the step.
     var onTapStep: () -> Void = {}
 
+    @FocusState private var isFocused: Bool
     @State private var gate = DPadHoldGate()
+    @State private var holdState = HoldActionState()
     @State private var isPressed = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
         ZStack {
-            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
+            shape
                 .fill(isPressed ? theme.scheme.primaryContainer.color : theme.scheme.surface.color.opacity(0.85))
                 .frame(width: 48, height: 48)
             Image(systemName: systemImage)
@@ -97,23 +101,70 @@ struct WorldPadButton: View {
             onTapStep()
         }
         .accessibilityIdentifier(accessibilityId)
+        .focusable()
+        .focused($isFocused)
+        .linkpointFocusRing(isFocused: isFocused, shape: shape)
+        .onKeyPress(phases: .all) { keyPress in
+            let activationKey = HoldActivationKey.from(character: keyPress.key.character)
+            guard HoldActionAccessibility.consumes(key: activationKey) else {
+                return .ignored
+            }
+            if keyPress.phase.contains(.down) {
+                beginPress(source: .keyboard)
+            } else if keyPress.phase.contains(.repeat) {
+                _ = holdState.press(.keyboard)
+            } else if keyPress.phase.contains(.up) {
+                endPress(source: .keyboard)
+            }
+            return .handled
+        }
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in
-                    if !isPressed {
-                        isPressed = true
-                        gate.notePressBegan()
-                        onPressedChanged(true)
-                    }
+                    beginPress(source: .touch)
                 }
                 .onEnded { _ in
-                    isPressed = false
-                    onPressedChanged(false)
-                    if gate.shouldStepOnTap() {
-                        onTapStep()
-                    }
+                    endPress(source: .touch)
                 }
         )
+        .onChange(of: isFocused) { _, focused in
+            if !focused {
+                forceRelease()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                forceRelease()
+            }
+        }
+        .onDisappear {
+            forceRelease()
+        }
+    }
+
+    private func beginPress(source: HoldActivationSource) {
+        guard holdState.press(source) == .startHold else { return }
+        isPressed = true
+        gate.notePressBegan()
+        onPressedChanged(true)
+    }
+
+    private func endPress(source: HoldActivationSource) {
+        guard holdState.release(source) == .endHold else { return }
+        isPressed = false
+        onPressedChanged(false)
+        if gate.shouldStepOnTap() {
+            onTapStep()
+        }
+    }
+
+    private func forceRelease() {
+        let endedHold = holdState.forceReleaseAll() == .endHold
+        gate.reset()
+        if endedHold || isPressed {
+            isPressed = false
+            onPressedChanged(false)
+        }
     }
 }
 

@@ -214,19 +214,15 @@ struct StudioLightControlsContent: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(StudioLightPlacementPreset.allCases) { preset in
-                        let isSelected = studioLight.placement == preset
-                        Button {
+                        AccessibleFilterChip(
+                            label: preset.label,
+                            isSelected: studioLight.placement == preset,
+                            minHeight: minTouchTarget
+                        ) {
                             var updated = cameraDirectorStore.studioLightState
                             updated.placement = preset
                             cameraDirectorStore.updateStudioLight(updated)
-                        } label: {
-                            Text(preset.label)
-                                .linkpointFont(.subheadline)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: minTouchTarget)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(isSelected ? .accentColor : .secondary)
                         .disabled(!studioLight.enabled)
                         .accessibilityIdentifier("\(identifiers.presetPrefix ?? "")\(preset.rawValue)")
                     }
