@@ -4324,8 +4324,10 @@ extension LocalizedStrings.Shell {
     public enum AvatarHealth {
         public static let animationsAndScriptsHeader = L10nKey(rawValue: "shell.avatar_health.animations_and_scripts_header")
         public static let appearanceAndAttachmentsHeader = L10nKey(rawValue: "shell.avatar_health.appearance_and_attachments_header")
+        public static let fittingPoses = L10nKey(rawValue: "shell.avatar_health.fitting_poses")
         public static let forceAppearanceRebake = L10nKey(rawValue: "shell.avatar_health.force_appearance_rebake")
         public static let offlineBanner = L10nKey(rawValue: "shell.avatar_health.offline_banner")
+        public static let poseStand = L10nKey(rawValue: "shell.avatar_health.pose_stand")
         public static let preferencesHeader = L10nKey(rawValue: "shell.avatar_health.preferences_header")
         public static let refreshAttachments = L10nKey(rawValue: "shell.avatar_health.refresh_attachments")
         public static let refreshAttachmentsSubtitle = L10nKey(rawValue: "shell.avatar_health.refresh_attachments_subtitle")
@@ -4333,7 +4335,7 @@ extension LocalizedStrings.Shell {
         public static let skeletonAndUndeformHeader = L10nKey(rawValue: "shell.avatar_health.skeleton_and_undeform_header")
         public static let skeletonResetSummary = L10nKey(rawValue: "shell.avatar_health.skeleton_reset_summary")
         public static let title = L10nKey(rawValue: "shell.avatar_health.title")
-        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, forceAppearanceRebake, offlineBanner, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
+        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, fittingPoses, forceAppearanceRebake, offlineBanner, poseStand, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
     }
 
     public enum Mcp {
