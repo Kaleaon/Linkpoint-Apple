@@ -23,6 +23,7 @@ struct LindenSpendGuardrailsSettingsView: View {
     @State private var duplicateWindowInput = ""
     @State private var mode: SpendGuardrailMode = .softWarning
     @State private var savedBannerMessage: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var activeGridKey: String? {
         commerceInventoryStore.activeGridKey ?? lifecycleStore.lastGridKey
@@ -94,6 +95,7 @@ struct LindenSpendGuardrailsSettingsView: View {
         .onChange(of: activeGridKey) { _, _ in
             loadConfig()
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private var formContent: some View {
@@ -276,7 +278,9 @@ struct LindenSpendGuardrailsSettingsView: View {
             .accessibilityIdentifier("spend_guardrails_save_button")
 
             Button(role: .destructive) {
-                resetToDefaults()
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.resetSpendGuardrails) {
+                    resetToDefaults()
+                }
             } label: {
                 Text(L10n.Shell.Payment.resetToDefaults.key)
                     .frame(maxWidth: .infinity, minHeight: 44)

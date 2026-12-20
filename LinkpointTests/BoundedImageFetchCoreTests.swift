@@ -29,7 +29,7 @@ private actor FetchRecorder {
         }
         defer { active -= 1 }
         if delayNanoseconds > 0 {
-            try await Task.sleep(nanoseconds: delayNanoseconds)
+            try await Task.sleep(for: .nanoseconds(delayNanoseconds))
         }
         return Data("data-\(url.lastPathComponent)".utf8)
     }
@@ -134,7 +134,7 @@ final class BoundedImageFetchCoreTests: XCTestCase {
         let step: UInt64 = 5_000_000
         var elapsed: UInt64 = 0
         while (core.inFlightCount > 0 || core.pendingCount > 0) && elapsed < timeoutNanoseconds {
-            try? await Task.sleep(nanoseconds: step)
+            try? await Task.sleep(for: .nanoseconds(step))
             elapsed += step
         }
     }
