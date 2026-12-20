@@ -621,4 +621,276 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertNoThrow(try P.publicOnly.validateUrl("https://login.agni.lindenlab.com/"))
         XCTAssertNoThrow(try P.allowLocal.validateUrl("http://127.1:9000/"))
     }
+
+    func testScriptSourceFetchBlocksLocalAndPrivateRedirects() async throws {
+        let capUrl = "https://sim.example.com/cap/viewer-asset"
+        let redirectCases: [(status: Int, target: String)] = [
+            (301, "http://127.0.0.1:8080/internal-secret"),
+            (302, "http://192.168.1.10/router-admin"),
+            (307, "http://10.0.0.5/private-service"),
+            (308, "http://169.254.169.254/latest/meta-data/"),
+        ]
+
+        let config = NotecardFetchSession.makeConfiguration()
+        config.protocolClasses = [ScriptSourceRedirectMockURLProtocol.self]
+        let guardedSession = EndpointPolicySessionFactory.makeSession(
+            configuration: config,
+            policy: .publicOnly
+        )
+        defer { guardedSession.invalidateAndCancel() }
+
+        for testCase in redirectCases {
+            ScriptSourceRedirectMockURLProtocol.reset()
+            defer { ScriptSourceRedirectMockURLProtocol.reset() }
+
+            let assetId = UUID()
+            let requestUrl = URL(
+                string: "\(capUrl)?lsltext_id=\(assetId.uuidString.lowercased())"
+            )!
+            let targetUrl = URL(string: testCase.target)!
+
+            ScriptSourceRedirectMockURLProtocol.register(
+                url: requestUrl,
+                stub: .redirect(statusCode: testCase.status, location: testCase.target)
+            )
+            ScriptSourceRedirectMockURLProtocol.register(
+                url: targetUrl,
+                stub: .ok(body: "SECRET_INTERNAL_BODY")
+            )
+
+            do {
+                _ = try await NotecardFetchSession.fetchScriptSource(
+                    assetId: assetId,
+                    viewerAssetCapUrl: capUrl,
+                    policy: .publicOnly,
+                    session: guardedSession
+                )
+                XCTFail(
+                    "Expected redirect \(testCase.status) to \(testCase.target) to be blocked"
+                )
+            } catch let error as InventoryBridgeError {
+                XCTAssertEqual(
+                    error,
+                    .notecardFetchFailed(testCase.status),
+                    "Expected HTTP \(testCase.status) failure for blocked redirect to \(testCase.target)"
+                )
+            }
+
+            let visited = ScriptSourceRedirectMockURLProtocol.recordedURLs()
+            XCTAssertEqual(visited, [requestUrl])
+            XCTAssertFalse(
+                visited.contains(targetUrl),
+                "Blocked redirect target \(testCase.target) must never be requested"
+            )
+        }
+    }
+
+    func testScriptSourceFetchReturnsDecodedUtf8OnValid200() async throws {
+        ScriptSourceRedirectMockURLProtocol.reset()
+        defer { ScriptSourceRedirectMockURLProtocol.reset() }
+
+        let capUrl = "https://sim.example.com/cap/viewer-asset"
+        let assetId = UUID()
+        let requestUrl = URL(
+            string: "\(capUrl)?lsltext_id=\(assetId.uuidString.lowercased())"
+        )!
+        let expectedScript = "default {\n    state_entry() {\n        llSay(0, \"Hello — 世界\");\n    }\n}\n"
+
+        ScriptSourceRedirectMockURLProtocol.register(
+            url: requestUrl,
+            stub: .ok(body: expectedScript)
+        )
+
+        let config = NotecardFetchSession.makeConfiguration()
+        config.protocolClasses = [ScriptSourceRedirectMockURLProtocol.self]
+        let guardedSession = EndpointPolicySessionFactory.makeSession(
+            configuration: config,
+            policy: .publicOnly
+        )
+        defer { guardedSession.invalidateAndCancel() }
+
+        let decoded = try await NotecardFetchSession.fetchScriptSource(
+            assetId: assetId,
+            viewerAssetCapUrl: capUrl,
+            policy: .publicOnly,
+            session: guardedSession
+        )
+        XCTAssertEqual(decoded, expectedScript)
+        XCTAssertEqual(ScriptSourceRedirectMockURLProtocol.recordedURLs(), [requestUrl])
+    }
+
+    @MainActor
+    func testCommerceStorePassesGuardedSessionToScriptFetch() async throws {
+        let store = CommerceInventoryStore()
+        store.bindSession(
+            gridKey: "agni",
+            name: "Tester Resident",
+            agentId: UUID(),
+            endpointSecurityPolicy: .publicOnly
+        )
+
+        var capturedPolicy: EndpointSecurityPolicy?
+        var capturedUrlCache: URLCache?
+        store.onFetchScriptSource = { _, session in
+            capturedPolicy = (session.delegate as? EndpointPolicyRedirectDelegate)?.policy
+            capturedUrlCache = session.configuration.urlCache
+            return "default {}"
+        }
+
+        let target = LSLEditorTarget.inventoryScript(
+            item: InventoryItemInfo(
+                id: UUID(),
+                parentId: UUID(),
+                name: "Guard Script",
+                assetType: 10,
+                description: "",
+                assetId: UUID()
+            )
+        )
+
+        let source = try await store.fetchScriptSource(target: target)
+        XCTAssertEqual(source, "default {}")
+        XCTAssertEqual(capturedPolicy, .publicOnly)
+        XCTAssertNil(capturedUrlCache)
+
+        store.updateEndpointSecurityPolicy(.allowLocal)
+        _ = try await store.fetchScriptSource(target: target)
+        XCTAssertEqual(capturedPolicy, .allowLocal)
+
+        store.resetForLogout()
+        XCTAssertEqual(
+            (store.notecardSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy,
+            .publicOnly
+        )
+    }
+}
+
+private enum ScriptSourceMockStub {
+    case ok(body: String)
+    case redirect(statusCode: Int, location: String)
+}
+
+private final class ScriptSourceRedirectMockURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var stubs: [URL: ScriptSourceMockStub] = [:]
+    private static var requests: [URL] = []
+
+    private let stateLock = NSLock()
+    private var stopped = false
+
+    static func reset() {
+        lock.lock()
+        stubs.removeAll()
+        requests.removeAll()
+        lock.unlock()
+    }
+
+    static func register(url: URL, stub: ScriptSourceMockStub) {
+        lock.lock()
+        stubs[url] = stub
+        lock.unlock()
+    }
+
+    static func recordedURLs() -> [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requests
+    }
+
+    private static func recordAndLookup(url: URL) -> ScriptSourceMockStub? {
+        lock.lock()
+        defer { lock.unlock() }
+        requests.append(url)
+        return stubs[url]
+    }
+
+    private static func hasStub(for url: URL) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return stubs[url] != nil
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool {
+        guard let url = request.url else { return false }
+        return hasStub(for: url)
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    private var isStopped: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return stopped
+    }
+
+    override func startLoading() {
+        guard let url = request.url, let stub = Self.recordAndLookup(url: url) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+
+        switch stub {
+        case .ok(let body):
+            let data = Data(body.utf8)
+            guard let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Length": "\(data.count)"]
+            ) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self, !self.isStopped else { return }
+                self.client?.urlProtocol(
+                    self,
+                    didReceive: response,
+                    cacheStoragePolicy: .notAllowed
+                )
+                self.client?.urlProtocol(self, didLoad: data)
+                self.client?.urlProtocolDidFinishLoading(self)
+            }
+        case .redirect(let statusCode, let location):
+            guard let redirectUrl = URL(string: location, relativeTo: url)?.absoluteURL,
+                  let response = HTTPURLResponse(
+                      url: url,
+                      statusCode: statusCode,
+                      httpVersion: "HTTP/1.1",
+                      headerFields: ["Location": location]
+                  ) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            var redirectRequest = URLRequest(url: redirectUrl)
+            redirectRequest.httpMethod = request.httpMethod ?? "GET"
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self, !self.isStopped else { return }
+                self.client?.urlProtocol(
+                    self,
+                    wasRedirectedTo: redirectRequest,
+                    redirectResponse: response
+                )
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(
+                    deadline: .now() + 0.02
+                ) { [weak self] in
+                    guard let self, !self.isStopped else { return }
+                    self.client?.urlProtocol(
+                        self,
+                        didReceive: response,
+                        cacheStoragePolicy: .notAllowed
+                    )
+                    self.client?.urlProtocolDidFinishLoading(self)
+                }
+            }
+        }
+    }
+
+    override func stopLoading() {
+        stateLock.lock()
+        stopped = true
+        stateLock.unlock()
+    }
 }

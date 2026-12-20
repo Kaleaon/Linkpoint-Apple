@@ -2797,9 +2797,12 @@ final class SessionBridge {
                 mono: mono
             )
         }
-        commerceInventoryStore.onFetchScriptSource = { [weak self] target in
+        commerceInventoryStore.onFetchScriptSource = { [weak self] target, notecardSession in
             guard let self else { throw InventoryBridgeError.noSession }
-            return try await self.fetchScriptSourceFromBridge(target: target)
+            return try await self.fetchScriptSourceFromBridge(
+                target: target,
+                notecardSession: notecardSession
+            )
         }
         commerceInventoryStore.onSaveCompileScript = { [weak self] target, source, running, mono in
             guard let session = self?.session else {
@@ -10398,7 +10401,10 @@ final class SessionBridge {
         return false
     }
 
-    private func fetchScriptSourceFromBridge(target: LSLEditorTarget) async throws -> String {
+    private func fetchScriptSourceFromBridge(
+        target: LSLEditorTarget,
+        notecardSession: URLSession
+    ) async throws -> String {
         guard session != nil else {
             throw InventoryBridgeError.noSession
         }
@@ -10409,29 +10415,12 @@ final class SessionBridge {
             throw InventoryBridgeError.noViewerAssetCap
         }
         let policy = lifecycleStore.endpointSecurityPolicy
-        guard (try? policy.validateUrl(capUrl)) != nil,
-              var components = URLComponents(string: capUrl) else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        var items = components.queryItems ?? []
-        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
-        components.queryItems = items
-        guard let url = components.url,
-              (try? policy.validateUrl(url.absoluteString)) != nil else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        let request = NotecardFetchSession.makeRequest(url: url)
-        let urlSession = URLSession(configuration: commerceInventoryStore.notecardSessionConfiguration)
-        defer { urlSession.finishTasksAndInvalidate() }
-        let (data, response) = try await urlSession.boundedData(
-            for: request,
-            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        return try await NotecardFetchSession.fetchScriptSource(
+            assetId: assetId,
+            viewerAssetCapUrl: capUrl,
+            policy: policy,
+            session: notecardSession
         )
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200 ..< 300).contains(status) else {
-            throw InventoryBridgeError.notecardFetchFailed(status)
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 
     private static func invokeSaveCompileScript(
