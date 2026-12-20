@@ -1508,7 +1508,8 @@ struct ObjectInteractionSheetView: View {
                     editingScriptTarget = .objectScript(
                         localId: object.localId,
                         objectName: objectTitle,
-                        item: newScript
+                        item: newScript,
+                        objectId: objectUUID
                     )
                 }
             } else {
@@ -1523,7 +1524,8 @@ struct ObjectInteractionSheetView: View {
             editingScriptTarget = .objectScript(
                 localId: object.localId,
                 objectName: objectTitle,
-                item: item
+                item: item,
+                objectId: objectUUID
             )
             return
         }

@@ -1,0 +1,382 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 171e206..cab57ab 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -135,6 +135,9 @@ class ViewerSession(
+     val recoveryState: StateFlow<SessionRecoveryState> = _recoveryState.asStateFlow()
+     private val _chat = MutableStateFlow<List<ChatEntry>>(emptyList())
+     val chat: StateFlow<List<ChatEntry>> = _chat
++    private val _scriptDebugMessages = MutableStateFlow<List<ScriptDebugEntry>>(emptyList())
++    /** Bounded ring buffer of runtime LSL script debug (`CHAT_TYPE_DEBUG_MSG`) and `llOwnerSay` messages. */
++    val scriptDebugMessages: StateFlow<List<ScriptDebugEntry>> = _scriptDebugMessages
+     private val _friends = MutableStateFlow<List<Friend>>(emptyList())
+     val friends: StateFlow<List<Friend>> = _friends
+     private val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
+@@ -880,7 +883,7 @@ class ViewerSession(
+         errorRecoveryManager.clearActiveError()
+         _recoveryState.value = SessionRecoveryState(isOnline = networkMonitor.isOnline.value)
+         _state.value = ConnectionState.CONNECTING
+-        _chat.value = emptyList(); _filterLog.value = emptyList(); drawDistanceOverrideMeters = null; bandwidthKbps = defaultBandwidthKbps(); _region.value = null; _balance.value = null; scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); appearances.clear(); attachments.clear(); animesh.clear(); macros.clear(); animationPlayer.clear(); poser.clear(); legacyPoseAnimation = null; animationAssets.clear(); materialFetcher.clear(); meshFetcher.clear(); gestureFetcher.clear(); _activeGestureIds.value = emptySet(); _activeGestureTriggers.value = emptyList(); ownAnimations.clear(); materialWriter.clear(); _materialUpdatesPending.value = 0; _materialFlushNeeded.value = false; unknownStreamingMethodsSeen = 0; ownAppearance.onDisconnected(); gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions(); _cameraState.value = app.linkpoint.core.scene.CameraPresetSettings.DEFAULT_STATE; directorMachine.reset(); _directorTrack.value = null; _directorState.value = app.linkpoint.core.scene.DirectorPlaybackState.IDLE; directorTicker?.cancel(); directorTicker = null
++        _chat.value = emptyList(); _scriptDebugMessages.value = emptyList(); _filterLog.value = emptyList(); drawDistanceOverrideMeters = null; bandwidthKbps = defaultBandwidthKbps(); _region.value = null; _balance.value = null; scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); appearances.clear(); attachments.clear(); animesh.clear(); macros.clear(); animationPlayer.clear(); poser.clear(); legacyPoseAnimation = null; animationAssets.clear(); materialFetcher.clear(); meshFetcher.clear(); gestureFetcher.clear(); _activeGestureIds.value = emptySet(); _activeGestureTriggers.value = emptyList(); ownAnimations.clear(); materialWriter.clear(); _materialUpdatesPending.value = 0; _materialFlushNeeded.value = false; unknownStreamingMethodsSeen = 0; ownAppearance.onDisconnected(); gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions(); _cameraState.value = app.linkpoint.core.scene.CameraPresetSettings.DEFAULT_STATE; directorMachine.reset(); _directorTrack.value = null; _directorState.value = app.linkpoint.core.scene.DirectorPlaybackState.IDLE; directorTicker?.cancel(); directorTicker = null
+         cancelComplexityWorker()
+         _avatarComplexity.value = emptyMap(); _controlAvatarComplexity.value = emptyMap(); _reportedComplexity.value = emptyMap(); _renderInfoRegion.value = null; avatarRenderTimes.clear()
+         _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
+@@ -1779,14 +1782,54 @@ class ViewerSession(
+         }
+         when (val m = Messages.parse(rx.id, rx.body)) {
+             is Incoming.ChatFromSimulator -> if (m.message.isNotBlank() && !chatMuted(m)) {
+-                // Omnifilter (U-65): the replace-or-drop hook runs
+-                // before delivery — a dropped line never reaches chat
+-                // history, _chat, or macro callbacks (D65.3).
+-                val kind = if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL
+-                val owner = if (m.sourceType == 2) m.ownerId else m.sourceId
+-                val entry = ChatEntry(nextId(), kind, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock())
+-                val type = if (m.sourceType == 2) MessageSourceType.OBJECT_CHAT else MessageSourceType.LOCAL_CHAT
+-                filterInboundChat(entry, MessageHaystack(m.fromName, m.message, _region.value?.name, owner, type))?.let { addChat(it) }
++                val px = if (m.position.size > 0) m.position[0] else 0f
++                val py = if (m.position.size > 1) m.position[1] else 0f
++                val pz = if (m.position.size > 2) m.position[2] else 0f
++                if (m.chatType == 6) {
++                    // CHAT_TYPE_DEBUG_MSG (6): route exclusively to the Script Debug Console
++                    // ring buffer so runtime LSL errors do not flood normal local chat.
++                    addScriptDebugEntry(
++                        ScriptDebugEntry(
++                            id = nextId(),
++                            objectId = m.sourceId,
++                            ownerId = m.ownerId,
++                            objectName = m.fromName,
++                            message = m.message,
++                            timestampMs = clock(),
++                            positionX = px,
++                            positionY = py,
++                            positionZ = pz,
++                            isOwnerSay = false,
++                        )
++                    )
++                } else {
++                    if (m.chatType == 8 && m.sourceType == 2) {
++                        // CHAT_TYPE_OWNER (8, llOwnerSay): also record for optional
++                        // Firestorm-style Script Debug Console routing.
++                        addScriptDebugEntry(
++                            ScriptDebugEntry(
++                                id = nextId(),
++                                objectId = m.sourceId,
++                                ownerId = m.ownerId,
++                                objectName = m.fromName,
++                                message = m.message,
++                                timestampMs = clock(),
++                                positionX = px,
++                                positionY = py,
++                                positionZ = pz,
++                                isOwnerSay = true,
++                            )
++                        )
++                    }
++                    // Omnifilter (U-65): the replace-or-drop hook runs
++                    // before delivery — a dropped line never reaches chat
++                    // history, _chat, or macro callbacks (D65.3).
++                    val kind = if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL
++                    val owner = if (m.sourceType == 2) m.ownerId else m.sourceId
++                    val entry = ChatEntry(nextId(), kind, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock())
++                    val type = if (m.sourceType == 2) MessageSourceType.OBJECT_CHAT else MessageSourceType.LOCAL_CHAT
++                    filterInboundChat(entry, MessageHaystack(m.fromName, m.message, _region.value?.name, owner, type))?.let { addChat(it) }
++                }
+             }
+             is Incoming.GenericStreaming -> onGenericStreaming(m)
+             is Incoming.InstantMessage -> onInstantMessage(m)
+@@ -9031,6 +9074,230 @@ class ViewerSession(
+     private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
+     private fun nextId() = ids.getAndIncrement()
+     private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()))
++    private fun addScriptDebugEntry(e: ScriptDebugEntry) {
++        _scriptDebugMessages.update { (it + e).takeLast(500) }
++    }
++
++    /** Clears the in-memory script debug ring buffer. */
++    fun clearScriptDebugMessages() {
++        _scriptDebugMessages.value = emptyList()
++    }
++
++    /** True when the active simulator advertised the `LandResources` capability. */
++    fun hasLandResourcesCapability(): Boolean = !_capabilities.value["LandResources"].isNullOrBlank()
++
++    /** True when the active simulator advertised the `AttachmentResources` capability. */
++    fun hasAttachmentResourcesCapability(): Boolean = !_capabilities.value["AttachmentResources"].isNullOrBlank()
++
++    /**
++     * Queries simulator `LandResources` (`ScriptResourceSummary` / `ScriptResourceDetails`)
++     * and `AttachmentResources` capabilities for parcel and worn-attachment script memory
++     * and URL budgets.
++     */
++    suspend fun requestScriptResourceSummary(parcelId: Uuid? = null): ScriptResourceSummaryInfo {
++        val landCap = _capabilities.value["LandResources"]?.takeIf { it.isNotBlank() }
++        val attachmentCap = _capabilities.value["AttachmentResources"]?.takeIf { it.isNotBlank() }
++        val currentParcelName = _parcel.value?.name?.takeIf { it.isNotBlank() }
++
++        var parcelMemUsed = 0
++        var parcelMemAvail = 0
++        var parcelUrlsUsed = 0
++        var parcelUrlsAvail = 0
++        val parcelObjects = mutableListOf<ScriptResourceObjectInfo>()
++        var resolvedParcelName = currentParcelName
++        var landError: String? = null
++
++        if (landCap != null) {
++            try {
++                val requestBody = if (parcelId != null) {
++                    mapOf("parcel_id" to parcelId)
++                } else {
++                    emptyMap<String, Any?>()
++                }
++                val postResp = http.post(
++                    landCap,
++                    Llsd.toXml(requestBody).encodeToByteArray(),
++                    "application/llsd+xml",
++                    mapOf("Accept" to "application/llsd+xml"),
++                    30_000,
++                )
++                if (postResp.ok) {
++                    val landMap = Llsd.parseXml(postResp.body).asLlsdMap()
++                    val summaryUrl = landMap?.get("ScriptResourceSummary") as? String
++                    val detailsUrl = landMap?.get("ScriptResourceDetails") as? String
++                    if (!summaryUrl.isNullOrBlank()) {
++                        val summaryResp = http.get(summaryUrl, mapOf("Accept" to "application/llsd+xml"), 30_000)
++                        if (summaryResp.ok) {
++                            val summaryMap = Llsd.parseXml(summaryResp.body).asLlsdMap()
++                            val summaryList = summaryMap?.get("summary").asLlsdList()
++                            if (summaryList != null) {
++                                val totals = parseResourceSummaryList(summaryList)
++                                parcelMemUsed = totals[0]
++                                parcelMemAvail = totals[1]
++                                parcelUrlsUsed = totals[2]
++                                parcelUrlsAvail = totals[3]
++                            }
++                            val parcels = summaryMap?.get("parcels").asLlsdList()
++                            val firstParcel = parcels?.firstOrNull().asLlsdMap()
++                            if (firstParcel != null) {
++                                (firstParcel["name"] as? String)?.takeIf { it.isNotBlank() }?.let {
++                                    resolvedParcelName = it
++                                }
++                                val parcelSummary = firstParcel["summary"].asLlsdList()
++                                if (parcelSummary != null && parcelMemAvail == 0 && parcelUrlsAvail == 0) {
++                                    val totals = parseResourceSummaryList(parcelSummary)
++                                    parcelMemUsed = totals[0]
++                                    parcelMemAvail = totals[1]
++                                    parcelUrlsUsed = totals[2]
++                                    parcelUrlsAvail = totals[3]
++                                }
++                                parcelObjects.addAll(parseResourceObjects(firstParcel["objects"].asLlsdList(), null))
++                            }
++                        } else {
++                            landError = "ScriptResourceSummary HTTP ${summaryResp.status}"
++                        }
++                    }
++                    if (!detailsUrl.isNullOrBlank() && parcelObjects.isEmpty()) {
++                        val detailsResp = http.get(detailsUrl, mapOf("Accept" to "application/llsd+xml"), 30_000)
++                        if (detailsResp.ok) {
++                            val detailsMap = Llsd.parseXml(detailsResp.body).asLlsdMap()
++                            val parcels = detailsMap?.get("parcels").asLlsdList()
++                            if (parcels != null) {
++                                for (parcelEntry in parcels) {
++                                    val pMap = parcelEntry.asLlsdMap() ?: continue
++                                    parcelObjects.addAll(parseResourceObjects(pMap["objects"].asLlsdList(), null))
++                                }
++                            } else {
++                                parcelObjects.addAll(parseResourceObjects(detailsMap?.get("objects").asLlsdList(), null))
++                            }
++                        }
++                    }
++                } else {
++                    landError = "LandResources HTTP ${postResp.status}"
++                }
++            } catch (e: kotlinx.coroutines.CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                landError = e.message ?: "LandResources query failed"
++            }
++        }
++
++        var attachMemUsed = 0
++        var attachMemAvail = 0
++        var attachUrlsUsed = 0
++        var attachUrlsAvail = 0
++        val attachObjects = mutableListOf<ScriptResourceObjectInfo>()
++        var attachError: String? = null
++
++        if (attachmentCap != null) {
++            try {
++                val attachResp = http.get(attachmentCap, mapOf("Accept" to "application/llsd+xml"), 30_000)
++                if (attachResp.ok) {
++                    val attachMap = Llsd.parseXml(attachResp.body).asLlsdMap()
++                    val summaryList = attachMap?.get("summary").asLlsdList()
++                    if (summaryList != null) {
++                        val totals = parseResourceSummaryList(summaryList)
++                        attachMemUsed = totals[0]
++                        attachMemAvail = totals[1]
++                        attachUrlsUsed = totals[2]
++                        attachUrlsAvail = totals[3]
++                    }
++                    val attachmentsList = attachMap?.get("attachments").asLlsdList()
++                    if (attachmentsList != null) {
++                        for (slotEntry in attachmentsList) {
++                            val slotMap = slotEntry.asLlsdMap() ?: continue
++                            val location = slotMap["location"] as? String
++                            attachObjects.addAll(parseResourceObjects(slotMap["objects"].asLlsdList(), location))
++                        }
++                    }
++                    if (attachMemUsed == 0 && attachObjects.isNotEmpty()) {
++                        attachMemUsed = attachObjects.sumOf { it.memoryBytes }
++                    }
++                    if (attachUrlsUsed == 0 && attachObjects.isNotEmpty()) {
++                        attachUrlsUsed = attachObjects.sumOf { it.urlCount }
++                    }
++                } else {
++                    attachError = "AttachmentResources HTTP ${attachResp.status}"
++                }
++            } catch (e: kotlinx.coroutines.CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                attachError = e.message ?: "AttachmentResources query failed"
++            }
++        }
++
++        val combinedError = listOfNotNull(landError, attachError).joinToString("; ").ifBlank { null }
++        return ScriptResourceSummaryInfo(
++            parcelName = resolvedParcelName,
++            landResourcesAvailable = landCap != null,
++            parcelMemoryUsedBytes = parcelMemUsed,
++            parcelMemoryAvailableBytes = parcelMemAvail,
++            parcelUrlsUsed = parcelUrlsUsed,
++            parcelUrlsAvailable = parcelUrlsAvail,
++            parcelObjects = parcelObjects,
++            attachmentResourcesAvailable = attachmentCap != null,
++            attachmentMemoryUsedBytes = attachMemUsed,
++            attachmentMemoryAvailableBytes = attachMemAvail,
++            attachmentUrlsUsed = attachUrlsUsed,
++            attachmentUrlsAvailable = attachUrlsAvail,
++            attachmentObjects = attachObjects,
++            errorMessage = combinedError,
++        )
++    }
++
++    private fun parseResourceSummaryList(summaryList: List<Any?>): IntArray {
++        var memUsed = 0
++        var memAvail = 0
++        var urlsUsed = 0
++        var urlsAvail = 0
++        for (item in summaryList) {
++            val map = item.asLlsdMap() ?: continue
++            val type = (map["type"] as? String)?.lowercase() ?: continue
++            val amount = (map["amount"] as? Number)?.toInt() ?: 0
++            val available = (map["available"] as? Number)?.toInt() ?: 0
++            when (type) {
++                "memory" -> {
++                    memUsed += amount
++                    memAvail += available
++                }
++                "urls" -> {
++                    urlsUsed += amount
++                    urlsAvail += available
++                }
++            }
++        }
++        return intArrayOf(memUsed, memAvail, urlsUsed, urlsAvail)
++    }
++
++    private fun parseResourceObjects(list: List<Any?>?, location: String?): List<ScriptResourceObjectInfo> {
++        if (list == null) return emptyList()
++        val out = mutableListOf<ScriptResourceObjectInfo>()
++        for (item in list) {
++            val map = item.asLlsdMap() ?: continue
++            val id = (map["id"] as? Uuid)
++                ?: (map["id"] as? String)?.let { runCatching { Uuid.fromString(it) }.getOrNull() }
++                ?: Uuid.ZERO
++            val name = (map["name"] as? String)?.ifBlank { "Object" } ?: "Object"
++            val resources = map["resources"].asLlsdMap()
++            val memory = (resources?.get("memory") as? Number)?.toInt()
++                ?: (map["memory"] as? Number)?.toInt()
++                ?: 0
++            val urls = (resources?.get("urls") as? Number)?.toInt()
++                ?: (map["urls"] as? Number)?.toInt()
++                ?: 0
++            out.add(
++                ScriptResourceObjectInfo(
++                    id = id,
++                    name = name,
++                    memoryBytes = memory,
++                    urlCount = urls,
++                    location = location,
++                )
++            )
++        }
++        return out
++    }
++
+     private fun addChat(e: ChatEntry) {
+         _chat.update { (it + e).takeLast(1000) }
+         // U-59 (D59.7): inbound chat/IM lines fire `on chat` / `on im`
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index 7f99b1f..2e7809d 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -617,3 +617,47 @@ data class EstateCovenantInfo(
+     val covenantText: String = "",
+     val estateOwnerName: String? = null,
+ )
++
++/**
++ * Runtime LSL script debug or `llOwnerSay` message captured from `ChatFromSimulator`
++ * (`CHAT_TYPE_DEBUG_MSG = 6` or `CHAT_TYPE_OWNER = 8`) with object identity and region coordinates.
++ */
++data class ScriptDebugEntry(
++    val id: Long,
++    val objectId: Uuid,
++    val ownerId: Uuid,
++    val objectName: String,
++    val message: String,
++    val timestampMs: Long,
++    val positionX: Float,
++    val positionY: Float,
++    val positionZ: Float,
++    val isOwnerSay: Boolean = false,
++)
++
++/** Per-object script memory and URL resource entry returned by `LandResources` or `AttachmentResources`. */
++data class ScriptResourceObjectInfo(
++    val id: Uuid,
++    val name: String,
++    val memoryBytes: Int,
++    val urlCount: Int,
++    val location: String? = null,
++)
++
++/** Combined parcel and worn-attachment script resource budget from `LandResources` and `AttachmentResources`. */
++data class ScriptResourceSummaryInfo(
++    val parcelName: String?,
++    val landResourcesAvailable: Boolean,
++    val parcelMemoryUsedBytes: Int,
++    val parcelMemoryAvailableBytes: Int,
++    val parcelUrlsUsed: Int,
++    val parcelUrlsAvailable: Int,
++    val parcelObjects: List<ScriptResourceObjectInfo>,
++    val attachmentResourcesAvailable: Boolean,
++    val attachmentMemoryUsedBytes: Int,
++    val attachmentMemoryAvailableBytes: Int,
++    val attachmentUrlsUsed: Int,
++    val attachmentUrlsAvailable: Int,
++    val attachmentObjects: List<ScriptResourceObjectInfo>,
++    val errorMessage: String? = null,
++)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
+index f175875..c6e0170 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
+@@ -32,7 +32,7 @@ object Caps {
+     // after login / region change / preference change (official viewer's
+     // LLAgentLanguage::update); a region that does not offer it simply
+     // never answers with the key, and the POST is skipped.
+-    val WANTED = listOf("EventQueueGet", "GetTexture", "ViewerAsset", "GetMesh", "GetMesh2", "FetchInventoryDescendents2", "InventoryAPIv3", "UpdateNotecardAgentInventory", "ExtEnvironment", "ParcelVoiceInfoRequest", "ProvisionVoiceAccountRequest", "VoiceSignalingRequest", "SpatialVoiceModerationRequest", "SimulatorFeatures", "ChatSessionRequest", "RenderMaterials", "ModifyMaterialParams", "UpdateAvatarAppearance", "UploadBakedTexture", "GroupMemberData", "GetDisplayNames", "ReadOfflineMsgs", "AcceptFriendship", "AcceptGroupInvite", "DeclineGroupInvite", "AgentProfile", "PersistentChatConversationsRequest", "PersistentChatHistoryRequest", "AvatarRenderInfo", "UpdateAgentLanguage")
++    val WANTED = listOf("EventQueueGet", "GetTexture", "ViewerAsset", "GetMesh", "GetMesh2", "FetchInventoryDescendents2", "InventoryAPIv3", "UpdateNotecardAgentInventory", "ExtEnvironment", "ParcelVoiceInfoRequest", "ProvisionVoiceAccountRequest", "VoiceSignalingRequest", "SpatialVoiceModerationRequest", "SimulatorFeatures", "ChatSessionRequest", "RenderMaterials", "ModifyMaterialParams", "UpdateAvatarAppearance", "UploadBakedTexture", "GroupMemberData", "GetDisplayNames", "ReadOfflineMsgs", "AcceptFriendship", "AcceptGroupInvite", "DeclineGroupInvite", "AgentProfile", "PersistentChatConversationsRequest", "PersistentChatHistoryRequest", "AvatarRenderInfo", "UpdateAgentLanguage", "LandResources", "AttachmentResources")
+ 
+     /** Result of a seed capability POST: string capability URLs plus any inline SimulatorFeatures map. */
+     data class SeedResult(

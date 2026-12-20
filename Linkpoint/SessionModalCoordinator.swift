@@ -62,6 +62,8 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case areaSearch
     case blocked
     case mcpAgent
+    case scriptDebugConsole
+    case scriptInfo
 
     var id: String { rawValue }
 }

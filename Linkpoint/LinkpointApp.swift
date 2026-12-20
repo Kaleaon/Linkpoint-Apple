@@ -135,6 +135,7 @@ struct LinkpointApp: App {
                 .environment(bridge.commerceInventoryStore)
                 .environment(bridge.renderingSettingsStore)
                 .environment(bridge.eventReminderStore)
+                .environment(bridge.scriptDebugStore)
                 .environment(bridge.eventReminderNotificationCoordinator)
                 .environment(bridge.mcpBridgeCoordinator)
                 .environment(navigationCoordinator)
@@ -550,6 +551,7 @@ struct LinkpointApp: App {
                     .environment(bridge.commerceInventoryStore)
                     .environment(bridge.renderingSettingsStore)
                     .environment(bridge.teleportStore)
+                    .environment(bridge.scriptDebugStore)
                     .environment(bridge.mcpBridgeCoordinator)
                     .environment(bridge.localRegionRuntime)
             }
@@ -2401,6 +2403,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(ScriptDebugStore.self) private var scriptDebugStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
@@ -2685,6 +2688,7 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(socialChatStore)
                     .environment(commerceInventoryStore)
                     .environment(renderingSettingsStore)
+                    .environment(scriptDebugStore)
                     .environment(modalCoordinator)
                     .environment(navigationCoordinator)
                     .environment(viewerUriRouter)
@@ -3997,6 +4001,10 @@ private struct SessionToolSheetDestinationView: View {
             MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
         case .mcpAgent:
             McpControlCenterView(embeddedInNavigationStack: embeddedInNavigationStack)
+        case .scriptDebugConsole:
+            ScriptDebugConsoleView(embeddedInNavigationStack: embeddedInNavigationStack)
+        case .scriptInfo:
+            ScriptInfoView(embeddedInNavigationStack: embeddedInNavigationStack)
         }
     }
 }
@@ -4334,6 +4342,8 @@ private struct SessionToolHubSheetView: View {
     let session: ConnectedSession
 
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
+    @Environment(ScriptDebugStore.self) private var scriptDebugStore
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
 
@@ -4378,6 +4388,8 @@ private struct SessionToolHubSheetView: View {
         case .diagnostics:
             return [
                 ToolSection(title: L10n.Shell.Typed.ToolHub.logsAndAutomation, rows: [
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.scriptDebugTitle, subtitle: L10n.Shell.Typed.ToolHub.scriptDebugSubtitle, systemImage: "ladybug.fill", tool: .scriptDebugConsole, accessibilityId: "more_item_script_debug_console"),
+                    ToolRow(title: L10n.Shell.Typed.ToolHub.scriptInfoTitle, subtitle: L10n.Shell.Typed.ToolHub.scriptInfoSubtitle, systemImage: "memorychip", tool: .scriptInfo, accessibilityId: "more_item_script_info"),
                     ToolRow(title: L10n.Shell.Typed.ToolHub.chatLogsTitle, subtitle: L10n.Shell.Typed.ToolHub.chatLogsSubtitle, systemImage: "text.bubble", tool: .chatLogs),
                     ToolRow(title: L10n.Shell.Typed.ToolHub.automationTitle, subtitle: L10n.Shell.Typed.ToolHub.automationSubtitle, systemImage: "terminal.fill", tool: .macroConsole),
                     ToolRow(title: L10n.Shell.Typed.ToolHub.mcpAgentTitle, subtitle: L10n.Shell.Typed.ToolHub.mcpAgentSubtitle, systemImage: "cpu", tool: .mcpAgent, accessibilityId: "more_item_mcp_agent"),
@@ -4402,6 +4414,17 @@ private struct SessionToolHubSheetView: View {
                                     Text(row.subtitle.key)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(.secondary)
+                                }
+                                if row.tool == .scriptDebugConsole,
+                                   scriptDebugStore.unreadErrorCount > 0 {
+                                    Spacer()
+                                    Text("\(scriptDebugStore.unreadErrorCount)")
+                                        .linkpointMonospacedFont(.caption2)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(theme.scheme.error.color.opacity(0.18), in: Capsule())
+                                        .foregroundStyle(theme.scheme.error.color)
+                                        .accessibilityIdentifier("script_debug_unread_badge")
                                 }
                             }
                             .frame(minHeight: 44)

@@ -8,13 +8,13 @@ import Foundation
 /// script item in Inventory or a script contained inside a rezzed object.
 enum LSLEditorTarget: Identifiable, Equatable {
     case inventoryScript(item: InventoryItemInfo)
-    case objectScript(localId: Int64, objectName: String, item: ShoppingTaskItem)
+    case objectScript(localId: Int64, objectName: String, item: ShoppingTaskItem, objectId: UUID? = nil)
 
     var id: String {
         switch self {
         case .inventoryScript(let item):
             return "inventory-script-\(item.id.uuidString)"
-        case .objectScript(let localId, _, let item):
+        case .objectScript(let localId, _, let item, _):
             return "object-script-\(localId)-\(item.itemId.uuidString)"
         }
     }
@@ -23,7 +23,7 @@ enum LSLEditorTarget: Identifiable, Equatable {
         switch self {
         case .inventoryScript(let item):
             return item.id
-        case .objectScript(_, _, let item):
+        case .objectScript(_, _, let item, _):
             return item.itemId
         }
     }
@@ -32,7 +32,7 @@ enum LSLEditorTarget: Identifiable, Equatable {
         switch self {
         case .inventoryScript(let item):
             return item.assetId
-        case .objectScript(_, _, let item):
+        case .objectScript(_, _, let item, _):
             return item.assetId
         }
     }
@@ -41,8 +41,17 @@ enum LSLEditorTarget: Identifiable, Equatable {
         switch self {
         case .inventoryScript:
             return nil
-        case .objectScript(let localId, _, _):
+        case .objectScript(let localId, _, _, _):
             return localId
+        }
+    }
+
+    var objectId: UUID? {
+        switch self {
+        case .inventoryScript:
+            return nil
+        case .objectScript(_, _, _, let objectId):
+            return objectId
         }
     }
 
@@ -50,7 +59,7 @@ enum LSLEditorTarget: Identifiable, Equatable {
         switch self {
         case .inventoryScript(let item):
             return item.name
-        case .objectScript(_, _, let item):
+        case .objectScript(_, _, let item, _):
             return item.name
         }
     }
@@ -59,7 +68,7 @@ enum LSLEditorTarget: Identifiable, Equatable {
         switch self {
         case .inventoryScript:
             return "Inventory"
-        case .objectScript(_, let objectName, _):
+        case .objectScript(_, let objectName, _, _):
             return objectName
         }
     }
@@ -73,7 +82,7 @@ enum LSLEditorTarget: Identifiable, Equatable {
         switch self {
         case .inventoryScript(let item):
             return (Int64(item.ownerMask) & LSLEditorRules.permModifyMask) != 0
-        case .objectScript(_, _, let item):
+        case .objectScript(_, _, let item, _):
             return item.canModify
         }
     }
@@ -84,7 +93,7 @@ enum LSLEditorTarget: Identifiable, Equatable {
             let ownerEditable = isModifiable ? "Modifiable" : "Read-Only"
             let nextPerms = ObjectBuySheetLogic.formatNextOwnerPerms(mask: Int64(item.nextOwnerMask))
             return "\(ownerEditable) · Next owner: \(nextPerms)"
-        case .objectScript(_, _, let item):
+        case .objectScript(_, _, let item, _):
             let ownerEditable = item.canModify ? "Modifiable" : "Read-Only"
             let nextPerms = ObjectBuySheetLogic.formatNextOwnerPerms(mask: item.nextOwnerMask)
             return "\(ownerEditable) · Next owner: \(nextPerms)"
