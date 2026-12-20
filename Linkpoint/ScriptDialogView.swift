@@ -47,6 +47,7 @@ struct ScriptDialogView: View {
     var targetDialogId: String?
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(SocialChatStore.self) private var socialChatStore
     @State private var text = ""
     @State private var notice: String?
@@ -162,7 +163,7 @@ struct ScriptDialogView: View {
                     .accessibilityHint(L10n.Shell.Ui.dismissesThisScriptDialogWithoutSending.key)
                     .padding()
                 }
-                .background(.bar)
+                .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
             }
             .linkpointFont(.body)
             .linkpointSheetChrome(

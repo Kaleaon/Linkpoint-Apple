@@ -350,3 +350,144 @@ enum ParcelSaleDraftPolicy {
         )
     }
 }
+
+/// Sort order for the parcel Object Owners list (`ParcelObjectOwnersSheetView`).
+enum ParcelObjectOwnersSortOrder: String, CaseIterable, Equatable, Sendable {
+    case count
+    case name
+    case timestamp
+
+    var label: String {
+        switch self {
+        case .count: return "Count"
+        case .name: return "Name"
+        case .timestamp: return "Recent"
+        }
+    }
+}
+
+/// Per-owner parcel object count entry decoded from `ParcelObjectOwnersReply` (Low 57).
+struct ParcelObjectOwnerEntry: Identifiable, Equatable, Sendable {
+    let ownerId: UUID
+    let isGroupOwned: Bool
+    let objectCount: Int
+    let mostRecentTimestamp: Date?
+    var displayName: String
+
+    var id: UUID { ownerId }
+
+    init(
+        ownerId: UUID,
+        isGroupOwned: Bool = false,
+        objectCount: Int,
+        mostRecentTimestamp: Date? = nil,
+        displayName: String = ""
+    ) {
+        self.ownerId = ownerId
+        self.isGroupOwned = isGroupOwned
+        self.objectCount = max(0, objectCount)
+        self.mostRecentTimestamp = mostRecentTimestamp
+        self.displayName = displayName
+    }
+
+    /// Human-readable display name with a short UUID fallback when name resolution is pending.
+    var effectiveDisplayName: String {
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+        let shortId = String(ownerId.uuidString.prefix(8))
+        return isGroupOwned ? "Group (\(shortId))" : "Resident (\(shortId))"
+    }
+
+    /// Maps this owner entry and the target parcel to the exact `ParcelAdminAction`
+    /// required by `ParcelAdminGatingPolicy.canPerform`.
+    func requiredReturnAction(for parcel: ParcelAdminParcel) -> ParcelAdminAction {
+        if isGroupOwned {
+            return .returnGroupOwned
+        }
+        if let groupId = parcel.groupId, ownerId == groupId {
+            return .returnGroupSet
+        }
+        if !parcel.isGroupOwned, let parcelOwnerId = parcel.ownerId, ownerId == parcelOwnerId {
+            return .returnGroupSet
+        }
+        return .returnNonGroup
+    }
+
+    /// Sorts object owner entries according to the chosen `ParcelObjectOwnersSortOrder`.
+    static func sorted(
+        _ entries: [ParcelObjectOwnerEntry],
+        by order: ParcelObjectOwnersSortOrder
+    ) -> [ParcelObjectOwnerEntry] {
+        entries.sorted { lhs, rhs in
+            switch order {
+            case .count:
+                if lhs.objectCount != rhs.objectCount {
+                    return lhs.objectCount > rhs.objectCount
+                }
+                return lhs.effectiveDisplayName.localizedCaseInsensitiveCompare(rhs.effectiveDisplayName) == .orderedAscending
+            case .name:
+                let cmp = lhs.effectiveDisplayName.localizedCaseInsensitiveCompare(rhs.effectiveDisplayName)
+                if cmp != .orderedSame {
+                    return cmp == .orderedAscending
+                }
+                return lhs.objectCount > rhs.objectCount
+            case .timestamp:
+                let lhsDate = lhs.mostRecentTimestamp ?? .distantPast
+                let rhsDate = rhs.mostRecentTimestamp ?? .distantPast
+                if lhsDate != rhsDate {
+                    return lhsDate > rhsDate
+                }
+                return lhs.objectCount > rhs.objectCount
+            }
+        }
+    }
+}
+
+/// Pure-Swift reducer for multi-packet `ParcelObjectOwnersReply` (Low 57) streams.
+/// Filters empty-parcel zero-UUID sentinels (`00000000-0000-0000-0000-000000000000`
+/// with count 0) and coalesces duplicate owner rows across packets.
+enum ParcelObjectOwnersReplyReducer {
+    private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"
+
+    static func merge(_ rawEntries: [ParcelObjectOwnerEntry]) -> [ParcelObjectOwnerEntry] {
+        var byOwner: [UUID: ParcelObjectOwnerEntry] = [:]
+        var orderedIds: [UUID] = []
+
+        for entry in rawEntries {
+            if entry.ownerId.uuidString == zeroUUIDString, entry.objectCount == 0 {
+                continue
+            }
+            if var existing = byOwner[entry.ownerId] {
+                let mergedTimestamp: Date?
+                switch (existing.mostRecentTimestamp, entry.mostRecentTimestamp) {
+                case (let lhs?, let rhs?):
+                    mergedTimestamp = max(lhs, rhs)
+                case (let lhs?, nil):
+                    mergedTimestamp = lhs
+                case (nil, let rhs?):
+                    mergedTimestamp = rhs
+                case (nil, nil):
+                    mergedTimestamp = nil
+                }
+                let mergedName = existing.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? entry.displayName
+                    : existing.displayName
+                existing = ParcelObjectOwnerEntry(
+                    ownerId: existing.ownerId,
+                    isGroupOwned: existing.isGroupOwned || entry.isGroupOwned,
+                    objectCount: existing.objectCount + entry.objectCount,
+                    mostRecentTimestamp: mergedTimestamp,
+                    displayName: mergedName
+                )
+                byOwner[entry.ownerId] = existing
+            } else {
+                byOwner[entry.ownerId] = entry
+                orderedIds.append(entry.ownerId)
+            }
+        }
+
+        return orderedIds.compactMap { byOwner[$0] }
+    }
+}

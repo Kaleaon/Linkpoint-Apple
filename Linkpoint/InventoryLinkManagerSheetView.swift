@@ -246,7 +246,7 @@ struct InventoryLinkManagerSheetView: View {
                         )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: 10))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
@@ -363,6 +363,7 @@ struct InventoryLinkManagerSheetView: View {
                         : L10n.Shell.LinkManager.resultCompleteTitle.key
                 )
                 .linkpointFont(.headline)
+                .linkpointHeading(.h2)
                 Text(countsText)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -529,6 +530,7 @@ struct InventoryLinkManagerSheetView: View {
                     Label {
                         Text(L10n.Shell.LinkManager.ais3UnavailableTitle.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle")
                             .foregroundStyle(.secondary)
@@ -698,7 +700,7 @@ struct InventoryLinkManagerSheetView: View {
                         )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
@@ -953,7 +955,7 @@ private struct LinkManagerItemPickerSheetView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                     }
                 }
             }
