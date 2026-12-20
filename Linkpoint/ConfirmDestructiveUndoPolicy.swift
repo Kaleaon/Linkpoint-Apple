@@ -111,6 +111,13 @@ enum ConfirmDestructiveAction: String, CaseIterable, Equatable {
     case deleteCustomGrid
     case resetAoDefaults
     case resetCustomTheme
+    case clearLoginDestinationHistory
+    case clearGridWebData
+    case resetSpendGuardrails
+    case unlinkSelectedPrims
+    case resetAllPoserOverrides
+    case muteResident
+    case derenderAvatar
 }
 
 /// Local resets that snapshot first and offer 5s Undo.
@@ -316,6 +323,70 @@ enum ConfirmDestructiveUndoPolicy {
                 message: "Clears your saved custom theme colors and restores the selected base palette.",
                 confirmLabel: "Reset Theme",
                 confirmAccessibilityId: "custom_theme_reset_confirm"
+            )
+        case .clearLoginDestinationHistory:
+            return ConfirmDestructiveSpec(
+                title: "Clear Login Destination History?",
+                message: "Removes cached favorite landmarks and recently visited login destinations from this device. This cannot be undone.",
+                confirmLabel: "Clear History",
+                confirmAccessibilityId: "privacy_clear_login_destinations_confirm"
+            )
+        case .clearGridWebData:
+            let gridTarget = name.isEmpty ? "the active grid" : "\"\(name)\""
+            return ConfirmDestructiveSpec(
+                title: "Clear Grid Web Data?",
+                message: "Deletes isolated cookies, logins, and Shared Media web storage for \(gridTarget). You may need to sign in again.",
+                confirmLabel: "Clear Web Data",
+                confirmAccessibilityId: "sound_settings_shared_media_clear_grid_data_confirm"
+            )
+        case .resetSpendGuardrails:
+            return ConfirmDestructiveSpec(
+                title: "Reset Spend Guardrails?",
+                message: "Restores default L$ daily spend cap, single-payment threshold, duplicate window, and enforcement mode for this account.",
+                confirmLabel: "Reset to Defaults",
+                confirmAccessibilityId: "spend_guardrails_reset_confirm"
+            )
+        case .unlinkSelectedPrims:
+            let unlinkMessage: String
+            if count > 1 {
+                unlinkMessage = "Unlinks \(count) selected prims in-world, permanently breaking their linkset."
+            } else if !name.isEmpty {
+                unlinkMessage = "Unlinks \"\(name)\" in-world, permanently breaking its linkset."
+            } else {
+                unlinkMessage = "Unlinks the selected prims in-world, permanently breaking their linkset."
+            }
+            return ConfirmDestructiveSpec(
+                title: "Unlink Selected Prims?",
+                message: unlinkMessage,
+                confirmLabel: "Unlink",
+                confirmAccessibilityId: "build_obj_unlink_confirm"
+            )
+        case .resetAllPoserOverrides:
+            return ConfirmDestructiveSpec(
+                title: "Reset All Pose Overrides?",
+                message: "Clears every joint rotation override on your avatar and returns the poser to neutral.",
+                confirmLabel: "Reset All",
+                confirmAccessibilityId: "poser_reset_all_confirm"
+            )
+        case .muteResident:
+            let muteMessage = name.isEmpty
+                ? "Mutes this resident locally so their chat and sounds are hidden."
+                : "Mutes \"\(name)\" locally so their chat and sounds are hidden."
+            return ConfirmDestructiveSpec(
+                title: "Mute Resident?",
+                message: muteMessage,
+                confirmLabel: "Mute",
+                confirmAccessibilityId: "radar_mute_resident_confirm"
+            )
+        case .derenderAvatar:
+            let derenderMessage = name.isEmpty
+                ? "Hides this avatar locally for the current session by adding them to your temporary asset blacklist."
+                : "Hides \"\(name)\" locally for the current session by adding them to your temporary asset blacklist."
+            return ConfirmDestructiveSpec(
+                title: "Derender Avatar?",
+                message: derenderMessage,
+                confirmLabel: "Derender",
+                confirmAccessibilityId: "radar_derender_avatar_confirm"
             )
         }
     }
