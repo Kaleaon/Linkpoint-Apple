@@ -13,11 +13,11 @@ final class McpRelayCorePolicyTests: XCTestCase {
     func testRelayUrlValidation() {
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("ws://relay.example.com/mcp"),
-            .invalid(reason: "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays.")
+            .invalid(reason: "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays.", kind: .relayPlainWs)
         )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("wss://user:pass@relay.example.com/ws"),
-            .invalid(reason: "Relay URL must not embed credentials.")
+            .invalid(reason: "Relay URL must not embed credentials.", kind: .relayCredentials)
         )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("  wss://relay.example.com/ws "),
@@ -31,26 +31,26 @@ final class McpRelayCorePolicyTests: XCTestCase {
         )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl(""),
-            .invalid(reason: "Enter a wss:// WebSocket relay URL.")
+            .invalid(reason: "Enter a wss:// WebSocket relay URL.", kind: .relayEmpty)
         )
         XCTAssertEqual(
             McpRelayProtocol.validateRelayUrl("https://relay.example.com"),
-            .invalid(reason: "Relay URL must start with wss:// (or ws:// on localhost for testing).")
+            .invalid(reason: "Relay URL must start with wss:// (or ws:// on localhost for testing).", kind: .relayScheme)
         )
     }
 
     func testPublicEndpointValidationAndMetadataBlock() {
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://169.254.169.254/latest"),
-            .invalid(reason: "Blocked link-local or cloud metadata host.")
+            .invalid(reason: "Blocked link-local or cloud metadata host.", kind: .blockedMetadataHost)
         )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://metadata.google.internal/"),
-            .invalid(reason: "Blocked link-local or cloud metadata host.")
+            .invalid(reason: "Blocked link-local or cloud metadata host.", kind: .blockedMetadataHost)
         )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://[fd00:ec2::254]/"),
-            .invalid(reason: "Blocked link-local or cloud metadata host.")
+            .invalid(reason: "Blocked link-local or cloud metadata host.", kind: .blockedMetadataHost)
         )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("https://my-phone.example.org"),
@@ -69,7 +69,7 @@ final class McpRelayCorePolicyTests: XCTestCase {
         )
         XCTAssertEqual(
             McpRelayProtocol.validatePublicEndpointUrl("http://example.org/mcp"),
-            .invalid(reason: "Use https:// for public internet access to protect Bearer tokens in transit.")
+            .invalid(reason: "Use https:// for public internet access to protect Bearer tokens in transit.", kind: .publicPlainHttp)
         )
     }
 

@@ -4444,6 +4444,7 @@ public struct McpRelayStatusLabels: Equatable {
     public var connecting = "Connecting to internet relay\u{2026}"
     public var disconnected = "Disconnected"
     public var off = "Off"
+    public var validation = McpUrlValidationLabels.english
     public var reconnectingRetry =
         "Reconnecting (%1$@)\u{2026} \u{00B7} retry in %2$llds"
 
@@ -4494,6 +4495,9 @@ public struct McpRelayStatusLabels: Equatable {
                 "mcp_bridge_relay_status_reconnecting_retry",
             placeholders: ["%1$@", "%2$lld"]
         ) ?? english.reconnectingRetry
+        labels.validation = McpUrlValidationLabels.resolve(
+            localized: localized
+        )
         return labels
     }
 
@@ -4573,6 +4577,8 @@ public struct McpRelayStatusLabels: Equatable {
             )
         case .detail(let text):
             return text
+        case .validation(let kind):
+            return validation.text(for: kind)
         }
     }
 
@@ -4595,5 +4601,159 @@ public struct McpRelayStatusLabels: Equatable {
         }
         result += rest
         return result
+    }
+}
+
+/// MCP URL validation copy (session 1667, Android
+/// 24cffd6e). Core validation publishes a typed
+/// `McpUrlValidationReason`; field/status consumers
+/// render it here in the in-app locale. English
+/// defaults preserve the historical reason seam.
+/// Degradation follows cycles 822/830: blank, raw-key,
+/// stray-`%`, or control templates fall back to
+/// English per field. No placeholders in any locale.
+public struct McpUrlValidationLabels: Equatable {
+    public var blockedMetadataHost = "Blocked link-local or cloud metadata host."
+    public var publicCredentials = "Public URL must not embed credentials."
+    public var publicEmpty = "Enter your public https:// tunnel or reverse-proxy URL (ending with /mcp or domain)."
+    public var publicHostMissing = "Public URL is missing a hostname."
+    public var publicMalformed = "Malformed public endpoint URL."
+    public var publicPlainHttp = "Use https:// for public internet access to protect Bearer tokens in transit."
+    public var publicScheme = "Public URL must start with https:// (or http:// on local LAN)."
+    public var relayCredentials = "Relay URL must not embed credentials."
+    public var relayEmpty = "Enter a wss:// WebSocket relay URL."
+    public var relayHostMissing = "Relay URL is missing a valid hostname."
+    public var relayMalformed = "Malformed relay URL."
+    public var relayPlainWs = "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays."
+    public var relayScheme = "Relay URL must start with wss:// (or ws:// on localhost for testing)."
+
+    public init() {}
+
+    public static let english = McpUrlValidationLabels()
+
+    public static func localized(
+        in locale: Locale
+    ) -> McpUrlValidationLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> McpUrlValidationLabels {
+        var labels = english
+        labels.blockedMetadataHost = plain(
+            localized(L10n.Shell.Mcp.relayValidationBlockedMetadataHost),
+            key: L10n.Shell.Mcp.relayValidationBlockedMetadataHost,
+            androidKey: "mcp_bridge_relay_validation_blocked_metadata_host"
+        ) ?? english.blockedMetadataHost
+        labels.publicCredentials = plain(
+            localized(L10n.Shell.Mcp.relayValidationPublicCredentials),
+            key: L10n.Shell.Mcp.relayValidationPublicCredentials,
+            androidKey: "mcp_bridge_relay_validation_public_credentials"
+        ) ?? english.publicCredentials
+        labels.publicEmpty = plain(
+            localized(L10n.Shell.Mcp.relayValidationPublicEmpty),
+            key: L10n.Shell.Mcp.relayValidationPublicEmpty,
+            androidKey: "mcp_bridge_relay_validation_public_empty"
+        ) ?? english.publicEmpty
+        labels.publicHostMissing = plain(
+            localized(L10n.Shell.Mcp.relayValidationPublicHostMissing),
+            key: L10n.Shell.Mcp.relayValidationPublicHostMissing,
+            androidKey: "mcp_bridge_relay_validation_public_host_missing"
+        ) ?? english.publicHostMissing
+        labels.publicMalformed = plain(
+            localized(L10n.Shell.Mcp.relayValidationPublicMalformed),
+            key: L10n.Shell.Mcp.relayValidationPublicMalformed,
+            androidKey: "mcp_bridge_relay_validation_public_malformed"
+        ) ?? english.publicMalformed
+        labels.publicPlainHttp = plain(
+            localized(L10n.Shell.Mcp.relayValidationPublicPlainHttp),
+            key: L10n.Shell.Mcp.relayValidationPublicPlainHttp,
+            androidKey: "mcp_bridge_relay_validation_public_plain_http"
+        ) ?? english.publicPlainHttp
+        labels.publicScheme = plain(
+            localized(L10n.Shell.Mcp.relayValidationPublicScheme),
+            key: L10n.Shell.Mcp.relayValidationPublicScheme,
+            androidKey: "mcp_bridge_relay_validation_public_scheme"
+        ) ?? english.publicScheme
+        labels.relayCredentials = plain(
+            localized(L10n.Shell.Mcp.relayValidationRelayCredentials),
+            key: L10n.Shell.Mcp.relayValidationRelayCredentials,
+            androidKey: "mcp_bridge_relay_validation_relay_credentials"
+        ) ?? english.relayCredentials
+        labels.relayEmpty = plain(
+            localized(L10n.Shell.Mcp.relayValidationRelayEmpty),
+            key: L10n.Shell.Mcp.relayValidationRelayEmpty,
+            androidKey: "mcp_bridge_relay_validation_relay_empty"
+        ) ?? english.relayEmpty
+        labels.relayHostMissing = plain(
+            localized(L10n.Shell.Mcp.relayValidationRelayHostMissing),
+            key: L10n.Shell.Mcp.relayValidationRelayHostMissing,
+            androidKey: "mcp_bridge_relay_validation_relay_host_missing"
+        ) ?? english.relayHostMissing
+        labels.relayMalformed = plain(
+            localized(L10n.Shell.Mcp.relayValidationRelayMalformed),
+            key: L10n.Shell.Mcp.relayValidationRelayMalformed,
+            androidKey: "mcp_bridge_relay_validation_relay_malformed"
+        ) ?? english.relayMalformed
+        labels.relayPlainWs = plain(
+            localized(L10n.Shell.Mcp.relayValidationRelayPlainWs),
+            key: L10n.Shell.Mcp.relayValidationRelayPlainWs,
+            androidKey: "mcp_bridge_relay_validation_relay_plain_ws"
+        ) ?? english.relayPlainWs
+        labels.relayScheme = plain(
+            localized(L10n.Shell.Mcp.relayValidationRelayScheme),
+            key: L10n.Shell.Mcp.relayValidationRelayScheme,
+            androidKey: "mcp_bridge_relay_validation_relay_scheme"
+        ) ?? english.relayScheme
+        return labels
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    public func text(for kind: McpUrlValidationReason) -> String {
+        switch kind {
+        case .blockedMetadataHost:
+            return blockedMetadataHost
+        case .publicCredentials:
+            return publicCredentials
+        case .publicEmpty:
+            return publicEmpty
+        case .publicHostMissing:
+            return publicHostMissing
+        case .publicMalformed:
+            return publicMalformed
+        case .publicPlainHttp:
+            return publicPlainHttp
+        case .publicScheme:
+            return publicScheme
+        case .relayCredentials:
+            return relayCredentials
+        case .relayEmpty:
+            return relayEmpty
+        case .relayHostMissing:
+            return relayHostMissing
+        case .relayMalformed:
+            return relayMalformed
+        case .relayPlainWs:
+            return relayPlainWs
+        case .relayScheme:
+            return relayScheme
+        }
     }
 }

@@ -549,7 +549,7 @@ final class McpBridgeCoordinator {
             rawPublicUrl: publicEndpointUrl
         ) {
             switch McpRelayProtocol.validatePublicEndpointUrl(publicEndpointUrl) {
-            case .invalid(let reason):
+            case .invalid(let reason, _):
                 failStart(message: reason)
                 return
             case .valid(let normalized, let host, _, _):

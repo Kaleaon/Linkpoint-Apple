@@ -220149,6 +220149,929 @@
         }
       }
     },
+    "shell.mcp.relay_validation_blocked_metadata_host": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم حظر مضيف الارتباط المحلي أو بيانات تعريف السحابة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link-Local- oder Cloud-Metadaten-Host blockiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked link-local or cloud metadata host."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host de enlace local o de metadatos en la nube bloqueado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hôte link-local ou de métadonnées cloud bloqué."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host link-local o di metadati cloud bloccato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクローカルまたはクラウドメタデータのホストをブロックしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크 로컬 또는 클라우드 메타데이터 호스트가 차단되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host link-local ou de metadados de nuvem bloqueado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заблокирован link-local хост или хост метаданных облака."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已阻止链路本地或云元数据主机。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_public_credentials": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب ألا تتضمن URL العامة بيانات اعتماد مضمّنة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die öffentliche URL darf keine Zugangsdaten enthalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public URL must not embed credentials."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La URL pública no debe incluir credenciales."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL publique ne doit pas contenir d'identifiants."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL pubblico non deve contenere credenziali incorporate."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 URL に認証情報を埋め込まないでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 URL에 자격 증명을 포함하면 안 됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A URL pública não deve conter credenciais incorporadas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публичный URL не должен содержать встроенные учётные данные."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公开 URL 不得嵌入凭据。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_public_empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل URL نفق https:// العام أو الوكيل العكسي (ينتهي بـ /mcp أو النطاق)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie Ihre öffentliche https://-Tunnel- oder Reverse-Proxy-URL ein (endet mit /mcp oder der Domain)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter your public https:// tunnel or reverse-proxy URL (ending with /mcp or domain)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la URL pública https:// de tu túnel o proxy inverso (termina en /mcp o en el dominio)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez votre URL publique https:// de tunnel ou de proxy inverse (se terminant par /mcp ou le domaine)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci l'URL pubblico https:// del tunnel o del reverse proxy (che termina con /mcp o il dominio)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 https:// トンネルまたはリバースプロキシ URL を入力してください（/mcp またはドメインで終わるもの）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 https:// 터널 또는 리버스 프록시 URL을 입력하세요(/mcp 또는 도메인으로 끝남)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insira sua URL pública https:// de túnel ou proxy reverso (terminando com /mcp ou o domínio)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите публичный https:// URL туннеля или обратного прокси (заканчивается на /mcp или домен)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入您的公开 https:// 隧道或反向代理 URL（以 /mcp 或域名结尾）。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_public_host_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL العامة تفتقد إلى اسم مضيف."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der öffentlichen URL fehlt ein Hostname."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public URL is missing a hostname."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la URL pública le falta un nombre de host."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL publique n'a pas de nom d'hôte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All'URL pubblico manca un nome host."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 URL にホスト名がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 URL에 호스트 이름이 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A URL pública está sem um nome de host."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В публичном URL отсутствует имя хоста."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公开 URL 缺少主机名。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_public_malformed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL نقطة النهاية العامة غير صالحة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlerhafte öffentliche Endpunkt-URL."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Malformed public endpoint URL."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL de punto de conexión público mal formada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL de point de terminaison public mal formée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL endpoint pubblico malformato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開エンドポイント URL の形式が正しくありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 엔드포인트 URL 형식이 잘못되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL de endpoint público malformada."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некорректный URL публичной конечной точки."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公开端点 URL 格式不正确。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_public_plain_http": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم https:// للوصول العام عبر الإنترنت لحماية رموز Bearer أثناء النقل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwenden Sie https:// für den öffentlichen Internetzugriff, um Bearer-Tokens bei der Übertragung zu schützen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use https:// for public internet access to protect Bearer tokens in transit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa https:// para el acceso público a Internet y proteger los tokens Bearer en tránsito."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez https:// pour l'accès public à Internet afin de protéger les jetons Bearer en transit."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa https:// per l'accesso pubblico a Internet per proteggere i token Bearer in transito."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearer トークンを転送中に保護するため、公開インターネットアクセスには https:// を使用してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전송 중인 Bearer 토큰을 보호하려면 공개 인터넷 액세스에 https://를 사용하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use https:// para acesso público à Internet para proteger os tokens Bearer em trânsito."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используйте https:// для публичного доступа в Интернет, чтобы защитить токены Bearer при передаче."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请使用 https:// 进行公开互联网访问，以保护传输中的 Bearer 令牌。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_public_scheme": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب أن تبدأ URL العامة بـ https:// (أو http:// على الشبكة المحلية)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die öffentliche URL muss mit https:// beginnen (oder http:// im lokalen LAN)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public URL must start with https:// (or http:// on local LAN)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La URL pública debe empezar por https:// (o http:// en la LAN local)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL publique doit commencer par https:// (ou http:// sur le LAN local)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL pubblico deve iniziare con https:// (o http:// sulla LAN locale)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開 URL は https:// で始まる必要があります（ローカル LAN では http:// 可）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공개 URL은 https://로 시작해야 합니다(로컬 LAN에서는 http:// 가능)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A URL pública deve começar com https:// (ou http:// na LAN local)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публичный URL должен начинаться с https:// (или http:// в локальной сети)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公开 URL 必须以 https:// 开头（本地 LAN 可用 http://）。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_relay_credentials": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب ألا تتضمن URL المرحّل بيانات اعتماد مضمّنة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Relay-URL darf keine Zugangsdaten enthalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay URL must not embed credentials."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La URL del relé no debe incluir credenciales."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL du relais ne doit pas contenir d'identifiants."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL del relay non deve contenere credenziali incorporate."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リレー URL に認証情報を埋め込まないでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴레이 URL에 자격 증명을 포함하면 안 됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A URL do relé não deve conter credenciais incorporadas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL ретранслятора не должен содержать встроенные учётные данные."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中继 URL 不得嵌入凭据。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_relay_empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل URL مرحّل WebSocket بصيغة wss://."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie eine wss://-WebSocket-Relay-URL ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a wss:// WebSocket relay URL."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce una URL de relé WebSocket wss://."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez une URL de relais WebSocket wss://."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci un URL relay WebSocket wss://."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wss:// WebSocket リレー URL を入力してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wss:// WebSocket 릴레이 URL을 입력하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insira uma URL de relé WebSocket wss://."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите URL ретранслятора WebSocket wss://."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 wss:// WebSocket 中继 URL。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_relay_host_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL المرحّل تفتقد إلى اسم مضيف صالح."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Relay-URL fehlt ein gültiger Hostname."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay URL is missing a valid hostname."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A la URL del relé le falta un nombre de host válido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL du relais n'a pas de nom d'hôte valide."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All'URL del relay manca un nome host valido."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リレー URL に有効なホスト名がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴레이 URL에 유효한 호스트 이름이 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A URL do relé está sem um nome de host válido."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В URL ретранслятора отсутствует допустимое имя хоста."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中继 URL 缺少有效主机名。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_relay_malformed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL المرحّل غير صالحة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlerhafte Relay-URL."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Malformed relay URL."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL del relé mal formada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL du relais mal formée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL relay malformato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リレー URL の形式が正しくありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴레이 URL 형식이 잘못되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL do relé malformada."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некорректный URL ретранслятора."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中继 URL 格式不正确。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_relay_plain_ws": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يُسمح بـ ws:// غير المشفر على الاسترجاع المحلي فقط؛ استخدم wss:// المشفر لمرحّلات الإنترنت."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unverschlüsseltes ws:// ist nur auf Loopback erlaubt; verwenden Sie verschlüsseltes wss:// für Internet-Relays."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ws:// sin cifrar solo se permite en loopback; usa wss:// cifrado para relés de Internet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ws:// en clair n'est autorisé que sur loopback ; utilisez wss:// chiffré pour les relais Internet."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ws:// in chiaro è consentito solo su loopback; usa wss:// cifrato per i relay Internet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平文 ws:// はループバックでのみ許可されます。インターネットリレーには暗号化 wss:// を使用してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일반 ws://는 루프백에서만 허용됩니다. 인터넷 릴레이에는 암호화된 wss://를 사용하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ws:// simples é permitido apenas em loopback; use wss:// criptografado para relés de Internet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Незашифрованный ws:// разрешён только на loopback; для интернет-ретрансляторов используйте зашифрованный wss://."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明文 ws:// 仅允许在环回接口上使用；互联网中继请使用加密的 wss://。"
+          }
+        }
+      }
+    },
+    "shell.mcp.relay_validation_relay_scheme": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب أن تبدأ URL المرحّل بـ wss:// (أو ws:// على localhost للاختبار)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Relay-URL muss mit wss:// beginnen (oder ws:// auf localhost zum Testen)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay URL must start with wss:// (or ws:// on localhost for testing)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La URL del relé debe empezar por wss:// (o ws:// en localhost para pruebas)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL du relais doit commencer par wss:// (ou ws:// sur localhost pour les tests)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'URL del relay deve iniziare con wss:// (o ws:// su localhost per i test)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リレー URL は wss:// で始まる必要があります（テスト用に localhost では ws:// 可）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "릴레이 URL은 wss://로 시작해야 합니다(테스트용 localhost에서는 ws:// 가능)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A URL do relé deve começar com wss:// (ou ws:// em localhost para testes)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL ретранслятора должен начинаться с wss:// (или ws:// на localhost для тестирования)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中继 URL 必须以 wss:// 开头（测试时 localhost 可用 ws://）。"
+          }
+        }
+      }
+    },
     "shell.mcp.resume_agent_actions": {
       "extractionState": "manual",
       "localizations": {

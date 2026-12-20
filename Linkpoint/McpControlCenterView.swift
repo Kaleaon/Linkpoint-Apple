@@ -148,7 +148,10 @@ struct McpControlCenterView: View {
     @State private var showFullToken = false
 
     private var publicFieldState: McpControlCenterPolicy.UrlFieldState {
-        McpControlCenterPolicy.publicFieldState(input: publicUrlDraft, port: coordinator.port)
+        McpControlCenterPolicy.publicFieldState(
+            input: publicUrlDraft, port: coordinator.port,
+            labels: .localized(in: locale)
+        )
     }
 
     private var relayFieldState: McpControlCenterPolicy.UrlFieldState {
@@ -156,7 +159,8 @@ struct McpControlCenterView: View {
             input: relayUrlDraft,
             relayStatusText: McpRelayStatusLabels
                 .localized(in: locale)
-                .text(for: coordinator.relayState.status)
+                .text(for: coordinator.relayState.status),
+            labels: .localized(in: locale)
         )
     }
 

@@ -334,4 +334,63 @@ final class McpAppShellPolicyTests: XCTestCase {
         }
         XCTAssertEqual(degraded, .english)
     }
+
+    func testMcpUrlValidationTypedAndLocalized() {
+        // Typed kind keeps the historical English reason
+        // seam byte-identical, through relay start status.
+        let outcome = McpRelayClientPolicy.start(
+            rawRelayUrl: "ws://relay.example.com/mcp"
+        )
+        guard case .invalid(let state, let throwReason) = outcome
+        else {
+            XCTFail("expected invalid start outcome")
+            return
+        }
+        XCTAssertEqual(state.status, .validation(.relayPlainWs))
+        XCTAssertEqual(
+            state.statusText,
+            "Plain ws:// is allowed only on loopback; "
+                + "use encrypted wss:// for internet relays."
+        )
+        XCTAssertEqual(throwReason, state.statusText)
+        XCTAssertEqual(
+            McpRelayProtocol.validatePublicEndpointUrl(""),
+            .invalid(
+                reason: "Enter your public https:// tunnel or "
+                    + "reverse-proxy URL (ending with /mcp or domain).",
+                kind: .publicEmpty
+            )
+        )
+        // Localized rendering + per-field degradation.
+        let german: [String: String] = [
+            L10n.Shell.Mcp.relayValidationRelayPlainWs.rawValue:
+                "Klares ws:// nur auf Loopback.",
+            L10n.Shell.Mcp.relayValidationPublicEmpty.rawValue:
+                "Oeffentliche https:// URL eingeben.",
+        ]
+        let labels = McpUrlValidationLabels.resolve {
+            german[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(
+            labels.text(for: .relayPlainWs),
+            "Klares ws:// nur auf Loopback."
+        )
+        XCTAssertEqual(
+            labels.text(for: .publicEmpty),
+            "Oeffentliche https:// URL eingeben."
+        )
+        XCTAssertEqual(
+            labels.text(for: .relayEmpty),
+            "Enter a wss:// WebSocket relay URL."
+        )
+        let statusLabels = McpRelayStatusLabels.resolve {
+            german[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(
+            statusLabels.text(for: .validation(.relayPlainWs)),
+            "Klares ws:// nur auf Loopback."
+        )
+        let degraded = McpUrlValidationLabels.resolve { $0.rawValue }
+        XCTAssertEqual(degraded, .english)
+    }
 }

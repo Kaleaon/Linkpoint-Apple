@@ -142,14 +142,17 @@ public enum McpControlCenterPolicy {
     public static let publicApplyTitle = "Apply Public URL"
     public static let publicAppliedNotice = "Public HTTPS endpoint updated"
 
-    public static func publicFieldState(input: String, port: Int) -> UrlFieldState {
+    public static func publicFieldState(
+        input: String, port: Int,
+        labels: McpUrlValidationLabels = .english
+    ) -> UrlFieldState {
         let validation = McpRelayProtocol.validatePublicEndpointUrl(input)
         let isError = !input.isBlank447 && isInvalid(validation)
         let supporting: String
         if input.isBlank447 {
             supporting = "Point your reverse proxy/tunnel at 127.0.0.1:\(port)"
-        } else if case .invalid(let reason) = validation {
-            supporting = reason
+        } else if case .invalid(_, let kind) = validation {
+            supporting = labels.text(for: kind)
         } else if case .valid(let normalized, _, _, _) = validation {
             supporting = "Allowlisted host active: \(normalized)"
         } else {
@@ -166,15 +169,16 @@ public enum McpControlCenterPolicy {
     public static let relayAppliedNotice = "WSS Relay URL updated"
 
     public static func relayFieldState(
-        input: String, relayStatusText: String
+        input: String, relayStatusText: String,
+        labels: McpUrlValidationLabels = .english
     ) -> UrlFieldState {
         let validation = McpRelayProtocol.validateRelayUrl(input)
         let isError = !input.isBlank447 && isInvalid(validation)
         let supporting: String
         if input.isBlank447 {
             supporting = "Connects outbound via TLS WebSocket to bypass carrier CGNAT/NAT."
-        } else if case .invalid(let reason) = validation {
-            supporting = reason
+        } else if case .invalid(_, let kind) = validation {
+            supporting = labels.text(for: kind)
         } else {
             supporting = "Relay status: \(relayStatusText)"
         }

@@ -272,9 +272,62 @@ public enum McpCatalogDelta {
 
 // MARK: - McpRelayProtocol: URL validation
 
+/// Typed MCP URL validation failure (session 1667, Android
+/// 24cffd6e). `englishText` is the historical English
+/// `McpUrlValidation.invalid` reason seam for tests/logs/
+/// exceptions; consumers localize the kind. Android's
+/// blocked-non-public-host kind has no iOS branch (no such
+/// check here), so it is not mirrored.
+public enum McpUrlValidationReason: Equatable {
+    case relayCredentials
+    case relayScheme
+    case relayPlainWs
+    case relayEmpty
+    case relayHostMissing
+    case blockedMetadataHost
+    case relayMalformed
+    case publicEmpty
+    case publicMalformed
+    case publicScheme
+    case publicCredentials
+    case publicHostMissing
+    case publicPlainHttp
+
+    public var englishText: String {
+        switch self {
+        case .blockedMetadataHost:
+            return "Blocked link-local or cloud metadata host."
+        case .publicCredentials:
+            return "Public URL must not embed credentials."
+        case .publicEmpty:
+            return "Enter your public https:// tunnel or reverse-proxy URL (ending with /mcp or domain)."
+        case .publicHostMissing:
+            return "Public URL is missing a hostname."
+        case .publicMalformed:
+            return "Malformed public endpoint URL."
+        case .publicPlainHttp:
+            return "Use https:// for public internet access to protect Bearer tokens in transit."
+        case .publicScheme:
+            return "Public URL must start with https:// (or http:// on local LAN)."
+        case .relayCredentials:
+            return "Relay URL must not embed credentials."
+        case .relayEmpty:
+            return "Enter a wss:// WebSocket relay URL."
+        case .relayHostMissing:
+            return "Relay URL is missing a valid hostname."
+        case .relayMalformed:
+            return "Malformed relay URL."
+        case .relayPlainWs:
+            return "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays."
+        case .relayScheme:
+            return "Relay URL must start with wss:// (or ws:// on localhost for testing)."
+        }
+    }
+}
+
 public enum McpUrlValidation: Equatable {
     case valid(normalizedUrl: String, host: String, port: Int, isTls: Bool)
-    case invalid(reason: String)
+    case invalid(reason: String, kind: McpUrlValidationReason)
 }
 
 public enum McpRelayProtocol {
@@ -324,26 +377,47 @@ public enum McpRelayProtocol {
     public static func validateRelayUrl(_ rawUrl: String) -> McpUrlValidation {
         let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            return .invalid(reason: "Enter a wss:// WebSocket relay URL.")
+            return .invalid(
+                reason: McpUrlValidationReason.relayEmpty.englishText,
+                kind: .relayEmpty
+            )
         }
         guard let uri = parse(trimmed) else {
-            return .invalid(reason: "Malformed relay URL.")
+            return .invalid(
+                reason: McpUrlValidationReason.relayMalformed.englishText,
+                kind: .relayMalformed
+            )
         }
         if uri.scheme != "wss" && uri.scheme != "ws" {
-            return .invalid(reason: "Relay URL must start with wss:// (or ws:// on localhost for testing).")
+            return .invalid(
+                reason: McpUrlValidationReason.relayScheme.englishText,
+                kind: .relayScheme
+            )
         }
         if uri.hasUserInfo {
-            return .invalid(reason: "Relay URL must not embed credentials.")
+            return .invalid(
+                reason: McpUrlValidationReason.relayCredentials.englishText,
+                kind: .relayCredentials
+            )
         }
         if uri.host.isEmpty {
-            return .invalid(reason: "Relay URL is missing a valid hostname.")
+            return .invalid(
+                reason: McpUrlValidationReason.relayHostMissing.englishText,
+                kind: .relayHostMissing
+            )
         }
         if blockedMetadataHosts.contains(uri.host) || isLinkLocalIpv4(uri.host) {
-            return .invalid(reason: "Blocked link-local or cloud metadata host.")
+            return .invalid(
+                reason: McpUrlValidationReason.blockedMetadataHost.englishText,
+                kind: .blockedMetadataHost
+            )
         }
         let isLoopback = uri.host == "127.0.0.1" || uri.host == "localhost" || uri.host == "::1"
         if uri.scheme == "ws" && !isLoopback {
-            return .invalid(reason: "Plain ws:// is allowed only on loopback; use encrypted wss:// for internet relays.")
+            return .invalid(
+                reason: McpUrlValidationReason.relayPlainWs.englishText,
+                kind: .relayPlainWs
+            )
         }
         let port = (uri.port ?? 0) > 0 ? uri.port! : (uri.scheme == "wss" ? 443 : 80)
         return .valid(normalizedUrl: trimmed, host: uri.host, port: port,
@@ -353,27 +427,48 @@ public enum McpRelayProtocol {
     public static func validatePublicEndpointUrl(_ rawUrl: String) -> McpUrlValidation {
         let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            return .invalid(reason: "Enter your public https:// tunnel or reverse-proxy URL (ending with /mcp or domain).")
+            return .invalid(
+                reason: McpUrlValidationReason.publicEmpty.englishText,
+                kind: .publicEmpty
+            )
         }
         guard let uri = parse(trimmed) else {
-            return .invalid(reason: "Malformed public endpoint URL.")
+            return .invalid(
+                reason: McpUrlValidationReason.publicMalformed.englishText,
+                kind: .publicMalformed
+            )
         }
         if uri.scheme != "https" && uri.scheme != "http" {
-            return .invalid(reason: "Public URL must start with https:// (or http:// on local LAN).")
+            return .invalid(
+                reason: McpUrlValidationReason.publicScheme.englishText,
+                kind: .publicScheme
+            )
         }
         if uri.hasUserInfo {
-            return .invalid(reason: "Public URL must not embed credentials.")
+            return .invalid(
+                reason: McpUrlValidationReason.publicCredentials.englishText,
+                kind: .publicCredentials
+            )
         }
         if uri.host.isEmpty {
-            return .invalid(reason: "Public URL is missing a hostname.")
+            return .invalid(
+                reason: McpUrlValidationReason.publicHostMissing.englishText,
+                kind: .publicHostMissing
+            )
         }
         if blockedMetadataHosts.contains(uri.host) || isLinkLocalIpv4(uri.host) {
-            return .invalid(reason: "Blocked link-local or cloud metadata host.")
+            return .invalid(
+                reason: McpUrlValidationReason.blockedMetadataHost.englishText,
+                kind: .blockedMetadataHost
+            )
         }
         let isLocal = uri.host == "127.0.0.1" || uri.host == "localhost"
             || uri.host == "::1" || isPrivateLanIpv4(uri.host)
         if uri.scheme == "http" && !isLocal {
-            return .invalid(reason: "Use https:// for public internet access to protect Bearer tokens in transit.")
+            return .invalid(
+                reason: McpUrlValidationReason.publicPlainHttp.englishText,
+                kind: .publicPlainHttp
+            )
         }
         var normalized = trimmed
         if uri.path.isEmpty || uri.path == "/" {

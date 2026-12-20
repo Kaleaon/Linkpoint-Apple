@@ -29,8 +29,8 @@ import Foundation
 /// `englishText` preserves the historical English
 /// `McpRelayConnectionState.statusText` seam for tests/logs/
 /// diagnostics. `detail` carries an already-formatted message
-/// (core validation reason, or a pre-localized off-scope label)
-/// shown as-is.
+/// (a pre-localized off-scope label) shown as-is; `validation`
+/// carries a typed URL validation kind (session 1667).
 public enum McpRelayStatus: Equatable {
     case off
     case connecting
@@ -39,6 +39,7 @@ public enum McpRelayStatus: Equatable {
     case closedRetry(code: Int, delaySec: Int64)
     case reconnectingRetry(detail: String, delaySec: Int64)
     case detail(String)
+    case validation(McpUrlValidationReason)
 
     public var englishText: String {
         switch self {
@@ -58,6 +59,8 @@ public enum McpRelayStatus: Equatable {
                 + "retry in \(delaySec)s"
         case .detail(let text):
             return text
+        case .validation(let kind):
+            return kind.englishText
         }
     }
 }
@@ -124,11 +127,11 @@ public enum McpRelayClientPolicy {
 
     public static func start(rawRelayUrl: String) -> StartOutcome {
         switch McpRelayProtocol.validateRelayUrl(rawRelayUrl) {
-        case .invalid(let reason):
+        case .invalid(let reason, let kind):
             let state = McpRelayConnectionState(
                 active: false, connected: false,
                 relayUrl: rawRelayUrl, statusText: reason,
-                status: .detail(reason)
+                status: .validation(kind)
             )
             return .invalid(state: state, throwReason: reason)
         case .valid(let normalizedUrl, _, _, _):

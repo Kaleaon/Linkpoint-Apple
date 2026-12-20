@@ -4366,12 +4366,25 @@ extension LocalizedStrings.Shell {
         public static let relayStatusDisconnected = L10nKey(rawValue: "shell.mcp.relay_status_disconnected")
         public static let relayStatusOff = L10nKey(rawValue: "shell.mcp.relay_status_off")
         public static let relayStatusReconnectingRetry = L10nKey(rawValue: "shell.mcp.relay_status_reconnecting_retry")
+        public static let relayValidationBlockedMetadataHost = L10nKey(rawValue: "shell.mcp.relay_validation_blocked_metadata_host")
+        public static let relayValidationPublicCredentials = L10nKey(rawValue: "shell.mcp.relay_validation_public_credentials")
+        public static let relayValidationPublicEmpty = L10nKey(rawValue: "shell.mcp.relay_validation_public_empty")
+        public static let relayValidationPublicHostMissing = L10nKey(rawValue: "shell.mcp.relay_validation_public_host_missing")
+        public static let relayValidationPublicMalformed = L10nKey(rawValue: "shell.mcp.relay_validation_public_malformed")
+        public static let relayValidationPublicPlainHttp = L10nKey(rawValue: "shell.mcp.relay_validation_public_plain_http")
+        public static let relayValidationPublicScheme = L10nKey(rawValue: "shell.mcp.relay_validation_public_scheme")
+        public static let relayValidationRelayCredentials = L10nKey(rawValue: "shell.mcp.relay_validation_relay_credentials")
+        public static let relayValidationRelayEmpty = L10nKey(rawValue: "shell.mcp.relay_validation_relay_empty")
+        public static let relayValidationRelayHostMissing = L10nKey(rawValue: "shell.mcp.relay_validation_relay_host_missing")
+        public static let relayValidationRelayMalformed = L10nKey(rawValue: "shell.mcp.relay_validation_relay_malformed")
+        public static let relayValidationRelayPlainWs = L10nKey(rawValue: "shell.mcp.relay_validation_relay_plain_ws")
+        public static let relayValidationRelayScheme = L10nKey(rawValue: "shell.mcp.relay_validation_relay_scheme")
         public static let resumeAgentActions = L10nKey(rawValue: "shell.mcp.resume_agent_actions")
         public static let rotateToken = L10nKey(rawValue: "shell.mcp.rotate_token")
         public static let serverIdProtocol = L10nKey(rawValue: "shell.mcp.server_id_protocol")
         public static let toolApprovalRequired = L10nKey(rawValue: "shell.mcp.tool_approval_required")
         public static let toolLabel = L10nKey(rawValue: "shell.mcp.tool_label")
-        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, controlCenterAppliedPreset, controlCenterStatusFailed, controlCenterStatusRunning, controlCenterStatusRunningRelay, controlCenterStatusStarting, controlCenterStatusStopped, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, hudAnnounceApprovalExtended, hudAnnounceApprovalRequest, hudAnnounceExpiryWarning, hudAnnounceKillSwitch, hudAnnouncePendingMany, hudAnnouncePendingNone, hudAnnouncePendingOne, hudChipHalted, hudChipKill, hudChipKillCount, hudChipKillDescription, pendingApprovalHeader, relayStatusClosedRetry, relayStatusConnected, relayStatusConnecting, relayStatusDisconnected, relayStatusOff, relayStatusReconnectingRetry, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
+        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, controlCenterAppliedPreset, controlCenterStatusFailed, controlCenterStatusRunning, controlCenterStatusRunningRelay, controlCenterStatusStarting, controlCenterStatusStopped, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, hudAnnounceApprovalExtended, hudAnnounceApprovalRequest, hudAnnounceExpiryWarning, hudAnnounceKillSwitch, hudAnnouncePendingMany, hudAnnouncePendingNone, hudAnnouncePendingOne, hudChipHalted, hudChipKill, hudChipKillCount, hudChipKillDescription, pendingApprovalHeader, relayStatusClosedRetry, relayStatusConnected, relayStatusConnecting, relayStatusDisconnected, relayStatusOff, relayStatusReconnectingRetry, relayValidationBlockedMetadataHost, relayValidationPublicCredentials, relayValidationPublicEmpty, relayValidationPublicHostMissing, relayValidationPublicMalformed, relayValidationPublicPlainHttp, relayValidationPublicScheme, relayValidationRelayCredentials, relayValidationRelayEmpty, relayValidationRelayHostMissing, relayValidationRelayMalformed, relayValidationRelayPlainWs, relayValidationRelayScheme, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
     }
 
     public enum People {
